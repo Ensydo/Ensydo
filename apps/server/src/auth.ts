@@ -302,7 +302,6 @@ const firstAdmin = (tx: postgres.TransactionSql) =>
        else 'admin' end)`;
 
 /**
-/**
  * Creates a password user. Undefined if the email is taken. `email` must be lower-cased;
  * `verified` only when someone vouches for it (the admin CLI, an invitation sent to it).
  */
