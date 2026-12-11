@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Capacitor's file chooser hands the camera app for <input capture> (BridgeWebChromeClient:
+     getExternalFilesDir(DIRECTORY_PICTURES)), and an attachment the user shares from a viewer
+     (ShareFilePlugin: the cache's shared/). Nothing else of ours is ever shared as a file. -->
+<paths>
+    <external-files-path name="captures" path="Pictures/" />
+    <cache-path name="shared" path="shared/" />
+</paths>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick add and the widget. Android 12+ uses the wallpaper's colours (values-v31). -->
+<resources>
+    <color name="qa_surface">#FFFFFFFF</color>
+    <color name="qa_on_surface">#FF1C1B1F</color>
+    <color name="qa_muted">#FF6B6B76</color>
+    <!-- Listening: the same red in light and dark, white on it. -->
+    <color name="qa_recording">#FFD32F2F</color>
+    <!-- The pill blinks between the two; white stays readable on both. -->
+    <color name="qa_recording_dim">#FFA51D1D</color>
+    <color name="qa_on_recording">#FFFFFFFF</color>
+    <color name="qa_accent">#FF4F5BD5</color>
+    <color name="qa_on_accent">#FFFFFFFF</color>
+    <color name="qa_high">#FFE5484D</color>
+    <color name="qa_medium">#FFF59E0B</color>
+    <color name="qa_low">#FF3B82F6</color>
+    <color name="widget_bg">#F2FFFFFF</color>
+    <color name="widget_text">#FF1C1B1F</color>
+    <color name="widget_muted">#FF6B6B76</color>
+    <color name="widget_late">#FFD93036</color>
+    <color name="widget_check">#FF8A8A94</color>
+    <!-- The launcher shortcuts' circles (drawable/shortcut_*), behind their white glyphs: the cube's
+         darker blue from the app icon. Not ic_launcher_background, which is white since the
+         Ensydo icon (KM7wwr8N: every shortcut showed a blank white circle). -->
+    <color name="shortcut_background">#FF06659E</color>
+</resources>

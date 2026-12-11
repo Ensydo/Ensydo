@@ -1,0 +1,288 @@
+import {
+  DEFAULT_NUDGE,
+  DEFAULT_REMINDER,
+  DEFAULT_STREAK_REMINDER,
+  updateSettings,
+  type SettingsFields,
+  type SwipeAction,
+  type SyncEngine,
+} from '@ensydo/core';
+import { formats, type DateFormat, type TimeFormat, type WeekStart } from '../format.svelte';
+import { DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../appearance';
+import { autoTagColor } from '../lists';
+import { tagKey } from '../tasks';
+import { DEFAULT_DETAIL_ACTIONS } from '../detail-actions';
+import { reportError } from '../report';
+import { DEFAULT_PLAN_HOURS, type PlanHours } from '../calendar-page/plan-hours';
+
+/**
+ * Preferences about the person, not the screen: synced, with a copy on the device (the keys they
+ * had while they were per device) so they hold before the data is unlocked.
+ */
+const PREFS = {
+  showCounts: { key: 'ensydo:show-counts', fallback: true },
+  /** Progress pies next to the lists (ListPie) */
+  showProgress: { key: 'ensydo:show-progress', fallback: false },
+  swipeRight: { key: 'ensydo:swipe-right', fallback: 'complete' as SwipeAction },
+  swipeLeft: { key: 'ensydo:swipe-left', fallback: 'select' as SwipeAction },
+  notifyAssigned: { key: 'ensydo:notify-assigned', fallback: true },
+  notifyComments: { key: 'ensydo:notify-comments', fallback: true },
+  notifyCompleted: { key: 'ensydo:notify-completed', fallback: true },
+  notifyAll: { key: 'ensydo:notify-all', fallback: false },
+  /** A card when the user just changed something on another device (own-edits.ts) */
+  notifyOwnDevices: { key: 'ensydo:notify-own-devices', fallback: true },
+  /** Links typed on the web get their page's title through the server (link-titles.ts) */
+  linkTitles: { key: 'ensydo:link-titles', fallback: false },
+  /** Minutes relative to a task's time (core's withDefaultReminder); null: none (picked) */
+  defaultReminder: { key: 'ensydo:default-reminder', fallback: DEFAULT_REMINDER as number | null },
+  /** The daily overdue nudge: on which days, at what time (core's nudge.ts) */
+  overdueNudge: { key: 'ensydo:overdue-nudge', fallback: DEFAULT_NUDGE.days as string },
+  overdueNudgeTime: { key: 'ensydo:overdue-nudge-time', fallback: DEFAULT_NUDGE.time as string },
+  /** The streak reminder: 'on' or 'off', at what time (core's streak-reminder.ts) */
+  streakReminder: { key: 'ensydo:streak-reminder', fallback: 'on' as string },
+  streakReminderTime: {
+    key: 'ensydo:streak-reminder-time',
+    fallback: DEFAULT_STREAK_REMINDER.time as string,
+  },
+  /** Which actions show as icons in a task's details (detail-actions.ts) */
+  detailActions: { key: 'ensydo:detail-actions', fallback: DEFAULT_DETAIL_ACTIONS as string[] },
+  /** One-time tips show (tips.svelte.ts) */
+  tips: { key: 'ensydo:tips', fallback: true },
+  /** The tips shown or no longer needed, by name: when (ISO) */
+  tipsSeen: { key: 'ensydo:tips-seen', fallback: {} as Record<string, string> },
+  /** The showcase projects added, by the project's ID, with their filter (showcase.ts) */
+  showcases: { key: 'ensydo:showcases', fallback: {} as Record<string, { filter: string | null }> },
+  /** The Get started checklist: steps done and skipped (when), and when it was hidden (get-started.svelte.ts) */
+  started: {
+    key: 'ensydo:started',
+    fallback: { done: {}, skipped: {}, hidden: null } as {
+      done: Record<string, string>;
+      skipped: Record<string, string>;
+      hidden: string | null;
+    },
+  },
+  /** What the calendar hides: `list:<id>`, `habit:<id>`, `deadlines` (calendar-layers.svelte.ts) */
+  calendarHidden: { key: 'ensydo:calendar-hidden', fallback: [] as string[] },
+  /** Plan mode's planning hours per weekday, Sunday first (calendar-page/plan-hours.ts) */
+  planHours: { key: 'ensydo:plan-hours', fallback: DEFAULT_PLAN_HOURS as PlanHours },
+  /** What the Habits page hides: `mine`, `list:<id>` (HabitUi) */
+  habitsHidden: { key: 'ensydo:habits-hidden', fallback: [] as string[] },
+  /** The donate prompt of servers without billing (support.ts) */
+  supportPrompts: { key: 'ensydo:support-prompts', fallback: true },
+  /** Ask for a report when something goes wrong with diagnostics off (asked-report-queue.ts) */
+  askReports: { key: 'ensydo:ask-reports', fallback: true },
+  /** Send crash reports without asking (asked-report-queue.ts `maySendUnasked`, pYYOGHqD) */
+  alwaysReports: { key: 'ensydo:always-reports', fallback: false },
+  /** The page colour in light and in dark (appearance.ts BACKGROUNDS; app.html reads the copies) */
+  lightBackground: { key: 'ensydo:light-bg', fallback: DEFAULT_BACKGROUND.light as string },
+  darkBackground: { key: 'ensydo:dark-bg', fallback: DEFAULT_BACKGROUND.dark as string },
+};
+type PrefName = keyof typeof PREFS;
+type PrefValues = { [K in PrefName]: (typeof PREFS)[K]['fallback'] };
+
+function readCopy(name: PrefName): { value: PrefValues[PrefName]; stored: boolean } {
+  const { key, fallback } = PREFS[name];
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) return { value: JSON.parse(raw), stored: true };
+  } catch {
+    // Unreadable or no storage: the default.
+  }
+  return { value: fallback, stored: false };
+}
+
+function writeCopy(name: PrefName, value: unknown) {
+  try {
+    localStorage.setItem(PREFS[name].key, JSON.stringify(value));
+  } catch {
+    // No storage: it still applies until the next start.
+  }
+}
+
+/** A synced preference with the shape of runed's PersistedState (`.current`). */
+export interface SyncedPref<T> {
+  current: T;
+}
+
+/** Settings synced across the user's devices (MainApp reads them from the settings record). */
+export class SyncedSettings {
+  values = $state<{ accent: string | null; tagColors: Record<string, string> } & PrefValues>({
+    accent: DEFAULT_ACCENT,
+    tagColors: {},
+    ...(Object.fromEntries(
+      (Object.keys(PREFS) as PrefName[]).map((n) => [n, readCopy(n).value]),
+    ) as PrefValues),
+  });
+  /** This device's old per-device choices were offered to the settings record (once a start) */
+  #carried = false;
+  /**
+   * The preferences with a change still being written, how many each: the record read meanwhile
+   * is older than what shows (it put an earlier choice back on screen, and a quick next click
+   * worked from that, ruEDnnlU), so `load` leaves them alone until it's stored.
+   */
+  #writing = new Map<PrefName, number>();
+  /** Those of them a record came for meanwhile, and the newest record's fields */
+  #skipped = new Set<PrefName>();
+  #lastFields: SettingsFields | null = null;
+
+  constructor(
+    private readonly engine: () => SyncEngine | null,
+    private readonly changed: () => void,
+  ) {}
+
+  readonly showCounts = this.#pref('showCounts');
+  readonly showProgress = this.#pref('showProgress');
+  readonly swipeRight = this.#pref('swipeRight');
+  readonly swipeLeft = this.#pref('swipeLeft');
+  readonly notifyAssigned = this.#pref('notifyAssigned');
+  readonly notifyComments = this.#pref('notifyComments');
+  readonly notifyCompleted = this.#pref('notifyCompleted');
+  readonly notifyAll = this.#pref('notifyAll');
+  readonly notifyOwnDevices = this.#pref('notifyOwnDevices');
+  readonly linkTitles = this.#pref('linkTitles');
+  readonly defaultReminder = this.#pref('defaultReminder');
+  readonly overdueNudge = this.#pref('overdueNudge');
+  readonly overdueNudgeTime = this.#pref('overdueNudgeTime');
+  readonly streakReminder = this.#pref('streakReminder');
+  readonly streakReminderTime = this.#pref('streakReminderTime');
+  readonly detailActions = this.#pref('detailActions');
+  readonly tips = this.#pref('tips');
+  readonly tipsSeen = this.#pref('tipsSeen');
+  readonly showcases = this.#pref('showcases');
+  readonly started = this.#pref('started');
+  readonly calendarHidden = this.#pref('calendarHidden');
+  readonly planHours = this.#pref('planHours');
+  readonly habitsHidden = this.#pref('habitsHidden');
+  readonly supportPrompts = this.#pref('supportPrompts');
+  readonly askReports = this.#pref('askReports');
+  readonly alwaysReports = this.#pref('alwaysReports');
+  readonly lightBackground = this.#pref('lightBackground');
+  readonly darkBackground = this.#pref('darkBackground');
+
+  #pref<K extends PrefName>(name: K): SyncedPref<PrefValues[K]> {
+    const values = this.values;
+    const update = (v: PrefValues[K]) => this.#save({ [name]: v });
+    return {
+      get current() {
+        return values[name];
+      },
+      set current(v) {
+        update(v);
+      },
+    };
+  }
+
+  /**
+   * Takes the preferences from the settings record (null: none yet). One the record doesn't have
+   * yet keeps this device's choice, which is saved to the record, so a choice made while it was
+   * per device carries over.
+   */
+  load(fields: SettingsFields | null) {
+    this.#lastFields = fields;
+    const carry: Partial<PrefValues> = {};
+    for (const name of Object.keys(PREFS) as PrefName[]) {
+      if (this.#writing.has(name)) {
+        this.#skipped.add(name);
+        continue;
+      }
+      const synced = fields?.[name];
+      if (synced !== undefined) {
+        if (this.#set(name, synced)) writeCopy(name, synced);
+        continue;
+      }
+      const copy = readCopy(name);
+      this.#set(name, copy.value);
+      if (copy.stored && copy.value !== PREFS[name].fallback) (carry[name] as unknown) = copy.value;
+    }
+    if (!this.#carried && this.engine() && Object.keys(carry).length) {
+      this.#carried = true;
+      this.#save(carry);
+    }
+  }
+
+  /** Sets a preference unless it holds that already (its readers would run again); true if set */
+  #set(name: PrefName, value: unknown): boolean {
+    const now = $state.snapshot(this.values[name]);
+    if (now === value || JSON.stringify(now) === JSON.stringify(value)) return false;
+    (this.values[name] as unknown) = value;
+    return true;
+  }
+
+  /** A tag's colour (palette name): the one picked, or its automatic one. */
+  tagColor(tag: string): string {
+    return this.tagColorPicked(tag) ?? autoTagColor(tagKey(tag));
+  }
+
+  /** The colour picked for a tag, or null if it has its automatic one. */
+  tagColorPicked(tag: string): string | null {
+    return this.values.tagColors[tagKey(tag)] ?? null;
+  }
+
+  /** Picks a tag's colour; null goes back to the automatic one. */
+  setTagColor(tag: string, color: string | null) {
+    const { [tagKey(tag)]: _, ...rest } = this.values.tagColors;
+    this.#save({ tagColors: color ? { ...rest, [tagKey(tag)]: color } : rest });
+  }
+
+  /** The colours picked, by tag key */
+  get pickedColors() {
+    return this.values.tagColors;
+  }
+
+  /** Replaces all picked colours (a tag was renamed, or that is undone). */
+  setTagColors(colors: Record<string, string>) {
+    this.#save({ tagColors: colors });
+  }
+
+  /**
+   * `update`, not waited for (a setter, a tip counted): a write that fails (the local database
+   * refusing it, a full disk) is reported, and the value holds until the page goes. Let through,
+   * it was an unexpected error, whose toast came up over the phone's + for 6 s (TbKy5mLC).
+   */
+  #save(changes: Parameters<SyncedSettings['update']>[0]) {
+    this.update(changes).catch((err: unknown) => reportError('settings not saved', err));
+  }
+
+  /** Changes synced settings; shown right away, saved and synced like any edit. */
+  async update(
+    changes: {
+      accent?: string | null;
+      tagColors?: Record<string, string>;
+      timeFormat?: TimeFormat;
+      dateFormat?: DateFormat;
+      weekStart?: WeekStart;
+    } & Partial<PrefValues>,
+  ) {
+    const { timeFormat, dateFormat, weekStart, ...rest } = changes;
+    Object.assign(this.values, rest);
+    for (const name of Object.keys(PREFS) as PrefName[])
+      if (rest[name] !== undefined) writeCopy(name, rest[name]);
+    if (timeFormat) formats.time = timeFormat;
+    if (dateFormat) formats.date = dateFormat;
+    if (weekStart) formats.week = weekStart;
+    const engine = this.engine();
+    if (!engine) return;
+    const names = (Object.keys(PREFS) as PrefName[]).filter((n) => rest[n] !== undefined);
+    for (const n of names) this.#writing.set(n, (this.#writing.get(n) ?? 0) + 1);
+    let stored = false;
+    try {
+      await updateSettings(engine, changes);
+      stored = true;
+    } finally {
+      for (const n of names) {
+        const left = this.#writing.get(n)! - 1;
+        if (left) {
+          this.#writing.set(n, left);
+          continue;
+        }
+        this.#writing.delete(n);
+        // A record that came while it was written (stored by now, or merged from another
+        // device) counts once it's done; one refused keeps what shows until the page goes.
+        if (!this.#skipped.delete(n) || !stored) continue;
+        const synced = this.#lastFields?.[n];
+        if (synced !== undefined && this.#set(n, synced)) writeCopy(n, synced);
+      }
+    }
+    this.changed();
+  }
+}

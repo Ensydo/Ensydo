@@ -1,0 +1,157 @@
+import {
+  createList,
+  deriveIdentity,
+  deriveKemIdentity,
+  generateKey,
+  MemoryStorage,
+  project,
+  SyncEngine,
+  vouch,
+  type Me,
+  type MembersResponse,
+} from '@ensydo/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** The server as the profile sees it: its space, its members, what it was sent */
+const server = vi.hoisted(() => ({
+  members: { members: [], invited: [] } as unknown as MembersResponse,
+  shared: [] as { space: string; to: string; kind: string }[],
+  removed: [] as string[],
+}));
+vi.mock('../api', () => ({
+  profileSpace: async () => '00000000-0000-4000-8000-0000000000aa',
+  getMembers: async () => server.members,
+  shareKey: async (space: string, req: { to: string; kind: string }) =>
+    void server.shared.push({ space, to: req.to, kind: req.kind }),
+  removeMember: async (_space: string, id: string) => void server.removed.push(id),
+}));
+const store = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+});
+const { Profiles } = await import('./profiles.svelte');
+
+const me = '00000000-0000-4000-8000-000000000001';
+const ann = '00000000-0000-4000-8000-000000000002';
+const bob = '00000000-0000-4000-8000-000000000003';
+
+async function setUp(user: Partial<Me> & { local?: boolean } = {}) {
+  const engine = await SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: {
+      pull: () => Promise.reject(new TypeError('offline')),
+      push: () => Promise.reject(new TypeError('offline')),
+    },
+    userId: me,
+    masterKey: await generateKey(),
+  });
+  const host = { me: { id: me, email: 'me@example.test', ...user } as Me, engine };
+  const profiles = new Profiles(host);
+  const own = async () => {
+    const view = project(await engine.storage.all());
+    profiles.people = view;
+    return profiles.of(me);
+  };
+  return { engine, host, profiles, own };
+}
+
+const person = async (id: string, email: string) => {
+  const mk = await generateKey();
+  return {
+    id,
+    email,
+    publicKey: (await deriveIdentity(mk)).publicKey,
+    kemPublicKey: (await deriveKemIdentity(mk)).kemPublicKey,
+  };
+};
+
+beforeEach(() => {
+  store.clear();
+  server.members = { members: [], invited: [] } as unknown as MembersResponse;
+  server.shared = [];
+  server.removed = [];
+});
+
+describe('Profiles', () => {
+  it('makes the profile’s space once, kept on this device', async () => {
+    const t = await setUp();
+    expect(await t.profiles.sync({})).toBe(true);
+    expect(t.profiles.space).toBe('00000000-0000-4000-8000-0000000000aa');
+    expect(store.get(`ensydo:profile-space:${me}`)).toBe(t.profiles.space);
+    expect(await t.own()).toBeTruthy();
+    expect(await t.profiles.sync({})).toBe(false);
+    t.profiles.reset();
+    expect(t.profiles.space).toBeNull();
+  });
+
+  // The name and picture don't wait for the first sync (1pY9dUCR):
+  // the device knows the space from before.
+  it('finds the own profile from the remembered space, before the first sync', async () => {
+    const t = await setUp();
+    await t.profiles.sync({});
+    const space = t.profiles.space!;
+    const { updateProfile } = await import('@ensydo/core');
+    await updateProfile(t.engine, space, { name: 'Chris' });
+    // A new start: nothing synced yet, the local data read.
+    const fresh = new Profiles(t.host);
+    fresh.people = project(await t.engine.storage.all());
+    expect(fresh.space).toBeNull();
+    expect(fresh.of(me)?.name).toBe('Chris');
+    expect(fresh.nameOf(me, 'me@example.test')).toBe('Chris');
+  });
+
+  it('local mode: makes the space here and shares nothing', async () => {
+    const t = await setUp({ local: true });
+    expect(await t.profiles.sync({ l1: [await person(ann, 'ann@example.test')] })).toBe(true);
+    expect(t.profiles.space).toMatch(/^[0-9a-f-]{36}$/);
+    expect(t.profiles.space).not.toBe('00000000-0000-4000-8000-0000000000aa');
+    expect(server.shared).toEqual([]);
+  });
+
+  it('shares the profile with everyone in a shared list, and only them', async () => {
+    const t = await setUp();
+    const a = await person(ann, 'ann@example.test');
+    const b = await person(bob, 'bob@example.test');
+    const l1 = await createList(t.engine, { name: 'One', order: 'a' });
+    const l2 = await createList(t.engine, { name: 'Two', order: 'b' });
+    await vouch(t.engine, l1, a);
+    await vouch(t.engine, l2, b);
+    server.members = {
+      members: [{ id: me }, { id: bob }],
+      invited: [{ id: '00000000-0000-4000-8000-000000000009' }],
+    } as unknown as MembersResponse;
+    await t.profiles.sync({ [l1]: [a, { id: me, email: 'me@example.test' }], [l2]: [b, a] });
+    // Bob has it already; Ann gets it; the one invited without a shared list any more doesn't.
+    expect(server.shared).toEqual([{ space: t.profiles.space, to: ann, kind: 'profile' }]);
+    expect(server.removed).toEqual(['00000000-0000-4000-8000-000000000009']);
+    // The same people again: nothing asked.
+    server.shared = [];
+    server.members = { members: [], invited: [] } as unknown as MembersResponse;
+    await t.profiles.sync({ [l1]: [a], [l2]: [b] });
+    expect(server.shared).toEqual([]);
+  });
+
+  it('shares it only with people a shared list names, not whoever the server says (audit 02-05)', async () => {
+    const t = await setUp();
+    const l1 = await createList(t.engine, { name: 'One', order: 'a' });
+    // A user the server made up, with a key it holds, in one of this user's lists (and in a list
+    // this device doesn't even have): no member record names them.
+    const madeUp = await person(ann, 'x@example.test');
+    const people = { [l1]: [{ id: me, email: 'me@example.test' }, madeUp], l9: [madeUp] };
+    await t.profiles.sync(people as never);
+    expect(server.shared).toEqual([]);
+    // Once the list names them (they joined, its member record came with the sync), they get it.
+    await vouch(t.engine, l1, madeUp);
+    await t.profiles.sync(people as never);
+    expect(server.shared).toEqual([{ space: t.profiles.space, to: ann, kind: 'profile' }]);
+  });
+
+  it('names people by their profile, an agent’s name or their email', async () => {
+    const t = await setUp();
+    expect(t.profiles.of(null)).toBeUndefined();
+    expect(t.profiles.of(ann)).toBeUndefined();
+    expect(t.profiles.nameOf(ann, 'ann.smith@example.test')).toBe('ann.smith');
+  });
+});

@@ -1,0 +1,83 @@
+packages:
+  - apps/*
+  - packages/*
+  - assets
+allowBuilds:
+  esbuild: true
+  # Loads its prebuilt binary at runtime (node-gyp-build); the install script would only compile
+  # when no prebuild fits.
+  argon2: false
+  # The site's image service; its prebuilt binary comes as an @img/sharp-<platform> package.
+  sharp: false
+  # The desktop app's Electron binary (~100 MB): apps/desktop's scripts fetch it when they need
+  # it, so installs elsewhere (CI, the other apps) don't.
+  electron: false
+  # electron-builder's Squirrel.Windows target (unused: the Windows app is an NSIS installer).
+  electron-winstaller: false
+  # Its postinstall only asks for donations (opencollective-postinstall).
+  tesseract.js: false
+  # onnxruntime-web's (search by meaning); its postinstall only prints a message.
+  protobufjs: false
+minimumReleaseAgeExclude:
+  - '@lucide/svelte@1.55.0'
+# Transitive fixes for advisories (`pnpm audit`, CI). Drop one when its parent pulls the fix itself.
+overrides:
+  # GHSA-3f7j-7jwc-fxfj (high), via @opentelemetry/host-metrics.
+  systeminformation: '>=5.33.16'
+  # GHSA-28wg-ghj8-5hjv, GHSA-2v37-7h3g-55p8, GHSA-xwg4-73v4-xw9w (high), via @excalidraw/excalidraw
+  # and @excalidraw/mermaid-to-excalidraw; GHSA-r5fr-rjxr-66jc (high), lodash-es via langium
+  # (XHNK3oSe).
+  '@excalidraw/excalidraw>nanoid': ^3.3.18
+  '@excalidraw/mermaid-to-excalidraw>nanoid': ^5.1.16
+  lodash-es@<4.18.1: ^4.18.1
+  # GHSA-ghv9-86vm-4v8m (critical), via argon2>cross-env and @modelcontextprotocol/sdk (LVFQrtXQ).
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
+patchedDependencies:
+  '@dnd-kit/dom@0.5.3': patches/@dnd-kit__dom@0.5.3.patch
+  bits-ui@2.21.0: patches/bits-ui@2.21.0.patch
+  playwright-core@1.65.1: patches/playwright-core@1.65.1.patch
+  prosemirror-view@1.42.6: patches/prosemirror-view@1.42.6.patch
+  svelte@5.57.3: patches/svelte@5.57.3.patch
+  tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch
+# Waived CVE advisories for `pnpm audit` (CI). One line per GHSA ID, with why it doesn't apply
+# and the task link: see "Dependency CVEs" in AGENTS.md.
+auditConfig:
+  ignoreGhsas:
+    # picomatch <=4.0.7 ReDoS on extglobs, no fixed version published. Only build tooling of web
+    # and desktop pulls it in (vite, tinyglobby/fdir, unplugin, svelte-check, sass's chokidar via
+    # excalidraw, electron-builder); none of it ships in the app or server, and its globs come
+    # from our own config and file paths, never user input. Drop once picomatch ships
+    # a fix: https://app.ensydo.com/t/6V2WBpUJ
+    - GHSA-fc5q-39xc-vjpf
+    # tar <8: symlink and path escapes on extract, PAX/GNU header parsing differentials, and hangs,
+    # crashes or memory blowups on crafted archives (deep symlink chains, unbuffered decompression:
+    # Gm5aInEC; uncapped linkpaths driving quadratic getDirs in async extract: oAAwrMbU); all fixed
+    # only in tar >=8, a new API (web streams, no callbacks) that node-gyp's
+    # tar.extract() pipeline and app-builder-lib can't use (node-gyp 13, app-builder-lib 26 and
+    # @capacitor/cli 9 still pin tar ^7.5). Only build tooling pulls it in (desktop:
+    # electron-builder, @electron/rebuild > node-gyp; android: @capacitor/cli), and it only extracts
+    # (async extract(), never UnpackSync) Capacitor's own templates, Electron release and
+    # Node/Electron header archives fetched over HTTPS, never user input; nothing ships. Drop once
+    # electron-builder and node-gyp move to tar 8: https://app.ensydo.com/t/eogqmbdy (Q7mcDX0D)
+    - GHSA-25mm-r35j-6hgm
+    - GHSA-343g-5v7x-x325
+    - GHSA-3wwj-8j6r-q339
+    - GHSA-4pf9-5fpx-xmr6
+    - GHSA-5qxq-cgm8-6j7r
+    - GHSA-6wwr-g865-f46r
+    - GHSA-72fp-85cc-g945
+    - GHSA-7c32-79xj-j3jp
+    - GHSA-98v3-7xjr-fg83
+    - GHSA-9239-v992-p74f
+    - GHSA-9hmx-4f52-v64x
+    - GHSA-ffhw-4r4q-5cwv
+    - GHSA-gvrf-jx37-rjv5
+    - GHSA-hqgx-p3r3-2cfg
+    - GHSA-jmj2-9c5q-vw73
+    - GHSA-mhqm-9wj8-w7r4
+    - GHSA-mpg7-vg3p-wc3m
+    - GHSA-ph3c-p786-j4rp
+    - GHSA-qv2w-fc3h-pm27
+    - GHSA-rgjp-p5j7-w36x
+    - GHSA-wpwg-r92p-fjjh
+    - GHSA-xm6h-2993-3ch9

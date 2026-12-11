@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native parts (reminders, quick add, widget). The app's language comes from the snapshot (Lang.kt). -->
+<resources>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_desc">Reminders of your tasks</string>
+    <string name="channel_routines">Routines</string>
+    <string name="channel_routines_desc">Reminders of your routines</string>
+    <string name="channel_activity">Activity in shared lists</string>
+    <string name="channel_activity_quiet">Activity while you were away</string>
+    <string name="channel_quick_add">Quick add</string>
+    <string name="channel_background">Syncing in the background</string>
+    <string name="syncing">Syncing…</string>
+    <string name="done">Done</string>
+    <string name="snooze">Snooze %1$d min</string>
+    <string name="snooze_morning">Tomorrow %1$s</string>
+    <string name="lock_reminder">Reminder</string>
+    <string name="lock_routine">Routine reminder</string>
+    <string name="lock_activity">New activity</string>
+    <string name="lock_download">Download complete</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="download_saved">Saved to Downloads · tap to open</string>
+    <string name="untitled">Untitled</string>
+    <string name="test_title">Test reminder</string>
+    <string name="test_body">Reminders work on this phone.</string>
+    <string name="new_task">New task</string>
+    <string name="shortcut_inbox">Add to Inbox</string>
+    <string name="shortcut_inbox_long">New task at the top of the Inbox</string>
+    <string name="new_task_hint">What needs doing?</string>
+    <string name="add">Add</string>
+    <string name="open_in_app">Open in the app</string>
+    <string name="added">Task added</string>
+    <string name="speak">Speak: tap, or hold while talking</string>
+    <string name="stop_listening">Stop listening</string>
+    <string name="listening_now">Listening</string>
+    <string name="let_go">Let go to stop</string>
+    <string name="speak_task">Speak a task</string>
+    <string name="voice_unavailable">Speech recognition isn\'t available on this phone</string>
+    <string name="voice_denied">Allow the microphone to speak tasks</string>
+    <string name="voice_failed">Didn\'t catch that</string>
+    <string name="description">Description</string>
+    <string name="remove_link">Remove link</string>
+    <string name="share_quick">Quick add to Ensydo</string>
+    <string name="process_text">Add to Ensydo</string>
+    <!-- The ongoing notification: "Ensydo · Today" (a tap opens Today) and its actions. -->
+    <string name="quick_add_title">%1$s · Today</string>
+    <string name="quick_add">Quick add</string>
+    <string name="action_speak">Speak</string>
+    <string name="today">Today</string>
+    <string name="today_none">Nothing due today</string>
+    <!-- From the third swipe on, the question in its place (Settings → Notifications in the app), then the Undo after Turn off. -->
+    <string name="quick_add_ask_title">Keep the “%1$s” notification?</string>
+    <string name="quick_add_ask_body">Show it again, hide it for 30 minutes or turn it off. You can change this any time in the app under Settings → Notifications.</string>
+    <string name="quick_add_show">Show again</string>
+    <string name="quick_add_snooze">Hide 30 min</string>
+    <string name="quick_add_turn_off">Turn off</string>
+    <string name="quick_add_off_title">“%1$s” turned off</string>
+    <string name="quick_add_off_body">Turn it on again in the app under Settings → Notifications.</string>
+    <string name="undo">Undo</string>
+    <string name="widget_logged_out">Open the app to log in</string>
+    <string name="widget_description">Today\'s and overdue tasks</string>
+    <plurals name="routines_due">
+        <item quantity="one">%d routine to do</item>
+        <item quantity="other">%d routines to do</item>
+    </plurals>
+    <plurals name="today_count">
+        <item quantity="one">%d task today</item>
+        <item quantity="other">%d tasks today</item>
+    </plurals>
+    <string name="channel_problems">Problems</string>
+    <string name="channel_problems_desc">When reminders might not arrive</string>
+    <string name="stale_title">Reminders might be out of date</string>
+    <string name="stale_body">Ensydo couldn\'t update them in the background for %1$d days. Open the app to fix it.</string>
+    <string name="signed_out_title">Signed out on this phone</string>
+    <string name="signed_out_body">Reminders of tasks already on this phone still come. Sign in again to get new tasks and changes.</string>
+    <string name="channel_backup">Backups</string>
+    <string name="backup_running">Backing up…</string>
+    <string name="backup_progress">%1$s of %2$s</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_failed">Backup failed</string>
+    <string name="backup_failed_body">Open the app\'s Settings › Backup to try again.</string>
+</resources>

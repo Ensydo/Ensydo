@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of the Listening pill's level bars (scaled with the voice). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/qa_on_recording" />
+    <corners android:radius="1.5dp" />
+</shape>

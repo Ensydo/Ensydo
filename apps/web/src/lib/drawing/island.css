@@ -1,0 +1,4 @@
+/* "Browse libraries" opens libraries.excalidraw.com: off (XHNK3oSe). The personal library stays. */
+.excalidraw .library-menu-browse-button {
+  display: none;
+}

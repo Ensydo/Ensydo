@@ -1,0 +1,261 @@
+/**
+ * Google Play's internal testing (RDNowZFa): every release's App Bundles go there, the phone's
+ * (`ensydo-<version>-<short>-play.aab`) to the internal track and the watch's (`…-wear.aab`, only
+ * in releases that built it: src/wear.ts) to the Wear OS internal track. Builds move on to closed
+ * testing and production by hand, in the Play Console.
+ *
+ * release.yaml's `play` job (after `android`, which attaches the bundles) and play.yaml (by hand,
+ * for any release: when Play was down or the key didn't exist yet) run `play-upload <tag>`: it
+ * downloads the release's bundles from Gitea and, per bundle, opens an edit with the Play
+ * Developer API (androidpublisher v3), uploads the bundle unless Play has its versionCode already
+ * (a rerun), sets the track's release (named after the version, `completed`: internal testing has
+ * no review, with the changes as its notes) and commits. DRY=1 validates the edit and deletes it
+ * instead of committing.
+ *
+ * The key: a service account's JSON key, base64, in the secret PLAY_SERVICE_ACCOUNT_B64; without
+ * it the step says so and does nothing (forks, self-hosters). The API calls are in
+ * play-google.ts, loaded only here, so the other release steps stay on Node's built-ins.
+ */
+import { createWriteStream, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as WebStream } from 'node:stream/web';
+import { setTimeout as delay } from 'node:timers/promises';
+import { backoff, type Release, transient } from './gitea.ts';
+import { versionCode, WEAR_AAB } from './wear.ts';
+
+/** The Play app */
+export const PACKAGE = 'com.ensydo.app';
+
+/** Play's limit on one language's release notes */
+export const NOTES_MAX = 500;
+
+const PHONE_AAB = /^ensydo-\d+\.\d+\.\d+(?:\+\d+)?-[0-9a-f]{7,40}-play\.aab$/;
+
+export type Kind = 'phone' | 'wear';
+
+export interface Bundle {
+  kind: Kind;
+  name: string;
+  /** Its versionCode: the release's build number (`ensydo-build:`), the watch's offset added */
+  code: number;
+}
+
+/**
+ * The internal testing track of each kind, in the order they are looked for in the app's tracks:
+ * the API documents `qa` and `wear:qa`, the Console and older clients say `internal`.
+ */
+const TRACKS: Record<Kind, string[]> = {
+  phone: ['internal', 'qa'],
+  wear: ['wear:internal', 'wear:qa'],
+};
+
+/** The release's bundles, phone first, with their versionCodes from its text */
+export function bundlesOf(r: Pick<Release, 'tag_name' | 'body' | 'assets'>): Bundle[] {
+  const m = /^ensydo-build: (\d+)\s*$/m.exec(r.body);
+  const out: Bundle[] = [];
+  const phone = r.assets.find((a) => PHONE_AAB.test(a.name));
+  const wear = r.assets.find((a) => WEAR_AAB.test(a.name));
+  if ((phone || wear) && !m) throw new Error(`${r.tag_name}'s text has no ensydo-build line`);
+  if (phone) out.push({ kind: 'phone', name: phone.name, code: Number(m![1]) });
+  if (wear) out.push({ kind: 'wear', name: wear.name, code: versionCode(Number(m![1])) });
+  return out;
+}
+
+/**
+ * The kind's internal track among the app's tracks; when the list has neither name (Play may leave
+ * out a track that never had a release), the first, so tracks.update gives Play's own answer.
+ */
+export function trackFor(kind: Kind, tracks: string[]): string {
+  return TRACKS[kind].find((n) => tracks.includes(n)) ?? TRACKS[kind][0]!;
+}
+
+/** Scopes whose changes users of the app don't see (the release tooling, the website, other apps) */
+const UNSEEN = new Set(['release', 'e2e', 'ci', 'site', 'deploy', 'desktop', 'extension', 'cli']);
+
+/** A task code (`RDNowZFa`, `3sjHeZGe`): 8 letters or digits, a digit or a capital past the first */
+const isCode = (s: string) => /^[A-Za-z0-9]{8}$/.test(s) && /\d|.[A-Z]/.test(s);
+
+/** The line without its trailing task codes (`… (aT1LO9WT, 4916343a)`) */
+function withoutCodes(line: string): string {
+  const m = /\s*\(([^()]+)\)$/.exec(line);
+  return m && m[1]!.split(', ').every(isCode) ? line.slice(0, m.index) : line;
+}
+
+/**
+ * The release notes for Play, in English (the release's text has no German): the changes the
+ * app's users see, as plain lines without scopes, task codes or markdown, cut at a whole line to
+ * NOTES_MAX. A release with none says so in one line.
+ */
+export function playNotes(body: string, version: string): string {
+  const changes = body.split(/^## Changes since .*$/m)[1] ?? '';
+  const lines: string[] = [];
+  for (const raw of changes.split('\n')) {
+    const m = /^- (?:\*\*([\w-]+):\*\* )?(.+)$/.exec(raw.trim());
+    if (!m || (m[1] && UNSEEN.has(m[1]))) continue;
+    const text = withoutCodes(m[2]!)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*`_]/g, '')
+      .trim();
+    if (text) lines.push(`• ${text.charAt(0).toUpperCase()}${text.slice(1)}`);
+  }
+  if (!lines.length) return `Ensydo ${version}: small fixes and improvements.`;
+  const more = '• …and more';
+  let out = '';
+  for (const [i, l] of lines.entries()) {
+    const next = out ? `${out}\n${l}` : l;
+    const rest = i < lines.length - 1 ? `\n${more}` : '';
+    if ((next + rest).length > NOTES_MAX) return out ? `${out}\n${more}` : l.slice(0, NOTES_MAX);
+    out = next;
+  }
+  return out;
+}
+
+/** What a track's release is set to */
+export interface TrackRelease {
+  name: string;
+  versionCodes: string[];
+  status: 'completed';
+  releaseNotes: { language: string; text: string }[];
+}
+
+/** The Play Developer API's edits, as the upload uses them (play-google.ts; fakes in tests) */
+export interface Edits {
+  /** A new edit's ID */
+  insert(): Promise<string>;
+  /** The versionCodes of the app's bundles */
+  bundles(edit: string): Promise<number[]>;
+  /** Uploads a bundle; its versionCode */
+  upload(edit: string, file: string): Promise<number>;
+  /** The app's track names */
+  tracks(edit: string): Promise<string[]>;
+  setTrack(edit: string, track: string, release: TrackRelease): Promise<void>;
+  validate(edit: string): Promise<void>;
+  commit(edit: string): Promise<void>;
+  remove(edit: string): Promise<void>;
+}
+
+export interface PublishOpts {
+  version: string;
+  notes: string;
+  dry: boolean;
+  log: (line: string) => void;
+}
+
+/** One bundle onto its internal track, in an edit of its own (a watch failure keeps the phone's) */
+export async function publish(
+  edits: Edits,
+  b: Bundle & { file: string },
+  o: PublishOpts,
+): Promise<void> {
+  const edit = await edits.insert();
+  try {
+    // Before the upload: tens of MB for nothing when the track is wrong.
+    const listed = await edits.tracks(edit);
+    const track = trackFor(b.kind, listed);
+    if (!listed.includes(track)) o.log(`${track} isn't among ${listed.join(', ')}: trying it`);
+    if ((await edits.bundles(edit)).includes(b.code))
+      o.log(`${b.name}: Play has versionCode ${b.code} already, not uploading it again`);
+    else {
+      const code = await edits.upload(edit, b.file);
+      if (code !== b.code)
+        throw new Error(`${b.name} is versionCode ${code}, the release says ${b.code}`);
+      o.log(`${b.name}: uploaded, versionCode ${code}`);
+    }
+    await edits.setTrack(edit, track, {
+      name: o.version,
+      versionCodes: [String(b.code)],
+      status: 'completed',
+      releaseNotes: [{ language: 'en-US', text: o.notes }],
+    });
+    if (o.dry) {
+      await edits.validate(edit);
+      await edits.remove(edit);
+      o.log(`DRY: ${b.name} would go to ${track} as ${o.version} (edit validated and deleted)`);
+    } else {
+      await edits.commit(edit);
+      o.log(`${b.name}: on ${track} as ${o.version}`);
+    }
+  } catch (err) {
+    await edits.remove(edit).catch(() => {});
+    throw err;
+  }
+}
+
+/** Downloads a release file (`url`: its browser_download_url) to `dir`, tried again like Gitea's API calls */
+export async function download(
+  url: string,
+  token: string,
+  dir: string,
+  name: string,
+  f: typeof fetch = fetch,
+  { tries = 5, wait = delay }: { tries?: number; wait?: (ms: number) => Promise<unknown> } = {},
+): Promise<string> {
+  let res: Response | null;
+  for (let n = 1; ; n++) {
+    res = await f(url, { headers: { Authorization: `token ${token}` } }).catch(() => null);
+    if ((res?.ok && res.body) || n === tries || (res && !transient(res.status))) break;
+    await wait(backoff(n));
+  }
+  if (!res?.ok || !res.body) throw new Error(`GET ${url}: ${res?.status ?? 'no answer'}`);
+  const file = join(dir, name);
+  await pipeline(Readable.fromWeb(res.body as WebStream), createWriteStream(file));
+  return file;
+}
+
+/** The error's message only: a client's error object can carry its request, tokens included */
+export const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export interface UploadDeps {
+  /** The release's bundles' source */
+  release: (tag: string) => Promise<Release | null>;
+  /** The base64 service-account key; empty: not set */
+  key: string | undefined;
+  /** The API for the key (play-google.ts) */
+  edits: (key: string) => Promise<Edits>;
+  fetchFile: (url: string, dir: string, name: string) => Promise<string>;
+  dry: boolean;
+  log: (line: string) => void;
+}
+
+/**
+ * The step (`play-upload <tag>`): the release's bundles onto Play's internal tracks. Each bundle
+ * is tried; the first failure is thrown once all were (the job goes red, ensydo-ship warns).
+ */
+export async function upload(tag: string, d: UploadDeps): Promise<'skipped' | 'none' | 'done'> {
+  if (!d.key) {
+    d.log('no PLAY_SERVICE_ACCOUNT_B64 secret: not uploading to Google Play');
+    return 'skipped';
+  }
+  const rel = await d.release(tag);
+  if (!rel) throw new Error(`no release ${tag}`);
+  const bundles = bundlesOf(rel);
+  if (!bundles.length) {
+    d.log(
+      `${tag} has no .aab attached (built without the upload key, or pruned): nothing for Google Play`,
+    );
+    return 'none';
+  }
+  const version = tag.replace(/^v/, '');
+  const notes = playNotes(rel.body, version);
+  d.log(`release notes (${notes.length} characters):\n${notes}`);
+  const edits = await d.edits(d.key);
+  const dir = mkdtempSync(join(tmpdir(), 'play-'));
+  let failed: Error | null = null;
+  for (const b of bundles) {
+    try {
+      const url = rel.assets.find((a) => a.name === b.name)?.browser_download_url;
+      if (!url) throw new Error(`${b.name} has no download URL`);
+      const file = await d.fetchFile(url, dir, b.name);
+      await publish(edits, { ...b, file }, { version, notes, dry: d.dry, log: d.log });
+    } catch (err) {
+      const e = new Error(`Google Play, ${b.name}: ${messageOf(err)}`);
+      d.log(e.message);
+      failed ??= e;
+    }
+  }
+  if (failed) throw failed;
+  return 'done';
+}

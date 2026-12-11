@@ -1,0 +1,42 @@
+---
+title: Sign-in
+description: Email and password, passkeys, and who may sign up.
+---
+
+People sign in with **email and password**. They can add **passkeys** afterwards (Settings ›
+Privacy & security).
+
+Signing in and unlocking are two things here. Signing in proves who someone is to your server.
+Unlocking decrypts their data on the device, and the server can’t do that for them:
+
+The password does both. It never reaches the server as it is: the app derives a login key from
+it and keeps the rest for unlocking.
+
+Everyone also gets a **recovery key** at setup, which unlocks when the password is lost.
+
+## Who may sign up
+
+By default anyone who reaches your server can create an account. Once yours exists, switch to
+invitations (Admin, or [`invite`](/docs/self-hosting/users/#admin-commands)):
+
+```ini title=".env"
+ENSYDO_PASSWORD_SIGNUP=invite
+```
+
+## Password accounts
+
+Always on. Only the sign-up policy is a setting:
+
+```ini title=".env"
+# open: anyone who reaches the server (default). invite: only people an admin invited.
+ENSYDO_PASSWORD_SIGNUP=invite
+```
+
+A forgotten password: with [email](/docs/self-hosting/configuration/#email) set up, people reset it themselves. Without, an
+admin sets a new one with [`set-password`](/docs/self-hosting/users/#admin-commands). Either way the person then
+unlocks once with their recovery key.
+
+## Passkeys
+
+Passkeys work with no setup on your side, over HTTPS. They’re tied to the host name of
+`ENSYDO_APP_URL`, so changing your domain later means people register their passkeys again.

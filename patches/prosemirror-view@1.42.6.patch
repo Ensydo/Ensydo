@@ -1,0 +1,36 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index d52a5260a7b9924b2865053ea1e8c6484225277b..2151ca2ff1cd8fca4c613249e58f3b9647ae413a 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -3681,7 +3681,13 @@ handlers.focus = function (view) {
+     view.dom.classList.add("ProseMirror-focused");
+     view.domObserver.start();
+     view.focused = true;
++    // Not over a selection the user made meanwhile (patched, X6k6EYGa): the click that gave it
++    // focus, or keys pressed since. Running late on a busy page, this came before the
++    // selectionchange that tells of it and put the old selection back over it.
++    var focusedAt = view.input.lastFocus,
++      byPointer = !!view.input.mouseDown;
+     setTimeout(function () {
++      if (byPointer || view.input.lastClick.time > focusedAt || view.input.lastKeyCodeTime >= focusedAt) return;
+       if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange())) selectionToDOM(view);
+     }, 20);
+   }
+diff --git a/dist/index.js b/dist/index.js
+index dc0d117b85e1da3eae915b4d8ff8e5e604683861..0b77c8e22545d85cdb9e99a5806ede7d5c73e3f9 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3927,7 +3927,13 @@ handlers.focus = view => {
+         view.dom.classList.add("ProseMirror-focused");
+         view.domObserver.start();
+         view.focused = true;
++        // Not over a selection the user made meanwhile (patched, X6k6EYGa): the click that gave it
++        // focus, or keys pressed since. Running late on a busy page, this came before the
++        // selectionchange that tells of it and put the old selection back over it.
++        let focusedAt = view.input.lastFocus, byPointer = !!view.input.mouseDown;
+         setTimeout(() => {
++            if (byPointer || view.input.lastClick.time > focusedAt || view.input.lastKeyCodeTime >= focusedAt)
++                return;
+             if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
+                 selectionToDOM(view);
+         }, 20);

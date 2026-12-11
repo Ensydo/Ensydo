@@ -1,0 +1,9 @@
+# The Windows app is a per-user NSIS installer, cross-built in Wine; updates install once it's out of sight
+
+`apps/desktop/windows`, `scripts/windows.ts`, `src/updates.ts`.
+
+- **electron-builder's NSIS target, one click, per user (`%LOCALAPPDATA%\Programs\Ensydo`), `deleteAppDataOnUninstall: false`.** **Why:** no admin prompt, and electron-updater's NSIS updater is the most used update path for Electron on Windows. electron-builder recommends it over Squirrel.Windows, and MSIX needs a certificate or the Store. The data folder (`%APPDATA%\com.ensydo.app`) is outside the install folder, so neither an update nor an uninstall touches it.
+- **Cross-built on Linux in `electronuserland/builder:wine` (Wine 11), no Windows runner.** **Why:** makensis runs natively but electron-builder runs the uninstaller stub and rcedit through Wine (32-bit too). Debian's Wine 8 builds it but can't run Electron; Wine 11 runs the app, so the same image builds (CI job `windows`) and tests (`windows/test`: install → update by the app → uninstall keeps the data → install again). The image is ~6 GB.
+- **The update URL is a build setting (`ENSYDO_DESKTOP_UPDATE_URL`, electron-updater's generic provider):** without one there is no `app-update.yml` and no update checks.
+- **A downloaded update installs only when no window shows (closed to the background) or the app quits, silently, and the app starts again in the background (`hiddenOnce`).** **Why:** the app lives in the background (tray, shortcut, start at login), so "on quit" alone could wait for weeks, and closing an open window under the user would lose what they're typing. A new database format is copied first by the new version's start (copyBeforeUpdate), however the update arrived.
+- **Unsigned for now:** SmartScreen warns on first start. The options and costs are in `apps/desktop/windows/README.md` (Azure Trusted Signing the cheapest fit).

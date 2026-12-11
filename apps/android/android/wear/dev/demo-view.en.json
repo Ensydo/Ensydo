@@ -1,0 +1,149 @@
+{
+ "v": 1,
+ "ready": true,
+ "today": [
+  {
+   "id": "bug",
+   "title": "Fix the bug that hides this task",
+   "due": "Nov 8",
+   "late": true,
+   "priority": 2,
+   "occ": ""
+  },
+  {
+   "id": "table",
+   "title": "Book a table for Friday",
+   "due": "12:30 PM",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "report",
+   "title": "Write the quarterly report",
+   "due": "",
+   "late": false,
+   "priority": 2,
+   "occ": ""
+  },
+  {
+   "id": "yoga",
+   "title": "Yoga",
+   "due": "6:30 PM",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "logo",
+   "title": "Pick a logo colour",
+   "due": "",
+   "late": false,
+   "priority": 2,
+   "occ": ""
+  }
+ ],
+ "upcoming": [
+  {
+   "id": "dentist",
+   "title": "Dentist",
+   "due": "8:30 AM",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "plants",
+   "title": "Water the plants",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "bike",
+   "title": "Fix the bike light",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "planning",
+   "title": "Team planning",
+   "due": "10:00 AM",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "grandma",
+   "title": "Call Grandma",
+   "due": "5:00 PM",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "library",
+   "title": "Return the library books",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "sam",
+   "title": "1:1 with Sam",
+   "due": "3:00 PM",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+3"
+  }
+ ],
+ "inbox": [
+  {
+   "id": "garden",
+   "title": "Ideas for the garden",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "passport",
+   "title": "Renew passport",
+   "due": "",
+   "late": false,
+   "priority": 3,
+   "occ": ""
+  },
+  {
+   "id": "podcast",
+   "title": "Look up that podcast",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  }
+ ],
+ "lists": [
+  {
+   "id": "inbox",
+   "name": "Inbox",
+   "inbox": true
+  },
+  {
+   "id": "home",
+   "name": "Home",
+   "inbox": false
+  }
+ ]
+}

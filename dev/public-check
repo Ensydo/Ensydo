@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The public tree's guard (AGENTS.md, Workflow): gitleaks over the tracked files (secrets; its
+# exceptions in .gitleaks.toml) and packages/release/src/public-check.ts (internal hosts, LAN
+# addresses, build-box and runner names; exceptions in dev/public-check.allow).
+#   dev/public-check [<rev>]   # the working tree's tracked files, or a commit's
+# gitleaks comes from PATH, else Docker; with neither (a contributor's laptop) the secrets part
+# is skipped with a note, and CI runs it.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+rev=${1:-}
+GITLEAKS_IMAGE=zricethezav/gitleaks:v8.21.2
+
+node packages/release/src/public-check.ts ${rev:+"$rev"}
+
+# gitleaks scans a directory: the tracked files of the tree in question, in a scratch copy.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/public-check.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+git archive --format=tar "${rev:-HEAD}" | tar -x -C "$tmp"
+if [ -z "$rev" ]; then
+  # The working tree: tracked files as they are now, not as committed.
+  git ls-files -z --modified | xargs -0 -r -I{} cp --parents {} "$tmp" 2>/dev/null || true
+fi
+cp .gitleaks.toml "$tmp/.gitleaks.toml"
+args=(dir . --no-banner --redact --config .gitleaks.toml)
+if command -v gitleaks > /dev/null 2>&1; then
+  (cd "$tmp" && gitleaks "${args[@]}")
+elif command -v docker > /dev/null 2>&1 && docker info > /dev/null 2>&1; then
+  # Docker's bind mounts may only reach some paths: copy in through stdin.
+  tar -C "$tmp" -c . | docker run --rm -i --entrypoint sh "$GITLEAKS_IMAGE" -c \
+    'mkdir /scan && tar -x -C /scan && cd /scan && gitleaks "$@"' sh "${args[@]}"
+else
+  echo "public-check: no gitleaks (PATH) or Docker here, secrets not scanned (CI scans them)" >&2
+fi
+echo "public-check: no secrets"

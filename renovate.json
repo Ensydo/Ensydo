@@ -1,0 +1,48 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only the Docker images (Dockerfiles, compose files, the workflows' job and service images): npm stays manual, with CI's pnpm audit gate (docs/decisions/renovate-updates-the-docker-images-only.md).",
+  "extends": ["config:best-practices"],
+  "enabledManagers": ["dockerfile", "docker-compose", "github-actions"],
+  "ignorePaths": ["compose.example.yaml"],
+  "schedule": ["* 21-23 * * 0"],
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "automerge": true,
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "Workflow files: only their container and service images, not the actions",
+      "matchManagers": ["github-actions"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["docker"],
+      "enabled": true
+    },
+    {
+      "description": "Majors (node 24, postgres 18 = prod's server for pg_dump) are a decision, not a bump",
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Must match @playwright/test from the lockfile; updated together by hand",
+      "matchPackageNames": ["mcr.microsoft.com/playwright"],
+      "enabled": false
+    },
+    {
+      "description": "Built locally or by CI, not pulled",
+      "matchPackageNames": [
+        "Ensydo",
+        "ensydo-backup",
+        "ensydo-e2e-runner",
+        "ensydo-e2e-android",
+        "ensydo-android-emu"
+      ],
+      "enabled": false
+    }
+  ]
+}

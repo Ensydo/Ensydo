@@ -1,0 +1,4 @@
+# Links to tasks are chips, opened in the app
+
+- **A link to one of this server's tasks (`/t/<code>`) shows as a chip** (`lib/task-links.svelte.ts`, `.task-link` in `layout.css`): a tinted pill with a rounded square like a task's checkbox and the task's title, read from this device's data (filled with a check and struck through when done). A labelled link `[text](…)` keeps its text in the chip. In titles, descriptions (in the editor, a decoration: the address shows while the cursor is in it) and comments. Clicked, task and list links open in the app as a search result would, never a new tab or Custom Tab.
+  **Why:** a link to a task the user can't see must not leak anything: such a chip shows only the code the link holds anyway (dashed square), and the title is never written into the text (shared lists would carry it to people who can't see the task).

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=ensydo
+Comment=End-to-end encrypted tasks
+Exec=ensydo-desktop %U
+Icon=com.ensydo.app
+Terminal=false
+Categories=Office;ProjectManagement;
+StartupWMClass=com.ensydo.app
+MimeType=x-scheme-handler/ensydo;
+Actions=quick-add;
+
+[Desktop Action quick-add]
+Name=Quick add
+Exec=ensydo-desktop --quick-add

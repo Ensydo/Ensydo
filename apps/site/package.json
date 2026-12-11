@@ -1,0 +1,22 @@
+{
+  "name": "@ensydo/site",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --host 0.0.0.0 --port 58003",
+    "build": "astro build",
+    "preview": "astro preview --host 0.0.0.0 --port 58003",
+    "test:layout": "playwright test"
+  },
+  "devDependencies": {
+    "@astrojs/markdown-remark": "^7.3.9",
+    "@astrojs/starlight": "^0.43.1",
+    "@playwright/test": "1.65.1",
+    "astro": "^7.4.12",
+    "mermaid": "^12.3.0",
+    "sharp": "^0.35.5",
+    "unist-util-visit": "^5.2.0",
+    "uqr": "^0.1.3"
+  }
+}

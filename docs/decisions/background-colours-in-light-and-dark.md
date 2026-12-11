@@ -1,0 +1,7 @@
+# Background colours in light and dark
+
+- **Settings › Appearance › Background: one colour for light, one for dark**, synced like the accent (`lightBackground`, `darkBackground` in the settings record). Light: White (the default), Paper, Ivory. Dark: Ash (the default), Charcoal, Graphite. An unknown name (a removed colour) shows the default. **Why:** a little choice without a different look: lighter darks and warmer lights, plus pure white.
+- **Only the default hues in other strengths:** light is hue 85 with more colour each step (Paper `oklch(0.995 0.0035 85)`, Ivory `oklch(0.989 0.009 85)`), dark is hue 286 with the same colour at other lightnesses (Graphite `oklch(0.207 0.006 286)`, Charcoal `oklch(0.235 0.006 286)`, Ash `oklch(0.265 0.006 286)`), each written as its exact 8-bit sRGB value like the defaults. Grey text stays at 4.5:1 or more on every one. **Why:** no tint change; the exact values for the reason in `layout.css`'s `--background`.
+- **No true black.** **Why:** black glares (17.6:1 text) and smears on OLED when scrolling.
+- **Every surface follows the base colour:** cards, menus, greys and the islands are steps from `--background`. `--sidebar` is the page colour in both themes. **Why:** the sidebar, the islands and the page are one colour.
+- **Applied before the app starts:** the synced values keep a copy on the device (`ensydo:light-bg`, `ensydo:dark-bg`) that `app.html` reads. **Why:** no flash of the default colour on start.

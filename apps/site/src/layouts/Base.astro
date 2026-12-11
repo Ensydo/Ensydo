@@ -1,0 +1,748 @@
+---
+/** Every page's frame: head, the sticky header and the footer, in the page's language (i18n.ts). */
+import GitHub from '../components/GitHub.astro';
+import Prefs from '../components/Prefs.astro';
+import { THEME_ICONS } from '../components/theme-icons';
+import { LANGS, langOf, localize, pick, unlocalize } from '../i18n';
+import { APP, DOCS, FEATURES, GITHUB } from '../links';
+import '../styles/site.css';
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const darkColor = '#111114';
+const path = Astro.url.pathname;
+const lang = langOf(path);
+const en = unlocalize(path);
+const here = (p: string) => localize(lang, p);
+const home = en === '/';
+// On the home page the section links scroll; elsewhere they go back to it.
+const at = (hash: string) => (home ? hash : `${here('/')}${hash}`);
+const t = pick(lang, {
+  en: {
+    features: 'Features',
+    privacy: 'Privacy',
+    pricing: 'Pricing',
+    download: 'Download',
+    docs: 'Docs',
+    guide: 'Guide',
+    imprint: 'Imprint',
+    deleteAccount: 'Delete account',
+    open: 'Open the app',
+    home: 'Ensydo, home',
+    menu: 'Menu',
+    resources: 'Resources',
+    privacyLine: 'What’s encrypted, what the server knows',
+    guideLine: 'How to use Ensydo, topic by topic',
+    docsLine: 'Self-hosting and the encryption in detail',
+    language: 'Language',
+    theme: 'Theme',
+    toLight: 'Switch to light theme',
+    toDark: 'Switch to dark theme',
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
+  },
+  de: {
+    features: 'Funktionen',
+    privacy: 'Datenschutz',
+    pricing: 'Preise',
+    download: 'Download',
+    docs: 'Doku',
+    guide: 'Anleitung',
+    imprint: 'Impressum',
+    deleteAccount: 'Konto löschen',
+    open: 'App öffnen',
+    home: 'Ensydo, Startseite',
+    menu: 'Menü',
+    resources: 'Ressourcen',
+    privacyLine: 'Was verschlüsselt ist, was der Server weiß',
+    guideLine: 'So nutzt du Ensydo, Thema für Thema',
+    docsLine: 'Selbst hosten und die Verschlüsselung im Detail (Englisch)',
+    language: 'Sprache',
+    theme: 'Design',
+    toLight: 'Zum hellen Design wechseln',
+    toDark: 'Zum dunklen Design wechseln',
+    system: 'System',
+    light: 'Hell',
+    dark: 'Dunkel',
+  },
+});
+const docsLang = lang === 'en' ? undefined : 'en';
+// The bar: the three things people come for, then the rest under Resources.
+const links = [
+  // The guide counts as Features too (its link is in Resources, the footer and every feature).
+  {
+    label: t.features,
+    href: here(FEATURES),
+    current: en.startsWith(FEATURES),
+  },
+  { label: t.pricing, href: at('#pricing') },
+  { label: t.download, href: here('/download/'), current: en.startsWith('/download') },
+];
+const resources = [
+  { label: t.privacy, line: t.privacyLine, href: at('#privacy') },
+  { label: t.guide, line: t.guideLine, href: here('/guide/'), current: en.startsWith('/guide') },
+  // The docs are in English only.
+  { label: t.docs, line: t.docsLine, href: DOCS, hreflang: docsLang },
+];
+// Each in its own name; a new language is one more line (and i18n.ts).
+const languages = [
+  { value: 'en', label: 'English', href: en },
+  { value: 'de', label: 'Deutsch', href: localize('de', en) },
+];
+const site = Astro.site ?? new URL('https://app.ensydo.com');
+const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).href;
+---
+
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {LANGS.map((l) => <link rel="alternate" hreflang={l} href={alternate(l)} />)}
+    <link rel="alternate" hreflang="x-default" href={alternate('en')} />
+    <script is:inline define:vars={{ lang, enPath: en, dePath: localize('de', en) }}>
+      // The language: the reader's pick in the header, else the system's (its first of English and
+      // German). Without a pick only English → German: crawlers read with English settings, and a
+      // redirect away from /de/ would take the German pages out of search (i18n.ts).
+      (() => {
+        let pick = '';
+        try {
+          pick = localStorage.getItem('site-language') || '';
+        } catch {}
+        const system =
+          (navigator.languages || [navigator.language])
+            .map((l) => (l || '').slice(0, 2).toLowerCase())
+            .find((l) => l === 'en' || l === 'de') || 'en';
+        const want = pick === 'en' || pick === 'de' ? pick : system;
+        if (want !== lang && (pick || want === 'de'))
+          location.replace((want === 'de' ? dePath : enPath) + location.search + location.hash);
+      })();
+    </script>
+    <!-- The icon: public/favicon.svg is the mark (nav, footer, docs logo, tab), favicon-32.png its
+         32 px PNG, apple-touch-icon.png the tile at 180 px. All three are written by `pnpm assets`
+         (assets/README.md). -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!-- The wordmark's font is also the home page's headline, which waits for it to start. -->
+    <link
+      rel="preload"
+      href="/fonts/plus-jakarta-sans-latin-700-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" data-scheme="light" />
+    <meta name="theme-color" content={darkColor} media="(prefers-color-scheme: dark)" data-scheme="dark" />
+    <script is:inline>
+      // The colours before the first paint: the reader's pick in the footer, else the system's. The
+      // docs (Starlight) keep theirs under the same key, so one choice holds on every page.
+      (() => {
+        let pick = '';
+        try {
+          pick = localStorage.getItem('starlight-theme') || '';
+        } catch {}
+        const dark = pick ? pick === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+    <slot name="head" />
+    <!-- Anonymous visit counts (Aq2zw1u5): empty unless the server is set up for them (Caddyfile, /stats). -->
+    <script is:inline defer src="/stats/script.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <nav class="wrap nav" aria-label="Main">
+        <a href={here('/')} class="brand" aria-label={t.home}
+          ><img class="brand-icon" src="/favicon.svg" alt="" width="30" height="30" /><span class="wordmark">Ensydo</span></a
+        >
+        <div class="links">
+          {
+            links.map((l) => (
+              <a href={l.href} aria-current={l.current ? 'page' : undefined}>
+                {l.label}
+              </a>
+            ))
+          }
+          <details class="drop resources">
+            <summary aria-current={resources.some((r) => r.current) ? 'page' : undefined}>
+              {t.resources}
+              <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="pop">
+              {
+                resources.map((r) => (
+                  <a
+                    href={r.href}
+                    hreflang={r.hreflang}
+                    aria-current={r.current ? 'page' : undefined}
+                  >
+                    <strong>{r.label}</strong>
+                    <span>{r.line}</span>
+                  </a>
+                ))
+              }
+            </div>
+          </details>
+        </div>
+        <!-- Language: an icon menu (Kr5QUhNs), System or a pick; it's a list, so more languages fit.
+             Theme: one button showing the theme on screen (sun or moon) that switches to the other.
+             Both hidden until the scripts below make them work (the page then follows the system). -->
+        <details class="drop language icon" hidden>
+          <summary aria-label={t.language} title={t.language}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" />
+            </svg>
+          </summary>
+          <div class="pop narrow" role="group" aria-label={t.language}>
+            <button type="button" data-language="auto">{t.system}</button>
+            {
+              languages.map((l) => (
+                <a href={l.href} hreflang={l.value} lang={l.value} data-language={l.value}>
+                  {l.label}
+                </a>
+              ))
+            }
+          </div>
+        </details>
+        <button
+          type="button"
+          class="icon theme-toggle"
+          hidden
+          aria-label={t.theme}
+          data-to-light={t.toLight}
+          data-to-dark={t.toDark}
+        >
+          {
+            (['light', 'dark'] as const).map((v) => (
+              <svg class={`show-${v}`} viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d={THEME_ICONS[v]} />
+              </svg>
+            ))
+          }
+        </button>
+        <GitHub class="gh-wide" />
+        <a class="btn primary small" href={`${APP}?ref=site-nav`} data-umami-event="open-app">{t.open}</a>
+        <GitHub compact class="gh-phone" />
+        <!-- Phones: the same links behind a menu button (works without script; the script closes it). -->
+        <details class="menu">
+          <summary aria-label={t.menu}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path class="open" d="M4 7h16M4 12h16M4 17h16" />
+              <path class="close" d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </summary>
+          <div class="panel">
+            {
+              [...links, ...resources].map((l) => (
+                <a
+                  href={l.href}
+                  hreflang={'hreflang' in l ? l.hreflang : undefined}
+                  aria-current={l.current ? 'page' : undefined}
+                >
+                  {l.label}
+                </a>
+              ))
+            }
+            <div class="menu-prefs">
+              <Prefs />
+            </div>
+          </div>
+        </details>
+      </nav>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="wrap foot">
+      <div class="foot-start">
+        <span class="foot-brand"><img class="brand-icon" src="/favicon.svg" alt="" width="20" height="20" /><span class="wordmark">Ensydo</span></span>
+      </div>
+      <nav aria-label="Footer">
+        <a href={here(FEATURES)}>{t.features}</a>
+        <a href={here('/guide/')}>{t.guide}</a>
+        <a href={at('#pricing')}>{t.pricing}</a>
+        <a href={here('/download/')}>{t.download}</a>
+        <a href={DOCS} hreflang={lang === 'en' ? undefined : 'en'}>{t.docs}</a>
+        <a href={GITHUB} data-umami-event="github">GitHub</a>
+        <a href={here('/privacy/')}>{t.privacy}</a>
+        <a href={here('/delete-account/')}>{t.deleteAccount}</a>
+        <a href="#">{t.imprint}</a>
+      </nav>
+    </footer>
+    <script is:inline>
+      // The theme: it follows the system until the reader switches (the header's sun/moon button,
+      // the phone menu's Light/Dark). A switch is kept for later visits, unless it lands on the
+      // system's theme: then the pick is forgotten and the page follows the system again.
+      // Screenshots (components/Shot.astro) and the browser's bar follow it too. The docs
+      // (Starlight) keep theirs under the same key, so one choice holds everywhere.
+      (() => {
+        const key = 'starlight-theme';
+        const system = matchMedia('(prefers-color-scheme: dark)');
+        const systemTheme = () => (system.matches ? 'dark' : 'light');
+        const colors = {
+          light: '#fcfcfd',
+          dark: document.documentElement.dataset.dark ? '#141518' : '#111114',
+        };
+        const load = () => {
+          try {
+            const t = localStorage.getItem(key);
+            return t === 'light' || t === 'dark' ? t : 'auto';
+          } catch {
+            return 'auto';
+          }
+        };
+        const apply = (pick) => {
+          const theme = pick === 'auto' ? systemTheme() : pick;
+          const root = document.documentElement;
+          root.dataset.theme = theme;
+          const media =
+            pick === 'auto' ? '(prefers-color-scheme: dark)' : theme === 'dark' ? 'all' : 'not all';
+          document.querySelectorAll('source[data-dark]').forEach((s) => {
+            if (s.media !== media) s.media = media;
+          });
+          document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+            m.content = colors[pick === 'auto' ? m.dataset.scheme : theme];
+          });
+          document.querySelectorAll('.set.theme input').forEach((i) => (i.checked = i.value === theme));
+          document.querySelectorAll('.theme-toggle').forEach((b) => {
+            const label = theme === 'dark' ? b.dataset.toLight : b.dataset.toDark;
+            b.setAttribute('aria-label', label);
+            b.title = label;
+          });
+        };
+        const choose = (theme) => {
+          const pick = theme === systemTheme() ? 'auto' : theme;
+          try {
+            localStorage.setItem(key, pick === 'auto' ? '' : pick);
+          } catch {}
+          apply(pick);
+        };
+        document.querySelectorAll('.theme-toggle').forEach((b) => {
+          b.hidden = false;
+          b.addEventListener('click', () =>
+            choose(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
+          );
+        });
+        document.querySelectorAll('.set.theme').forEach((set) => {
+          set.hidden = false;
+          set.addEventListener('change', (e) => choose(e.target.value));
+        });
+        system.addEventListener('change', () => load() === 'auto' && apply('auto'));
+        // A pick in another tab (or the docs)
+        addEventListener('storage', (e) => e.key === key && apply(load()));
+        apply(load());
+      })();
+    </script>
+    <script is:inline>
+      // The language: System or a pick (the header's language menu, the phone menu). A pick is kept
+      // and the head's script follows it on every page; System forgets it and goes to the system's.
+      (() => {
+        const key = 'site-language';
+        let pick = '';
+        try {
+          pick = localStorage.getItem(key) || '';
+        } catch {}
+        const current = pick === 'en' || pick === 'de' ? pick : 'auto';
+        const system =
+          (navigator.languages || [navigator.language])
+            .map((l) => (l || '').slice(0, 2).toLowerCase())
+            .find((l) => l === 'en' || l === 'de') || 'en';
+        // Where each language's version of this page is
+        const hrefs = {};
+        document.querySelectorAll('a[data-language], .set.language input').forEach((el) => {
+          hrefs[el.dataset.language || el.value] = el.getAttribute('href') || el.dataset.href;
+        });
+        const choose = (choice) => {
+          try {
+            if (choice === 'auto') localStorage.removeItem(key);
+            else localStorage.setItem(key, choice);
+          } catch {}
+          const to = hrefs[choice === 'auto' ? system : choice];
+          if (to && to !== location.pathname) location.assign(to + location.hash);
+          else location.reload();
+        };
+        document.querySelectorAll('.drop.language').forEach((d) => {
+          d.hidden = false;
+          d.querySelectorAll('[data-language]').forEach((el) => {
+            const on = el.dataset.language === current;
+            el.setAttribute(el.tagName === 'A' ? 'aria-current' : 'aria-pressed', String(on));
+            el.addEventListener('click', (e) => {
+              e.preventDefault();
+              choose(el.dataset.language);
+            });
+          });
+        });
+        document.querySelectorAll('.set.language').forEach((set) => {
+          set.hidden = false;
+          set.querySelectorAll('input').forEach((i) => (i.checked = i.value === current));
+          set.addEventListener('change', (e) => choose(e.target.value));
+        });
+      })();
+    </script>
+    <script is:inline>
+      // The header's menus (Resources, the language) and the phone menu close with a click
+      // elsewhere, a picked link (same-page links don't reload) or Escape.
+      const popups = document.querySelectorAll('.menu, .drop');
+      popups.forEach((d) => {
+        d.addEventListener('click', (e) => {
+          if (e.target.closest('a')) d.open = false;
+        });
+      });
+      document.addEventListener('click', (e) => {
+        popups.forEach((d) => {
+          if (d.open && !d.contains(e.target)) d.open = false;
+        });
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        popups.forEach((d) => {
+          if (!d.open) return;
+          d.open = false;
+          d.querySelector('summary').focus();
+        });
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    backdrop-filter: blur(14px) saturate(1.4);
+    background: color-mix(in oklch, var(--bg) 80%, transparent);
+    border-bottom: 1px solid color-mix(in oklch, var(--line) 60%, transparent);
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    height: 64px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 23px;
+    line-height: 1;
+    text-decoration: none;
+  }
+  .foot-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .links {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin-left: auto;
+    font-size: 15px;
+  }
+  .nav :global(.gh-wide) {
+    margin-right: -10px;
+  }
+  .nav :global(.gh-phone) {
+    display: none;
+  }
+  .links a {
+    text-decoration: none;
+    color: var(--muted);
+  }
+  .links a:hover,
+  .links a[aria-current] {
+    color: var(--ink);
+  }
+  .btn.small {
+    --fold: 11px; /* 16/56 of its 40 px */
+    flex: none;
+    white-space: nowrap;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .menu {
+    display: none;
+  }
+  /* Resources and the language: menus under the bar, as quiet as its links. */
+  .drop {
+    position: relative;
+  }
+  .drop[hidden] {
+    display: none;
+  }
+  .drop summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    color: var(--muted);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .drop summary::-webkit-details-marker {
+    display: none;
+  }
+  .drop summary:hover,
+  .drop[open] summary,
+  .drop summary[aria-current] {
+    color: var(--ink);
+  }
+  .drop summary:focus-visible,
+  .icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 999px;
+  }
+  .drop svg,
+  .icon svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .drop[open] .chev {
+    transform: rotate(180deg);
+  }
+  .pop {
+    position: absolute;
+    left: -14px;
+    top: calc(100% + 14px);
+    width: 300px;
+    display: grid;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg);
+    box-shadow: var(--shadow-lg);
+  }
+  .pop a,
+  .pop button {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .pop button:has(svg) {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  .pop a:hover,
+  .pop button:hover,
+  .pop a:focus-visible,
+  .pop button:focus-visible {
+    background: var(--panel);
+    outline: none;
+  }
+  .pop a span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .pop.narrow {
+    left: auto;
+    right: -4px;
+    width: 180px;
+  }
+  /* The current choice: bold, with a tick at the end. */
+  .pop [aria-current='true'],
+  .pop [aria-pressed='true'] {
+    font-weight: 650;
+  }
+  .pop [aria-current='true']::after,
+  .pop [aria-pressed='true']::after {
+    content: '✓';
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--accent);
+  }
+  /* The two icons: round buttons like the GitHub one, without its border. */
+  .icon summary,
+  button.icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .icon summary:hover,
+  .icon[open] summary,
+  button.icon:hover {
+    background: var(--panel);
+    color: var(--ink);
+  }
+  .drop.icon + .drop.icon {
+    margin-left: -18px;
+  }
+  .drop.icon:has(+ :global(.gh-wide)) {
+    margin-right: -8px;
+  }
+  .theme-toggle[hidden] {
+    display: none;
+  }
+  .drop.icon + .theme-toggle {
+    margin-left: -18px;
+  }
+  .theme-toggle:has(+ :global(.gh-wide)) {
+    margin-right: -8px;
+  }
+  /* The theme button shows the theme on screen: sun or moon. */
+  .theme-toggle svg {
+    display: none;
+  }
+  :global(html:not([data-theme='dark'])) .theme-toggle .show-light,
+  :global([data-theme='dark']) .theme-toggle .show-dark {
+    display: block;
+  }
+  @media (max-width: 720px) {
+    .drop.icon,
+    .theme-toggle {
+      display: none !important;
+    }
+    .links {
+      display: none;
+    }
+    .nav {
+      gap: 12px;
+    }
+    .nav .btn {
+      margin-left: auto;
+    }
+    .nav :global(.gh-wide) {
+      display: none;
+    }
+    .nav :global(.gh-phone) {
+      display: inline-flex;
+    }
+    .menu {
+      display: block;
+    }
+    .menu summary {
+      list-style: none;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--app-bg);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .menu summary::-webkit-details-marker {
+      display: none;
+    }
+    .menu summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .menu path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+    .menu .close,
+    .menu[open] .open {
+      display: none;
+    }
+    .menu[open] .close {
+      display: inline;
+    }
+    .panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 64px;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 16px 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+      box-shadow: var(--shadow-lg);
+    }
+    .panel a {
+      padding: 13px 4px;
+      font-size: 17px;
+      font-weight: 550;
+      text-decoration: none;
+      border-bottom: 1px solid var(--line);
+    }
+    .menu-prefs {
+      padding: 18px 4px 4px;
+    }
+    .panel a[aria-current] {
+      color: var(--accent);
+    }
+  }
+  main {
+    /* The hero glow reaches past the sides. */
+    overflow-x: clip;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 28px 40px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .foot-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+  }
+  .foot nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .foot a {
+    text-decoration: none;
+  }
+  .foot a:hover {
+    color: var(--ink);
+  }
+</style>

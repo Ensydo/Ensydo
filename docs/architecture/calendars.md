@@ -1,0 +1,71 @@
+# External calendars
+
+Part of [the architecture](../architecture.md).
+
+Read-only calendar links (ICS) shown next to tasks. The Android and desktop apps fetch them
+themselves; browsers through the server, which passes calendars through unencrypted without storing,
+logging or reading them, and only for calendars the user agreed to
+([why](../decisions/external-calendars.md)).
+
+- **On the device** (T4DvURTL; `@ensydo/core/calendar-fetch`): the link's form, headers,
+  redirects (at most 5), 20 s and 10 MB, and the server's error codes, over a transport per
+  platform: the desktop app's main process (`apps/desktop/src/calendar.ts`, Node's fetch, behind
+  `ensydoDesktop.fetchCalendar`) and the Android app (`#lib/calendar-native.ts`, `CapacitorHttp.get`
+  with redirects off; the global fetch patch stays off). No private-address blocklist: a calendar
+  on the user's network works. `#lib/calendar-direct.ts` picks the path (`fetchesDirectly`); a
+  failure there is never retried through the server.
+- **Consent in browsers:** the `calendar` record's synced `viaServer` (lww; missing is true). Added
+  in a browser: true (after the warning); in an app: false. A browser doesn't fetch a calendar whose
+  flag is false: the calendar's sidebar and Settings › Calendars list it with a note and **Show in
+  browser** (`CalendarConsent.svelte`), which sets it. While a notifying calendar isn't loaded, the
+  browser keeps no event reminders of its own (meta `eventReminders` is empty), so its upload
+  doesn't replace the ones an app sent (that tab then fires none itself; push brings the app's).
+  A new link set in an app clears the flag again; in a browser only an agreed calendar's link can
+  be changed. Web builds from before the flag ignore it and still fetch through the server.
+
+- **Server** (`apps/server/src/calendar.ts`, `routes/calendar.ts`): `POST /api/calendar/fetch`
+  `{ url, etag?, lastModified? }` → `{ status: 200 | 304, body, etag, lastModified }`, or
+  `{ error, upstreamStatus }` with 400 (`invalid_url`, `blocked`) or 422 (`unreachable`,
+  `timeout`, `too_large`, `too_many_redirects`, `upstream`), never 5xx (clients read that as our
+  server being down). http(s) only, `webcal://` is https, credentials in the link become Basic
+  auth. Loopback, private, link-local, CGNAT, multicast and reserved addresses (`outbound.ts`, shared with push endpoints) are refused, checked
+  at connect time for every address a name resolves to (so DNS rebinding can't get round it), for
+  each redirect (at most 5) and without pooled connections; `ENSYDO_CALENDAR_ALLOW_HOSTS` lets named LAN
+  hosts through. At most 10 MB after decompression, 20 s, 4 at once and 600 an hour per user.
+  Errors carry a code only; the URL and the body are never logged, and spans only have the path.
+- **Parsing** (`packages/core/src/calendar.ts`, imported as `@ensydo/core/calendar` so ical.js loads
+  only where calendars are shown): ical.js expands RRULE/RDATE/EXDATE and RECURRENCE-ID overrides
+  in wall-clock time (09:00 stays 09:00 across DST). Zones from the file's VTIMEZONE, else IANA
+  names through `Intl`, else Windows names (Outlook) through a table, else floating. Occurrences
+  have a stable `key`, epoch ms (timed) or local dates (all-day, end exclusive), and a `joinUrl`
+  found in the conference properties, URL, location or description (Meet, Zoom, Teams, Webex).
+- **Web** (`#lib/workspace/calendars.svelte.ts`): each shown calendar is fetched when added, when
+  its link changes, every 1–2 hours while the app is visible (jittered per check; 15 minutes after
+  a failure, 6 hours after the host's 429 or 403), and with Refresh (per calendar in Settings; all
+  of them in the calendar's sidebar, phones' layers sheet too, with "Updated …" under them), with
+  its ETag. A forced refresh asks for the whole file. A file that comes back unchanged (304, or
+  the same `calendarContentHash`: DTSTAMP lines left out, as Google stamps them per request) isn't
+  parsed or stored again; the time is kept in localStorage (`ensydo:calendar-checked`). The file is cached per device in Dexie's `calendars` table
+  (deleted with the database at logout) and parsed for 30 days back to 400 ahead. **Today** and
+  **Upcoming** show a **Schedule** above the tasks (`ScheduleBlock.svelte`): all-day events as chips,
+  timed ones by time with a "now" line, Upcoming by day for a week; calendars with "In Today and
+  Upcoming" off only show in the calendar view. An event opens its details in a popover (a
+  sheet on phones): time, calendar, Join for a call link, location, the description as text, and
+  **Make a task** (Inbox, the event's date and time, location and link in the description).
+  **Settings › Calendars** adds a link (checked by fetching it once; named after the calendar's
+  own name unless one is typed), and per calendar: colour, Show, In Today and Upcoming, Refresh,
+  Remove (Undo). The Android and desktop apps use the same code with their own fetch.
+- **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
+  a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
+  Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before
+  now; dated tasks (open and done) and every shown calendar's events, also those not "In Today and
+  Upcoming". All-day events and tasks without a time go in the all-day row; timed blocks that
+  overlap share the width (`placeBlocks`). A timed task is as long as its `duration`; without one it's
+  a point, a thin chip at its time that books no time (it keeps 30 minutes of room in the layout). Beside it the **Unscheduled** tray: open tasks without a date (not Someday's), or the
+  overdue ones. Tasks are dragged with the mouse: onto an hour (snapped to 15 minutes) for a date
+  and time, onto the all-day row for a date only, onto a month day (keeping the time), back to the
+  tray to drop the date; the bottom edge of a timed task changes its duration. A click opens the
+  task in the side panel (or a sheet on phones), as on a board. Phones: Week or Month; the week
+  strip or the month's days with a dot per calendar (and one for tasks), and below the picked
+  day's agenda (Week: the next 7 days, empty ones left out). Events open in a popover (desktop) or
+  the one event sheet (`EventSheet.svelte`, phones), shared with the Schedule.

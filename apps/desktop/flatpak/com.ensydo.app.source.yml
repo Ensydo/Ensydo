@@ -1,0 +1,79 @@
+# The Flatpak built from source, offline, the way Flathub builds apps (task yD6GwhmF):
+# `build.sh --from-source` stages it with a `git archive` of the commit (src.tar), the npm packages
+# of pnpm-lock.yaml (node-sources.json, from generate-sources.sh) and pnpm itself, all by checksum,
+# so flatpak-builder needs no network. Everything else (ID, permissions, what goes where) is
+# com.ensydo.app.yml's: build.sh fails when the two manifests' finish-args differ. README.md,
+# "From source", says how it works and "Flathub" what a Flathub manifest needs from it.
+id: com.ensydo.app
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node24
+command: ensydo-desktop
+separate-locales: false
+finish-args:
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.secrets
+  - --filesystem=xdg-documents/Ensydo backups:create
+modules:
+  - name: ensydo
+    buildsystem: simple
+    subdir: main
+    build-options:
+      # Electron's own build: nothing to strip, no debug info to split off.
+      no-debuginfo: true
+      strip: false
+      append-path: /usr/lib/sdk/node24/bin:/run/build/ensydo/pnpm
+      env:
+        # The version the app shows (apps/web/vite.config.ts; no git in here).
+        VERSION: '@VERSION@'
+        XDG_CACHE_HOME: /run/build/ensydo/flatpak-node/cache
+        # No telemetry or update checks from the build tools.
+        CI: 'true'
+    sources:
+      - type: archive
+        path: src.tar
+        dest: main
+      # pnpm, the version package.json's packageManager names (a single binary).
+      - type: archive
+        url: https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-@PNPM@.tgz
+        sha512: '@PNPM_X64@'
+        dest: pnpm
+        only-arches: [x86_64]
+      - type: archive
+        url: https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-@PNPM@.tgz
+        sha512: '@PNPM_ARM64@'
+        dest: pnpm
+        only-arches: [aarch64]
+      # Every package of pnpm-lock.yaml and Electron's zip (flatpak-node-generator): fills a pnpm
+      # store in flatpak-node/pnpm-store and names it in ../pnpm-workspace.yaml.
+      - node-sources.json
+      - type: file
+        path: com.ensydo.app.metainfo.xml
+    build-commands:
+      # The generated sources' storeDir next to the workspace's own settings.
+      - cat ../pnpm-workspace.yaml >> pnpm-workspace.yaml
+      # --trust-lockfile: no registry metadata offline (minimumReleaseAge would ask for it).
+      # --ignore-scripts: none is needed (esbuild runs from its @esbuild/linux-* package,
+      # Electron comes from the zip below).
+      - pnpm install --offline --frozen-lockfile --trust-lockfile --ignore-scripts
+      - pnpm --filter @ensydo/desktop build
+      - mkdir -p /app/lib/ensydo
+      # Electron's zip for this arch (the generator's sources have one per arch).
+      - case "$FLATPAK_ARCH" in x86_64) a=x64 ;; aarch64) a=arm64 ;; *) exit 1 ;; esac;
+        bsdtar -xf ../flatpak-node/cache/electron/electron-v*-linux-$a.zip -C /app/lib/ensydo
+      - rm -f /app/lib/ensydo/resources/default_app.asar
+      # Electron starts resources/app by itself: the app is packaged (app.isPackaged).
+      - cp -a apps/desktop/dist /app/lib/ensydo/resources/app
+      - printf '{"name":"ensydo-desktop","main":"main.cjs"}' > /app/lib/ensydo/resources/app/package.json
+      - install -Dm755 apps/desktop/flatpak/ensydo-desktop.sh /app/bin/ensydo-desktop
+      - install -Dm644 apps/desktop/com.ensydo.app.desktop /app/share/applications/com.ensydo.app.desktop
+      - install -Dm644 ../com.ensydo.app.metainfo.xml /app/share/metainfo/com.ensydo.app.metainfo.xml
+      - install -Dm644 apps/desktop/icons/icon-512.png /app/share/icons/hicolor/512x512/apps/com.ensydo.app.png

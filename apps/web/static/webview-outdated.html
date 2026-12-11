@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- Shown by the Android app instead of the web app when the phone's WebView is older than
+     Chromium 111 (capacitor.config.json: android.minWebViewVersion, errorPath). Keep it plain:
+     no Tailwind, no modules, nothing newer than what WebView 60 understands. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ensydo</title>
+    <style>
+      html { color-scheme: light dark; }
+      body {
+        margin: 0;
+        padding: 48px 24px;
+        font-family: system-ui, -apple-system, Roboto, sans-serif;
+        font-size: 17px;
+        line-height: 1.5;
+        background: #fff;
+        color: #1c1c1e;
+      }
+      main { max-width: 28em; margin: 0 auto; }
+      h1 { font-size: 22px; margin: 0 0 12px; }
+      p { margin: 0 0 16px; }
+      a.button {
+        display: block;
+        margin: 0 0 12px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: #2563eb;
+        color: #fff;
+        text-align: center;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      a.button.secondary { background: transparent; color: #2563eb; border: 1px solid #2563eb; }
+      .small { font-size: 14px; opacity: 0.7; }
+      [lang='de'] { display: none; }
+      .de [lang='de'] { display: block; }
+      .de [lang='en'] { display: none; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #121214; color: #ececf0; }
+        a.button { background: #3b82f6; }
+        a.button.secondary { background: transparent; color: #7aa7ff; border-color: #7aa7ff; }
+      }
+    </style>
+  </head>
+  <body>
+    <main lang="en">
+      <h1>Please update Android System WebView</h1>
+      <p>
+        Ensydo needs a newer version of Android System WebView (or Chrome) than this phone has.
+        Update it in the Play Store, then open Ensydo again.
+      </p>
+      <a class="button" href="https://play.google.com/store/apps/details?id=com.google.android.webview">Update Android System WebView</a>
+      <a class="button secondary" href="https://play.google.com/store/apps/details?id=com.android.chrome">Update Chrome</a>
+      <p class="small">Required: version 111 or newer.</p>
+    </main>
+    <main lang="de">
+      <h1>Bitte Android System WebView aktualisieren</h1>
+      <p>
+        Ensydo braucht eine neuere Version von Android System WebView (bzw. Chrome), als auf diesem
+        Handy installiert ist. Aktualisiere sie im Play Store und öffne Ensydo dann erneut.
+      </p>
+      <a class="button" href="https://play.google.com/store/apps/details?id=com.google.android.webview">Android System WebView aktualisieren</a>
+      <a class="button secondary" href="https://play.google.com/store/apps/details?id=com.android.chrome">Chrome aktualisieren</a>
+      <p class="small">Benötigt: Version 111 oder neuer.</p>
+    </main>
+    <script>
+      if (/^de\b/i.test(navigator.language || '')) document.documentElement.className = 'de';
+    </script>
+  </body>
+</html>

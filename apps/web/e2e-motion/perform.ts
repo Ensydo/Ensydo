@@ -1,0 +1,175 @@
+/** Does a stage gesture (src/lib/motion-lab/stage.ts) with real input: mouse, touch, keys, Back. */
+import type { CDPSession, Page } from '@playwright/test';
+import { VIEWPORTS, type MotionAction } from '../src/lib/motion-lab/scenarios';
+import type { Gesture } from '../src/lib/motion-lab/stage';
+
+/**
+ * Returns the second parts of `then` gestures that couldn't be done when their turn came (Back
+ * with no entry to close): the gesture then did only half of what it's for (fl41i2A0).
+ */
+/** The point is outside the page's viewport (unknown on an Android device: never) */
+function offScreen(page: Page, at: { x: number; y: number }) {
+  const v = page.viewportSize();
+  return !!v && (at.x < 0 || at.y < 0 || at.x >= v.width || at.y >= v.height);
+}
+
+export async function perform(page: Page, g: Gesture, phone: boolean): Promise<MotionAction[]> {
+  if (g.type === 'then') {
+    const missed = await perform(page, g.first, phone);
+    await page.waitForTimeout(g.after);
+    // A slow phone writes the card's entry later than `after`: Back before it closed nothing or
+    // left the stage (fl41i2A0).
+    if (g.until === 'entry')
+      await page.waitForFunction(() => window.motionStage!.entered(), null, { timeout: 10_000 });
+    // A tap before the Back that closed the card landed wrote the card it opened over the list's
+    // entry: the next Back left the stage (ueVeDLVy).
+    if (g.until === 'left')
+      await page.waitForFunction(() => window.motionStage!.left(), null, { timeout: 10_000 });
+    // Not one frame into a ride that began late (the editor loading on a busy runner): the card
+    // moved for that frame and stood still as the next gesture took over, a jump to the probe
+    // (switch-down-list, path-desktop-two; C67XP2KI). Its first fifth gone, it's mid-motion.
+    await page.waitForFunction(() => !window.motionStage!.rideJustBegun(), null, {
+      timeout: 10_000,
+      polling: 'raf',
+    });
+    const next = await page.evaluate((a) => {
+      window.motionStage!.probe.input();
+      return window.motionStage!.gesture(a);
+    }, g.next);
+    return next
+      ? [...missed, ...(await perform(page, next as Gesture, phone))]
+      : [...missed, g.next];
+  }
+  if (g.type === 'call') await page.evaluate((a) => window.motionStage!.act(a), g.action);
+  else if (g.type === 'key') await page.keyboard.press(g.key);
+  else if (g.type === 'back') await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+  else if (g.type === 'keyboard') {
+    // (An Android device's real keyboard resizes its page by itself.)
+    if (!process.env.MOTION_ANDROID)
+      await page.setViewportSize({
+        width: VIEWPORTS.phone.width,
+        height: g.top ?? VIEWPORTS.phone.height,
+      });
+  } else if (g.type === 'drag') {
+    // A phone drags by touch (CDP: Playwright's touchscreen can only tap), a desktop by mouse.
+    // (A mouse on a phone switched <html data-pointer> to mouse mid-drag: the card's lines took
+    // their mouse sizes and its scrollers 10 px gutters in one frame, 2glhgme7.)
+    const input = phone ? await touch(page) : mouse(page);
+    const [first, ...rest] = g.points;
+    let last = { x: first!.x, y: first!.y };
+    await input.down(last);
+    if (first!.wait) await page.waitForTimeout(first!.wait);
+    for (const p of rest) {
+      // (`at`: where that is now, e.g. an option of Quick edit, open only by now.)
+      const to = p.at
+        ? await page.evaluate(
+            ([at, x, y]) => {
+              const r = document.querySelector(at)?.getBoundingClientRect();
+              return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x, y };
+            },
+            [p.at, p.x, p.y] as const,
+          )
+        : p;
+      const steps = p.at ? 12 : 3;
+      for (let i = 1; i <= steps; i++)
+        await input.move({
+          x: last.x + ((to.x - last.x) * i) / steps,
+          y: last.y + ((to.y - last.y) * i) / steps,
+        });
+      last = { x: to.x, y: to.y };
+      if (p.wait) await page.waitForTimeout(p.wait);
+    }
+    // Letting go is input too: what moved with the finger may turn back from there (a card
+    // swiped short of closing springs back open).
+    await page.evaluate(() => window.motionStage?.probe.input());
+    await input.up();
+  } else if (offScreen(page, g)) {
+    // (A tap there does nothing: the scenario's open/close steps recorded nothing, GW6ANDQl.)
+    throw new Error(`a tap at ${Math.round(g.x)}, ${Math.round(g.y)} is off the screen`);
+  } else if (phone) await page.touchscreen.tap(g.x, g.y);
+  else await page.mouse.click(g.x, g.y);
+  if ((g.type === 'tap' || g.type === 'key') && g.text) await writeNew(page, g.text);
+  return [];
+}
+
+/**
+ * `text` written in the new task's card that just opened. Once its title has the focus: the card
+ * is built hidden until it's placed, and a hidden field takes none, so a focus() then did nothing,
+ * the text went nowhere and the card stayed empty: its Enter added nothing, and the rest of
+ * phone-new-floating-keyboard played on the wrong screen (the bar shown as the keyboard left,
+ * a "jump" of 344 px; KDpJFjf2, on a slow first start).
+ */
+export async function writeNew(page: Page, text: string) {
+  const field = '[data-testid=new-task-card] [data-detail-title]';
+  // The app focuses it itself (its caret, and the Android app's keyboard, with it); only if it
+  // hasn't in 2 s, here, each frame until it takes it.
+  const focused = (force: boolean) =>
+    page.waitForFunction(
+      ([sel, force]) => {
+        const f = document.querySelector<HTMLElement>(sel);
+        if (force) f?.focus({ preventScroll: true });
+        return !!f && document.activeElement === f;
+      },
+      [field, force] as const,
+      { polling: 'raf', timeout: force ? 10_000 : 2_000 },
+    );
+  await focused(false).catch(() => focused(true));
+  // In one go: typed key by key while its card opens, a long title's every new line pushed
+  // what's below by a line at once (text wrapping, not the motion: path-agents-new).
+  await page.keyboard.insertText(text);
+  const written = await page
+    .locator(field)
+    .evaluate((el) => (el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '')));
+  if (!written.includes(text))
+    throw new Error(`the new card's title has "${written}", not "${text}"`);
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function mouse(page: Page) {
+  return {
+    down: async (p: Point) => {
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+    },
+    move: (p: Point) => page.mouse.move(p.x, p.y),
+    up: () => page.mouse.up(),
+  };
+}
+
+const sessions = new WeakMap<Page, CDPSession>();
+
+/** One finger, by CDP's touch events (the context needs `hasTouch`) */
+async function touch(page: Page) {
+  let cdp = sessions.get(page);
+  if (!cdp) {
+    cdp = await page.context().newCDPSession(page);
+    sessions.set(page, cdp);
+  }
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: Point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
+  return {
+    down: (p: Point) => send('touchStart', p),
+    move: (p: Point) => send('touchMove', p),
+    up: () => send('touchEnd'),
+  };
+}
+
+/**
+ * For a phone's page (`addInitScript`): it stays touch only (`<html data-pointer>`, lib/pointer.ts).
+ * Chromium's headless shell sends a mouse pointermove to 0, 0 as the page loads, which switched
+ * it to mouse for good: every phone scenario ran with a mouse's sizes and grips (2glhgme7). Phones
+ * here only touch (taps and drags above), so no mouse event gets to the app's listener.
+ */
+export function touchOnlyPhone() {
+  addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'mouse') e.stopImmediatePropagation();
+    },
+    true,
+  );
+}

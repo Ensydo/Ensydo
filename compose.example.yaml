@@ -1,0 +1,75 @@
+# Self-hosting Ensydo: the app, Postgres and the database backups. Settings go in .env:
+#   cp .env.example .env                                   # then fill it in
+#   docker compose -f compose.example.yaml up -d --build
+# Put a reverse proxy with HTTPS in front (installing the app, offline mode and "stay unlocked"
+# need it). All settings: README.md, "Environment variables".
+services:
+  app:
+    image: ensydo:latest
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://ensydo:${POSTGRES_PASSWORD:?set it in .env}@db:5432/ensydo
+    volumes:
+      # Attachments (encrypted on the devices): back this volume up too.
+      - files:/data/files
+    # Only on this machine: the reverse proxy runs here and is the way in (Docker's published
+    # ports pass host firewalls, and the first account to sign up becomes the admin). A proxy on
+    # another machine: '<this machine's private IP>:8080:8080', never all interfaces.
+    ports:
+      - '127.0.0.1:8080:8080'
+    # The server writes only to its volume and /tmp, and needs no privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      db:
+        condition: service_healthy
+      # Dumps the database before the app starts (and migrates a new version), then daily. If
+      # that dump keeps failing, the app starts anyway (Docker Compose >= 2.20).
+      backup:
+        condition: service_healthy
+        required: false
+
+  # Dumps in the `backups` volume (pg_dump --format=custom, deploy/backup.sh): one at every start,
+  # the newest 10 kept, and one a day, the newest 30 kept. Copy them out with
+  # `docker compose -f compose.example.yaml cp backup:/backups .`; restoring: deploy/README.md.
+  backup:
+    image: ensydo-backup:latest
+    build:
+      context: .
+      target: backup
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://ensydo:${POSTGRES_PASSWORD:?set it in .env}@db:5432/ensydo
+    volumes:
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ensydo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ensydo
+    volumes:
+      - db:/var/lib/postgresql
+    # Over TCP: on first start the init's temporary server answers on the socket only.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ensydo -h 127.0.0.1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db:
+  files:
+  backups:

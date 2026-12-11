@@ -1,0 +1,176 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = "com.ensydo.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.ensydo.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // Set by build.sh: the commit count and short hash.
+        versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
+        versionName System.getenv('ENSYDO_VERSION_NAME') ?: 'dev'
+        // A test build beside the installed app (another application ID, e.g. ".dev"); never set
+        // for releases.
+        if (System.getenv('ENSYDO_APP_ID_SUFFIX')) applicationIdSuffix System.getenv('ENSYDO_APP_ID_SUFFIX')
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Release signing: a properties file outside the repo (see apps/android/README.md).
+    def signingFile = System.getenv('ENSYDO_SIGNING') ? file(System.getenv('ENSYDO_SIGNING')) : null
+    if (signingFile?.exists()) {
+        def signing = new Properties()
+        signingFile.withInputStream { signing.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    } else if (System.getenv('ENSYDO_ALLOW_UNSIGNED') != '1') {
+        // A release build without the key would be an unsigned APK nobody can install or update
+        // with: stop instead. (ENSYDO_ALLOW_UNSIGNED=1 for builds signed elsewhere, e.g. F-Droid.)
+        gradle.taskGraph.whenReady { graph ->
+            def release = graph.allTasks.find { it.project == project && it.name ==~ /(package|bundle)\w*Release/ }
+            if (release) {
+                throw new GradleException("${release.name}: no release signing key (ENSYDO_SIGNING=${System.getenv('ENSYDO_SIGNING') ?: 'unset'} not found). Set ENSYDO_SIGNING to signing.properties, see apps/android/README.md.")
+            }
+        }
+    }
+    testOptions {
+        // Robolectric: the app's resources and manifest in JVM tests (src/test).
+        unitTests.includeAndroidResources = true
+        // Robolectric's Android 16 sets up FileDescriptor internals, which JDK 21 keeps closed.
+        unitTests.all { jvmArgs '--add-exports=java.base/jdk.internal.access=ALL-UNNAMED', '--add-opens=java.base/java.io=ALL-UNNAMED' }
+    }
+    // play: Google Play, wakes through FCM (or UnifiedPush). foss: F-Droid and our own APKs
+    // for phones without Google, UnifiedPush only, no Google code at all. Same application ID.
+    flavorDimensions = ["store"]
+    productFlavors {
+        play { dimension "store" }
+        foss { dimension "store" }
+    }
+    buildTypes {
+        release {
+            // R8 drops the library code the app never calls and optimises the rest (Play rated
+            // the unshrunk DEX "Low", H6vVqIFq). The bundle carries the mapping (Play
+            // deobfuscates crash traces with it); release.yaml attaches it to the release too.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    // Background sync and the queue (BackgroundWork).
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
+    // Instant sync (Push.kt): UnifiedPush in both builds, FCM in the Play build only.
+    implementation "org.unifiedpush.android:connector:$unifiedPushVersion"
+    playImplementation platform("com.google.firebase:firebase-bom:$firebaseBomVersion")
+    playImplementation "com.google.firebase:firebase-messaging"
+    // GoogleApiAvailability: whether the phone has Play services (Fcm.kt)
+    playImplementation "com.google.android.gms:play-services-base:$playServicesBaseVersion"
+    // Scan document (Scanner.kt): ML Kit's scanner, its screens and models in Play services
+    playImplementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
+    // Passkeys (PasskeyPlugin): Credential Manager. Before Android 14 it needs Play services to
+    // reach Google Password Manager, so that part is in the Play build only; the F-Droid build
+    // has passkeys on Android 14+ (the system's Credential Manager, any provider).
+    implementation "androidx.credentials:credentials:$credentialsVersion"
+    playImplementation "androidx.credentials:credentials-play-services-auth:$credentialsVersion"
+    // The watch app (Wear.kt, WearService): the Wearable Data Layer, in the Play build only.
+    playImplementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+    // The store review prompt (Review.kt): Google's In-App Review API, in the Play build only.
+    playImplementation "com.google.android.play:review:$playReviewVersion"
+    // Ensydo Sync bought in the app (Billing.kt): Google Play Billing, in the Play build only.
+    playImplementation "com.android.billingclient:billing:$playBillingVersion"
+    // The Play link's referrer (InstallReferrer.kt): Play's Install Referrer library, in the Play build only.
+    playImplementation "com.android.installreferrer:installreferrer:$playInstallReferrerVersion"
+    // A new version from Play (PlayUpdate.kt): Play's In-App Updates, in the Play build only.
+    playImplementation "com.google.android.play:app-update:$playAppUpdateVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:$robolectricVersion"
+    testImplementation "androidx.test:core:$androidxTestCoreVersion"
+    testImplementation "androidx.work:work-testing:$androidxWorkVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// FCM needs the Firebase project's google-services.json (not a secret) in src/play/. Without it
+// the Play build has no FCM and wakes through UnifiedPush like the F-Droid build.
+if (file('src/play/google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+    googleServices { missingGoogleServicesStrategy = 'IGNORE' }
+}
+
+// The native libraries the APKs ship, with their licenses from their POMs (or a parent's), for
+// Settings → About: ../../licenses.json, which the web build reads (apps/web/dev/licenses.ts).
+// build.sh runs it before every release build.
+tasks.register('writeLicenses') {
+    def out = rootProject.file('../licenses.json')
+    outputs.file(out)
+    outputs.upToDateWhen { false }
+    doLast {
+        def pomOf = { String g, String a, String v ->
+            def c = project.configurations.detachedConfiguration(project.dependencies.create("$g:$a:$v@pom"))
+            c.transitive = false
+            try { new groovy.xml.XmlSlurper().parse(c.singleFile) } catch (ignored) { null }
+        }
+        def ids = ['playReleaseRuntimeClasspath', 'fossReleaseRuntimeClasspath'].collectMany { name ->
+            configurations.getByName(name).incoming.resolutionResult.allComponents
+                .collect { it.id }
+                .findAll { it instanceof ModuleComponentIdentifier }
+        }.unique { "${it.group}:${it.module}:${it.version}" }
+        def libs = ids.collect { id ->
+            def pom = pomOf(id.group, id.module, id.version)
+            def licenses = pom?.licenses?.license
+            def url = pom?.url?.text() ?: pom?.scm?.url?.text()
+            def author = pom?.organization?.name?.text() ?: pom?.developers?.developer?.getAt(0)?.name?.text()
+            // Many keep their license (and website) in a parent POM.
+            def parent = pom?.parent
+            for (int depth = 0; depth < 4 && parent?.artifactId?.text() && !licenses?.size(); depth++) {
+                def p = pomOf(parent.groupId.text(), parent.artifactId.text(), parent.version.text())
+                licenses = p?.licenses?.license
+                url = url ?: p?.url?.text()
+                author = author ?: p?.organization?.name?.text()
+                parent = p?.parent
+            }
+            [
+                name: "${id.group}:${id.module}",
+                version: id.version,
+                license: licenses?.size() ? licenses.collect { it.name.text().trim() }.join(' OR ') : 'Unknown',
+                licenseUrl: licenses?.size() ? licenses[0].url.text().trim() ?: null : null,
+                author: author ?: null,
+                url: url ?: null,
+            ].findAll { it.value != null }
+        }.sort { it.name }
+        out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(libs)) + '\n'
+        println "${libs.size()} libraries → $out"
+    }
+}

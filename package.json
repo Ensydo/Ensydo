@@ -1,0 +1,45 @@
+{
+  "name": "Ensydo",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
+    "dev": "dev/db.sh && pnpm --parallel --filter @ensydo/server --filter @ensydo/web run \"/^dev(:.+)?$/\"",
+    "build": "pnpm --filter @ensydo/web build && pnpm --filter @ensydo/server build",
+    "check": "pnpm -r check && dev/lint-changed.sh && node dev/suppressions-shrink.js && prettier --check --cache --cache-strategy content . && node packages/release/src/knip.ts && node packages/release/src/licenses-check.ts",
+    "knip": "pnpm --filter @ensydo/web exec sh -c 'pnpm i18n && svelte-kit sync' && node packages/release/src/knip.ts",
+    "licenses:check": "node packages/release/src/licenses-check.ts",
+    "lint": "LINT_ALL=1 dev/lint-changed.sh",
+    "lint:changed": "dev/lint-changed.sh",
+    "format": "prettier --write .",
+    "test": "pnpm -r test",
+    "test:coverage": "pnpm -r test:coverage",
+    "test:e2e": "pnpm --filter @ensydo/web test:e2e",
+    "motion:check": "pnpm --filter @ensydo/web motion:check",
+    "db:up": "dev/db.sh",
+    "preview": "dev/db.sh && pnpm --filter @ensydo/web build && pnpm --parallel --filter @ensydo/server --filter @ensydo/web run \"/^(dev:api|preview)$/\"",
+    "assets": "pnpm --filter @ensydo/assets assets",
+    "lab": "pnpm --filter @ensydo/server exec tsx ../web/dev/lab.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@vitest/coverage-v8": "5.1.0",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-svelte": "^3.24.1",
+    "globals": "^17.14.0",
+    "knip": "6.48.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-svelte": "^4.1.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}

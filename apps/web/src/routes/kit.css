@@ -1,0 +1,501 @@
+/* The style kit (docs/style.md): the app's named sizes, colours, layers and recipes. Components use
+   these names, never hand-picked values (`text-[15px]`, `rounded-[10px]`, `z-[51]`,
+   `text-blue-500`); the lint rule `ensydo-style/tokens` (apps/web/dev/style-tokens.js) refuses
+   them. Change a value here and every screen follows; /dev/style shows them all. Corners, shadows
+   and motion live in layout.css ("Corners", "Shadows", "Motion"). */
+
+/* ------------------------------------------------------------------------------------ Text
+   Tailwind's sizes (text-xs, -sm, -base…) plus the in-betweens the app's rows use. All in rem, so
+   Settings › Text size scales them (a px size wouldn't). No line height of their own: they take
+   the element's.
+
+   Each is times --text-k (1 unless set), so a control's label can grow less than content with the
+   phone's font size: `label-cap`, below. Inline, so the factor is read on each element, not once
+   on :root. */
+@theme inline {
+  --text-xs: calc(0.75rem * var(--text-k, 1));
+  --text-sm: calc(0.875rem * var(--text-k, 1));
+  --text-base: calc(1rem * var(--text-k, 1));
+  --text-lg: calc(1.125rem * var(--text-k, 1));
+  --text-xl: calc(1.25rem * var(--text-k, 1));
+  --text-2xl: calc(1.5rem * var(--text-k, 1));
+  --text-3xl: calc(1.875rem * var(--text-k, 1));
+}
+@theme inline {
+  /* 15 px at the 16 px root: a phone sheet's rows, menu rows on touch, the bar's cards */
+  --text-row: calc(0.9375rem * var(--text-k, 1));
+  /* 16 px on a desktop (its 17 px root): a task's description, as the text editor */
+  --text-body: calc(0.9412rem * var(--text-k, 1));
+  /* 15 px on a desktop: checklist items (a step under the description) */
+  --text-check: calc(0.8824rem * var(--text-k, 1));
+  /* 12.5 px on phones: a task row's dates, counts and marks (desktops: text-xs) */
+  --text-row-meta: calc(0.78125rem * var(--text-k, 1));
+  /* 13 px: menu rows with a mouse, details beside a title, small buttons */
+  --text-meta: calc(0.8125rem * var(--text-k, 1));
+  /* 11 px: counts, small labels on chips and in grids */
+  --text-micro: calc(0.6875rem * var(--text-k, 1));
+  /* 10 px: badges, the kbd hints in a segmented control */
+  --text-tiny: calc(0.625rem * var(--text-k, 1));
+}
+
+/* Large fonts (sxMMh4jY). Android's Font size reaches the app's WebView as text zoom: every font
+   size shows f times larger, px ones too; boxes and icons stay (Display size grows everything and
+   needs nothing here). app.html measures f into --font-scale (and data-font-scale) on <html>.
+   Content (task titles, notes, list names, menu and settings rows) grows with it all the way; the
+   labels of controls (the bar, buttons, tabs, chips, the header's title and section) at most
+   1.3×, or they run out of their boxes. Under text zoom a size S × 1.3 / f shows as S × 1.3:
+   --label-k is that factor (1 up to 1.3×). A label in px is written `calc(11px * var(--label-k))`. */
+:root {
+  --label-k: 1;
+}
+html[data-font-scale] {
+  --label-k: min(1, 1.3 / var(--font-scale));
+}
+@utility label-cap {
+  --text-k: var(--label-k);
+}
+@layer base {
+  :where([data-slot='button'], [data-slot='tabs-trigger'], [role='tab'], .segment) {
+    --text-k: var(--label-k);
+  }
+}
+
+/* ------------------------------------------------------------------------- Control sizes
+   Layout follows the width, control size follows the pointer (YizmQ0qO): dense with a mouse,
+   finger-sized on touch, by <html data-pointer> (src/app.html, lib/pointer.ts), whatever the
+   window's width. Buttons, fields, selects, tabs, segments and menu items take these through
+   the ui components; a hand-built control uses h-control, size-control-sm, min-h-control-lg….
+   No per-site pointer-coarse:/max-sm:/md: heights: the lint rule `ensydo-style/control-sizes`
+   refuses them. Steps of --spacing (rem), so Settings › Text size scales them; on touch never
+   below the 16 px root's sizes (max()), so Small text keeps finger-sized controls.
+   xs · sm · default · lg: mouse 24 · 28 · 32 · 36, touch 36 · 36 · 44 · 48 (px at the 16 px
+   root; nothing under 36 on touch). --control-bar is an icon button in a header or toolbar,
+   dense with a mouse and a full finger on touch (28 / 44); --control-icon is an icon inside a
+   control (16 / 18 px). */
+:root {
+  --control-xs: calc(var(--spacing) * 6);
+  --control-sm: calc(var(--spacing) * 7);
+  --control: calc(var(--spacing) * 8);
+  --control-lg: calc(var(--spacing) * 9);
+  --control-bar: calc(var(--spacing) * 7);
+  --control-icon: calc(var(--spacing) * 4);
+}
+:root[data-pointer='touch'] {
+  --control-xs: max(36px, calc(var(--spacing) * 9));
+  --control-sm: max(36px, calc(var(--spacing) * 9));
+  --control: max(44px, calc(var(--spacing) * 11));
+  --control-lg: max(48px, calc(var(--spacing) * 12));
+  --control-bar: max(44px, calc(var(--spacing) * 11));
+  --control-icon: calc(var(--spacing) * 4.5);
+}
+@theme inline {
+  --spacing-control-xs: var(--control-xs);
+  --spacing-control-sm: var(--control-sm);
+  --spacing-control: var(--control);
+  --spacing-control-lg: var(--control-lg);
+  --spacing-control-bar: var(--control-bar);
+  --spacing-control-icon: var(--control-icon);
+}
+
+/* --------------------------------------------------------------------------------- Colours
+   What the shadcn tokens (foreground, muted, accent, border, destructive…) don't name. Status
+   colours come in one tone per theme: text-success, bg-success/10 for a soft fill. */
+:root {
+  /* (Light: dark enough for text on white and on their own soft fill, 4.5:1) */
+  --success: oklch(0.508 0.118 165.6);
+  --warning: oklch(0.53 0.163 49);
+  --info: oklch(0.546 0.245 262.9);
+  /* Today in calendars and date pickers (the now line, today's date): the accent, "you are here"
+     in time (red is kept for overdue and destructive). Its text tone, so
+     it reads on the page and carries white on its fill. */
+  --today: var(--primary-text);
+  /* The Inbox's icon when it has no colour of its own */
+  --inbox: var(--info);
+  /* Text a step quieter than muted (hints, empty states, the third line) */
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  /* A quiet fill: a segmented control's track, a kbd, a chip on a card */
+  --fill-quiet: color-mix(in oklab, var(--foreground) 6%, transparent);
+  /* The edge of what floats (menus, popovers, cards): a ring in this colour */
+  --outline: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* State, in every accent: what's checked, picked, selected, counted or done so far (checkboxes, a picked day or chip, count badges, progress, the focus ring, drop targets, the
+     row flash) is a blue-grey ink, not the accent (the brand lab's "quiet",
+     dlAvQPPt). The accent stays for actions (layout.css `--primary`), and switches
+     wear it when on. On it: the page colour. */
+  --state: oklch(0.3 0.01 260);
+  --state-foreground: var(--background);
+  /* Selected, a drop target, a picked range, the item you're at: a tint of the state ink, with
+     text-foreground on it */
+  --selection: color-mix(in oklab, var(--state) 7%, transparent);
+  /* A primary button's label weight (the default variant of ui/button, every size; chosen in
+     the brand lab; other variants keep font-medium) */
+  --primary-label-weight: 600;
+  /* Links in titles, notes and comments: a familiar blue, lighter than the accent's brand text
+     beside a task's own words (Christoph, 2026-11-17: the accent read too heavy) */
+  --link: oklch(0.53 0.19 258);
+  /* A search hit in text */
+  --highlight: color-mix(in oklab, var(--warning) 28%, transparent);
+  /* A soft destructive fill (an error box, a delete row's hover) */
+  --destructive-soft: color-mix(in oklab, var(--destructive) 10%, transparent);
+  /* What's behind a dialog or sheet; glass makes it lighter (glass.css) */
+  --scrim: rgb(0 0 0 / 0.4);
+  /* A segmented control's chosen part */
+  --segment-on: var(--background);
+}
+.dark {
+  --state: oklch(0.9 0.01 260);
+  --state-foreground: var(--background);
+  --link: oklch(0.76 0.12 252);
+  --success: oklch(0.765 0.177 163.2);
+  --warning: oklch(0.828 0.189 84.4);
+  --info: oklch(0.707 0.165 254.6);
+  --scrim: rgb(0 0 0 / 0.5);
+  /* A layer over the track, not the page colour: it stands out on any surface (cards and sheets
+     are lighter than the page; wyFI8Gfl: it was 1.05:1 on a card) */
+  --segment-on: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+@theme inline {
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-today: var(--today);
+  --color-inbox: var(--inbox);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-fill-quiet: var(--fill-quiet);
+  --color-outline: var(--outline);
+  --color-state: var(--state);
+  --color-state-foreground: var(--state-foreground);
+  --color-selection: var(--selection);
+  --color-highlight: var(--highlight);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-scrim: var(--scrim);
+  --color-segment-on: var(--segment-on);
+  --color-link: var(--link);
+}
+
+/* ---------------------------------------------------------------------------------- Layers
+   As `z-(--z-<name>)`. Dialogs, sheets, menus and popovers share one layer on purpose: they're
+   portalled to <body> in the order they open, so the one opened last is on top (a menu from a
+   dialog over the dialog, a dialog from a menu over the menu). */
+:root {
+  /* Above its neighbours inside a pane: sticky headers, a dragged row, a fold's edge */
+  --z-raised: 10;
+  /* The app's own chrome over the panes: the header pill, the bottom bar, side fades */
+  --z-chrome: 20;
+  /* Floating over the page without blocking it: a task card, the selection bar */
+  --z-float: 30;
+  /* Docked over floating cards: the bottom bar and its menu's shade (Undo sits at 35 under it,
+     the activity card at 45 over it) */
+  --z-dock: 40;
+  /* Dialogs, sheets, menus, popovers, their scrims (see above) */
+  --z-overlay: 50;
+  /* Over everything that's open: the crash toast, sign-in again, tips */
+  --z-toast: 60;
+  /* Full-screen editors (drawing, image) over the whole app, its toasts and PhotoSwipe's viewer
+     (100000) included */
+  --z-editor: 100001;
+  /* Tooltips: they name what's under the pointer, so over everything, editors included */
+  --z-tip: 100002;
+}
+
+/* --------------------------------------------------------------------------------- Recipes
+   Shared looks, as utilities so they work on any element (a button, a link, a radio). */
+
+/* The brand's mark (lib/brand.ts, tints.css): its gradient with the white glyph on it (the
+   phone's +, the sidebar's New task) */
+@utility brand-mark {
+  background-image: var(--brand-gradient);
+  color: var(--brand-on);
+}
+
+/* The current page of a navigation (Settings): the accent mixed 12 % into the surface, label and
+   icon in the accent's text colour pulled 20 % toward the foreground (the plain `--primary-text`
+   is 3.9-4.2:1 on the tint; this is 5.2:1 or better, light and dark, 17Oj2x7D) */
+@utility current-page {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: color-mix(in oklab, var(--primary-text) 80%, var(--foreground));
+}
+
+/* The keyboard focus mark, one for the whole app (user, 2026-12-03): a 1.5 px line at half
+   strength. focus-ring sits just outside; focus-ring-inset inside, for rows of the sidebar, menus
+   and cards that clip or sit edge to edge; focus-ring-within(-inset) marks the element while a child
+   with data-focus-in has it (a calendar block's title, an input group's field). After a click or a tap
+   it doesn't show (lib/focus-modality.ts), except on text fields. --focus-color for dark grounds. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible:where(
+      :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+    ) {
+    outline: 1.5px solid var(--focus-color, color-mix(in oklab, var(--ring) 50%, transparent));
+    outline-offset: 0.5px;
+  }
+}
+@utility focus-ring-inset {
+  outline: none;
+  &:focus-visible:where(
+      :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+    ) {
+    outline: 1.5px solid var(--focus-color, color-mix(in oklab, var(--ring) 50%, transparent));
+    outline-offset: -1.5px;
+  }
+}
+@utility focus-ring-within-inset {
+  &:has(
+    [data-focus-in]:focus-visible:where(
+        :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+      )
+  ) {
+    outline: 1.5px solid var(--focus-color, color-mix(in oklab, var(--ring) 50%, transparent));
+    outline-offset: -1.5px;
+  }
+}
+@utility focus-ring-within {
+  &:has(
+    [data-focus-in]:focus-visible:where(
+        :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+      )
+  ) {
+    outline: 1.5px solid var(--focus-color, color-mix(in oklab, var(--ring) 50%, transparent));
+    outline-offset: 0.5px;
+  }
+}
+
+/* Floating over the page: menus, popovers, hand-made cards. The islands give it their material
+   (islands.css "Menus"). */
+@utility surface-float {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-radius: var(--radius-surface);
+  box-shadow:
+    0 0 0 1px var(--outline),
+    var(--shadow-float);
+}
+
+/* Support Ensydo (Button's `brand`): the page's own surface, its label and icon in the brand's
+   gradient (the label clipped to it; the icon strokes SidebarSupport's SVG gradient); a little
+   darker under the pointer. Colours: lib/brand.ts, tints.css. */
+@utility brand-label {
+  background-color: var(--background);
+  color: var(--brand-label-from);
+  & > span {
+    background-image: var(--brand-label);
+    background-clip: text;
+    color: transparent;
+  }
+  &:hover {
+    background-color: color-mix(in oklab, var(--background), var(--foreground) 4%);
+  }
+}
+
+/* What comes right below a view's title (Get started, invitations, notices such as the
+   reminders prompt, the showcase banner, the first sync's line): one gap from the title, the
+   same in every view (Get started almost touched the title). Phones a
+   little less, as their title is smaller. */
+:root {
+  --below-title: 0.5rem;
+}
+@media (max-width: 39.999rem) {
+  :root {
+    --below-title: 0.25rem;
+  }
+}
+/* On a wrapper, as padding: it folds in and out with it (noticeMotion, foldBlock). On a surface
+   itself: `mt-(--below-title)`. */
+@utility below-title {
+  padding-top: var(--below-title);
+}
+
+/* A segmented control: `segmented` on the track (flex; a grid works too), `segment` on each
+   part. The chosen part is the one with aria-checked, aria-current, aria-selected,
+   data-state=active or data-on. Parts are --control-sm high (finger-sized on touch by
+   themselves); `segmented-lg` on the track makes them a step larger where the switch leads a
+   page (Appearance, sign-in). */
+@utility segmented {
+  display: flex;
+  gap: calc(var(--spacing) * 0.5);
+  padding: calc(var(--spacing) * 0.5);
+  border-radius: var(--radius-control);
+  background-color: var(--fill-quiet);
+}
+@utility segment {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--spacing) * 1.5);
+  height: var(--control-sm);
+  padding-inline: calc(var(--spacing) * 2);
+  border-radius: calc(var(--radius-control) - 2px);
+  font-size: --theme(--text-xs inline);
+  line-height: var(--text-xs--line-height);
+  color: var(--muted-foreground);
+  outline: none;
+  white-space: nowrap;
+  transition-property: color, background-color, box-shadow;
+  &:where([data-pointer='mouse'] *):hover {
+    color: var(--foreground);
+  }
+  &:focus-visible:where(:not(:root[data-modality='pointer'] *)) {
+    outline: 1.5px solid color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+  &:is(
+    [aria-checked='true'],
+    [aria-current='page'],
+    [aria-selected='true'],
+    [data-state='active'],
+    [data-on]
+  ) {
+    background-color: var(--segment-on);
+    color: var(--foreground);
+    font-weight: var(--font-weight-medium);
+    box-shadow: var(--shadow-raised);
+  }
+  &:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+@utility segmented-lg {
+  & > * {
+    height: var(--control-lg);
+    font-size: --theme(--text-sm inline);
+    line-height: var(--text-sm--line-height);
+  }
+}
+
+/* Titles (17Oj2x7D): one step lighter than bold, and tighter as they grow, since Inter's tracking
+   is drawn for body size (the loaded font has no opsz axis to do it). 650 keeps them clearly
+   heavier than the 600 section headings. title-xl: >= 24 px, title-lg: 18-24 px, none below.
+   font-title is for what was bold (700); titles that were semibold (600) stay. */
+@utility title-xl {
+  letter-spacing: -0.02em;
+}
+@utility font-title {
+  font-weight: 650;
+}
+@utility title-lg {
+  letter-spacing: -0.015em;
+}
+
+/* A small heading over a group of settings or rows */
+@utility section-label {
+  color: var(--muted-foreground);
+  font-size: --theme(--text-xs inline);
+  line-height: var(--text-xs--line-height);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+/* A heading in Settings (A16): the label of a group or of a merged page's part, the same
+   everywhere: sentence case, small and muted, so it reads as a label above its group and the rows
+   stay the main text. */
+@utility settings-title {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.01em;
+}
+
+/* The hairline between the rows of a Settings group: starts at the rows' text (padding 1rem) and
+   stops 1rem before the right edge; the group's outline stays full. (`--rule-inset` for rows with
+   another padding.) */
+@utility row-rule {
+  position: relative;
+  &:not(:first-child)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    inset-inline: var(--rule-inset, calc(var(--spacing) * 4));
+    height: 0;
+    border-top: 1px solid var(--border);
+    pointer-events: none;
+  }
+}
+
+/* Settings on a touch screen: switches the size of a finger (buttons, fields and segments are
+   already, by their control size above). Unlayered, so it beats the component's own utilities
+   without `!important`. */
+:where([data-pointer='touch']) [data-settings] {
+  /* 28 × 48, the knob 24 (the track's 1 px border + 1 px padding all round) */
+  & [data-slot='switch'][data-size='default'] {
+    height: 28px;
+    width: 48px;
+    & [data-slot='switch-thumb'] {
+      width: 24px;
+      height: 24px;
+      /* The knob slides by its margin (switch.svelte), not a transform. */
+      &[data-state='checked'] {
+        margin-inline-start: 20px;
+      }
+    }
+  }
+}
+
+/* A habit without a colour of its own: a neutral grey, not the accent (lighter on the light page). */
+.habit-neutral {
+  color: oklch(0.7 0.006 260);
+  --tint-on: oklch(0.99 0 0);
+}
+.dark .habit-neutral {
+  color: oklch(0.74 0.006 260);
+  --tint-on: oklch(0.2 0.006 260);
+}
+
+/* Routines' days on the light page (chosen in the routines look lab: the
+   greys read washed out, today and what's ahead hard to tell apart). Days not done are a light
+   grey of the text colour, skipped and not counted half of it; a part-done day's pie sits on that
+   grey (dayPie), the year's small squares keep a flat part fill; days ahead are an outline; past
+   days' numbers are the text's own, a little heavier; today is ringed in the routine's colour (a
+   done today: a ring around its fill). The cards (and Table's rows) are washed with the routine's
+   colour. */
+:root:not(.dark) {
+  & :is([data-testid='habit'], [data-testid='habit-detail']) [data-date] {
+    &:is([data-state='missed'], [data-state='open']) {
+      background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+    }
+    &:is([data-state='none'], [data-state='skipped']) {
+      background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+    }
+    &[data-state='partial']:not([data-testid='habit-year'] *) {
+      background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+    }
+    &[data-future] {
+      background-color: transparent;
+      box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+    }
+    &:not([data-future]):is(
+        [data-state='missed'],
+        [data-state='open'],
+        [data-state='none'],
+        [data-state='skipped'],
+        [data-state='partial']
+      )
+      > span {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    &[data-today]:not([data-state='done'], [data-state='kept'], [data-state='over']) {
+      box-shadow: inset 0 0 0 2px currentColor;
+    }
+    &[data-today]:is([data-state='done'], [data-state='kept'], [data-state='over']) {
+      box-shadow:
+        0 0 0 1.5px var(--background),
+        0 0 0 3px currentColor;
+    }
+  }
+  & [data-testid='habit-year'] [data-state='partial'] {
+    background-color: color-mix(in oklab, currentColor 31%, transparent);
+  }
+  & [data-testid='habit'] {
+    background-color: color-mix(in oklab, currentColor 5%, transparent);
+    &:hover {
+      background-color: color-mix(in oklab, currentColor 9%, transparent);
+    }
+    &[aria-pressed='true'] {
+      background-color: color-mix(in oklab, currentColor 13%, transparent);
+      box-shadow: 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent);
+    }
+  }
+}

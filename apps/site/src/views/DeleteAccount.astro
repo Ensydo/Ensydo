@@ -1,0 +1,135 @@
+---
+/**
+ * How to delete an Ensydo account and its data, without installing anything: the page Google Play
+ * asks for. What gets deleted follows apps/server/src/accounts.ts (deleteAccount) and the app's
+ * Settings › Privacy & security › Delete account; change them together. In English
+ * (pages/delete-account.astro) and German (pages/de/delete-account.astro).
+ */
+import Base from '../layouts/Base.astro';
+import { APP } from '../links';
+import { langOf, localize, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const MAIL = 'support@ensydo.com';
+const t = pick(lang, {
+  en: {
+    title: 'Delete your Ensydo account · Ensydo',
+    description:
+      'How to delete your Ensydo account and its data, from any browser, and what is removed.',
+    eyebrow: 'Account',
+    h1: 'Delete your Ensydo account',
+    lede: 'Ensydo is a task manager made by Christoph Schorn. This page explains how to delete your account and your data without installing the app.',
+    howTitle: 'How to delete it',
+    steps: [
+      `Open <a href="${APP}">app.ensydo.com</a> in any browser and sign in.`,
+      'Open <strong>Settings › Privacy &amp; security</strong> and scroll to <strong>Delete account</strong>.',
+      'Tap <strong>Delete account…</strong> If you own lists you share with other people, choose for each one: hand it to a member, or delete it for everyone.',
+      'Enter your password, type <strong>DELETE</strong> and tap <strong>Delete my account</strong>.',
+    ],
+    stuckTitle: 'Can’t sign in any more?',
+    stuck: `Lost your passkey, password or recovery key? Email <a href="mailto:${MAIL}">${MAIL}</a> from the address your account uses and we delete it within 30 days.`,
+    whatTitle: 'What is deleted',
+    gone: [
+      'Your account, with its sign-ins, passkeys, devices and sessions.',
+      'Your tasks, lists and files, including the lists only you are in (they are encrypted, so we can’t read them either way).',
+      'Your agents (automated helper accounts you made).',
+    ],
+    staysTitle: 'What stays',
+    stays: [
+      'Lists you share with other people stay with them: you hand each one to a member or delete it for everyone before your account goes.',
+      'What you wrote in lists that belong to others (tasks, comments, files) stays there, shown as written by a deleted user.',
+      'Server backups. They are made daily and the newest 30 are kept, so your encrypted data is gone from them within about 30 days.',
+    ],
+    localTitle: 'No account, or your own server',
+    local:
+      'Without an account, Ensydo keeps your data only on your device: uninstalling the app or clearing the site’s data in your browser removes it. If you use a server somebody else runs (self-hosting), your data is on that server: ask its administrator.',
+    privacy: 'Privacy policy',
+  },
+  de: {
+    title: 'Ensydo-Konto löschen · Ensydo',
+    description:
+      'So löschst du dein Ensydo-Konto und deine Daten, in jedem Browser, und was dabei entfernt wird.',
+    eyebrow: 'Konto',
+    h1: 'Ensydo-Konto löschen',
+    lede: 'Ensydo ist ein Aufgabenplaner von Christoph Schorn. Hier steht, wie du dein Konto und deine Daten löschst, ohne die App zu installieren.',
+    howTitle: 'So geht’s',
+    steps: [
+      `Öffne <a href="${APP}">app.ensydo.com</a> in einem beliebigen Browser und melde dich an.`,
+      'Öffne <strong>Einstellungen › Datenschutz &amp; Sicherheit</strong> und scrolle zu <strong>Konto löschen</strong>.',
+      'Tippe auf <strong>Konto löschen…</strong> Gehören dir Listen, die du mit anderen teilst, entscheidest du bei jeder: an ein Mitglied übergeben oder für alle löschen.',
+      'Gib dein Passwort ein, tippe <strong>LÖSCHEN</strong> und tippe auf <strong>Mein Konto löschen</strong>.',
+    ],
+    stuckTitle: 'Du kommst nicht mehr rein?',
+    stuck: `Passkey, Passwort oder Wiederherstellungsschlüssel verloren? Schreib an <a href="mailto:${MAIL}">${MAIL}</a>, von der E-Mail-Adresse deines Kontos aus, und wir löschen es innerhalb von 30 Tagen.`,
+    whatTitle: 'Was gelöscht wird',
+    gone: [
+      'Dein Konto mit seinen Anmeldungen, Passkeys, Geräten und Sitzungen.',
+      'Deine Aufgaben, Listen und Dateien, auch die Listen, in denen nur du bist (sie sind verschlüsselt, wir können sie also so oder so nicht lesen).',
+      'Deine Agenten (selbst angelegte automatische Helfer-Konten).',
+    ],
+    staysTitle: 'Was bleibt',
+    stays: [
+      'Listen, die du mit anderen teilst, bleiben bei ihnen: Du übergibst jede an ein Mitglied oder löschst sie für alle, bevor dein Konto verschwindet.',
+      'Was du in Listen anderer geschrieben hast (Aufgaben, Kommentare, Dateien), bleibt dort, als von einem gelöschten Konto angezeigt.',
+      'Sicherungen des Servers. Sie entstehen täglich, die neuesten 30 bleiben erhalten: Deine verschlüsselten Daten sind darin nach etwa 30 Tagen weg.',
+    ],
+    localTitle: 'Ohne Konto, oder dein eigener Server',
+    local:
+      'Ohne Konto liegen deine Daten nur auf deinem Gerät: Die App zu deinstallieren oder die Website-Daten im Browser zu löschen entfernt sie. Nutzt du einen Server, den jemand anderes betreibt (Self-Hosting), liegen deine Daten dort: Frag die Person, die ihn betreibt.',
+    privacy: 'Datenschutzerklärung',
+  },
+});
+---
+
+<Base title={t.title} description={t.description}>
+  <article class="wrap page">
+    <p class="eyebrow">{t.eyebrow}</p>
+    <h1>{t.h1}</h1>
+    <p class="lede">{t.lede}</p>
+
+    <h2>{t.howTitle}</h2>
+    <ol>{t.steps.map((s) => <li set:html={s} />)}</ol>
+
+    <h2>{t.stuckTitle}</h2>
+    <p set:html={t.stuck} />
+
+    <h2>{t.whatTitle}</h2>
+    <ul>{t.gone.map((s) => <li>{s}</li>)}</ul>
+
+    <h2>{t.staysTitle}</h2>
+    <ul>{t.stays.map((s) => <li>{s}</li>)}</ul>
+
+    <h2>{t.localTitle}</h2>
+    <p>{t.local}</p>
+    <p><a href={localize(lang, '/privacy/')}>{t.privacy}</a></p>
+  </article>
+</Base>
+
+<style>
+  .page {
+    max-width: 720px;
+    padding-block: 64px 80px;
+  }
+  h1 {
+    font-size: clamp(32px, 5vw, 48px);
+    font-weight: 750;
+    margin-block: 12px 14px;
+  }
+  .lede {
+    font-size: 18px;
+    color: var(--muted);
+  }
+  h2 {
+    font-size: 22px;
+    margin-block: 36px 10px;
+  }
+  ol,
+  ul {
+    padding-left: 22px;
+    display: grid;
+    gap: 8px;
+  }
+  a {
+    color: var(--accent);
+  }
+</style>

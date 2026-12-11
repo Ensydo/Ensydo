@@ -1,0 +1,157 @@
+---
+/**
+ * The user guide's start page (/guide/ and /de/guide/): every topic with its one-line description, the imports apart. For
+ * people who come for help rather than to look around (that's the features page, which links here
+ * topic by topic).
+ */
+import Base from '../layouts/Base.astro';
+import { DOCS, FEATURES, guide } from '../links';
+import { langOf, localize, pick } from '../i18n';
+import { guidePages } from '../lib/guide';
+
+const lang = langOf(Astro.url.pathname);
+const here = (p: string) => localize(lang, p);
+const pages = await guidePages(lang);
+const t = pick(lang, {
+  en: {
+    title: 'Guide · Ensydo',
+    description:
+      'How to use Ensydo: Today, lists, boards, the calendar, routines, sharing, reminders, sync and backups, and moving your tasks in.',
+    eyebrow: 'Guide',
+    h1: 'How to use Ensydo',
+    lede: 'Every topic, one page each. To see what Ensydo can do first, look at the',
+    features: 'features',
+    using: 'Using Ensydo',
+    data: 'Your data and account',
+    moving: 'Moving in',
+    docs: 'Running your own server? The',
+    docsLink: 'docs',
+    docsEnd: 'cover setting it up.',
+  },
+  de: {
+    title: 'Anleitung · Ensydo',
+    description:
+      'So nutzt du Ensydo: Heute, Listen, Boards, Kalender, Routinen, Teilen, Erinnerungen, Sync und Sicherungen und wie du deine Aufgaben mitbringst.',
+    eyebrow: 'Anleitung',
+    h1: 'So nutzt du Ensydo',
+    lede: 'Jedes Thema auf einer eigenen Seite. Was Ensydo alles kann, zeigen dir zuerst die',
+    features: 'Funktionen',
+    using: 'Ensydo nutzen',
+    data: 'Deine Daten und dein Konto',
+    moving: 'Umziehen',
+    docs: 'Du betreibst einen eigenen Server? Wie du ihn einrichtest, steht in der',
+    docsLink: 'Doku (Englisch)',
+    docsEnd: '',
+  },
+});
+/** The topics about your account and data rather than using the app (the rest of "Using Ensydo") */
+const DATA = new Set(['sync', 'backup', 'plans']);
+const imports = (p: (typeof pages)[number]) => p.topic.startsWith('import-');
+const groups = [
+  { title: t.using, pages: pages.filter((p) => !imports(p) && !DATA.has(p.topic)) },
+  { title: t.data, pages: pages.filter((p) => DATA.has(p.topic)) },
+  { title: t.moving, pages: pages.filter(imports) },
+];
+---
+
+<Base title={t.title} description={t.description}>
+  <div class="wrap start">
+    <header>
+      <p class="eyebrow">{t.eyebrow}</p>
+      <h1>{t.h1}</h1>
+      <p class="lede">
+        {t.lede} <a href={here(FEATURES)}>{t.features}</a>.
+      </p>
+    </header>
+
+    {
+      groups.map((g) => (
+        <section>
+          <h2>{g.title}</h2>
+          <ul>
+            {g.pages.map((p) => (
+              <li>
+                <a href={here(guide(p.topic))}>
+                  <strong>{p.data.title}</strong>
+                  <span>{p.data.description}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+
+    <p class="docs">
+      {t.docs} <a href={DOCS} hreflang={lang === 'en' ? undefined : 'en'}>{t.docsLink}</a>{t.docsEnd ? ` ${t.docsEnd}` : '.'}
+    </p>
+  </div>
+</Base>
+
+<style>
+  .start {
+    max-width: 760px;
+    padding-block: 64px 96px;
+  }
+  h1 {
+    font-size: clamp(32px, 4.6vw, 46px);
+    font-weight: 750;
+    margin-block: 10px 12px;
+  }
+  .lede {
+    font-size: 19px;
+    color: var(--muted);
+    margin: 0;
+  }
+  .lede a,
+  .docs a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+  }
+  section {
+    margin-top: 48px;
+  }
+  h2 {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+  li a {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--line);
+    color: inherit;
+    text-decoration: none;
+  }
+  li strong {
+    font-size: 17px;
+    font-weight: 650;
+  }
+  li strong::after {
+    content: ' →';
+    color: var(--muted);
+  }
+  li a:hover strong {
+    color: var(--accent);
+  }
+  li span {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .docs {
+    margin-top: 40px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+</style>

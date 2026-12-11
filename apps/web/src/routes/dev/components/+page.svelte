@@ -1,0 +1,251 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as InputGroup from '#lib/components/ui/input-group/index.js';
+  import * as Select from '#lib/components/ui/select/index.js';
+  import * as Tabs from '#lib/components/ui/tabs/index.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import * as Popover from '#lib/components/ui/popover/index.js';
+  import * as Avatar from '#lib/components/ui/avatar/index.js';
+  import { Switch } from '#lib/components/ui/switch/index.js';
+  import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+  import { Slider } from '#lib/components/ui/slider/index.js';
+  import { Progress } from '#lib/components/ui/progress/index.js';
+  import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+  import { Separator } from '#lib/components/ui/separator/index.js';
+  import { Label } from '#lib/components/ui/label/index.js';
+  import { Kbd } from '#lib/components/ui/kbd/index.js';
+  import { menuRow } from '#lib/utils.js';
+  import { touchOnly } from '#lib/pointer.js';
+  import { Plus, Search, Settings, Trash2, Inbox, ChevronRight } from '@lucide/svelte';
+
+  /**
+   * Every ui component (src/lib/components/ui) and its variants, light and dark side by side, with
+   * a mouse or on touch (CRP634ZP, docs/components.md). Look here before building a control: a
+   * missing look becomes a variant or a new ui component, then shows up here.
+   */
+
+  onMount(() => {
+    document.getElementById('boot-shell')?.remove();
+    // The page light, so the left half is light whatever the theme (the right half is a .dark box)
+    const html = document.documentElement;
+    const dark = html.classList.contains('dark');
+    html.classList.remove('dark');
+    const pointer = html.dataset.pointer;
+    return () => {
+      html.classList.toggle('dark', dark);
+      setPointer(pointer === 'touch' ? 'touch' : 'mouse');
+    };
+  });
+
+  /** Shows the control sizes of either pointer (kit.css "Control sizes" follow <html data-pointer>) */
+  function setPointer(mode: 'mouse' | 'touch') {
+    document.documentElement.dataset.pointer = mode;
+    dispatchEvent(new Event('ensydo:pointer'));
+  }
+
+  const variants = [
+    'default',
+    'secondary',
+    'outline',
+    'ghost',
+    'quiet',
+    'destructive',
+    'link',
+  ] as const;
+  const sizes = ['xs', 'sm', 'default', 'lg'] as const;
+  const iconSizes = ['icon-xs', 'icon-sm', 'icon', 'icon-lg', 'icon-bar'] as const;
+  let segment = $state('week');
+  let on = $state(true);
+  let ticked = $state(true);
+  let level = $state([40]);
+  let fruit = $state('apple');
+</script>
+
+<svelte:head><title>Components · Ensydo</title></svelte:head>
+
+{#snippet heading(text: string, note?: string)}
+  <h2 class="section-label mt-8 mb-1">{text}</h2>
+  {#if note}<p class="text-muted-foreground mb-3 text-meta">{note}</p>{/if}
+{/snippet}
+
+{#snippet catalog()}
+  {@render heading('Button', 'variant × size; sizes follow the pointer (dense with a mouse).')}
+  <div class="flex flex-col gap-3">
+    {#each variants as variant (variant)}
+      <div class="flex flex-wrap items-center gap-2">
+        {#each sizes as size (size)}
+          <Button {variant} {size}>{variant} {size}</Button>
+        {/each}
+      </div>
+    {/each}
+    <div class="flex flex-wrap items-center gap-2">
+      <Button><Plus />With icon</Button>
+      <Button variant="outline" disabled>Disabled</Button>
+    </div>
+    <p class="text-muted-foreground text-xs">
+      A sentence with <Button variant="link" size="inline">a link inside</Button> (size inline).
+    </p>
+  </div>
+
+  {@render heading(
+    'Icon buttons',
+    'icon-xs · icon-sm · icon · icon-lg · icon-bar (headers, toolbars)',
+  )}
+  <div class="flex flex-wrap items-center gap-2">
+    {#each iconSizes as size (size)}
+      <Button variant="ghost" {size} aria-label={size}><Settings /></Button>
+    {/each}
+    {#each iconSizes as size (size)}
+      <Button variant="outline" {size} aria-label={size}><Trash2 /></Button>
+    {/each}
+  </div>
+
+  {@render heading(
+    'Fields',
+    'Input (h-control-lg for a form’s main field), InputGroup, Textarea, Select',
+  )}
+  <div class="flex max-w-sm flex-col gap-3">
+    <Label for="cat-name-{touchOnly()}">Name</Label>
+    <Input id="cat-name-{touchOnly()}" placeholder="Input" />
+    <Input class="h-control-lg" placeholder="Input, a form's main field" />
+    <Input placeholder="Invalid" aria-invalid="true" />
+    <Input variant="filled" placeholder="variant filled (filled-lg in a sheet)" />
+    <Input variant="title" placeholder="variant title: a name heading its editor (title-lg)" />
+    <InputGroup.Root>
+      <InputGroup.Addon><Search /></InputGroup.Addon>
+      <InputGroup.Input placeholder="InputGroup with an addon" />
+      <InputGroup.Addon align="inline-end"><Kbd>⌘K</Kbd></InputGroup.Addon>
+    </InputGroup.Root>
+    <Textarea placeholder="Textarea" />
+    <div class="flex items-center gap-2">
+      <Select.Root type="single" bind:value={fruit}>
+        <Select.Trigger>{fruit}</Select.Trigger>
+        <Select.Content>
+          {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
+        </Select.Content>
+      </Select.Root>
+      <Select.Root type="single" bind:value={fruit}>
+        <Select.Trigger size="sm">{fruit}</Select.Trigger>
+        <Select.Content>
+          {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
+        </Select.Content>
+      </Select.Root>
+    </div>
+  </div>
+
+  {@render heading(
+    'Choices',
+    'segmented + segment (kit.css), segmented-lg, Tabs, Switch, Checkbox, Slider',
+  )}
+  <div class="flex max-w-sm flex-col gap-4">
+    {#each ['segmented', 'segmented segmented-lg'] as look (look)}
+      <div class="{look} grid grid-cols-3" role="radiogroup" aria-label="Range">
+        {#each ['day', 'week', 'month'] as s (s)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={segment === s}
+            class="segment"
+            onclick={() => (segment = s)}>{s}</button
+          >
+        {/each}
+      </div>
+    {/each}
+    <Tabs.Root value="tasks">
+      <Tabs.List>
+        <Tabs.Trigger value="tasks">Tasks</Tabs.Trigger>
+        <Tabs.Trigger value="habits">Habits</Tabs.Trigger>
+        <Tabs.Trigger value="calendar">Calendar</Tabs.Trigger>
+      </Tabs.List>
+    </Tabs.Root>
+    <div class="flex items-center gap-6">
+      <Switch bind:checked={on} aria-label="Switch" />
+      <Checkbox bind:checked={ticked} aria-label="Checkbox" />
+      <Slider type="multiple" bind:value={level} max={100} class="flex-1" />
+    </div>
+  </div>
+
+  {@render heading(
+    'Menus and rows',
+    'DropdownMenu, Popover; menuRow() for a sheet’s or popover’s rows',
+  )}
+  <div class="flex max-w-sm flex-col gap-3">
+    <div class="flex gap-2">
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}<Button variant="outline" {...props}>DropdownMenu</Button
+            >{/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content>
+          <DropdownMenu.Item><Inbox />Move to Inbox</DropdownMenu.Item>
+          <DropdownMenu.Item><Settings />Settings</DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item variant="destructive"><Trash2 />Delete</DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+      <Popover.Root>
+        <Popover.Trigger>
+          {#snippet child({ props })}<Button variant="outline" {...props}>Popover</Button>{/snippet}
+        </Popover.Trigger>
+        <Popover.Content class="w-64">A small panel by its trigger.</Popover.Content>
+      </Popover.Root>
+    </div>
+    <div class="bg-popover rounded-surface p-1">
+      {#each ['Inbox', 'Today', 'Upcoming'] as row (row)}
+        <div class={menuRow(false)}>
+          <Inbox class="size-4" />{row}<ChevronRight class="text-muted-foreground ms-auto size-4" />
+        </div>
+      {/each}
+    </div>
+  </div>
+
+  {@render heading('The rest', 'Avatar, Kbd, Progress, Skeleton, Separator')}
+  <div class="flex max-w-sm flex-col gap-3">
+    <div class="flex items-center gap-3">
+      {#each ['sm', 'default', 'lg'] as const as size (size)}
+        <Avatar.Root {size}><Avatar.Fallback>CS</Avatar.Fallback></Avatar.Root>
+      {/each}
+      <Kbd>⌘</Kbd><Kbd>K</Kbd>
+    </div>
+    <Progress value={60} />
+    <Skeleton class="h-4 w-40" />
+    <Separator />
+  </div>
+{/snippet}
+
+<div class="bg-background text-foreground min-h-dvh">
+  <header class="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+    <h1 class="text-lg font-semibold">Components</h1>
+    <p class="text-muted-foreground max-w-prose text-sm">
+      Every ui component and variant (src/lib/components/ui, docs/components.md), light and dark.
+      App screens compose these; a look that's missing becomes a variant here, not classes where
+      it's used. Overlays (Dialog, Sheet, AlertDialog, Tooltip, Command) open over the page.
+    </p>
+    <div class="segmented mt-4 grid max-w-xs grid-cols-2" role="radiogroup" aria-label="Pointer">
+      {#each [['mouse', 'Mouse'], ['touch', 'Touch']] as const as [mode, label] (mode)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={touchOnly() === (mode === 'touch')}
+          class="segment"
+          data-testid="pointer-{mode}"
+          onclick={() => setPointer(mode)}>{label}</button
+        >
+      {/each}
+    </div>
+  </header>
+  <div class="mx-auto grid max-w-6xl gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
+    <section class="bg-background text-foreground min-w-0 py-2">
+      {@render catalog()}
+    </section>
+    <section
+      class="dark bg-background text-foreground rounded-surface min-w-0 px-4 py-2 sm:px-6"
+      style="color-scheme: dark"
+    >
+      {@render catalog()}
+    </section>
+  </div>
+</div>

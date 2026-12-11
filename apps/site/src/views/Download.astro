@@ -1,0 +1,781 @@
+---
+/**
+ * Every way to get the app: one row per platform with its download, the install steps folded under
+ * it. This device's row comes first. Store listings that aren't live yet are one line at the end. The
+ * versions are read when the site is built; the download links themselves always give the newest
+ * build, so an older build of this page never sends anyone to an old file.
+ * In English (pages/download.astro) and German (pages/de/download.astro).
+ */
+import { renderSVG } from 'uqr';
+import Base from '../layouts/Base.astro';
+import { LOGOS, type Logo } from '../lib/logos';
+import { APP, DOCS, FILES, SOURCE } from '../links';
+import { langOf, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const DOCS_LANG = lang === 'en' ? undefined : 'en';
+
+interface Latest {
+  version: string;
+  date: string;
+  size?: number;
+}
+
+interface Asset {
+  tag: string;
+  version: string | null;
+  file: { name: string; size: number; browser_download_url: string };
+  published: string;
+}
+
+/** A platform's words */
+interface Words {
+  title: string;
+  lede: string;
+  action: string;
+  steps: string[] | undefined;
+  also: { label: string; note?: string }[] | undefined;
+}
+
+const t = pick(lang, {
+  en: {
+    title: 'Download Ensydo: Android, Windows, Linux, web, browser extension, command line',
+    description:
+      'Get Ensydo on Android, Windows or Linux, in the browser, as a browser extension or on the command line. Free, end-to-end encrypted, works offline.',
+    eyebrow: 'Download',
+    h1: 'Get Ensydo',
+    lede: 'Free on every device, encrypted and offline. Start on one, add the others when you like.',
+    dateLocale: 'en-GB',
+    version: 'Version',
+    apps: 'Apps',
+    extras: 'More ways in',
+    pick: 'For this device',
+    how: 'How to install',
+    qr: 'On a computer? Scan this with your phone to download.',
+    coming: 'Coming:',
+    comingBody:
+      'Google Play, the Chrome Web Store and Firefox Add-ons, then F-Droid and an iPhone app. The links here stay the same and always give the newest version.',
+    notes: 'Release notes',
+    soon: 'Coming with the next release',
+    platforms: {
+      android: {
+        title: 'Android',
+        lede: 'Offline, with reminders and widgets. Keeps itself up to date.',
+        action: 'Download APK',
+        steps: [
+          'Tap Download APK, then open the file when it’s done.',
+          'Android asks whether your browser may install apps: allow it.',
+          'Google Play Protect may not know the app yet: tap More details → Install anyway.',
+        ],
+        also: [{ label: 'Obtainium', note: `add ${SOURCE} to get every update` }],
+      },
+      wear: {
+        title: 'Wear OS',
+        lede: 'On your watch: add a task by voice, tick off Today, see the week ahead. Works with the Android app on your phone.',
+        action: 'Download watch APK',
+        steps: [
+          'Download the watch APK on your phone.',
+          'Install it on the watch with Wear Installer, or with adb over wireless debugging.',
+          'Keep Ensydo on your phone: the watch gets its tasks through it.',
+        ],
+        also: undefined,
+      },
+      web: {
+        title: 'Web app',
+        lede: 'Any modern browser, offline too. Install it for its own window and icon, also on iPhone and iPad.',
+        action: 'Open the app',
+        steps: [
+          'Chrome, Edge, Brave: the install icon at the right of the address bar.',
+          'Safari on iPhone and iPad: Share → Add to Home Screen.',
+          'Safari on a Mac: File → Add to Dock.',
+        ],
+        also: undefined,
+      },
+      windows: {
+        title: 'Windows',
+        lede: 'Its own window, a tray icon, a quick add shortcut and its own backups.',
+        action: 'Download installer',
+        steps: [
+          'Open the installer. It installs just for you, no admin needed.',
+          'Windows SmartScreen warns once, as the app isn’t signed yet: More info → Run anyway.',
+          'To update, install the newer version over it: your data stays.',
+        ],
+        also: undefined,
+      },
+      linux: {
+        title: 'Linux',
+        lede: 'A Flatpak with a quick add shortcut and start at login. Wayland, x86_64.',
+        action: 'Download Flatpak',
+        steps: undefined,
+        also: undefined,
+      },
+      extension: {
+        title: 'Browser extension',
+        lede: 'Save the page you’re on as a task and see what’s due, without opening the app.',
+        action: 'Chrome, Edge, Brave',
+        steps: [
+          'Unzip it, open chrome://extensions and switch on Developer mode.',
+          'Load unpacked → pick the unzipped folder.',
+          'Firefox: about:debugging → Load Temporary Add-on, with the Firefox download (until it’s signed).',
+        ],
+        also: [{ label: 'Firefox download' }],
+      },
+      cli: {
+        title: 'Command line',
+        lede: 'Your lists in a terminal, for scripts and AI agents with their own seat. Needs Node 24.',
+        action: 'Download ensydo.mjs',
+        steps: undefined,
+        also: undefined,
+      },
+      server: {
+        title: 'Your own server',
+        lede: 'Sync for yourself, your family or your team: one Docker image and Postgres. Every app works with it.',
+        action: 'Self-hosting guide',
+        steps: undefined,
+        also: undefined,
+      },
+    } as Record<string, Words>,
+  },
+  de: {
+    title: 'Ensydo herunterladen: Android, Windows, Linux, Web, Browser-Erweiterung, Kommandozeile',
+    description:
+      'Hol dir Ensydo für Android, Windows oder Linux, im Browser, als Browser-Erweiterung oder auf der Kommandozeile. Kostenlos, Ende-zu-Ende-verschlüsselt, funktioniert offline.',
+    eyebrow: 'Download',
+    h1: 'Hol dir Ensydo',
+    lede: 'Kostenlos auf jedem Gerät, verschlüsselt und offline. Fang auf einem an und nimm die anderen dazu, wann du willst.',
+    dateLocale: 'de-DE',
+    version: 'Version',
+    apps: 'Apps',
+    extras: 'Mehr Möglichkeiten',
+    pick: 'Für dieses Gerät',
+    how: 'So installierst du es',
+    qr: 'Am Computer? Scann den Code mit dem Handy, um die App herunterzuladen.',
+    coming: 'Kommt bald:',
+    comingBody:
+      'Google Play, der Chrome Web Store und Firefox Add-ons, danach F-Droid und eine iPhone-App. Die Links hier bleiben gleich und liefern immer die neueste Version.',
+    notes: 'Versionshinweise',
+    soon: 'Kommt mit dem nächsten Release',
+    platforms: {
+      android: {
+        title: 'Android',
+        lede: 'Offline, mit Erinnerungen und Widgets. Hält sich selbst aktuell.',
+        action: 'APK herunterladen',
+        steps: [
+          'Tippe auf „APK herunterladen“ und öffne die Datei, sobald sie da ist.',
+          'Android fragt, ob dein Browser Apps installieren darf: Erlaub es.',
+          'Google Play Protect kennt die App vielleicht noch nicht: Tippe auf Weitere Details → Trotzdem installieren.',
+        ],
+        also: [{ label: 'Obtainium', note: `${SOURCE} hinzufügen, um jedes Update zu bekommen` }],
+      },
+      wear: {
+        title: 'Wear OS',
+        lede: 'An deiner Uhr: Aufgaben per Sprache hinzufügen, Heute abhaken, die Woche im Blick. Zusammen mit der Android-App auf deinem Handy.',
+        action: 'Uhr-APK herunterladen',
+        steps: [
+          'Lade die Uhr-APK auf dein Handy.',
+          'Installier sie mit Wear Installer auf der Uhr, oder mit adb über kabelloses Debugging.',
+          'Behalte Ensydo auf dem Handy: Die Uhr bekommt ihre Aufgaben darüber.',
+        ],
+        also: undefined,
+      },
+      web: {
+        title: 'Web-App',
+        lede: 'In jedem aktuellen Browser, auch offline. Installiert bekommt sie ein eigenes Fenster und Symbol, auch auf iPhone und iPad.',
+        action: 'App öffnen',
+        steps: [
+          'Chrome, Edge, Brave: das Installieren-Symbol rechts in der Adressleiste.',
+          'Safari auf iPhone und iPad: Teilen → Zum Home-Bildschirm.',
+          'Safari auf dem Mac: Ablage → Zum Dock hinzufügen.',
+        ],
+        also: undefined,
+      },
+      windows: {
+        title: 'Windows',
+        lede: 'Ein eigenes Fenster, ein Symbol in der Taskleiste, ein Tastenkürzel für „Schnell hinzufügen“ und eigene Backups.',
+        action: 'Installer herunterladen',
+        steps: [
+          'Öffne den Installer. Er installiert nur für dich, Adminrechte brauchst du nicht.',
+          'Windows SmartScreen warnt einmal, weil die App noch nicht signiert ist: Weitere Informationen → Trotzdem ausführen.',
+          'Zum Aktualisieren installierst du die neue Version einfach darüber: Deine Daten bleiben.',
+        ],
+        also: undefined,
+      },
+      linux: {
+        title: 'Linux',
+        lede: 'Ein Flatpak mit Tastenkürzel für „Schnell hinzufügen“ und Start beim Anmelden. Wayland, x86_64.',
+        action: 'Flatpak herunterladen',
+        steps: undefined,
+        also: undefined,
+      },
+      extension: {
+        title: 'Browser-Erweiterung',
+        lede: 'Speichere die Seite, auf der du gerade bist, als Aufgabe und sieh, was fällig ist, ohne die App zu öffnen.',
+        action: 'Chrome, Edge, Brave',
+        steps: [
+          'Entpacke die Datei, öffne chrome://extensions und schalte den Entwicklermodus ein.',
+          'Entpackte Erweiterung laden → wähl den entpackten Ordner.',
+          'Firefox: about:debugging → Temporäres Add-on laden, mit dem Firefox-Download (bis es signiert ist).',
+        ],
+        also: [{ label: 'Firefox-Download' }],
+      },
+      cli: {
+        title: 'Kommandozeile',
+        lede: 'Deine Listen im Terminal, für Skripte und KI-Agenten mit eigenem Platz. Braucht Node 24.',
+        action: 'ensydo.mjs herunterladen',
+        steps: undefined,
+        also: undefined,
+      },
+      server: {
+        title: 'Dein eigener Server',
+        lede: 'Sync für dich, deine Familie oder dein Team: ein Docker-Image und Postgres. Jede App funktioniert damit.',
+        action: 'Anleitung zum Selbsthosten (Englisch)',
+        steps: undefined,
+        also: undefined,
+      },
+    } as Record<string, Words>,
+  },
+});
+const words = (id: string) => t.platforms[id]!;
+
+/** What the server says about its newest APK and desktop apps (apps/server/src/routes/releases.ts) */
+async function appReleases(): Promise<{
+  apk: Latest | null;
+  linux: Latest | null;
+  windows: Latest | null;
+  wear: Latest | null;
+}> {
+  const none = { apk: null, linux: null, windows: null, wear: null };
+  try {
+    // SITE_APP_LATEST: a file with the answer to use instead (screenshots of states the server
+    // doesn't have yet, like the first watch APK)
+    const file = process.env.SITE_APP_LATEST;
+    const res = file
+      ? new Response(await (await import('node:fs/promises')).readFile(file))
+      : await fetch(`${APP}/api/app/latest`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return none;
+    const r = (await res.json()) as {
+      version: string;
+      published: string;
+      apk: { size: number };
+      linux?: Asset | null;
+      windows?: Asset | null;
+      /** The newest release with a watch APK (only built when the watch's code changed) */
+      wear?: Asset | null;
+    };
+    const of = (a?: Asset | null): Latest | null =>
+      a?.version ? { version: a.version, date: a.published, size: a.file.size } : null;
+    return {
+      apk: { version: r.version, date: r.published, size: r.apk.size },
+      linux: of(r.linux),
+      windows: of(r.windows),
+      wear: of(r.wear),
+    };
+  } catch {
+    return none;
+  }
+}
+
+/** The newest release on Gitea (the CLI and the extension come with it) */
+async function release(): Promise<Latest | null> {
+  try {
+    const api = SOURCE.replace('gitea.schorn.me/', 'gitea.schorn.me/api/v1/repos/');
+    const res = await fetch(`${api}/releases/latest`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const r = (await res.json()) as { tag_name: string; published_at: string };
+    return { version: r.tag_name.replace(/^v/, ''), date: r.published_at };
+  } catch {
+    return null;
+  }
+}
+
+const [{ apk, linux, windows, wear }, latest] = await Promise.all([appReleases(), release()]);
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString(t.dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
+const meta = (l: Latest | null) =>
+  l
+    ? [`${t.version} ${l.version}`, l.size ? `${(l.size / 1e6).toFixed(0)} MB` : null, day(l.date)]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
+interface Platform {
+  id: string;
+  /** Which visitors get it first and open (see the script) */
+  for: string[];
+  title: string;
+  lede: string;
+  /** The platform's own logos (lib/logos.ts), else `icon`: inner SVG of a 24×24 lucide stroke icon */
+  logos?: Logo[];
+  icon?: string;
+  /** None: not out yet, the row says it's coming */
+  action: { label: string; href: string; download?: boolean } | null;
+  meta?: string | null;
+  steps?: string[];
+  code?: string;
+  /** Other ways to get it, under the steps */
+  also?: { label: string; href: string; note?: string }[];
+}
+
+const android = words('android');
+const watch = words('wear');
+const web = words('web');
+const win = words('windows');
+const lin = words('linux');
+const ext = words('extension');
+const cli = words('cli');
+const server = words('server');
+
+const apps: Platform[] = [
+  {
+    id: 'android',
+    for: ['android'],
+    title: android.title,
+    lede: android.lede,
+    logos: [LOGOS.android],
+    action: { label: android.action, href: FILES.apk, download: true },
+    meta: meta(apk),
+    steps: android.steps,
+    also: [{ ...android.also![0]!, href: 'https://obtainium.imranr.dev/' }],
+  },
+  {
+    // The watch APK comes only with releases whose watch code changed: the server names the newest
+    // (`wear`); until the first one the row says it's coming.
+    id: 'wear',
+    for: [],
+    title: watch.title,
+    lede: watch.lede,
+    icon: '<circle cx="12" cy="12" r="6"/><path d="M12 10v2l1 1M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/>',
+    action: wear ? { label: watch.action, href: FILES.wear, download: true } : null,
+    meta: meta(wear),
+    steps: wear ? watch.steps : undefined,
+  },
+  {
+    id: 'web',
+    for: ['ios', 'mac', 'other'],
+    title: web.title,
+    lede: web.lede,
+    icon: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+    action: { label: web.action, href: `${APP}?ref=site-download` },
+    steps: web.steps,
+  },
+  {
+    id: 'windows',
+    for: ['windows'],
+    title: win.title,
+    lede: win.lede,
+    logos: [LOGOS.windows],
+    action: { label: win.action, href: FILES.windows, download: true },
+    meta: meta(windows),
+    steps: win.steps,
+  },
+  {
+    id: 'linux',
+    for: ['linux'],
+    title: lin.title,
+    lede: lin.lede,
+    logos: [LOGOS.linux],
+    action: { label: lin.action, href: FILES.linux, download: true },
+    meta: meta(linux),
+    code: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+curl -L -o ensydo.flatpak ${FILES.linux}
+flatpak install --user ensydo.flatpak`,
+  },
+];
+
+const extras: Platform[] = [
+  {
+    id: 'extension',
+    for: [],
+    title: ext.title,
+    lede: ext.lede,
+    logos: [LOGOS.chrome, LOGOS.firefox],
+    action: { label: ext.action, href: FILES.chromium, download: true },
+    meta: meta(latest),
+    steps: ext.steps,
+    also: [{ ...ext.also![0]!, href: FILES.firefox }],
+  },
+  {
+    id: 'cli',
+    for: [],
+    title: cli.title,
+    lede: cli.lede,
+    icon: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+    action: { label: cli.action, href: FILES.cli, download: true },
+    meta: meta(latest),
+    code: `curl -LO ${FILES.cli}
+install -m 755 ensydo.mjs ~/.local/bin/ensydo
+ensydo login ${APP}`,
+  },
+  {
+    id: 'server',
+    for: [],
+    title: server.title,
+    lede: server.lede,
+    logos: [LOGOS.docker],
+    action: { label: server.action, href: `${DOCS}self-hosting/quick-start/` },
+  },
+];
+
+const groups = [
+  { title: t.apps, platforms: apps },
+  { title: t.extras, platforms: extras },
+];
+const qr = renderSVG(FILES.apk, { border: 1 });
+---
+
+<Base title={t.title} description={t.description}>
+  <section class="wrap intro">
+    <p class="eyebrow">{t.eyebrow}</p>
+    <h1>{t.h1}</h1>
+    <p class="lede">{t.lede}</p>
+  </section>
+
+  {
+    groups.map((g) => (
+      <section class="wrap group" aria-label={g.title}>
+        <h2 class="group-title">{g.title}</h2>
+        <div class="rows">
+          {g.platforms.map((p) => (
+            <article id={p.id} class="row" data-for={p.for.join(' ')}>
+              <span class:list={['icon', { pair: (p.logos?.length ?? 0) > 1 }]} aria-hidden="true">
+                {p.logos ? (
+                  p.logos.map((l) => (
+                    <svg class="logo" viewBox="0 0 24 24" style={l.color ? `--brand: ${l.color}` : undefined}>
+                      <path d={l.d} />
+                    </svg>
+                  ))
+                ) : (
+                  <svg viewBox="0 0 24 24" set:html={p.icon} />
+                )}
+              </span>
+              <div class="what">
+                <h3>
+                  {p.title}
+                  <span class="pick">{t.pick}</span>
+                </h3>
+                <p>{p.lede}</p>
+                {p.meta && <p class="meta">{p.meta}</p>}
+              </div>
+              {p.action ? (
+                <a
+                  class:list={['btn', 'get', { primary: g.platforms === apps }]}
+                  href={p.action.href}
+                  hreflang={p.action.href.startsWith(DOCS) ? DOCS_LANG : undefined}
+                  download={p.action.download ? '' : undefined}
+                >
+                  {p.action.label}
+                </a>
+              ) : (
+                <span class="get soon">{t.soon}</span>
+              )}
+              {(p.steps || p.code) && (
+                <details class="how">
+                  <summary>{t.how}</summary>
+                  <div class="how-in">
+                    {p.steps && (
+                      <ol>
+                        {p.steps.map((s) => (
+                          <li>{s}</li>
+                        ))}
+                      </ol>
+                    )}
+                    {p.code && (
+                      <pre><code>{p.code}</code></pre>
+                    )}
+                    {p.id === 'android' && (
+                      <div class="qr">
+                        <Fragment set:html={qr} />
+                        <span>{t.qr}</span>
+                      </div>
+                    )}
+                    {p.also && (
+                      <p class="also">
+                        {p.also.map((a) => (
+                          <span>
+                            <a href={a.href}>{a.label}</a>
+                            {a.note && `: ${a.note}`}
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                  </div>
+                </details>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+    ))
+  }
+
+  <section class="wrap later">
+    <p>
+      <strong>{t.coming}</strong> {t.comingBody}
+      <a href={`${SOURCE}/releases`}>{t.notes}</a>
+    </p>
+  </section>
+</Base>
+
+<script is:inline>
+  // This device's row first, marked and with its steps open. Without the script the rows show in
+  // their order.
+  (() => {
+    const ua = navigator.userAgent;
+    const kind = /Android/i.test(ua)
+      ? 'android'
+      : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+        ? 'ios'
+        : /Mobi/i.test(ua)
+          ? 'other'
+          : /Windows/.test(ua)
+            ? 'windows'
+            : /Macintosh/.test(ua)
+              ? 'mac'
+              : /Linux|X11/.test(ua)
+                ? 'linux'
+                : 'other';
+    const row = document.querySelector(`.row[data-for~="${kind}"]`);
+    if (!row) return;
+    row.classList.add('picked');
+    row.parentElement.prepend(row);
+    const how = row.querySelector('.how');
+    if (how) how.open = true;
+  })();
+</script>
+
+<style>
+  .intro {
+    text-align: center;
+    padding-block: 64px 24px;
+  }
+  h1 {
+    font-size: clamp(34px, 5.4vw, 56px);
+    font-weight: 750;
+    margin-block: 12px 14px;
+  }
+  .lede {
+    font-size: clamp(17px, 2.2vw, 19px);
+    color: var(--muted);
+    max-width: 560px;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+  .group {
+    max-width: 820px;
+    padding-top: 32px;
+  }
+  .group-title {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 10px 4px;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 18px;
+    padding: 18px 20px;
+    background: var(--app-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    scroll-margin-top: 80px;
+  }
+  .row.picked {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      var(--shadow-lg);
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    align-self: start;
+  }
+  .picked .icon {
+    background: var(--accent-soft);
+  }
+  .icon .logo {
+    fill: var(--brand, currentColor);
+    stroke: none;
+  }
+  .icon.pair {
+    gap: 3px;
+    grid-auto-flow: column;
+  }
+  .icon.pair svg {
+    width: 16px;
+    height: 16px;
+  }
+  .icon svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .what h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 18px;
+    font-weight: 680;
+    margin: 0;
+  }
+  .pick {
+    display: none;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .picked .pick {
+    display: inline-block;
+  }
+  .what p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .what .meta {
+    font-size: 13px;
+  }
+  .get {
+    white-space: nowrap;
+  }
+  .soon {
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--muted);
+    padding: 6px 12px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--btn-radius);
+  }
+  .how {
+    grid-column: 2 / -1;
+    margin-top: 6px;
+    font-size: 15px;
+  }
+  .how summary {
+    width: fit-content;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .how summary:hover {
+    color: var(--ink);
+  }
+  .how-in {
+    display: grid;
+    gap: 12px;
+    padding-top: 10px;
+  }
+  .how ol {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--muted);
+    display: grid;
+    gap: 4px;
+  }
+  pre {
+    margin: 0;
+    background: var(--bezel);
+    color: oklch(0.92 0.005 286);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+  pre code {
+    font-family: ui-monospace, 'SF Mono', monospace;
+    white-space: pre;
+  }
+  .qr {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .qr :global(svg) {
+    width: 96px;
+    height: 96px;
+    flex: none;
+    border-radius: 8px;
+    background: #fff;
+    color: #000;
+    padding: 4px;
+  }
+  /* The QR code is for computers: a phone downloads with the button. */
+  @media (hover: hover) and (min-width: 821px) {
+    .qr {
+      display: flex;
+    }
+  }
+  .also {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .also a {
+    color: var(--ink);
+    font-weight: 550;
+  }
+  .later {
+    max-width: 820px;
+    padding-block: 28px 88px;
+  }
+  .later p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .later strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .later a {
+    color: var(--ink);
+    margin-left: 4px;
+  }
+
+  /* Phones: the button goes under the text, full width. */
+  @media (max-width: 600px) {
+    .row {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding: 16px;
+      gap: 4px 14px;
+    }
+    .get {
+      grid-column: 1 / -1;
+      margin-top: 12px;
+      justify-content: center;
+    }
+    .soon {
+      text-align: center;
+    }
+    .how {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

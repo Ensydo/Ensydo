@@ -1,0 +1,291 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- Maps, Sets and Dates here are built fresh and never mutated. */
+import {
+  type Due,
+  eveningCleared,
+  type ItemValues,
+  MAX_TAGS,
+  type RepeatRule,
+  trashTree,
+  updateItem,
+  updateItems,
+  withDefaultReminder,
+} from '@ensydo/core';
+import { app } from '#lib/app.svelte.js';
+import { m } from '#lib/i18n.js';
+import { tagKey, withTag, type Task } from '#lib/tasks.js';
+import { markLeaving, markMoving, markRegrouping, QUICK_MARK_MS } from '#lib/motion.svelte.js';
+import { undoable } from '#lib/undo.js';
+import { restore } from './actions.svelte.js';
+import type { Workspace } from './workspace.svelte.js';
+
+/** What the batch bar does to the tasks selected. */
+export class BatchActions {
+  readonly #ws!: Workspace;
+
+  constructor(ws: Workspace) {
+    this.#ws = ws;
+  }
+
+  get #edit() {
+    return this.#ws.data.edit;
+  }
+  get #engine() {
+    return this.#ws.data.engine;
+  }
+
+  /**
+   * Changes every selected task (`changes`) in one write, shown at once, with one Undo that puts
+   * back what they had (`back`).
+   */
+  async #run(
+    message: string,
+    changes: (t: Task) => Partial<ItemValues>,
+    back: (t: Task) => Partial<ItemValues>,
+  ) {
+    const { data, sel } = this.#ws;
+    const tasks = sel.pickedTasks;
+    await data.updateItems(tasks.map((t) => ({ id: t.id, changes: changes(t) })));
+    undoable(message, () => data.updateItems(tasks.map((t) => ({ id: t.id, changes: back(t) }))));
+  }
+
+  /** The bar's handlers, spread onto it. */
+  readonly actions = {
+    onclear: () => this.#ws.sel.picked.clear(),
+    ondone: () => {
+      const { picked, pickedTasks } = this.#ws.sel;
+      const tasks = pickedTasks;
+      picked.clear();
+      void this.#ws.act.completeAll(tasks);
+    },
+    onpin: () => {
+      const { pickedTasks } = this.#ws.sel;
+      const unpin = pickedTasks.every((t) => t.pinnedAt);
+      const at = new Date().toISOString();
+      void this.#run(
+        unpin ? m.unpin_task() : m.pin_task(),
+        () => ({ pinnedAt: unpin ? null : at }),
+        (t) => ({ pinnedAt: t.pinnedAt }),
+      );
+    },
+    onpriority: (priority: number) => {
+      void this.#run(
+        m.priority(),
+        () => ({ priority }),
+        (t) => ({ priority: t.priority }),
+      );
+    },
+    ondue: (c: {
+      start?: Due | null;
+      reminders?: number[];
+      repeat?: RepeatRule | null;
+      someday?: boolean;
+      evening?: boolean;
+    }) => {
+      void this.#run(
+        m.batch_date(),
+        (t) =>
+          withDefaultReminder(
+            t,
+            {
+              ...c,
+              // A date picked here keeps each task's own time unless one was chosen.
+              ...(c.start
+                ? { start: { ...c.start, time: c.start.time ?? t.start?.time ?? null } }
+                : {}),
+              ...(c.start !== undefined ? { snoozedUntil: null } : {}),
+              ...eveningCleared(t, c),
+            },
+            app.synced.defaultReminder.current,
+          ),
+        (t) => ({
+          start: t.start,
+          reminders: t.reminders,
+          repeat: t.repeat,
+          someday: t.someday,
+          evening: t.evening,
+        }),
+      );
+    },
+    ondeadline: (c: { date?: Due | null; reminders?: number[] }) => {
+      void this.#run(
+        m.deadline(),
+        (t) => ({
+          ...(c.date !== undefined
+            ? { deadline: c.date && { ...c.date, time: c.date.time ?? t.deadline?.time ?? null } }
+            : {}),
+          ...(c.reminders !== undefined ? { deadlineReminders: c.reminders } : {}),
+        }),
+        (t) => ({ deadline: t.deadline, deadlineReminders: t.deadlineReminders }),
+      );
+    },
+    /** When's Clear: no start, reminders, repeat or deadline left, one Undo for all (GpdwexsS) */
+    oncleardates: () => {
+      // Nothing to take away: no write, no Undo for nothing
+      const dated = (t: Task) =>
+        t.start || t.someday || t.repeat || t.deadline || t.reminders.length;
+      if (!this.#ws.sel.pickedTasks.some(dated)) return;
+      void this.#run(
+        m.remove_dates(),
+        () => ({
+          start: null,
+          reminders: [],
+          repeat: null,
+          someday: false,
+          evening: false,
+          snoozedUntil: null,
+          deadline: null,
+          deadlineReminders: [],
+        }),
+        (t) => ({
+          start: t.start,
+          reminders: t.reminders,
+          repeat: t.repeat,
+          someday: t.someday,
+          evening: t.evening,
+          deadline: t.deadline,
+          deadlineReminders: t.deadlineReminders,
+        }),
+      );
+    },
+    onassign: (assignee: string | null) => {
+      void this.#run(
+        assignee ? m.assign() : m.unassign(),
+        () => ({ assignee }),
+        (t) => ({ assignee: t.assignee }),
+      );
+    },
+    /** Adds a tag to the selected tasks that don't have it (and room for it), or removes it from all. */
+    ontag: (name: string, add = true) => {
+      const key = tagKey(name);
+      void this.#run(
+        name,
+        (t) => ({
+          tags: add
+            ? t.tags.length < MAX_TAGS
+              ? withTag(t.tags, name)
+              : t.tags
+            : t.tags.filter((x) => tagKey(x) !== key),
+        }),
+        (t) => ({ tags: t.tags }),
+      );
+    },
+    /** Tasks into notes or back (open ones only, like a task's own menu); the rest stay as they are. */
+    onkind: async (kind: 'task' | 'note') => {
+      const { data } = this.#ws;
+      // (Notes in a notebook stay notes: 1Gbh2nbZ.)
+      const tasks = this.#ws.sel.pickedTasks.filter(
+        (t) =>
+          t.kind !== kind &&
+          !t.completedAt &&
+          !(kind === 'task' && this.#ws.nav.isNotebook(t.listId)),
+      );
+      if (!tasks.length) return;
+      await data.updateItems(tasks.map((t) => ({ id: t.id, changes: { kind } })));
+      undoable(
+        (kind === 'note' ? m.toast_batch_to_notes : m.toast_batch_to_tasks)({
+          count: tasks.length,
+        }),
+        () => data.updateItems(tasks.map((t) => ({ id: t.id, changes: { kind: t.kind } }))),
+      );
+    },
+    onmove: async (listId: string, section: string | null = null) => {
+      const { picked, pickedTasks } = this.#ws.sel;
+      const engine = this.#engine;
+      const tasks = pickedTasks.filter((t) => t.listId !== listId || t.section !== section);
+      picked.clear();
+      // Subtasks go along with their parent.
+      const roots = tasks.filter((t) => !tasks.some((p) => p.id === t.parent));
+      // (Marked before they show there: at once.)
+      for (const t of roots)
+        if (t.listId === listId) markRegrouping(t.id);
+        else
+          for (const d of [t, ...this.#ws.act.descendants(t.id)]) markMoving(d.id, QUICK_MARK_MS);
+      // Shown where they go at once (another list's copies come with the read-back).
+      const shows = roots.flatMap((t) =>
+        t.listId === listId
+          ? this.#ws.data.shownAlong([{ id: t.id, changes: { section } }])
+          : [t, ...this.#ws.act.descendants(t.id)].map((d) => ({
+              id: d.id,
+              fields: d.id === t.id ? { section, parent: null } : { section: null },
+              spaceId: listId,
+            })),
+      );
+      // Undo puts back the subtasks that go along, only those (TaskActions.sectionsBack).
+      const backs = roots
+        .filter((t) => t.listId === listId)
+        .map((t) => this.#ws.act.sectionsBackUpdates(t, section));
+      // Where each one is now (moving to another list makes a copy).
+      const moved = await this.#edit(
+        async () => {
+          const now: { from: (typeof roots)[number]; id: string }[] = [];
+          for (const t of roots) {
+            // Within its list, only the section changes.
+            if (t.listId === listId) {
+              await updateItem(engine(), t.id, { section });
+            } else {
+              const copy = await this.#ws.act.moveTree(t.id, listId, null);
+              await updateItem(engine(), copy, { section });
+              now.push({ from: t, id: copy });
+              continue;
+            }
+            now.push({ from: t, id: t.id });
+          }
+          return now;
+        },
+        { shows },
+      );
+      if (!moved?.length) return;
+      // All within their list: named (and shown) by the section.
+      const inSection = roots.every((t) => t.listId === listId)
+        ? this.#ws.act.sectionName(listId, section)
+        : undefined;
+      undoable(
+        m.toast_batch_moved({
+          count: roots.length,
+          list: inSection ?? this.#ws.model.listNames.get(listId) ?? m.toast_another_list(),
+        }),
+        () =>
+          this.#edit(async () => {
+            for (const { from, id } of moved) {
+              if (from.listId === listId) {
+                markRegrouping(id);
+                continue;
+              }
+              const back = await this.#ws.act.moveTree(id, from.listId, from.parent);
+              await updateItems(engine(), [{ id: back, changes: { section: from.section } }], {
+                along: false,
+              });
+            }
+            const within = backs.flatMap((back) => back());
+            if (within.length) await updateItems(engine(), within, { along: false });
+          }),
+        {
+          short: roots.length === 1 ? m.undo_moved() : m.undo_n_moved({ count: roots.length }),
+          to: {
+            listId,
+            taskId: moved[0]?.id,
+            others: moved.slice(1).map((x) => x.id),
+            section: inSection,
+          },
+        },
+      );
+    },
+    ondelete: async () => {
+      const { picked, pickedTasks } = this.#ws.sel;
+      const engine = this.#engine;
+      const all = [
+        ...new Map(
+          pickedTasks.flatMap((t) => [t, ...this.#ws.act.descendants(t.id)]).map((t) => [t.id, t]),
+        ).values(),
+      ];
+      picked.clear();
+      for (const t of all) markLeaving(t.id);
+      await this.#edit(async () => {
+        for (const t of pickedTasks) await trashTree(engine(), t.id);
+      });
+      undoable(m.toast_batch_trashed({ count: all.length }), () => restore(this.#ws.data, all), {
+        short: m.undo_n_trashed({ count: all.length }),
+      });
+    },
+  };
+}

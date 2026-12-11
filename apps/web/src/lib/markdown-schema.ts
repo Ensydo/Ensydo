@@ -1,0 +1,395 @@
+import {
+  Extension,
+  InputRule,
+  Node,
+  type AnyExtension,
+  type Attributes,
+  type JSONContent,
+} from '@tiptap/core';
+import { Paragraph } from '@tiptap/extension-paragraph';
+import StarterKit from '@tiptap/starter-kit';
+import { ListItem, TaskItem, TaskList } from '@tiptap/extension-list';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { safeHref } from './links.js';
+import { SafeLink } from './safe-markdown.js';
+
+/**
+ * What a description's Markdown is made of in the editor (MarkdownEditor.svelte), apart from its
+ * code blocks (which draw diagrams there): here, without the editor's view, so what's read and
+ * written back can be tested on its own (markdown-schema.test.ts). Anything Markdown has that
+ * isn't here is lost when a text is edited: tables and pictures were, until fgpL7LMM.
+ */
+
+/** `[text](address)` typed out becomes the link (a pasted one does through `MarkdownPaste`). */
+const TYPED_LINK = /(?<!!)\[([^[\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/;
+/** `![text](address)` typed out */
+const TYPED_PICTURE = /!\[([^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/;
+
+export const MarkdownLink = SafeLink.extend({
+  addInputRules() {
+    return [
+      ...(this.parent?.() ?? []),
+      new InputRule({
+        find: TYPED_LINK,
+        handler: ({ state, range, match }) => {
+          const href = safeHref(match[2]!);
+          if (!href) return null;
+          const { tr, schema } = state;
+          tr.replaceWith(
+            range.from,
+            range.to,
+            schema.text(match[1]!, [this.type.create({ href })]),
+          ).removeStoredMark(this.type);
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * A picture in the text (`![what it shows](address)`): kept, and shown as a link to it. The app
+ * loads nothing from addresses in a text by itself (whoever wrote it would learn who read it,
+ * and when).
+ */
+export const PictureLink = Node.create({
+  name: 'image',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  markdownTokenName: 'image',
+  addAttributes() {
+    return {
+      src: { default: '' },
+      alt: { default: '' },
+      title: { default: null },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'img[src]',
+        getAttrs: (el) => ({
+          src: el.getAttribute('src'),
+          alt: el.getAttribute('alt') ?? '',
+          title: el.getAttribute('title'),
+        }),
+      },
+      {
+        tag: 'a[data-picture]',
+        // Before the link mark's own rule for `a`.
+        priority: 60,
+        getAttrs: (el) => ({
+          src: el.getAttribute('href'),
+          alt: el.getAttribute('data-picture') ?? '',
+          title: el.getAttribute('title'),
+        }),
+      },
+    ];
+  },
+  renderHTML({ node }) {
+    const { src, alt } = node.attrs as { src: string; alt: string };
+    return [
+      'a',
+      {
+        href: src,
+        'data-picture': alt,
+        target: '_blank',
+        rel: 'noopener noreferrer nofollow',
+      },
+      alt || src,
+    ];
+  },
+  renderText: ({ node }) => (node.attrs.alt as string) || (node.attrs.src as string),
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode('image', {
+      src: token.href ?? '',
+      alt: token.text ?? '',
+      title: token.title ?? null,
+    }),
+  renderMarkdown: (node) => {
+    const { src = '', alt = '', title } = (node.attrs ?? {}) as Record<string, string | null>;
+    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
+  },
+  addInputRules() {
+    return [
+      new InputRule({
+        find: TYPED_PICTURE,
+        handler: ({ state, range, match }) => {
+          if (!safeHref(match[2]!)) return null;
+          state.tr.replaceWith(
+            range.from,
+            range.to,
+            this.type.create({ src: match[2], alt: match[1] }),
+          );
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * A line that's only a picture stays a paragraph: Tiptap's own takes the picture out of it (for
+ * its Image, a block), which our inline one can't be (a document the editor then crashed on).
+ */
+const PictureParagraph = Paragraph.extend({
+  parseMarkdown(token, helpers) {
+    const tokens = token.tokens ?? [];
+    if (tokens.length === 1 && tokens[0]!.type === 'image')
+      return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens));
+    return this.parent!(token, helpers);
+  },
+});
+
+/**
+ * A list item's paragraphs without the line break the Markdown parser leaves at the end of an
+ * item's text that reads like a list of its own ("- 1. milk" before an empty line came in as
+ * "1. milk\n": one more empty line every time the description was written back, found by
+ * markdown-schema.property.test.ts, u6vvre0Z).
+ */
+function withoutTrailingBreak(item: JSONContent): JSONContent {
+  if (!item.content) return item;
+  const content = item.content.map((child) => {
+    const last = child.content?.at(-1);
+    if (child.type !== 'paragraph' || last?.type !== 'text' || !last.text?.endsWith('\n'))
+      return child;
+    const text = last.text.replace(/\n+$/, '');
+    const rest = child.content!.slice(0, -1);
+    return { ...child, content: text ? [...rest, { ...last, text }] : rest };
+  });
+  return { ...item, content };
+}
+/** What a list item's parseMarkdown made, its paragraphs without trailing breaks */
+const trimmed = <T>(out: T): T =>
+  (Array.isArray(out)
+    ? out.map(withoutTrailingBreak)
+    : out && typeof out === 'object'
+      ? withoutTrailingBreak(out as JSONContent)
+      : out) as T;
+const MarkdownListItem = ListItem.extend({
+  parseMarkdown(token, helpers) {
+    return trimmed(this.parent!(token, helpers));
+  },
+});
+const MarkdownTaskItem = TaskItem.extend({
+  parseMarkdown(token, helpers) {
+    return trimmed(this.parent!(token, helpers));
+  },
+});
+
+/** A table written without the empty line Tiptap's puts before and after it (between blocks there's one already) */
+const MarkdownTable = Table.extend({
+  renderMarkdown(node, helpers, context) {
+    return (this.parent?.(node, helpers, context) ?? '').trim();
+  },
+});
+
+const ALIGNED = ['left', 'center', 'right'];
+/**
+ * A cell's own attributes never come from a member's raw HTML: only how its text is lined up,
+ * which is shown by a `data-align` the app's styles read (an inline style isn't one of them).
+ */
+export function cellAttributes(parent: Attributes | undefined): Attributes {
+  const fixed = (value: number | null) => ({ default: value, parseHTML: () => value });
+  return {
+    ...parent,
+    colspan: fixed(1),
+    rowspan: fixed(1),
+    colwidth: fixed(null),
+    align: {
+      default: null,
+      parseHTML: (el) => {
+        const align = el.getAttribute('data-align') ?? el.getAttribute('align') ?? '';
+        return ALIGNED.includes(align) ? align : null;
+      },
+      renderHTML: ({ align }: { align?: unknown }) =>
+        typeof align === 'string' && ALIGNED.includes(align) ? { 'data-align': align } : {},
+    },
+  };
+}
+const SafeTableCell = TableCell.extend({
+  addAttributes() {
+    return cellAttributes(this.parent?.());
+  },
+});
+const SafeTableHeader = TableHeader.extend({
+  addAttributes() {
+    return cellAttributes(this.parent?.());
+  },
+});
+
+/**
+ * `- [ ] ` typed the way Markdown writes a checkbox: the `- ` has made a bulleted item by then,
+ * which the checkbox's own rule (`[ ] ` at a line's start) can't turn into one.
+ */
+const DashCheckbox = Extension.create({
+  name: 'dashCheckbox',
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^\[([ xX]?)\]\s$/,
+        handler: ({ state, range, match }) => {
+          const at = state.selection.$from;
+          if (at.depth < 2) return null;
+          const item = at.node(at.depth - 1);
+          const list = at.node(at.depth - 2);
+          if (item.type.name !== 'listItem' || list.type.name !== 'bulletList') return null;
+          // Only from the item's first line.
+          const index = at.index(at.depth - 2);
+          if (at.index(at.depth - 1) !== 0) return null;
+          const { taskList, taskItem } = state.schema.nodes;
+          const listAt = at.before(at.depth - 2);
+          const tr = state.tr.delete(range.from, range.to);
+          // The item as a checkbox in a list of its own; the items before and after it stay
+          // the bulleted lists they were.
+          const now = tr.doc.nodeAt(listAt)!;
+          let size = 0;
+          for (let k = 0; k < index; k++) size += now.child(k).nodeSize;
+          const before = now.content.cut(0, size);
+          const after = now.content.cut(before.size + now.child(index).nodeSize);
+          const checked = !!match[1] && match[1] !== ' ';
+          const parts = [
+            ...(before.size ? [now.copy(before)] : []),
+            taskList!.create(null, taskItem!.create({ checked }, now.child(index).content)),
+            ...(after.size ? [now.copy(after)] : []),
+          ];
+          tr.replaceWith(listAt, listAt + now.nodeSize, parts);
+          const inside = listAt + (before.size ? before.size + 2 : 0) + 3;
+          tr.setSelection(TextSelection.near(tr.doc.resolve(inside)));
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * HTML that only styles its lines (spans, divs, paragraphs, breaks: what a text editor or a chat
+ * copies beside the text), with nothing Markdown could have said: no lists, headings, links, etc.
+ */
+export function textOnlyHtml(html: string): boolean {
+  // (The app's own copy: ProseMirror's slice comes back exactly as it was.)
+  if (html.includes('data-pm-slice')) return false;
+  const tags = html.match(/<\/?\s*([a-z][a-z0-9]*)/gi) ?? [];
+  return tags.every((t) => TEXT_TAGS.has(t.replace(/^<\/?\s*/, '').toLowerCase()));
+}
+const TEXT_TAGS = new Set([
+  'html',
+  'head',
+  'body',
+  'meta',
+  'style',
+  'span',
+  'div',
+  'p',
+  'br',
+  'font',
+]);
+
+/** Text that's written as Markdown: something only Markdown would have at a line's start, or a link */
+export function looksLikeMarkdown(text: string): boolean {
+  return (
+    /^ {0,3}(#{1,6} \S|[-*+] \S|\d{1,9}[.)] \S|> ?\S|```|~~~)/m.test(text) ||
+    /^ {0,3}\|.*\|[ \t]*\n {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/m.test(
+      text,
+    ) ||
+    /!?\[[^[\]\n]+\]\([^()\s]+\)/.test(text) ||
+    /(\*\*|__)\S(.*?\S)?\1/.test(text) ||
+    /`[^`\n]+`/.test(text)
+  );
+}
+
+/**
+ * Pasted text that's Markdown comes in as what it says (headings, lists, checkboxes, links,
+ * tables), not as its signs: until fgpL7LMM only bold and italic did, and the rest was saved with
+ * backslashes before every sign. Plain text stays line by line as before; so does a paste
+ * without formatting (Ctrl+Shift+V) and one into code.
+ */
+export const MarkdownPaste = Extension.create({
+  name: 'markdownPaste',
+  addProseMirrorPlugins() {
+    const { editor } = this;
+    let shift = false;
+    /** Markdown text as what it says; null for plain text or what the schema can't hold */
+    const parsed = (text: string) => {
+      if (!editor.markdown || !looksLikeMarkdown(text)) return null;
+      try {
+        const doc = editor.schema.nodeFromJSON(editor.markdown.parse(text));
+        // (Thrown at what the schema can't hold: pasted line by line then, as before.)
+        doc.check();
+        return Slice.maxOpen(Fragment.from(doc.content));
+      } catch {
+        return null;
+      }
+    };
+    return [
+      new Plugin({
+        key: new PluginKey('markdownPaste'),
+        props: {
+          clipboardTextParser: (text, _context, plain) =>
+            (!plain && parsed(text)) || (null as never),
+          // Most apps copy an HTML twin beside the text: styled lines only (a text editor's, a
+          // chat's), it hid the Markdown, so `- [x] done` came in as its signs (6qjSrLSf).
+          // (Not a paste without formatting, nor one into code, as above.)
+          handlePaste: (view, e) => {
+            const html = e.clipboardData?.getData('text/html');
+            if (shift || !html || !textOnlyHtml(html)) return false;
+            if (view.state.selection.$from.parent.type.spec.code) return false;
+            const slice = parsed(e.clipboardData!.getData('text/plain'));
+            if (!slice) return false;
+            view.dispatch(
+              view.state.tr
+                .replaceSelection(slice)
+                .scrollIntoView()
+                .setMeta('paste', true)
+                .setMeta('uiEvent', 'paste'),
+            );
+            return true;
+          },
+          // Shift held for Ctrl+Shift+V, as ProseMirror tells a paste without formatting.
+          handleDOMEvents: {
+            keydown: (_view, e) => {
+              shift = e.keyCode === 16 || e.shiftKey;
+              return false;
+            },
+            keyup: (_view, e) => {
+              if (e.keyCode === 16) shift = false;
+              return false;
+            },
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/** The schema of a description's Markdown; `codeBlock` is the caller's (shown, or drawn). */
+export function markdownSchema({ readonly }: { readonly: boolean }): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      // No Markdown for underlines.
+      underline: false,
+      // Below, without the attributes a member's raw HTML could set (safe-markdown.ts).
+      link: false,
+      codeBlock: false,
+      // All of Markdown's: a level left out is drawn as the first one.
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
+      paragraph: false,
+      listItem: false,
+      // Only to type below a list or a quote; read only, it's an empty line at the end.
+      ...(readonly ? { trailingNode: false as const } : {}),
+    }),
+    PictureParagraph,
+    // Opened by the editor, so the app can use the system's browser.
+    MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
+    PictureLink,
+    MarkdownListItem,
+    TaskList,
+    MarkdownTaskItem.configure({ nested: true }),
+    MarkdownTable.configure({ resizable: false, renderWrapper: true }),
+    TableRow,
+    SafeTableHeader,
+    SafeTableCell,
+    ...(readonly ? [] : [DashCheckbox]),
+  ];
+}

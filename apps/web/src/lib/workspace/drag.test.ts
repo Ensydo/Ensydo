@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { liftSubtask, pinnedBetween, staysNested } from './drag.js';
+
+describe('pinnedBetween', () => {
+  const now = Date.parse('2026-10-29T12:00:00.000Z');
+  const t = (iso: string) => `2026-10-29T${iso}Z`;
+
+  it('alone or last: now', () => {
+    expect(pinnedBetween(null, null, now)).toBe(t('12:00:00.000'));
+    expect(pinnedBetween(t('09:00:00.000'), null, now)).toBe(t('12:00:00.000'));
+  });
+
+  it('last after one pinned later than now (a clock behind): just after it', () => {
+    expect(pinnedBetween(t('13:00:00.000'), null, now)).toBe(t('13:00:00.001'));
+  });
+
+  it('first: before the one that was first', () => {
+    expect(pinnedBetween(null, t('09:00:00.000'), now)).toBe(t('08:59:59.000'));
+  });
+
+  it('between two: halfway, so it sorts between them', () => {
+    const at = pinnedBetween(t('09:00:00.000'), t('10:00:00.000'), now);
+    expect(at).toBe(t('09:30:00.000'));
+    expect(at > t('09:00:00.000') && at < t('10:00:00.000')).toBe(true);
+  });
+});
+
+describe('liftSubtask', () => {
+  it('puts the subtask right below the topmost task it is under', () => {
+    const ids = { a: ['t1', 'top', 't2'], b: ['t3'] };
+    expect(liftSubtask(ids, 'sub', 'top')).toEqual({ a: ['t1', 'top', 'sub', 't2'], b: ['t3'] });
+  });
+
+  it("changes nothing when that task isn't in the order", () => {
+    const ids = { a: ['t1'] };
+    expect(liftSubtask(ids, 'sub', 'gone')).toBe(ids);
+  });
+});
+
+describe('staysNested', () => {
+  const start = { a: ['top', 'sub', 't2'], b: ['t3'] };
+
+  it('let go where it started: it stays a subtask', () => {
+    expect(staysNested(start, start, 'sub', 0)).toBe(true);
+    expect(staysNested(start, start, 'sub', 15)).toBe(true);
+  });
+
+  it('dragged to the left there: out', () => {
+    expect(staysNested(start, start, 'sub', -20)).toBe(false);
+  });
+
+  it('anywhere else: out', () => {
+    expect(staysNested(start, { a: ['top', 't2', 'sub'], b: ['t3'] }, 'sub', 0)).toBe(false);
+    expect(staysNested(start, { a: ['top', 't2'], b: ['sub', 't3'] }, 'sub', 0)).toBe(false);
+    expect(staysNested(null, start, 'sub', 0)).toBe(false);
+  });
+});

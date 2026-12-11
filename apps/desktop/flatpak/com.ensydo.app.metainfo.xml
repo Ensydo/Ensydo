@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.ensydo.app</id>
+  <launchable type="desktop-id">com.ensydo.app.desktop</launchable>
+  <name>Ensydo</name>
+  <summary>End-to-end encrypted tasks</summary>
+  <developer id="com.ensydo">
+    <name>Ensydo</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>Tasks, lists and reminders, encrypted on your devices. Works without an account, or syncs
+      with an Ensydo server.</p>
+  </description>
+  <url type="homepage">https://ensydo.com</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffffff</color>
+    <color type="primary" scheme_preference="dark">#171717</color>
+  </branding>
+  <!-- Nothing of OARS' list applies: no violence, no chat with strangers, no ads, no purchases. -->
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

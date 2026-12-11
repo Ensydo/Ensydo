@@ -1,0 +1,144 @@
+/**
+ * Load test data: signs up a password account on a (test) server and fills one list with N
+ * tasks that look like real ones (titles of a few words, some with a description, due date or
+ * tags, about a third completed), then syncs them up. Prints how long writing and pushing took.
+ *
+ *   ENSYDO_PASSWORD=… pnpm --filter @ensydo/cli exec tsx dev/seed.ts <server> <email> <count> [home]
+ *
+ * `home` (default: a temp dir) keeps the session and local database, like ~/.config/ensydo.
+ * SECTIONS=n: the tasks go round the list's n sections; BOARD=1: the list is shown as a board.
+ * LISTS=n: the tasks go round n lists, so the sidebar is as full as a real one.
+ * DONE=0.95 DONE_DAYS=400: share of completed tasks (default a third) and over how many days back
+ * they were completed (default 90), for an account full of old ones (cold, not read at start).
+ */
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createItem, createList, createSection, orderBetween, updateList } from '@ensydo/core';
+import { login, withEngine, type CliEnv } from '../src/session';
+
+const [server, email, countArg, homeArg] = process.argv.slice(2);
+const count = Number(countArg);
+if (!server || !email || !(count > 0)) {
+  console.error('usage: seed.ts <server> <email> <count> [home]');
+  process.exit(1);
+}
+const mailFile = join(tmpdir(), `ensydo-e2e-mail-${new URL(server).port}.jsonl`);
+/** The codes mailed to `email` so far, oldest first (the e2e server's mail file) */
+const codesMailed = () =>
+  existsSync(mailFile)
+    ? readFileSync(mailFile, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as { to: string; text: string })
+        .filter((m) => m.to === email)
+        .map((m) => /^(\d{6})$/m.exec(m.text)?.[1])
+        .filter((c) => c !== undefined)
+    : [];
+const codesBefore = codesMailed().length;
+const home = homeArg ?? mkdtempSync(join(tmpdir(), 'ensydo-seed-'));
+const env: CliEnv = {
+  home,
+  // A failed request says why (the CLI only says it couldn't reach the server).
+  fetch: async (input, init) => {
+    try {
+      return await fetch(input, init);
+    } catch (err) {
+      console.error('request failed:', String(input), (err as Error).cause ?? err);
+      throw err;
+    }
+  },
+  out: (l) => console.log(l),
+  err: (l) => console.error(l),
+  password: async () => process.env.ENSYDO_PASSWORD ?? 'correct horse battery staple',
+  // The sign-up code (nLGOWYoo): ENSYDO_CODE, or the e2e server's mail file for its port (a
+  // mail that came after those there at the start: one of an earlier run has an old code).
+  code: async () => {
+    if (process.env.ENSYDO_CODE) return process.env.ENSYDO_CODE;
+    for (let i = 0; i < 50; i++) {
+      const code = codesMailed().slice(codesBefore).at(-1);
+      if (code) return code;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return '';
+  },
+};
+
+const WORDS =
+  'call email buy book plan fix clean write read review send check order pay update prepare ask finish start draft cancel renew water organise backup schedule invite return the a new old weekly monthly report invoice tickets groceries dentist car bike garden kitchen taxes passport insurance presentation slides meeting notes budget contract mum dad team landlord library'.split(
+    ' ',
+  );
+// Deterministic, so runs are comparable.
+let seed = 42;
+const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)]!;
+const words = (n: number) => Array.from({ length: n }, () => pick(WORDS)).join(' ');
+const sentence = () => {
+  const s = words(3 + Math.floor(rand() * 6));
+  return s[0]!.toUpperCase() + s.slice(1);
+};
+
+const t0 = performance.now();
+await login(env, 'signup', server, email);
+console.log(`signed up in ${Math.round(performance.now() - t0)} ms (home ${home})`);
+
+await withEngine(env, async ({ engine }) => {
+  const list = await createList(engine, { name: `Load ${count}`, order: orderBetween(null, null) });
+  const all = [list];
+  let listOrder: string | null = orderBetween(null, null);
+  for (let i = 1; i < Number(process.env.LISTS ?? 1); i++) {
+    listOrder = orderBetween(listOrder, null);
+    all.push(
+      await createList(engine, {
+        name: sentence().split(' ').slice(0, 2).join(' '),
+        order: listOrder,
+      }),
+    );
+  }
+  if (process.env.BOARD) await updateList(engine, list, { layout: 'board' });
+  const sections: string[] = [];
+  let sectionOrder: string | null = null;
+  for (let i = 0; i < Number(process.env.SECTIONS ?? 0); i++) {
+    sectionOrder = orderBetween(sectionOrder, null);
+    sections.push(
+      await createSection(engine, list, { name: `Section ${i + 1}`, order: sectionOrder }),
+    );
+  }
+  const t1 = performance.now();
+  let order: string | null = null;
+  const today = new Date();
+  for (let i = 0; i < count; i++) {
+    order = orderBetween(order, null);
+    const r = rand();
+    const due =
+      r < 0.25
+        ? {
+            date: new Date(today.getTime() + Math.floor((rand() - 0.3) * 60) * 86_400_000)
+              .toISOString()
+              .slice(0, 10),
+            time: r < 0.08 ? '09:30' : null,
+          }
+        : null;
+    await createItem(engine, all[i % all.length]!, {
+      title: sentence(),
+      order,
+      section: sections.length ? sections[i % sections.length]! : null,
+      body: rand() < 0.3 ? `${sentence()}. ${sentence()}. ${sentence()}.` : '',
+      start: due,
+      tags: rand() < 0.2 ? [pick(['work', 'home', 'errand', 'later'])] : [],
+      priority: rand() < 0.1 ? 3 : 0,
+      completedAt:
+        rand() < Number(process.env.DONE ?? 0.33)
+          ? new Date(
+              Date.now() - Math.floor(rand() * Number(process.env.DONE_DAYS ?? 90) * 86_400_000),
+            ).toISOString()
+          : null,
+    });
+    if ((i + 1) % 10_000 === 0) console.log(`  ${i + 1} written`);
+  }
+  console.log(`wrote ${count} tasks locally in ${Math.round(performance.now() - t1)} ms`);
+  const t2 = performance.now();
+  await engine.sync();
+  console.log(`pushed in ${Math.round(performance.now() - t2)} ms`);
+});
+console.log(`total ${Math.round(performance.now() - t0)} ms`);

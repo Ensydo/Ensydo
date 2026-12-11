@@ -1,0 +1,507 @@
+package com.ensydo.app
+
+import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.service.quicksettings.TileService
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.text.InputType
+import android.transition.AutoTransition
+import android.transition.TransitionManager
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * Quick add over whatever is on screen (like TickTick's): a card at the bottom with the keyboard
+ * up, the app doesn't open. A title, always the Inbox: dates, "~list", #tags and !priorities are
+ * typed (the app's quick-add parser saves it), everything else is "Open in app". Shared or selected
+ * text also shows its link and description.
+ *
+ * Opened by the launcher shortcuts, the Quick Settings tile (also on the lock screen: it can only
+ * add, it shows nothing), the widget's +, the quick-add notification, the share sheet ("Quick
+ * add to Ensydo") and the text selection menu ("Add to Ensydo"). The mic speaks the title (Android's speech
+ * recognizer, on the phone where it can); "Speak a task" and a long press on the tile start with it.
+ * The notification's "Speak" is hands-free: what's said is saved once you stop talking.
+ */
+class QuickAddActivity : Activity() {
+
+    private lateinit var title: EditText
+    /** The mic; while listening a red pill: stop square, "Listening" (or "Let go to stop"), level bars. */
+    private lateinit var voice: ViewGroup
+    private lateinit var mic: ImageView
+    private lateinit var stopIcon: View
+    private lateinit var voiceLabel: TextView
+    private lateinit var bars: ViewGroup
+    private var pulse: ObjectAnimator? = null
+    private lateinit var save: ImageButton
+    private lateinit var l: Context
+
+    private lateinit var body: EditText
+    private lateinit var linkRow: View
+    /** A shared link, or "": the title links to it (`[title](link)`, made by the app). */
+    private var link = ""
+
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    /** The on-device recognizer lacks the language: the phone's usual one instead. */
+    private var onDeviceFailed = false
+    /** The finger is on the mic since it started listening. */
+    private var pressed = false
+    /** Held past HOLD_MS: letting go stops. A shorter tap leaves it listening until the pill is tapped. */
+    private var holdMode = false
+    /** A tap on the pill while listening stops it when the finger lifts. */
+    private var stopOnUp = false
+    /** Something was heard since the mic was turned on (else "Didn't catch that"). */
+    private var heardAny = false
+    /** Pauses in a row with nothing said: after MAX_SILENCES a tapped mic turns itself off. */
+    private var silences = 0
+    private var speechIntent: Intent? = null
+    private val holdCheck = Runnable {
+        if (pressed && listening) {
+            holdMode = true
+            updateMic()
+        }
+    }
+    /** Saves on the first thing heard (the notification's "Speak"); touching the card turns it off. */
+    private var handsFree = false
+    /** The title before listening: what's said goes after it. */
+    private var before = ""
+
+    private val imm get() = getSystemService(InputMethodManager::class.java)
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        l = Lang.of(this)
+        // Over the lock screen from the tile; "Open in app" asks to unlock first.
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val speak = speakAtStart(intent)
+        // Only from the app's own notification: any app can start this activity (13#6).
+        handsFree = speak && intent.getBooleanExtra(EXTRA_HANDS_FREE, false) &&
+            componentName.className == HANDS_FREE
+        window.setSoftInputMode(
+            (if (speak) WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN else WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE) or
+                @Suppress("DEPRECATION") WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+        setContentView(R.layout.quick_add)
+
+        val root = findViewById<View>(R.id.qa_root)
+        val card = findViewById<View>(R.id.qa_card)
+        root.setOnClickListener { finish() }
+        card.setOnClickListener {}
+        // Edge to edge: the card sits on the keyboard, or on the navigation bar.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(0, 0, 0, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        title = findViewById(R.id.qa_title)
+        body = findViewById(R.id.qa_body)
+        linkRow = findViewById(R.id.qa_link_row)
+        voice = findViewById(R.id.qa_voice)
+        mic = findViewById(R.id.qa_mic)
+        stopIcon = findViewById(R.id.qa_stop)
+        voiceLabel = findViewById(R.id.qa_voice_label)
+        bars = findViewById(R.id.qa_bars)
+        save = findViewById(R.id.qa_save)
+        val expand = findViewById<ImageButton>(R.id.qa_expand)
+
+        title.hint = l.getString(R.string.new_task_hint)
+        body.hint = l.getString(R.string.description)
+        val removeLink = findViewById<ImageButton>(R.id.qa_link_remove)
+        removeLink.contentDescription = l.getString(R.string.remove_link)
+        removeLink.setOnClickListener {
+            link = ""
+            linkRow.visibility = View.GONE
+        }
+        // Several lines as it grows, but Enter saves.
+        title.setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        title.imeOptions = EditorInfo.IME_ACTION_DONE
+        title.setOnEditorActionListener { _, id, ev ->
+            val enter = ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN
+            if (id == EditorInfo.IME_ACTION_DONE || enter) {
+                save()
+                true
+            } else {
+                false
+            }
+        }
+        title.doAfterTextChanged { updateSave() }
+        // Typing while listening: the typed text wins.
+        title.setOnClickListener {
+            handsFree = false
+            stopListening()
+            imm.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT)
+        }
+
+        save.setOnClickListener { save() }
+        save.contentDescription = l.getString(R.string.add)
+        expand.contentDescription = l.getString(R.string.open_in_app)
+        expand.setOnClickListener { openInApp() }
+        voice.setOnTouchListener(::onVoiceTouch)
+        // TalkBack and keyboards click instead of touching: tap to start, tap to stop.
+        voice.setOnClickListener {
+            handsFree = false
+            if (listening) stopListening() else listen()
+        }
+        voice.visibility = if (voiceAvailable()) View.VISIBLE else View.GONE
+        updateMic()
+
+        takeShared(intent)
+        updateSave()
+        title.requestFocus()
+        if (speak) listen()
+        else title.postDelayed({ imm.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT) }, 50)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Not onPause: the microphone permission dialog pauses the card too.
+        stopListening()
+    }
+
+    override fun onDestroy() {
+        destroyRecognizer()
+        super.onDestroy()
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, R.anim.qa_out)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, R.anim.qa_out)
+        }
+    }
+
+    private fun text(): String = title.text.toString().trim()
+
+    private fun updateSave() {
+        val ok = text().isNotEmpty()
+        save.isEnabled = ok
+        save.alpha = if (ok) 1f else 0.4f
+    }
+
+    private fun save() {
+        val t = text()
+        if (t.isEmpty()) return
+        stopListening()
+        QuickAdd.add(applicationContext, t, body.text.toString().trim(), link)
+        Toast.makeText(this, l.getString(R.string.added), Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private fun openInApp() {
+        stopListening()
+        val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val more = body.text.toString().trim()
+        if (link.isNotEmpty() || more.isNotEmpty()) {
+            // The app's own share: the task is made with its link and description and opened.
+            i.setAction(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, text())
+                .putExtra(Intent.EXTRA_TEXT, "$link\n\n$more".trim())
+        } else {
+            i.putExtra(MainActivity.EXTRA_DRAFT, title.text.toString())
+        }
+        val km = getSystemService(KeyguardManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && km != null && km.isKeyguardLocked) {
+            km.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        startActivity(i)
+                        finish()
+                    }
+                }
+            )
+            return
+        }
+        startActivity(i)
+        finish()
+    }
+
+    // Shared and selected text
+
+    /** The share sheet's "Quick add" and the selection menu's "Add to Ensydo": the card filled in (SharedText). */
+    private fun takeShared(i: Intent) {
+        val (subject, shared) = when (i.action) {
+            Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty() to i.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_PROCESS_TEXT -> "" to i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+            else -> return
+        }
+        val text = shared?.toString().orEmpty()
+        if (subject.isBlank() && text.isBlank()) return
+        val s = SharedText.parse(subject, text)
+        link = s.link
+        title.setText(s.title)
+        title.setSelection(title.length())
+        body.setText(s.body)
+        body.visibility = View.VISIBLE
+        if (link.isNotEmpty()) {
+            findViewById<TextView>(R.id.qa_link).text = SharedText.shortLink(link)
+            linkRow.visibility = View.VISIBLE
+        }
+    }
+
+    // Voice
+
+    private fun voiceAvailable(): Boolean =
+        SpeechRecognizer.isRecognitionAvailable(this) ||
+            (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+
+    private fun listen() {
+        if (!voiceAvailable()) {
+            Toast.makeText(this, l.getString(R.string.voice_unavailable), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+            return
+        }
+        destroyRecognizer()
+        val onDevice = Build.VERSION.SDK_INT >= 31 && !onDeviceFailed && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        recognizer = (if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this))
+            .apply { setRecognitionListener(Listener(onDevice)) }
+        speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language())
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        heardAny = false
+        silences = 0
+        setListening(true)
+        // The keyboard stays as it is: closing it for the mic made the card jump down.
+        // Started by voice (the tile), it was never open.
+        startRecognizer()
+    }
+
+    /** Listens (again): after a pause the recognizer ends, and goes on while the mic is still on. */
+    private fun startRecognizer() {
+        before = text()
+        recognizer?.startListening(speechIntent)
+    }
+
+    /** Down starts listening; letting go stops it after a hold, a tap on the red pill stops it. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun onVoiceTouch(v: View, e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                v.isPressed = true
+                handsFree = false
+                if (listening) {
+                    stopOnUp = true
+                    return true
+                }
+                pressed = true
+                holdMode = false
+                listen()
+                v.postDelayed(holdCheck, HOLD_MS)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.isPressed = false
+                v.removeCallbacks(holdCheck)
+                val stop = stopOnUp || holdMode
+                pressed = false
+                stopOnUp = false
+                holdMode = false
+                if (stop) stopListening() else updateMic()
+            }
+        }
+        return true
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (code != REQUEST_MIC) return
+        if (results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) listen()
+        else Toast.makeText(this, l.getString(R.string.voice_denied), Toast.LENGTH_SHORT).show()
+    }
+
+    /** The app's language (Settings → Language) with the phone's region when they match: "de-AT". */
+    private fun language(): String {
+        val app = l.resources.configuration.locales[0]
+        val phone = Locale.getDefault()
+        if (app.country.isEmpty() && app.language == phone.language) return phone.toLanguageTag()
+        return app.toLanguageTag()
+    }
+
+    private fun stopListening() {
+        if (!listening) return
+        recognizer?.stopListening()
+        setListening(false)
+    }
+
+    private fun destroyRecognizer() {
+        recognizer?.destroy()
+        recognizer = null
+    }
+
+    private fun setListening(on: Boolean) {
+        listening = on
+        updateMic()
+    }
+
+    private fun updateMic() {
+        TransitionManager.beginDelayedTransition(voice.parent as ViewGroup, AutoTransition().setDuration(160))
+        val shown = if (listening) View.VISIBLE else View.GONE
+        stopIcon.visibility = shown
+        voiceLabel.visibility = shown
+        bars.visibility = shown
+        mic.visibility = if (listening) View.GONE else View.VISIBLE
+        save.visibility = if (listening) View.GONE else View.VISIBLE
+        voiceLabel.text = l.getString(if (holdMode) R.string.let_go else R.string.listening_now)
+        voice.contentDescription = l.getString(if (listening) R.string.stop_listening else R.string.speak)
+        if (listening) {
+            if (pulse == null) {
+                val bg = getDrawable(R.drawable.qa_voice_on)!!.mutate() as GradientDrawable
+                voice.background = bg
+                // A slow blink between two reds: it's on.
+                pulse = ObjectAnimator.ofArgb(bg, "color", getColor(R.color.qa_recording), getColor(R.color.qa_recording_dim)).apply {
+                    duration = 600
+                    repeatMode = ValueAnimator.REVERSE
+                    repeatCount = ValueAnimator.INFINITE
+                    start()
+                }
+            }
+        } else {
+            pulse?.cancel()
+            pulse = null
+            voice.setBackgroundResource(R.drawable.qa_mic_bg)
+            level(0f)
+        }
+    }
+
+    /** The bars follow the voice: 0 quiet, 1 loud; each a little different, like the mockup. */
+    private fun level(level: Float) {
+        val t = System.currentTimeMillis() / 90
+        for (i in 0 until bars.childCount) {
+            val shape = 0.4f + 0.6f * abs(sin(i * 1.3 + t * 0.6)).toFloat()
+            bars.getChildAt(i).scaleY = 0.2f + 0.8f * level * shape
+        }
+    }
+
+    /** What was said so far after what was there before. */
+    private fun heard(results: Bundle) {
+        var s = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+        if (s.isNullOrEmpty()) return
+        heardAny = true
+        silences = 0
+        // The recognizer doesn't capitalise; a title starts with a capital as when typed.
+        if (before.isEmpty()) s = s.substring(0, 1).uppercase(Locale.getDefault()) + s.substring(1)
+        title.setText(if (before.isEmpty()) s else "$before $s")
+        title.setSelection(title.length())
+    }
+
+    private inner class Listener(private val onDevice: Boolean) : RecognitionListener {
+
+        override fun onReadyForSpeech(params: Bundle?) {}
+
+        override fun onBeginningOfSpeech() {}
+
+        override fun onRmsChanged(rms: Float) {
+            // About -2 dB in silence to 10 when speaking.
+            if (listening) level(((rms + 2f) / 12f).coerceIn(0f, 1f))
+        }
+
+        override fun onBufferReceived(buffer: ByteArray?) {}
+
+        override fun onEndOfSpeech() {}
+
+        override fun onError(error: Int) {
+            if (onDevice && (error == ERROR_LANGUAGE_NOT_SUPPORTED || error == ERROR_LANGUAGE_UNAVAILABLE)) {
+                onDeviceFailed = true
+                listen()
+                return
+            }
+            val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            // Hands-free: a pause after something was heard ends it.
+            if (handsFree && silence && text().isNotEmpty()) return save()
+            // A pause doesn't end it: letting go or the pill does (a tapped mic gives up after a while).
+            if (listening && silence && ((pressed && holdMode) || ++silences < MAX_SILENCES)) {
+                startRecognizer()
+                return
+            }
+            val wasListening = listening
+            setListening(false)
+            destroyRecognizer()
+            if (!wasListening || (silence && heardAny)) return
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                Toast.makeText(this@QuickAddActivity, l.getString(R.string.voice_denied), Toast.LENGTH_SHORT).show()
+            } else if (error != SpeechRecognizer.ERROR_CLIENT) {
+                Toast.makeText(this@QuickAddActivity, l.getString(R.string.voice_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        override fun onResults(results: Bundle) {
+            heard(results)
+            if (handsFree && text().isNotEmpty()) return save()
+            // Still on (the pill wasn't tapped, the finger is still down): go on after the pause.
+            if (listening) {
+                startRecognizer()
+                return
+            }
+            destroyRecognizer()
+        }
+
+        override fun onPartialResults(partial: Bundle) {
+            if (listening) heard(partial)
+        }
+
+        override fun onEvent(type: Int, params: Bundle?) {}
+    }
+
+    companion object {
+        /** Start listening at once ("Speak a task", a long press on the tile). */
+        const val ACTION_SPEAK = "com.ensydo.app.SPEAK"
+        /** With ACTION_SPEAK: save once the speaking stops, no tap needed. Only through HANDS_FREE. */
+        const val EXTRA_HANDS_FREE = "com.ensydo.app.HANDS_FREE"
+        /** The activity-alias for hands-free, which other apps can't start (not exported). */
+        const val HANDS_FREE = "com.ensydo.app.QuickAddHandsFree"
+
+        private const val REQUEST_MIC = 1
+        private const val HOLD_MS = 350L
+        private const val MAX_SILENCES = 3
+        /** SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE (API 31). */
+        private const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
+        private const val ERROR_LANGUAGE_UNAVAILABLE = 13
+
+        private fun speakAtStart(i: Intent): Boolean =
+            i.action == ACTION_SPEAK || i.action == TileService.ACTION_QS_TILE_PREFERENCES
+    }
+}

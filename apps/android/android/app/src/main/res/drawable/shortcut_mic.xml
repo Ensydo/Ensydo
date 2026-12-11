@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "Speak a task" shortcut's icon: a mic on the app's brand colour. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval"><solid android:color="@color/shortcut_background" /></shape>
+    </item>
+    <item android:drawable="@drawable/shortcut_mic_glyph" android:gravity="center" android:width="24dp" android:height="24dp" />
+</layer-list>

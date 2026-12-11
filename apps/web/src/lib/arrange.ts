@@ -1,0 +1,396 @@
+import { parseHlc, pinnedTasks, splitEvening, type ListView } from '@ensydo/core';
+import { addDays, compareDue, dayLabel } from './dates';
+import { m } from './i18n';
+import { plainTitle } from './links';
+import { priority as priorityOf } from './priority';
+import {
+  missedDeadline,
+  overdueSince,
+  overdueTask,
+  tagKey,
+  whenOf,
+  type List,
+  type Task,
+} from './tasks';
+
+/** A list's name as shown in a group heading (areas: "Personal › Groceries") */
+export type ListLabeler = (list: List) => string;
+
+/**
+ * Grouping and sorting of a view's tasks, chosen per device: a list's in `nav.looks` (starting with
+ * the list record's), the views that collect tasks from several lists' in `ensydo:view-config`.
+ */
+export type ViewConfig = ListView;
+export type Grouping = ViewConfig['group'];
+export type Sorting = ViewConfig['sort'];
+
+/** What each kind of view starts with. */
+export function defaultConfig(view: string): ViewConfig {
+  if (view === 'list') return { group: 'section', sort: 'manual', dir: 'asc' };
+  if (view === 'anytime' || view === 'someday')
+    return { group: 'list', sort: 'manual', dir: 'asc' };
+  if (view === 'assigned') return { group: 'list', sort: 'due', dir: 'asc' };
+  if (view === 'upcoming') return { group: 'due', sort: 'due', dir: 'asc' };
+  // Today in the lists it comes from (Things-like), each by date.
+  if (view === 'today') return { group: 'list', sort: 'due', dir: 'asc' };
+  // The Notes view (1Gbh2nbZ): the last changed first (arrangeNotes groups it)
+  if (view === 'notes') return { group: 'none', sort: 'changed', dir: 'asc' };
+  return { group: 'none', sort: 'due', dir: 'asc' };
+}
+
+/** A board's columns: its sections, or the groups of a date, priority or tag (2kqUSXxc). */
+export const BOARD_GROUPINGS: Grouping[] = ['section', 'due', 'priority', 'tag'];
+
+/** A smart view's board's columns: the groups of a list, date, priority or tag (Sk7dTdLv). */
+export const SMART_BOARD_GROUPINGS: Grouping[] = ['list', 'due', 'priority', 'tag'];
+
+/**
+ * The groupings a view offers: sections only in a list, lists only across lists; a board has no
+ * "none" (it's columns).
+ */
+export function groupings(view: string): Grouping[] {
+  return view === 'board'
+    ? BOARD_GROUPINGS
+    : view === 'smart-board'
+      ? SMART_BOARD_GROUPINGS
+      : view === 'list'
+        ? ['section', 'none', 'due', 'priority', 'tag']
+        : ['none', 'list', 'due', 'priority', 'tag'];
+}
+export const SORTINGS: Sorting[] = ['manual', 'due', 'priority', 'title', 'changed'];
+
+export const groupingLabel = (g: Grouping): string =>
+  ({
+    none: m.group_none,
+    section: m.group_section,
+    due: m.group_due,
+    priority: m.group_priority,
+    tag: m.group_tag,
+    list: m.group_list,
+  })[g]();
+export const sortingLabel = (s: Sorting): string =>
+  ({
+    manual: m.sort_manual,
+    due: m.sort_due,
+    priority: m.sort_priority,
+    title: m.sort_title,
+    changed: m.sort_changed,
+  })[s]();
+/** What a direction means for a sorting ('asc' is the natural order: earliest, highest, newest). */
+export function directionLabel(s: Exclude<Sorting, 'manual'>, dir: 'asc' | 'desc'): string {
+  return {
+    due: { asc: m.dir_due_asc, desc: m.dir_due_desc },
+    priority: { asc: m.dir_priority_asc, desc: m.dir_priority_desc },
+    title: { asc: m.dir_title_asc, desc: m.dir_title_desc },
+    changed: { asc: m.dir_changed_asc, desc: m.dir_changed_desc },
+  }[s][dir]();
+}
+
+export interface TaskGroup {
+  key: string;
+  /** Null: no heading (one group of everything) */
+  label: string | null;
+  tasks: Task[];
+  /** The heading in red (overdue) */
+  warn?: boolean;
+}
+
+/** A group shown with its heading (TaskGroups); the phone's jump menu lists these (uiGXiAgG) */
+export const headed = <G extends TaskGroup & { empty?: boolean }>(
+  g: G,
+): g is G & { label: string } => g.label !== null && (g.tasks.length > 0 || !!g.empty);
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** When there was last activity on a task (epoch ms): its newest change or its newest comment. */
+export function lastActivity(task: Task): number {
+  let at = task.touched ? parseHlc(task.touched).wall : 0;
+  for (const c of task.comments) at = Math.max(at, Date.parse(c.editedAt ?? c.createdAt) || 0);
+  return at;
+}
+
+/**
+ * The task open in place (or whose title is being typed in its row) with its last activity and
+ * title from then: sorted by "last changed" or by title, it keeps that place while it's edited and
+ * moves once it's closed (or the title left).
+ */
+export type HeldActivity = { id: string; at: number; title?: string } | null;
+
+/**
+ * Sorts tasks. 'manual' is the dragged order: by list (in the sidebar's order), then the task's
+ * order. Ties fall back to the manual order, so sorting is stable everywhere.
+ */
+export function sortTasks(
+  tasks: Task[],
+  sort: Sorting,
+  dir: 'asc' | 'desc',
+  lists: List[],
+  held: HeldActivity = null,
+) {
+  const activity = (t: Task) => (t.id === held?.id ? held.at : lastActivity(t));
+  const titleOf = (t: Task) => plainTitle(t.id === held?.id ? (held.title ?? t.title) : t.title);
+  const listIndex = new Map(lists.map((l, i) => [l.id, i]));
+  const manual = (a: Task, b: Task) =>
+    (listIndex.get(a.listId) ?? 0) - (listIndex.get(b.listId) ?? 0) ||
+    cmp(a.order, b.order) ||
+    cmp(a.id, b.id);
+  const by: Record<Sorting, (a: Task, b: Task) => number> = {
+    manual,
+    // Tasks without a date go last either way; the same date puts higher priorities first.
+    due: (a, b) => compareDue(whenOf(a), whenOf(b)) || b.priority - a.priority,
+    priority: (a, b) => b.priority - a.priority,
+    title: (a, b) => titleOf(a).localeCompare(titleOf(b), undefined, { sensitivity: 'base' }),
+    // Like priority, ascending puts the most relevant first: the most recently changed.
+    changed: (a, b) => activity(b) - activity(a),
+  };
+  const sign = dir === 'desc' ? -1 : 1;
+  return [...tasks].sort((a, b) => {
+    if (sort === 'due' && !whenOf(a) !== !whenOf(b)) return whenOf(a) ? -1 : 1;
+    return sign * by[sort](a, b) || manual(a, b);
+  });
+}
+
+/** Which "due" group a task is in: overdue, a day within the week, later, or no date. */
+function dueBucket(
+  task: Task,
+  today: string,
+): { key: string; order: string; label: string; warn?: boolean } {
+  // Only a missed deadline is overdue; a start date in the past is today.
+  if (missedDeadline(task, today))
+    return { key: OVERDUE, order: '0', label: m.overdue(), warn: true };
+  const d = whenOf(task, today)?.date;
+  if (!d) return { key: 'none', order: '9', label: m.no_date() };
+  if (d <= addDays(today, 6)) return { key: d, order: `1${d}`, label: dayLabel(d, today) };
+  return { key: 'later', order: '8', label: m.group_later() };
+}
+
+/** The group of pinned tasks, shown above all others whatever the grouping and sorting. */
+export const PINNED = 'pinned';
+
+/** Today's "Overdue" group, above the day's tasks. */
+export const OVERDUE = 'overdue';
+
+/** Today's "This Evening" group, below the day's tasks. */
+export const EVENING = 'evening';
+
+/**
+ * Today's tasks arranged: pinned ones first, then "Overdue" (started on an earlier day or past
+ * the deadline, longest overdue first, whatever the grouping: TickTick-like), the day's part as
+ * `config` says, then "This Evening" (the tasks with the evening flag, sorted the same way, in
+ * one group).
+ */
+export function arrangeToday(
+  tasks: Task[],
+  config: ViewConfig,
+  ctx: { lists: List[]; today: string; held?: HeldActivity; label?: ListLabeler },
+): TaskGroup[] {
+  const pinned = tasks.filter((t) => t.pinnedAt);
+  const late = tasks.filter((t) => !t.pinnedAt && overdueTask(t, ctx.today));
+  const { day, evening } = splitEvening(
+    tasks.filter((t) => !t.pinnedAt && !overdueTask(t, ctx.today)),
+    ctx.today,
+  );
+  const groups = arrange([...pinned, ...day], config, ctx);
+  let overdue: TaskGroup | null = null;
+  if (late.length) {
+    const listIndex = new Map(ctx.lists.map((l, i) => [l.id, i]));
+    const sorted = [...late].sort(
+      (a, b) =>
+        compareDue(overdueSince(a), overdueSince(b)) ||
+        b.priority - a.priority ||
+        (listIndex.get(a.listId) ?? 0) - (listIndex.get(b.listId) ?? 0) ||
+        cmp(a.order, b.order) ||
+        cmp(a.id, b.id),
+    );
+    const group = { key: OVERDUE, label: m.overdue(), tasks: sorted, warn: true };
+    // At the bottom: after the evening too, so it's the last thing in the view.
+    if (config.overdue === 'bottom') overdue = group;
+    else groups.splice(groups[0]?.key === PINNED ? 1 : 0, 0, group);
+  }
+  const rest: TaskGroup[] = overdue ? [overdue] : [];
+  if (!evening.length) return [...groups, ...rest];
+  return [
+    ...groups,
+    {
+      key: EVENING,
+      label: m.this_evening(),
+      tasks: sortTasks(evening, config.sort, config.dir, ctx.lists, ctx.held),
+    },
+    ...rest,
+  ];
+}
+
+/** The Notes view's groups after Pinned: changed in the last 7 days, and before (1Gbh2nbZ) */
+export const NOTES_WEEK = 'week';
+export const NOTES_EARLIER = 'earlier';
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The Notes view (1Gbh2nbZ): every note, the last changed first
+ * (its newest change or comment, `lastActivity`), grouped Pinned · This week · Earlier. Empty
+ * groups are left out. `held`: the note open in place keeps its place while it's edited.
+ */
+export function arrangeNotes(
+  notes: Task[],
+  ctx: { now?: number; held?: HeldActivity } = {},
+): TaskGroup[] {
+  const now = ctx.now ?? Date.now();
+  const at = (t: Task) => (ctx.held?.id === t.id ? ctx.held.at : lastActivity(t));
+  const sorted = [...notes].sort((a, b) => at(b) - at(a) || cmp(a.id, b.id));
+  const pinned = sorted.filter((t) => t.pinnedAt);
+  const week = sorted.filter((t) => !t.pinnedAt && at(t) >= now - WEEK_MS);
+  const earlier = sorted.filter((t) => !t.pinnedAt && at(t) < now - WEEK_MS);
+  return [
+    { key: PINNED, label: m.group_pinned(), tasks: pinned },
+    { key: NOTES_WEEK, label: m.notes_week(), tasks: week },
+    { key: NOTES_EARLIER, label: m.notes_earlier(), tasks: earlier },
+  ].filter((g) => g.tasks.length);
+}
+
+/**
+ * Sorts and groups a view's tasks. Pinned tasks come first, in a group of their own, neither
+ * sorted nor grouped. A list grouped by section shows its sections itself (SectionListView).
+ */
+export function arrange(
+  tasks: Task[],
+  config: ViewConfig,
+  /** `unpinned`: pinned tasks stay in their groups (a board has no pinned part) */
+  ctx: {
+    lists: List[];
+    today: string;
+    held?: HeldActivity;
+    unpinned?: boolean;
+    label?: ListLabeler;
+  },
+): TaskGroup[] {
+  if (ctx.unpinned) return arrangeUnpinned(tasks, config, ctx);
+  const pinned = pinnedTasks(tasks);
+  const rest = arrangeUnpinned(
+    pinned.length ? tasks.filter((t) => !t.pinnedAt) : tasks,
+    config,
+    ctx,
+  );
+  if (!pinned.length) return rest;
+  return [{ key: PINNED, label: m.group_pinned(), tasks: pinned }, ...rest];
+}
+
+function arrangeUnpinned(
+  tasks: Task[],
+  config: ViewConfig,
+  ctx: { lists: List[]; today: string; held?: HeldActivity; label?: ListLabeler },
+): TaskGroup[] {
+  const sorted = sortTasks(tasks, config.sort, config.dir, ctx.lists, ctx.held);
+  const { group } = config;
+  if (group === 'none' || group === 'section') return [{ key: 'all', label: null, tasks: sorted }];
+
+  const groups = new Map<string, TaskGroup & { order: string }>();
+  const put = (key: string, order: string, label: string, t: Task, warn?: boolean) => {
+    const g = groups.get(key) ?? { key, order, label, tasks: [], warn };
+    g.tasks.push(t);
+    groups.set(key, g);
+  };
+  const listIndex = new Map(ctx.lists.map((l, i) => [l.id, i]));
+  for (const t of sorted) {
+    if (group === 'due') {
+      const b = dueBucket(t, ctx.today);
+      put(b.key, b.order, b.label, t, b.warn);
+    } else if (group === 'priority') {
+      put(`p${t.priority}`, String(3 - t.priority), priorityOf(t.priority).label(), t);
+    } else if (group === 'tag') {
+      // By its first tag, so each task shows once.
+      const tag = t.tags[0];
+      if (tag) put(`#${tagKey(tag)}`, `0${tagKey(tag)}`, tag, t);
+      else put('no-tag', '1', m.group_no_tag(), t);
+    } else if (group === 'list') {
+      const l = ctx.lists.find((x) => x.id === t.listId);
+      put(
+        t.listId,
+        String(listIndex.get(t.listId) ?? 0).padStart(5, '0'),
+        l ? (ctx.label?.(l) ?? (l.name || m.untitled())) : m.untitled(),
+        t,
+      );
+    }
+  }
+  return [...groups.values()].sort((a, b) => cmp(a.order, b.order)).map(({ order: _, ...g }) => g);
+}
+
+/**
+ * The group a task is in under a grouping (as `arrange` puts it, pinned and Today's own groups
+ * aside): what a drop into a group must leave it in.
+ */
+export function groupOf(task: Task, group: Grouping, today: string): string {
+  if (group === 'due') return dueBucket(task, today).key;
+  if (group === 'priority') return `p${task.priority}`;
+  if (group === 'tag') return task.tags[0] ? `#${tagKey(task.tags[0])}` : 'no-tag';
+  if (group === 'list') return task.listId;
+  return 'all';
+}
+
+/**
+ * Every group a grouping can show that takes dropped tasks, in order: while a task is dragged,
+ * the empty ones show too, so it can be dropped there (rUfbJOtm). Overdue takes none (it's in the
+ * past); tags only offer "No tag" (the others are the tags in view).
+ */
+export function groupSlots(
+  config: ViewConfig,
+  ctx: { lists: List[]; today: string; evening?: boolean; label?: ListLabeler },
+): { key: string; label: string }[] {
+  const slots: { key: string; label: string }[] =
+    config.group === 'due'
+      ? [
+          ...[0, 1, 2, 3, 4, 5, 6].map((n) => {
+            const d = addDays(ctx.today, n);
+            return { key: d, label: dayLabel(d, ctx.today) };
+          }),
+          { key: 'later', label: m.group_later() },
+          { key: 'none', label: m.no_date() },
+        ]
+      : config.group === 'priority'
+        ? [3, 2, 1, 0].map((p) => ({ key: `p${p}`, label: priorityOf(p).label() }))
+        : config.group === 'tag'
+          ? [{ key: 'no-tag', label: m.group_no_tag() }]
+          : config.group === 'list'
+            ? ctx.lists.map((l) => ({
+                key: l.id,
+                label: ctx.label?.(l) ?? (l.name || m.untitled()),
+              }))
+            : [];
+  return ctx.evening ? [...slots, { key: EVENING, label: m.this_evening() }] : slots;
+}
+
+/**
+ * The groups with the empty `slots` put in where they belong (labelled, without tasks); groups
+ * that aren't slots (pinned, overdue, a tag) keep their places.
+ */
+export function withEmptyGroups(
+  groups: TaskGroup[],
+  slots: { key: string; label: string }[],
+): (TaskGroup & { empty?: boolean })[] {
+  const have = new Set(groups.map((g) => g.key));
+  const out: (TaskGroup & { empty?: boolean })[] = [];
+  const emptyOne = (s: { key: string; label: string }) => ({ ...s, tasks: [], empty: true });
+  let next = 0;
+  for (const g of groups) {
+    const at = slots.findIndex((s) => s.key === g.key);
+    if (at >= 0) {
+      for (; next < at; next++) if (!have.has(slots[next]!.key)) out.push(emptyOne(slots[next]!));
+      next = Math.max(next, at + 1);
+    }
+    out.push(g);
+  }
+  for (; next < slots.length; next++)
+    if (!have.has(slots[next]!.key)) out.push(emptyOne(slots[next]!));
+  return out;
+}
+
+/** A notebook's newest note (1Gbh2nbZ): the one changed last (what opening the notebook shows), if any */
+export function newestNote(tasks: readonly Task[]): Task | null {
+  let best: Task | null = null;
+  let at = -1;
+  for (const t of tasks) {
+    if (t.kind !== 'note' || t.parent || t.completedAt) continue;
+    const a = lastActivity(t);
+    if (a > at) [best, at] = [t, a];
+  }
+  return best;
+}

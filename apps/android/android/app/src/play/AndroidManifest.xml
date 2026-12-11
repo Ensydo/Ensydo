@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ML Kit's document scanner activity (play-services-mlkit-document-scanner) is locked to
+         portrait, which implies a required portrait screen: Play then leaves out landscape-only
+         devices (tablets, Chromebooks, Android XR; JbH78Bzq). The scanner keeps its own lock;
+         the app runs in either orientation. scripts/check-features.ts checks the bundle. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <application>
+        <!-- Wakes through FCM (Fcm.kt): the Play build only. -->
+        <service android:name=".FcmService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The watch app's messages (WearService, WatchView): the Play build only. -->
+        <service android:name=".WearService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/ensydo" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -1,0 +1,149 @@
+{
+ "v": 1,
+ "ready": true,
+ "today": [
+  {
+   "id": "bug",
+   "title": "Den Fehler beheben, der diese Aufgabe versteckt",
+   "due": "8. Nov.",
+   "late": true,
+   "priority": 2,
+   "occ": ""
+  },
+  {
+   "id": "table",
+   "title": "Tisch für Freitag reservieren",
+   "due": "12:30",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "report",
+   "title": "Quartalsbericht schreiben",
+   "due": "",
+   "late": false,
+   "priority": 2,
+   "occ": ""
+  },
+  {
+   "id": "yoga",
+   "title": "Yoga",
+   "due": "18:30",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "logo",
+   "title": "Eine Logofarbe aussuchen",
+   "due": "",
+   "late": false,
+   "priority": 2,
+   "occ": ""
+  }
+ ],
+ "upcoming": [
+  {
+   "id": "dentist",
+   "title": "Zahnarzt",
+   "due": "08:30",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "plants",
+   "title": "Pflanzen gießen",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "bike",
+   "title": "Fahrradlicht reparieren",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+1"
+  },
+  {
+   "id": "planning",
+   "title": "Teamplanung",
+   "due": "10:00",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "grandma",
+   "title": "Oma anrufen",
+   "due": "17:00",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "library",
+   "title": "Bücher in die Bücherei bringen",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+2"
+  },
+  {
+   "id": "sam",
+   "title": "Einzelgespräch mit Sam",
+   "due": "15:00",
+   "late": false,
+   "priority": 0,
+   "occ": "",
+   "date": "DAY+3"
+  }
+ ],
+ "inbox": [
+  {
+   "id": "garden",
+   "title": "Ideen für den Garten",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  },
+  {
+   "id": "passport",
+   "title": "Pass verlängern",
+   "due": "",
+   "late": false,
+   "priority": 3,
+   "occ": ""
+  },
+  {
+   "id": "podcast",
+   "title": "Den Podcast nachschlagen",
+   "due": "",
+   "late": false,
+   "priority": 0,
+   "occ": ""
+  }
+ ],
+ "lists": [
+  {
+   "id": "inbox",
+   "name": "Eingang",
+   "inbox": true
+  },
+  {
+   "id": "home",
+   "name": "Zuhause",
+   "inbox": false
+  }
+ ]
+}

@@ -1,0 +1,135 @@
+---
+/**
+ * The phone menu's language (System or a pick) and theme (Light or Dark, the one on screen checked),
+ * like the header's language menu and theme button on wide screens (Kr5QUhNs; layouts/Base.astro's
+ * scripts make them work, hidden until then).
+ */
+import { langOf, localize, pick, unlocalize } from '../i18n';
+import { THEME_ICONS } from './theme-icons';
+
+const lang = langOf(Astro.url.pathname);
+const en = unlocalize(Astro.url.pathname);
+const t = pick(lang, {
+  en: { language: 'Language', theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark' },
+  de: { language: 'Sprache', theme: 'Design', system: 'System', light: 'Hell', dark: 'Dunkel' },
+});
+const languages = [
+  { value: 'auto', label: t.system, href: '' },
+  { value: 'en', label: 'English', href: en },
+  { value: 'de', label: 'Deutsch', href: localize('de', en) },
+];
+const themes = [
+  { value: 'light', label: t.light, icon: THEME_ICONS.light },
+  { value: 'dark', label: t.dark, icon: THEME_ICONS.dark },
+];
+---
+
+<div class="prefs-sets">
+  <fieldset class="set language" hidden>
+    <legend>{t.language}</legend>
+    <div class="seg">
+      {
+        languages.map((l) => (
+          <label>
+            <input
+              type="radio"
+              name="menu-language"
+              value={l.value}
+              data-href={l.href}
+            />
+            <span>{l.label}</span>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+  <fieldset class="set theme" hidden>
+    <legend>{t.theme}</legend>
+    <div class="seg">
+      {
+        themes.map((th) => (
+          <label title={th.label}>
+            <input type="radio" name="menu-theme" value={th.value} />
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d={th.icon} />
+            </svg>
+            <span>{th.label}</span>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+</div>
+
+<style>
+  .prefs-sets {
+    display: grid;
+    gap: 14px;
+  }
+  .set {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .set[hidden] {
+    display: none;
+  }
+  .set legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .seg {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+  .seg input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    opacity: 0;
+  }
+  .seg label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .seg label:hover {
+    color: var(--ink);
+  }
+  .seg label:has(:checked) {
+    background: var(--panel);
+    color: var(--ink);
+  }
+  .seg label:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .seg path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>

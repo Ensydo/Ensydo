@@ -1,0 +1,165 @@
+name: E2E on main
+
+# The whole e2e suite on main's newest commit after each push (2DL2SJql), so a break shows up within
+# minutes of its push, with the commit named, instead of at the next release. It runs the suite the
+# way the release gate does (e2e.yaml: the commit's image, dev/gate.sh's full run and the failed
+# ones again alone, the quarantine) and writes the same commit status `e2e`: a release of a commit
+# that passed here skips its e2e gate. It gates nothing at push time: a red `e2e` on main is a
+# release blocker found early (release.sh doesn't release a red commit), like a red `motion`.
+# Its own workflow, not e2e.yaml: dev-check.sh and remote-check stop for every e2e.yaml run (a
+# release's), and this one runs after nearly every push.
+# - Started by CI's image job once the images are pushed (ci.yaml), and by release.yaml's last job,
+#   so a commit a release stopped or held back gets its run after it.
+# - One at a time (`concurrency`); a run waiting behind another doesn't hold a runner, and `plan`
+#   sends it home unless its commit is still main's newest: pushes during a run coalesce into one
+#   run on the newest. Nor while a release run is queued or running (it goes first), nor for a
+#   commit with an `e2e` result already (passed, carried over like the gate's, or red).
+# - Landings first (LQyield): the suite on the fastest runner beside a landing's
+#   check slowed it and turned it red on load alone. A run that would go waits in `plan` (small,
+#   ubuntu-latest) while dev/land's queue has a live ticket (packages/release land-queue.ts
+#   `yieldToLandings`), at most 30 min, then plans again: pushes during the wait coalesce, and after
+#   the whole wait it goes even when main moved on (or a stream of landings would starve it). Not on
+#   a one-slot runner (the main runner, the small runner: the slot it held is the one the landing needs), and a
+#   queue it can't read doesn't hold it. The run release.yaml's last job starts waits too.
+# - A release preempts it (src/main-e2e.ts: asked every 20 s; it stops and writes no status). It
+#   never runs beside an Android emulator on one host (it waits for it, dev/e2e-main.sh host-wait;
+#   an emulator that comes after waits for it: visual.yaml, dev-check.sh).
+# - On red (red alone too, so flaky tests don't count): the red tests' specs on the CI images of
+#   the commits since the last green `e2e` (the tip, the last green, then halves), to name the push
+#   that broke it; the result line E2E-MAIN-RESULT {json} in the e2e job's log. The task in the
+#   Agents list is filed on the dev box (`ensydo-ship main-red`, src/main-red.ts: the runners can't
+#   write to the list), by the release train and by dev/land.
+# - A landing's check that ran the WHOLE suite green (dev-check's `dev-e2e/<k>of<n>` statuses, every
+#   shard) on the head's exact tree skips the run (52ycVFh9; main-e2e-logic.ts `wholeCarried`). It
+#   writes no `e2e` status: the release's own e2e gate still runs the suite, as it would for any
+#   commit without one (release-pick.ts treats the covering statuses as a candidate). Only a run
+#   with the service worker ON counts (dev/whole-suite.sh): the landing's check blocks it today, so
+#   nothing is carried until a landing runs the suite the way this does (service workers on, same
+#   quarantine/rerun rules); main's own coverage isn't traded for it.
+# - Its runs don't count toward the quarantine (AGENTS.md, Testing and releases).
+# Timeouts: Gitea's runner ignores a job's `timeout-minutes` (run 3959), every step has its own.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "The push's commit (full SHA); it tests the branch's newest, once that has its image"
+        required: true
+      branch:
+        description: main, or a test-e2e-main… branch (the proof in AGENTS.md)
+        default: main
+      after:
+        description: The release run that started this (its last job; still running then)
+        default: ''
+      preempt_on:
+        description: 'Tests only: workflows whose runs count as a release (default release|e2e|visual)'
+        default: ''
+
+concurrency:
+  group: e2e-main
+
+env:
+  SHA: ${{ inputs.sha }}
+  BRANCH: ${{ inputs.branch }}
+  AFTER: ${{ inputs.after }}
+  PREEMPT_ON: ${{ inputs.preempt_on }}
+  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+  RUN_ID: ${{ github.run_id }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    # The plan step's wait for landings (30 min at most) and its own few minutes.
+    timeout-minutes: 75
+    outputs:
+      run: ${{ steps.p.outputs.run }}
+      sha: ${{ steps.p.outputs.sha }}
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      # The workflow's own commit, for packages/release; then the commit's last 50 (trees, no
+      # files), so an earlier pass can carry over (steps.ts `carry`). Not actions/checkout
+      # (Om2GJpZw, see e2e.yaml).
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+          git -c "$auth" fetch -q --depth=51 --filter=blob:none origin "$SHA" ||
+            echo "no history of $SHA here: no earlier pass can carry over"
+
+      # Waits first while landings check (LQyield): up to 30 min, then plans again (≤ 5 min each).
+      - name: Main's newest (with its image), no release running, no result yet, no landing checking?
+        timeout-minutes: 70
+        id: p
+        run: node packages/release/src/main-e2e.ts plan "$SHA"
+
+  e2e:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    env:
+      # The branch's newest commit, which the plan picked (not always the dispatched one).
+      SHA: ${{ needs.plan.outputs.sha }}
+    # The fast runners, like the gate (e2e.yaml): the main runner and the fastest runner.
+    runs-on: motion
+    timeout-minutes: 110
+    steps:
+      # The commit (its tests run on its image), then main's history before it (trees only) for the
+      # bisect. Not actions/checkout (Om2GJpZw, see e2e.yaml).
+      - name: Checkout code
+        timeout-minutes: 5
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$SHA" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+          git -c "$auth" fetch -q --depth=60 --filter=blob:none origin "$SHA" ||
+            echo "no history of $SHA here: a red can't be bisected"
+
+      # packages/release runs on Node 24 (TypeScript as it is); the runner image's Node is older.
+      # Kept in the runner's tool cache volume, so it's downloaded once per host.
+      - name: Node 24
+        timeout-minutes: 5
+        run: |
+          cache=${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}
+          d=$cache/node-v24.21.0-linux-x64
+          if [ ! -x "$d/bin/node" ]; then
+            mkdir -p "$cache"
+            curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz | tar -xJ -C "$cache"
+          fi
+          echo "$d/bin" >> "$GITHUB_PATH"
+          "$d/bin/node" --version
+
+      # LIMIT (min) for the suite's full run and rerun, BISECT_MIN for the bisect's tries; the step's
+      # own timeout is only the backstop.
+      - name: The suite, and on red the bisect
+        timeout-minutes: 100
+        env:
+          LIMIT: 45
+          BISECT_MIN: 40
+        run: node packages/release/src/main-e2e.ts run "$SHA"
+
+      - name: Upload the results
+        timeout-minutes: 10
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: e2e-main-results
+          path: |
+            result.json
+            *.log
+            results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop the stacks
+        timeout-minutes: 10
+        if: ${{ always() }}
+        run: bash dev/e2e-main.sh down

@@ -1,0 +1,61 @@
+# The Flatpak (Desktop 4, https://app.ensydo.com/t/u4ugjFWj). build.sh builds it in a container
+# from the built app (pnpm --filter @ensydo/desktop build): `dist/` and Electron's own Linux build,
+# pinned by checksum in electron.json (build.sh writes it from package.json's electron version).
+# All sources are declared, so the build itself runs offline. README.md says why.
+#
+# The ID is the app's (APP_ID in src/origin.ts, the launcher's file name): the portals know the app
+# by it. The data is in ~/.var/app/com.ensydo.app: changing the ID loses it.
+id: com.ensydo.app
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+# The launcher's Exec and the Background portal's autostart command (src/background.ts).
+command: ensydo-desktop
+separate-locales: false
+finish-args:
+  # Wayland only (the plan): no X11 socket, no fallback-x11.
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.Notifications
+  # The tray (KDE; GNOME has none).
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # The keyring that safeStorage keeps the login token's key in (src/vault.ts): the Secret Service
+  # (GNOME Keyring, KWallet 6, KeePassXC); ensydo-desktop.sh picks it.
+  - --talk-name=org.freedesktop.secrets
+  # The default backup folder (src/backups.ts). A folder picked in Settings comes through the
+  # FileChooser portal. The portals (GlobalShortcuts, Background, FileChooser) need no permission.
+  - --filesystem=xdg-documents/Ensydo backups:create
+modules:
+  - name: ensydo
+    buildsystem: simple
+    # Electron's own build: nothing to strip, no debug info to split off.
+    build-options:
+      no-debuginfo: true
+      strip: false
+    sources:
+      - electron.json
+      - type: dir
+        path: ../dist
+        dest: app
+      - type: file
+        path: ensydo-desktop.sh
+      - type: file
+        path: ../com.ensydo.app.desktop
+      - type: file
+        path: com.ensydo.app.metainfo.xml
+      - type: file
+        path: icon.png
+    build-commands:
+      - mkdir -p /app/lib/ensydo
+      - cp -a electron/. /app/lib/ensydo/
+      - rm -f /app/lib/ensydo/resources/default_app.asar
+      # Electron starts resources/app by itself: the app is packaged (app.isPackaged).
+      - cp -a app /app/lib/ensydo/resources/app
+      - printf '{"name":"ensydo-desktop","main":"main.cjs"}' > /app/lib/ensydo/resources/app/package.json
+      - install -Dm755 ensydo-desktop.sh /app/bin/ensydo-desktop
+      - install -Dm644 com.ensydo.app.desktop /app/share/applications/com.ensydo.app.desktop
+      - install -Dm644 com.ensydo.app.metainfo.xml /app/share/metainfo/com.ensydo.app.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/com.ensydo.app.png

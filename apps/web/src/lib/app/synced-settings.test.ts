@@ -1,0 +1,193 @@
+import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SyncedSettings } from './synced-settings.svelte';
+
+const reportError = vi.hoisted(() => vi.fn());
+vi.mock('../report', () => ({ reportError }));
+
+const offline: Transport = {
+  pull: async () => {
+    throw new Error('offline');
+  },
+  push: async () => {
+    throw new Error('offline');
+  },
+};
+
+async function engine() {
+  return SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: offline,
+    userId: '00000000-0000-4000-8000-000000000001',
+    masterKey: await generateKey(),
+  });
+}
+
+async function settingsFields(e: SyncEngine) {
+  const rec = (await e.storage.all()).find((r) => r.payload?.type === 'settings');
+  return rec?.payload?.type === 'settings' ? rec.payload.fields : null;
+}
+
+describe('synced preferences', () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("start from the device's copy, before anything is unlocked", () => {
+    store.set('ensydo:show-counts', 'false');
+    const s = new SyncedSettings(
+      () => null,
+      () => {},
+    );
+    expect(s.showCounts.current).toBe(false);
+    // Swipes default to right = Done, left = Select (U7GCY2G4).
+    expect(s.swipeRight.current).toBe('complete');
+    expect(s.swipeLeft.current).toBe('select');
+  });
+
+  it('carry a choice made while they were per device into the settings record, once', async () => {
+    store.set('ensydo:notify-all', 'true');
+    store.set('ensydo:swipe-left', '"none"');
+    store.set('ensydo:show-counts', 'true'); // the default: nothing to carry
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load(null);
+    await vi.waitFor(async () => expect((await settingsFields(e))?.notifyAll).toBe(true));
+    const fields = await settingsFields(e);
+    expect(fields?.swipeLeft).toBe('none');
+    expect(fields?.showCounts).toBeUndefined();
+  });
+
+  it('remind at the time by default, but keep an explicit None (93x0Zqy4)', () => {
+    const s = new SyncedSettings(
+      () => null,
+      () => {},
+    );
+    expect(s.defaultReminder.current).toBe(0);
+    s.load({});
+    expect(s.defaultReminder.current).toBe(0);
+    s.load({ defaultReminder: null });
+    expect(s.defaultReminder.current).toBeNull();
+    // A device's copy of that None holds before the record is read.
+    const next = new SyncedSettings(
+      () => null,
+      () => {},
+    );
+    expect(next.defaultReminder.current).toBeNull();
+  });
+
+  it('carry no default reminder into the record for someone who never picked one', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load(null);
+    s.showCounts.current = false;
+    await vi.waitFor(async () => expect((await settingsFields(e))?.showCounts).toBe(false));
+    expect((await settingsFields(e))?.defaultReminder).toBeUndefined();
+  });
+
+  it('take what the record says over the copy, and keep the copy in step', () => {
+    store.set('ensydo:show-counts', 'false');
+    const s = new SyncedSettings(
+      () => null,
+      () => {},
+    );
+    s.load({ showCounts: true, showDone: true });
+    expect(s.showCounts.current).toBe(true);
+    expect(store.get('ensydo:show-counts')).toBe('true');
+    // A filter isn't synced (it is per device): the record's old field is left alone.
+    expect(store.get('ensydo:show-done')).toBeUndefined();
+  });
+
+  it('save a change to the record and the copy', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.swipeRight.current = 'complete';
+    expect(s.swipeRight.current).toBe('complete');
+    expect(store.get('ensydo:swipe-right')).toBe('"complete"');
+    await vi.waitFor(async () => expect((await settingsFields(e))?.swipeRight).toBe('complete'));
+  });
+
+  // TbKy5mLC: a tip counted while the local database refused writes rejected with nobody
+  // waiting, and the unexpected-error toast came up over the phone's + for 6 s.
+  it('report a change the local database refuses, and keep it until the page goes', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    const refused = new DOMException('Refused', 'UnknownError');
+    vi.spyOn(e.storage, 'modify').mockRejectedValue(refused);
+    vi.spyOn(e.storage, 'setMeta').mockRejectedValue(refused);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      s.tipsSeen.current = { 'add-drag': '2026-11-09' };
+      s.setTagColors({ work: 'red' });
+      await vi.waitFor(() => expect(reportError).toHaveBeenCalledTimes(2));
+      // (Node tells of unhandled rejections after the microtasks: give it a turn.)
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    expect(unhandled).toEqual([]);
+    expect(reportError).toHaveBeenCalledWith('settings not saved', refused);
+    expect(s.tipsSeen.current).toEqual({ 'add-drag': '2026-11-09' });
+  });
+
+  it('sync what the calendar hides (lists, habits, deadlines), showing everything by default', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    expect(s.calendarHidden.current).toEqual([]);
+    await s.update({ calendarHidden: ['list:abc', 'deadlines'] });
+    expect((await settingsFields(e))?.calendarHidden).toEqual(['list:abc', 'deadlines']);
+    s.load({ calendarHidden: ['habit:x'] });
+    expect(s.calendarHidden.current).toEqual(['habit:x']);
+  });
+
+  // ruEDnnlU (calendar-view.spec JzEIUm07): the record as stored by an earlier change came back
+  // while a later one was still being written, and put the earlier choice back on screen: a quick
+  // second click (an area's switch right after Show all) then worked from it.
+  it('keep a choice still being written when an older copy of the record comes back', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load({});
+    s.calendarHidden.current = ['list:garden', 'list:q4', 'deadlines'];
+    const second = s.update({ calendarHidden: [] });
+    // The first change's record, read before the second is stored
+    s.load({ calendarHidden: ['list:garden', 'list:q4', 'deadlines'] });
+    expect(s.calendarHidden.current).toEqual([]);
+    // The newest record that came meanwhile counts once it's written (another device's change
+    // merged in, say)…
+    s.load({ calendarHidden: ['habit:x'] });
+    expect(s.calendarHidden.current).toEqual([]);
+    await second;
+    expect(s.calendarHidden.current).toEqual(['habit:x']);
+    expect((await settingsFields(e))?.calendarHidden).toEqual([]);
+    // …and every record after that.
+    s.load({ calendarHidden: ['habit:y'] });
+    expect(s.calendarHidden.current).toEqual(['habit:y']);
+  });
+});

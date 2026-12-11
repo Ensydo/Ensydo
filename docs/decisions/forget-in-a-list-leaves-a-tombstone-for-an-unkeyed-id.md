@@ -1,0 +1,6 @@
+# Forget in a list leaves a tombstone for an unkeyed ID
+
+For lists, this changes "the server forgets the old ones" of [Derived record IDs are keyed, so the server can't tell who shares with whom](derived-record-ids-are-keyed-so-the-server-can-t-tell-who.md).
+
+- **In a list, `POST /api/sync/forget` purges an ID of the unkeyed shape (variant `10`, `isLegacyDerivedId`) with a tombstone at a new seq instead of deleting it without one**, and still answers it as forgotten, so a device's queue of legacy member and habit log records drains. The personal space's old IDs, and a list's IDs keyed with todo's labels (`111`), are deleted for good as before. **Why:** moved copies and occurrences have IDs of that shape in a list, so any editor could delete one without a trace: devices that had it kept it, fresh devices never got it. A purge is something an editor may do anyway, and its tombstone tells every device.
+- **Cost:** a list's legacy member and habit log records leave their old IDs behind as tombstones, and those IDs are hashes of IDs the server knows (who was in the list, whose habit logs), which keyed IDs set out to remove. Telling a legacy record from a moved copy needs the record's content, which the server can't read.

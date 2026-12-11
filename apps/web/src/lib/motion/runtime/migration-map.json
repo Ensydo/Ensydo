@@ -1,0 +1,65 @@
+{
+  "totals": {
+    "layoutException": 23,
+    "cssTransition": 1
+  },
+  "files": {
+    "lib/chrome-motion.svelte.ts": {
+      "layoutException": 2
+    },
+    "lib/components/app/AttachmentList.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/BottomSheet.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/CalendarPlanPanel.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/DropGhost.svelte": {
+      "layoutException": 2
+    },
+    "lib/components/app/DueEditor.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/FloatTaskCard.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/MobileNav.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/TaskComments.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/app/auth/AuthFrame.svelte": {
+      "layoutException": 2
+    },
+    "lib/components/ui/sidebar/sidebar-menu-button.svelte": {
+      "layoutException": 1
+    },
+    "lib/components/ui/sidebar/sidebar.svelte": {
+      "layoutException": 2
+    },
+    "lib/components/viewer/SharedPage.svelte": {
+      "layoutException": 1
+    },
+    "lib/drag-motion.svelte.ts": {
+      "layoutException": 1
+    },
+    "lib/mobile-nav/pill.svelte.ts": {
+      "layoutException": 2
+    },
+    "lib/motion/grow-shadow.ts": {
+      "layoutException": 1
+    },
+    "lib/motion/panes.svelte.ts": {
+      "layoutException": 1
+    },
+    "lib/scroll-motion.svelte.ts": {
+      "layoutException": 1
+    },
+    "routes/redesign.css": {
+      "cssTransition": 1
+    }
+  }
+}

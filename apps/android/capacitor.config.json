@@ -1,0 +1,15 @@
+{
+  "appId": "com.ensydo.app",
+  "appName": "Ensydo",
+  "webDir": "../web/build",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto",
+    "minWebViewVersion": 111,
+    "errorPath": "webview-outdated.html"
+  },
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+/* The docs (Starlight) in the site's own colours and font, light and dark (same theme everywhere): Starlight's grey and accent scales mapped onto styles/tokens.css, which
+   the marketing pages use too. Unlayered, so it wins over Starlight's own layered defaults. In
+   Starlight's scales "white" is the strongest text and "black" the page, in either theme. */
+@import './brand.css';
+@import './tokens.css';
+
+:root,
+::backdrop {
+  --sl-font: 'Inter Variable', system-ui, sans-serif;
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: color-mix(in oklab, var(--ink) 78%, var(--muted));
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: color-mix(in oklab, var(--muted) 55%, var(--line-strong));
+  --sl-color-gray-5: var(--line-strong);
+  --sl-color-gray-6: var(--line);
+  --sl-color-gray-7: var(--panel);
+  --sl-color-black: var(--bg);
+  --sl-color-bg: var(--bg);
+  --sl-color-bg-nav: var(--bg);
+  --sl-color-bg-sidebar: var(--bg);
+  --sl-color-bg-inline-code: var(--panel);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-text: color-mix(in oklab, var(--ink) 78%, var(--muted));
+  --sl-color-text-accent: var(--brand-text);
+  --sl-color-accent-low: var(--accent-soft);
+  --sl-color-accent: var(--brand-text);
+  --sl-color-accent-high: color-mix(in oklab, var(--brand-text) 60%, var(--ink));
+}
+/* The current page in the sidebar: the brand gradient with white text, like the site's main
+   button, in both themes (the plain accent was too dark in light and too
+   pale in dark). */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  color: var(--brand-ink);
+  background: var(--brand-gradient);
+}
+.site-title {
+  color: var(--sl-color-white);
+  gap: 0.5rem;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-size: 1.3rem;
+}
+.site-title img {
+  height: 2rem;
+  width: 2rem;
+  border-radius: 22.5%;
+}

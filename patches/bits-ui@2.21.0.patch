@@ -1,0 +1,81 @@
+diff --git a/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js b/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js
+index dc1afb9856d69d3f4eb09c9a99034a4e1e71648f..7fb87f5567fba8bfb43edd42ba1ca7e264ce8f70 100644
+--- a/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js
++++ b/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js
+@@ -63,14 +63,24 @@ export class FloatingContentState {
+             mainAxis: this.opts.sideOffset.current + this.#arrowHeight,
+             alignmentAxis: this.opts.alignOffset.current,
+         }),
++        // Ensydo patch (LzhzdBEK): never past the viewport. Flip to the other side, else to the
++        // sides (right/left), then shift on both axes so what still doesn't fit slides back in;
++        // flip goes first, or the cross-axis shift would keep it from flipping.
++        this.opts.avoidCollisions.current &&
++            flip({
++                crossAxis: "alignment",
++                fallbackAxisSideDirection: "end",
++                ...this.detectOverflowOptions,
++            }),
+         this.opts.avoidCollisions.current &&
+             shift({
+                 mainAxis: true,
+-                crossAxis: false,
+-                limiter: this.opts.sticky.current === "partial" ? limitShift() : undefined,
++                crossAxis: true,
++                limiter: this.opts.sticky.current === "partial"
++                    ? limitShift({ crossAxis: false })
++                    : undefined,
+                 ...this.detectOverflowOptions,
+             }),
+-        this.opts.avoidCollisions.current && flip({ ...this.detectOverflowOptions }),
+         size({
+             ...this.detectOverflowOptions,
+             apply: ({ rects, availableWidth, availableHeight }) => {
+diff --git a/dist/bits/utilities/focus-scope/focus-scope.svelte.js b/dist/bits/utilities/focus-scope/focus-scope.svelte.js
+index 5d0c80f27382408a8599e9c4132c47d47c4b27fa..27ee519e5a10fb97b116736b17df955c5a8d152a 100644
+--- a/dist/bits/utilities/focus-scope/focus-scope.svelte.js
++++ b/dist/bits/utilities/focus-scope/focus-scope.svelte.js
+@@ -205,16 +205,25 @@ export class FocusScope {
+     }
+     static use(opts) {
+         let scope = null;
++        let mountedOn = null;
+         watch([() => opts.ref.current, () => opts.enabled.current], ([ref, enabled]) => {
+             if (ref && enabled) {
++                // Ensydo patch (VKap1GZ5): run again with nothing changed (a signal the props read
++                // was written, its value the same), the scope stays as it is. Mounted again, it
++                // unmounted first, and that ran the close autofocus: an open menu's focus went
++                // to its trigger.
++                if (scope && mountedOn === ref)
++                    return;
+                 if (!scope) {
+                     scope = new FocusScope(opts);
+                 }
+                 scope.mount(ref);
++                mountedOn = ref;
+             }
+             else if (scope) {
+                 scope.unmount();
+                 scope = null;
++                mountedOn = null;
+             }
+         });
+         onDestroyEffect(() => {
+diff --git a/dist/bits/menu/components/menu-sub-content.svelte b/dist/bits/menu/components/menu-sub-content.svelte
+index d6f54ec..9519799 100644
+--- a/dist/bits/menu/components/menu-sub-content.svelte
++++ b/dist/bits/menu/components/menu-sub-content.svelte
+@@ -118,11 +118,14 @@
+ </script>
+ 
+ {#if forceMount}
++	<!-- Ensydo patch (HIcb4dmy): as below, a submenu closing gives no focus back to where it was
++		before (its trigger): the next submenu, open by then, took that for focus leaving it and closed. -->
+ 	<PopperLayerForceMount
+ 		{...mergedProps}
+ 		ref={subContentState.opts.ref}
+ 		{interactOutsideBehavior}
+ 		{escapeKeydownBehavior}
++		onCloseAutoFocus={handleCloseAutoFocus}
+ 		onOpenAutoFocus={handleOpenAutoFocus}
+ 		enabled={subContentState.parentMenu.opts.open.current}
+ 		onInteractOutside={handleInteractOutside}

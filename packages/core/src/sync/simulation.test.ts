@@ -1,0 +1,612 @@
+/**
+ * A randomized simulation of one user's devices working on the same lists and syncing through a
+ * server (FakeServer), to find what hand-written cases miss: orders of edits, syncs, moves and
+ * purges nobody thought of. Each run plays a seeded sequence of operations (tasks created, titles
+ * and descriptions edited, checklist lines and comments added, tasks completed, nested, moved,
+ * trashed, restored and deleted for good, syncs started while others run, devices going offline,
+ * clocks off by minutes), then lets every device sync until nothing changes and checks:
+ * - every device ends up with the same records, nothing dirty or pending;
+ * - nothing the user did is lost: a task that wasn't deleted for good is still there (where it
+ *   was moved to), with every line added to its description, every checklist line and every
+ *   comment, and a title somebody gave it (for a task never moved, the last one by HLC time);
+ * - walks down every task's subtasks end, whatever loops concurrent nesting made;
+ * - every list's records are under the newest version of its key, after rotations and
+ *   re-encryption (YVQr8X52) mid-run, with devices offline or syncing at the time.
+ *
+ * CI runs SEEDS, and SKEWED_SEEDS with clocks off; .gitea/workflows/sync-sim.yaml 500 random
+ * ones nightly, with and without skew.
+ * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/core exec vitest run
+ * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:
+ * `SYNC_SIM_SEED=<seed>`. A seed replays the same operations; record IDs and nonces still
+ * differ between runs.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { canonicalJson } from '../canonical';
+import { newId } from '../ids';
+import { sodium } from '../sodium';
+import { generateKey } from '../keys';
+import { timeOf } from '../merge';
+import {
+  createComment,
+  createItem,
+  createList,
+  descendantIds,
+  moveTree,
+  purgeItems,
+  trashTree,
+  updateChecklist,
+  updateItem,
+} from '../repo';
+import type { CommentPayload, ItemPayload } from '../schema';
+import { withChanges } from '../repo/write';
+import { rotateSpaceKey } from '../sharing';
+import { parseKeyId, SyncEngine } from './engine';
+import { FAKE_USER_ID, FakeServer } from './fake-server';
+import { MemoryStorage, type LocalRecord } from './storage';
+
+/** Core has no Node types; vitest runs in Node */
+const env =
+  (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+/** Seeds every CI run plays */
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** Seeds every CI run plays with clocks off by up to 5 minutes: ones the nightly found red */
+const SKEWED_SEEDS = [
+  // A subtask followed its moved parent on two devices; the later copy undid an edit (iTyjV347).
+  705524310,
+];
+const STEPS = 160;
+const DEVICES = 3;
+/** How far devices' clocks are off at most (SYNC_SIM_SKEW) */
+const SKEW_MINUTES = Number(env.SYNC_SIM_SKEW ?? 0);
+
+/** mulberry32: small, seedable, good enough to pick operations */
+function random(seed: number) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    int: (n: number) => Math.floor(next() * n),
+    pick<T>(xs: readonly T[]): T | undefined {
+      return xs.length ? xs[Math.floor(next() * xs.length)] : undefined;
+    },
+    chance: (p: number) => next() < p,
+  };
+}
+
+interface Device {
+  name: string;
+  engine: SyncEngine;
+  storage: MemoryStorage;
+  online: boolean;
+  /** A sync started and not awaited yet */
+  syncing: Promise<void> | null;
+}
+
+/** What the user did to one task, wherever it went (keyed by the ID it was created with) */
+interface Task {
+  origin: string;
+  list: string;
+  titles: { token: string; t: string }[];
+  lines: string[];
+  entries: string[];
+  comments: string[];
+  moved: boolean;
+  purged: boolean;
+}
+
+/** A task in the trace: the ID it was created with, and the record's where that differs */
+const at = (x: { task: { origin: string }; record: { id: string } }) =>
+  x.record.id === x.task.origin
+    ? x.task.origin.slice(0, 6)
+    : `${x.task.origin.slice(0, 6)}@${x.record.id.slice(0, 6)}`;
+
+const item = (r: LocalRecord | undefined) =>
+  r?.payload?.type === 'item' ? (r.payload as ItemPayload) : null;
+
+class Simulation {
+  readonly rand;
+  /** Virtual time; each device's clock is this plus its skew */
+  now = Date.UTC(2026, 10, 4, 9);
+  readonly server = new FakeServer(40);
+  readonly devices: Device[] = [];
+  readonly lists: string[] = [];
+  readonly tasks: Task[] = [];
+  /** Every ID a task had, to the ID it was created with */
+  readonly alias = new Map<string, string>();
+  readonly trace: string[] = [];
+  /** Tasks that ended up with two copies (concurrent moves) */
+  readonly duplicates: string[] = [];
+  private tokens = 0;
+
+  constructor(
+    readonly seed: number,
+    readonly skewMinutes: number,
+  ) {
+    this.rand = random(seed);
+  }
+
+  token(kind: string) {
+    return `${kind}-${++this.tokens}`;
+  }
+
+  async setup() {
+    const masterKey = await generateKey();
+    for (let i = 0; i < DEVICES; i++) {
+      const storage = new MemoryStorage();
+      // Clocks off by up to ±SKEW_MINUTES, as phones and laptops are.
+      const skew = i === 0 ? 0 : (this.rand.next() - 0.5) * 2 * this.skewMinutes * 60_000;
+      const engine = await SyncEngine.create({
+        storage,
+        transport: this.server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+        clock: () => Math.round(this.now + skew),
+        historyHoldMs: 0,
+      });
+      this.devices.push({ name: `d${i}`, engine, storage, online: true, syncing: null });
+    }
+    const first = this.devices[0]!.engine;
+    this.lists.push(await createList(first, { name: 'Inbox', order: 'a0', inbox: true }));
+    this.lists.push(await createList(first, { name: 'Work', order: 'a1' }));
+    this.lists.push(await createList(first, { name: 'Home', order: 'a2' }));
+    for (const d of this.devices) await d.engine.sync();
+  }
+
+  /** The device's records, learning the IDs moves gave tasks there */
+  async records(d: Device): Promise<Map<string, LocalRecord>> {
+    const all = await d.storage.all();
+    for (const r of all) {
+      const p = item(r);
+      if (!p || this.alias.has(r.id)) continue;
+      const from = (p.fields.formerIds ?? []).find((id) => this.alias.has(id));
+      if (!from) continue;
+      // Moved by rejoinMoved (a subtask or comment whose task moved elsewhere)
+      const origin = this.alias.get(from)!;
+      this.alias.set(r.id, origin);
+      const t = this.tasks.find((t) => t.origin === origin);
+      if (t) t.moved = true;
+    }
+    return new Map(all.map((r) => [r.id, r]));
+  }
+
+  /** The device's live record of each task it has, in the order they were created */
+  async local(d: Device) {
+    const records = await this.records(d);
+    const byOrigin = new Map<string, LocalRecord>();
+    for (const r of records.values()) {
+      const origin = this.alias.get(r.id);
+      const p = item(r);
+      if (origin && p) byOrigin.set(origin, r);
+    }
+    return this.tasks
+      .filter((t) => byOrigin.has(t.origin))
+      .map((t) => ({
+        task: t,
+        record: byOrigin.get(t.origin)!,
+        payload: item(byOrigin.get(t.origin))!,
+      }));
+  }
+
+  private log(d: Device, what: string) {
+    this.trace.push(`${this.now - Date.UTC(2026, 10, 4, 9)} ${d.name} ${what}`);
+  }
+
+  private async titleOf(d: Device, id: string, t: Task, token: string) {
+    const p = item((await d.storage.get(id)) ?? undefined);
+    // Moved away by a sync running meanwhile (the title goes to the copy): any title given counts.
+    if (!p) t.moved = true;
+    t.titles.push({ token, t: p ? timeOf(p, 'title') : '' });
+  }
+
+  async step() {
+    this.now += 1 + this.rand.int(3000);
+    const d = this.rand.pick(this.devices)!;
+    try {
+      await this.act(d);
+    } catch (err) {
+      // A sync left running took the task away meanwhile (moved or deleted for good elsewhere),
+      // as when someone edits a task that just went: the edit isn't made.
+      if (!(err instanceof Error && /^No (item|comment) /.test(err.message))) throw err;
+      this.log(d, `gone meanwhile: ${err.message.slice(-36, -30)}`);
+    }
+  }
+
+  private async act(d: Device) {
+    const local = await this.local(d);
+    const open = local.filter((x) => !x.payload.fields.deletedAt);
+    const trashed = local.filter((x) => x.payload.fields.deletedAt);
+    const pickOpen = () => this.rand.pick(open);
+    const roll = this.rand.int(100);
+
+    if (roll < 14) {
+      // A new task, sometimes a subtask of one in the same list
+      const list = this.rand.pick(this.lists)!;
+      const parent = this.rand.chance(0.3)
+        ? this.rand.pick(open.filter((x) => x.record.spaceId === list))
+        : undefined;
+      const token = this.token('title');
+      const id = await createItem(d.engine, list, {
+        title: token,
+        order: 'a0',
+        ...(parent ? { parent: parent.record.id } : {}),
+      });
+      const t: Task = {
+        origin: id,
+        list,
+        titles: [],
+        lines: [],
+        entries: [],
+        comments: [],
+        moved: false,
+        purged: false,
+      };
+      this.tasks.push(t);
+      this.alias.set(id, id);
+      await this.titleOf(d, id, t, token);
+      this.log(
+        d,
+        `create ${token} ${id.slice(0, 6)}${parent ? ` under ${parent.task.titles[0]?.token}` : ''}`,
+      );
+    } else if (roll < 26) {
+      const x = pickOpen();
+      if (!x) return;
+      const token = this.token('title');
+      await updateItem(d.engine, x.record.id, { title: token });
+      await this.titleOf(d, x.record.id, x.task, token);
+      this.log(d, `title ${at(x)} = ${token}`);
+    } else if (roll < 36) {
+      const x = pickOpen();
+      if (!x) return;
+      const token = this.token('line');
+      // Appended to the text as it is when written: a sync running meanwhile may have merged in
+      // lines from elsewhere, which writing back an older read would delete (as typing over it).
+      const keyId = (await d.engine.currentKeyId(x.record.spaceId)) ?? x.record.keyId;
+      const clock = d.engine.editClock();
+      await d.engine.write({ spaceId: x.record.spaceId, id: x.record.id, keyId }, (cur) => {
+        if (cur?.type !== 'item') throw new Error(`No item ${x.record.id}`);
+        const p = cur;
+        const body = p.fields.body ? `${p.fields.body}\n${token}` : token;
+        return withChanges(d.engine, p, { body }, clock);
+      });
+      x.task.lines.push(token);
+      this.log(d, `body ${at(x)} += ${token}`);
+    } else if (roll < 42) {
+      const x = pickOpen();
+      if (!x) return;
+      const token = this.token('entry');
+      await updateChecklist(d.engine, x.record.id, {
+        [await newId()]: { text: token, order: 'a0' },
+      });
+      x.task.entries.push(token);
+      this.log(d, `checklist ${at(x)} + ${token}`);
+    } else if (roll < 48) {
+      const x = pickOpen();
+      if (!x) return;
+      const token = this.token('comment');
+      await createComment(d.engine, x.record.id, { body: token, author: FAKE_USER_ID });
+      x.task.comments.push(token);
+      this.log(d, `comment ${at(x)} + ${token}`);
+    } else if (roll < 53) {
+      const x = pickOpen();
+      if (!x) return;
+      const completedAt = x.payload.fields.completedAt ? null : new Date(this.now).toISOString();
+      await updateItem(d.engine, x.record.id, { completedAt });
+      this.log(d, `${completedAt ? 'complete' : 'reopen'} ${at(x)}`);
+    } else if (roll < 57) {
+      const x = pickOpen();
+      if (!x) return;
+      await trashTree(d.engine, x.record.id);
+      this.log(d, `trash ${at(x)}`);
+    } else if (roll < 60) {
+      const x = this.rand.pick(trashed);
+      if (!x) return;
+      await updateItem(d.engine, x.record.id, { deletedAt: null });
+      this.log(d, `restore ${at(x)}`);
+    } else if (roll < 62) {
+      // Empty trash: everything in it, deleted for good
+      if (!trashed.length) return;
+      await purgeItems(
+        d.engine,
+        trashed.map((x) => x.record.id),
+      );
+      for (const x of trashed) x.task.purged = true;
+      this.log(d, `empty trash ${trashed.map(at).join(',')}`);
+    } else if (roll < 67) {
+      const x = pickOpen();
+      const to = this.rand.pick(this.lists.filter((l) => l !== x?.record.spaceId));
+      if (!x || !to) return;
+      const moved: string[] = [];
+      await moveTree(d.engine, x.record.id, to, null, (from, copy) => {
+        const origin = this.alias.get(from);
+        if (!origin) return;
+        this.alias.set(copy, origin);
+        const t = this.tasks.find((t) => t.origin === origin)!;
+        t.moved = true;
+        t.list = to;
+        moved.push(`${origin.slice(0, 6)}@${from.slice(0, 6)}->${copy.slice(0, 6)}`);
+      });
+      this.log(d, `move ${moved.join(',')} to ${this.lists.indexOf(to)}`);
+    } else if (roll < 71) {
+      // Make it a subtask of another task in its list (not of its own subtasks), or top-level again
+      const x = pickOpen();
+      if (!x) return;
+      if (x.payload.fields.parent && this.rand.chance(0.4)) {
+        await updateItem(d.engine, x.record.id, { parent: null });
+        this.log(d, `unnest ${x.task.origin.slice(0, 6)}`);
+        return;
+      }
+      const below = new Set(await descendantIds(d.engine, x.record.id));
+      const parent = this.rand.pick(
+        open.filter(
+          (y) => y.record.spaceId === x.record.spaceId && y !== x && !below.has(y.record.id),
+        ),
+      );
+      if (!parent) return;
+      await updateItem(d.engine, x.record.id, { parent: parent.record.id });
+      this.log(d, `nest ${x.task.origin.slice(0, 6)} under ${parent.task.origin.slice(0, 6)}`);
+    } else if (roll < 73) {
+      d.online = !d.online;
+      this.log(d, d.online ? 'online' : 'offline');
+    } else if (roll < 74) {
+      // A new key for a list (someone was removed), made while other syncs may be running
+      if (!d.online) return;
+      const list = this.rand.pick(this.lists)!;
+      const version = await rotateSpaceKey(d.engine, list);
+      this.log(d, `rotate ${this.lists.indexOf(list)} to v${version}`);
+    } else if (roll < 76) {
+      // What's still under an older key goes under the newest at the next sync (a step of it)
+      const list = this.rand.pick(this.lists)!;
+      const n = await d.engine.reencrypt(list, 1 + this.rand.int(20));
+      this.log(d, `reencrypt ${this.lists.indexOf(list)}: ${n}`);
+    } else if (roll < 88) {
+      // A sync, left running while the next operations happen (as an app does)
+      if (!d.online || d.syncing) return;
+      d.syncing = d.engine.sync().finally(() => (d.syncing = null));
+      this.log(d, 'sync started');
+    } else {
+      if (!d.syncing) return;
+      await d.syncing;
+      this.log(d, 'sync done');
+    }
+  }
+
+  /** Every device online, syncing until a whole round changes nothing; how many rounds it took */
+  async settle(): Promise<number> {
+    for (const d of this.devices) {
+      d.online = true;
+      await d.syncing;
+    }
+    for (let round = 1; round <= 8; round++) {
+      const seq = this.server.seq;
+      for (const d of this.devices) {
+        // The owner's re-encryption after each sync (nesting.ts reencryptLists)
+        for (const list of this.lists) await d.engine.reencrypt(list);
+        await d.engine.sync();
+      }
+      const dirty = (await Promise.all(this.devices.map((d) => d.storage.dirty()))).flat();
+      if (this.server.seq === seq && !dirty.length) return round;
+    }
+    return Infinity;
+  }
+}
+
+/** What has to hold once every device synced; failures as readable lines */
+async function check(sim: Simulation): Promise<string[]> {
+  const problems: string[] = [];
+  const views = await Promise.all(sim.devices.map((d) => sim.records(d)));
+  const shown = (m: Map<string, LocalRecord>) =>
+    new Map(
+      [...m.values()]
+        .filter((r) => r.payload && r.payload.type !== 'log')
+        .map((r) => [r.id, canonicalJson(r.payload)]),
+    );
+
+  // The same records everywhere, nothing left to push or to open
+  const first = shown(views[0]!);
+  views.forEach((m, i) => {
+    const records = [...m.values()];
+    const dirty = records.filter((r) => r.dirty).length;
+    const pending = records.filter((r) => r.pending).length;
+    if (dirty || pending) problems.push(`d${i}: ${dirty} dirty, ${pending} pending after settling`);
+    if (i === 0) return;
+    const other = shown(m);
+    for (const [id, json] of first)
+      if (other.get(id) !== json)
+        problems.push(
+          `d${i} differs from d0 on ${id.slice(0, 6)}: ${other.has(id) ? 'payload' : 'missing'}`,
+        );
+    for (const id of other.keys())
+      if (!first.has(id)) problems.push(`d${i} has ${id.slice(0, 6)}, d0 not`);
+  });
+
+  // Nothing the user did is lost
+  const records = views[0]!;
+  // A task moved on two devices before either heard of the other's move is copied twice: both
+  // copies stay (nothing is lost), so what was done to it is looked for in all of them.
+  const live = new Map<string, LocalRecord[]>();
+  for (const r of records.values()) {
+    const origin = sim.alias.get(r.id);
+    if (origin && item(r)) live.set(origin, [...(live.get(origin) ?? []), r]);
+  }
+  const comments = [...records.values()]
+    .filter((r) => r.payload?.type === 'comment')
+    .map((r) => (r.payload as CommentPayload).fields);
+  for (const t of sim.tasks) {
+    if (t.purged) continue;
+    const copies = live.get(t.origin) ?? [];
+    const name = `task ${t.origin.slice(0, 6)} (${t.titles[0]!.token})`;
+    if (!copies.length) {
+      problems.push(`${name} is gone, but nobody deleted it for good`);
+      continue;
+    }
+    if (copies.length > 1) sim.duplicates.push(name);
+    const fields = copies.map((r) => item(r)!.fields);
+    const tokens = t.titles.map((x) => x.token);
+    const last = t.titles.reduce((a, b) => (b.t > a.t ? b : a));
+    for (const f of fields)
+      if (!tokens.includes(f.title)) problems.push(`${name}: title "${f.title}" nobody gave it`);
+      else if (!t.moved && f.title !== last.token)
+        problems.push(`${name}: title "${f.title}", but the last one written was "${last.token}"`);
+    const lines = new Set(fields.flatMap((f) => (f.body ?? '').split('\n')));
+    for (const line of t.lines)
+      if (!lines.has(line)) problems.push(`${name}: lost the description line ${line}`);
+    const entries = new Set(
+      fields.flatMap((f) =>
+        Object.values(f.checklist ?? {})
+          .filter((e) => !e.fields.deletedAt)
+          .map((e) => e.fields.text),
+      ),
+    );
+    for (const e of t.entries)
+      if (!entries.has(e)) problems.push(`${name}: lost the checklist line ${e}`);
+    for (const c of t.comments) {
+      const found = comments.find((x) => x.body === c);
+      if (!found) problems.push(`${name}: lost the comment ${c}`);
+      else if (sim.alias.get(found.item) !== t.origin)
+        problems.push(`${name}: its comment ${c} is on ${found.item.slice(0, 6)}`);
+    }
+  }
+
+  // Every list's records under the newest version of its key (YVQr8X52)
+  const newest = new Map<string, number>();
+  for (const k of [...records.values()].map((r) => r.payload))
+    if (k?.type === 'key') newest.set(k.spaceId, Math.max(newest.get(k.spaceId) ?? 0, k.version));
+  for (const [key, r] of sim.server.records) {
+    if (r.ciphertext === null || r.space_id === FAKE_USER_ID) continue;
+    const v = parseKeyId(r.key_id)?.version;
+    if (v !== newest.get(r.space_id))
+      problems.push(
+        `server ${key.slice(-6)}: key v${v}, the list's newest is v${newest.get(r.space_id)}`,
+      );
+  }
+
+  // Walks down the tree end, whatever loops concurrent nesting made
+  for (const r of [...live.values()].flat()) await descendantIds(sim.devices[0]!.engine, r.id);
+  return problems;
+}
+
+async function run(seed: number, skew: number) {
+  // IDs, device IDs and nonces from the seed too, so a seed replays exactly: which ID is
+  // smaller decides between copies and ties.
+  const bytes = random(seed ^ 0x5eed);
+  const s = await sodium();
+  const spy = vi
+    .spyOn(s, 'randombytes_buf')
+    .mockImplementation(((n: number) =>
+      Uint8Array.from({ length: n }, () => bytes.int(256))) as typeof s.randombytes_buf);
+  try {
+    return await play(seed, skew);
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+async function play(seed: number, skew: number) {
+  const sim = new Simulation(seed, skew);
+  await sim.setup();
+  const watch = env.SYNC_SIM_WATCH;
+  let seen = '';
+  // Read synchronously: an await here would let running syncs get further than without it.
+  const where = () => {
+    const at: string[] = [];
+    for (const d of sim.devices) {
+      const inside = d.storage as unknown as {
+        records: Map<string, LocalRecord>;
+        meta: Map<string, string>;
+      };
+      for (const r of inside.records.values())
+        if (JSON.stringify(r.payload ?? '').includes(watch!))
+          at.push(`${d.name}:${r.id.slice(0, 6)}${r.dirty ? '*' : ''}`);
+      if ((inside.meta.get('rescued') ?? '').includes(watch!)) at.push(`${d.name}:rescued`);
+      if ((inside.meta.get('moveBases') ?? '').includes(watch!)) at.push(`${d.name}:base`);
+    }
+    for (const [k, r] of sim.server.records)
+      if (r.ciphertext === null && at.some((x) => x.includes(k.split('/')[1]!.slice(0, 6))))
+        at.push(`server:${k.split('/')[1]!.slice(0, 6)} purged`);
+    return at.join(' ');
+  };
+  for (let i = 0; i < STEPS; i++) {
+    await sim.step();
+    if (!watch) continue;
+    const now = where();
+    if (now !== seen) sim.trace.push(`  ${watch} now at: ${now || 'NOWHERE'}`);
+    seen = now;
+  }
+  const rounds = await sim.settle();
+  if (watch) sim.trace.push(`  ${watch} after settling: ${where()}`);
+  const problems = rounds === Infinity ? ['devices still syncing changes after 8 rounds'] : [];
+  problems.push(...(await check(sim)));
+  return { sim, problems };
+}
+
+/** Where the named task is now: its records and kept changes on each device */
+async function whereIs(sim: Simulation, short: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const d of sim.devices) {
+    for (const r of await d.storage.all()) {
+      const p = item(r);
+      if (p && sim.alias.get(r.id)?.startsWith(short))
+        out.push(
+          `  ${d.name} ${r.id.slice(0, 6)} seq ${r.seq}${r.dirty ? ' dirty' : ''}: ${JSON.stringify(p.fields.body ?? '')}`,
+        );
+    }
+    for (const k of await d.engine.rescued())
+      if (sim.alias.get(k.id)?.startsWith(short))
+        out.push(
+          `  ${d.name} kept ${k.id.slice(0, 6)}: ${JSON.stringify((k.payload as ItemPayload).fields.body ?? null)} on ${JSON.stringify((k.synced as ItemPayload | null)?.fields.body ?? null)}`,
+        );
+  }
+  return out;
+}
+
+function report(seed: number, sim: Simulation, problems: string[], places: string[] = []) {
+  // Everything that happened to the first tasks named, then the last operations of all
+  const named = [...new Set(problems.join(' ').match(/task [0-9a-f]{6}/g) ?? [])].slice(0, 3);
+  const ids = named.map((n) => n.slice(5));
+  return [
+    `seed ${seed}: ${problems.length} problem(s)`,
+    ...problems.slice(0, 20),
+    ...named.flatMap((n, i) => [
+      `--- ${n} (ms since start, device, what):`,
+      ...sim.trace.filter(
+        (l) =>
+          l.includes(ids[i]!) ||
+          l.startsWith('  ') ||
+          l.endsWith(' sync started') ||
+          l.endsWith(' sync done') ||
+          / (on|off)line$/.test(l),
+      ),
+    ]),
+    ...places,
+    '--- last operations:',
+    ...sim.trace.slice(-30),
+  ].join('\n');
+}
+
+const runs: { seed: number; skew: number }[] = env.SYNC_SIM_SEED
+  ? [{ seed: Number(env.SYNC_SIM_SEED), skew: SKEW_MINUTES }]
+  : env.SYNC_SIM_RUNS
+    ? Array.from({ length: Number(env.SYNC_SIM_RUNS) }, () => ({
+        seed: Math.floor(Math.random() * 2 ** 31),
+        skew: SKEW_MINUTES,
+      }))
+    : [
+        ...SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES })),
+        ...SKEWED_SEEDS.map((seed) => ({ seed, skew: 5 })),
+      ];
+
+describe('sync simulation: devices converge and lose nothing', () => {
+  it.each(runs)('seed $seed, clocks off by up to $skew min', { timeout: 120_000 }, async (r) => {
+    const { sim, problems } = await run(r.seed, r.skew);
+    const first = problems.join(' ').match(/task ([0-9a-f]{6})/)?.[1];
+    const places = first ? ['--- where it is now:', ...(await whereIs(sim, first))] : [];
+    expect(problems, report(r.seed, sim, problems, places)).toEqual([]);
+  });
+});

@@ -1,0 +1,45 @@
+---
+title: MCP server
+description: Let Claude and other assistants read and edit your Ensydo lists through the CLI.
+---
+
+import McpTools from '../../../../components/McpTools.astro';
+
+`ensydo mcp` serves the same commands as an [MCP](https://modelcontextprotocol.io) server on
+stdin/stdout. Claude and other assistants on this machine can then read and edit the lists of this
+login.
+
+It uses the session `ensydo login` saved. An agent's pairing and an API key both work. It decrypts
+here like every other command and sends nothing anywhere but the server. Log in once in a terminal
+first. A later `ensydo login` or `logout` applies to the next tool call, with no restart.
+
+## Claude Code
+
+```sh
+claude mcp add ensydo -- ensydo mcp                      # Claude Code, this project
+claude mcp add --scope user Ensydo -- ensydo mcp         # Claude Code, every project
+claude mcp add -e ENSYDO_HOME="$HOME/.config/ensydo-work" Ensydo -- ensydo mcp   # another login
+```
+
+## Claude Desktop
+
+Go to Settings → Developer → Edit Config. Then add this to `claude_desktop_config.json`. Use the
+full path to `ensydo` if Claude Desktop doesn't find it: `which ensydo`.
+
+```json
+{ "mcpServers": { "Ensydo": { "command": "ensydo", "args": ["mcp"] } } }
+```
+
+## Try it
+
+```sh
+npx @modelcontextprotocol/inspector ensydo mcp
+```
+
+Each call is one `ensydo` command. Calls run one at a time and share the lock with commands typed
+in a terminal. A call answers with what the command would print. There's nothing that deletes or
+shares lists. For that, use the CLI or the app.
+
+## Tools
+
+<McpTools />

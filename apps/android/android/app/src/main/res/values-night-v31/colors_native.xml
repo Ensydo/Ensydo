@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qa_surface">@android:color/system_neutral1_900</color>
+    <color name="qa_on_surface">@android:color/system_neutral1_50</color>
+    <color name="qa_muted">@android:color/system_neutral2_300</color>
+    <color name="qa_accent">@android:color/system_accent1_200</color>
+    <color name="qa_on_accent">@android:color/system_accent1_800</color>
+    <color name="widget_bg">@android:color/system_neutral1_900</color>
+    <color name="widget_text">@android:color/system_neutral1_50</color>
+    <color name="widget_muted">@android:color/system_neutral2_300</color>
+    <color name="widget_check">@android:color/system_neutral2_400</color>
+</resources>

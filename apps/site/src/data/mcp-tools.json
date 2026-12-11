@@ -1,0 +1,541 @@
+[
+  {
+    "name": "list_lists",
+    "title": "Lists",
+    "description": "The lists this account can see, grouped by area as in the app (an area line says \"(area)\"; headings show once there is more than one area), with their IDs, how many open tasks each has, and whether they are shared (members, your role). Lists shared with you that wait for an answer are mentioned at the end.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "area": {
+          "description": "Only the lists in this area",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_tasks",
+    "title": "List tasks",
+    "description": "Tasks in one list, or in every list that has any, in the app's order: grouped by section (## heading), subtasks indented. Each line: [ ] open, [x] done, [-] won't do, [n] a note; then the task's ID, title, and pinned, !priority, #tags, start, deadline, @assignee, [checked/total] checklist, … (has a description). Use show_task for one task's details.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "description": "Only this list (default: all lists)",
+          "type": "string",
+          "minLength": 1
+        },
+        "area": {
+          "description": "Only the lists in this area (with list: the list in it)",
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "default": "open",
+          "description": "open (default), done (done and won't do), wontdo, or all",
+          "type": "string",
+          "enum": [
+            "open",
+            "done",
+            "wontdo",
+            "all"
+          ]
+        },
+        "section": {
+          "description": "Only tasks in this section (by name)",
+          "type": "string"
+        },
+        "tags": {
+          "description": "Only tasks with all of these tags",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assignee": {
+          "description": "Only tasks assigned to this email, or \"me\"",
+          "type": "string"
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "search_tasks",
+    "title": "Search tasks",
+    "description": "Tasks whose title, description, checklist, file names, tags or comments have every word of the text, found like the app's search (any case and accents, ä as ae, ß as ss; a single letter only where a word starts; one typo in long words when nothing else matches), listed like list_tasks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The text to look for"
+        },
+        "list": {
+          "description": "Only this list (default: all lists)",
+          "type": "string",
+          "minLength": 1
+        },
+        "area": {
+          "description": "Only the lists in this area",
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "default": "all",
+          "description": "all (default), open, done, or wontdo",
+          "type": "string",
+          "enum": [
+            "open",
+            "done",
+            "wontdo",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "show_task",
+    "title": "Show a task",
+    "description": "One task with everything on it: list and section, link, dates, reminders, repeat, priority, tags, assignee, parent and subtasks, checklist, files, the description and its comments (author, time).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "description": "The task: its ID as list_tasks shows it, or its link"
+        },
+        "json": {
+          "description": "Everything as JSON instead, with IDs (comments, files, the list and parent)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_task",
+    "title": "Add a task",
+    "description": "Adds a task (or a note) and returns its ID and link. Without a list it goes to the Inbox (agents have none: give a list). A section that doesn't exist yet is created.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The title (plain text; Markdown links are fine)"
+        },
+        "list": {
+          "description": "The list (default: the Inbox)",
+          "type": "string",
+          "minLength": 1
+        },
+        "area": {
+          "description": "The list's area, where names repeat; without a list: the area's first list",
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "description": "The section, by name (created if missing)",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Make it a subtask of this task (in its list and section)",
+          "type": "string",
+          "minLength": 4
+        },
+        "note": {
+          "description": "A note: no checkbox, no dates",
+          "type": "boolean"
+        },
+        "body": {
+          "description": "The description (Markdown); replaces the old one",
+          "type": "string"
+        },
+        "tags": {
+          "description": "Tags without \"#\"; replaces the task's tags ([] removes them)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "description": "When it starts (the date the app shows it on): YYYY-MM-DD, optionally with \" HH:MM\" (local time), \"today\", \"tomorrow\", a phrase as typed into the app (\"next friday 5pm\"), or \"none\" to clear"
+        },
+        "deadline": {
+          "type": "string",
+          "description": "When it must be done by: YYYY-MM-DD, optionally with \" HH:MM\" (local time), \"today\", \"tomorrow\", a phrase as typed into the app (\"next friday 5pm\"), or \"none\" to clear"
+        },
+        "remind": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "description": "Reminders, in minutes before the start time (0 = at the time); [] clears them"
+        },
+        "repeat": {
+          "description": "daily, weekly, monthly, yearly, \"every <n> days|weeks|months|years\", \"every weekday\", \"every mon, thu\", \"monthly on the last day\", or \"none\"; needs a start",
+          "type": "string"
+        },
+        "assign": {
+          "description": "Assign to a member of the (shared) list by email, \"me\", or \"none\"",
+          "type": "string"
+        },
+        "deadline_remind": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "description": "Reminders, in minutes before the deadline (0 = at the time); [] clears them"
+        },
+        "position": {
+          "description": "Top or bottom (default) of the open tasks",
+          "type": "string",
+          "enum": [
+            "top",
+            "bottom"
+          ]
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "edit_task",
+    "title": "Edit a task",
+    "description": "Changes the fields given and leaves the rest; returns the task as it is then. To move it to another list or section, use move_task.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "description": "The task: its ID as list_tasks shows it, or its link"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "append": {
+          "description": "Markdown to add at the end of the description (keeps what is there)",
+          "type": "string"
+        },
+        "body": {
+          "description": "The description (Markdown); replaces the old one",
+          "type": "string"
+        },
+        "tags": {
+          "description": "Tags without \"#\"; replaces the task's tags ([] removes them)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "description": "When it starts (the date the app shows it on): YYYY-MM-DD, optionally with \" HH:MM\" (local time), \"today\", \"tomorrow\", a phrase as typed into the app (\"next friday 5pm\"), or \"none\" to clear"
+        },
+        "deadline": {
+          "type": "string",
+          "description": "When it must be done by: YYYY-MM-DD, optionally with \" HH:MM\" (local time), \"today\", \"tomorrow\", a phrase as typed into the app (\"next friday 5pm\"), or \"none\" to clear"
+        },
+        "remind": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "description": "Reminders, in minutes before the start time (0 = at the time); [] clears them"
+        },
+        "repeat": {
+          "description": "daily, weekly, monthly, yearly, \"every <n> days|weeks|months|years\", \"every weekday\", \"every mon, thu\", \"monthly on the last day\", or \"none\"; needs a start",
+          "type": "string"
+        },
+        "assign": {
+          "description": "Assign to a member of the (shared) list by email, \"me\", or \"none\"",
+          "type": "string"
+        },
+        "deadline_remind": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "description": "Reminders, in minutes before the deadline (0 = at the time); [] clears them"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "move_task",
+    "title": "Move a task",
+    "description": "Moves a task to another section (a board's column, e.g. from Todo to Doing), another list (with its subtasks; there it gets a new ID, the old one still finds it), or to the top or bottom. A section that doesn't exist yet is created. Returns the task as it is then.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "description": "The task: its ID as list_tasks shows it, or its link"
+        },
+        "list": {
+          "description": "The list to move it to (it leaves its section there)",
+          "type": "string",
+          "minLength": 1
+        },
+        "area": {
+          "description": "The list's area, where names repeat; without a list: the area's first list",
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "description": "The section to put it in, by name; \"none\" takes it out of its section",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where in the list's open tasks it goes",
+          "type": "string",
+          "enum": [
+            "top",
+            "bottom"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "complete_task",
+    "title": "Complete tasks",
+    "description": "Checks off the tasks given (a repeating task moves to its next date instead). With wontdo, closes them as \"Won't do\": not done, not deleted. Undo with reopen_task.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4,
+            "description": "The task: its ID as list_tasks shows it, or its link"
+          },
+          "description": "The tasks, each by its ID (no wildcards: every task is named)"
+        },
+        "wontdo": {
+          "description": "Close as \"Won't do\" instead of done",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "reopen_task",
+    "title": "Reopen tasks",
+    "description": "Opens done or won't-do tasks again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4,
+            "description": "The task: its ID as list_tasks shows it, or its link"
+          },
+          "description": "The tasks, each by its ID (no wildcards: every task is named)"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "comment_task",
+    "title": "Comment on a task",
+    "description": "Adds a comment (Markdown) to a task, as this account; members of a shared list see it in the app. With comment_id, replaces one of this account's own comments instead (comment IDs: show_task with json).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "description": "The task: its ID as list_tasks shows it, or its link"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The comment (Markdown)"
+        },
+        "comment_id": {
+          "description": "Edit this comment of yours instead",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "body"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "recent_activity",
+    "title": "Recent activity",
+    "description": "What others did in shared lists that concerns this account (assigned it a task, commented, completed or added tasks), newest first, as the app would notify.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "default": 7,
+          "description": "How far back (default 7)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

@@ -1,0 +1,97 @@
+name: Perf nightly
+
+# Performance budgets on a large account every night on main's newest commit with an image
+# (u6vvre0Z): apps/web/e2e-perf/large-account.spec.ts against the e2e stack, as the release gates
+# run the app. A list of 10,000 tasks against a reference of 100 in the same run, on a desktop and
+# a phone at 4× CPU: opening it, checking a task off, a search letter, the server's sync push.
+# Budgets are ratios to the reference (docs/performance.md, "Budgets on a large account"), so a
+# slow or busy runner moves both. Never in a landing: the land queue is the bottleneck.
+# - No retries (playwright.perf.config.ts): a budget that fails only some nights is a cost users
+#   pay some of the time, not noise. The log has every round's numbers (`perf …` lines).
+# - No commit status yet: what it finds may be older than the commit, so it holds no release back;
+#   a red run is a slowdown to find (the log names the budget) and fix. The todo-loop supervisor
+#   reads the nightly runs (like sync-sim's) and files a task for a red one.
+# - 03:47 UTC: after the other nightly jobs (motion 23:47, a11y 00:59, flatpak 01:23, fuzz 02:11,
+#   sync-sim 02:41, the coverage map 03:17). ~25 min on a `large` runner.
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to check (default main's newest with an image)
+        default: ''
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.p.outputs.sha }}
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      # Not actions/checkout (Om2GJpZw, see visual.yaml). Plain git, the token via env.
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+
+      - name: The commit
+        timeout-minutes: 3
+        id: p
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [ -n "$SHA" ]; then echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          else node packages/release/src/cli.ts newest-image; fi
+
+  budgets:
+    needs: plan
+    runs-on: large
+    timeout-minutes: 90
+    env:
+      SHA: ${{ needs.plan.outputs.sha }}
+      ENSYDO_IMAGE: gitea.schorn.me/chrschorn/ensydo:sha-${{ needs.plan.outputs.sha }}
+      COMPOSE: docker compose -p ensydo-perf-${{ github.run_id }} -f dev/compose.e2e.yaml
+      C: perf-${{ github.run_id }}
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$SHA" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      - name: Start the stack
+        timeout-minutes: 15
+        run: |
+          dev/sweep-stacks.sh  # what killed jobs left on this host's Docker (uNoqkNW9)
+          $COMPOSE pull ensydo
+          $COMPOSE build mock
+          $COMPOSE run -d --name $C e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Budgets
+        timeout-minutes: 75
+        # (Not dev/gate.sh: it runs failed tests again and calls them flaky if they pass alone.)
+        # 124: timed out. 137: the container ran out of memory (a run to repeat, not a budget).
+        run: timeout 70m docker exec $C pnpm exec playwright test -c playwright.perf.config.ts --trace off
+
+      - name: Stop the stack
+        timeout-minutes: 10
+        if: ${{ always() }}
+        run: |
+          docker rm -f $C >/dev/null 2>&1 || true
+          $COMPOSE down -v --remove-orphans

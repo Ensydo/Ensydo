@@ -1,0 +1,28 @@
+node_modules/
+dist/
+dist-firefox/
+build/
+.svelte-kit/
+test-results/
+playwright-report/
+.env
+*.local
+apps/web/src/lib/paraglide/
+# inlang's plugin cache (pnpm i18n, vite); dev/land refuses untracked files (ux3UFuM2)
+apps/web/project.inlang/cache/
+
+# Core dumps from crashed processes (files only: packages/core is a directory)
+core
+!core/
+core.[0-9]*
+
+# Output of `pnpm screenshots` (apps/web)
+apps/web/screenshots/
+# Output of `pnpm motion:check` (apps/web)
+apps/web/motion-results/
+
+# Google Play's pictures (apps/android/store/pictures.md)
+apps/android/store/pictures/
+# Output of the Android reliability test (apps/android/test)
+apps/android/test/out/
+coverage/

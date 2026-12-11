@@ -1,0 +1,31 @@
+pnpm-lock.yaml
+build/
+dist/
+dist-firefox/
+.svelte-kit/
+.astro/
+test-results/
+playwright-report/
+apps/web/src/lib/components/ui/
+apps/web/static/
+apps/android/android/
+# Written by Gradle (writeLicenses)
+apps/android/licenses.json
+apps/web/src/lib/paraglide/
+apps/web/messages/
+apps/web/project.inlang/cache/
+apps/web/project.inlang/.lix/
+apps/web/project.inlang/.meta.json
+apps/web/project.inlang/README.md
+# Written by `pnpm tints` (apps/web/scripts/tints.ts)
+apps/web/src/routes/tints.css
+# The Windows installer build (apps/desktop/windows/build.sh)
+apps/desktop/windows/out/
+# The Flatpak builds (apps/desktop/flatpak/build.sh; --from-source writes its generated sources there)
+apps/desktop/flatpak/out/
+# Written by `pnpm --filter @ensydo/cli docs:mcp` (apps/cli/dev/mcp-tools.ts)
+apps/site/src/data/mcp-tools.json
+# Written by CI before the site build (apps/site/src/lib/changelog.ts)
+apps/site/src/generated/
+# Written once by the squash cut-over (docs/landing.md, "The squash"): the releases before it
+apps/site/src/changelog-archive.json

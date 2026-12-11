@@ -1,0 +1,118 @@
+import { expect, type Page } from '@playwright/test';
+import { test, openSettings, setUp, tasks } from './helpers';
+
+/**
+ * Keys pressed while a dialog is still loading (its part comes on its own, lib/lazy.svelte.ts;
+ * oLwhlMyZ): ⌘K and typing at once, Escape right after opening Settings. The part's file is
+ * held back here until the keys are in, as on a slow connection before the idle prefetch got
+ * to it; service workers blocked, or the cached file would come from there.
+ */
+
+/** Holds the app's chunk holding `marker` back until the returned function is called */
+async function holdPart(page: Page, marker: string) {
+  let release!: () => void;
+  const released = new Promise<void>((r) => (release = r));
+  let asked = false;
+  let markDone!: () => void;
+  const done = new Promise<void>((r) => (markDone = r));
+  await page.route('**/_app/immutable/chunks/*.js', async (route) => {
+    // A fetch still going when its test closes the context fails: nothing waits for it then
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
+    const body = await response.text();
+    const held = body.includes(marker);
+    if (held) {
+      asked = true;
+      await released;
+    }
+    await route.fulfill({ response, body });
+    if (held) markDone();
+  });
+  return { release, asked: () => asked, done };
+}
+
+test('⌘K and typing at once: what was typed while search loaded is the search, not shortcuts', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const search = await holdPart(a, 'search-dialog');
+  await setUp(a, `e2e-lazy-search-${Date.now()}`, (s) => s.tasks(s.inbox, ['Palette task']));
+  await expect(tasks(a)).toHaveCount(1);
+  // The open task's card is gone: T, S and the rest would act on the page.
+  await a.keyboard.press('Escape');
+
+  await a.keyboard.press('Control+k');
+  await expect.poll(search.asked).toBe(true);
+  // Typed (Backspace too) and chosen before the dialog is there.
+  await a.keyboard.type('>go to upcomx');
+  await a.keyboard.press('Backspace');
+  await a.keyboard.type('ing');
+  await a.keyboard.press('Enter');
+  await expect(a.getByTestId('search-dialog')).toHaveCount(0);
+  search.release();
+
+  await expect(a.getByRole('heading', { name: 'Upcoming' })).toBeVisible();
+  await expect(a.getByTestId('search-dialog')).toHaveCount(0);
+  // None of it ran as a shortcut: no new task card, the task untouched.
+  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+  await a.getByTestId('list').filter({ hasText: 'Inbox' }).click();
+  await expect(tasks(a)).toHaveCount(1);
+  await expect(tasks(a).first()).toHaveText(/Palette task/);
+  await expect(tasks(a).first().getByTestId('due')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('Escape while Settings loads calls it off: it doesn’t come up afterwards over the app', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const settings = await holdPart(a, 'settings-sheet');
+  await setUp(a, `e2e-lazy-settings-${Date.now()}`);
+
+  await openSettings(a);
+  await expect.poll(settings.asked).toBe(true);
+  await a.keyboard.press('Escape');
+  settings.release();
+  await settings.done;
+  // Loaded (the next open is at once) but closed: the account menu answers. (A moment for it to
+  // come up, as it did before.)
+  await a.waitForTimeout(500);
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await a.getByRole('button', { name: 'Account' }).first().click();
+  await expect(a.getByTestId('open-settings')).toBeVisible();
+  await a.getByTestId('open-settings').click();
+  await expect(a.getByRole('dialog')).toBeVisible();
+  await ctx.close();
+});
+
+test('P right after picking the calendar, while it loads: Plan mode, not a lost key (agiJHkae)', async ({
+  browser,
+}) => {
+  // Since the calendar loads on its own (0fa3181c), the keys pressed before it was there went
+  // to the page's shortcuts or nowhere: P for Plan was lost (calendar-view.spec's Plan tests
+  // flaked on it), T made a task in the list instead of on the day.
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const calendar = await holdPart(a, 'calendar-drop-preview');
+  await setUp(a, `e2e-lazy-calendar-${Date.now()}`);
+
+  await a.getByTestId('tool-calendar').click();
+  await expect.poll(calendar.asked).toBe(true);
+  await a.keyboard.press('p');
+  await expect(a.getByTestId('calendar-page')).toHaveCount(0);
+  calendar.release();
+
+  await expect(a.getByTestId('calendar-tray')).toBeVisible();
+  await ctx.close();
+});

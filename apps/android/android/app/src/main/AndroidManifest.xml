@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <!-- The app's half of the link to the default server's /.well-known/assetlinks.json
+             (get_login_creds): Google Password Manager shares passwords saved on the website
+             with the app. -->
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- "New task" on a long press of the icon (QuickAddActivity). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
+            <!-- Sharing text or a link from another app saves it as a task (ShareIntentPlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Files (photos, PDFs, ...): a task with them attached (ShareIntentPlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <!-- The login in the browser comes back here: through the verified App Link from the
+                 default server (APP_LINK_CALLBACK in apps/server/src/app.ts), which only this app
+                 can receive, or through the scheme from self-hosted ones (APP_CALLBACK). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/api/auth/app-callback" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ensydo.app" android:host="auth" />
+            </intent-filter>
+
+            <!-- Another device's QR code ("Unlock with another device", lib/device-link.ts), scanned
+                 with the camera, and an invitation email's link (/join, lib/join-link.ts): open
+                 here instead of the browser. Verified through the server's
+                 /.well-known/assetlinks.json, so only for the default server. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/link" />
+                <data android:path="/join" />
+            </intent-filter>
+            <!-- The web join page's "Sign up in the app", for any server (lib/join-link.ts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ensydo.app" android:host="join" />
+            </intent-filter>
+
+            <!-- Links to tasks and lists ("Copy link": /t/<code>, /l/<code>) open here, like a
+                 search result (task-links.svelte.ts). Verified the same way. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" />
+                <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/l/" />
+            </intent-filter>
+
+        </activity>
+
+        <!-- Quick add over the app that is open (shortcuts, tile, widget, notification), also from the
+             share sheet ("Quick add") and the text selection menu ("Add as task"). Over the lock
+             screen too (setShowWhenLocked): it only adds. -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="true"
+            android:showWhenLocked="true"
+            tools:targetApi="27"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="@string/new_task"
+            android:theme="@style/QuickAddTheme"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible">
+            <intent-filter>
+                <action android:name="com.ensydo.app.NEW_TASK" />
+                <action android:name="com.ensydo.app.SPEAK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- A long press on the Quick Settings tile: speak a task. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_quick" android:icon="@drawable/shortcut_add">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/process_text">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- The quick-add notification's "Speak" (hands-free: saves once you stop talking) comes
+             through here. Not exported: another app can start quick add, but not a microphone
+             that saves on its own (QuickAddActivity honours hands-free only from here). -->
+        <activity-alias
+            android:name=".QuickAddHandsFree"
+            android:targetActivity=".QuickAddActivity"
+            android:exported="false" />
+
+        <!-- A tap in the widget's list (TodayWidget): invisible. -->
+        <activity
+            android:name=".WidgetAction"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/InvisibleTheme" />
+
+        <!-- Reminders: the alarm, the buttons, and arming it again after a restart, an update or a
+             clock change. -->
+        <receiver android:name=".ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The quick-add notification's reply field. -->
+        <receiver android:name=".QuickAdd" android:exported="false" />
+
+        <receiver android:name=".TodayWidget" android:exported="false" android:label="@string/today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
+        </receiver>
+        <service
+            android:name=".TodayWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
+            android:name=".QuickAddTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_ensydo"
+            android:label="@string/new_task"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Wakes through a UnifiedPush distributor (Push.kt). -->
+        <service android:name=".UnifiedPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- A long backup into the folder: its progress, and the app kept running meanwhile. -->
+        <service
+            android:name=".BackupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Expedited background work on Android 11 and older runs as a foreground service. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- Capacitor's file chooser: the camera writes a photo for <input capture> here (file_paths.xml). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reminders fire on time: a reminder app may use exact alarms without asking (API 33+). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Arming the next reminder again after a restart (ReminderReceiver). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Expedited background work on Android 11 and older (BackgroundWork). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Reminders' own vibration pattern on Android 7 (Notification.setVibrate). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Speaking a task in quick add, asked for on the first tap on the mic. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Ask's model on a home computer (LocalNetworkPlugin): whether the phone is on Wi-Fi and its
+         address there, and, from Android 17 on for apps that target it, the local network itself
+         (asked for on the tap on "Find on your Wi-Fi"). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <!-- Whether there's a speech recognizer (SpeechRecognizer.isRecognitionAvailable, API 30+). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- Take a photo (Capacitor's <input capture> asks whether there's a camera app first). -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <!-- Whether an app opens a downloaded file's type (DownloadNotice.viewIntent). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+</manifest>

@@ -1,0 +1,174 @@
+import { expect } from '@playwright/test';
+import { inNewList, phoneTool, phoneView, setUp, tasks, test } from './helpers';
+
+/**
+ * Phones, tasks open in place (s3ZLXGYD): Back (the Android back gesture is a history Back too)
+ * only closes the open task, in a view (Today, Upcoming, …) as in a list; Back again leaves the view.
+ */
+test('phone: Back closes a task open in place in a view or a list, and only it', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-inline-back-${Date.now()}`);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await inNewList(a, 'Errands');
+  // Today's, tomorrow's (Upcoming) and one without a date.
+  for (const [title, on] of [
+    ['Buy stamps', null],
+    ['Post the letter', 0],
+    ['Call the bank', 1],
+  ] as const) {
+    await a.getByRole('button', { name: 'Add a task' }).click();
+    const draft = a.getByTestId('new-task-card');
+    await draft.getByLabel('Title').fill(title);
+    if (on !== null) {
+      await draft.getByRole('button', { name: 'When', exact: true }).tap();
+      // The quick tiles, not the month's grid: on the last of a month tomorrow isn't in it.
+      const menu = a.getByTestId('due-editor');
+      await menu
+        .getByTestId(on ? 'pick-tomorrow' : 'pick-today')
+        .first()
+        .tap();
+      await expect(menu).toBeHidden();
+    }
+    await draft.getByTestId('detail-save').tap();
+    await expect(draft).toHaveCount(0);
+  }
+  const heading = a.getByRole('heading', { level: 1 });
+  const card = a.getByTestId('inline-detail');
+
+  for (const [view, title] of [
+    ['Errands', 'Buy stamps'],
+    ['Today', 'Post the letter'],
+    ['Upcoming', 'Call the bank'],
+  ] as const) {
+    await phoneView(a, 'Inbox');
+    await expect(heading).toHaveText('Inbox');
+    await phoneView(a, view);
+    await expect(heading).toHaveText(view);
+    const url = a.url();
+    await tasks(a).filter({ hasText: title }).getByTestId('task-title').tap();
+    await expect(card).toBeVisible();
+    await expect(a).toHaveURL(/\/t\//);
+    await a.waitForTimeout(600);
+    await a.goBack();
+    await expect(card).toHaveCount(0);
+    await expect(heading, `${view}: Back stays in the view`).toHaveText(view);
+    await expect(a).toHaveURL(url);
+    await a.waitForTimeout(600);
+    await expect(heading).toHaveText(view);
+    // Back again: the view before.
+    await a.goBack();
+    await expect(heading).toHaveText('Inbox');
+  }
+  await ctx.close();
+});
+
+test('phone: started on a task link, a task opened in place in a view after Settings: Back only closes it', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-inline-back-link-${Date.now()}`);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await inNewList(a, 'Errands');
+  for (const title of ['Buy stamps', 'Post the letter']) {
+    await a.getByRole('button', { name: 'Add a task' }).click();
+    const draft = a.getByTestId('new-task-card');
+    await draft.getByLabel('Title').fill(title);
+    if (title === 'Post the letter') {
+      // Due today, so Today shows it.
+      await draft.getByRole('button', { name: 'When', exact: true }).tap();
+      const menu = a.getByTestId('due-editor');
+      await menu.getByTestId('pick-today').first().tap();
+      await expect(menu).toBeHidden();
+    }
+    await draft.getByTestId('detail-save').tap();
+    await expect(draft).toHaveCount(0);
+  }
+  const heading = a.getByRole('heading', { level: 1 });
+  const card = a.getByTestId('inline-detail');
+  // The app starts on a task's link (a notification, a shared link).
+  await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
+  await expect(a).toHaveURL(/\/t\//);
+  const link = new URL(a.url()).pathname;
+  await a.goto(link);
+  await expect(card).toBeVisible();
+  await expect(heading).toHaveText('Errands');
+  await card.getByTestId('detail-save').tap();
+  await expect(card).toHaveCount(0);
+  // To a view, Settings opened and closed there, then a task opened in place.
+  await phoneView(a, 'Today');
+  await expect(heading).toHaveText('Today');
+  await expect(card).toHaveCount(0);
+  await phoneTool(a, 'settings');
+  await expect(a).toHaveURL(/\/settings/);
+  await a.goBack();
+  await expect(a).toHaveURL(/\/today$/);
+  await a.waitForTimeout(600);
+  await tasks(a).filter({ hasText: 'Post the letter' }).getByTestId('task-title').tap();
+  await expect(card).toBeVisible();
+  await expect(a).toHaveURL(/\/today\/t\//);
+  await a.waitForTimeout(600);
+  await a.goBack();
+  await expect(card).toHaveCount(0);
+  await expect(heading).toHaveText('Today');
+  await expect(a).toHaveURL(/\/today$/);
+  await a.waitForTimeout(600);
+  await expect(heading).toHaveText('Today');
+  await ctx.close();
+});
+
+test('phone: a task opened in place right after a view was picked in Tools: Back only closes it', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-inline-back-quick-${Date.now()}`);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await inNewList(a, 'Errands');
+  await a.getByRole('button', { name: 'Add a task' }).click();
+  const draft = a.getByTestId('new-task-card');
+  await draft.getByLabel('Title').fill('Buy stamps');
+  // Due today, so Today shows it.
+  await draft.getByRole('button', { name: 'When', exact: true }).tap();
+  const menu = a.getByTestId('due-editor');
+  await menu.getByTestId('pick-today').first().tap();
+  await expect(menu).toBeHidden();
+  await draft.getByTestId('detail-save').tap();
+  await expect(draft).toHaveCount(0);
+  const heading = a.getByRole('heading', { level: 1 });
+  const card = a.getByTestId('inline-detail');
+  await expect(a).toHaveURL(/\/l\//);
+  const list = new URL(a.url()).pathname;
+  // A slow phone (the Android app): the view is there, but the menu's
+  // history entry is still being left, so its URL isn't written yet when the task is tapped.
+  // (Under goBack's 1 s wait in lib/back.svelte.ts.)
+  await a.evaluate(() => {
+    const back = history.back.bind(history);
+    history.back = () => void setTimeout(back, 900);
+  });
+  await phoneView(a, 'Today');
+  await expect(heading).toHaveText('Today');
+  expect(new URL(a.url()).pathname).toBe(list);
+  await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
+  await expect(card).toBeVisible();
+  await expect(a).toHaveURL(/\/today\/t\//);
+  await a.evaluate(() => delete (history as { back?: unknown }).back);
+  await a.waitForTimeout(600);
+  await a.goBack();
+  await expect(card).toHaveCount(0);
+  await expect(heading).toHaveText('Today');
+  await expect(a).toHaveURL(/\/today$/);
+  await a.waitForTimeout(600);
+  await expect(heading).toHaveText('Today');
+  // Back again: the list before.
+  await a.goBack();
+  await expect(heading).toHaveText('Errands');
+  await expect(a).toHaveURL(new RegExp(`${list}$`));
+  await ctx.close();
+});

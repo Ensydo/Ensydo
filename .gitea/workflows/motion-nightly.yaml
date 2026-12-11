@@ -1,0 +1,64 @@
+name: Motion nightly
+
+# The whole motion:check every night on main's newest commit with an image (phase 6 of the motion
+# runtime, docs/decisions/one-motion-runtime.md: "motion:check on push runs only the
+# scenarios affected by the change; the full set runs nightly"). A push runs only what it can reach
+# (motion.yaml `newest`, packages/release motion-gating.ts); this is the net under that pick: a
+# change that broke a scenario through a path the pick couldn't see shows here within a day.
+# - motion.yaml as it is (both shards, the failed ones again alone, the quarantine), with its own
+#   commit status `motion-nightly` (shards `motion-nightly 1/2`), so the push-time `motion` it
+#   doesn't overwrite stays the push's cache. A commit that passed it already (no push since the
+#   last night) isn't checked again (`needed`).
+# - Red: `ensydo-ship next` (packages/release release-pick.ts) releases no commit from the red one
+#   on until a later night passes, and says why ("the nightly full motion:check is red on …", in
+#   the output the loop supervisor's release train reads). The runners can't write to the Agents
+#   list, so no task is filed from here.
+# - 23:47 UTC (00:47 in Berlin in winter): before the other nightly jobs (flatpak 01:23, sync-sim
+#   02:41, the coverage map 03:17 UTC).
+on:
+  schedule:
+    - cron: '47 23 * * *'
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to check (default main's newest with an image)
+        default: ''
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.p.outputs.sha }}
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      # Not actions/checkout (Om2GJpZw, see motion.yaml). Plain git, the token via env.
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+
+      - name: The commit
+        timeout-minutes: 3
+        id: p
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [ -n "$SHA" ]; then echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          else node packages/release/src/cli.ts newest-image; fi
+
+  motion:
+    needs: plan
+    uses: ./.gitea/workflows/motion.yaml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      context: motion-nightly

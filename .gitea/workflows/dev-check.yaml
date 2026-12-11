@@ -1,0 +1,223 @@
+name: Dev check
+
+# A worker's long verification runs on the runners instead of the dev box (mTZYarbv):
+# pnpm check, the unit tests, e2e spec lists (with --repeat-each), motion:check on a production
+# build, the Android emulator gate, for a branch's commit and optionally a `before_ref` to compare
+# with. Started and read by dev/remote-check (packages/release src/remote-check.ts), which waits
+# for it and prints the results and the before/after table. The work is dev/dev-check.sh, once per
+# ref; the results are its `DEVCHECK-RESULT {json}` log lines, the job summary and the artifact.
+#
+# It never writes a gate's commit status: no e2e/visual/motion (a pending one on a release's commit
+# stopped the 0.586.0 tag, run 4114), and a dispatched run gets no automatic `Dev check / …` one.
+# Its one status is `dev-check`, only ever success, once check and unit passed on a ref
+# (dev/dev-check-status.sh): CI's check on that commit carries it over (ehd0niD0).
+# Release gates come first: dev-check.sh refuses a release's commit, and while a release
+# (release.yaml, or e2e.yaml / visual.yaml on their own) is queued or running it stops its checks
+# as `preempted` (remote-check starts the run again after the release). android runs after main,
+# never beside it, and only on the runner labelled `emulator`.
+# shards: 2 splits the e2e check (the whole suite or a spec list) in two: the main job runs
+# Playwright's shard 1 beside check and unit, the e2e-2 job shard 2 on another `large` slot, and
+# dev/remote-check adds their results up into one (dAu45wOb). Default 1: one job, as before (what
+# older dev/land copies get, which don't send it).
+# fail_fast: 1 (dev/land's own checks, 8uF9nDYe) stops the Playwright checks, in every job, once
+# check or unit is red (dev/dev-check.sh FAIL_FAST). Default 0, as before.
+# Timeouts: the runner ignores a job's timeout-minutes (run 3959); every step has its own.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit (full SHA) to check; pushed, never a release's
+        required: true
+      checks:
+        description: 'Space-separated: check unit e2e[:spec,spec…] e2e-coverage[:spec,…] motion[:spec,…] android android-unit desktop-e2e'
+        required: true
+      repeat_each:
+        description: Playwright --repeat-each (with --retries=0 when above 1)
+        default: '1'
+      before_ref:
+        description: Optional commit to run the same checks on, for a before/after table
+        default: ''
+      shards:
+        description: 'e2e shards: 1, or 2 (a second job runs half of the e2e check)'
+        default: '1'
+      fail_fast:
+        description: "'1': once check or unit is red, the e2e and motion checks stop (as `stopped`)"
+        default: '0'
+      preempt_on:
+        description: 'Tests only: workflows that count as a release for the watcher (dev-check: the run preempts itself)'
+        default: ''
+
+env:
+  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+  RUN_ID: ${{ github.run_id }}
+  PREEMPT_ON: ${{ inputs.preempt_on }}
+  FAIL_FAST: ${{ inputs.fail_fast }}
+
+jobs:
+  main:
+    # `large` (the main runner and the fastest runner): image builds and Playwright, like CI's check and the gates.
+    runs-on: large
+    timeout-minutes: 200
+    steps:
+      # The workflow's own commit for the scripts; the refs are checked out by dev-check.sh. Not
+      # actions/checkout (Om2GJpZw, see e2e.yaml).
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      - name: After (ref)
+        timeout-minutes: 95
+        env:
+          SHA: ${{ inputs.ref }}
+          CHECKS: ${{ inputs.checks }}
+          REPEAT: ${{ inputs.repeat_each }}
+          E2E_SHARD: 1/${{ inputs.shards }}
+        run: dev/dev-check.sh after "$SHA" main "$CHECKS" "$REPEAT"
+
+      - name: Before (before_ref)
+        timeout-minutes: 95
+        if: ${{ !cancelled() && inputs.before_ref != '' }}
+        env:
+          SHA: ${{ inputs.before_ref }}
+          CHECKS: ${{ inputs.checks }}
+          REPEAT: ${{ inputs.repeat_each }}
+          E2E_SHARD: 1/${{ inputs.shards }}
+        run: |
+          [ -f preempted ] && { echo "preempted: not starting the before ref"; exit 75; }
+          dev/dev-check.sh before "$SHA" main "$CHECKS" "$REPEAT"
+
+      - name: Summary
+        timeout-minutes: 2
+        if: ${{ always() }}
+        run: |
+          echo "| ref | check | result | min | tests | red | flaky |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          cat results/*/results.jsonl 2>/dev/null | jq -r '"| \(.label) \(.sha[:8]) | \(.check) | \(.result) | \(.minutes) | \(.tests // "") | \(.red // "") | \(.flaky // "") |"' >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the results
+        timeout-minutes: 10
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: dev-check-main
+          path: results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-2:
+    # The e2e check's second shard (inputs.shards), on another `large` slot beside main.
+    if: ${{ inputs.shards == '2' && contains(inputs.checks, 'e2e') }}
+    runs-on: large
+    timeout-minutes: 200
+    steps:
+      # The workflow's own commit for the scripts; the refs are checked out by dev-check.sh. Not
+      # actions/checkout (Om2GJpZw, see e2e.yaml).
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      - name: After (ref)
+        timeout-minutes: 95
+        env:
+          SHA: ${{ inputs.ref }}
+          CHECKS: ${{ inputs.checks }}
+          REPEAT: ${{ inputs.repeat_each }}
+          E2E_SHARD: 2/${{ inputs.shards }}
+        run: dev/dev-check.sh after "$SHA" shard "$CHECKS" "$REPEAT"
+
+      - name: Before (before_ref)
+        timeout-minutes: 95
+        if: ${{ !cancelled() && inputs.before_ref != '' }}
+        env:
+          SHA: ${{ inputs.before_ref }}
+          CHECKS: ${{ inputs.checks }}
+          REPEAT: ${{ inputs.repeat_each }}
+          E2E_SHARD: 2/${{ inputs.shards }}
+        run: |
+          [ -f preempted ] && { echo "preempted: not starting the before ref"; exit 75; }
+          dev/dev-check.sh before "$SHA" shard "$CHECKS" "$REPEAT"
+
+      - name: Summary
+        timeout-minutes: 2
+        if: ${{ always() }}
+        run: |
+          echo "| ref | check | result | min | tests | red | flaky |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          cat results/*/results.jsonl 2>/dev/null | jq -r '"| \(.label) \(.sha[:8]) | \(.check) | \(.result) | \(.minutes) | \(.tests // "") | \(.red // "") | \(.flaky // "") |"' >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the results
+        timeout-minutes: 10
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: dev-check-e2e-2
+          path: results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    needs: main
+    if: ${{ !cancelled() && contains(inputs.checks, 'android') }}
+    runs-on: emulator
+    timeout-minutes: 120
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      - name: After (ref)
+        timeout-minutes: 55
+        env:
+          SHA: ${{ inputs.ref }}
+          CHECKS: ${{ inputs.checks }}
+        run: dev/dev-check.sh after "$SHA" android "$CHECKS" 1
+
+      - name: Before (before_ref)
+        timeout-minutes: 55
+        if: ${{ !cancelled() && inputs.before_ref != '' }}
+        env:
+          SHA: ${{ inputs.before_ref }}
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          [ -f preempted ] && { echo "preempted: not starting the before ref"; exit 75; }
+          dev/dev-check.sh before "$SHA" android "$CHECKS" 1
+
+      - name: Summary
+        timeout-minutes: 2
+        if: ${{ always() }}
+        run: |
+          echo "| ref | check | result | min | tests | red | flaky |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          cat results/*/results.jsonl 2>/dev/null | jq -r '"| \(.label) \(.sha[:8]) | \(.check) | \(.result) | \(.minutes) | \(.tests // "") | \(.red // "") | \(.flaky // "") |"' >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the results
+        timeout-minutes: 10
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: dev-check-android
+          path: results
+          if-no-files-found: ignore
+          retention-days: 7

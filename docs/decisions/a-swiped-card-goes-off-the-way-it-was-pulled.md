@@ -1,0 +1,6 @@
+# A swiped card goes off the way it was pulled
+
+- **Pulled past the end of what it holds, only the card moves with the finger** (`lib/motion/swipe-close.ts`): nothing of the closing starts until it's let go. **Why:** starting the app's whole closing (into its row, the bar back, the list's push given back, the shade) and holding its animations at the finger, then opening the task again when let go short, made every short pull close and reopen the task: the bar popped in and out and the list jumped and flickered, and holding Chrome's animations needed patches of `Element.animate` and `setTimeout` that kept breaking.
+- **Let go past the threshold (or flung), it goes on that way**, up and off at the top or down and off at the bottom, fading, while its row is back in place under it at once and what follows glides up (`swipedAway`, the plain close's `markPlain` and `foldAround`; foldMotion's `card-swipe-away`). The list keeps its scroll (no push given back). **Why:** a swipe has a direction; a card that shrank into its row went against a pull down.
+- **Back, Escape and a tap outside still close it into its row.** **Why:** there the row is where the eye goes back to.
+- Let go short, it glides back; nothing else on the page moved meanwhile.

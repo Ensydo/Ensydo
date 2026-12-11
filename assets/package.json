@@ -1,0 +1,17 @@
+{
+  "name": "@ensydo/assets",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "description": "The icon's and the shared fonts' sources, and pnpm assets, which writes them into every app (README.md).",
+  "scripts": {
+    "assets": "node build.ts",
+    "check": "tsgo -p .",
+    "test:coverage": "vitest run",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

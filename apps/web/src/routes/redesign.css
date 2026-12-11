@@ -1,0 +1,844 @@
+/* The desktop shell: the app's look on top of the islands (islands.css). Desktop only
+   (:not([data-glass-phone]), md and up), apart from what is marked as shared with the phone.
+
+   - The sidebar is written in the page's margin, on a neutral desk a step darker than the page: no
+     island, card, shadow or corners. The list's pane is a solid sheet with the islands' corners,
+     10 px in from the window's top, right and bottom, from the sidebar's edge, with a soft shadow.
+   - The open task's panel is a sheet of its own on the desk, the same colour and corners; the
+     list's sheet ends an inset before it.
+   - Folded, the sidebar leaves a strip of its icons (the open list marked by a chip and a dot), the
+     pointer over it brings the whole sidebar back over the page (Sidebar's peek). A board slid
+     sideways under the sidebar draws it back to the same strip (html[data-redesign-under], lib/
+     redesign-shell.svelte.ts), the pointer over it brings it back; the sheet widens to the strip.
+   - Section headings and a notebook's column are written as the list's own text; a section's count
+     stands by its name.
+   - The open list in the sidebar is a pill with a strong tint of its colour (see "The open list in
+     the sidebar" below); the sidebar's icons are an even soft colour, its list names a step quieter;
+     area headings are small capitals with their icon in the area's colour. */
+
+/* (The sidebar's `[data-held][data-held]` and `[data-menu-held][data-menu-held]`, lib/sidebar-held.ts:
+   doubled to keep the rules as specific as the `:has()` they replace.) */
+/* The sheet's edges (below, "The sheet"): read only where they're set, never inherited, so a panel
+   opening restyles the sheet and the list's pane, not everything in them (jdiErjNs). */
+@property --rd-sheet-l {
+  syntax: '*';
+  inherits: false;
+}
+@property --rd-sheet-r {
+  syntax: '*';
+  inherits: false;
+}
+@property --rd-pane-r {
+  syntax: '*';
+  inherits: false;
+}
+
+html {
+  /* The strip a folded sidebar leaves (lib/redesign-shell.svelte.ts STRIP) */
+  --rd-strip: 64px;
+  /* The desk: a step darker than the page, neutral */
+  --rd-desk: rgb(242 242 241);
+  /* The sheet's edge on the desk, with a slight shadow under the sheets (the list's and the task
+     panel's) */
+  --rd-sheet-ring:
+    0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 16px -6px rgb(0 0 0 / 0.1);
+  /* The sidebar's greys: the icons' lightness and chroma, the lists' names (read where the sidebar
+     colour is painted, below) */
+  --rd-even-l: 0.5;
+  --rd-even-c: 0.03;
+  --rd-even-text: color-mix(in oklab, var(--foreground) 60%, var(--sidebar, var(--background)));
+}
+html.dark {
+  --rd-desk: rgb(27 27 30);
+  --rd-sheet-ring:
+    0 0 0 0.5px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 6px 16px -6px rgb(0 0 0 / 0.45);
+}
+/* The other page colours (Settings › Appearance) */
+html:not(.dark):is([data-light-bg='paper'], [data-light-bg='ivory']),
+html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
+  --rd-desk: oklab(from var(--background) calc(l - 0.045) a b);
+}
+
+@media (min-width: 768px) {
+  /* ================================================================== The page and the desk */
+
+  /* (html:root: as specific as islands.css's own rule for the wrapper's colour, which comes
+     first) */
+  html:root:not([data-glass-phone]) [data-slot='sidebar-wrapper'] {
+    background: var(--rd-desk) !important;
+  }
+
+  /* ================================================================== The sidebar in the margin */
+
+  /* No island: at the window's edge, top to bottom, on the desk. Its tone is on its inside, which
+     is what folds back to the strip (a clip: the container's own transition is the app's,
+     translate only). */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state]
+    [data-slot='sidebar-container'][data-probe='sidebar'] {
+    margin-inline-start: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: auto !important;
+    translate: 0 0 !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    pointer-events: none;
+  }
+  html:not([data-glass-phone]) [data-slot='sidebar-container'][data-probe='sidebar']::before {
+    display: none !important;
+  }
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state]
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    > [data-slot='sidebar-inner'] {
+    translate: 0 0 !important;
+    clip-path: inset(0 0 0 0);
+    pointer-events: auto;
+    padding-top: round(0.25rem, 1px);
+    padding-inline-start: round(0.25rem, 1px);
+    transition-property: translate, clip-path, box-shadow, background-color !important;
+    transition-duration: var(--motion-panel);
+    transition-timing-function: var(--ease-in-out);
+  }
+  /* Folded, it stays where it is (its inside clipped to the strip, below), also in the centred
+     layout, whose rule slides the folded island off the window's left (islands.css; it emptied
+     the strip) */
+  html[data-islands][data-islands-centred]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state='collapsed']
+    [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]) {
+    translate: 0 0 !important;
+  }
+  /* The list starts right at the sidebar's edge (the sheet's, below) */
+  html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-inset'] {
+    margin-inline-start: 0 !important;
+  }
+  html[data-islands]:not([data-glass-phone]) [data-sidebar-handle] {
+    translate: 0 0 !important;
+  }
+
+  /* A board slid under the sidebar: the resize handle would stay live over it */
+  html[data-redesign-under]:not([data-glass-phone]) [data-sidebar-handle] {
+    display: none !important;
+  }
+
+  /* ================================================================== Folded: the icon strip */
+
+  /* The page keeps the strip's room */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state='collapsed']
+    > [data-slot='sidebar-gap'] {
+    width: var(--rd-strip) !important;
+  }
+  /* What brings it out: the whole strip, not the window's edge; and the round button that
+     brings it back goes (the strip is the way back: over it, its pin) */
+  html[data-islands]:not([data-glass-phone]) [data-testid='sidebar-peek-zone'] {
+    width: var(--rd-strip) !important;
+  }
+  html[data-islands]:not([data-glass-phone]) [data-testid='sidebar-open'] {
+    display: none !important;
+  }
+  /* The strip: folded (not peeking), or a board slid under it (not under the pointer) */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    > [data-slot='sidebar-inner'] {
+    clip-path: inset(0 calc(100% - var(--rd-strip)) 0 0);
+  }
+  /* Over the page (peeking, or over a board slid under it): its whole width, a shadow to its right */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar'][data-peek],
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:is(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    > [data-slot='sidebar-inner'] {
+    clip-path: inset(0 -48px 0 0);
+    background: var(--rd-desk) !important;
+    box-shadow:
+      0.5px 0 0 var(--border),
+      12px 0 32px -8px rgb(0 0 0 / 0.14);
+  }
+
+  /* In the strip only the icons: names, counts and headings fade. (Not the rows' ⋯: hidden at
+     rest anyway, and a fade there dimmed it as its menu opened.) */
+  html:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    :is(
+      [data-sidebar='menu-button'] > :not(svg, [aria-hidden='true'], [data-area-ico]),
+      [data-sidebar='menu-badge'],
+      [data-testid='area'] > :not([data-testid='area-name'], div),
+      [data-testid='area'] :is([data-testid='area-name'], div) > :not([data-area-ico]),
+      [data-testid='tools'],
+      [data-testid='sidebar-account-name'],
+      [data-testid='sidebar-account'] > svg,
+      [data-testid='filters-fold'],
+      [data-testid='sidebar-search'],
+      [data-testid='sidebar-updates'],
+      [data-testid='sidebar-calendar-configure'],
+      [data-testid='sidebar-history'],
+      [data-testid='sidebar-support'],
+      [data-testid='tools-strip']
+    ) {
+    transition: opacity var(--motion-panel) var(--ease-in-out);
+  }
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    :is(
+      [data-sidebar='menu-button'] > :not(svg, [aria-hidden='true'], [data-area-ico]),
+      [data-sidebar='menu-badge'],
+      [data-sidebar='menu-action'],
+      [data-testid='area'] > :not([data-testid='area-name'], div),
+      [data-testid='area'] :is([data-testid='area-name'], div) > :not([data-area-ico]),
+      [data-testid='tools'],
+      [data-testid='sidebar-account-name'],
+      [data-testid='sidebar-account'] > svg,
+      [data-testid='filters-fold'],
+      [data-testid='sidebar-search'],
+      [data-testid='sidebar-updates'],
+      [data-testid='sidebar-calendar-configure'],
+      [data-testid='sidebar-history'],
+      [data-testid='sidebar-support']
+    ) {
+    opacity: 0 !important;
+  }
+  /* Support Ensydo at the sidebar's foot: its bottom on the sheet's (an inset from the window's),
+     with the sheet's edge and shadow, so the two read as the same kind of thing side by side */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-slot='sidebar-footer']:has(> [data-testid='sidebar-support']) {
+    padding-bottom: var(--island-inset);
+  }
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-testid='sidebar-support'] {
+    box-shadow: var(--rd-sheet-ring);
+  }
+  /* …and the switcher's place shows the current tool alone (SidebarHead, FOuGMSLj) */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-testid='tools-strip'] {
+    opacity: 1 !important;
+  }
+  /* The open list in the strip (folded and not peeking, or a board slid under it): its icon on a
+     chip of its colour (the row's own pill would be cut at the strip's edge), and a dot in its
+     colour beside the icon, left of the chip's halo (one rule for both: L2Ar5nwD lost the dot
+     under a board where they were apart) */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-sidebar='menu-button'][data-active='true'] {
+    background: transparent !important;
+    color: inherit !important;
+    position: relative;
+    overflow: visible !important;
+    & > :is(svg, [aria-hidden='true']):first-child {
+      border-radius: 4px;
+      background: var(--rd-chip, var(--rd-mark));
+      box-shadow: 0 0 0 5px var(--rd-chip-halo, var(--rd-mark));
+      color: var(--rd-mark-on) !important;
+      filter: none !important;
+    }
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      /* Left of the icon, off the chip's halo */
+      left: -6px;
+      width: 6px;
+      height: 6px;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: var(--rd-mark);
+    }
+  }
+
+  /* ================================================================== The sheet */
+
+  /* The list's pane is the sheet: 10 px in from the window's top, right and bottom, from the
+     sidebar's edge (folded: the strip's), the islands' corners. Its surface (::before) reaches
+     left to the strip while a board is slid under the sidebar, and ends an inset before the task
+     panel while one is open (--rd-sheet-l, --rd-sheet-r; a board's pane is cut to the sheet's
+     shape by --rd-pane-r). The inset itself doesn't clip (overflow and clip-path would cut off the
+     sheet's and the panel's shadows): what ran on under the sheet's edge is cut to the sheet's
+     rounded shape by the list pane instead. */
+  html:not([data-glass-phone]) [data-slot='sidebar-inset'] {
+    margin-block: var(--island-inset) !important;
+    margin-inline-end: var(--island-inset) !important;
+    background: transparent !important;
+    isolation: isolate;
+    overflow: visible !important;
+    clip-path: none;
+    box-shadow: none !important;
+    transition: clip-path var(--motion-panel) var(--ease-in-out);
+  }
+  /* (The sheet's edges are set on the two that draw them, the inset's ::before and the list's
+     pane, not on the inset: they don't inherit (@property below), so a panel opening or closing
+     restyles those two, not every element of the list under the inset, jdiErjNs.) */
+  html:not([data-glass-phone]) [data-slot='sidebar-inset']::before,
+  html:not([data-glass-phone]) [data-slot='sidebar-inset'] > [data-list-pane] {
+    --rd-sheet-l: 0px;
+    --rd-sheet-r: 100%;
+    --rd-pane-r: 0px;
+  }
+  html[data-redesign-under]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state='expanded']
+    ~ [data-slot='sidebar-inset']::before,
+  html[data-redesign-under]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state='expanded']
+    ~ [data-slot='sidebar-inset']
+    > [data-list-pane] {
+    --rd-sheet-l: calc(var(--rd-strip) - var(--sidebar-width));
+  }
+  /* A list or notebook: the islands' layout puts the panel (--ic-panel, from the inset's left);
+     the sheet ends an inset before it */
+  html[data-islands][data-islands-centred]:not([data-glass-phone])
+    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'])::before,
+  html[data-islands][data-islands-centred]:not([data-glass-phone])
+    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'])
+    > [data-list-pane] {
+    --rd-sheet-r: calc(var(--ic-panel, calc(100% + var(--island-inset))) - var(--island-inset));
+  }
+  /* A panel on its way out gives its room back at once (islands.ts), the sheet too, in one glide
+     with it: kept narrow until the panel was gone, the sheet's edge started a second glide from
+     where the first had got to */
+  html[data-islands][data-islands-centred]:not([data-glass-phone])
+    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'][inert])::before,
+  html[data-islands][data-islands-centred]:not([data-glass-phone])
+    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'][inert])
+    > [data-list-pane] {
+    --rd-sheet-r: 100%;
+  }
+  /* A board: the panel is --detail-w wide at the right end, and the sheet follows once a task
+     holds it. Closed, the sheet is whole again. */
+  html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
+    [data-slot='sidebar-inset'][data-board-panel]::before,
+  html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
+    [data-slot='sidebar-inset'][data-board-panel]
+    > [data-list-pane] {
+    --rd-sheet-r: calc(100% - var(--detail-w) - var(--island-inset));
+    --rd-pane-r: calc(var(--detail-w) + var(--island-inset));
+  }
+  /* The calendar: the same, but nothing of it runs on under the panel (its pane ends where its
+     sheet does, ListColumn), so nothing is cut (EZlaoHxc) */
+  html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
+    [data-slot='sidebar-inset'][data-calendar-panel]::before {
+    --rd-sheet-r: calc(100% - var(--detail-w) - var(--island-inset));
+  }
+  html:not([data-glass-phone]) [data-slot='sidebar-inset']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    left: var(--rd-sheet-l);
+    right: calc(100% - var(--rd-sheet-r));
+    z-index: -1;
+    pointer-events: none;
+    border-radius: var(--island-r);
+    background: var(--background);
+    box-shadow: var(--rd-sheet-ring);
+    transition:
+      left var(--motion-panel) var(--ease-in-out),
+      right var(--motion-panel) var(--ease-in-out);
+  }
+  /* (An edge being dragged: the sheet follows the pointer at once; opening and closing glide) */
+  html[data-rd-resizing] [data-slot='sidebar-inset']::before,
+  html[data-rd-resizing] [data-list-pane] {
+    transition: none !important;
+  }
+  /* (The sidebar folding: the sheet's edges glide in one animation of their own, glideSheet) */
+  [data-slot='sidebar-inset'][data-sheet-glide]::before {
+    transition: none !important;
+  }
+  /* What runs on under the panel (a board) stops at the sheet's edge, rounded like it (left: from
+     the sheet's, a board slid under the sidebar runs on to the strip) */
+  html:not([data-glass-phone]) [data-slot='sidebar-inset'] > [data-list-pane] {
+    clip-path: inset(0 var(--rd-pane-r, 0px) 0 var(--rd-sheet-l, 0px) round var(--island-r));
+    transition: clip-path var(--motion-panel) var(--ease-in-out);
+  }
+
+  /* ================================================================== The task panel */
+
+  /* A sheet of its own on the desk: the same colour and corners as the list's sheet, the inset's
+     distance from the window's top, right and bottom (the doubled attribute: as specific as the
+     islands' own layout of the panel, which comes first). */
+  html[data-islands]:not([data-glass-phone])
+    [data-testid='detail-panel'][data-testid='detail-panel'] {
+    top: 0 !important;
+    bottom: 0 !important;
+    inset-inline-end: 0 !important;
+  }
+  html[data-islands]:not([data-glass-phone]) [data-testid='detail-panel'] {
+    --island-base: var(--background);
+    --island-tint: 100%;
+    --island-bg: var(--background);
+    --island-solid: var(--background);
+  }
+  html[data-islands]:not([data-glass-phone]) [data-testid='detail-panel']::before {
+    box-shadow: var(--rd-sheet-ring) !important;
+    border-radius: var(--island-r) !important;
+  }
+  /* Its resize edge sits in the desk gap between the two sheets, as wide as the gap, so the
+     col-resize cursor covers all of it; the grip shows on hover as the app's edges do. (A
+     notebook's note panel is this panel too.) */
+  html[data-islands]:not([data-glass-phone])
+    [data-testid='detail-panel']
+    > [data-testid='detail-resize'] {
+    inset-block: 0 !important;
+    inset-inline-start: calc(-1 * var(--island-inset)) !important;
+    width: var(--island-inset) !important;
+  }
+
+  /* A notebook's column: almost no padding at its sides, the rows fill it */
+  html[data-islands]:not([data-glass-phone]) [data-list-pane][data-notebook] [data-glass-scroller] {
+    padding-inline: 6px !important;
+    overflow-x: hidden;
+  }
+
+  /* ...a row's ⋯ inside it (it hung out beyond the rows), headings ending with the rows, and no
+     grip: a notebook sorts by last edit, there is nothing to drag */
+  html:not([data-glass-phone]) [data-list-pane][data-notebook] {
+    & [data-testid='row-more'] {
+      right: 0.25rem;
+    }
+    & [data-testid='row-grip'] {
+      display: none;
+    }
+    & [data-section-heading]:has([data-section-toggle]) {
+      margin-inline-end: 0 !important;
+      padding-inline-end: 0 !important;
+    }
+  }
+}
+
+/* ================================================================== The sidebar's rows */
+
+/* (The desktop sidebar and the phone's Browse) */
+html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
+  /* The open row's mark: its list's colour, or ink without one */
+  & :is([data-sidebar='menu-button'], li) {
+    --rd-mark: var(--foreground);
+    --rd-mark-on: var(--background);
+  }
+  /* (Written out: --color-tint is resolved where it's defined, on the root, without a hue) */
+  & :is([data-sidebar='menu-button'], li)[class*='tint-h-'] {
+    --rd-mark: oklch(var(--tint-l) calc(var(--tint-c) * var(--tint-s, 1)) var(--tint-h, 0));
+    --rd-mark-on: var(--tint-on-text, oklch(0.99 0 0));
+  }
+}
+
+/* ---- The open list in the sidebar: a pill (the row's own rounded shape) with a strong tint of
+   its colour. The custom properties below are set on the open row (and on its <li>) and painted
+   on the row:
+       --rd-fill   a background image (a flat colour as a one-colour gradient, so layers work)
+       --rd-fg     the name's colour
+       --rd-chip   what marks the icon in the folded strip (--rd-chip-halo: its colour ring) */
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  :is(
+    li:has(> [data-sidebar='menu-button'][data-active='true']),
+    [data-sidebar='menu-button'][data-active='true']
+  ) {
+  --rd-strong: color-mix(in oklab, var(--rd-mark) 28%, transparent);
+  --rd-fill: linear-gradient(var(--rd-strong), var(--rd-strong));
+  --rd-fg: var(--sidebar-foreground);
+  --rd-fw: 600;
+  --rd-chip: var(--rd-strong);
+  --rd-chip-halo: var(--rd-chip);
+  --rd-mark-on: var(--rd-mark);
+}
+
+/* The paint */
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  [data-sidebar='menu-button'][data-active='true'] {
+  background: var(--rd-fill) !important;
+  color: var(--rd-fg) !important;
+  font-weight: var(--rd-fw);
+}
+
+@media (min-width: 768px) {
+  /* In the strip nothing of the extras shows: only the icon's chip */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    ) {
+    & li::before,
+    & li::after,
+    & [data-sidebar='menu-button'][data-active='true']::after {
+      display: none !important;
+    }
+  }
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-sidebar='menu-button'][data-active='true'] {
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding-inline-end: round(0.5rem, 1px) !important;
+  }
+}
+
+/* ---- Sidebar colour. The top (the account row, the tool switcher, New task) is in colour; the
+   open list keeps its mark; the area holding the open list keeps its normal colours
+   (`data-open-area` on its heading, `data-open-lists` on its lists). The sidebar's icons are an
+   even soft colour until the pointer is over it (not the phone's Browse column: every list is in
+   full colour there, qfewFTE8): every icon in the
+   hue of its row (`--rd-h`) at one lightness and a little chroma (--rd-even-l, --rd-even-c on the
+   root, none without a hue, a third of it for the gray tones), and the lists' names a step quieter
+   (--rd-even-text). */
+
+/* The views and the Inbox have their own colours on every icon (and give the sidebar colour its
+   hues); every list's hue is its own `tint-h-*` (none: an uncoloured list, which stays grey) */
+html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
+  & [data-sidebar='menu-button'] {
+    --rd-h: var(--tint-h);
+  }
+  & [data-testid='view'] svg {
+    color: var(--rd-view, var(--muted-foreground));
+  }
+  & li[data-inbox] [data-sidebar='menu-button'] svg {
+    color: var(--inbox);
+  }
+  & [data-view-id='today'] {
+    --rd-view: var(--color-amber-500);
+    --rd-view-h: 75;
+  }
+  & [data-view-id='upcoming'] {
+    --rd-view: var(--color-red-500);
+    --rd-view-h: 25;
+  }
+  & [data-view-id='notes'] {
+    --rd-view: var(--color-sky-600);
+    --rd-view-h: 235;
+  }
+  & [data-view-id='anytime'] {
+    --rd-view-h: 185;
+  }
+  & [data-view-id='assigned'] {
+    --rd-view-h: 290;
+  }
+  & li[data-inbox] {
+    --rd-view-h: 255;
+  }
+  & :is([data-testid='view'], li[data-inbox]) [data-sidebar='menu-button'] {
+    --rd-h: var(--rd-view-h, -1);
+  }
+}
+html.dark
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  [data-view-id='notes'] {
+  --rd-view: var(--color-sky-500);
+}
+
+/* The icon colour (`--rd-ic`) */
+html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
+  & [data-sidebar='menu-button'],
+  & [data-testid='sidebar-new-row'] {
+    --rd-ic: oklch(
+      var(--rd-even-l)
+        calc(
+          var(--rd-even-c) * min(1, var(--tint-s, 1) * 4) * clamp(0, calc(var(--rd-h, -1) + 1), 1)
+        )
+        var(--rd-h, 0)
+    );
+  }
+}
+
+/* The lists' names, until the pointer comes over the sidebar; the open list and its area stay as
+   they are. A menu opened from the sidebar (a list's or an area's ⋯, a row's right-click, the
+   account's) counts as the pointer still over it: an open menu takes the page's pointer events
+   (pointer-events: none on the body), so :hover drops and the sidebar went to its even colours
+   while the pointer stayed on it. */
+html
+  [data-slot='sidebar-container'][data-probe='sidebar']:not(
+    [data-hover],
+    [data-menu-held][data-menu-held]
+  )
+  [data-sidebar='menu-button']:not(
+    [data-active='true'],
+    [data-testid='sidebar-add'] *,
+    [data-open-area] *
+  ) {
+  color: var(--rd-even-text) !important;
+}
+
+/* Paint the icons (an area's icon is a glyph on a square: the square takes the colour, the
+   glyph stays light). The rows: not the open list, not New task; not the open list's area. (A
+   menu opened from it: as over it, above.) */
+html
+  [data-slot='sidebar-container'][data-probe='sidebar']:not(
+    [data-hover],
+    [data-menu-held][data-menu-held]
+  ) {
+  &
+    [data-sidebar='menu-button']:not(
+      [data-active='true'],
+      [data-testid='sidebar-add'] *,
+      [data-open-area] *
+    )
+    :is(svg, [aria-hidden='true']),
+  & [data-testid='area']:not([data-open-area]) svg,
+  & [data-testid='sidebar-new-row'] svg {
+    color: var(--rd-ic) !important;
+    filter: none;
+  }
+  & [data-testid='area']:not([data-open-area]) [data-testid='area-icon'] {
+    background: var(--rd-ic) !important;
+    color: var(--background) !important;
+  }
+  & [data-testid='area']:not([data-open-area]) [data-testid='area-icon'] svg,
+  &
+    [data-sidebar='menu-button']:not([data-active='true'], [data-open-area] *)
+    [data-testid='area-icon']
+    svg {
+    color: var(--background) !important;
+    filter: none;
+  }
+}
+
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  :is(
+    [data-sidebar='menu-button'],
+    [data-sidebar='menu-button'] :is(svg, [aria-hidden='true']),
+    [data-testid='area'],
+    [data-testid='area'] [data-testid='area-icon'],
+    [data-testid='sidebar-new-row']
+  ) {
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    filter 0.2s,
+    opacity var(--motion-panel) var(--ease-in-out);
+}
+
+/* ================================================================== Area headings */
+
+/* A heading is the whole row, a link with its hover; its fold chevron comes on hover, at the end.
+   Its icon (a square in the area's colour) is shown, on the 16px list icons' axis. */
+html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
+  & [data-area-ico] {
+    display: inline-flex;
+  }
+  & [data-area-ico='n'] {
+    transition: color 0.15s;
+  }
+  /* (The area's 20px square on the 16px list icons' axis: 2px out on each side keeps the name) */
+  & [data-area-ico]:has(> [data-testid='area-icon']) {
+    margin-inline: calc((round(up, 1rem, 2px) - 1.25rem) / 2);
+  }
+  & [data-testid='area'] > :is([data-testid='area-name'], div) {
+    transition: color 0.15s;
+  }
+}
+/* Small caps on the lists' axes: the icon over the lists' icons, the text over their titles; in
+   the desktop sidebar and in Browse the lists sit flush with the heading and the places above
+   (data-area-flush; Browse, qvCM9l7U). Their grey: not brightened on hover, a
+   step quieter at rest with the lists' names (the sidebar colour's rules above win); a hover
+   shows only the row's own wash. */
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  [data-testid='area'] {
+  & > :is([data-testid='area-name'], div) {
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    padding-inline-start: calc(0.75rem + round(0.5rem, 1px));
+  }
+}
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  [data-testid='area'][data-area-flush]
+  > :is([data-testid='area-name'], div) {
+  padding-inline-start: round(0.5rem, 1px);
+}
+html
+  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
+  [data-testid='area']
+  > :is([data-testid='area-name'], div) {
+  color: var(--muted-foreground) !important;
+}
+
+/* The other tools' sidebars (Calendar, Habits: their area headings are show/hide switches,
+   ShowRow): the same heading as in Tasks. Small caps in the muted grey, the area's 20px square on
+   the 16px icons' axis, the fold chevron only on hover. */
+html [data-slot='sidebar-container'][data-probe='sidebar'] [data-show-heading] {
+  & [data-show-label] {
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  & [data-testid='area-icon'] {
+    margin-inline: calc((round(up, 1rem, 2px) - 1.25rem) / 2);
+  }
+  & [data-show-label] {
+    transition: color 0.15s;
+  }
+}
+/* (Touch screens have no hover: their chevron stays, as Tasks' does) */
+html:not([data-pointer='touch'])
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  [data-show-heading] {
+  & [data-show-fold] {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  &:is(:hover, :focus-within, :has([data-state='open'])) [data-show-fold] {
+    opacity: 1;
+  }
+}
+/* (At rest a step quieter, as Tasks' headings and lists' names are, above) */
+html
+  [data-slot='sidebar-container'][data-probe='sidebar']:not(
+    [data-hover],
+    [data-menu-held][data-menu-held]
+  )
+  [data-show-heading]
+  [data-show-label] {
+  color: var(--rd-even-text);
+}
+
+/* ================================================================== Section headings */
+
+/* A section's or a board column's name as it is written, its count by the name, the rule after
+   it to the edge a touch of its colour */
+html :is([data-list-pane], main) [data-section-heading] {
+  & :is(h2, [data-section-toggle])::after {
+    background: color-mix(in oklab, currentColor 30%, var(--border));
+  }
+}
+html :is([data-list-pane], main) [data-section-heading] [data-testid='section-count'] {
+  font-size: 0.75rem;
+}
+
+/* A list's heading reaches as far right as its rows' hover (wash and ⋯ hang 1.75rem beyond the
+   rows, TaskRow's HOVER_PART), so the rule, the count and the heading's ⋯ end where the rows' ⋯
+   does. Not on touch: it has no hanging parts. */
+html:not([data-glass-phone]):not([data-pointer='touch'])
+  :is([data-list-pane], main)
+  [data-section-heading]:has([data-section-toggle]) {
+  margin-inline-end: -1.75rem;
+  padding-inline-end: 0.375rem;
+}
+
+/* Row highlight, "text only": the wash covers the checkbox and the text; grip and ⋯ stay
+   outside it (still shown on hover) */
+html:not([data-glass-phone]) [data-testid='row-hover-band'] {
+  left: 0;
+  right: 0;
+}
+
+/* A notebook's hovered note: exactly the open note's band (the row's own box, same radius): the
+   wash never hangs out beyond the column */
+html:not([data-glass-phone]) [data-list-pane][data-rd-notebook] [data-testid='row-hover-band'],
+html:not([data-glass-phone]) [data-list-pane][data-notebook] [data-testid='row-hover-band'] {
+  left: 0;
+  right: 0;
+  border-radius: 0.375rem;
+}
+
+/* A notebook's notes (desktop and phone): 2 px between the rows, so a hovered row's wash never
+   touches the open note's highlight, and room below the Pinned group before the notes without a
+   section */
+html [data-list-pane][data-rd-notebook] {
+  & [data-testid='task'] {
+    margin-bottom: 2px;
+  }
+  /* (The Pinned group: its heading with the pin, then its rows; or the pinned-group box) */
+  & [data-testid='pinned-group'],
+  & [data-section-heading]:has(.lucide-pin) + ul {
+    margin-bottom: 0.75rem !important;
+  }
+}
+
+/* Light mode: the row hover's colour, a grey of the text colour (the app's is accent at 60%) */
+html:not(.dark) [data-testid='row-hover-band'] {
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent) !important;
+}
+
+/* Light mode: a sidebar row under the pointer takes the page's own colour (white, or the page
+   colour set in Settings › Appearance), the sheets' colour on the desk; the open list keeps its
+   own mark */
+html:not(.dark)
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  [data-sidebar='menu-button']:not([data-active='true']):hover {
+  background-color: var(--background) !important;
+}
+
+/* ================================================================== The tool switcher */
+
+/* Dark: the current tool the sheet's colour, a step lighter (the sheet's own colour read darker
+   than the sheet beside it), on a track a step darker than it (+0.022 and −0.034 in oklab
+   lightness). Light keeps the raised chip. */
+html.dark [data-testid='sidebar-head'] [data-tool-track] {
+  --rd-tool-chip: oklab(from var(--background) calc(l + 0.022) a b);
+  background: oklab(from var(--rd-tool-chip) calc(l - 0.034) a b) !important;
+}
+html.dark [data-testid='sidebar-head'] [data-tool-track] > [aria-current='page'] {
+  background: var(--rd-tool-chip) !important;
+}
+
+/* A tool switched (MainApp, for its first 300 ms: a page loaded on first use comes a frame or
+   two later): the page shows as it is, its sheet's edge and colours don't glide
+   there (the calendar after a list with its side panel: calendar refinement). Pseudo-elements
+   too: `*` isn't them, and the list pane's ::before (the panel's surface) faded in. */
+html[data-tool-switch] main,
+html[data-tool-switch] main *,
+html[data-tool-switch] main *::before,
+html[data-tool-switch] main *::after,
+html[data-tool-switch] [data-list-pane]::before,
+html[data-tool-switch] [data-slot='sidebar-inset']::before {
+  transition: none !important;
+}

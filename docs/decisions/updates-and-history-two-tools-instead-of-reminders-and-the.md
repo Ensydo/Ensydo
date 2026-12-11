@@ -1,0 +1,9 @@
+# Updates and History, two tools instead of Reminders and the Archive
+
+The places that felt alike are split by what you do with them:
+
+- **Updates** (the bell) is what wants you now or soon: **For you** (`/updates`: missed reminders, then what others did in shared lists in the last 7 days; "All activity ›" opens History › Activity) and **Reminders** (`/reminders`). How For you looks is in [Updates is one feed of task cards; Reminders is an agenda](updates-one-feed-of-task-cards-reminders-as-an-agenda.md).
+- **History** (the clock) is what already happened and what you put away: **Activity** (`/activity`), **Completed**, **Archived lists** and **Trash** (`/completed`, `/archive`, `/trash`; `/history` opens the tab shown last), and Drafts ([Kept changes with nowhere to go are Drafts](kept-changes-with-nowhere-to-go-are-drafts-a-tab-of-history.md)).
+  **Why:** "look now" and "look back / get it back" are different jobs; one drawer for both buried Activity next to the Trash. The whole activity feed (your own completions, deletions, archiving too) is a look back, the same things History lists; in Updates the two tools felt mixed.
+- **Each tool opens on its tab shown last; tapping it again goes to its first tab.** While the bell shows a number, Updates opens on **For you**, and the For you tab carries the same number. **Why:** For you lists the missed reminders first; Reminders lists them too, but its filter can hide some, so For you is the one place that always shows what the bell counts.
+- **The bell's badge counts only missed reminders** (not seen anywhere: [the bell counts only unseen missed reminders](for-you-is-new-then-earlier-the-bell-counts-only-unseen.md)), not others' activity. **Why:** others' news already has its card and notifications, and a count of it would never stay at zero in a busy shared list.

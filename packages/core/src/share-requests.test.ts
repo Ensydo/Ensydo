@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { receiveShares, type AccountApi } from './account';
+import { generateKey } from './keys';
+import type { IncomingShare, PushRequest, PushResponse, ShareRequest, UserInfo } from './protocol';
+import { createList } from './repo';
+import {
+  acceptShareRequest,
+  declineShareRequest,
+  expectedInvite,
+  type ShareRequestApi,
+} from './share-requests';
+import { checkKey, sealSpaceKey } from './sharing';
+import { SyncEngine } from './sync/engine';
+import { MemoryStorage } from './sync/storage';
+import type { Transport } from './sync/transport';
+
+/*
+ * Share requests (yHxA385P): on a server without user discovery, Bob accepts Ann's request to
+ * share a list with him; the invitation that follows from Ann, for that list, sealed by the key
+ * the request showed, is joined without asking again. Anything else is asked as always.
+ */
+
+const ANN = '00000000-0000-4000-8000-0000000000b1';
+const BOB = '00000000-0000-4000-8000-0000000000b2';
+const CAT = '00000000-0000-4000-8000-0000000000b3';
+
+/** A server that takes every write and has nothing new: enough for one engine on its own. */
+function lonelyTransport(userId: string): Transport {
+  let seq = 0;
+  return {
+    pull: async () => ({
+      spaces: [{ id: userId, kind: 'personal', role: 'owner', members: 1 }],
+      records: [],
+      purged: [],
+      cursors: {},
+      more: false,
+    }),
+    push: async (req: PushRequest): Promise<PushResponse> => ({
+      accepted: req.records.map((r) => ({ space_id: r.space_id, id: r.id, seq: ++seq })),
+      conflicts: [],
+      purged: [],
+      deleted_spaces: [],
+      refused: [],
+    }),
+  };
+}
+
+const engineFor = async (userId: string) =>
+  SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: lonelyTransport(userId),
+    userId,
+    masterKey: await generateKey(),
+  });
+const infoOf = async (engine: SyncEngine, id: string, email: string): Promise<UserInfo> => ({
+  id,
+  email,
+  publicKey: (await engine.identity()).publicKey,
+  kemPublicKey: (await engine.kemIdentity()).kemPublicKey,
+});
+
+async function setup() {
+  const [ann, bob, cat] = [await engineFor(ANN), await engineFor(BOB), await engineFor(CAT)];
+  const annInfo = await infoOf(ann, ANN, 'ann@example.com');
+  const bobInfo = await infoOf(bob, BOB, 'bob@example.com');
+  const catInfo = await infoOf(cat, CAT, 'cat@example.com');
+  const trip = await createList(ann, { name: 'Trip', order: 'a0' });
+  const other = await createList(ann, { name: 'Other', order: 'a1' });
+  let n = 0;
+  /** An invitation of `from`'s list for Bob, sealed by `by` (a made-up key: someone else's). */
+  const invite = async (
+    list: string,
+    from: UserInfo,
+    by: SyncEngine = ann,
+  ): Promise<IncomingShare> => ({
+    id: `s${++n}`,
+    spaceId: list,
+    kind: 'invite',
+    sealed: await sealSpaceKey(by, list, bobInfo, { name: 'a list' }),
+    from,
+  });
+  const request: ShareRequest = {
+    id: 'r1',
+    spaceId: trip,
+    from: annInfo,
+    expiresAt: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+  };
+  const answers: string[] = [];
+  const requestApi: ShareRequestApi = {
+    answerShareRequest: async (id, answer) => answers.push(`${answer} ${id}`) > 0,
+  };
+  let shares: IncomingShare[] = [];
+  const accepted: string[] = [];
+  const api = {
+    getShares: async () => shares,
+    acceptShare: async (id: string) => accepted.push(id) > 0,
+    declineShare: async () => {},
+  } as unknown as AccountApi;
+  const receive = async (s: IncomingShare[]) => {
+    shares = s;
+    return receiveShares(api, bob, { profiles: false });
+  };
+  return {
+    ann,
+    bob,
+    cat,
+    annInfo,
+    catInfo,
+    trip,
+    other,
+    invite,
+    request,
+    requestApi,
+    answers,
+    accepted,
+    receive,
+  };
+}
+
+describe('share requests', () => {
+  it("joins the accepted inviter's invitation for that list when it comes", async () => {
+    const t = await setup();
+    // Not accepted yet: asked like any other.
+    let got = await t.receive([await t.invite(t.trip, t.annInfo)]);
+    expect(got.joined).toBe(0);
+    expect(got.invitations).toHaveLength(1);
+
+    expect(await acceptShareRequest(t.requestApi, t.bob, t.request)).toBe(true);
+    expect(t.answers).toEqual(['accept r1']);
+    // Ann is a contact now, with the key the request showed.
+    expect(await checkKey(t.bob, t.annInfo)).toEqual({ status: 'known', verified: false });
+
+    const share = await t.invite(t.trip, t.annInfo);
+    got = await t.receive([share]);
+    expect(got.joined).toBe(1);
+    expect(got.invitations).toEqual([]);
+    expect(t.accepted).toEqual([share.id]);
+    expect(await t.bob.spaceKey(t.trip, 1)).toBeDefined();
+    // Used up: a replay of it isn't taken as expected again.
+    expect(await expectedInvite(t.bob, share)).toBe(false);
+  });
+
+  it('asks for anything else: another key, another list, another person, too late', async () => {
+    const t = await setup();
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    // The server says it's Ann's, but it's sealed by another key (Cat's).
+    const catList = await createList(t.cat, { name: 'Cat', order: 'a0' });
+    const forged = {
+      ...(await t.invite(catList, { ...t.annInfo, publicKey: t.catInfo.publicKey }, t.cat)),
+      spaceId: t.trip,
+    };
+    const otherList = await t.invite(t.other, t.annInfo);
+    const fromCat = await t.invite(catList, t.catInfo, t.cat);
+    const got = await t.receive([forged, otherList, fromCat]);
+    expect(got.joined).toBe(0);
+    expect(t.accepted).toEqual([]);
+    expect(got.invitations.map((i) => [i.id, i.keyStatus])).toEqual([
+      [forged.id, 'changed'],
+      [otherList.id, 'known'],
+      [fromCat.id, 'new'],
+    ]);
+    // A request lasts 14 days: after that, its invitation is asked again.
+    const late = await t.invite(t.trip, t.annInfo);
+    expect(await expectedInvite(t.bob, late)).toBe(true);
+    expect(await expectedInvite(t.bob, late, Date.now() + 16 * 86_400_000)).toBe(false);
+  });
+
+  it('a request gone meanwhile leaves nothing to join without asking', async () => {
+    const t = await setup();
+    const gone: ShareRequestApi = { answerShareRequest: async () => false };
+    expect(await acceptShareRequest(gone, t.bob, t.request)).toBe(false);
+    expect(await expectedInvite(t.bob, await t.invite(t.trip, t.annInfo))).toBe(false);
+  });
+
+  it('declining notes nothing', async () => {
+    const t = await setup();
+    expect(await declineShareRequest(t.requestApi, t.request)).toBe(true);
+    expect(t.answers).toEqual(['decline r1']);
+    expect(await checkKey(t.bob, t.annInfo)).toEqual({ status: 'new', verified: false });
+    const got = await t.receive([await t.invite(t.trip, t.annInfo)]);
+    expect(got.joined).toBe(0);
+    expect(got.invitations).toHaveLength(1);
+  });
+
+  it('passes the requests on from a server that has them', async () => {
+    const t = await setup();
+    const api = {
+      getShares: async () => [],
+      getSharesAndRequests: async () => ({ shares: [], requests: [t.request] }),
+      acceptShare: async () => true,
+      declineShare: async () => {},
+    } as unknown as AccountApi;
+    expect((await receiveShares(api, t.bob, { profiles: false })).requests).toEqual([t.request]);
+  });
+});

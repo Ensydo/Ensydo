@@ -1,0 +1,1721 @@
+{
+  "apps/web/src/lib/calendar-page/view.svelte.ts": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/checkbox.ts": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/AccountAvatar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AccountCard.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 7
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/AccountSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ActivityCard.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ActivityCards.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ActivityView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 7
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AddHoldMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AddRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/AgentList.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ApiKeyList.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ArchiveView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/AreaBoardView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ArrangeSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/AskSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AskedReportBody.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/AskedReportSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AssigneePicker.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/AttachSourceSheet.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/AttachmentList.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 12
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/AudioPlayer.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/Banner.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/BatchBar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 13
+    }
+  },
+  "apps/web/src/lib/components/app/BoardColumn.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/BoardView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/BottomSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarAgenda.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarLayers.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarMini.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 9
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarMonthGrid.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarMonthStrip.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarNewCard.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarPage.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 8
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarPhone.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarPlanPanel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 10
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 7
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarSettings.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarSettingsDetail.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarTimeGrid.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/CalendarToolbar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 15
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ChecklistEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 7
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ChecklistRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ChipRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ClipPopup.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 8
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ColorDropdown.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ColorSwatches.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/ColumnAdd.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/CompletedView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/CrashCard.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/DeleteAccount.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DesktopQuickAdd.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DiagramView.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/DoneSection.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DoneTick.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DraftVoice.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 9
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DraftsView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/DragCancel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DragPreview.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DrawingEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DropGhost.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/DueCalendar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 9
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 17
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/DueEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 14
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 19
+    }
+  },
+  "apps/web/src/lib/components/app/EmojiPicker.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/EmptyGuide.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/EmptyList.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/EncryptionLink.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/EventButton.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/EventDetails.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/EventSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/FieldMarks.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/FileImport.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/FileViewer.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 8
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/FilterChipMenu.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/FilterEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 12
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/FirstSync.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/FloatSearch.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 8
+    }
+  },
+  "apps/web/src/lib/components/app/FloatTaskCard.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ForYouView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/GetStartedRow.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/GetStartedSteps.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/GuideBubble.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/HabitCard.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/HabitCheck.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitDetail.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 8
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/HabitHistory.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitLayer.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitModeChoice.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitMoveDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 4
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/HabitPeople.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitShowTree.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/HabitTable.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitsLayers.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitsPage.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitsSidebar.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HabitsViewOptions.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HelpDemo.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/HistoryTimeline.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/IconChooser.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/IconPickButton.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/IconPicker.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ImageEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 15
+    }
+  },
+  "apps/web/src/lib/components/app/ImportProgressBar.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/InvitationBanner.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/JumpMenu.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/KindFilterChip.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ListColumn.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ListEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ListHabitRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ListHabits.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ListPie.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ListView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/LoginScreen.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/MainApp.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/MainPane.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 17
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/MarkdownEditor.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/MemberAvatar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 7
+    }
+  },
+  "apps/web/src/lib/components/app/MissedReminders.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/MobileNav.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/MobileNavMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/MoveToMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/NavUser.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 6
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/Notices.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 12
+    }
+  },
+  "apps/web/src/lib/components/app/PageHeader.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 9
+    }
+  },
+  "apps/web/src/lib/components/app/PasskeyList.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PassphraseScreen.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PasswordInput.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PastedImport.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/PickWheel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PlanCards.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PlanPicker.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/PlanSettings.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/PrivacyDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ProfileSettings.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/QuickEdit.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ReauthDialog.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RecoveryCheckDialog.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RecoveryKeyForm.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ReminderPanel.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/ReminderRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/RemindersPage.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RepeatPanel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/RescheduleButton.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ResetPassword.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RestoreBackup.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineAmount.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineAmountPanel.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineAsk.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineDescription.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineKindSwitch.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineOftenPanel.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineRoleSwitch.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/RoutineWhoPanel.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/RoutinesLegend.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/RoutinesViewChoices.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/RowMetaMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ScheduleBlock.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SearchDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 16
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/SearchRecents.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SectionDrop.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SectionHeader.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 7
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SectionListView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/SectionOutline.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SegmentSwitch.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ServerInvitations.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ServerPeople.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/Settings.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 4
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/ShareDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 18
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ShareRequests.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SheetMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SheetMenuItem.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ShortcutsDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ShowOlder.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ShowRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ShowStatus.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/ShowcaseBanner.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/Sidebar.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/SidebarColumn.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 11
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 32
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/SidebarHead.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SkipMark.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SmartEmpty.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/SmartView.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/SublistSections.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SyncNeededSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/SyncPerks.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TagEditor.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TagFilterBar.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/TagRenameDialog.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    }
+  },
+  "apps/web/src/lib/components/app/TagSettings.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/TagSheet.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskActivity.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskAttachments.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskCheckbox.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskComments.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 13
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/TaskDetail.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/TaskDetailContent.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/TaskDetailFooter.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 6
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 24
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/TaskDetailMore.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskMenu.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskMenuBody.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TaskRow.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 7
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/TemplateSettings.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TimePanel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TimeWheel.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TipBubble.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/ToTop.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/TodoistImport.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/ToolSwitcher.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/TrashView.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/UndoCard.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/UndoDock.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/ViewOptions.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 8
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 6
+    }
+  },
+  "apps/web/src/lib/components/app/auth/AuthButton.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/AuthFrame.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 11
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/AuthSwitch.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/CodeInput.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/ConfirmEmail.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/EncryptedNote.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/MoreWays.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/QuietLink.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/auth/RecoveryKeyInput.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/FeedbackForm.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 10
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/FeedbackInbox.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/FeedbackItem.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "ensydo-style/primitive-looks": {
+      "count": 3
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/FeedbackSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/FeedbackThread.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/ScreenshotRedact.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/feedback/YourFeedback.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/in-place/InPlaceMenu.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/list-sheet/ListSheet.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/list-sheet/SheetChoices.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/list-sheet/SheetRow.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/menu-sheet/Item.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/menu-sheet/SubTrigger.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/AboutPage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/AiModelSettings.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/AiSentSettings.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/AppearancePage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/settings/DataPage.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/DeveloperPage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/settings/EmailStatus.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 3
+    }
+  },
+  "apps/web/src/lib/components/app/settings/GeneralPage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/GroupPage.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 22
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/GroupsPage.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 5
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/ImportPage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/PrivacyPage.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/SettingsAction.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/SettingsBack.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/components/app/settings/SettingsRow.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/SettingsSeeAlso.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/SyncPage.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/settings/VersionLabel.svelte": {
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/share/JoinRequests.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/share/PendingInvites.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/components/app/share/ShareGroups.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/share/ShareInviteNew.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/components/app/share/ShareLink.svelte": {
+    "ensydo-style/primitive-looks": {
+      "count": 24
+    }
+  },
+  "apps/web/src/lib/components/viewer/SharedPage.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    },
+    "svelte/no-restricted-html-elements": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/task-title.ts": {
+    "ensydo-style/arbitrary-values": {
+      "count": 10
+    }
+  },
+  "apps/web/src/lib/tool-segments.ts": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  },
+  "apps/web/src/routes/[...path]/+page.svelte": {
+    "ensydo-style/arbitrary-values": {
+      "count": 2
+    }
+  }
+}

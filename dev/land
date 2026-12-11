@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# dev/land [options]: this worktree's branch to main in one command: rebase, commit subjects,
+# pnpm check (+ lint), the touched packages' unit tests and the e2e specs the diff can break (all
+# on the runners while the fastest runner is online), the release freeze, the push, main's CI
+# (packages/release src/land.ts; --help). Run it
+# in the background: `dev/land > log 2>&1; echo "exit $?"`, and read the last line.
+here=$(cd "$(dirname "$0")/.." && pwd)
+exec node "$here/packages/release/src/land.ts" "$@"

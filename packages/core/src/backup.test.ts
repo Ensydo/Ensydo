@@ -1,0 +1,552 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BackupFormatError,
+  BackupTooNewError,
+  openBackupKey,
+  readBackup,
+  writeBackup,
+  type BackupFile,
+  type BackupHead,
+} from './backup';
+import {
+  generateKey,
+  generateRecoveryKey,
+  keyRecordId,
+  ownerRecordId,
+  readRecordId,
+  settingsRecordId,
+  wrapWithRecoveryKey,
+  WrongRecoveryKeyError,
+} from './keys';
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import {
+  completeItem,
+  createComment,
+  createItem,
+  createList,
+  createSection,
+  markRead,
+  updateItem,
+  updateList,
+  updateSettings,
+} from './repo';
+import { SyncEngine } from './sync/engine';
+import { ensurePersonalArea } from './nesting';
+import { encode } from '@msgpack/msgpack';
+import { MemoryStorage } from './sync/storage';
+import { FakeServer } from './sync/fake-server';
+import type { Transport } from './sync/transport';
+
+const alice = '00000000-0000-4000-8000-000000000001';
+const fresh = '00000000-0000-4000-8000-000000000002';
+
+/** No server: the backup must work without one. */
+const offline: Transport = {
+  pull: () => Promise.reject(new TypeError('offline')),
+  push: () => Promise.reject(new TypeError('offline')),
+};
+
+const engine = (userId: string, masterKey: Uint8Array, storage = new MemoryStorage()) =>
+  SyncEngine.create({ storage, transport: offline, userId, masterKey });
+
+async function* once<T>(...items: T[]) {
+  for (const x of items) yield x;
+}
+
+/** A backup's bytes, in pieces of `size` (a picked file is read like that). */
+async function* pieces(data: Uint8Array, size = 1000) {
+  for (let at = 0; at < data.length; at += size) yield data.slice(at, at + size);
+}
+
+async function backupOf(e: SyncEngine, recoveryKey: string, mk: Uint8Array, files: BackupFile[]) {
+  const { records } = await e.backupRecords();
+  const parts: Uint8Array[] = [];
+  const written = await writeBackup(
+    {
+      userId: e.personalSpace,
+      recovery: await wrapWithRecoveryKey(mk, recoveryKey),
+      spaces: [],
+      records,
+      files: once(...files),
+    },
+    (c) => void parts.push(c),
+  );
+  const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) bytes.set(p, (at += p.length) - p.length);
+  return { bytes, written };
+}
+
+async function read(bytes: Uint8Array) {
+  let head: BackupHead | undefined;
+  const files: BackupFile[] = [];
+  await readBackup(pieces(bytes), {
+    head: async (h) => void (head = h),
+    file: async (f) => void files.push(f),
+  });
+  return { head: head!, files };
+}
+
+async function sample(e: SyncEngine) {
+  const list = await createList(e, { name: 'Groceries', order: 'a0' });
+  const open = await createItem(e, list, { title: 'Buy oat milk', order: 'a0', tags: ['home'] });
+  const done = await createItem(e, list, { title: 'Call the plumber', order: 'a1' });
+  await completeItem(e, done);
+  await updateItem(e, open, { assignee: e.personalSpace });
+  const comment = await createComment(e, open, { body: 'Two cartons', author: e.personalSpace });
+  await markRead(e, open);
+  await updateSettings(e, { weekStart: 'mon' });
+  return { list, open, done, comment };
+}
+
+const payloads = async (e: SyncEngine) =>
+  new Map((await e.storage.all()).map((r) => [r.id, r.payload]));
+
+describe('backup', () => {
+  it('round-trips records and files, encrypted, through any chunking', async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const ids = await sample(a);
+    const file: BackupFile = {
+      space: ids.list,
+      id: '11111111-1111-4111-8111-111111111111',
+      item: ids.open,
+      data: new Uint8Array(300_000).map((_, i) => i % 251),
+    };
+    const { bytes, written } = await backupOf(a, recoveryKey, mk, [file]);
+    expect(written).toMatchObject({ files: 1, missing: 0 });
+    // Nothing in the clear but what the server sees: no titles, comments, names or tags.
+    const text = Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+    for (const secret of ['oat milk', 'plumber', 'Two cartons', 'Groceries', 'home'])
+      expect(text).not.toContain(secret);
+
+    const { head, files } = await read(bytes);
+    expect(head.manifest.userId).toBe(alice);
+    expect(head.records).toHaveLength((await a.storage.all()).length);
+    expect(files).toEqual([file]);
+    expect(await openBackupKey(head.manifest, recoveryKey)).toEqual(mk);
+    await expect(openBackupKey(head.manifest, await generateRecoveryKey())).rejects.toThrow(
+      WrongRecoveryKeyError,
+    );
+  });
+
+  it('restores everything on a wiped device of the same account, done tasks and comments too', async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    await sample(a);
+    const { bytes } = await backupOf(a, recoveryKey, mk, []);
+    const { head } = await read(bytes);
+
+    const b = await engine(alice, await openBackupKey(head.manifest, recoveryKey));
+    const res = await b.restoreBackup(head.records, head.manifest);
+    expect(res).toMatchObject({ unchanged: 0, skipped: 0 });
+    expect(await payloads(b)).toEqual(await payloads(a));
+    // New here: pushed with the next sync like records made offline.
+    for (const r of await b.storage.all()) expect(r).toMatchObject({ dirty: true, seq: 0 });
+
+    // Again: nothing changes.
+    expect(await b.restoreBackup(head.records, head.manifest)).toMatchObject({ restored: 0 });
+  });
+
+  it("merges into what's here: newer changes on this device stay", async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const storage = new MemoryStorage();
+    const a = await engine(alice, mk, storage);
+    const { open } = await sample(a);
+    const { bytes } = await backupOf(a, recoveryKey, mk, []);
+    await updateItem(a, open, { title: 'Buy soy milk' });
+    const extra = await createItem(a, (await a.storage.get(open))!.spaceId, {
+      title: 'New since',
+      order: 'a2',
+    });
+    const { head } = await read(bytes);
+    const res = await a.restoreBackup(head.records, head.manifest);
+    expect(res.restored).toBe(0);
+    const p = (await a.storage.get(open))!.payload!;
+    expect(p.type === 'item' && p.fields.title).toBe('Buy soy milk');
+    expect((await a.storage.get(extra))?.payload).toBeTruthy();
+  });
+
+  it('moves everything to a new account, lists to new spaces', async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const ids = await sample(a);
+    const sub = await createList(a, { name: 'Sub', order: 'a1' });
+    await updateList(a, sub, { parent: ids.list });
+    const { records } = await a.backupRecords();
+    const { bytes } = await backupOf(a, recoveryKey, mk, []);
+    const { head } = await read(bytes);
+
+    const b = await engine(fresh, mk);
+    const res = await b.restoreBackup(head.records, head.manifest);
+    expect(res).toMatchObject({ restored: records.length, skipped: 0 });
+    const list = res.spaces[ids.list]!;
+    expect(list).toBeTruthy();
+    expect(list).not.toBe(ids.list);
+    expect(Object.keys(res.spaces).sort()).toEqual([ids.list, sub].sort());
+    // The list's record is its space's.
+    const l = (await b.storage.get(list))!;
+    expect(l).toMatchObject({ spaceId: list, keyId: `${list}:1` });
+    expect(l.payload?.type === 'list' && l.payload.fields.name).toBe('Groceries');
+    const s = (await b.storage.get(res.spaces[sub]!))!.payload!;
+    expect(s.type === 'list' && s.fields.parent).toBe(list);
+    const item = (await b.storage.get(ids.open))!;
+    expect(item).toMatchObject({ spaceId: list, keyId: `${list}:1` });
+    expect(item.payload?.type === 'item' && item.payload.fields.assignee).toBe(fresh);
+    expect(item.payload?.type === 'item' && item.payload.fields.createdBy).toBe(fresh);
+    const done = (await b.storage.get(ids.done))!.payload!;
+    expect(done.type === 'item' && done.fields.completedAt).toBeTruthy();
+    expect((await b.storage.get(ids.comment))?.payload?.type).toBe('comment');
+    // Derived IDs follow the new personal space and list.
+    expect(await b.storage.get(await keyRecordId(b, list, 1))).toMatchObject({ spaceId: fresh });
+    expect(await b.storage.get(await keyRecordId(b, ids.list, 1))).toBeUndefined();
+    const settings = await b.storage.get(await settingsRecordId(b));
+    expect(settings).toMatchObject({ spaceId: fresh, keyId: 'master' });
+    expect((await b.storage.get(await readRecordId(b, ids.open)))?.spaceId).toBe(fresh);
+    for (const r of await b.storage.all()) {
+      expect([fresh, list, res.spaces[sub]]).toContain(r.spaceId);
+      expect(JSON.stringify(r.payload)).not.toContain(alice);
+      expect(JSON.stringify(r.payload)).not.toContain(ids.list);
+    }
+    // Writing works with the restored keys.
+    await createItem(b, list, { title: 'After', order: 'a3' });
+    // Again (to retry its attachments, say): the same spaces, nothing new.
+    const again = await b.restoreBackup(head.records, head.manifest);
+    expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+  });
+
+  it("brings others' lists back as the new account's own, with a key of their own", async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const mine = await createList(a, { name: 'Mine', order: 'a0' });
+    const theirs = await createList(a, { name: 'Theirs', order: 'a1' });
+    const task = await createItem(a, theirs, { title: 'x', order: 'a0' });
+    const { bytes } = await backupOf(a, recoveryKey, mk, []);
+    const { head } = await read(bytes);
+    head.manifest.spaces = [
+      { id: mine, kind: 'list', role: 'owner' },
+      { id: theirs, kind: 'list', role: 'editor' },
+    ];
+    const b = await engine(fresh, mk);
+    const res = await b.restoreBackup(head.records, head.manifest);
+    expect(res.skipped).toBe(0);
+    const copy = res.spaces[theirs]!;
+    expect(copy).toBeTruthy();
+    expect(copy).not.toBe(theirs);
+    expect(await b.storage.get(task)).toMatchObject({ spaceId: copy, keyId: `${copy}:1` });
+    expect(await b.spaceKey(copy, 1)).toBeTruthy();
+    expect(await b.spaceKey(copy, 1)).not.toEqual(await a.spaceKey(theirs, 1));
+    const owner = (await b.storage.get(await ownerRecordId(b, copy)))?.payload;
+    expect(owner?.type === 'owner' && owner.fields.user).toBe(fresh);
+    expect(await b.storage.get(res.spaces[mine]!)).toBeTruthy();
+    expect(await b.storage.bySpace(theirs)).toEqual([]);
+    // Again: the same copy.
+    expect(await b.restoreBackup(head.records, head.manifest)).toMatchObject({
+      restored: 0,
+      spaces: res.spaces,
+    });
+  });
+
+  describe('into an account with keys and data of its own (VF8OYsDA)', () => {
+    const account = '00000000-0000-4000-8000-0000000000a1';
+
+    /** A local profile (its own user ID and master key) with an Inbox, a list and settings */
+    async function localProfile() {
+      const mk = await generateKey();
+      const recoveryKey = await generateRecoveryKey();
+      const a = await engine(alice, mk);
+      const inbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      const section = await createSection(a, inbox, { name: 'Soon', order: 'a0' });
+      const inboxTask = await createItem(a, inbox, { title: 'Water the ferns', order: 'a0' });
+      await updateItem(a, inboxTask, { section });
+      const ids = await sample(a);
+      // Its own "Personal" area (every profile gets one), with the list in it.
+      const area = (await ensurePersonalArea(a, 'Personal'))!.id;
+      await updateList(a, ids.list, { parent: area });
+      const { head } = await read((await backupOf(a, recoveryKey, mk, [])).bytes);
+      return { mk, head, inbox, section, inboxTask, area, ...ids };
+    }
+
+    /** The account on a device: its own Inbox (unless `noInbox`), a list, a task, settings */
+    async function accountDevice(server: FakeServer, mk: Uint8Array, noInbox = false) {
+      const b = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: account,
+        masterKey: mk,
+      });
+      const inbox = noInbox
+        ? null
+        : await createList(b, { name: 'Inbox', order: 'a0', inbox: true });
+      const area = noInbox ? null : (await ensurePersonalArea(b, 'Personal'))!.id;
+      const work = await createList(b, { name: 'Work', order: 'a1' });
+      const task = await createItem(b, work, { title: 'Send the invoice', order: 'a0' });
+      await updateSettings(b, { weekStart: 'sun' });
+      await b.sync();
+      return { b, inbox, area, work, task };
+    }
+
+    const areas = async (e: SyncEngine) =>
+      (await e.storage.listRecords()).filter(
+        (r) => r.id === r.spaceId && r.payload?.type === 'list' && r.payload.fields.kind === 'area',
+      );
+    const inboxes = async (e: SyncEngine) =>
+      (await e.storage.listRecords()).filter(
+        (r) => r.id === r.spaceId && r.payload?.type === 'list' && r.payload.fields.inbox,
+      );
+    const settingsOf = async (e: SyncEngine) => {
+      const p = (await e.storage.get(await settingsRecordId(e)))?.payload;
+      return p?.type === 'settings' ? p.fields : null;
+    };
+
+    it("adds everything, re-encrypted under the account's key: Inbox tasks into its Inbox, nothing of its own changed", async () => {
+      const local = await localProfile();
+      const server = new FakeServer(500, account);
+      const mk = await generateKey();
+      const { b, inbox, area, work, task } = await accountDevice(server, mk);
+      const before = new Map((await b.storage.all()).map((r) => [r.id, r.payload]));
+
+      const res = await b.restoreBackup(local.head.records, local.head.manifest, {
+        masterKey: local.mk,
+        join: true,
+      });
+      expect(res.skipped).toBe(0);
+      expect(res.restored).toBeGreaterThan(0);
+      // The Inbox's tasks and sections are in the account's Inbox, under its key; no second Inbox.
+      expect(res.spaces[local.inbox]).toBe(inbox);
+      expect(await inboxes(b)).toHaveLength(1);
+      const inboxKey = await b.currentKeyId(inbox!);
+      expect(await b.storage.get(local.inboxTask)).toMatchObject({
+        spaceId: inbox,
+        keyId: inboxKey,
+      });
+      const moved = (await b.storage.get(local.inboxTask))!.payload!;
+      expect(moved.type === 'item' && moved.fields.section).toBe(local.section);
+      expect(await b.storage.get(local.section)).toMatchObject({ spaceId: inbox, keyId: inboxKey });
+      // The list comes over as it is, in a new space next to the account's own.
+      const list = res.spaces[local.list]!;
+      expect(list).not.toBe(local.list);
+      const l = (await b.storage.get(list))!.payload!;
+      expect(l.type === 'list' && l.fields.name).toBe('Groceries');
+      expect(await b.storage.get(local.open)).toMatchObject({ spaceId: list });
+      // Its "Personal" area joins the account's: the list is in that one, no second area.
+      expect(res.spaces[local.area]).toBe(area);
+      expect((await areas(b)).map((r) => r.id)).toEqual([area]);
+      expect(l.type === 'list' && l.fields.parent).toBe(area);
+      // Nothing of the account's own changed: its settings, Inbox, lists and tasks are as they were.
+      expect((await settingsOf(b))?.weekStart).toBe('sun');
+      for (const [id, payload] of before)
+        expect((await b.storage.get(id))?.payload).toEqual(payload);
+      expect(await b.storage.get(work)).toBeTruthy();
+      expect(await b.storage.get(task)).toBeTruthy();
+
+      // Pushed and read on another device of the account, which only has the account's key.
+      await b.sync();
+      const c = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: account,
+        masterKey: mk,
+      });
+      await c.sync();
+      const there = (await c.storage.get(local.inboxTask))?.payload;
+      expect(there?.type === 'item' && there.fields.title).toBe('Water the ferns');
+      expect((await c.storage.get(local.inboxTask))?.spaceId).toBe(inbox);
+      const groceries = (await c.storage.get(list))?.payload;
+      expect(groceries?.type === 'list' && groceries.fields.name).toBe('Groceries');
+      const milk = (await c.storage.get(local.open))?.payload;
+      expect(milk?.type === 'item' && milk.fields.title).toBe('Buy oat milk');
+      expect(await inboxes(c)).toHaveLength(1);
+      expect((await areas(c)).map((r) => r.id)).toEqual([area]);
+      expect(groceries?.type === 'list' && groceries.fields.parent).toBe(area);
+      expect((await settingsOf(c))?.weekStart).toBe('sun');
+      expect(JSON.stringify((await c.storage.all()).map((r) => r.payload))).not.toContain(alice);
+
+      // Again (to retry its attachments, say): the same spaces, nothing new.
+      const again = await b.restoreBackup(local.head.records, local.head.manifest, {
+        masterKey: local.mk,
+        join: true,
+      });
+      expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+    });
+
+    it("without an Inbox in the account, the backup's comes as it is, also when restored again", async () => {
+      const local = await localProfile();
+      const server = new FakeServer(500, account);
+      const { b } = await accountDevice(server, await generateKey(), true);
+      const opts = { masterKey: local.mk, join: true };
+      const res = await b.restoreBackup(local.head.records, local.head.manifest, opts);
+      const inbox = res.spaces[local.inbox]!;
+      expect(inbox).not.toBe(local.inbox);
+      expect((await inboxes(b)).map((r) => r.id)).toEqual([inbox]);
+      expect(await b.storage.get(local.inboxTask)).toMatchObject({ spaceId: inbox });
+      expect((await settingsOf(b))?.weekStart).toBe('sun');
+      const again = await b.restoreBackup(local.head.records, local.head.manifest, opts);
+      expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+      expect(await inboxes(b)).toHaveLength(1);
+      // Nor a "Personal" area here: the backup's comes as it is, the list in it.
+      const area = res.spaces[local.area]!;
+      expect((await areas(b)).map((r) => r.id)).toEqual([area]);
+    });
+
+    it("a task whose ID the account has already, in another list, comes over under a new one; the account's stays", async () => {
+      // The account's own backup, restored into a local profile (a new user, the same task IDs),
+      // then added back to the account.
+      const server = new FakeServer(500, account);
+      const accountMk = await generateKey();
+      const { b, work, task } = await accountDevice(server, accountMk);
+      const accountKey = await generateRecoveryKey();
+      const ownBackup = (await read((await backupOf(b, accountKey, accountMk, [])).bytes)).head;
+      const mk = await generateKey();
+      const a = await engine(alice, mk);
+      const copied = await a.restoreBackup(ownBackup.records, ownBackup.manifest, {
+        masterKey: accountMk,
+      });
+      const localWork = copied.spaces[work]!;
+      expect(localWork).not.toBe(work);
+      expect(await a.storage.get(task)).toMatchObject({ spaceId: localWork });
+      const local = (await read((await backupOf(a, await generateRecoveryKey(), mk, [])).bytes))
+        .head;
+      const before = (await b.storage.get(task))!;
+
+      const opts = { masterKey: mk, join: true };
+      const res = await b.restoreBackup(local.records, local.manifest, opts);
+      const newId = res.items[task]!;
+      expect(newId).toBeTruthy();
+      expect(newId).not.toBe(task);
+      const copy = (await b.storage.get(newId))!;
+      expect(copy.spaceId).toBe(res.spaces[localWork]);
+      expect(copy.spaceId).not.toBe(work);
+      expect(copy.payload?.type === 'item' && copy.payload.fields.title).toBe('Send the invoice');
+      // The account's own task is as it was.
+      expect(await b.storage.get(task)).toMatchObject({ spaceId: work, payload: before.payload });
+      // Again: the same new ID, nothing new.
+      const again = await b.restoreBackup(local.records, local.manifest, opts);
+      expect(again).toMatchObject({ restored: 0, items: res.items });
+
+      await b.sync();
+      const c = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: account,
+        masterKey: accountMk,
+      });
+      await c.sync();
+      const there = (await c.storage.get(newId))?.payload;
+      expect(there?.type === 'item' && there.fields.title).toBe('Send the invoice');
+      expect((await c.storage.get(task))?.spaceId).toBe(work);
+    });
+
+    it("a backup under another master key opens with it only when it's given", async () => {
+      const local = await localProfile();
+      const { b } = await accountDevice(new FakeServer(500, account), await generateKey());
+      const without = await b.restoreBackup(local.head.records, local.head.manifest);
+      expect(without.restored).toBe(0);
+      expect(await b.storage.get(local.open)).toBeUndefined();
+    });
+  });
+
+  it("refuses what isn't a backup, or a newer one", async () => {
+    const reading = (data: Uint8Array) => readBackup(once(data), { head: async () => {} });
+    await expect(reading(new TextEncoder().encode('hello'))).rejects.toThrow(BackupFormatError);
+    await expect(reading(new Uint8Array())).rejects.toThrow(BackupFormatError);
+    const zip = (manifest: unknown) => {
+      const parts: Uint8Array[] = [];
+      const z = new Zip((_, c) => void parts.push(c));
+      const f = new ZipPassThrough('backup.json');
+      z.add(f);
+      f.push(new TextEncoder().encode(JSON.stringify(manifest)), true);
+      z.end();
+      return parts.reduce((a, b) => {
+        const out = new Uint8Array(a.length + b.length);
+        out.set(a);
+        out.set(b, a.length);
+        return out;
+      }, new Uint8Array());
+    };
+    await expect(reading(zip({ format: 'ensydo-backup', v: 2 }))).rejects.toThrow(
+      BackupTooNewError,
+    );
+    // Backups made before the rename to Ensydo get past the format check too.
+    await expect(reading(zip({ format: 'todo-backup', v: 2 }))).rejects.toThrow(BackupTooNewError);
+    await expect(reading(zip({ format: 'other' }))).rejects.toThrow(BackupFormatError);
+  });
+
+  describe('entries it reads (crypto review Y-I)', () => {
+    /** A zip of these entries, deflated or stored. */
+    const zipOf = (entries: [string, Uint8Array][], deflate = false) => {
+      const parts: Uint8Array[] = [];
+      const z = new Zip((_, c) => void parts.push(c));
+      for (const [name, data] of entries) {
+        const f = deflate ? new ZipDeflate(name, { level: 9 }) : new ZipPassThrough(name);
+        z.add(f);
+        f.push(data, true);
+      }
+      z.end();
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0;
+      for (const p of parts) out.set(p, (at += p.length) - p.length);
+      return out;
+    };
+    const manifest = async (extra = '') =>
+      new TextEncoder().encode(
+        JSON.stringify({
+          format: 'ensydo-backup',
+          v: 1,
+          createdAt: new Date().toISOString(),
+          userId: alice,
+          recovery: await wrapWithRecoveryKey(await generateKey(), await generateRecoveryKey()),
+          spaces: [],
+          extra,
+        }),
+      );
+    const records = encode([]);
+
+    it('reads a backup as the writer makes it', async () => {
+      const { head } = await read(
+        zipOf([
+          ['backup.json', await manifest()],
+          ['records.msgpack', records],
+        ]),
+      );
+      expect(head.records).toEqual([]);
+    });
+
+    it('refuses a compressed entry instead of inflating it', async () => {
+      // 16 MiB of zeros in a few KiB: inflated, the reader would hold all of it.
+      const bomb = zipOf(
+        [
+          ['backup.json', await manifest()],
+          ['records.msgpack', records],
+          [`files/${alice}/${fresh}/${alice}`, new Uint8Array(16 * 1024 * 1024)],
+        ],
+        true,
+      );
+      expect(bomb.length).toBeLessThan(1024 * 1024);
+      await expect(read(bomb)).rejects.toThrow(BackupFormatError);
+    });
+
+    it('stops reading an entry once it passes its cap', async () => {
+      const big = zipOf([
+        ['backup.json', await manifest('x'.repeat(8 * 1024 * 1024))],
+        ['records.msgpack', records],
+      ]);
+      let taken = 0;
+      async function* counted() {
+        for await (const p of pieces(big, 64 * 1024)) {
+          taken += p.length;
+          yield p;
+        }
+      }
+      await expect(readBackup(counted(), { head: async () => {} })).rejects.toThrow(
+        BackupFormatError,
+      );
+      expect(taken).toBeLessThan(2 * 1024 * 1024);
+    });
+  });
+});

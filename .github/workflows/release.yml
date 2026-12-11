@@ -1,0 +1,861 @@
+# The release on GitHub Actions (P0eiKjae; the port of .gitea/workflows/release.yaml for the cut-over
+# to GitHub, K4NDI4II). Gitea ignores this folder while .gitea/workflows exists, and the scheduled
+# runs only release once the repo variable RELEASE_SCHEDULE is `on`: nothing changes before the
+# cut-over day, which flips it.
+#
+# One run releases one commit of main as vX.Y.Z:
+# - `version`: which commit and its version (packages/release src/gh-release.ts `version`): on the
+#   schedule (every 3 h) or Run workflow without a commit, main's newest commit since the last
+#   release whose own runs (CI on its push and its merge queue run: check, unit, the image, the
+#   affected e2e, visual and motion gates, desktop e2e) all passed and that no red nightly in
+#   NIGHTLY_HOLDS holds back; none: the run ends there. With a commit: that one, once its CI is
+#   green. The version comes from the conventional commits since the last tag.
+# - `image`: the server and backup images, built once from the commit; `e2e` runs the WHOLE suite
+#   on that image (PRs run only the affected specs), `site` takes the website's pictures with it
+#   and builds the website image. The images that passed are the ones published, with only
+#   ENSYDO_VERSION added to the app's config.
+# - `tag` once all of that is green, so a red run leaves no tag; then `images` (ghcr.io, public,
+#   for self-hosters and prod), `notes` (the GitHub release and its text, `ensydo-build: <n>` last:
+#   the server offers its APK to phones by it), `android` (signed APK, AAB, the watch app when it
+#   changed), `cli`, `extension` (also the rolling pre-release `extension`), `desktop` (Flatpak),
+#   `windows` (installer), `play` (Google Play's internal tracks), `prune` (the newest 10 version
+#   releases keep their files).
+# - `deploy`: the pull request in the infra repo (INFRA_REPO) that pins prod to the version's
+#   digests, opened as the Ensydo Bot App; merging it deploys (the infra repo's CI copies the image
+#   from ghcr.io into Scaleway's registry). INFRA_AUTOMERGE=on merges it once its checks pass.
+#
+# Run workflow with dry=true builds and tests everything and writes nothing (no tag, release,
+# image push or deploy PR; the steps log what they would do): the rehearsal's run (lSFYxBRg).
+#
+# Public-repo rules (packages/release/src/github-workflows.test.ts): no pull_request or push
+# triggers, so no stranger's code ever runs here; every job that reads a secret or gets a write
+# permission runs in the `release` environment, which only main (and tags) may use. What the
+# repo needs (Settings), the cut-over's list:
+#   environment `release`: deployment branches and tags = main only, and its secrets
+#     ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD         the APK's key (as on Gitea)
+#     ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_UPLOAD_KEYSTORE_PASSWORD   Play's upload key (optional)
+#     PLAY_SERVICE_ACCOUNT_B64                                Play's API key (optional)
+#     AMO_JWT_ISSUER, AMO_JWT_SECRET                          Firefox signing (optional)
+#     ENSYDO_BOT_PRIVATE_KEY                                  the Ensydo Bot App's .pem, as it is
+#   variables: RELEASE_SCHEDULE=on (the cut-over), ENSYDO_BOT_APP_ID, INFRA_REPO (Ensydo/ensydo-infra),
+#     INFRA_ASSIGNEE (who gets the deploy PR), INFRA_AUTOMERGE (on: no review), NIGHTLY_HOLDS
+#     (nightly workflow files whose red holds releases back, e.g. `nightly.yml`)
+#   packages ensydo, ensydo-backup, ensydo-site on ghcr.io: public after the first release.
+name: Release
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit of main to release (empty = the newest that passed everything)
+        default: ''
+      dry:
+        description: 'true = build and test everything, write nothing (no tag, release, push or deploy)'
+        default: 'false'
+
+permissions:
+  contents: read
+
+# One release at a time: the version is worked out from the latest tag.
+# (Scheduled ticks while RELEASE_SCHEDULE is off get a group of their own: they end at once and
+# mustn't cancel a hand-started run waiting in the group.)
+concurrency:
+  group: ${{ github.event_name == 'schedule' && vars.RELEASE_SCHEDULE != 'on' && format('release-idle-{0}', github.run_id) || 'release' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DRY: ${{ inputs.dry == 'true' && '1' || '' }}
+
+jobs:
+  version:
+    if: github.event_name != 'schedule' || vars.RELEASE_SCHEDULE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    outputs:
+      release: ${{ steps.v.outputs.release }}
+      sha: ${{ steps.v.outputs.sha }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      # The tags and main's history: the version, the pick, the build number.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: The commit and its version
+        id: v
+        env:
+          TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          NIGHTLY_HOLDS: ${{ vars.NIGHTLY_HOLDS }}
+        run: node packages/release/src/gh-release.ts version "$COMMIT"
+
+  # The app and backup images, built once from the commit (as ci.yml's `image`); the gates test
+  # them and `images` publishes them.
+  image:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sources
+        id: vars
+        run: echo "sources=$(dev/build-sources.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the app image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ensydo:ci
+          cache-from: type=gha,scope=app
+          build-args: |
+            VERSION=${{ steps.vars.outputs.sources }}
+            COMMIT=${{ needs.version.outputs.sha }}
+            BUILD=${{ needs.version.outputs.build }}
+
+      - name: Build the backup image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: backup
+          load: true
+          tags: ensydo-backup:ci
+          cache-from: type=gha,scope=app
+
+      - name: Save the images
+        run: docker save ensydo:ci ensydo-backup:ci | gzip -1 > images.tar.gz
+
+      - name: Upload the images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-images
+          path: images.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+  # The release gate: the WHOLE e2e suite on the image, in shards (as ci.yml's e2e).
+  e2e:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ENSYDO_IMAGE: ensydo:ci
+      COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
+      JOB_CPUS: '4'
+      APP_CPUS: '2'
+      SIDE_CPUS: '1'
+      E2E_WORKERS: '3'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-images
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/e2e.Dockerfile
+          load: true
+          tags: ensydo-e2e-runner
+          cache-from: type=gha,scope=e2e
+
+      - name: Start the stack
+        run: |
+          gunzip -c images.tar.gz | docker load
+          rm images.tar.gz
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Run the suite
+        env:
+          LIMIT: 45
+          SHARD: ${{ matrix.shard }}
+        run: dev/gate.sh e2e "e2e-$SHARD" -- --shard="$SHARD/4"
+
+      - name: Collect the test results
+        if: ${{ failure() }}
+        run: docker cp e2e:/repo/apps/web/test-results test-results || true
+
+      - name: Upload the test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The website with this release's pictures (`pnpm marketing:shots`' scenes on the image, as
+  # Gitea's site.yaml): a scene that fails stops the release before the tag, like the gates.
+  site:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ENSYDO_IMAGE: ensydo:ci
+      COMPOSE: docker compose -p ensydo-site -f dev/compose.e2e.yaml
+      SHOTS: shots-out
+    steps:
+      # The tags: the changelog (/docs/changelog/) is made from them.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-images
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/e2e.Dockerfile
+          load: true
+          tags: ensydo-e2e-runner
+          cache-from: type=gha,scope=e2e
+
+      - name: Start the stack
+        run: |
+          gunzip -c images.tar.gz | docker load
+          rm images.tar.gz
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Pictures
+        env:
+          LIMIT: 12
+        run: |
+          dev/gate.sh e2e site -e MARKETING_DIR=/tmp/shots -- -c playwright.marketing.config.ts || exit 1
+          mkdir -p "$SHOTS"
+          docker cp e2e:/tmp/shots/. "$SHOTS/"
+          missing=0
+          for f in apps/site/src/assets/shots/*.png; do
+            case "${f##*/}" in hero-watch*) continue ;; esac
+            [ -s "$SHOTS/${f##*/}" ] || { echo "::error::no new ${f##*/}"; missing=1; }
+          done
+          [ "$missing" = 0 ] || exit 1
+          cp "$SHOTS"/*.png apps/site/src/assets/shots/
+
+      - name: History for the changelog
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          mkdir -p apps/site/src/generated
+          apps/site/dev/git-log.sh > apps/site/src/generated/git-log.txt
+          echo "$TAG" > apps/site/src/generated/next-release.txt
+          echo "$(grep -c 'tag: v' apps/site/src/generated/git-log.txt || true) releases in the history, this one: $TAG"
+
+      - name: Build the site image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/site/Dockerfile
+          load: true
+          tags: ensydo-site:release
+          cache-from: type=gha,scope=site
+          build-args: |
+            SITE_COMMIT=${{ needs.version.outputs.sha }}
+            SITE_RELEASE=${{ needs.version.outputs.tag }}
+
+      - name: Check the site image
+        run: apps/site/dev/serve.test.sh ensydo-site:release
+
+      - name: Save the site image
+        run: docker save ensydo-site:release | gzip -1 > site.tar.gz
+
+      - name: Upload the site image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-site
+          path: site.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+      - name: Keep the pictures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-shots
+          path: shots-out/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The tag, once the gates passed: the release is decided.
+  tag:
+    needs: [version, e2e, site]
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Tag
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node packages/release/src/gh-release.ts tag "$SHA" "$TAG"
+
+  # ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest: the image the gates tested with only
+  # ENSYDO_VERSION added (shown by /api/health and in Settings); -backup and -site the same.
+  # Outputs the digests the deploy pins.
+  images:
+    needs: [version, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app: ${{ steps.push.outputs.app }}
+      site: ${{ steps.push.outputs.site }}
+    steps:
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-images
+
+      - name: Download the site image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-site
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag and push
+        id: push
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gunzip -c images.tar.gz | docker load
+          gunzip -c site.tar.gz | docker load
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          v="${TAG#v}"
+          printf 'FROM ensydo:ci\nENV ENSYDO_VERSION=%s\n' "$v" | docker build -q -t ensydo:release - >/dev/null
+          push() { # <local> <name>: the three tags; the version's digest (dry: the local image's id)
+            for t in "$v" "${v%.*}" latest; do docker tag "$1" "$2:$t"; done
+            if [ -n "$DRY" ]; then echo "DRY: would push $2:$v, :${v%.*}, :latest" >&2; docker image inspect -f '{{.Id}}' "$1"; return; fi
+            for t in "$v" "${v%.*}" latest; do docker push -q "$2:$t" >&2; done
+            docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//'
+          }
+          app=$(push ensydo:release "$image")
+          push ensydo-backup:ci "$image-backup" >/dev/null
+          site=$(push ensydo-site:release "$image-site")
+          echo "$image:$v@$app, $image-site:$v@$site"
+          { echo "app=$app"; echo "site=$site"; } >> "$GITHUB_OUTPUT"
+
+  # The release vX.Y.Z and its text; the server offers it to phones once it has an APK.
+  notes:
+    needs: [version, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      # The tags and the commits since the last release (the notes).
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Release
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node packages/release/src/gh-release.ts release "$SHA" "$TAG"
+
+  # The Android app: the signed APK (Play flavor), the AAB for Play with the upload key, and the
+  # Wear OS app and its AAB when the watch's code changed since the last release that has them
+  # (wear.ts). versionCode is the build number (dev/build-number), versionName the version. The
+  # keys only ever reach this job's temp dir.
+  android:
+    needs: [version, notes]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+    env:
+      SHA: ${{ needs.version.outputs.sha }}
+      TAG: ${{ needs.version.outputs.tag }}
+      BUILD: ${{ needs.version.outputs.build }}
+      ANDROID_HOME: /opt/android-sdk
+      SERVER: https://app.ensydo.com
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq && apt-get install -qq -y --no-install-recommends git unzip zip jq curl xz-utils >/dev/null
+          curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components 1
+          node --version
+
+      # The tags: the watch's last release (wear.ts).
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Cache the Android SDK
+        id: sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/android-sdk
+          key: android-sdk-13114758-36-35.0.0
+
+      - name: Android SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools"
+          mkdir -p "$tools"
+          curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q /tmp/tools.zip -d "$tools" && mv "$tools/cmdline-tools" "$tools/latest"
+          # Not `yes |`: under pipefail its SIGPIPE fails the step (exit 141).
+          "$tools/latest/bin/sdkmanager" --licenses < <(yes) >/dev/null
+          "$tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
+
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle
+          key: gradle-${{ hashFiles('apps/android/android/**/*.gradle', 'apps/android/android/**/*.gradle.kts', 'apps/android/android/gradle/**/*.toml', 'apps/android/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
+      - name: Versions
+        run: |
+          git config --global --add safe.directory "$PWD"
+          { echo "VERSION_NAME=${TAG#v}"; echo "STEM=ensydo-${TAG#v}-${SHA::7}"; } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out"
+
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Web app
+        env:
+          VITE_DEFAULT_SERVER: ${{ env.SERVER }}
+          VERSION: ${{ needs.version.outputs.sha }}
+          WEB_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          pnpm -C apps/web build
+          pnpm -C apps/android exec cap sync android
+
+      - name: APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no Android signing secrets"; exit 1; fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ensydo\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          export ENSYDO_SIGNING="$RUNNER_TEMP/signing.properties" ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          (cd apps/android/android && ./gradlew --no-daemon -q assemblePlayRelease)
+          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties"
+          pnpm -C apps/android exec tsx scripts/check-assets.ts \
+            "$PWD/apps/android/android/app/build/outputs/apk/play/release/app-play-release.apk" "$PWD/apps/web/build"
+          cp apps/android/android/app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/out/$STEM-play.apk"
+          gzip -9c apps/android/android/app/build/outputs/mapping/playRelease/mapping.txt > "$RUNNER_TEMP/out/$STEM-play-mapping.txt.gz"
+
+      - name: Watch app needed
+        id: wear
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts wear "$SHA" "$TAG" "$BUILD"
+
+      - name: Watch APK
+        if: steps.wear.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          WEAR_CODE: ${{ steps.wear.outputs.code }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ensydo\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          export ENSYDO_SIGNING="$RUNNER_TEMP/signing.properties" ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          (cd apps/android/android && ./gradlew --no-daemon -q :wear:assembleRelease)
+          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties"
+          cp apps/android/android/wear/build/outputs/apk/release/wear-release.apk "$RUNNER_TEMP/out/$STEM-wear.apk"
+          gzip -9c apps/android/android/wear/build/outputs/mapping/release/mapping.txt > "$RUNNER_TEMP/out/$STEM-wear-mapping.txt.gz"
+
+      - name: AAB
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no upload key secrets: no AAB"; exit 0; fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/upload.properties"
+          export ENSYDO_SIGNING="$RUNNER_TEMP/upload.properties" ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          (cd apps/android/android && ./gradlew --no-daemon -q bundlePlayRelease)
+          rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/upload.properties"
+          pnpm -C apps/android exec tsx scripts/check-features.ts \
+            "$PWD/apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab"
+          cp apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab "$RUNNER_TEMP/out/$STEM-play.aab"
+
+      - name: Watch AAB
+        if: steps.wear.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          WEAR_CODE: ${{ steps.wear.outputs.code }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no upload key secrets: no watch AAB"; exit 0; fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/upload.properties"
+          export ENSYDO_SIGNING="$RUNNER_TEMP/upload.properties" ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          (cd apps/android/android && ./gradlew --no-daemon -q :wear:bundleRelease)
+          rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/upload.properties"
+          cp apps/android/android/wear/build/outputs/bundle/release/wear-release.aab "$RUNNER_TEMP/out/$STEM-wear.aab"
+
+      - name: Attach
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          ls -l "$RUNNER_TEMP/out"
+          node packages/release/src/gh-release.ts attach "$TAG" "$RUNNER_TEMP"/out/*
+
+  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24.
+  cli:
+    needs: [version, notes]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Build
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/cli build
+          node apps/cli/dist/ensydo.mjs help >/dev/null
+
+      - name: Attach
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" apps/cli/dist/ensydo.mjs
+
+  # The browser extensions: into vX.Y.Z and into the rolling pre-release `extension`, whose links
+  # stay the same (…/releases/download/extension/ensydo-extension.zip, -firefox.zip, .xpi). The
+  # .xpi is the Firefox build signed by Mozilla (unlisted), only with the AMO secrets.
+  extension:
+    needs: [version, notes]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    env:
+      SHA: ${{ needs.version.outputs.sha }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      # The tags: the extension's version is the release it's built from (git describe).
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/extension build
+
+      - name: Sign for Firefox
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then echo "No AMO API key: no signed .xpi"; exit 0; fi
+          if [ -n "$DRY" ]; then echo "DRY: would sign the Firefox build"; exit 0; fi
+          cd apps/extension
+          if pnpm exec web-ext sign --channel unlisted --source-dir dist-firefox \
+            --artifacts-dir signed --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"; then
+            mv signed/*.xpi ensydo-extension.xpi
+          else
+            echo "Signing failed: the release keeps its previous .xpi"
+          fi
+
+      - name: Attach, and publish as `extension`
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          files=(apps/extension/ensydo-extension.zip apps/extension/ensydo-extension-firefox.zip)
+          [ ! -f apps/extension/ensydo-extension.xpi ] || files+=(apps/extension/ensydo-extension.xpi)
+          node packages/release/src/gh-release.ts attach "$TAG" "${files[@]}"
+          node packages/release/src/gh-release.ts extension "$SHA"
+
+  # The Linux desktop app, a Flatpak bundle (apps/desktop/flatpak/README.md); flatpak-builder runs
+  # in a privileged container of the runner's Docker.
+  desktop:
+    needs: [version, notes]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.version.outputs.sha }}
+          WEB_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/desktop build
+
+      - name: Flatpak
+        run: apps/desktop/flatpak/build.sh "${TAG#v}"
+
+      - name: Attach
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" apps/desktop/flatpak/out/ensydo-*.flatpak
+
+  # The Windows app, an NSIS installer (apps/desktop/windows/README.md), cross-built with Wine.
+  windows:
+    needs: [version, notes]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.version.outputs.sha }}
+          WEB_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/desktop build
+
+      - name: Installer
+        run: pnpm --filter @ensydo/desktop windows "${TAG#v}"
+
+      - name: Attach
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" apps/desktop/windows/out/ensydo-*-x64-setup.exe
+
+  # Google Play's internal testing: the App Bundles the android job attached (play.ts). Skipped
+  # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files).
+  play:
+    needs: [version, android]
+    if: ${{ !cancelled() && needs.android.result == 'success' && inputs.dry != 'true' }}
+    concurrency:
+      group: play
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: read
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Play key
+        id: key
+        env:
+          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_B64" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else echo "no PLAY_SERVICE_ACCOUNT_B64 secret: not uploading to Google Play"; fi
+
+      - name: Install
+        if: steps.key.outputs.set == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @ensydo/release
+
+      - name: Upload to Google Play
+        if: steps.key.outputs.set == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
+        run: node packages/release/src/gh-release.ts play-upload "$TAG"
+
+  # Old releases: only the newest 10 version releases keep their release and files; tags stay.
+  prune:
+    needs: [tag, android, cli, extension, desktop, windows]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Delete older releases
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts prune 10
+
+  # Prod: the pull request in the infra repo that pins the version (gh-release.ts infra-bump), as
+  # the Ensydo Bot App. Without INFRA_REPO, nothing is deployed.
+  deploy:
+    needs: [version, images, notes]
+    if: ${{ !cancelled() && needs.images.result == 'success' && needs.notes.result == 'success' && vars.INFRA_REPO != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: The infra repo's name
+        id: infra
+        env:
+          INFRA_REPO: ${{ vars.INFRA_REPO }}
+        run: echo "name=${INFRA_REPO#*/}" >> "$GITHUB_OUTPUT"
+
+      # A token for the infra repo only, whatever else the App is installed on.
+      - name: The Ensydo Bot's token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.ENSYDO_BOT_APP_ID }}
+          private-key: ${{ secrets.ENSYDO_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.infra.outputs.name }}
+
+      - name: Open the deploy PR
+        env:
+          INFRA_REPO: ${{ vars.INFRA_REPO }}
+          INFRA_TOKEN: ${{ steps.app.outputs.token }}
+          INFRA_AUTOMERGE: ${{ vars.INFRA_AUTOMERGE }}
+          INFRA_ASSIGNEE: ${{ vars.INFRA_ASSIGNEE }}
+          APP_DIGEST: ${{ needs.images.outputs.app }}
+          SITE_DIGEST: ${{ needs.images.outputs.site }}
+          VERSION: ${{ needs.version.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node packages/release/src/gh-release.ts infra-bump "$VERSION"

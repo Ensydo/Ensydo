@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "629618188060",
+    "project_id": "ensydo",
+    "storage_bucket": "ensydo.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:629618188060:android:6c7e504cd88703208ae4d9",
+        "android_client_info": {
+          "package_name": "com.ensydo.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRQWYv_xsvPdwOF_Mwv_v58DaBSRA9xV0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,154 @@
+/* The pictures' viewer (PhotoSwipe, lib/viewer.ts) in the app's style: thin line icons of the
+   app's size instead of PhotoSwipe's thick filled ones, white with a faint outline so they stay
+   visible on light pictures (bekZmSxz). Every size is a custom property with its default here;
+   the /dev/viewer-look lab sets them on <html> to tune them. */
+
+/* White icons and names stay readable on light pictures, which can lie under them (a tall
+   screenshot): a faint outline and a soft dark glow. */
+.pswp,
+.viewer-root {
+  --viewer-shadow: drop-shadow(0 0 1px var(--pswp-icon-color-secondary))
+    drop-shadow(0 1px 4px rgb(0 0 0 / 0.5));
+}
+.pswp__counter {
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
+}
+
+/* The top bar: the counter, the actions with a mouse, zoom and close, in a row of round buttons. */
+.pswp__top-bar {
+  top: env(safe-area-inset-top);
+  /* (Full screen in the Android app goes under the status bar and the cutout: the bar below them.) */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  height: calc(var(--viewer-hit, 44px) + 2 * var(--viewer-bar-pad, 6px));
+  align-items: center;
+  gap: var(--viewer-bar-gap, 2px);
+  padding-inline-end: max(env(safe-area-inset-right), var(--viewer-bar-pad, 6px));
+}
+.pswp__top-bar .pswp__button {
+  width: var(--viewer-hit, 44px);
+  height: var(--viewer-hit, 44px);
+  margin: 0;
+  border-radius: 999px;
+  color: var(--pswp-icon-color);
+  filter: var(--viewer-shadow);
+}
+html[data-pointer='mouse'] .pswp__top-bar .pswp__button:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.pswp__top-bar .pswp__button:focus-visible:where(:not(:root[data-modality='pointer'] *)) {
+  outline: 1.5px solid var(--pswp-icon-color);
+  outline-offset: -1.5px;
+}
+.pswp__top-bar .viewer-icn {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--viewer-icon, 20px);
+  height: var(--viewer-icon, 20px);
+  stroke-width: var(--viewer-stroke, 1.75);
+}
+.pswp__top-bar .pswp__preloader {
+  height: var(--viewer-hit, 44px);
+}
+.pswp__top-bar .pswp__preloader .pswp__icn {
+  top: calc((var(--viewer-hit, 44px) - 32px) / 2);
+}
+.pswp__counter {
+  height: auto;
+  margin: 0;
+  margin-inline-start: 1rem;
+  font-size: var(--viewer-counter, 13px);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Previous and next, with a mouse: the same thin chevrons, bigger. */
+.pswp__button--arrow {
+  color: var(--pswp-icon-color);
+  filter: var(--viewer-shadow);
+}
+.pswp__button--arrow:focus-visible:where(:not(:root[data-modality='pointer'] *)) {
+  outline: 1.5px solid var(--pswp-icon-color);
+  outline-offset: -1.5px;
+}
+.pswp__button--arrow .viewer-icn {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--viewer-arrow, 32px);
+  height: var(--viewer-arrow, 32px);
+  stroke-width: var(--viewer-stroke, 1.75);
+}
+
+/* The PDF and video viewer (FileViewer) has PhotoSwipe's white and outline colour too. */
+.viewer-root {
+  --pswp-icon-color: #fff;
+  --pswp-icon-color-secondary: #4f4f4f;
+}
+
+/* The PDF and video viewer's top buttons (FileViewer: its classes do the rest) */
+.viewer-button {
+  width: var(--viewer-hit, 44px);
+  height: var(--viewer-hit, 44px);
+}
+.viewer-button svg {
+  width: var(--viewer-icon, 20px);
+  height: var(--viewer-icon, 20px);
+  stroke-width: var(--viewer-stroke, 1.75);
+}
+
+/* Edit is hidden on pictures it can't edit (a GIF). */
+.pswp__button--edit[hidden],
+.pswp__action[hidden] {
+  display: none;
+}
+
+/* On a touch screen the actions are a row at the bottom, in the thumb's reach, each with its name
+   under its icon (5flV9Rrl, bekZmSxz); above Android's gesture bar. A tall picture goes under it. */
+.pswp__actions {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-evenly;
+  padding: var(--viewer-row-pad, 8px) max(env(safe-area-inset-right), 0.5rem)
+    max(env(safe-area-inset-bottom), var(--viewer-row-pad-bottom, 12px))
+    max(env(safe-area-inset-left), 0.5rem);
+}
+.pswp__action,
+.viewer-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--viewer-label-gap, 4px);
+  min-width: var(--viewer-action-width, 64px);
+  padding: var(--viewer-action-pad, 6px) 4px;
+  border-radius: var(--viewer-action-radius, 12px);
+  color: var(--pswp-icon-color);
+  filter: var(--viewer-shadow);
+  -webkit-tap-highlight-color: transparent;
+}
+.pswp__action .viewer-icn,
+.viewer-action svg {
+  width: var(--viewer-action-icon, 22px);
+  height: var(--viewer-action-icon, 22px);
+  stroke-width: var(--viewer-action-stroke, 1.75);
+}
+.pswp__action-label,
+.viewer-action-label {
+  display: var(--viewer-labels, block);
+  font-size: var(--viewer-label, 11px);
+  font-weight: var(--viewer-label-weight, 500);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.pswp__action:active,
+.viewer-action:active {
+  background: rgb(255 255 255 / 0.12);
+}
+.pswp__action:focus-visible:where(:not(:root[data-modality='pointer'] *)),
+.viewer-action:focus-visible:where(:not(:root[data-modality='pointer'] *)) {
+  outline: 1.5px solid var(--pswp-icon-color);
+  outline-offset: -1.5px;
+}

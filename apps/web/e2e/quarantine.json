@@ -1,0 +1,56 @@
+[
+  {
+    "test": "e2e-motion/card-frames.spec.ts › frames phone-new",
+    "task": "9qxqPXkC",
+    "since": "2026-11-09",
+    "runs": [6136, 4827, 4666, 4550]
+  },
+  {
+    "test": "e2e-motion/card-frames.spec.ts › frames path-agents-new",
+    "task": "A3VI4RZy",
+    "since": "2026-11-12",
+    "runs": [6519, 6136]
+  },
+  {
+    "test": "e2e-motion/card-frames.spec.ts › frames path-agents-low-cold",
+    "task": "67yxCtpd",
+    "since": "2026-11-13",
+    "runs": [6731, 6519]
+  },
+  {
+    "test": "e2e/lists.spec.ts › sections: add, rename, move tasks in, drag between, collapse, delete with Undo",
+    "task": "ctn0EnSU",
+    "since": "2026-11-14",
+    "runs": [6833, 5662]
+  },
+  {
+    "test": "e2e/segment-glide.spec.ts › a switcher’s raised choice glides to the one picked",
+    "task": "jIwAYUKD",
+    "since": "2026-11-16",
+    "runs": [7234, 7120]
+  },
+  {
+    "test": "e2e-motion/card-frames.spec.ts › frames path-phone-one",
+    "task": "IkdPATd9",
+    "since": "2026-11-16",
+    "runs": [7422, 7074]
+  },
+  {
+    "test": "e2e-motion/card-ime.spec.ts › phone app: + in place, the list comes back down with the keyboard, never jumps",
+    "task": "SALfXwIA",
+    "since": "2026-12-05",
+    "runs": [10325, 10127]
+  },
+  {
+    "test": "e2e/app-menu.spec.ts › the account menu has Get the apps, and Help with Website and Reload page (hID4XxuF)",
+    "task": "EeVEKqK4",
+    "since": "2026-12-05",
+    "runs": [10338, 10325]
+  },
+  {
+    "test": "e2e/inline-card-keyboard.spec.ts › phone: a new task's card opens on the coming keyboard and doesn't move",
+    "task": "3Ji6Zj96",
+    "since": "2026-12-05",
+    "runs": [10338, 10325]
+  }
+]

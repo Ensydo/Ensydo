@@ -1,0 +1,76 @@
+---
+title: Quick start
+description: A running Ensydo server with Docker Compose.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+An Ensydo server is one container that serves the API and the web app, plus Postgres. You need Docker
+with Compose, a domain, and a reverse proxy with HTTPS in front. 512 MB of memory is plenty for a
+few people.
+
+Ensydo is free software under the
+[GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html) (the `LICENSE`
+file in the source). Running it for yourself and others is free; if you run a modified version as
+a service, you have to offer its users the source of your version.
+
+<Steps>
+
+1. **Get the source.**
+
+   ```sh
+   git clone https://gitea.schorn.me/chrschorn/ensydo.git
+   cd Ensydo
+   ```
+
+2. **Write your settings.**
+
+   ```sh
+   cp .env.example .env
+   ```
+
+   ```ini title=".env"
+   # openssl rand -hex 32. Set it before the first start: Postgres keeps the first one.
+   POSTGRES_PASSWORD=8c1e…
+   # openssl rand -base64 32. Keep it in your password manager and offline: lose it and nobody
+   # can sign in any more.
+   ENSYDO_DATA_KEY=q0Vb…
+   ENSYDO_APP_URL=https://ensydo.example.com
+   TZ=Europe/Berlin
+   ```
+
+   `ENSYDO_DATA_KEY` seals your users' email addresses and logins in the database, so a dump or a
+   backup on its own doesn't say who they are. It isn't in the backups: keep it where you keep
+   your passwords, with a second copy offline. The server refuses to start without it, or with
+   another key later.
+
+   Email (`ENSYDO_SMTP_*`) and attachments (`ENSYDO_FILES_DIR`) are optional. All settings:
+   [Configuration](/docs/self-hosting/configuration/).
+
+3. **Start it.**
+
+   ```sh
+   docker compose -f compose.example.yaml up -d --build
+   curl http://localhost:8080/api/health   # {"ok":true,…,"db":true}
+   ```
+
+4. **Point your reverse proxy at port 8080.** See [Reverse proxy](/docs/self-hosting/reverse-proxy/).
+
+5. **Sign up.** The first account on a new server is its admin. Keep the recovery key the app shows
+   you.
+
+   On a host you can't open a shell in, or one others may reach before you, set a setup token
+   first: `ENSYDO_SETUP_TOKEN=` the output of `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
+   Until there's an admin, only `https://ensydo.example.com/join#token=<token>` creates an account,
+   and that one is the admin. Remove the token afterwards.
+
+   <Aside type="caution">
+     Data is encrypted on the devices. Nobody, the admin included, can unlock someone’s data without
+     their password or recovery key. See [Encryption](/docs/encryption/).
+   </Aside>
+
+6. **Close sign-up**, unless you want anyone who finds your server to make an account:
+   `ENSYDO_PASSWORD_SIGNUP=invite` in `.env`, then `docker compose -f compose.example.yaml up -d`.
+   Invite people from Admin.
+
+</Steps>

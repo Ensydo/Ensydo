@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QuickAddActivity: a card at the bottom over whatever app is open. Only a title: dates, ~lists,
+     #tags and !priorities are typed, the rest is in the app. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/qa_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/qa_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/qa_card"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp">
+
+        <View
+            android:layout_width="32dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="10dp"
+            android:alpha="0.4"
+            android:background="@drawable/qa_handle" />
+
+        <EditText
+            android:id="@+id/qa_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@null"
+            android:maxLines="5"
+            android:minHeight="44dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/qa_on_surface"
+            android:textColorHint="@color/qa_muted"
+            android:textSize="18sp" />
+
+        <!-- A shared link: the title links to it. Only for shares. -->
+        <LinearLayout
+            android:id="@+id/qa_link_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="8dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/qa_link" />
+
+            <TextView
+                android:id="@+id/qa_link"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textColor="@color/qa_accent"
+                android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/qa_link_remove"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/qa_close" />
+        </LinearLayout>
+
+        <!-- The description: shown for shared or selected text. -->
+        <EditText
+            android:id="@+id/qa_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@null"
+            android:gravity="top"
+            android:inputType="textMultiLine|textCapSentences|textAutoCorrect"
+            android:maxLines="6"
+            android:minHeight="40dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/qa_muted"
+            android:textColorHint="@color/qa_muted"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginStart="-10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/qa_expand"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/qa_expand" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <!-- The mic: tap to listen (tap the red pill to stop), or hold and let go. -->
+            <LinearLayout
+                android:id="@+id/qa_voice"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:background="@drawable/qa_mic_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/qa_stop"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_marginStart="16dp"
+                    android:background="@drawable/qa_stop"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/qa_voice_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:textColor="@color/qa_on_recording"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/qa_bars"
+                    android:layout_width="wrap_content"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="16dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <View android:layout_width="3dp" android:layout_height="16dp" android:background="@drawable/qa_bar" />
+                    <View android:layout_width="3dp" android:layout_height="16dp" android:layout_marginStart="3dp" android:background="@drawable/qa_bar" />
+                    <View android:layout_width="3dp" android:layout_height="16dp" android:layout_marginStart="3dp" android:background="@drawable/qa_bar" />
+                    <View android:layout_width="3dp" android:layout_height="16dp" android:layout_marginStart="3dp" android:background="@drawable/qa_bar" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/qa_mic"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="center"
+                    android:src="@drawable/qa_mic" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/qa_save"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/qa_save_bg"
+                android:src="@drawable/qa_send" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

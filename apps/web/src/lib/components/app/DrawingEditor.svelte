@@ -1,0 +1,136 @@
+<script lang="ts">
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import { onMount } from 'svelte';
+  import { backCloses, backEntry } from '#lib/back.svelte.js';
+  import type { Island } from '#lib/drawing/island.js';
+  import { getLocale, m } from '#lib/i18n.js';
+  import { touchOnly } from '#lib/pointer.js';
+
+  /**
+   * The drawing editor (lib/drawing/drawings.ts opens it; XHNK3oSe,
+   * /dev/draw): Excalidraw over the whole window, loaded on first open. No Save
+   * button: the arrow, Back and Escape (once nothing is selected; Excalidraw's own Escape comes
+   * first) close it and hand back the scene if it changed. Read-only for viewers.
+   */
+  let {
+    name,
+    json,
+    readOnly,
+    done,
+  }: {
+    name: string;
+    json: Promise<string | undefined>;
+    readOnly: boolean;
+    done: (json: string | null) => void;
+  } = $props();
+
+  let el = $state<HTMLDivElement | null>(null);
+  let island: Island | null = null;
+  let loading = $state(true);
+  let failed = $state(false);
+  let edited = $state(false);
+  let finished = false;
+  let leave: (() => void) | null = null;
+
+  const dark = () => document.documentElement.classList.contains('dark');
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    const out = island?.changed() ? island.scene().json : null;
+    leave?.();
+    leave = null;
+    done(out);
+  }
+
+  onMount(() => {
+    let gone = false;
+    // Back (phones, Android's Back): closes and saves, like the arrow.
+    if (backCloses() || touchOnly())
+      leave = backEntry(() => {
+        leave = null;
+        finish();
+      });
+    // Before Excalidraw's and the details': its own Escape (a tool, a text, a menu) first, then
+    // ours deselects, then closes.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const did = island ? island.escape() : 'close';
+      if (did === 'excalidraw') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (did === 'close') finish();
+    };
+    addEventListener('keydown', key, true);
+    // The app's theme, as it changes (Settings, the system's).
+    const themes = new MutationObserver(() => island?.setTheme(dark() ? 'dark' : 'light'));
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    Promise.all([import('#lib/drawing/island.js'), json])
+      .then(([{ mount }, scene]) => {
+        if (gone || !el) return;
+        island = mount(el, {
+          json: scene,
+          theme: dark() ? 'dark' : 'light',
+          readOnly,
+          lang: getLocale() === 'de' ? 'de-DE' : undefined,
+          onchange: () => (edited = !!island?.changed()),
+        });
+        loading = false;
+      })
+      // A file that isn't a drawing (mount throws) shows the same as one that didn't load.
+      .catch(() => {
+        loading = false;
+        failed = true;
+      });
+    return () => {
+      gone = true;
+      removeEventListener('keydown', key, true);
+      themes.disconnect();
+      // Closed from outside (another drawing opened, the app left): as by the arrow.
+      finish();
+      island?.destroy();
+    };
+  });
+</script>
+
+<!-- pointer-events: the menu that opened it (Attach → Drawing) keeps the page's off while it fades
+     out; the first stroke must still draw (wVmBOEc3). -->
+<div
+  class="bg-background text-foreground pointer-events-auto fixed inset-0 z-(--z-editor) flex flex-col pt-[env(safe-area-inset-top)]"
+  role="dialog"
+  aria-modal="true"
+  aria-label={name}
+  data-testid="drawing-editor"
+>
+  <div class="flex h-12 shrink-0 items-center gap-1 border-b px-1">
+    <button
+      type="button"
+      class="hover:bg-accent grid size-10 place-items-center rounded-full"
+      aria-label={readOnly ? m.drawing_close() : m.drawing_save_close()}
+      onclick={finish}
+      data-testid="drawing-back"><ArrowLeft class="size-5" /></button
+    >
+    <div class="min-w-0 flex-1 truncate px-1 text-sm font-medium">
+      {name.replace(/\.excalidraw$/i, '')}
+    </div>
+    <div class="text-muted-foreground px-3 text-xs" data-testid="drawing-state">
+      {readOnly ? m.drawing_view_only() : edited ? m.drawing_saves_on_close() : ''}
+    </div>
+  </div>
+  <div class="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
+    <div bind:this={el} class="absolute inset-0"></div>
+    {#if loading}
+      <div class="text-muted-foreground absolute inset-0 grid place-items-center">
+        <LoaderCircle class="size-6 animate-spin" aria-label={m.drawing_loading()} />
+      </div>
+    {:else if failed}
+      <div
+        class="text-muted-foreground absolute inset-0 grid place-items-center p-6 text-center text-sm"
+        role="alert"
+      >
+        {m.drawing_load_failed()}
+      </div>
+    {/if}
+  </div>
+</div>

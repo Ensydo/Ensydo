@@ -1,0 +1,62 @@
+---
+title: Configuration
+description: Every setting of the Ensydo server, generated from the server’s own list.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import EnvTable from '../../../../components/EnvTable.astro';
+
+Settings go in `.env` next to the compose file. The app’s own variables start with `ENSYDO_`;
+standard ones (`DATABASE_URL`, `PORT`, `TZ`, `OTEL_*`) keep their usual names. After a change, run
+`docker compose -f compose.example.yaml up -d` to restart with it.
+
+The server refuses to start on a missing or invalid value, and names the variable.
+
+## Basics
+
+<EnvTable group="Basics" />
+
+## Sign-in
+
+<EnvTable group="Sign-in" />
+
+## Email
+
+<EnvTable group="Email" />
+
+## Attachments
+
+<EnvTable group="Attachments" />
+
+## Downloads
+
+<EnvTable group="Downloads" />
+
+## Search by meaning
+
+<EnvTable group="Search by meaning" />
+
+## Reverse proxy and network
+
+<EnvTable group="Reverse proxy and network" />
+
+## Notifications and the Android app
+
+<EnvTable group="Notifications and the Android app" />
+
+## Your own Android build
+
+<EnvTable group="Your own Android build" />
+
+## Telemetry
+
+<EnvTable group="Telemetry" />
+
+## Support
+
+<EnvTable group="Support" />
+
+## Several server instances
+
+<EnvTable group="Several server instances" />

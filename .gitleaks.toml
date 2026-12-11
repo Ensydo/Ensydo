@@ -1,0 +1,24 @@
+# gitleaks' config for dev/public-check: its default rules, minus what isn't a secret.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Not secrets"
+paths = [
+  # The Firebase client config: its API key ships inside every Android build and only works for
+  # the app it's restricted to; it identifies the project, it doesn't grant access.
+  '''apps/android/android/app/src/play/google-services\.json''',
+  # A fixed data key for local dev databases only (its value says so).
+  '''apps/server/\.env\.development''',
+  # Test fixtures and snapshots: made-up keys and tokens.
+  '''(^|/)[^/]+\.test\.ts$''',
+  '''(^|/)__snapshots__/''',
+  '''\.fixture\.json$''',
+  '''apps/web/e2e/''',
+]
+regexTarget = "line"
+regexes = [
+  # A lab's demo key and length checks, not credentials.
+  '''DEMO_KEY = ''',
+  '''key\.length === ''',
+]

@@ -1,0 +1,224 @@
+---
+/**
+ * A screenshot from `pnpm marketing:shots` in a device frame: a phone (status bar with a punch-hole
+ * camera above the shot, which has none of its own, and the gesture bar's pill over its bottom
+ * edge, like Android's default), or a browser window for the desktop. Both themes are shot; the
+ * picture follows the reader's colour scheme (`data-dark`: or their pick, layouts/Base.astro).
+ */
+import { getImage } from 'astro:assets';
+import { langOf } from '../i18n';
+
+interface Props {
+  name: string;
+  alt: string;
+  device: 'phone' | 'browser' | 'watch';
+  class?: string;
+  eager?: boolean;
+}
+
+const { name, alt, device, class: cls, eager = false } = Astro.props;
+const shots = import.meta.glob<{ default: ImageMetadata }>('../assets/shots/*.png', { eager: true });
+// German pages show the app in German: `<name>.de.<theme>.png`.
+const lang = langOf(Astro.url.pathname);
+const src = (theme: string) => {
+  const file = `${name}${lang === 'en' ? '' : `.${lang}`}.${theme}.png`;
+  const shot = shots[`../assets/shots/${file}`];
+  if (!shot) throw new Error(`No screenshot ${file}: run pnpm marketing:shots`);
+  return shot.default;
+};
+const widths =
+  device === 'phone' ? [390, 780, 1170] : device === 'watch' ? [160, 320, 454] : [720, 1440, 2160];
+const sizes =
+  device === 'phone'
+    ? '(max-width: 640px) 70vw, 360px'
+    : device === 'watch'
+      ? '(max-width: 640px) 62vw, 280px'
+      : '(max-width: 1100px) 92vw, 1040px';
+const set = async (theme: string, format: 'avif' | 'webp') => {
+  const img = await getImage({ src: src(theme), widths, format, quality: 80 });
+  return img.srcSet.attribute;
+};
+const fallback = await getImage({ src: src('light'), width: widths[1], format: 'webp' });
+const { width, height } = src('light');
+---
+
+<div class:list={['frame', device, cls]}>
+  {
+    device === 'browser' && (
+      <div class="chrome" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <div class="url">app.ensydo.com</div>
+      </div>
+    )
+  }
+  {
+    device === 'phone' && (
+      <div class="status" aria-hidden="true">
+        <span class="time">9:41</span>
+        <span class="camera" />
+        <span class="icons">
+          <svg viewBox="0 0 16 16">
+            <path d="M14.5 1.5v13h-13z" />
+          </svg>
+          <svg viewBox="0 2.5 24 19">
+            <path d="M12 21 23.6 7C23.15 6.66 18.67 3 12 3S.85 6.66.4 7z" />
+          </svg>
+          <svg viewBox="0 0 10 16" class="battery">
+            <rect x="3" y="0" width="4" height="2" rx="0.6" />
+            <rect x="1" y="1.5" width="8" height="14.5" rx="1.6" />
+          </svg>
+        </span>
+      </div>
+    )
+  }
+  <div class="screen">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" data-dark type="image/avif" srcset={await set('dark', 'avif')} sizes={sizes} />
+      <source media="(prefers-color-scheme: dark)" data-dark type="image/webp" srcset={await set('dark', 'webp')} sizes={sizes} />
+      <source type="image/avif" srcset={await set('light', 'avif')} sizes={sizes} />
+      <source type="image/webp" srcset={await set('light', 'webp')} sizes={sizes} />
+      <img
+        src={fallback.src}
+        alt={alt}
+        width={width}
+        height={height}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : 'auto'}
+        decoding="async"
+      />
+    </picture>
+    {device === 'phone' && <span class="pill" aria-hidden="true" />}
+  </div>
+</div>
+
+<style>
+  .frame {
+    position: relative;
+    overflow: hidden;
+    background: var(--app-bg);
+  }
+  /* The pill's frame: pages place the phone itself however they like (absolute, static). */
+  .screen {
+    position: relative;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .phone {
+    border-radius: 38px;
+    border: 10px solid var(--bezel);
+    box-shadow: var(--shadow-lg);
+  }
+  .phone {
+    /* The status bar scales with the phone: 1cqw is 3.9 px of the 390 px wide screen */
+    container-type: inline-size;
+  }
+  .phone img {
+    border-radius: 0 0 28px 28px;
+  }
+  .status {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 7.4cqw;
+    padding: 0.5cqw 7.2cqw 0;
+    color: var(--ink);
+    font-size: 3.6cqw;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .camera {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4cqw;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 62% 38%, oklch(0.3 0.03 262) 0 11%, oklch(0.08 0 0) 30%);
+    /* the lens ring */
+    box-shadow: 0 0 0 0.4cqw oklch(0.32 0.005 286);
+  }
+  .icons {
+    display: flex;
+    align-items: center;
+    gap: 2.2cqw;
+  }
+  .icons svg {
+    height: 3.7cqw;
+    width: auto;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+    /* the rounding stroke reaches past the viewBox: don't clip it */
+    overflow: visible;
+  }
+  .icons .battery {
+    stroke: none;
+  }
+  /* Android's gesture bar: a short pill over the app's bottom edge, the ink half see-through (the
+     shot follows the page's theme, so the ink matches it). */
+  .pill {
+    position: absolute;
+    left: 50%;
+    bottom: 2.2cqw;
+    width: 28cqw;
+    height: 1.2cqw;
+    translate: -50% 0;
+    border-radius: 999px;
+    background: color-mix(in oklch, var(--ink) 45%, transparent);
+  }
+  /* A round Wear OS watch, as plain as the phone: a round case with its shadow, the shot clipped to
+     the circle inside it. Sized by its width. */
+  .watch {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--bezel);
+    box-shadow: var(--shadow-lg);
+  }
+  .watch .screen {
+    /* the bezel ring: % of the watch itself (padding would be % of the page's column) */
+    position: absolute;
+    inset: 7%;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #000;
+  }
+  .browser {
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-lg);
+  }
+  .chrome {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--line);
+  }
+  .chrome span {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .url {
+    margin: 0 auto;
+    padding: 3px 14px;
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 12px;
+    min-width: 30%;
+    text-align: center;
+  }
+</style>

@@ -1,0 +1,6 @@
+dist/
+.astro/
+test-results/
+playwright-report/
+# git history for the changelog, written before the site build (apps/site/src/lib/changelog.ts)
+src/generated/

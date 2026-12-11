@@ -1,0 +1,367 @@
+---
+/**
+ * The home page's headline: "Encrypted, synced, done." folds into the name it is made of.
+ * The name letters light up one by one, the rest turns into ciphertext and vanishes, and En + sy +
+ * do slide together into the wordmark, which ends as a lockup with the logo and the sentence as its
+ * tagline (the user's pick "B2", 2026-11-29; the fold starts at 3.5 s, his pick of the waits,
+ * 2026-11-30). Centred; on phones the words stack and the logo goes on top.
+ *
+ * The headline stays English on every page: the name is built from it, and the page's lede carries
+ * the translation. Without script the headline just stays; with reduced motion the lockup shows at
+ * once. The box keeps the height of its taller state from the start, so nothing below it moves.
+ */
+const WORDS = [
+  ['En', 'crypted,'],
+  ['sy', 'nced,'],
+  ['do', 'ne.'],
+];
+const letters = (s: string) => [...s].map((c) => `<span class="dl">${c}</span>`).join('');
+// The probe (a zero-size mark on the baseline, for lockup()) goes inside the last word: after the
+// stacked words on phones it would start a line of its own.
+const probe = '<span class="probe"></span>';
+const words = WORDS.map(
+  ([k, d], i) =>
+    `<span class="w"><span class="k">${k}</span><span class="d">${letters(d)}</span>${i === 2 ? probe : ''}</span>`,
+).join('<span class="d sp">&nbsp;</span>');
+// The name letters in the tagline are set heavier.
+const tagline = [...'Encrypted, synced, done.']
+  .map((c, i) => ([0, 1, 11, 12, 19, 20].includes(i) ? `<b>${c}</b>` : c))
+  .join('');
+// Built as one string: whitespace between these spans would show as gaps in the words.
+const html =
+  `<span class="sr">Ensydo. Encrypted, synced, done.</span>` +
+  `<span class="icon" aria-hidden="true"><img src="/favicon.svg" alt="" width="64" height="64" /></span>` +
+  `<span class="words" aria-hidden="true">${words}</span>` +
+  `<span class="key" aria-hidden="true">${tagline}${probe}</span>`;
+---
+
+<div class="hero-name" data-hero-name>
+  <div class="head">
+    <h1 class="hl" lang="en" set:html={html} />
+  </div>
+</div>
+
+<style is:global>
+  .hero-name {
+    --hn-size: clamp(40px, 7.4cqi, 84px);
+    container-type: inline-size;
+    justify-self: stretch;
+  }
+  /* The room of the taller state (here the lockup: wordmark, tagline and the gap between), reserved
+     before the script and the fonts are there; the script then sets it exactly. */
+  .hero-name .head {
+    min-height: calc(var(--hn-size) * 1.14 + max(16px, var(--hn-size) * 0.29) * 1.3);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .hero-name .hl {
+    min-width: 0;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-weight: 700;
+    font-synthesis: none;
+    /* "Encrypted, synced, done." is about 11.5em wide: this fills the column on one line */
+    font-size: var(--hn-size);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    text-wrap: nowrap;
+  }
+  .hero-name .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hero-name .w {
+    white-space: nowrap;
+  }
+  .hero-name .k,
+  .hero-name .d,
+  .hero-name .dl,
+  .hero-name .sp,
+  .hero-name .probe {
+    display: inline-block;
+  }
+  .hero-name .probe {
+    width: 0;
+    height: 0;
+  }
+  /* background-clip: text paints only inside the box: stretch it over the y's tail without moving
+     the layout */
+  .hero-name .k {
+    padding-block: 0.1em 0.25em;
+    margin-block: -0.1em -0.25em;
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: var(--ink);
+    transition: color 600ms ease;
+  }
+  .hero-name .k.on {
+    color: transparent;
+  }
+  .hero-name .dl.scr {
+    color: var(--muted);
+    text-align: center;
+  }
+  .hero-name .icon,
+  .hero-name .key {
+    display: none;
+  }
+  .hero-name .icon img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .hero-name .key {
+    font-family: 'Inter Variable', system-ui, sans-serif;
+    font-size: max(16px, 0.29em);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--muted);
+  }
+  .hero-name .key b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  /* The lockup: the logo spans the wordmark and the tagline */
+  .hero-name .joined {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: start;
+    text-align: start;
+  }
+  .hero-name .joined .d {
+    display: none;
+  }
+  .hero-name .joined .icon {
+    display: block;
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+  .hero-name .joined .words {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .hero-name .joined .key {
+    display: block;
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .hero-name .pre .icon,
+  .hero-name .pre .key {
+    opacity: 0;
+  }
+  /* Phones: one word per line so each stays large, and the logo on top in the lockup */
+  @container (max-width: 620px) {
+    .hero-name {
+      --hn-size: clamp(40px, 14cqi, 64px);
+    }
+    /* The three stacked lines */
+    .hero-name .head {
+      min-height: calc(var(--hn-size) * 3.06);
+    }
+    .hero-name .w {
+      display: block;
+    }
+    .hero-name .joined .w {
+      display: inline;
+    }
+    .hero-name .sp {
+      display: none;
+    }
+    .hero-name .joined {
+      grid-template-columns: auto;
+    }
+    .hero-name .joined .icon {
+      grid-row: 1;
+      grid-column: 1;
+      justify-self: center;
+    }
+    /* Logo, wordmark and tagline all centred, like the lede below */
+    .hero-name .joined .words {
+      grid-row: 2;
+      grid-column: 1;
+      justify-self: center;
+    }
+    .hero-name .joined .key {
+      grid-row: 3;
+      grid-column: 1;
+      justify-self: center;
+    }
+  }
+</style>
+
+<script>
+  const HEX = '0123456789abcdef';
+  const EASE = 'cubic-bezier(.65,0,.25,1)';
+  const root = document.querySelector<HTMLElement>('[data-hero-name]');
+  if (root) start(root);
+
+  function start(root: HTMLElement) {
+    const head = root.querySelector<HTMLElement>('.head')!;
+    const hl = head.querySelector<HTMLElement>('.hl')!;
+    const markup = hl.innerHTML;
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const narrow = () => root.clientWidth <= 620;
+    const all = <T extends Element = HTMLElement>(sel: string) => [...hl.querySelectorAll<T>(sel)];
+    let run = 0;
+    let startH = 0;
+    let width = 0;
+
+    const fresh = () => {
+      hl.className = 'hl';
+      hl.innerHTML = markup;
+    };
+    // The logo runs from the top of the E to the tagline's baseline (on phones: as large as the room
+    // the stacked words leave, centred above the centred wordmark and tagline); side by side, the tagline's E
+    // sits flush under the wordmark's.
+    const lockup = () => {
+      const icon = hl.querySelector<HTMLElement>('.icon')!;
+      const key = hl.querySelector<HTMLElement>('.key')!;
+      const [p1, p2] = all('.probe');
+      const F = parseFloat(getComputedStyle(hl).fontSize);
+      const f = parseFloat(getComputedStyle(key).fontSize);
+      ctx.font = `700 ${F}px "Plus Jakarta Sans"`;
+      const mW = ctx.measureText('E');
+      const desc = ctx.measureText('y').actualBoundingBoxDescent;
+      ctx.font = `600 ${f}px "Inter Variable"`;
+      const mS = ctx.measureText('E');
+      // Side by side the tagline's E sits under the wordmark's; stacked on phones both are centred.
+      key.style.marginLeft = narrow() ? '0' : `${mS.actualBoundingBoxLeft - mW.actualBoundingBoxLeft}px`;
+      Object.assign(icon.style, { width: '0', height: '0', margin: '0' });
+      key.style.marginTop = '0';
+      const clash =
+        p1.getBoundingClientRect().bottom +
+        desc +
+        F * 0.07 -
+        (p2.getBoundingClientRect().bottom - mS.actualBoundingBoxAscent);
+      key.style.marginTop = `${Math.max(0, clash)}px`;
+      if (narrow()) {
+        const gap = F * 0.22;
+        const h = Math.min(F * 1.6, Math.max(F * 0.8, startH - hl.getBoundingClientRect().height - gap));
+        Object.assign(icon.style, { width: `${h}px`, height: `${h}px`, marginBottom: `${gap}px` });
+        return;
+      }
+      const capTop = p1.getBoundingClientRect().bottom - mW.actualBoundingBoxAscent;
+      const h = p2.getBoundingClientRect().bottom - capTop;
+      Object.assign(icon.style, {
+        width: `${h}px`,
+        height: `${h}px`,
+        marginTop: `${capTop - hl.getBoundingClientRect().top}px`,
+        marginRight: `${h * 0.2}px`,
+      });
+    };
+    // Reserve the taller of the headline and the lockup, so nothing below moves.
+    const reserve = () => {
+      run++;
+      width = root.clientWidth;
+      head.style.minHeight = '';
+      fresh();
+      startH = hl.getBoundingClientRect().height;
+      const floor = head.getBoundingClientRect().height;
+      hl.classList.add('joined');
+      lockup();
+      const end = hl.getBoundingClientRect().height;
+      fresh();
+      head.style.minHeight = `${Math.ceil(Math.max(floor, end))}px`;
+      return run;
+    };
+    let shown = false;
+    const final = () => {
+      reserve();
+      hl.classList.add('joined');
+      lockup();
+      shown = true;
+    };
+    const wait = (ms: number, id: number) => new Promise<boolean>((r) => setTimeout(() => r(id === run), ms));
+
+    const play = async () => {
+      const id = reserve();
+      // En, sy and do light up in turn.
+      const keys = all('.k');
+      for (const [i, ms] of [800, 450, 450].entries()) {
+        if (!(await wait(ms, id))) return;
+        keys[i].classList.add('on');
+      }
+      // A short hold to read the three words with the name lit, then the fold starts (3.5 s).
+      if (!(await wait(1800, id))) return;
+      const dls = all('.dl');
+
+      // The rest turns into ciphertext in a sweep, then vanishes.
+      dls.forEach((s) => (s.style.width = `${s.getBoundingClientRect().width}px`));
+      all('.sp').forEach((s) => s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' }));
+      const t0 = performance.now();
+      const changed = new Map<HTMLElement, number>();
+      const step = () => {
+        if (id !== run) return;
+        const t = performance.now() - t0;
+        dls.forEach((s, i) => {
+          const lt = t - (i / dls.length) * 450;
+          if (lt < 0) return;
+          if (lt < 560) {
+            s.classList.add('scr');
+            if (lt - (changed.get(s) ?? -99) > 55) {
+              s.textContent = HEX[(Math.random() * 16) | 0];
+              changed.set(s, lt);
+            }
+            s.style.opacity = String(lt < 380 ? 1 : 1 - (lt - 380) / 180);
+          } else s.style.opacity = '0';
+        });
+        if (t < 1000) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      if (!(await wait(1000, id))) return;
+
+      // En, sy and do slide into the wordmark (FLIP).
+      const first = keys.map((k) => k.getBoundingClientRect());
+      hl.classList.add('joined', 'pre');
+      lockup();
+      keys.forEach((k, i) => {
+        const last = k.getBoundingClientRect();
+        k.animate(
+          [
+            { transform: `translate(${first[i].left - last.left}px, ${first[i].top - last.top}px)` },
+            { transform: 'none' },
+          ],
+          { duration: 900, easing: EASE },
+        );
+      });
+      if (!(await wait(900, id))) return;
+
+      // The colour settles into the logo; the sentence comes back as the tagline.
+      hl.classList.remove('pre');
+      keys.forEach((k) => k.classList.remove('on'));
+      hl.querySelector('.icon')!.animate(
+        [{ opacity: 0, transform: 'scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'none' }],
+        { duration: 700, easing: 'cubic-bezier(.2,.9,.3,1.25)' },
+      );
+      hl.querySelector('.key')!.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], {
+        duration: 700,
+        delay: 150,
+        easing: 'ease-out',
+        fill: 'backwards',
+      });
+    };
+
+    // A width change mid-way or after: show the lockup laid out for the new width.
+    new ResizeObserver(() => {
+      if (width && root.clientWidth !== width) final();
+    }).observe(root);
+
+    document.fonts.ready.then(() => {
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Opened scrolled past the hero (back, an anchor): nobody would see it play.
+      if (reduce || root.getBoundingClientRect().bottom < 0) return final();
+      if (!document.hidden) return play();
+      // A background tab plays once it is shown.
+      reserve();
+      document.addEventListener('visibilitychange', () => document.hidden || shown || play(), { once: true });
+    });
+  }
+</script>

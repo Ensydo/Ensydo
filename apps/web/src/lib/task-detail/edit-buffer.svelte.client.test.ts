@@ -1,0 +1,159 @@
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Task } from '#lib/tasks.js';
+import { createEditBuffer, type EditBuffer } from './edit-buffer.svelte';
+
+// Svelte's client build (vitest project `client`): the buffer's effects run as in the app, so a
+// change coming in from elsewhere and another task being shown are covered here.
+
+type Saved = { title?: string; body?: string };
+
+/**
+ * A buffer on a task whose saves land in it (as the app's store does, at once or `later`, when
+ * the next flushSync runs them).
+ */
+function setUp(title: string, body: string, { later = false } = {}) {
+  const saves: Saved[] = [];
+  const p = $state({
+    task: { id: 'a', title, body } as Task,
+    onchange: (id: string, c: Saved) => {
+      saves.push({ ...c });
+      // (A task no longer shown: not this one's.)
+      const land = () => {
+        if (p.task.id === id) p.task = { ...p.task, ...c };
+      };
+      if (later) queueMicrotask(land);
+      else land();
+    },
+    draft: false,
+  });
+  let buf!: EditBuffer;
+  const stop = $effect.root(() => {
+    buf = createEditBuffer(p, () => false);
+  });
+  flushSync();
+  /** Another device's change coming in */
+  const remote = (c: Saved) => {
+    p.task = { ...p.task, ...c };
+    flushSync();
+  };
+  /** Typed in a field: the whole text it has now */
+  const type = (field: 'title' | 'body', text: string) => {
+    buf.editing = field;
+    buf[field] = text;
+    buf.queue({ [field]: text });
+  };
+  /** The field left (MarkdownEditor's and the title's blur) */
+  const leave = async () => {
+    buf.flush();
+    await Promise.resolve();
+    buf.editing = null;
+    flushSync();
+  };
+  return { p, buf, saves, stop, remote, type, leave };
+}
+
+describe('createEditBuffer, with what comes in from elsewhere', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows a description that came in while it was focused once it is left', async () => {
+    const { buf, remote, leave, stop } = setUp('T', 'line 1');
+    buf.editing = 'body';
+    remote({ body: 'line 1\nline 2 (remote)' });
+    // Not under the cursor while it's typed in.
+    expect(buf.body).toBe('line 1');
+    await leave();
+    expect(buf.body).toBe('line 1\nline 2 (remote)');
+    stop();
+  });
+
+  it('keeps the other side’s lines when typing on after a change came in (GtVBqv8a)', async () => {
+    const { buf, saves, remote, type, leave, stop } = setUp('T', 'line 1');
+    buf.editing = 'body';
+    remote({ body: 'line 1\nline 2 (remote)' });
+    await leave();
+    // Back in it, a character typed: saved with the other device's line.
+    type('body', buf.body + '!');
+    vi.advanceTimersByTime(300);
+    expect(saves.at(-1)?.body).toBe('line 1\nline 2 (remote)!');
+    stop();
+  });
+
+  it('merges what is typed with a change that came in while typing, line by line', async () => {
+    const { p, buf, saves, remote, type, leave, stop } = setUp('T', 'milk\neggs');
+    type('body', 'milk\neggs\nbread');
+    remote({ body: 'oat milk\neggs' });
+    // The editor still has what was typed; the save has both.
+    type('body', 'milk\neggs\nbread\nbutter');
+    vi.advanceTimersByTime(300);
+    expect(saves.at(-1)?.body).toBe('oat milk\neggs\nbread\nbutter');
+    // Typing on from the editor's text (without the other line yet): it stays.
+    type('body', 'milk\neggs\nbread\nbutter\njam');
+    vi.advanceTimersByTime(300);
+    expect(saves.at(-1)?.body).toBe('oat milk\neggs\nbread\nbutter\njam');
+    // Left: the field shows it all.
+    await leave();
+    expect(buf.body).toBe('oat milk\neggs\nbread\nbutter\njam');
+    expect(p.task.body).toBe(buf.body);
+    stop();
+  });
+
+  it('merges against its own save even before that is back in the task', async () => {
+    const { buf, saves, remote, type, stop } = setUp('T', 'a\nb', { later: true });
+    type('body', 'a\nb\nc');
+    remote({ body: 'x\na\nb' });
+    buf.flush();
+    expect(saves.at(-1)?.body).toBe('x\na\nb\nc');
+    // Typed on at once, the task still without the save.
+    type('body', 'a\nb\nc\nd');
+    buf.flush();
+    expect(saves.at(-1)?.body).toBe('x\na\nb\nc\nd');
+    flushSync();
+    stop();
+  });
+
+  it('shows a title that came in while it was focused once it is left; typed after it, the typed one wins', async () => {
+    const { buf, saves, remote, type, leave, stop } = setUp('Call Ann', '');
+    buf.editing = 'title';
+    remote({ title: 'Call Ann back' });
+    expect(buf.title).toBe('Call Ann');
+    await leave();
+    expect(buf.title).toBe('Call Ann back');
+    expect(saves).toEqual([]);
+
+    type('title', 'Call Ann back');
+    remote({ title: 'Call Bob' });
+    type('title', 'Call Ann back today');
+    await leave();
+    expect(saves.at(-1)).toEqual({ title: 'Call Ann back today' });
+    expect(buf.title).toBe('Call Ann back today');
+    stop();
+  });
+
+  it('starts over with the next task shown, the first one’s text saved to it', () => {
+    const { p, buf, saves, type, stop } = setUp('T', 'one');
+    type('body', 'one!');
+    p.task = { id: 'b', title: 'U', body: 'two' } as Task;
+    flushSync();
+    expect(saves).toEqual([{ body: 'one!' }]);
+    expect([buf.title, buf.body]).toEqual(['U', 'two']);
+    // Typed in the next one: merged against its own text, not the first one's.
+    type('body', 'two!');
+    buf.flush();
+    expect(saves.at(-1)).toEqual({ body: 'two!' });
+    stop();
+  });
+
+  it('takes a description written by checklist mode as the one typed from', async () => {
+    const { p, buf, saves, type, leave, stop } = setUp('T', '- [ ] milk\nnotes');
+    buf.wrote('notes');
+    p.task = { ...p.task, body: 'notes', checklistMode: true } as Task;
+    flushSync();
+    type('body', 'notes!');
+    await leave();
+    expect(saves.at(-1)).toEqual({ body: 'notes!' });
+    expect(buf.body).toBe('notes!');
+    stop();
+  });
+});

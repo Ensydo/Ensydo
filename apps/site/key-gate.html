@@ -1,0 +1,147 @@
+<!doctype html>
+<!--
+  The key gate's page (Caddyfile, ENSYDO_SITE_KEY): what someone sees on the site before its
+  launch, until they give the key. A Caddy template, so it names the site and says when a key
+  didn't work. The form sends the key as ?key=…, like a share link.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{{.Host}}: private</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fbfaf7;
+        --card: #ffffff;
+        --ink: #1a1a1a;
+        --muted: #6b6b6b;
+        --line: #dedcd6;
+        --accent: #2563eb;
+        --on-accent: #ffffff;
+        --bad: #c62828;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #16161a;
+          --card: #1f1f24;
+          --ink: #eeeeee;
+          --muted: #a3a3a8;
+          --line: #3a3a40;
+          --accent: #5b8cff;
+          --on-accent: #0b1020;
+          --bad: #ff6b6b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      main {
+        width: min(380px, 100%);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 28px 24px;
+        display: grid;
+        gap: 14px;
+      }
+      svg {
+        width: 28px;
+        height: 28px;
+        color: var(--muted);
+      }
+      h1 {
+        font-size: 20px;
+        line-height: 1.25;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      form {
+        display: grid;
+        gap: 10px;
+        margin-top: 4px;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        color: inherit;
+        width: 100%;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      button {
+        background: var(--accent);
+        border-color: transparent;
+        color: var(--on-accent);
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="4" y="11" width="16" height="10" rx="2" />
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      </svg>
+      <h1>{{.Host}} is private</h1>
+      <p>Enter the key you were given, or open the link you got with it.</p>
+      {{if .Req.URL.Query.Get "key"}}
+      <p class="bad" role="alert">That key didn’t work.</p>
+      {{end}}
+      <form method="get">
+        <label for="key" hidden>Key</label>
+        <input
+          id="key"
+          name="key"
+          type="password"
+          autocomplete="current-password"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          required
+          autofocus
+        />
+        <button>Open</button>
+      </form>
+    </main>
+  </body>
+</html>

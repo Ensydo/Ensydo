@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon; launchers can put it on a gesture or the home screen. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new-task"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_add"
+        android:shortcutShortLabel="@string/new_task">
+        <intent
+            android:action="com.ensydo.app.NEW_TASK"
+            android:targetPackage="com.ensydo.app"
+            android:targetClass="com.ensydo.app.QuickAddActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="speak-task"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_mic"
+        android:shortcutShortLabel="@string/speak_task">
+        <intent
+            android:action="com.ensydo.app.SPEAK"
+            android:targetPackage="com.ensydo.app"
+            android:targetClass="com.ensydo.app.QuickAddActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="add-to-inbox"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_inbox"
+        android:shortcutShortLabel="@string/shortcut_inbox"
+        android:shortcutLongLabel="@string/shortcut_inbox_long">
+        <!-- In the app: a new task's card at the top of the Inbox. -->
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ensydo.app"
+            android:targetClass="com.ensydo.app.MainActivity">
+            <extra android:name="com.ensydo.app.ADD_TASK" android:value="inbox" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_today"
+        android:shortcutShortLabel="@string/today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ensydo.app"
+            android:targetClass="com.ensydo.app.MainActivity">
+            <extra android:name="com.ensydo.app.OPEN_VIEW" android:value="today" />
+        </intent>
+    </shortcut>
+</shortcuts>

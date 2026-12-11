@@ -1,0 +1,149 @@
+import { expect } from '@playwright/test';
+import { test, setUp, clippedEdges } from './helpers';
+
+/**
+ * Desktop: the account menu at the top of the sidebar has Get the apps (the site's downloads) and,
+ * under Help, the app's own links (the tool rail's app icon had them, hID4XxuF): the website and
+ * Reload page, by mouse and by keyboard (D2); nothing of the menu or the account's
+ * focus ring is cut off. History is the clock beside the bell, not in the menu. Light and dark
+ * shots attached.
+ */
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const SITE = 'https://ensydo.com/';
+
+test('the account menu has Get the apps, and Help with Website and Reload page (hID4XxuF)', async ({
+  page: a,
+  context,
+}, testInfo) => {
+  await context.route(`${SITE}**`, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>site</title>' }),
+  );
+  await setUp(a, `e2e-app-menu-${Date.now()}`);
+  const icon = a.getByTestId('sidebar-account');
+  const menu = a.getByRole('menu');
+
+  // By keyboard: Tab reaches the account, Enter opens the menu, the arrows walk it, Escape closes
+  // it and gives the focus back.
+  await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  for (let i = 0; i < 20 && !(await icon.evaluate((el) => el === document.activeElement)); i++)
+    await a.keyboard.press('Tab');
+  await expect(icon).toBeFocused();
+  await expect(icon).toHaveAccessibleName('Account');
+  expect(await clippedEdges(a, '[data-testid=sidebar-head]')).toEqual([]);
+  await a.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  // Completed and History aren't in it (the clock beside the bell has them), nor a second
+  // Downloads (Get the apps opens that page).
+  await expect(menu.getByRole('menuitem', { name: /^(Completed|History|Downloads)$/ })).toHaveCount(
+    0,
+  );
+  // Send feedback (ouzTWmji), then Help, then Log out at the end; → on Help opens
+  // it: Help & tips, Shortcuts, Get the apps, Website, Reload.
+  // (The menu moves the focus to an item a tick after it shows: pressed again until End lands.)
+  await expect(async () => {
+    await a.keyboard.press('End');
+    await expect(menu.getByRole('menuitem', { name: 'Log out' })).toBeFocused({ timeout: 500 });
+  }).toPass();
+  await a.keyboard.press('ArrowUp');
+  await expect(a.getByTestId('menu-help-more')).toBeFocused();
+  await a.keyboard.press('ArrowRight');
+  const help = a.locator('[data-slot=dropdown-menu-sub-content]');
+  // (Each item's text starts with its icon's whitespace.)
+  await expect(help.getByRole('menuitem')).toHaveText([
+    /^\s*Help & tips\s*$/,
+    /^\s*Keyboard shortcuts/,
+    /^\s*Get the apps\s*$/,
+    /^\s*Website\s*$/,
+    /^\s*Reload page\s*$/,
+  ]);
+  expect(await clippedEdges(a, '[data-slot=dropdown-menu-content]')).toEqual([]);
+  for (const scheme of ['light', 'dark'] as const) {
+    await a.emulateMedia({ colorScheme: scheme });
+    await expect
+      .poll(() => a.evaluate(() => document.documentElement.classList.contains('dark')))
+      .toBe(scheme === 'dark');
+    await testInfo.attach(`app-menu-${scheme}`, {
+      body: await a.screenshot({ clip: { x: 0, y: 0, width: 360, height: 760 } }),
+      contentType: 'image/png',
+    });
+  }
+  await a.emulateMedia({ colorScheme: 'light' });
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(icon).toBeFocused();
+
+  // The website and Get the apps (the downloads), both under Help, open in a new tab.
+  for (const [item, url, under] of [
+    ['Website', SITE, true],
+    ['Get the apps', `${SITE}download/`, true],
+  ] as const) {
+    await icon.click();
+    if (under) await a.getByTestId('menu-help-more').click();
+    const opened = context.waitForEvent('page');
+    await a.getByRole('menuitem', { name: item }).click();
+    const tab = await opened;
+    await expect.poll(() => tab.url()).toBe(url);
+    await tab.close();
+    await expect(menu).toHaveCount(0);
+  }
+
+  // History: the button beside the fold at the sidebar's foot.
+  await a.getByTestId('sidebar-history').click();
+  await expect(a.getByTestId('sidebar-history')).toHaveAttribute('aria-current', 'page');
+  await expect(a.getByRole('tab', { name: 'Completed' })).toBeVisible();
+
+  // Reload page, chosen by keyboard: the page loads again.
+  await a.evaluate(() => ((window as unknown as { before?: true }).before = true));
+  await icon.focus();
+  await a.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  // (The menu moves the focus to an item a tick after it shows: keys pressed before that went to
+  // the menu itself, and Reload page wasn't reached; AhmccAkR. Pressed again until it has.)
+  const loaded = a.waitForEvent('load');
+  await expect(async () => {
+    await a.keyboard.press('End');
+    await expect(menu.getByRole('menuitem', { name: 'Log out' })).toBeFocused({ timeout: 500 });
+  }).toPass();
+  await a.keyboard.press('ArrowUp'); // Help
+  await a.keyboard.press('ArrowRight');
+  await a.keyboard.press('End');
+  await expect(a.getByRole('menuitem', { name: 'Reload page' })).toBeFocused();
+  await a.keyboard.press('Enter');
+  await loaded;
+  expect(await a.evaluate(() => (window as unknown as { before?: true }).before)).toBeUndefined();
+  await expect(icon).toBeVisible();
+});
+
+test('Sync now chosen by keyboard keeps the focus while it syncs: the menu still takes its keys (eFQ3y4eN)', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-app-menu-sync-${Date.now()}`);
+  const icon = a.getByTestId('sidebar-account');
+  const menu = a.getByRole('menu');
+  const sync = menu.getByTestId('sync-now');
+  // The sync is held until the keys below are pressed, so it's syncing meanwhile.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await a.route('**/api/sync/**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await icon.focus();
+    await a.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    // A background sync, or Sync now itself, while its button has the focus (opening the menu by
+    // keyboard puts it there): the focus fell to the page and the menu's keys went nowhere.
+    await sync.focus();
+    await a.keyboard.press('Enter');
+    await expect(menu.getByTestId('sync-card')).toHaveAttribute('data-state', 'syncing');
+    await expect(sync).toBeFocused();
+    await a.keyboard.press('End');
+    await expect(menu.getByRole('menuitem', { name: 'Log out' })).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(menu.getByTestId('sync-card')).toHaveAttribute('data-state', 'synced');
+});

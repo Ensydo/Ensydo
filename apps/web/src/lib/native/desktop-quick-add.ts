@@ -1,0 +1,48 @@
+import { fetchTransport, randomUuid, SyncEngine, type Me } from '@ensydo/core';
+import { dbName, DexieStorage, EnsydoDb } from '../storage';
+import { desktop } from './desktop';
+import { apiFetch } from './platform';
+import { add } from './queue';
+// Wraps the database's local key with the OS keyring (local-key.ts)
+import './vault';
+
+const ME_KEY = 'ensydo:me';
+
+/** Who the app is signed in as (or local mode), as the main window left it; null before that. */
+export function quickAddUser(): string | null {
+  try {
+    const me = JSON.parse(localStorage.getItem(ME_KEY) ?? 'null') as Me | null;
+    return me?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The desktop app's quick-add window (/quick-add) saves a task to the Inbox: straight into the
+ * local database it shares with the main window (the same origin), through the same parser as
+ * Android's quick add (queue.ts `add`). Locked or offline alike, like the Android background page:
+ * it goes up with the main window's next sync, which it's told about.
+ */
+export async function saveQuickAdd(title: string, at = Date.now()): Promise<'saved' | 'no user'> {
+  const userId = quickAddUser();
+  if (!userId) return 'no user';
+  const storage = new DexieStorage(new EnsydoDb(dbName(userId)));
+  try {
+    const engine = await SyncEngine.create({
+      storage,
+      // Never syncs here: the main window does.
+      transport: fetchTransport('/api', apiFetch),
+      userId,
+    });
+    const id = randomUuid();
+    // The lists' records only: every record was opened here per save (boJce3yp).
+    await add(engine, { qid: id, id, at, type: 'add', title }, await storage.listRecords());
+    // Its history entry is written after the edit: closing first would lose it.
+    await engine.historyWritten();
+  } finally {
+    storage.db.close();
+  }
+  await desktop?.quickAdded();
+  return 'saved';
+}

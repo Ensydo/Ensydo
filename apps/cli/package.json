@@ -1,0 +1,31 @@
+{
+  "name": "@ensydo/cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "ensydo": "./dist/ensydo.mjs"
+  },
+  "exports": {
+    ".": "./src/cli.ts"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/ensydo.mjs --banner:js=\"#!/usr/bin/env node\"",
+    "check": "tsgo -p .",
+    "dev": "tsx src/main.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run",
+    "docs:mcp": "tsx dev/mcp-tools.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@ensydo/client": "workspace:*",
+    "@ensydo/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  }
+}

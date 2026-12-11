@@ -1,0 +1,33 @@
+ext {
+    minSdkVersion = 24
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+    androidxActivityVersion = '1.11.0'
+    androidxAppCompatVersion = '1.7.1'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.17.0'
+    androidxFragmentVersion = '1.8.9'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.14.0'
+    cordovaAndroidVersion = '14.0.1'
+    androidxWorkVersion = '2.10.3'
+    unifiedPushVersion = '3.3.5'
+    credentialsVersion = '1.6.0'
+    firebaseBomVersion = '35.0.2'
+    playServicesBaseVersion = '18.11.1'
+    documentScannerVersion = '16.0.0'
+    playServicesWearableVersion = '19.0.0'
+    playReviewVersion = '2.0.2'
+    playBillingVersion = '9.1.0'
+    playInstallReferrerVersion = '2.2'
+    playAppUpdateVersion = '2.1.0'
+    wearComposeVersion = '1.6.2'
+    wearTilesVersion = '1.6.2'
+    wearProtolayoutVersion = '1.4.2'
+    activityComposeVersion = '1.12.0'
+    // The watch app's Compose UI tests (WearLayoutTest); the Compose UI version wear-compose brings
+    composeUiTestVersion = '1.9.2'
+    junitVersion = '4.13.2'
+    robolectricVersion = '4.17'
+    androidxTestCoreVersion = '1.7.0'
+}

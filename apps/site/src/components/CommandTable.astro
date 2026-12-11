@@ -1,0 +1,84 @@
+---
+// One group of the CLI's command reference, from the CLI's own list (apps/cli/src/commands.ts), the
+// one `ensydo help` prints; apps/cli/src/commands.test.ts keeps it complete. The page writes the
+// group headings itself, so they show up in "On this page".
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import { COMMAND_GROUPS, commandSlug } from '../../../cli/src/commands';
+
+interface Props {
+  group: string;
+}
+
+const group = COMMAND_GROUPS.find((g) => g.title === Astro.props.group);
+if (!group) throw new Error(`No command group "${Astro.props.group}"`);
+const md = await createMarkdownProcessor({ smartypants: false });
+const inline = async (text: string) =>
+  (await md.render(text)).code.replace(/^<p>/, '').replace(/<\/p>\s*$/, '');
+const seen = new Map<string, number>();
+const commands = await Promise.all(
+  group.commands.map(async (c) => {
+    // `ensydo-…`: plain `agents` would be the "Agents" heading's id too.
+    const slug = `ensydo-${commandSlug(c)}`;
+    const n = (seen.get(slug) ?? 0) + 1;
+    seen.set(slug, n);
+    return {
+      id: n === 1 ? slug : `${slug}-${n}`,
+      usage: ['ensydo ' + c.usage[0], ...c.usage.slice(1).map((l) => '    ' + l)].join('\n'),
+      html: c.text ? await inline(c.text) : '',
+    };
+  }),
+);
+---
+
+{group.note && <p class="note">{group.note[0]!.toUpperCase() + group.note.slice(1)}.</p>}
+<dl class="cmds not-content">
+  {
+    commands.map((c) => (
+      <div class="cmd" id={c.id}>
+        <dt>
+          <code class="usage" set:text={c.usage} />
+        </dt>
+        {c.html && <dd set:html={c.html} />}
+      </div>
+    ))
+  }
+</dl>
+
+<style>
+  .note {
+    color: var(--sl-color-gray-2);
+  }
+  .cmds {
+    margin-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+  .cmd {
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  .usage {
+    display: block;
+    padding: 0.4rem 0.6rem;
+    border-radius: 0.25rem;
+    background: var(--sl-color-gray-6);
+    overflow-x: auto;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    color: var(--sl-color-white);
+    white-space: pre;
+  }
+  dd {
+    margin: 0.45rem 0 0;
+    font-size: var(--sl-text-sm);
+    line-height: 1.6;
+    color: var(--sl-color-gray-2);
+  }
+  dd :global(code) {
+    font-size: 0.875em;
+    background: var(--sl-color-gray-6);
+    padding: 0.05rem 0.3rem;
+    border-radius: 0.2rem;
+    overflow-wrap: anywhere;
+  }
+</style>

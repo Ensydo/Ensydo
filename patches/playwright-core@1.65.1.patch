@@ -1,0 +1,24 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index c09d4f45f03b4cb41bbec4c42c30ed092272b6a9..98f8be93c2d2518ac45e4e4f8b722062c0cd2f30 100644
+--- a/lib/coreBundle.js
++++ b/lib/coreBundle.js
+@@ -21577,7 +21577,8 @@ var init_dom = __esm({
+       }
+       async _retryAction(progress2, actionName, action, options) {
+         let retry2 = 0;
+-        const waitTime = [0, 20, 100, 100, 500];
++        // Ensydo: retried every 100 ms at most, not 500 (e2e waits rounded up to the next 500 ms).
++        const waitTime = [0, 20, 50, 100];
+         while (true) {
+           if (retry2) {
+             progress2.log(`retrying ${actionName} action${options.trial ? " (trial run)" : ""}`);
+@@ -25620,7 +25621,8 @@ var init_frames = __esm({
+         return result2;
+       }
+       async retryWithProgressAndBackoff(progress2, action) {
+-        const backoffScale = [20, 50, 100, 100, 500];
++        // Ensydo: polled every 100 ms at most, not 500 (expect() waits rounded up to the next 500 ms).
++        const backoffScale = [20, 50, 100];
+         if (progress2.timeout) {
+           while (backoffScale.length && backoffScale[backoffScale.length - 1] > progress2.timeout / 5)
+             backoffScale.pop();

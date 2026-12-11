@@ -1,0 +1,4 @@
+# A single letter searches word starts only
+
+- **One character typed into search finds only words starting with it** ("r" finds "Report" and "the rest", not "port"); two characters or more match anywhere in a word. Same rule in the app, the CLI's `--search` and MCP `search_tasks` (core `match.ts`), and the marks follow it. **Why:** one letter inside words matches nearly every task, so the first letter typed showed fifty arbitrary hits and was the slowest search of all; at word starts it gives fewer, better ones.
+- **The results follow the field a frame later**, the latest text only: the letter paints first, and typing on before the search ran skips it. Enter right after typing waits for the results of what's typed, then chooses. **Why:** in a big account the first letter held up the field until every task had been searched and fifty rows built.

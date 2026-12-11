@@ -1,0 +1,917 @@
+/* The islands (BOuZt1bm, uv3lhwMY; chosen in the /dev/islands lab): every
+   floating surface is one material, the sidebar a floating island (its head has the tools), the task
+   panel an island, the header a pill once the view is scrolled (all or nothing), menus, popovers,
+   sheets and dialogs in the same material. On with <html data-islands> (lib/islands.ts, which also
+   keeps the sizes the CSS can't know: the header pill's place, the centred layout). Builds on the
+   glass (glass.css): the header laid over the view, the view's scroller [data-glass-scroller].
+   Desktop rules are scoped to :not([data-glass-phone]) (lib/glass.ts marks phones).
+
+   Surfaces are pseudo-elements so they can change shape (into a pill) on their own, without laying
+   out what's in them, and so the shadow isn't clipped (a clip-path would cut it off). Always
+   box-shadow, never a drop-shadow filter: a filter makes its element a backdrop root and the blur
+   sees nothing. */
+
+html[data-islands] {
+  /* 70 % of the colour (78 % dark) mixed over the page's: solid, no blur
+     (Ir5myzEx: no blurs at all; src/lib/no-glass.test.ts). */
+  --island-tint: 70%;
+  /* In light the page's own colour (layout.css's base): only the shadow lifts an island off the
+     page (fqSwRzrC: the grey was too dark). Dark too (the
+     lighter derived grey drew brown in Brave, which drops the hue of `oklch(from … c h)`). */
+  --island-base: var(--background);
+  --island-bg: color-mix(in oklab, var(--island-base) var(--island-tint), var(--background));
+  /* On the light page only the shadow lifts an island off it: a soft contact edge all round, a
+     close shadow and a wide, low one, not too far below, so the top edge shows too (fqSwRzrC).
+     The app's float shadow (layout.css, "Shadows") round a hairline ring, 0.5 px (one device pixel
+     on hi-DPI) of 7 % black: on the near-white page an island's top edge vanished into it, the
+     shadow falls below. Menus, popovers and sheets are islands too, so
+     the ring is here and not in --shadow-float, which what isn't an island also wears (drag
+     previews, the phone's +, the help demos) and the tuner rewrites. */
+  --island-ring: 0 0 0 0.5px rgb(0 0 0 / 0.07);
+  --island-shadow: var(--island-ring), var(--shadow-float);
+  /* The same edge for a surface cut while it moves (lib/motion/grow-shadow.ts' stand-in, under a
+     filter): a drop-shadow has no spread and snaps its offset to whole px, so the ring is a blur
+     round the shape, its strength matched to the ring's per pixel density (blurs under ~0.9 device
+     px aren't drawn): measured against the ring above the top edge, 1×, 1.25–1.5×, 2–3×
+     (brand-impl/edge/drop-match.mjs). Change it with --island-ring. */
+  --island-edge-drop: drop-shadow(0 0 1px rgb(0 0 0 / 0.12));
+  --island-drop: var(--island-edge-drop) var(--shadow-float-drop);
+  /* The inner highlight: a brighter top edge, a whisper of a rim (shows only over colour) */
+  --island-rim: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  /* The material as it shows over the page, solid: for what stays put over details scrolled
+     under it (a title row, the comment field), so it's no band of its own */
+  --island-solid: color-mix(in oklab, var(--island-base) var(--island-tint), var(--background));
+  /* The sidebar's, the task panel's and card's corners */
+  --island-r: 18px; /* = --radius-page (layout.css), written out: scripts read this value */
+  /* The header's pill: rounded, not round. What's in it is concentric:
+     its corners less the room between (Updates' and History's tabs, below). */
+  --island-pill-r: 14px;
+  /* From the window's edges */
+  --island-inset: 10px;
+  /* The header pill and the "to the top" button coming and going */
+  --island-dur: 250ms;
+  --island-ease: var(--ease-in-out);
+}
+/* Reduced motion (the Animations setting too): the pill and the button come and go at once */
+@media (min-resolution: 1.25dppx) {
+  html[data-islands]:not(.dark) {
+    --island-edge-drop: drop-shadow(0 0 0.75px rgb(0 0 0 / 0.16));
+  }
+}
+@media (min-resolution: 1.75dppx) {
+  html[data-islands]:not(.dark) {
+    --island-edge-drop: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.2));
+  }
+}
+html[data-islands][data-motion='reduced'] {
+  --island-dur: 0ms;
+}
+html.dark[data-islands] {
+  --island-tint: 78%;
+  --island-base: var(--background);
+  /* A 3 % hairline inside the surface and a faint top highlight, no outer ring. The bright top
+     line is gone (graphite lab: the rim, the ring and the top highlight stacked up
+     read as bright lines along the top and bottom of every island and the phone's pill); 4 %
+     brings back just enough of it that an island's top edge doesn't sink into the dark page,
+     where a shadow can't show it. Keep it that faint. The ring is 3 %, not 7 %. */
+  --island-rim: inset 0 1px 0 rgb(255 255 255 / 0.04), inset 0 0 0 1px rgb(255 255 255 / 0.03);
+  --island-ring: 0 0 0 0.5px rgb(0 0 0 / 0);
+  /* Cut while it moves (the stand-in under a filter can't draw inside the shape): the top
+     highlight as a line just above its top edge, the same 4 % */
+  --island-edge-drop: drop-shadow(0 -1px 0 rgb(255 255 255 / 0.04));
+}
+
+/* ================================================================== Sidebar: the page under it */
+
+/* One page colour behind everything (no grey sidebar column, no white card for the list) */
+html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-wrapper'] {
+  background: var(--background) !important;
+}
+html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-inset'] {
+  background: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ================================================================== Sidebar: island */
+
+/* The container moves in from the window's edges; its surface is its ::before. */
+html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-container'][data-probe='sidebar'] {
+  margin-inline-start: var(--island-inset) !important;
+  top: var(--island-inset) !important;
+  bottom: var(--island-inset) !important;
+  height: auto !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  /* (The container clips by default: the island's shadow was cut square at its edges, its
+     corners showed a square notch. Its lists clip themselves, below.) */
+  overflow: visible !important;
+}
+html[data-islands]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--island-r);
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+  transition-property: opacity, scale;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands]:not([data-glass-phone]) [data-sidebar-handle] {
+  translate: var(--island-inset) 0;
+}
+/* The list starts a gap after the island. (Desktop only also before lib/glass.ts has marked a
+   phone: its first frame put the page 20 px in, link-start.spec.) */
+@media (min-width: 768px) {
+  html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-inset'] {
+    margin-inline-start: calc(2 * var(--island-inset));
+  }
+}
+/* The sidebar's lists clipped to the island's rounded corners (their scroller) */
+html[data-islands]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  [data-slot='sidebar-content'] {
+  border-radius: var(--island-r);
+}
+
+/* Folded: the app slides the container off to the window's left and lets its overflow cut off
+   the lists (which stay put, counter-moved). The island shows its shadow past the container's
+   edges, so it doesn't clip: the lists are cut off by a clip of their own, sliding with it, to
+   what's left of the container (nothing, once it's away). (8 px out on the other sides: a focused
+   list's ring at the island's edge, touch-ups.spec.) */
+html[data-islands]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  > [data-slot='sidebar-inner'] {
+  clip-path: inset(-8px);
+  transition-property: translate, clip-path !important;
+}
+html[data-islands]:not([data-glass-phone])
+  [data-state='collapsed']
+  [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek])
+  > [data-slot='sidebar-inner'] {
+  clip-path: inset(-8px var(--sidebar-width) -8px -8px);
+}
+
+/* Folding, the island narrows from its right to its left edge as the container slides (not the
+   container's box sliding off the window's left edge, its corners and shadow with it), and is
+   gone once folded. */
+html[data-islands]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  /* motion-exception: the island's edge is a pseudo-element that narrows (left, width) as the sidebar folds */
+  transition-property: opacity, scale, left, width;
+  /* (With the fold's slide, its timing: at the islands' own 250 ms its edge ran ahead of the lists'.) */
+  transition-duration: var(--motion-panel);
+}
+html[data-islands]:not([data-glass-phone])
+  [data-state='collapsed']
+  [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek])::before {
+  left: var(--sidebar-width);
+  width: calc(100% - var(--sidebar-width));
+  opacity: 0;
+}
+
+/* ================================================================== Task card */
+
+/* An open task's card in the list (and a new task's, the same surface), on a board, beside its
+   task, enlarged: the islands' material and style, exactly as the sidebar's and the panel's
+   (8a2GPLCW); on phones too, as their header pill's, nav pill's and
+   sheets'. Its corners are the island's (FloatTaskCard's RADIUS);
+   the shadow it loses to its clip while it rides is a layer of its own (FloatTaskCard). */
+html[data-islands] [data-float-card] {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-rim), var(--island-shadow) !important;
+}
+/* Open task: the card (in a list, on a board, beside a board's card, a new task's) and the task
+   panel are their own colour, frosted at their own strength (layout.css "An open task", MST5iRZh),
+   not the page's like the other islands. The material's colours are set again here, on the
+   surface, so everything in it that paints it solid (the stand-in under a riding card, its title
+   and bottom rows while they cover what scrolls under them: --island-solid) is the same colour
+   and no band of its own. */
+html[data-islands] :is([data-float-card], [data-testid='detail-panel']) {
+  --island-base: var(--open-card);
+  --island-tint: var(--open-card-tint);
+  --island-bg: color-mix(in oklab, var(--island-base) var(--island-tint), var(--background));
+  --island-solid: color-mix(in oklab, var(--island-base) var(--island-tint), var(--background));
+}
+/* In the calendar a task's card is a popover's material, as an event's card beside it, not the
+   open task's lighter colour (vIohy5ee) */
+html[data-islands] [data-float-card][data-cal] {
+  --island-base: var(--background);
+  --island-tint: 70%;
+}
+html.dark[data-islands] [data-float-card][data-cal] {
+  --island-tint: 78%;
+}
+/* A phone's card full screen is the screen, edge to edge: nothing to cast a shadow on */
+html[data-islands][data-glass-phone] [data-float-card][data-state='full'] {
+  box-shadow: none !important;
+}
+/* Open in place (in the list, and a new task's card there), on phones and desktops: the islands'
+   material like every surface (frosted: blurred, in light the page's own colour, no grey; in dark
+   the sidebar's colour, fqSwRzrC), with the islands' rim, shadow and corners; nothing shades the
+   page behind it (FloatCards, MainPane). Enlarged on a desktop it's the task panel. (O9icEPVO: no gray; every surface blurs.) */
+html[data-islands] [data-float-card]:not([data-on-board], [data-side-of-card]) {
+  transition: background-color var(--motion-morph) var(--ease-in-out);
+}
+html[data-islands]
+  :is([data-float-card], [data-testid='task-sheet'])
+  :is(.bg-background, .bg-popover) {
+  background: transparent !important;
+}
+/* The keyboard's height under a sheet in the Android app (BottomSheet: its bottom stands on it),
+   set and eased on the sheet itself. */
+@property --sheet-kb {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* The phone's task sheet: its parts are its own solid colour (--island-solid, the material over
+   the page), whatever its shade shows around it (no blur, Ir5myzEx). The shade's
+   strength (BottomSheet's: black 40 %, 15 % in light, glass.css) stays the islands tuner's. */
+html[data-islands] [data-testid='task-sheet'] {
+  --sheet-scrim: 0.4;
+}
+html[data-islands][data-glass]:not(.dark) [data-testid='task-sheet'] {
+  --sheet-scrim: 0.15;
+}
+
+/* ================================================================== Task panel (desktop) */
+
+html[data-islands]:not([data-glass-phone]) [data-testid='detail-panel'] {
+  top: var(--island-inset) !important;
+  bottom: var(--island-inset) !important;
+  inset-inline-end: var(--island-inset) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: var(--island-r) !important;
+}
+html[data-islands]:not([data-glass-phone]) [data-testid='detail-panel']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--island-r);
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+  transition-property: opacity, scale;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands]:not([data-glass-phone])
+  [data-testid='detail-panel']
+  :is(.bg-background, .bg-popover) {
+  background: transparent !important;
+}
+/* Its title row, stuck over the details scrolled under it, hides them (AisYoJxu), and so does the
+   comment field stuck at its bottom while writing (HzcFgYm6: it was see-through): the island's
+   colour as it shows over the page, solid, so it's no band of its own. A phone card's title
+   folded into a line at its top too: the fade under it only clears the scroller's top, and as
+   the card grows over its text the text showed through it (hBvJP1vi). */
+html[data-islands]:not([data-glass-phone])
+  [data-testid='detail-panel']
+  :is([data-sticky-top], [data-sticky-bottom], [data-detail-foot]),
+html[data-islands]
+  :is([data-float-card], [data-testid='task-sheet'])
+  :is([data-sticky-top], [data-sticky-bottom]),
+html[data-islands] [data-testid='task-sheet'] [data-detail-foot],
+html[data-islands] [data-testid='task-sheet'] [data-sheet-footer],
+html[data-islands] [data-float-card][data-morphing] [data-detail-foot]:not([data-foot-over]),
+html[data-islands] [data-float-card] [data-testid='card-folded-title'] {
+  background: var(--island-solid) !important;
+}
+/* The phone sheet's bottom row: half open, it stays at the screen's bottom over the details
+   (BottomSheet), which ran under its buttons (jnl3cJF3). Solid above, and the details fade into
+   it over a short band above it. */
+html[data-islands] [data-testid='task-sheet'] [data-sheet-footer] {
+  position: relative;
+  z-index: 11;
+}
+html[data-islands] [data-testid='task-sheet'] [data-sheet-footer]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 1.25rem;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--island-solid));
+}
+/* A card's bottom row covers nothing at rest (its details scroll above it, not under it): the
+   card's own glass, not an opaque band in it (v4tZUwlu: this part of the ui must not look like an
+   opaque background). Only while the card grows or shrinks is it the solid cover above. */
+html[data-islands] [data-float-card]:not([data-morphing]) [data-detail-foot] {
+  background: transparent !important;
+}
+
+/* ================================================================== Centred, left */
+
+/* The list's place (lib/islands.ts, placeLayout): its column right after the sidebar island at
+   the window's left, the panel just right of it (--ic-island from the window's left, --ic-panel from the inset's). The sidebar keeps
+   its room in the flow, so the app's pane keeps its width and the task panel its own (resizable)
+   width. The list's pane spans on to the window's right edge (or the panel's left) so its
+   scrollbar is there; the column's place is its padding (--gs, --ge). */
+html[data-islands][data-islands-centred]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar'] {
+  /* (Moved by its translate, on top of the fold's own slide: one transition runs both, the app's,
+     which is !important in its layer. A margin jumped while the slide ran.) */
+  translate: calc(var(--ic-island) - var(--island-inset)) 0 !important;
+}
+html[data-islands][data-islands-centred]:not([data-glass-phone])
+  [data-state='collapsed']
+  [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]) {
+  translate: calc(var(--ic-island) - var(--island-inset) - var(--sidebar-width)) 0 !important;
+}
+html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-sidebar-handle] {
+  translate: var(--ic-island) 0;
+}
+/* Folding moves the list beside the island: the sidebar's edge glides there with the fold, as the
+   container slides (the app's own --motion-panel, ease-in-out). (It jumped 200 px in one frame.) */
+html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-sidebar-handle] {
+  transition-property: translate;
+  transition-duration: var(--motion-panel);
+  transition-timing-function: var(--ease-in-out);
+}
+
+/* Laid out anew by a window resized or a board or the calendar shown (lib/islands.ts, instant):
+   the island, its surface, what's on it and the sidebar's edge are at their new place at once,
+   together. (The container's translate glided, so its surface did, while its lists jumped:
+   zCKn9V13. Only the panel's snap and the fold glide.) */
+html[data-islands-instant]:not([data-glass-phone])
+  :is(
+    [data-slot='sidebar-container'][data-probe='sidebar'],
+    [data-slot='sidebar-container'][data-probe='sidebar'] > [data-slot='sidebar-inner'],
+    [data-sidebar-handle],
+    [data-testid='sidebar-peek-zone']
+  ),
+html[data-islands-instant]:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  transition: none !important;
+}
+
+html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-list-pane] {
+  margin-inline-end: var(--ic-end, 0px) !important;
+}
+/* Beside a list: at the layout's place for it (--ic-panel, from the inset's left), else just past
+   the window's edge (DetailCard slides it in and out on the motion runtime, with the sheet). */
+html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-testid='detail-panel'] {
+  left: var(--ic-panel, calc(100% + var(--island-inset))) !important;
+  right: auto !important;
+}
+
+/* ================================================================== Header */
+
+/* No glass band over the view: the header becomes a pill instead */
+html[data-islands] [data-list-pane]::before {
+  display: none !important;
+}
+/* Views without a page header (the calendar: its toolbar and day row are its top) keep the
+   shipped glass under them with a pill header: there's no title to make a pill of. */
+html[data-islands][data-islands-noheader] [data-list-pane]::before {
+  display: block !important;
+}
+
+/* Desktop: what scrolls out of view behind the pill fades into the page above the list (the band's
+   own layer, as a fade: the page's colour down to the pill's middle, nothing 24 px below it). It
+   comes with the pill. (Phones: the status bar's fade does it, below.) */
+html[data-islands]:not([data-islands-noheader]):not([data-glass-phone]) [data-list-pane]::before {
+  display: block !important;
+  visibility: visible !important;
+  height: 80px !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  background: linear-gradient(var(--glass-page) 0, var(--glass-page) 33px, transparent) !important;
+  border-radius: 0 !important;
+  opacity: 0;
+  transition: opacity var(--island-dur) var(--island-ease);
+}
+html[data-islands][data-islands-scrolled]:not([data-islands-noheader]):not([data-glass-phone])
+  [data-list-pane]::before {
+  opacity: 1;
+}
+
+/* --- One pill: around the header's row (title and tools), near the top of the list's column.
+   At rest (the view at its top) the title and tools sit plainly on the page, no
+   surface. Scrolled past the threshold (data-islands-scrolled, all or nothing), the row moves up
+   and its title gets smaller (transforms) and the surface fades and grows in round it, over a set
+   time; back at the top all of it goes back. Its place: lib/islands.ts (--ih-*). */
+html[data-islands] [data-list-pane] > [data-page-top] > header::before {
+  content: '';
+  position: absolute;
+  left: var(--ih-x, 0px);
+  top: var(--ih-y, 8px);
+  width: var(--ih-w, 100%);
+  height: var(--ih-h, 44px);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--island-pill-r);
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+  /* (Counter to the row's own move: the pill stays where it is, the row comes to it.) */
+  translate: 0 calc(-1 * var(--ih-dy, 0px));
+  opacity: 0;
+  scale: 0.94;
+  /* (The surface is there before the row has arrived: rows under the title showed through it
+     while it faded in at the row's pace.) */
+  transition-property: opacity, scale;
+  transition-duration: calc(0.6 * var(--island-dur)), var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands] [data-list-pane] > [data-page-top] > header {
+  transition-property: translate, opacity;
+  transition-duration: var(--island-dur), 160ms;
+  transition-timing-function: var(--island-ease), linear;
+}
+/* Phones, the list moving under a finger (lib/scroll-chrome.ts, Te60Nzzu): the pill steps back,
+   mostly see-through, and comes back once the finger's up (MobileNav.svelte: the bar with + too). */
+html[data-islands][data-islands-scrolled][data-chrome-moving][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header {
+  opacity: 0.4;
+  transition-duration: var(--island-dur), 90ms;
+}
+html[data-islands]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  :is(
+    [data-islands-title],
+    [data-islands-name],
+    [data-islands-title] > span,
+    [data-islands-tool],
+    [data-slot='sidebar-trigger']
+  ) {
+  transition-property: translate, scale, opacity;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+  transform-origin: 0 50%;
+}
+/* Once scrolled: the pill */
+html[data-islands][data-islands-scrolled] [data-list-pane] > [data-page-top] > header {
+  translate: 0 var(--ih-dy, 0px);
+}
+html[data-islands][data-islands-scrolled] [data-list-pane] > [data-page-top] > header::before {
+  opacity: 1;
+  scale: 1;
+}
+/* Phones: the pill's ends round, as the nav pill's (FXIo1OPH: the 14 px corners clashed with the bar's round ends): half its height (lib/islands.ts
+   PHONE_PILL), which Updates' and History's tabs below and the top fade's hole follow. */
+html[data-islands][data-glass-phone] {
+  --island-pill-r: 26px;
+}
+/* Updates' and History's tabs (MainPane's [data-islands-tabs]): once scrolled, the header's pill
+   takes them in, one glass pill (mockup and /dev lab): phones right under
+   its row, desktops in it, right of the title. Their move and the pill round them: lib/islands.ts
+   tabsInPill (--it-*). */
+html[data-islands] [data-list-pane] > main > [data-islands-tabs] {
+  z-index: 11;
+  transition-property: translate;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands][data-islands-scrolled] [data-list-pane] > main > [data-islands-tabs] {
+  translate: var(--it-tx, 0px) var(--it-ty, 0px);
+}
+/* (Also at rest, where it's faded out: going back to the top, it fades with the tabs still in it
+   rather than snapping back to the row's size round bare rows.) */
+html[data-islands]
+  [data-list-pane]:has(> main > [data-islands-tabs])
+  > [data-page-top]
+  > header::before {
+  left: var(--it-x, var(--ih-x, 0px));
+  top: var(--it-y, var(--ih-y, 8px));
+  width: var(--it-w, var(--ih-w, 100%));
+  height: var(--it-h, var(--ih-h, 44px));
+}
+/* Concentric with the pill: the strip's corners the pill's less the room
+   between (TABS_INSET), the tab's less the strip's padding too */
+html[data-islands] [data-islands-tabs] [data-slot='tabs-list'] {
+  border-radius: calc(var(--island-pill-r) - 4px);
+}
+html[data-islands]
+  [data-islands-tabs]
+  [data-slot='tabs-list']
+  > :is([data-slot='tabs-trigger'], [data-segment-thumb]) {
+  border-radius: calc(var(--island-pill-r) - 7px);
+}
+/* The title, with the list's icon, a size smaller in the pill */
+html[data-islands][data-islands-scrolled]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  [data-islands-title] {
+  scale: 0.74;
+}
+/* Phones: the icon, the name (with its section ▾) and ⋯. The sidebar's button (☰) goes and the
+   title moves to its place. The
+   name gets the room that frees (lib/islands.ts: --ih-dx, --ih-nw). */
+html[data-islands][data-islands-scrolled][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  [data-islands-title] {
+  scale: var(--ih-s, 0.78);
+  translate: var(--ih-dx, 0px) 0;
+}
+/* (The roomier pill, Z7WmLOS6: the name semibold in it, the
+   buttons 8 px from its end, lib/islands.ts.) */
+html[data-islands][data-islands-scrolled][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  [data-islands-name]
+  > h1 {
+  font-weight: 600;
+}
+html[data-islands][data-islands-scrolled][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  > [data-islands-tool] {
+  translate: var(--ih-tx, 0px) 0;
+}
+html[data-islands][data-islands-scrolled][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  [data-slot='sidebar-trigger'] {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-islands][data-islands-scrolled][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  [data-islands-name] {
+  flex: none;
+  width: var(--ih-nw, auto);
+}
+/* What the header wraps onto its own line (Today's date, a board's description) stays out of
+   the pill: it fades. */
+html[data-islands] [data-list-pane] > [data-page-top] > header > .basis-full {
+  transition-property: opacity, visibility;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands][data-islands-scrolled]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  > .basis-full {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Phones: View and ⋯ 16 px apart, icon to icon (FXIo1OPH): their 44 px tap
+   areas overlap by what's round their 20 px icons and the row's gap. */
+html[data-islands][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  > [data-testid='view-options']
+  + [data-header-more] {
+  margin-inline-start: calc(16px - 24px - 0.25rem);
+}
+/* The tools in the pill: no hover square round them sticking out of it. Not a view switcher's
+   choices (ViewSwitch, the Routines page's): rounded rectangles in their track (EZxWvPi1). */
+html[data-islands] [data-list-pane] > [data-page-top] > header button:not([data-tool-track] > *) {
+  border-radius: 999px;
+}
+
+/* Section headings don't stick under a pill: the rows pass under it and round it, and the
+   header names the section scrolled to (its ▾). Nor do they stand above the rows (their z 5 is
+   for sticking): they fade under the view's edges as the rows do (they
+   must not stay solid over the fades, z 4). */
+html[data-islands] [data-glass-scroller] [data-sticky-heading] {
+  position: relative !important;
+  top: auto !important;
+  clip-path: none !important;
+  z-index: auto !important;
+}
+
+/* ================================================================== Phone: nav pill */
+
+/* The same material, drawn by the pill's own surface; its shadow and rim the islands' (at rest,
+   as the shipped glass has it: round a menu-sized box mid-grow it drew a giant pill). */
+html[data-islands] .pill-surface-clip {
+  background: var(--island-bg) !important;
+}
+html[data-islands] .pill-shape[data-landed] .pill-surface-clip {
+  box-shadow: var(--island-rim);
+}
+html[data-islands] .pill-shape[data-landed] {
+  box-shadow: var(--island-shadow);
+}
+html[data-islands] .pill-rim {
+  display: none !important;
+}
+html[data-islands] .pill-edge {
+  background: transparent !important;
+}
+/* (Also in dark: glass.css's dark edge glow, `html.dark[data-glass] .pill-edge`, is a notch
+   stronger than the rule above and drew a white gradient round the islands' pill, 16 % at the
+   top, on top of the island's own rim: a bright line along the top and bottom.) */
+html.dark[data-islands] .pill-edge {
+  background: transparent !important;
+}
+/* At rest the edge layer is the pill's hairline itself: the surface is clipped a pixel inside the
+   shape, so the island's rim (an inset shadow on the surface) falls in the part clipped away, and a
+   transparent edge left a see-through ring: the page unblurred, text under the pill showing as a
+   broken grey line round it. Opaque, the island's base under its 7 % rim. */
+html.dark[data-islands] [data-testid='nav-bar']:not([data-card]) .pill-edge {
+  background: color-mix(in oklab, var(--island-solid), white 7%) !important;
+}
+/* Grown into its menu: the same material (on the edge layer, clipped to the shape, as shipped) */
+html[data-islands] [data-testid='nav-bar'][data-card] .pill-edge {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-rim);
+}
+html[data-islands] [data-testid='nav-bar'][data-card] .pill-surface-clip {
+  background: transparent !important;
+  box-shadow: none;
+}
+html[data-islands] [data-testid='nav-bar'][data-card] .pill-shape[data-landed] {
+  box-shadow: var(--island-shadow);
+}
+
+/* Phones in light: the two pills (the nav pill, the menu it grows into with it, and the list
+   header's) are the page's colour (white, 9yDDL6H6) frosted: at 78 %,
+   blurred, with a super faint top edge to keep them off the page
+   (fqSwRzrC). Their own copy of the material's variables,
+   so cards and sheets keep theirs. Dark keeps the islands' material. */
+html[data-islands][data-glass-phone]:not(.dark)
+  :is([data-testid='nav-bar'], [data-list-pane] > [data-page-top] > header) {
+  --island-bg: color-mix(in oklab, var(--background) 78%, var(--background));
+  --island-rim: inset 0 1px 0 rgb(0 0 0 / 0.07);
+}
+/* The floating search (FloatSearch) comes loose from the bar's card: the bar's material, as the
+   bar's (its own rule: the islands tuner reads the one above by its selector). */
+html[data-islands][data-glass-phone]:not(.dark) [data-fs-float-card] {
+  --island-bg: color-mix(in oklab, var(--background) 78%, var(--background));
+  --island-rim: inset 0 1px 0 rgb(0 0 0 / 0.07);
+}
+/* (The nav pill's surface is clipped a pixel inside its shape, round which its edge layer shows:
+   the top edge is drawn there, fading out down its round ends. Open, the edge is the menu's card.) */
+html[data-islands][data-glass-phone]:not(.dark)
+  [data-testid='nav-bar']:not([data-card])
+  .pill-edge {
+  /* (Opaque: a transparent half let the page show through the ring, unblurred.) */
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--background), black 7%),
+    var(--background) 50%
+  ) !important;
+}
+
+/* Go to's search on the keyboard (FloatSearch, the floating search): the bar's card come loose,
+   in its material (the same glass/island styling as everything else) */
+html[data-islands] [data-fs-float-card] {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-rim), var(--island-shadow) !important;
+}
+
+/* ================================================================== Menus: the same material */
+
+html[data-islands]
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='popover-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    .rounded-t-sheet.bg-popover,
+    [data-slot='sheet-content']:not([data-slot='sidebar']),
+    [data-testid='batch-bar'].bg-popover
+  ) {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-rim), var(--island-shadow) !important;
+  border-color: transparent !important;
+}
+/* The When menu on desktops (DueEditor): its surface is the box inside the popover, which a clip
+   resizes as its pages change, and its shadow a layer beside that box (rYurWYAp: it was solid,
+   the popover's glass hidden under it). A page beside it is built the same way (2vuEaFFg). */
+html[data-islands] [data-slot='popover-content']:has(> [data-due-surface]) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+html[data-islands] [data-due-surface] {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-rim) !important;
+}
+html[data-islands] [data-due-shadow] {
+  box-shadow: var(--island-shadow) !important;
+}
+/* The Inbox that + is dragged onto on phones: a chip of the same material, lit in the primary
+   colour while + is over it */
+html[data-islands] [data-testid='add-drop-inbox'] {
+  box-shadow: var(--island-rim), var(--island-shadow);
+  border-color: transparent;
+}
+html[data-islands] [data-testid='add-drop-inbox']:not(.bg-primary) {
+  background: var(--island-bg);
+}
+html[data-islands] [data-slot='sidebar'][data-mobile] {
+  background: var(--island-bg) !important;
+  box-shadow: var(--island-shadow) !important;
+  border-inline-end: 0 !important;
+}
+/* Closed, it waits just out of sight: its shadow must not reach into the screen (A4: a grey strip
+   down the left edge of every phone screen). It fades in with the slide. */
+html[data-islands] [data-slot='sidebar'][data-mobile][data-drawer='closed'] {
+  box-shadow: none !important;
+}
+
+/* ================================================================== What the app tells
+
+   One surface for everything the app tells (bJcSv1Do): the Undo pill, notes, the crash note, the activity card and its
+   capsule, every banner (problems, offers, invitations). The islands' material, no border; the
+   colour of what it says lives in a tinted icon disc (`.island-disc`), never in the surface. */
+.island-surface {
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+}
+html[data-islands] .island-surface {
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+}
+/* A banner's icon in its tone's colour, on a soft disc of it */
+.island-disc {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+
+/* ================================================================== To the top, to the bottom */
+
+/* Where they go (lib/islands.ts writes them on the list's pane, their parent): not inherited, so
+   a change restyles them, not every row in the pane (jdiErjNs). */
+@property --islands-totop-r {
+  syntax: '*';
+  inherits: false;
+}
+@property --islands-mid {
+  syntax: '*';
+  inherits: false;
+}
+/* "To the top": a round button of the islands' material at the view's bottom right (phones: above
+   the nav pill), there once the view is scrolled past the threshold: all or nothing, like the
+   pills. "To the bottom" (EhHzs5GI): a smaller one on the same line, centred under the list's rows
+   (lib/islands.ts puts their middle on the pane), there while enough of the list lies below. */
+html :is([data-islands-to-top], [data-islands-to-bottom]) {
+  display: none;
+}
+html[data-islands] :is([data-islands-to-top], [data-islands-to-bottom]) {
+  --islands-totop-r: inherit;
+  --islands-mid: inherit;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: calc(var(--islands-totop-r, 0px) + 1.25rem);
+  bottom: 1.25rem;
+  z-index: 30;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+  cursor: pointer;
+  opacity: 0;
+  scale: 0.8;
+  /* (Out of the tab order while it's away) */
+  visibility: hidden;
+  pointer-events: none;
+  transition-property: opacity, scale, visibility;
+  transition-duration: var(--island-dur);
+  transition-timing-function: var(--island-ease);
+}
+html[data-islands] [data-islands-to-bottom] {
+  right: auto;
+  left: var(--islands-mid, 50%);
+  margin-left: -1.125rem;
+  bottom: 1.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--muted-foreground);
+}
+/* (A finger's room round it: 2.75 rem, like "to the top") */
+html[data-islands] [data-islands-to-bottom]::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem;
+}
+html[data-islands][data-islands-scrolled] [data-islands-to-top],
+html[data-islands][data-islands-more] [data-islands-to-bottom] {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+html[data-islands]
+  :is([data-islands-to-top], [data-islands-to-bottom]):where([data-pointer='mouse'] *):hover {
+  color: var(--primary);
+}
+/* Phones: neither; the jump menu's one button takes their place (JumpMenu.svelte, Te60Nzzu) */
+html[data-islands][data-glass-phone] :is([data-islands-to-top], [data-islands-to-bottom]) {
+  display: none;
+}
+
+/* ================================================================== Android's bars (phones) */
+
+/* (uv3lhwMY) The list runs on under
+   the status bar and the navigation bar, and the page fades into both edges: its colour at the very
+   edge (over most of the bar), to nothing 24 px past it. Android's own 3-button scrim is off
+   (isNavigationBarContrastEnforced = false, MainActivity); the icons are light or dark with the
+   theme (SystemBars.setStyle, lib/native). Without bars (a phone's browser) the page fades into
+   the window's edges the same way, over 24 px. The pills sit below / above the fades. */
+html[data-islands][data-glass-phone] [data-slot='sidebar-wrapper'] {
+  padding-top: 0 !important;
+}
+html[data-islands][data-glass-phone] [data-list-pane] > [data-page-top] {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+/* Never solid at the edge: 70 % of the page's colour at most (3OToP5PM). */
+html [data-islands-fade] {
+  --edge-fade: color-mix(in srgb, var(--glass-page) 70%, transparent);
+  display: none;
+}
+html[data-islands][data-glass-phone] [data-islands-fade] {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* (Under the list's veil, z 9, layout.css `.row-veil`: appended to <body>, after it, at the same
+     z it showed the page's colour at full strength over the veil's bottom.) */
+  z-index: 8;
+  pointer-events: none;
+}
+/* (The page's colour as it shows: shaded under a task open in place) */
+html[data-islands][data-glass-phone] [data-islands-fade='top'] {
+  top: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 24px);
+  background: linear-gradient(
+    to bottom,
+    var(--edge-fade) 0,
+    var(--edge-fade) calc(0.55 * env(safe-area-inset-top, 0px)),
+    transparent
+  );
+}
+/* The light header pill (9yDDL6H6, white glass): the top fade leaves it out (it reached 18 px
+   into it, tinting it and washing out its faint top edge), a hole of its shape: its two crossing
+   bands and a circle in each corner (lib/islands.ts puts its place on the fade). The nav pill is
+   clear of its fade. */
+html[data-islands][data-islands-scrolled][data-glass-phone]:not(.dark)
+  [data-islands-fade='top'][style*='--pill-w'] {
+  --r: min(var(--island-pill-r), var(--pill-h) / 2);
+  --d: calc(2 * var(--r));
+  mask-image:
+    linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0),
+    radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent 100%),
+    radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent 100%),
+    radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent 100%),
+    radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent 100%);
+  mask-repeat: no-repeat;
+  mask-size:
+    100% 100%,
+    calc(var(--pill-w) - var(--d)) var(--pill-h),
+    var(--pill-w) calc(var(--pill-h) - var(--d)),
+    var(--d) var(--d),
+    var(--d) var(--d),
+    var(--d) var(--d),
+    var(--d) var(--d);
+  mask-position:
+    0 0,
+    calc(var(--pill-x) + var(--r)) var(--pill-y),
+    var(--pill-x) calc(var(--pill-y) + var(--r)),
+    var(--pill-x) var(--pill-y),
+    calc(var(--pill-x) + var(--pill-w) - var(--d)) var(--pill-y),
+    var(--pill-x) calc(var(--pill-y) + var(--pill-h) - var(--d)),
+    calc(var(--pill-x) + var(--pill-w) - var(--d)) calc(var(--pill-y) + var(--pill-h) - var(--d));
+  mask-composite: exclude, add, add, add, add, add, add;
+}
+html[data-islands][data-glass-phone] [data-islands-fade='bottom'] {
+  bottom: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  background: linear-gradient(
+    to top,
+    var(--edge-fade) 0,
+    var(--edge-fade) calc(0.55 * env(safe-area-inset-bottom, 0px)),
+    transparent
+  );
+}

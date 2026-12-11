@@ -1,0 +1,107 @@
+---
+// One group of the environment variable reference, from the server's own list
+// (apps/server/src/env-reference.ts), which a server test keeps complete. The page writes the group
+// headings itself, so they show up in "On this page".
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import { ENV_REFERENCE } from '../../../server/src/env-reference';
+
+interface Props {
+  group: string;
+}
+
+const group = ENV_REFERENCE.find((g) => g.title === Astro.props.group);
+if (!group) throw new Error(`No environment variable group "${Astro.props.group}"`);
+const md = await createMarkdownProcessor();
+const inline = async (text: string) =>
+  (await md.render(text)).code.replace(/^<p>/, '').replace(/<\/p>\s*$/, '');
+const vars = await Promise.all(
+  group.vars.map(async (v) => ({
+    ...v,
+    html: await inline(v.description),
+    defaultHtml: v.default ? await inline(v.default) : '',
+  })),
+);
+---
+
+<dl class="env not-content">
+  {
+    vars.map((v) => (
+      <div class="var" id={v.names[0]}>
+        <dt>
+          {v.names.map((name) => (
+            <code>{name}</code>
+          ))}
+        </dt>
+        <dd class="meta">
+          <span class:list={['req', { yes: v.required !== 'no' }]}>
+            {v.required === 'no' ? 'optional' : v.required === 'yes' ? 'required' : v.required}
+          </span>
+          {v.defaultHtml && (
+            <span>
+              default <Fragment set:html={v.defaultHtml} />
+            </span>
+          )}
+        </dd>
+        <dd class="desc" set:html={v.html} />
+      </div>
+    ))
+  }
+</dl>
+
+<style>
+  .env {
+    margin-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+  .var {
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  dt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  dt code {
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    color: var(--sl-color-white);
+    background: var(--sl-color-gray-6);
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+  dd {
+    margin: 0;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.4rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .req.yes {
+    color: var(--sl-color-orange-high);
+    font-weight: 600;
+  }
+  .desc {
+    margin-top: 0.35rem;
+    font-size: var(--sl-text-sm);
+    line-height: 1.6;
+    color: var(--sl-color-gray-2);
+  }
+  .meta :global(code),
+  .desc :global(code) {
+    font-size: 0.875em;
+    background: var(--sl-color-gray-6);
+    padding: 0.05rem 0.3rem;
+    border-radius: 0.2rem;
+    overflow-wrap: anywhere;
+  }
+  .desc :global(a) {
+    color: var(--sl-color-text-accent);
+  }
+</style>

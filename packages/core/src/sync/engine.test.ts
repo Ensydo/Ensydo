@@ -1,0 +1,5200 @@
+import { newId } from '../ids';
+import { describe, expect, it } from 'vitest';
+import { generateKey, keyRecordId, ownerRecordId, readRecordId, settingsRecordId } from '../keys';
+import { toBase64 } from '../encoding';
+import { mergePayloads, normalize, setFields, timeOf } from '../merge';
+import { decryptJson, encryptBytes, encryptJson } from '../record-crypto';
+import { RECORD_DICTIONARY } from '../record-dictionary';
+import { MAX_PAYLOAD_BYTES } from '../protocol';
+import { deflateSync } from 'fflate';
+import { openRecords } from './open';
+import { canonicalJson } from '../canonical';
+import type { ItemPayload, Payload, Stamped } from '../schema';
+import { Hlc } from '../hlc';
+import { mergeIntoMoved, movedIds } from '../repo/moved';
+import { draftFate, drafts, letGoDraft, restoreDraft } from '../repo/drafts';
+import {
+  completeItem,
+  skipItem,
+  undoComplete,
+  createHabit,
+  setCheckin,
+  habitOf,
+  updateHabit,
+  createComment,
+  deleteComment,
+  editComment,
+  markRead,
+  markReminderSeen,
+  markSeen,
+  markLooked,
+  registerDevice,
+  updateChecklist,
+  setAttachmentDeleted,
+  PRUNED,
+  createItem,
+  createList,
+  createSection,
+  deleteItem,
+  descendantIds,
+  deleteSection,
+  deleteList,
+  moveItem,
+  moveTree,
+  changeItem,
+  trashTree,
+  purgeExpired,
+  purgeItems,
+  purgeList,
+  updateItem,
+  updateItems,
+  updateSettings,
+  defaultReminder,
+  defaultReminderOf,
+  DEFAULT_REMINDER,
+  createListFrom,
+  createTemplate,
+  duplicateItem,
+  duplicateList,
+  listContent,
+  updateTemplate,
+  withDefaultReminder,
+  updateList,
+} from '../repo';
+import {
+  checkKey,
+  ensureProfile,
+  updateProfile,
+  openSpaceKey,
+  rotateSpaceKey,
+  sealSpaceKey,
+  storeSpaceKey,
+  trustContact,
+} from '../sharing';
+import {
+  completePendingInvites,
+  nestList,
+  noteInvited,
+  removeFromList,
+  type SharingApi,
+} from '../nesting';
+import { vouch } from '../members';
+import type { MembersResponse, UserInfo } from '../protocol';
+import { project } from '../view';
+import { assignedTasks } from '../tasks';
+import { ownEditsFrom } from '../own-edits';
+import { HISTORY_HOLD_MS, historyEvents } from '../history';
+import {
+  LockedError,
+  META_REMINDERS_UPLOADED,
+  META_RESCUED,
+  NewerDataError,
+  RecordTooLargeError,
+  SyncEngine,
+  unsyncedChanges,
+  type Received,
+} from './engine';
+import { FAKE_USER_ID, FakeServer } from './fake-server';
+import { MemoryStorage, type LocalRecord } from './storage';
+import type { Transport } from './transport';
+
+const userId = FAKE_USER_ID;
+
+class CountingStorage extends MemoryStorage {
+  calls = { all: 0, dirty: 0, bySpace: 0 };
+  async all() {
+    this.calls.all++;
+    return super.all();
+  }
+  async dirty() {
+    this.calls.dirty++;
+    return super.dirty();
+  }
+  async bySpace(spaceId: string) {
+    this.calls.bySpace++;
+    return super.bySpace(spaceId);
+  }
+}
+
+/** Records other than activity history, which waits on the device a while (history.ts) */
+const withoutHistory = (rs: LocalRecord[]) => rs.filter((r) => r.payload?.type !== 'log');
+
+describe('SyncEngine', () => {
+  describe('sync epoch', () => {
+    const E1 = '00000000-0000-4000-8000-0000000000e1';
+    const E2 = '00000000-0000-4000-8000-0000000000e2';
+
+    it('takes the first epoch it hears of as its own: nothing is pulled or pushed again', async () => {
+      const server = new FakeServer();
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+      });
+      const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      await createItem(engine, list, { title: 'x', order: 'a0' });
+      await engine.sync();
+      const pushes = server.pushes.length;
+      server.epoch = E1;
+      await engine.sync();
+      expect(server.pushes.length).toBe(pushes);
+      expect(await storage.getMeta('syncEpoch')).toBe(E1);
+    });
+
+    it('after a restore, pushes what the server lost in its own lists and drops lists it only edited', async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+        historyHoldMs: 0,
+      });
+      const inbox = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      const kept = await createItem(engine, inbox, { title: 'kept', order: 'a0' });
+      await engine.sync();
+      const restored = new Map(server.records);
+      const seq = server.seq;
+
+      // After the dump: a task here, a list of its own, a list someone else shared.
+      const lost = await createItem(engine, inbox, { title: 'lost', order: 'a1' });
+      const mine = await createList(engine, { name: 'Mine', order: 'a1' });
+      const inMine = await createItem(engine, mine, { title: 'in mine', order: 'a0' });
+      const shared = await createList(engine, { name: 'Shared', order: 'a2' });
+      await createItem(engine, shared, { title: 'in shared', order: 'a0' });
+      await engine.sync();
+      server.roles.set(shared, 'editor');
+      await engine.sync();
+
+      // The restore: the server forgets all of that and starts a new epoch.
+      server.records = restored;
+      server.spaces = new Set([userId, inbox]);
+      server.seq = seq;
+      server.epoch = E2;
+      await updateItem(engine, kept, { title: 'kept, edited' });
+      const pushes = server.pushes.length;
+      await engine.sync();
+
+      const titles = (await storage.all())
+        .filter((r) => r.payload?.type === 'item')
+        .map((r) => (r.payload as ItemPayload).fields.title)
+        .sort();
+      expect(titles).toEqual(['in mine', 'kept, edited', 'lost']);
+      expect(await storage.dirty()).toEqual([]);
+      const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
+      expect(sent.some((r) => r.space_id === shared)).toBe(false);
+      for (const id of [kept, lost, inMine])
+        expect([...server.records.values()].some((r) => r.id === id)).toBe(true);
+      expect(server.spaces.has(mine)).toBe(true);
+      expect(await storage.getMeta('syncEpoch')).toBe(E2);
+    });
+
+    it("a mirror's new copy replaces everything here: nothing goes back, not even unsynced changes", async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      server.mirror = true;
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+        historyHoldMs: 0,
+      });
+      const inbox = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      const kept = await createItem(engine, inbox, { title: 'kept', order: 'a0' });
+      const gone = await createItem(engine, inbox, { title: 'deleted there', order: 'a1' });
+      await engine.sync();
+      // The next copy: the other server deleted one task for good meanwhile.
+      const copy = new Map(server.records);
+      for (const [key, r] of copy) if (r.id === gone) copy.delete(key);
+      const seq = server.seq;
+
+      // Here, before the copy comes: a synced task, an edit and a list, then unsynced changes.
+      const synced = await createItem(engine, inbox, { title: 'made here', order: 'a2' });
+      const mine = await createList(engine, { name: 'Mine', order: 'a1' });
+      await createItem(engine, mine, { title: 'in mine', order: 'a0' });
+      await updateItem(engine, kept, { title: 'kept, edited here' });
+      await engine.sync();
+      await purgeItems(engine, [synced]);
+      await createItem(engine, inbox, { title: 'not synced', order: 'a3' });
+      await storage.setMeta(META_REMINDERS_UPLOADED, 'fingerprint');
+
+      server.records = copy;
+      server.spaces = new Set([userId, inbox]);
+      server.seq = seq;
+      server.epoch = E2;
+      const pushes = server.pushes.length;
+      await engine.sync();
+
+      const titles = (await storage.all())
+        .flatMap((r) => (r.payload?.type === 'item' ? [r.payload.fields.title] : []))
+        .sort();
+      expect(titles).toEqual(['kept']);
+      expect((await storage.all()).some((r) => r.spaceId === mine)).toBe(false);
+      expect(await storage.dirty()).toEqual([]);
+      const sent = server.pushes.slice(pushes);
+      expect(sent.flatMap((p) => p.records)).toEqual([]);
+      expect(sent.flatMap((p) => p.purges ?? [])).toEqual([]);
+      expect(sent.flatMap((p) => p.delete_spaces ?? [])).toEqual([]);
+      expect(server.spaces.has(mine)).toBe(false);
+      expect(await storage.getMeta(META_REMINDERS_UPLOADED)).toBe('');
+      expect(await storage.getMeta('syncEpoch')).toBe(E2);
+      // Changes made after that sync as usual.
+      await updateItem(engine, kept, { title: 'kept, edited after' });
+      await engine.sync();
+      expect(await storage.dirty()).toEqual([]);
+      expect(server.pushes.slice(pushes).flatMap((p) => p.records.map((r) => r.id))).toContain(
+        kept,
+      );
+    });
+
+    it('deletions made after the dump stay deleted: a purge, a move and a list, on this device or another', async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      const mk = await generateKey();
+      let now = Date.parse('2026-10-01T12:00:00Z');
+      const make = () =>
+        SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: mk,
+          historyHoldMs: 0,
+          clock: () => now,
+        });
+      const a = await make();
+      const b = await make();
+      const inbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const doomed = await createList(a, { name: 'Doomed', order: 'a2' });
+      const purged = await createItem(a, inbox, { title: 'purged', order: 'a0' });
+      const moved = await createItem(a, inbox, { title: 'moved', order: 'a1' });
+      await createItem(a, doomed, { title: 'in doomed', order: 'a0' });
+      const byB = await createItem(a, inbox, { title: 'purged by b', order: 'a2' });
+      const kept = await createItem(a, inbox, { title: 'kept', order: 'a3' });
+      await a.sync();
+      await b.sync();
+      const dump = {
+        records: new Map(server.records),
+        spaces: new Set(server.spaces),
+        deleted: new Set(server.deleted),
+        seq: server.seq,
+      };
+
+      // After the dump: a deletes for good, moves and deletes a list; b purges one more.
+      await purgeItems(a, [purged]);
+      const copy = await moveItem(a, moved, other);
+      await purgeList(a, doomed);
+      await a.sync();
+      await b.sync();
+      await purgeItems(b, [byB]);
+      await b.sync();
+      await a.sync();
+
+      // The restore, a week later.
+      now += 7 * 24 * 60 * 60 * 1000;
+      server.records = dump.records;
+      server.spaces = dump.spaces;
+      server.deleted = dump.deleted;
+      server.seq = dump.seq;
+      server.epoch = E2;
+      // Either device alone is enough: here b, which never saw the purge made on a as its own.
+      await b.sync();
+      const titles = async (e: SyncEngine) =>
+        (await e.storage.all())
+          .flatMap((r) => (r.payload?.type === 'item' ? [r.payload.fields.title] : []))
+          .sort();
+      expect(await titles(b)).toEqual(['kept', 'moved']);
+      expect((await b.storage.get(copy))?.spaceId).toBe(other);
+      expect(server.spaces.has(doomed)).toBe(false);
+      for (const id of [purged, moved, byB])
+        expect([...server.records.values()].find((r) => r.id === id)?.ciphertext).toBeNull();
+      await a.sync();
+      expect(await titles(a)).toEqual(['kept', 'moved']);
+      expect((await a.storage.all()).some((r) => r.spaceId === doomed)).toBe(false);
+      expect((await a.storage.get(kept))?.spaceId).toBe(inbox);
+      // A new device gets the same.
+      const c = await make();
+      await c.sync();
+      expect(await titles(c)).toEqual(['kept', 'moved']);
+    });
+
+    it("after a restore, seen marks of the old history don't hide news and reminders upload again", async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      const storage = new MemoryStorage();
+      const mk = await generateKey();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+      const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      await createItem(engine, list, { title: 'x', order: 'a0' });
+      await engine.sync();
+      const dump = { records: new Map(server.records), spaces: new Set(server.spaces) };
+      const seq = server.seq;
+      for (let i = 1; i <= 5; i++)
+        await createItem(engine, list, { title: `${i}`, order: `b${i}` });
+      await engine.sync();
+      await markSeen(engine, { [list]: server.seq });
+      await markLooked(engine, { [list]: server.seq });
+      await storage.setMeta(META_REMINDERS_UPLOADED, 'fingerprint');
+      await engine.sync();
+      const old = project(await storage.all()).seen.get(list);
+      expect(old).toBeGreaterThan(seq);
+
+      // The restore: the dump has the mark from before too (another device wrote it).
+      server.records = dump.records;
+      server.spaces = dump.spaces;
+      server.seq = seq;
+      server.epoch = E2;
+      await engine.sync();
+      expect(project(await storage.all()).seen.get(list)).toBeUndefined();
+      expect(project(await storage.all()).looked.get(list)).toBeUndefined();
+      expect(await storage.getMeta(META_REMINDERS_UPLOADED)).toBe('');
+      // A new mark of the new history is kept, below the old one.
+      await markSeen(engine, { [list]: seq + 1 });
+      await engine.sync();
+      expect(project(await storage.all()).seen.get(list)).toBe(seq + 1);
+      const c = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+      await c.sync();
+      expect(project(await c.storage.all()).seen.get(list)).toBe(seq + 1);
+    });
+
+    it('forgets deletions after 40 days', async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      let now = Date.parse('2026-10-01T12:00:00Z');
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+        clock: () => now,
+      });
+      const inbox = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      const old = await createItem(engine, inbox, { title: 'old', order: 'a0' });
+      const recent = await createItem(engine, inbox, { title: 'recent', order: 'a1' });
+      await engine.sync();
+      await purgeItems(engine, [old]);
+      await engine.sync();
+      now += 41 * 24 * 60 * 60 * 1000;
+      await purgeItems(engine, [recent]);
+      await engine.sync();
+      const log = JSON.parse((await storage.getMeta('purgeLog'))!) as { id: string }[];
+      expect(log.map((e) => e.id)).not.toContain(old);
+      expect(log.map((e) => e.id)).toContain(recent);
+    });
+  });
+
+  it('an old version of a description the server brings back does not undo the newer one (crypto review Y-B)', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const device = () =>
+      SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+    const a = await device();
+    const list = await createList(a, { name: 'L', order: 'a0' });
+    const item = await createItem(a, list, { title: 'x', order: 'a0', body: 'first' });
+    await a.sync();
+    const at = [...server.records.keys()].find((k) => k.endsWith(`/${item}`))!;
+    const old = server.records.get(at)!;
+    await updateItem(a, item, { body: 'second' });
+    await a.sync();
+    // The server replays the first version as a newer one.
+    server.records.set(at, { ...old, seq: ++server.seq });
+    for (const e of [a, await device()]) {
+      await e.sync();
+      await e.sync();
+      const p = (await e.storage.get(item))?.payload;
+      expect(p?.type === 'item' && p.fields.body).toBe('second');
+    }
+  });
+
+  it('the identity generation never goes down, and a fresh device starts at this build’s (crypto review Y-E)', async () => {
+    const server = new FakeServer();
+    let identity: number | undefined;
+    const inner = server.transport();
+    const transport: Transport = {
+      ...inner,
+      pull: async (cursors) => ({
+        ...(await inner.pull(cursors)),
+        ...(identity ? { identity } : {}),
+      }),
+    };
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport,
+      userId,
+      masterKey: await generateKey(),
+    });
+    // A server that says no generation (1) to a fresh device.
+    await engine.sync();
+    expect(await engine.identityEpoch()).toBe(2);
+    const anna = {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      email: 'anna@example.org',
+      publicKey: await toBase64(await generateKey()),
+    };
+    await trustContact(engine, anna, true);
+    // The server swaps her key: a warning, not taken silently.
+    const swapped = { ...anna, publicKey: await toBase64(await generateKey()) };
+    expect((await checkKey(engine, swapped)).status).toBe('changed');
+    // Said 2, then 1 again: still 2.
+    identity = 2;
+    await engine.sync();
+    // Her pin was made in this generation: a swap now still warns.
+    expect((await checkKey(engine, swapped)).status).toBe('changed');
+    identity = 1;
+    await engine.sync();
+    expect(await engine.identityEpoch()).toBe(2);
+  });
+
+  describe('drops the server asks for (crypto review Y-G)', () => {
+    const E1 = '00000000-0000-4000-8000-0000000000e1';
+    const E2 = '00000000-0000-4000-8000-0000000000e2';
+
+    it('a restore that no longer lists a list someone else owns keeps what was changed in it here', async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      const engine = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+        historyHoldMs: 0,
+      });
+      const shared = await createList(engine, { name: 'Shared', order: 'a0' });
+      const task = await createItem(engine, shared, { title: 'x', order: 'a0' });
+      await engine.sync();
+      server.roles.set(shared, 'editor');
+      await engine.sync();
+      await updateItem(engine, task, { title: 'edited here' });
+      const section = await createSection(engine, shared, { name: 'New', order: 'a0' });
+      // A new epoch whose spaces leave the list out.
+      server.spaces.delete(shared);
+      server.epoch = E2;
+      const warned: string[] = [];
+      const warn = console.warn;
+      console.warn = (msg: string) => void warned.push(msg);
+      try {
+        await engine.sync();
+      } finally {
+        console.warn = warn;
+      }
+      expect(await engine.storage.get(task)).toBeUndefined();
+      const kept = (await engine.rescued()).find((k) => k.id === task);
+      expect(kept?.payload.type === 'item' && kept.payload.fields.title).toBe('edited here');
+      // What drafts can't hold isn't dropped without a word.
+      expect(warned.some((w) => w.includes(`${section} (section)`))).toBe(true);
+    });
+
+    for (const path of ['records', 'deletions'] as const)
+      it(`a push answered with a list still listed as deleted (${path}) keeps its key and owner records`, async () => {
+        const server = new FakeServer();
+        const lie: { space?: string } = {};
+        const inner = server.transport();
+        const transport: Transport = {
+          ...inner,
+          push: async (req) => {
+            const res = await inner.push(req);
+            return lie.space ? { ...res, deleted_spaces: [...res.deleted_spaces, lie.space] } : res;
+          },
+        };
+        const engine = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport,
+          userId,
+          masterKey: await generateKey(),
+          historyHoldMs: 0,
+        });
+        const list = await createList(engine, { name: 'L', order: 'a0' });
+        const task = await createItem(engine, list, { title: 'x', order: 'a0' });
+        const other = await createList(engine, { name: 'Other', order: 'a1' });
+        await engine.sync();
+        lie.space = list;
+        if (path === 'records') await updateItem(engine, task, { title: 'edited' });
+        else await engine.deleteSpace(other);
+        const warn = console.warn;
+        console.warn = () => {};
+        try {
+          await engine.sync();
+        } finally {
+          console.warn = warn;
+        }
+        const keyId = await keyRecordId(engine, list, 1);
+        const ownerId = await ownerRecordId(engine, list);
+        for (const id of [keyId, ownerId]) {
+          expect((await engine.storage.get(id))?.payload).toBeTruthy();
+          expect(server.records.get(`${userId}/${id}`)?.ciphertext).toBeTruthy();
+        }
+      });
+  });
+
+  it('stops pushing when the only dirty records have no key yet', async () => {
+    const storage = new CountingStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const space = '00000000-0000-4000-8000-0000000000aa';
+    await engine.write(
+      { spaceId: space, id: await newId(), keyId: `${space}:1` },
+      () =>
+        ({
+          type: 'item',
+          schema: 4,
+          t: '0',
+          fields: {},
+        }) as never,
+    );
+    storage.calls.dirty = 0;
+    await engine.sync();
+    expect(storage.calls.dirty).toBe(1);
+    expect(await storage.dirty()).toHaveLength(1);
+  });
+
+  it('tells onReceived what a sync brought in, not its own writes; items say who made and assigned them', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const received: Received[][] = [];
+    const first = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      onReceived: (r) => received.push(r),
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    await first.sync();
+    received.length = 0;
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    const id = await createItem(other, list, { title: 'x', order: 'a0' });
+    await other.sync();
+    await first.sync();
+    const got = received.flat().filter((r) => r.id === id);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.before).toBeNull();
+    const made = got[0]!.after;
+    expect(made.type === 'item' && made.fields.createdBy).toBe(userId);
+    expect(made.type === 'item' && made.fields.assignedBy).toBeUndefined();
+
+    // Assigning notes who did it, with the same timestamp; first's own writes aren't reported.
+    await updateItem(other, id, { assignee: 'someone' });
+    await other.sync();
+    received.length = 0;
+    await updateItem(first, id, { title: 'y' });
+    await first.sync();
+    const after = received.flat().find((r) => r.id === id)!.after;
+    if (after.type !== 'item') throw new Error('not an item');
+    expect(after.fields.assignedBy).toBe(userId);
+    expect(timeOf(after, 'assignedBy')).toBe(timeOf(after, 'assignee'));
+    received.length = 0;
+    await first.sync();
+    expect(received).toHaveLength(0);
+
+    // The same assignee again changes nothing; completing notes who did it, reopening clears it.
+    const local = async () => {
+      const p = (await first.storage.get(id))!.payload!;
+      if (p.type !== 'item') throw new Error('not an item');
+      return p;
+    };
+    const stamp = timeOf(await local(), 'assignedBy');
+    await updateItem(first, id, { assignee: 'someone', title: 'z' });
+    expect(timeOf(await local(), 'assignedBy')).toBe(stamp);
+    await updateItem(first, id, { completedAt: '2026-10-19T08:00:00.000Z' });
+    expect((await local()).fields.completedBy).toBe(userId);
+    await updateItem(first, id, { completedAt: null });
+    expect((await local()).fields.completedBy ?? null).toBeNull();
+  });
+
+  it('starts without scanning the records, and keeps its clock above stored timestamps', async () => {
+    const server = new FakeServer();
+    const storage = new CountingStorage();
+    const mk = await generateKey();
+    const first = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    await first.sync();
+    // A timestamp from a device that is ahead, merged on a pull.
+    const ahead = Date.now() + 60_000;
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock: () => ahead,
+    });
+    await other.sync();
+    await updateItem(other, await createItem(other, list, { title: 'x', order: 'a0' }), {});
+    await other.sync();
+    await first.sync();
+    const newest = first.hlc.latest()!;
+
+    storage.calls.all = 0;
+    const second = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    expect(storage.calls.all).toBe(0);
+    expect(second.now() > newest).toBe(true);
+  });
+
+  it('scans once to find the clock of a database from before it was saved', async () => {
+    const storage = new CountingStorage();
+    const mk = await generateKey();
+    const first = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      masterKey: mk,
+    });
+    await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    const newest = first.hlc.latest()!;
+    await storage.setMeta('clock', '');
+    storage.calls.all = 0;
+    const again = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      masterKey: mk,
+    });
+    expect(storage.calls.all).toBe(1);
+    expect(again.now() > newest).toBe(true);
+    expect(await storage.getMeta('clock')).toBeTruthy();
+  });
+
+  it('deletes a space through the space index, not a scan', async () => {
+    const storage = new CountingStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'L', order: 'a0' });
+    const item = await createItem(engine, list, { title: 't', order: 'a0' });
+    storage.calls.all = 0;
+    storage.calls.bySpace = 0;
+    await engine.deleteSpace(list);
+    expect(storage.calls.all).toBe(0);
+    expect(storage.calls.bySpace).toBe(1);
+    expect(await storage.get(item)).toBeUndefined();
+    expect(await storage.get(list)).toBeUndefined();
+  });
+
+  it('counts deletions for good and list deletions waiting to go out as unsynced', async () => {
+    const server = new FakeServer();
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'L', order: 'a0' });
+    const other = await createList(engine, { name: 'M', order: 'a1' });
+    const item = await createItem(engine, list, { title: 't', order: 'a0' });
+    await engine.sync();
+    expect(await unsyncedChanges(storage)).toBe(0);
+    // The server can't be reached: the records go here, the deletions wait in their queues.
+    (engine as unknown as { transport: Transport }).transport = {
+      ...server.transport(),
+      push: () => Promise.reject(new Error('offline')),
+    };
+    await purgeItems(engine, [item]);
+    expect(await storage.get(item)).toBeUndefined();
+    expect(await unsyncedChanges(storage)).toBe(1);
+    await engine.deleteSpace(other);
+    expect(await unsyncedChanges(storage)).toBe(2);
+  });
+
+  it('says whether a sync would push: edits and deletions made here, not what came in', async () => {
+    const server = new FakeServer();
+    const opts = { transport: server.transport(), userId, masterKey: await generateKey() };
+    const engine = await SyncEngine.create({ storage: new MemoryStorage(), ...opts });
+    expect(await engine.hasChangesToPush()).toBe(false);
+    const list = await createList(engine, { name: 'L', order: 'a0' });
+    expect(await engine.hasChangesToPush()).toBe(true);
+    await engine.sync();
+    expect(await engine.hasChangesToPush()).toBe(false);
+    await engine.deleteSpace(list);
+    expect(await engine.hasChangesToPush()).toBe(true);
+    await engine.sync();
+    expect(await engine.hasChangesToPush()).toBe(false);
+
+    // Another device's edit, pulled here: nothing to send back.
+    const other = await SyncEngine.create({ storage: new MemoryStorage(), ...opts });
+    await other.sync();
+    const there = await createList(other, { name: 'There', order: 'a1' });
+    await createItem(other, there, { title: 'there', order: 'a0' });
+    await other.sync();
+    await engine.sync();
+    expect((await engine.spaces()).some((s) => s.id === there)).toBe(true);
+    expect(await engine.hasChangesToPush()).toBe(false);
+  });
+
+  it('starts over from the server with local data from before schema 4', async () => {
+    const storage = new MemoryStorage();
+    await storage.setMeta('clock', '001792319834748-0000-211f3780643b822d');
+    await storage.modify(['x'], () => ({
+      id: 'x',
+      spaceId: userId,
+      keyId: 'master',
+      payload: { type: 'item', schema: 3, fields: {} } as never,
+      seq: 1,
+      dirty: false,
+      rev: 1,
+      synced: null,
+      pending: null,
+    }));
+    const opts = { storage, transport: new FakeServer().transport(), userId };
+    const e = await SyncEngine.create(opts);
+    expect(await storage.all()).toEqual([]);
+    expect(await storage.getMeta('cursors')).toBe('{}');
+    expect(e.now()).toMatch(/^[0-9a-z]+$/);
+    // Once: what it writes now stays.
+    await storage.modify(['y'], () => ({
+      id: 'y',
+      spaceId: userId,
+      keyId: 'master',
+      payload: null,
+      seq: 0,
+      dirty: false,
+      rev: 0,
+      synced: null,
+      pending: null,
+    }));
+    await SyncEngine.create(opts);
+    expect(await storage.get('y')).toBeDefined();
+  });
+
+  it('opens with one round of storage reads and no write when nothing changed (2Qf6W0KK)', async () => {
+    // At an app start its reads wait behind the early read of the records: each one after
+    // another waited again (unlocked→ready ~400 ms on prod).
+    class CountingStorage extends MemoryStorage {
+      rounds = 0;
+      reading = 0;
+      writes: string[] = [];
+      override async getMeta(key: string) {
+        if (this.reading++ === 0) this.rounds++;
+        await new Promise<void>((r) => setTimeout(r, 1));
+        this.reading--;
+        return super.getMeta(key);
+      }
+      override async setMeta(key: string, value: string) {
+        this.writes.push(key);
+        return super.setMeta(key, value);
+      }
+    }
+    const storage = new CountingStorage();
+    const opts = { storage, transport: new FakeServer().transport(), userId };
+    const first = await SyncEngine.create({ ...opts, masterKey: await generateKey() });
+    await createList(first, { name: 'A', order: 'a0' });
+    const clock = (await storage.getMeta('clock'))!;
+    expect(clock).toBeTruthy();
+    storage.rounds = 0;
+    storage.writes = [];
+    // (Locked: an unlocked one rekeys the personal space meanwhile, sync's own business.)
+    const again = await SyncEngine.create(opts);
+    expect(storage.rounds).toBe(1);
+    expect(storage.writes).toEqual([]);
+    // Its clock goes on from the stored one.
+    expect(again.now() > clock).toBe(true);
+  });
+
+  it('refuses to open local data of a newer schema, and keeps it as it is (0pTdpHbX)', async () => {
+    // An older build (a cached tab, an old CLI, a desktop app put back) after a newer one.
+    const storage = new MemoryStorage();
+    await storage.setMeta('payloadSchema', '5');
+    await storage.setMeta('cursors', '{"s":7}');
+    await storage.modify(['x'], () => ({
+      id: 'x',
+      spaceId: userId,
+      keyId: 'master',
+      payload: { type: 'item', schema: 5, fields: {} } as never,
+      seq: 0,
+      dirty: true,
+      rev: 1,
+      synced: null,
+      pending: null,
+    }));
+    const opts = { storage, transport: new FakeServer().transport(), userId };
+    await expect(SyncEngine.create(opts)).rejects.toBeInstanceOf(NewerDataError);
+    expect((await storage.get('x'))?.dirty).toBe(true);
+    expect(await storage.getMeta('payloadSchema')).toBe('5');
+    expect(await storage.getMeta('cursors')).toBe('{"s":7}');
+  });
+
+  it('waits for beforeMerge before merging (FexwPUA7); an edit made meanwhile is merged with', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    let open: () => void = () => {};
+    let holding = false;
+    let held = 0;
+    const first = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      beforeMerge: () => {
+        if (!holding) return Promise.resolve();
+        held++;
+        return new Promise<void>((resolve) => (open = resolve));
+      },
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    const task = await createItem(first, list, { title: 'Before', order: 'a0' });
+    await first.sync();
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    await updateItem(other, task, { title: 'From the other device' });
+    await other.sync();
+
+    holding = true;
+    const syncing = first.sync();
+    for (let i = 0; i < 50 && !held; i++) await new Promise<void>((r) => setTimeout(() => r(), 0));
+    expect(held).toBe(1);
+    // Held: nothing pulled is stored yet, and this device's own edit goes in meanwhile.
+    const fields = async () => ((await first.storage.get(task))?.payload as ItemPayload).fields;
+    expect((await fields()).title).toBe('Before');
+    await updateItem(first, task, { priority: 3 });
+    holding = false;
+    open();
+    await syncing;
+    expect(await fields()).toMatchObject({ title: 'From the other device', priority: 3 });
+    // And both devices end up the same.
+    await first.sync();
+    await other.sync();
+    expect(((await other.storage.get(task))?.payload as ItemPayload).fields).toMatchObject({
+      title: 'From the other device',
+      priority: 3,
+    });
+  });
+
+  it("tells beforeMerge how long the merge waited already, over a big page's steps", async () => {
+    class SteppedStorage extends MemoryStorage {
+      async modifyInSteps(
+        ids: string[],
+        fn: (cur: LocalRecord | undefined, id: string) => LocalRecord | undefined,
+        pause: () => Promise<void>,
+      ) {
+        for (let at = 0; at < ids.length; at += 100) {
+          if (at) await pause();
+          await this.modify(ids.slice(at, at + 100), fn);
+        }
+      }
+    }
+    const server = new FakeServer();
+    const mk = await generateKey();
+    let now = 1_000_000;
+    const heldBefore: number[] = [];
+    let holding = false;
+    const first = await SyncEngine.create({
+      storage: new SteppedStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock: () => now,
+      beforeMerge: async (held) => {
+        if (!holding) return;
+        heldBefore.push(held);
+        // Each hold takes 50 ms.
+        now += 50;
+      },
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    await first.sync();
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    for (let i = 0; i < 250; i++) await createItem(other, list, { title: `t${i}`, order: `a${i}` });
+    await other.sync();
+    holding = true;
+    await first.sync();
+    // The merge of the 250 in three steps: held before it and before its second and third step,
+    // told what it waited so far. (Another merge of the sync starts again from 0.)
+    expect(heldBefore.slice(-3)).toEqual([0, 50, 100]);
+  });
+
+  it("counts pulled pages, empty ones and records, and their apply time without beforeMerge's waits", async () => {
+    let now = 1_000_000;
+    class SlowStorage extends MemoryStorage {
+      override async modify(
+        ids: string[],
+        fn: (cur: LocalRecord | undefined, id: string) => LocalRecord | undefined,
+      ) {
+        // Each merge write takes 7 ms.
+        now += 7;
+        return super.modify(ids, fn);
+      }
+    }
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const first = await SyncEngine.create({
+      storage: new SlowStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock: () => now,
+      // Each wait for a motion: 500 ms, not the page's.
+      beforeMerge: async () => void (now += 500),
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    await first.sync();
+    // (The next pull brings its own records back once.)
+    await first.sync();
+    Object.assign(first.pulled, { pages: 0, empty: 0, records: 0, applyMs: 0, applyMaxMs: 0 });
+    await first.sync();
+    expect(first.pulled).toMatchObject({ pages: 1, empty: 1, records: 0 });
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    for (let i = 0; i < 3; i++) await createItem(other, list, { title: `t${i}`, order: `a${i}` });
+    await other.sync();
+    await first.sync();
+    expect(first.pulled).toMatchObject({ pages: 2, empty: 1, records: 3 });
+    expect(first.pulled.applyMaxMs).toBeGreaterThan(0);
+    expect(first.pulled.applyMaxMs).toBeLessThan(500);
+    expect(first.pulled.applyMs).toBe(first.pulled.applyMaxMs);
+  });
+
+  it('merges a big page in steps (a0A0osC8), a small one at once; each record told once', async () => {
+    /** Steps as the app's storage takes them: every record merged once ahead, then again at the write */
+    class SteppedStorage extends MemoryStorage {
+      stepped: number[] = [];
+      async modifyInSteps(
+        ids: string[],
+        fn: (cur: LocalRecord | undefined, id: string) => LocalRecord | undefined,
+        pause: () => Promise<void>,
+      ) {
+        this.stepped.push(ids.length);
+        for (const id of ids) fn(await this.get(id), id);
+        await pause();
+        await this.modify(ids, fn);
+      }
+    }
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const received: Received[] = [];
+    const storage = new SteppedStorage();
+    const first = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      onReceived: (r) => received.push(...r),
+    });
+    const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
+    await first.sync();
+    const other = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    const ids: string[] = [];
+    for (let i = 0; i < 150; i++)
+      ids.push(await createItem(other, list, { title: `t${i}`, order: `a${i}` }));
+    await other.sync();
+    received.length = 0;
+    await first.sync();
+    expect(storage.stepped.some((n) => n >= 150)).toBe(true);
+    const told = received.filter((r) => ids.includes(r.id));
+    expect(told).toHaveLength(150);
+    expect(told.every((r) => r.before === null)).toBe(true);
+    expect((await first.storage.getMany(ids)).every((r) => r?.payload?.type === 'item')).toBe(true);
+    // A few: at once.
+    storage.stepped.length = 0;
+    await updateItem(other, ids[0]!, { title: 'again' });
+    await other.sync();
+    received.length = 0;
+    await first.sync();
+    expect(storage.stepped).toEqual([]);
+    expect(received.find((r) => r.id === ids[0])?.before).not.toBeNull();
+  });
+
+  it('merges items whose key arrives on a later page', async () => {
+    const server = new FakeServer(2);
+    const mk = await generateKey();
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    await a.sync();
+    const ids = [];
+    for (let i = 0; i < 3; i++)
+      ids.push(await createItem(a, list, { title: `t${i}`, order: `a${i}` }));
+    await a.sync();
+    // Give the key record the highest seq (key records are never rewritten, so on the server):
+    // b sees the items before the key.
+    const keyId = await keyRecordId(a, list, 1);
+    const keyRow = server.records.get(`${userId}/${keyId}`)!;
+    server.records.set(`${userId}/${keyId}`, { ...keyRow, seq: ++server.seq });
+    expect(server.records.get(`${userId}/${keyId}`)?.seq).toBe(server.seq);
+
+    const storage = new MemoryStorage();
+    const b = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await b.sync();
+    const titles = (await storage.all()).flatMap((r) =>
+      r.payload?.type === 'item' ? [r.payload.fields.title] : [],
+    );
+    expect(titles.sort()).toEqual(['t0', 't1', 't2']);
+    expect(await storage.pending()).toEqual([]);
+  });
+
+  it('keeps an edit made while a push is in flight', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    let id = '';
+    let edited = false;
+    const storage = new MemoryStorage();
+    const engine: SyncEngine = await SyncEngine.create({
+      storage,
+      userId,
+      masterKey: mk,
+      transport: server.transport({
+        beforePush: async () => {
+          if (id && !edited) {
+            edited = true;
+            await updateItem(engine, id, { title: 'edited during push' });
+          }
+        },
+      }),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    id = await createItem(engine, list, { title: 'original', order: 'a0' });
+    await engine.sync();
+    expect(edited).toBe(true);
+    // The edit is still marked dirty after the first push and goes out in the next round.
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+    const fresh = new MemoryStorage();
+    const other = await SyncEngine.create({
+      storage: fresh,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await other.sync();
+    const rec = await fresh.get(id);
+    expect(rec?.payload?.type === 'item' && rec.payload.fields.title).toBe('edited during push');
+  });
+
+  it('keeps records that fail validation pending and syncs everything else', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    const ok = await createItem(a, list, { title: 'fine', order: 'a0' });
+    // As a newer client (a value this one doesn't know) or a broken one (no HLC) would write them.
+    const bad = [await newId(), await newId()];
+    const fields = { kind: 'task', title: 'x', body: '', completedAt: null, order: 'a1' };
+    await a.writeMany(
+      bad.map((id) => ({ spaceId: list, id, keyId: `${list}:1` })),
+      (_, ref) =>
+        (ref.id === bad[0]
+          ? { type: 'item', schema: 4, t: a.now(), fields: { ...fields, kind: 'calendar' } }
+          : { type: 'item', schema: 4, t: 'not-an-hlc', fields }) as never,
+    );
+    await a.sync();
+    const storage = new MemoryStorage();
+    const b = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await b.sync();
+    await b.sync();
+    const rec = await storage.get(ok);
+    expect(rec?.payload?.type === 'item' && rec.payload.fields.title).toBe('fine');
+    for (const id of bad) {
+      const r = await storage.get(id);
+      expect(r?.payload).toBeNull();
+      expect(r?.pending).not.toBeNull();
+    }
+  });
+
+  it('cannot read records with a different master key', async () => {
+    const server = new FakeServer();
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    await a.sync();
+    const storage = new MemoryStorage();
+    const b = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    await b.sync();
+    const all = await storage.all();
+    // Key, owner and list record.
+    expect(all.length).toBe(3);
+    for (const rec of all) {
+      expect(rec.payload).toBeNull();
+      expect(rec.pending).not.toBeNull();
+    }
+  });
+
+  it('says once per record version why it cannot read it, not on every sync', async () => {
+    const server = new FakeServer();
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    await a.sync();
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (msg: string) => void warned.push(msg);
+    try {
+      await b.sync();
+      await b.sync();
+    } finally {
+      console.warn = warn;
+    }
+    // The key and owner records (master key); the list record waits for its key, unread.
+    expect(warned).toHaveLength(2);
+    for (const w of warned)
+      expect(w).toMatch(
+        /failed to decrypt: Record could not be decrypted \(master key, personal space, seq \d+\)$/,
+      );
+  });
+
+  it('does not open a record that failed to unpack again at the next sync (crypto review Y-C)', async () => {
+    const server = new FakeServer();
+    const opened: string[] = [];
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+      openRecords: (jobs) => {
+        opened.push(...jobs.map((j) => j.address.id));
+        return openRecords(jobs);
+      },
+    });
+    const list = await createList(engine, { name: 'Shared', order: 'a0' });
+    const item = await createItem(engine, list, { title: 'x', order: 'a0' });
+    await engine.sync();
+    opened.length = 0;
+    // A member writes a deflate bomb under the list's key.
+    const keyId = `${list}:1`;
+    const bomb = deflateSync(new Uint8Array(MAX_PAYLOAD_BYTES + 10).fill(32), {
+      dictionary: RECORD_DICTIONARY,
+    });
+    const at = `${list}/${item}`;
+    server.records.set(at, {
+      ...server.records.get(at)!,
+      key_id: keyId,
+      ciphertext: await encryptBytes(
+        { spaceId: list, id: item, keyId },
+        (await engine.spaceKey(list, 1))!,
+        bomb,
+      ),
+      seq: ++server.seq,
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await engine.sync();
+      expect(opened.filter((id) => id === item)).toHaveLength(1);
+      expect((await engine.storage.get(item))?.pending).not.toBeNull();
+      await engine.sync();
+      await engine.sync();
+    } finally {
+      console.warn = warn;
+    }
+    // Still kept pending, never unpacked again.
+    expect(opened.filter((id) => id === item)).toHaveLength(1);
+    expect((await engine.storage.get(item))?.pending).not.toBeNull();
+  });
+
+  it('puts each list in its own space, with its key in the personal space', async () => {
+    const server = new FakeServer();
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const item = await createItem(engine, list, { title: 't', order: 'a0' });
+    await engine.sync();
+    const stored = [...server.records.values()].map((r) => [r.space_id, r.id, r.key_id]);
+    expect(stored).toEqual(
+      expect.arrayContaining([
+        [userId, await keyRecordId(engine, list, 1), 'master'],
+        [list, list, `${list}:1`],
+        [list, item, `${list}:1`],
+      ]),
+    );
+  });
+
+  it('ignores a record whose key belongs to another space', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    await a.sync();
+    // The server moves the list record into the personal space.
+    const rec = server.records.get(`${list}/${list}`)!;
+    server.records.set(`${userId}/${list}`, { ...rec, space_id: userId, seq: ++server.seq });
+    server.records.delete(`${list}/${list}`);
+    const storage = new MemoryStorage();
+    const b = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+    });
+    await b.sync();
+    expect((await storage.get(list))?.payload).toBeNull();
+  });
+
+  it('works locked: edits are kept, syncing waits for the master key', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const storage = new MemoryStorage();
+    // Unlocked once on this device: it kept the ID key, which personal record IDs are made with.
+    const before = await SyncEngine.create({ storage, transport: server.transport(), userId });
+    before.unlock(mk);
+    await before.idKey();
+    const a = await SyncEngine.create({ storage, transport: server.transport(), userId });
+    expect(a.locked).toBe(true);
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    await createItem(a, list, { title: 'offline', order: 'a0' });
+    await expect(a.sync()).rejects.toBeInstanceOf(LockedError);
+    a.unlock(mk);
+    await a.sync();
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+    // Key, owner, list and task.
+    expect(server.records.size).toBe(4);
+  });
+
+  it('splits pushes by size, so large records never exceed the request limit', async () => {
+    const server = new FakeServer();
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    // Random text, which doesn't compress (records are compressed before they're encrypted).
+    const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const big = Array.from(
+      { length: 400 * 1024 },
+      () => letters[Math.floor(Math.random() * letters.length)],
+    ).join('');
+    for (let i = 0; i < 20; i++)
+      await createItem(engine, list, { title: `t${i}`, body: big, order: `a${i}` });
+    await engine.sync();
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+    // The 20 tasks, the list, its key and owner records.
+    expect(server.records.size).toBe(23);
+    expect(server.pushes.length).toBeGreaterThan(1);
+  });
+
+  it('refuses to save a record that is too large to sync', async () => {
+    const server = new FakeServer();
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const id = await createItem(engine, list, { title: 'ok', order: 'a0' });
+    await expect(updateItem(engine, id, { body: 'x'.repeat(600 * 1024) })).rejects.toBeInstanceOf(
+      RecordTooLargeError,
+    );
+    const rec = await storage.get(id);
+    expect(rec?.payload?.type === 'item' && (rec.payload.fields.body ?? '')).toBe('');
+    await engine.sync();
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+  });
+
+  it('writes several items at once: all of them or none', async () => {
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const a = await createItem(engine, list, { title: 'a', order: 'a0' });
+    const b = await createItem(engine, list, { title: 'b', order: 'a1' });
+    const title = async (id: string) => {
+      const rec = await storage.get(id);
+      return rec?.payload?.type === 'item' ? rec.payload.fields.title : undefined;
+    };
+    await expect(
+      updateItems(engine, [
+        { id: a, changes: { title: 'a2' } },
+        { id: b, changes: { body: 'x'.repeat(600 * 1024) } },
+      ]),
+    ).rejects.toBeInstanceOf(RecordTooLargeError);
+    expect([await title(a), await title(b)]).toEqual(['a', 'b']);
+    await updateItems(engine, [
+      { id: a, changes: { title: 'a2', order: 'a2' } },
+      { id: b, changes: { title: 'b2' } },
+    ]);
+    expect([await title(a), await title(b)]).toEqual(['a2', 'b2']);
+  });
+
+  it('a local edit wins over a value written by a device whose clock was far ahead', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const now = 1_800_000_000_000;
+    const a = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock: () => now,
+    });
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock: () => now + 30 * 24 * 3600 * 1000,
+    });
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    const id = await createItem(a, list, { title: 'original', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, id, { title: 'from the future' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { title: 'fixed on a' });
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      const rec = await e.storage.get(id);
+      expect(rec?.payload?.type === 'item' && rec.payload.fields.title).toBe('fixed on a');
+    }
+  });
+
+  describe('deleting for good', () => {
+    async function twoDevices() {
+      const server = new FakeServer();
+      const mk = await generateKey();
+      const make = () =>
+        SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: mk,
+        });
+      const a = await make();
+      const b = await make();
+      const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      return { server, a, b, list, mk };
+    }
+    const ids = async (e: SyncEngine) => (await e.storage.all()).map((r) => r.id).sort();
+
+    it('a new item leaves out fields at their default, and they still merge', async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', order: 'a0', priority: 2 });
+      const fieldsOf = async (e: SyncEngine) => {
+        const p = (await e.storage.get(id))?.payload;
+        return p?.type === 'item' ? p.fields : undefined;
+      };
+      expect(Object.keys((await fieldsOf(a))!).sort()).toEqual([
+        'createdBy',
+        'order',
+        'priority',
+        'title',
+      ]);
+      // Setting a missing field to its default changes nothing.
+      await updateItem(a, id, { tags: [], start: null });
+      expect((await fieldsOf(a))!.tags).toBeUndefined();
+      await a.sync();
+      await b.sync();
+      // Both set a field missing so far: they agree on one (the later, by HLC).
+      await updateItem(b, id, { tags: ['b'] });
+      await updateItem(a, id, { tags: ['a'] });
+      await b.sync();
+      await a.sync();
+      await b.sync();
+      const tags = (await fieldsOf(a))!.tags;
+      expect([['a'], ['b']]).toContainEqual(tags);
+      expect((await fieldsOf(b))!.tags).toEqual(tags);
+      // What's kept of the synced version is only what text merges need.
+      const synced = (await a.storage.get(id))?.synced;
+      expect(synced?.type === 'item' && Object.keys(synced.fields)).toEqual([]);
+    });
+
+    it('purges a record on every device and keeps a tombstone on the server', async () => {
+      const { server, a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      expect(await b.storage.get(id)).toBeDefined();
+      await purgeItems(a, [id]);
+      expect(await a.storage.get(id)).toBeUndefined();
+      await a.sync();
+      expect(server.records.get(`${list}/${id}`)?.ciphertext).toBeNull();
+      await b.sync();
+      expect(await b.storage.get(id)).toBeUndefined();
+    });
+
+    it("purge wins over a concurrent edit, and a pull doesn't bring the record back", async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, id, { title: 'edited' });
+      await b.sync();
+      await purgeItems(a, [id]); // a hasn't seen b's edit yet
+      await a.sync();
+      expect(await a.storage.get(id)).toBeUndefined();
+      await updateItem(b, id, { title: 'edited again' });
+      await b.sync();
+      expect(await b.storage.get(id)).toBeUndefined();
+    });
+
+    it('keeps a purge queued while the queue is being pushed', async () => {
+      const server = new FakeServer();
+      // A slow disk: queue reads take a while, so the purge and the push overlap.
+      class Slow extends MemoryStorage {
+        override async getMeta(key: string) {
+          const value = await super.getMeta(key);
+          for (let i = 0; i < 20; i++) await null;
+          return value;
+        }
+      }
+      let purging: Promise<void> | undefined;
+      let later = '';
+      let armed = false;
+      const engine: SyncEngine = await SyncEngine.create({
+        storage: new Slow(),
+        userId,
+        masterKey: await generateKey(),
+        transport: server.transport({
+          beforePush: async () => {
+            if (armed && !purging) purging = engine.purge([later]);
+          },
+        }),
+      });
+      const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+      const first = await createItem(engine, list, { title: 'x', order: 'a0' });
+      later = await createItem(engine, list, { title: 'y', order: 'a1' });
+      await engine.sync();
+      armed = true;
+      await engine.purge([first]);
+      await engine.sync();
+      await purging;
+      await engine.sync();
+      expect(server.records.get(`${list}/${first}`)?.ciphertext).toBeNull();
+      expect(server.records.get(`${list}/${later}`)?.ciphertext).toBeNull();
+    });
+
+    it('purges a record that was never pushed', async () => {
+      const { server, a, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await purgeItems(a, [id]);
+      await a.sync();
+      expect(server.records.has(`${list}/${id}`)).toBe(false);
+      expect(await a.storage.get(id)).toBeUndefined();
+    });
+
+    it('deletes a list space with its items and keys everywhere', async () => {
+      const { server, a, b, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      const before = await ids(b);
+      await purgeList(a, list);
+      await a.sync();
+      expect(server.spaces.has(list)).toBe(false);
+      await b.sync();
+      const after = await ids(b);
+      expect(after.length).toBe(before.length - 4); // list, item, key and owner records
+      expect(await b.storage.get(other)).toBeDefined();
+      expect(await b.storage.get(await keyRecordId(b, list, 1))).toBeUndefined();
+      expect(await b.storage.get(await ownerRecordId(b, list))).toBeUndefined();
+      // (Not the other list's history: it waits on a.)
+      expect(
+        withoutHistory(await a.storage.all())
+          .map((r) => r.id)
+          .sort(),
+      ).toEqual(after);
+    });
+
+    it('drops edits to a deleted list instead of recreating it', async () => {
+      const { server, a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await purgeList(a, list);
+      await a.sync();
+      await updateItem(b, id, { title: 'offline edit' });
+      await b.sync();
+      expect(server.spaces.has(list)).toBe(false);
+      expect(await b.storage.get(id)).toBeUndefined();
+      expect(await b.storage.get(list)).toBeUndefined();
+    });
+
+    describe('in a list the user may not delete or write', () => {
+      const month = 31 * 24 * 3600 * 1000;
+
+      it("a member's device leaves a shared list's trash to the owner", async () => {
+        const { server, a, b, list } = await twoDevices();
+        const other = await createList(a, { name: 'Shared', order: 'a1' });
+        const item = await createItem(a, other, { title: 'x', order: 'a0' });
+        await deleteItem(a, item);
+        await deleteList(a, other);
+        await a.sync();
+        await b.sync();
+        // b is only an editor of `other` now; its trash expires on b first.
+        server.roles.set(other, 'editor');
+        await b.sync();
+        expect(await purgeExpired(b)).toBe(0); // seen in the trash
+        expect(await purgeExpired(b, Date.now() + month)).toBe(1); // the item, not the list
+        expect(await b.storage.get(other)).toBeDefined();
+        await b.sync();
+        expect(server.spaces.has(other)).toBe(true);
+        // A viewer purges nothing there. (Trashed before: the fake server has one user for both.)
+        const y = await createItem(a, list, { title: 'y', order: 'a1' });
+        await deleteItem(a, y);
+        await a.sync();
+        server.roles.set(list, 'viewer');
+        await b.sync();
+        expect(project(await b.storage.all()).tasks.get(y)?.deletedAt).toBeTruthy();
+        await purgeExpired(b);
+        expect(await purgeExpired(b, Date.now() + month)).toBe(0);
+      });
+
+      it('keeps changes in a paused list until its owner syncs again, pushing them once a sync', async () => {
+        const server = new FakeServer();
+        const reported: string[][] = [];
+        const a = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: await generateKey(),
+          onPaused: (ids) => reported.push(ids),
+        });
+        const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+        const other = await createList(a, { name: 'Other', order: 'a1' });
+        server.paused.add(list);
+        const item = await createItem(a, list, { title: 'x', order: 'a0' });
+        await a.sync();
+        expect(reported.at(-1)).toEqual([list]);
+        expect((await a.storage.get(item))?.dirty).toBe(true);
+        expect(server.records.has(`${list}/${item}`)).toBe(false);
+        // The rest went through, and the paused list was pushed only once.
+        expect(server.records.has(`${other}/${other}`)).toBe(true);
+        const pushedItem = server.pushes.filter((p) => p.records.some((r) => r.id === item));
+        expect(pushedItem).toHaveLength(1);
+
+        server.paused.clear();
+        await a.sync();
+        expect(reported.at(-1)).toEqual([]);
+        expect((await a.storage.get(item))?.dirty).toBe(false);
+        expect(server.records.has(`${list}/${item}`)).toBe(true);
+      });
+
+      it("keeps changes in a list whose owner's storage is full until there's room, pushing them once a sync", async () => {
+        const server = new FakeServer();
+        const reported: { full: string[]; paused: string[] }[] = [];
+        let paused: string[] = [];
+        const a = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: await generateKey(),
+          onPaused: (ids) => (paused = ids),
+          onFull: (ids) => reported.push({ full: ids, paused }),
+        });
+        const list = await createList(a, { name: 'Shared', order: 'a0' });
+        const other = await createList(a, { name: 'Other', order: 'a1' });
+        server.full.add(list);
+        const item = await createItem(a, list, { title: 'x', order: 'a0' });
+        await a.sync();
+        // Said as full, not as paused (that's the plan's banner).
+        expect(reported.at(-1)).toEqual({ full: [list], paused: [] });
+        expect((await a.storage.get(item))?.dirty).toBe(true);
+        expect(await a.hasChangesToPush()).toBe(false);
+        // The rest went through, and the full list was pushed only once.
+        expect(server.records.has(`${other}/${other}`)).toBe(true);
+        expect(server.pushes.filter((p) => p.records.some((r) => r.id === item))).toHaveLength(1);
+
+        server.full.clear();
+        await a.sync();
+        expect(reported.at(-1)).toEqual({ full: [], paused: [] });
+        expect((await a.storage.get(item))?.dirty).toBe(false);
+        expect(server.records.has(`${list}/${item}`)).toBe(true);
+      });
+
+      it('a refused list deletion or purge drops out, and the records come back', async () => {
+        const { server, a, b, list } = await twoDevices();
+        const other = await createList(a, { name: 'Shared', order: 'a1' });
+        const item = await createItem(a, list, { title: 'x', order: 'a0' });
+        await a.sync();
+        await b.sync();
+        server.roles.set(other, 'editor');
+        server.roles.set(list, 'viewer');
+        // Queued by an older build, or before the role changed.
+        await purgeList(b, other);
+        await purgeItems(b, [item]);
+        expect(await b.storage.get(other)).toBeUndefined();
+        const later = await createList(b, { name: 'Later', order: 'a2' });
+        await b.sync();
+        // The rest of the push went through, and nothing was deleted on the server.
+        expect(server.records.get(`${later}/${later}`)).toBeDefined();
+        expect(server.spaces.has(other)).toBe(true);
+        expect(server.records.get(`${list}/${item}`)?.ciphertext).not.toBeNull();
+        // b pulled both spaces again, and still has the keys to read them.
+        expect((await b.storage.get(other))?.payload?.type).toBe('list');
+        expect((await b.storage.get(item))?.payload?.type).toBe('item');
+        expect(await b.storage.get(await keyRecordId(b, other, 1))).toBeDefined();
+        const pushes = server.pushes.length;
+        await b.sync();
+        expect(server.pushes.length).toBe(pushes);
+      });
+
+      it('drops queued deletions for a space the user was removed from', async () => {
+        const { server, a, b, list } = await twoDevices();
+        const other = await createList(a, { name: 'Shared', order: 'a1' });
+        const item = await createItem(a, other, { title: 'x', order: 'a0' });
+        const third = await createList(a, { name: 'Third', order: 'a2' });
+        await a.sync();
+        await b.sync();
+        await purgeItems(b, [item]);
+        await purgeList(b, third);
+        // Removed from both while b was offline.
+        server.roles.set(other, 'gone');
+        server.roles.set(third, 'gone');
+        const later = await createItem(b, list, { title: 'later', order: 'a1' });
+        await b.sync();
+        expect(server.records.get(`${list}/${later}`)).toBeDefined();
+        expect(server.records.get(`${other}/${item}`)?.ciphertext).not.toBeNull();
+        expect(server.spaces.has(third)).toBe(true);
+        const gone = (id: string) => id === other || id === third;
+        expect(
+          server.pushes.some(
+            (p) => p.purges?.some((x) => gone(x.space_id)) || p.delete_spaces?.some(gone),
+          ),
+        ).toBe(false);
+        expect(await b.storage.bySpace(other)).toEqual([]);
+      });
+
+      it('removed between pull and push: the refused purge drops out too', async () => {
+        const server = new FakeServer();
+        const mk = await generateKey();
+        const make = (beforePush?: () => Promise<void>) =>
+          SyncEngine.create({
+            storage: new MemoryStorage(),
+            transport: server.transport({ beforePush }),
+            userId,
+            masterKey: mk,
+          });
+        const removal: { space?: string } = {};
+        const a = await make();
+        const b = await make(async () => {
+          if (removal.space) server.roles.set(removal.space, 'gone');
+        });
+        const list = await createList(a, { name: 'Shared', order: 'a1' });
+        const item = await createItem(a, list, { title: 'x', order: 'a0' });
+        await a.sync();
+        await b.sync();
+        await purgeItems(b, [item]);
+        removal.space = list;
+        await b.sync();
+        expect(server.records.get(`${list}/${item}`)?.ciphertext).not.toBeNull();
+        expect(await b.storage.bySpace(list)).toEqual([]);
+        const pushes = server.pushes.length;
+        await b.sync();
+        expect(server.pushes.length).toBe(pushes);
+      });
+
+      /** Device b of a two-device setup whose transport can fail a pull, and its storage a drop */
+      async function flakyDevices() {
+        const server = new FakeServer(3);
+        const mk = await generateKey();
+        const fail = { pull: 0, remove: false };
+        let pulls = 0;
+        const plain = server.transport();
+        class Flaky extends MemoryStorage {
+          async remove(ids: string[]) {
+            if (fail.remove && ids.length) {
+              fail.remove = false;
+              throw new Error('disk full');
+            }
+            return super.remove(ids);
+          }
+          async removeUnchanged(revs: Map<string, number>) {
+            if (fail.remove && revs.size) {
+              fail.remove = false;
+              throw new Error('disk full');
+            }
+            return super.removeUnchanged(revs);
+          }
+        }
+        const a = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: plain,
+          userId,
+          masterKey: mk,
+        });
+        const b = await SyncEngine.create({
+          storage: new Flaky(),
+          transport: {
+            ...plain,
+            pull: (cursors, epoch) =>
+              ++pulls === fail.pull
+                ? Promise.reject(new TypeError('network lost'))
+                : plain.pull(cursors, epoch),
+          },
+          userId,
+          masterKey: mk,
+        });
+        const inbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+        const shared = await createList(a, { name: 'Shared', order: 'a1' });
+        const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+        await a.sync();
+        await b.sync();
+        /** Makes the pull after the next one fail: page 2 of b's next sync */
+        const failPage2 = () => (fail.pull = pulls + 2);
+        const failDrop = () => (fail.remove = true);
+        return { server, a, b, inbox, shared, task, failPage2, failDrop };
+      }
+
+      it('a pull broken off after its first page still drops a list the user was removed from (0pTdpHbX)', async () => {
+        const { server, a, b, inbox, shared, task, failPage2 } = await flakyDevices();
+        // Removed while b was offline, and the other lists got more than a page meanwhile.
+        server.roles.set(shared, 'gone');
+        for (let i = 0; i < 4; i++)
+          await createItem(a, inbox, { title: `t${i}`, order: `a${i + 1}` });
+        await a.sync();
+        failPage2();
+        await expect(b.sync()).rejects.toThrow('network lost');
+        await b.sync();
+        expect(await b.storage.get(task)).toBeUndefined();
+        expect(await b.storage.bySpace(shared)).toEqual([]);
+        const later = await createItem(b, inbox, { title: 'later', order: 'b0' });
+        await b.sync();
+        expect(server.records.get(`${inbox}/${later}`)).toBeDefined();
+      });
+
+      it('a list whose drop failed is dropped by the next pull (0pTdpHbX)', async () => {
+        const { server, b, shared, task, failDrop } = await flakyDevices();
+        server.roles.set(shared, 'gone');
+        failDrop();
+        await expect(b.sync()).rejects.toThrow('disk full');
+        await b.sync();
+        expect(await b.storage.get(task)).toBeUndefined();
+      });
+
+      it('drops a list pushed from here and deleted elsewhere before this device pulled again (0pTdpHbX)', async () => {
+        const { server, a, b } = await twoDevices();
+        await a.sync();
+        await b.sync();
+        const made = await createList(b, { name: 'Made', order: 'a1' });
+        const task = await createItem(b, made, { title: 'x', order: 'a0' });
+        await b.sync();
+        await a.sync();
+        await purgeList(a, made);
+        await a.sync();
+        expect(server.deleted.has(made)).toBe(true);
+        await b.sync();
+        expect(await b.storage.get(task)).toBeUndefined();
+        expect(await b.storage.bySpace(made)).toEqual([]);
+      });
+
+      it("a list an older build kept after the user's removal doesn't stop the rest from syncing (0pTdpHbX)", async () => {
+        const { server, a, b, list } = await twoDevices();
+        const shared = await createList(a, { name: 'Shared', order: 'a1' });
+        const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+        await a.sync();
+        await b.sync();
+        // What a pull broken off left on b before the fix: the list's records, but neither its
+        // cursor nor its place in the spaces.
+        server.roles.set(shared, 'gone');
+        const cursors = JSON.parse((await b.storage.getMeta('cursors'))!) as Record<string, number>;
+        delete cursors[shared];
+        await b.storage.setMeta('cursors', JSON.stringify(cursors));
+        const spaces = (await b.spaces()).filter((s) => s.id !== shared);
+        await b.storage.setMeta('spaces', JSON.stringify(spaces));
+        await updateItem(b, task, { title: 'edited there' });
+        const later = await createItem(b, list, { title: 'later', order: 'a1' });
+        const pushes = server.pushes.length;
+        await b.sync();
+        expect(server.records.get(`${list}/${later}`)).toBeDefined();
+        const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
+        expect(sent.some((r) => r.space_id === shared)).toBe(false);
+        // The push asked the next pull to look: it's gone, so it's dropped here too.
+        expect(await b.storage.bySpace(shared)).toEqual([]);
+        expect(await b.hasChangesToPush()).toBe(false);
+      });
+
+      it('an edit in a list the user may only view stays here, and the rest syncs (0pTdpHbX)', async () => {
+        const { server, a, b, list } = await twoDevices();
+        const shared = await createList(a, { name: 'Shared', order: 'a1' });
+        const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+        await a.sync();
+        await b.sync();
+        await updateItem(b, task, { title: 'edited offline' });
+        server.roles.set(shared, 'viewer');
+        const later = await createItem(b, list, { title: 'later', order: 'a1' });
+        const pushes = server.pushes.length;
+        await b.sync();
+        expect(server.records.get(`${list}/${later}`)).toBeDefined();
+        const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
+        expect(sent.some((r) => r.space_id === shared)).toBe(false);
+        expect((await b.storage.get(task))?.dirty).toBe(true);
+        expect(await b.hasChangesToPush()).toBe(false);
+      });
+    });
+
+    it('moves an item to another list', async () => {
+      const { a, b, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const id = await createItem(a, list, { title: 'x', body: 'y', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      const moved = await moveItem(a, id, other);
+      await a.sync();
+      await b.sync();
+      expect(await b.storage.get(id)).toBeUndefined();
+      const rec = await b.storage.get(moved);
+      expect(rec?.spaceId).toBe(other);
+      expect(rec?.payload?.type === 'item' && rec.payload.fields.body).toBe('y');
+      // It keeps the IDs it had, so links to it still open it.
+      const third = await createList(a, { name: 'Third', order: 'a2' });
+      const again = await moveItem(a, moved, third);
+      const rec2 = await a.storage.get(again);
+      expect(rec2?.payload?.type === 'item' && rec2.payload.fields.formerIds).toEqual([id, moved]);
+    });
+
+    it('keeps an assignee on a move only if they are in the list it goes to', async () => {
+      const { server, a, list } = await twoDevices();
+      const shared = await createList(a, { name: 'Shared', order: 'a1' });
+      const mine = await createList(a, { name: 'Mine', order: 'a2' });
+      const bob = '00000000-0000-4000-8000-0000000000b0';
+      const top = await createItem(a, list, { title: 'top', order: 'a0', assignee: bob });
+      await createItem(a, list, { title: 'kid', order: 'a0', parent: top, assignee: bob });
+      await a.sync();
+      server.members.set(list, 2);
+      server.members.set(shared, 2);
+      await a.sync();
+      const assignees = async (listId: string) =>
+        (await a.storage.bySpace(listId)).flatMap((r) =>
+          r.payload?.type === 'item'
+            ? [
+                [
+                  r.payload.fields.title,
+                  r.payload.fields.assignee ?? null,
+                  r.payload.fields.assignedBy ?? null,
+                ],
+              ]
+            : [],
+        );
+
+      // Into a shared list with them in it: they stay, as does who assigned them.
+      const there = await moveTree(a, top, shared, null, undefined, [userId, bob]);
+      expect((await assignees(shared)).sort()).toEqual([
+        ['kid', bob, userId],
+        ['top', bob, userId],
+      ]);
+      // Members unknown (offline): a shared list keeps them too.
+      const back = await moveTree(a, there, list);
+      expect((await assignees(list)).map((x) => x[1])).toEqual([bob, bob]);
+      // A shared list without them, and a list that isn't shared: dropped, on subtasks too.
+      const other = await moveTree(a, back, shared, null, undefined, [userId]);
+      expect((await assignees(shared)).map((x) => x[1])).toEqual([null, null]);
+      await updateItem(a, other, { assignee: bob });
+      await moveTree(a, other, mine);
+      expect((await assignees(mine)).sort()).toEqual([
+        ['kid', null, null],
+        ['top', null, null],
+      ]);
+    });
+
+    it("doesn't count an assignee left on a task in a list they aren't in", async () => {
+      const { a, list } = await twoDevices();
+      await createItem(a, list, { title: 'x', order: 'a0', assignee: userId });
+      const view = project(await a.storage.all());
+      expect(assignedTasks(view, userId).map((t) => t.title)).toEqual(['x']);
+      expect(assignedTasks(view, userId, () => false)).toEqual([]);
+    });
+
+    it('trashes and moves a task with its subtasks; a change reopens and ends "This Evening"', async () => {
+      const { a, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const top = await createItem(a, list, { title: 'top', order: 'a0' });
+      const kid = await createItem(a, list, { title: 'kid', order: 'a0', parent: top });
+      const grandkid = await createItem(a, list, { title: 'gk', order: 'a0', parent: kid });
+      const sibling = await createItem(a, list, { title: 'sibling', order: 'a1' });
+      const fields = async (id: string) => {
+        const p = (await a.storage.get(id))?.payload;
+        return p?.type === 'item' ? p.fields : undefined;
+      };
+
+      const copy = await moveTree(a, top, other);
+      const inOther = project(await a.storage.all()).lists.find((l) => l.id === other)!;
+      expect(inOther.open.map((t) => t.title).sort()).toEqual(['gk', 'kid', 'top']);
+      const kidCopy = inOther.open.find((t) => t.title === 'kid')!;
+      expect(kidCopy.parent).toBe(copy);
+      expect(inOther.open.find((t) => t.title === 'gk')!.parent).toBe(kidCopy.id);
+      for (const id of [top, kid, grandkid]) expect(await a.storage.get(id)).toBeUndefined();
+
+      const trashed = await trashTree(a, copy);
+      expect(trashed.sort()).toEqual(inOther.open.map((t) => t.id).sort());
+      for (const id of trashed) expect((await fields(id))?.deletedAt).toBeTruthy();
+      expect((await fields(sibling))?.deletedAt ?? null).toBeNull();
+
+      const sec = await createSection(a, list, { name: 'Later', order: 'a0' });
+      await updateItem(a, sibling, {
+        completedAt: new Date().toISOString(),
+        evening: true,
+        start: { date: '2026-10-19', time: null },
+      });
+      await changeItem(a, sibling, { section: sec });
+      expect((await fields(sibling))?.completedAt ?? null).toBeNull();
+      expect((await fields(sibling))?.evening).toBe(true);
+      await changeItem(a, sibling, { start: { date: '2026-10-20', time: null } });
+      expect((await fields(sibling))?.evening ?? false).toBe(false);
+    });
+
+    it('a loop of parents is cut where the view cuts it: trash, move and duplicate end (0pTdpHbX)', async () => {
+      /** Stops a walk that never ends (it used to starve the event loop: no timeout fired) */
+      class Bounded extends MemoryStorage {
+        reads = 0;
+        async bySpace(spaceId: string) {
+          if (++this.reads > 200) throw new Error('a walk that never ends');
+          return super.bySpace(spaceId);
+        }
+      }
+      const storage = new Bounded();
+      const a = await SyncEngine.create({
+        storage,
+        transport: new FakeServer().transport(),
+        userId,
+        masterKey: await generateKey(),
+      });
+      const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      // Two devices made each of two tasks the other's subtask at once; x has the smaller ID
+      // (random: titled after sorting).
+      const [x, y] = [
+        await createItem(a, list, { title: '', order: 'a0' }),
+        await createItem(a, list, { title: '', order: 'a1' }),
+      ].sort() as [string, string];
+      await updateItem(a, x, { title: 'x', parent: y });
+      await updateItem(a, y, { title: 'y', parent: x });
+      const kid = await createItem(a, list, { title: 'kid', order: 'a0', parent: y });
+      const self = await createItem(a, list, { title: 'self', order: 'a2' });
+      await updateItem(a, self, { parent: self });
+      const titleOf = async (id: string) => {
+        const p = (await a.storage.get(id))?.payload;
+        return p?.type === 'item' ? p.fields.title : undefined;
+      };
+      const tree = async (id: string) =>
+        Promise.all([id, ...(await descendantIds(a, id))].map(titleOf));
+
+      // What the view shows: x at the top, y under it, the self-parent at the top.
+      const view = project(await a.storage.all());
+      expect(view.tasks.get(x)!.parent).toBeNull();
+      expect(view.tasks.get(y)!.parent).toBe(x);
+      expect(view.tasks.get(self)!.parent).toBeNull();
+      expect(view.subtasks.get(x)!.map((t) => t.id)).toEqual([y]);
+      // The repo walks the same tree.
+      expect(await descendantIds(a, x)).toEqual([y, kid]);
+      expect(await descendantIds(a, y)).toEqual([kid]);
+      expect(await descendantIds(a, self)).toEqual([]);
+      // So does a copy of the list.
+      const content = await listContent(a, list);
+      const parentIn = (id: string) => content.tasks.find((t) => t.id === id)!.fields.parent;
+      expect([x, y, kid, self].map(parentIn)).toEqual([null, x, y, null]);
+
+      // Duplicating x copies the three of them once, as the view shows them.
+      const items = async () =>
+        (await a.storage.bySpace(list)).filter((r) => r.payload?.type === 'item').length;
+      const before = await items();
+      const { id: copy } = await duplicateItem(a, x);
+      expect(await items()).toBe(before + 3);
+      expect(await tree(copy)).toEqual(['x', 'y', 'kid']);
+      const copied = project(await a.storage.all());
+      expect(copied.tasks.get(copy)!.parent).toBeNull();
+      expect(copied.subtasks.get(copy)!.map((t) => t.title)).toEqual(['y']);
+      expect((await duplicateItem(a, self)).id).toBeTruthy();
+      expect(await items()).toBe(before + 4);
+
+      // Deleting y takes its subtask along, not x above it.
+      expect((await trashTree(a, y)).sort()).toEqual([y, kid].sort());
+      const trashed = project(await a.storage.all()).tasks;
+      expect(trashed.get(x)!.deletedAt).toBeNull();
+      await updateItems(
+        a,
+        [y, kid].map((id) => ({ id, changes: { deletedAt: null } })),
+      );
+
+      // Moving x takes y and the kid along, in the same shape.
+      const moved = await moveTree(a, x, other);
+      expect(await tree(moved)).toEqual(['x', 'y', 'kid']);
+      expect(await a.storage.get(x)).toBeUndefined();
+      expect(await a.storage.get(y)).toBeUndefined();
+      const there = project(await a.storage.all());
+      expect(
+        there.lists
+          .find((l) => l.id === other)!
+          .open.map((t) => t.title)
+          .sort(),
+      ).toEqual(['kid', 'x', 'y']);
+      expect(there.tasks.get(moved)!.parent).toBeNull();
+    });
+
+    it('pending shares: invites whoever is ready, trusting a new key, never a changed one', async () => {
+      const { a: ann } = await twoDevices();
+      const user = async (id: string): Promise<UserInfo> => {
+        const { a } = await twoDevices();
+        return {
+          id,
+          email: `${id}@example.org`,
+          publicKey: (await a.identity()).publicKey,
+          kemPublicKey: (await a.kemIdentity()).kemPublicKey,
+        };
+      };
+      const [bob, cat, dan] = [await user('bob'), await user('cat'), await user('dan')];
+      const list = await createList(ann, { name: 'Trip', order: 'a1' });
+      const quiet = await createList(ann, { name: 'Quiet', order: 'a2' });
+      // Cat's key changed since Ann last saw it.
+      await trustContact(ann, { ...cat, publicKey: bob.publicKey }, true);
+      const pending = (who: UserInfo | undefined, by = 'ann') => ({
+        id: `p-${who?.id ?? 'x'}`,
+        email: who?.email ?? 'x@example.org',
+        via: 'email' as const,
+        invitedBy: by,
+        expiresAt: '2026-11-17T00:00:00Z',
+        ...(who ? { user: who } : {}),
+      });
+      const people: MembersResponse = {
+        members: [],
+        invited: [],
+        // Bob is ready, Cat's key changed, Dan was invited by someone else, one isn't ready yet.
+        pending: [pending(bob), pending(cat), pending(dan, 'eve'), pending(undefined)],
+      };
+      // The addresses Ann's devices invited (cyy6scp7): not Dan's.
+      for (const who of [bob, cat]) await noteInvited(ann, list, who.email!);
+      const asked: string[] = [];
+      const shares: { space: string; to: string; kind: string }[] = [];
+      const api: SharingApi = {
+        members: async (id) => {
+          asked.push(id);
+          return id === list ? people : { members: [], invited: [] };
+        },
+        shareKey: async (space, req) => void shares.push({ space, to: req.to, kind: req.kind }),
+        makeOwner: async () => {},
+        rekeyed: async () => {},
+        removeMember: async () => {},
+      };
+      const spaces = await ann.spaces();
+      await ann.storage.setMeta(
+        'spaces',
+        JSON.stringify([
+          ...spaces,
+          { id: list, kind: 'list', role: 'owner', members: 1, pendingReady: true },
+          { id: quiet, kind: 'list', role: 'owner', members: 1 },
+        ]),
+      );
+      expect(await completePendingInvites({ engine: ann, api, me: 'ann' })).toBe(1);
+      // Only lists the pull marked are asked about.
+      expect(asked).toEqual([list]);
+      expect(shares).toEqual([{ space: list, to: 'bob', kind: 'invite' }]);
+      // Bob's key is remembered (not as compared); Cat's stays as Ann knew it.
+      expect(await checkKey(ann, bob)).toEqual({ status: 'known', verified: false });
+      expect((await checkKey(ann, cat)).status).toBe('changed');
+    });
+
+    it('sharing lists inside lists: nesting shares with everyone in the parent, removal goes deep', async () => {
+      const { a: ann, list: inbox } = await twoDevices();
+      const annId = 'ann';
+      const user = async (id: string): Promise<UserInfo> => {
+        const { a } = await twoDevices();
+        return {
+          id,
+          email: `${id}@example.org`,
+          publicKey: (await a.identity()).publicKey,
+          kemPublicKey: (await a.kemIdentity()).kemPublicKey,
+        };
+      };
+      const [bob, cat] = [await user('bob'), await user('cat')];
+      const parent = await createList(ann, { name: 'Project', order: 'a1' });
+      const sub = await createList(ann, { name: 'Sub', order: 'a2' });
+      const subsub = await createList(ann, { name: 'Subsub', order: 'a3' });
+      // Someone the server says is in it, but no one in it vouched for (A57iWmtk).
+      const mal = await user('mal');
+      const people = new Map<string, MembersResponse>([
+        // Bob is a member, Cat only invited.
+        [
+          parent,
+          {
+            members: [
+              { ...bob, role: 'editor' },
+              { ...mal, role: 'editor' },
+            ],
+            invited: [cat],
+          } as MembersResponse,
+        ],
+      ]);
+      // As inviting them wrote (members.ts).
+      for (const p of [bob, cat]) await vouch(ann, parent, p);
+      const shares: { space: string; to: string; kind: string }[] = [];
+      const removed: [string, string][] = [];
+      const api: SharingApi = {
+        members: async (id) => people.get(id) ?? ({ members: [], invited: [] } as MembersResponse),
+        shareKey: async (space, req) => {
+          shares.push({ space, to: req.to, kind: req.kind });
+          // Invited ones are members once they accepted (here at once, for the removal below).
+          const cur = people.get(space) ?? ({ members: [], invited: [] } as MembersResponse);
+          const who = [bob, cat].find((p) => p.id === req.to)!;
+          if (req.kind === 'invite')
+            people.set(space, { ...cur, members: [...cur.members, { ...who, role: 'editor' }] });
+        },
+        makeOwner: async () => {},
+        rekeyed: async () => {},
+        removeMember: async (space, userId) => {
+          removed.push([space, userId]);
+          const cur = people.get(space)!;
+          people.set(space, {
+            members: cur.members.filter((p) => p.id !== userId),
+            invited: cur.invited.filter((p) => p.id !== userId),
+          });
+        },
+      };
+      const s = { engine: ann, api, me: annId };
+      const lists = async () => project(await ann.storage.all()).lists;
+      const find = async (id: string) => (await lists()).find((l) => l.id === id)!;
+
+      await nestList(s, await lists(), await find(sub), parent);
+      expect((await find(sub)).sharedParent).toBe(parent);
+      // Invited ones count: Cat is asked too. Mal isn't: the parent doesn't say she's in it.
+      expect(
+        shares
+          .filter((x) => x.space === sub)
+          .map((x) => x.to)
+          .sort(),
+      ).toEqual(['bob', 'cat']);
+      await nestList(s, await lists(), await find(subsub), sub);
+      expect((await find(subsub)).sharedParent).toBe(sub);
+      // A list put into one without other people only moves in this user's sidebar.
+      const solo = await createList(ann, { name: 'Solo', order: 'a4' });
+      await nestList(s, await lists(), await find(solo), inbox);
+      expect((await find(solo)).sharedParent).toBeNull();
+      expect((await find(solo)).parent).toBe(inbox);
+
+      const keyBefore = await ann.currentKeyId(subsub);
+      expect(await removeFromList(s, await lists(), await find(parent), 'bob')).toBe(true);
+      // Out of the parent and every list shared inside it, at any depth, each with a new key.
+      expect(
+        removed
+          .filter(([, u]) => u === 'bob')
+          .map(([sp]) => sp)
+          .sort(),
+      ).toEqual([parent, sub, subsub].sort());
+      expect(await ann.currentKeyId(subsub)).not.toBe(keyBefore);
+      // The new keys go to who stays (Cat, in the lists inside), not to Bob.
+      const keys = shares.filter((x) => x.kind === 'key');
+      expect(keys.every((x) => x.to === 'cat')).toBe(true);
+      expect(keys.map((x) => x.space).sort()).toEqual([sub, subsub].sort());
+    });
+
+    it('seen marks: by space, only forward, the furthest wins; what a sync brings carries its seq', async () => {
+      const { a, b, list } = await twoDevices();
+      const got: Received[] = [];
+      b.onReceived = (records) => got.push(...records);
+      await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      const seq = (await b.cursors())[list]!;
+      expect(seq).toBeGreaterThan(0);
+      expect(got.find((r) => r.after.type === 'item')?.seq).toBe(seq);
+
+      // Both devices mark at once, a further than b: whoever syncs last, the further one stays.
+      await markSeen(a, { [list]: seq });
+      await markSeen(b, { [list]: seq - 1 });
+      await markSeen(a, { [list]: seq - 1 }); // behind what's known: nothing written
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        const view = project(await e.storage.all());
+        expect(view.seen.get(list)).toBe(seq);
+      }
+      // The personal space's own activity is never told: no mark for it.
+      await markSeen(a, { [a.personalSpace]: 5 });
+      expect(project(await a.storage.all()).seen.has(a.personalSpace)).toBe(false);
+
+      await markReminderSeen(b, 'task', 2000);
+      await markReminderSeen(a, 'task', 1000);
+      await b.sync();
+      await a.sync();
+      await b.sync();
+      for (const e of [a, b])
+        expect(project(await e.storage.all()).remindersSeen.get('task')).toBe(2000);
+    });
+
+    it('looked marks (For you) are their own: seen marks leave them, the furthest wins', async () => {
+      const { a, b, list } = await twoDevices();
+      await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      const seq = (await b.cursors())[list]!;
+
+      // Using the app elsewhere moves only the seen mark.
+      await markSeen(a, { [list]: seq });
+      await a.sync();
+      expect(project(await a.storage.all()).looked.has(list)).toBe(false);
+
+      await markLooked(a, { [list]: seq });
+      await markLooked(b, { [list]: seq - 1 });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        const view = project(await e.storage.all());
+        expect(view.looked.get(list)).toBe(seq);
+        expect(view.seen.get(list)).toBe(seq);
+      }
+      await markLooked(a, { [a.personalSpace]: 5 });
+      expect(project(await a.storage.all()).looked.has(a.personalSpace)).toBe(false);
+    });
+
+    it("device records list the user's devices; their live edits arrive as own edits", async () => {
+      const { a, b, list } = await twoDevices();
+      await registerDevice(a, 'Android app');
+      await registerDevice(b, 'Firefox · Windows');
+      await registerDevice(b, 'Firefox · Windows'); // known: nothing written
+      const id = await createItem(a, list, { title: 'Call the plumber', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b])
+        expect(project(await e.storage.all()).devices).toEqual(
+          new Map([
+            [a.hlc.device, 'Android app'],
+            [b.hlc.device, 'Firefox · Windows'],
+          ]),
+        );
+      const got: Received[] = [];
+      b.onReceived = (records) => got.push(...records);
+      await updateItem(a, id, { priority: 3 });
+      await a.sync();
+      await b.sync();
+      const devices = project(await b.storage.all()).devices;
+      const edits = ownEditsFrom(got, devices, b.hlc.device);
+      expect(edits).toMatchObject([
+        {
+          device: a.hlc.device,
+          itemId: id,
+          changes: [{ kind: 'edited', field: 'priority', old: null, new: 3 }],
+        },
+      ]);
+      // Not on the device that made it, nor from a device that isn't the user's.
+      expect(ownEditsFrom(got, devices, a.hlc.device)).toEqual([]);
+      expect(ownEditsFrom(got, new Map(), b.hlc.device)).toEqual([]);
+      // A new kind is written again.
+      await registerDevice(a, 'Android app 2');
+      await a.sync();
+      await b.sync();
+      expect(project(await b.storage.all()).devices.get(a.hlc.device)).toBe('Android app 2');
+    });
+
+    it('comments: synced, edited, moved along with their task, purged with it; read markers', async () => {
+      const { a, b, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      const c1 = await createComment(a, id, { body: 'First', author: userId });
+      const c2 = await createComment(a, id, { body: 'Second', author: userId });
+      await editComment(a, c1, 'First, edited');
+      await deleteComment(a, c2, new Date().toISOString());
+      await markRead(a, id, '2026-10-14T10:00:00.000Z');
+      await markRead(a, id, '2026-10-14T09:00:00.000Z'); // earlier: no change
+      await a.sync();
+      await b.sync();
+      const comments = (await b.storage.all()).filter((r) => r.payload?.type === 'comment');
+      expect(comments.map((r) => r.spaceId)).toEqual([list, list]);
+      const first = await b.storage.get(c1);
+      expect(first?.payload?.type === 'comment' && first.payload.fields.body).toBe('First, edited');
+      const read = (await b.storage.all()).find((r) => r.payload?.type === 'read');
+      expect(read?.payload?.type === 'read' && read.payload.fields.at).toBe(
+        '2026-10-14T10:00:00.000Z',
+      );
+
+      const moved = await moveItem(a, id, other);
+      await a.sync();
+      await b.sync();
+      const after = (await b.storage.all()).filter((r) => r.payload?.type === 'comment');
+      expect(after).toHaveLength(2);
+      expect(after.every((r) => r.spaceId === other)).toBe(true);
+      expect(after.map((r) => r.payload?.type === 'comment' && r.payload.fields.item)).toEqual([
+        moved,
+        moved,
+      ]);
+      expect(after.some((r) => r.payload?.type === 'comment' && r.payload.fields.deletedAt)).toBe(
+        true,
+      );
+
+      await purgeItems(a, [moved]);
+      await a.sync();
+      await b.sync();
+      expect((await b.storage.all()).filter((r) => r.payload?.type === 'comment')).toEqual([]);
+    });
+
+    it('habits: in the personal space, check-ins merge day by day, purged from the trash', async () => {
+      const { a, b } = await twoDevices();
+      const id = await createHabit(a, { name: 'Read', order: 'a0', startDate: '2026-10-01' });
+      await a.sync();
+      await b.sync();
+      // Offline on both: different days, and the same day's count against a skip.
+      await setCheckin(a, id, '2026-10-14', { count: 1 });
+      await setCheckin(a, id, '2026-10-15', { count: 2 });
+      await setCheckin(b, id, '2026-10-13', { skipped: true });
+      await setCheckin(b, id, '2026-10-15', { skipped: true });
+      await updateHabit(b, id, { goal: { per: 'week', count: 3 } });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const engine of [a, b]) {
+        const r = await engine.storage.get(id);
+        expect(r?.spaceId).toBe(userId);
+        const h = await habitOf(engine, id);
+        expect(h?.data.goal).toEqual({ per: 'week', count: 3 });
+        // One log for the year, written by both devices under the same ID.
+        const logs = (await engine.storage.all()).filter((x) => x.payload?.type === 'habitLog');
+        expect(logs.map((x) => x.spaceId)).toEqual([userId]);
+        expect(h?.data.checkins).toEqual({
+          '2026-10-13': { count: 0, skipped: true },
+          '2026-10-14': { count: 1, skipped: false },
+          '2026-10-15': { count: 2, skipped: true },
+        });
+      }
+      await updateHabit(a, id, { deletedAt: '2026-01-01T00:00:00.000Z' });
+      expect(await purgeExpired(a)).toBe(0); // seen in the trash just now
+      // The habit, its log and the user's habitPrefs.
+      expect(await purgeExpired(a, Date.now() + 31 * 24 * 3600 * 1000)).toBe(3);
+      await a.sync();
+      await b.sync();
+      expect(await b.storage.get(id)).toBeUndefined();
+      expect((await b.storage.all()).filter((x) => x.payload?.type.startsWith('habit'))).toEqual(
+        [],
+      );
+    });
+
+    it('notes: edits of two offline devices merge line by line, both versions of a clash kept', async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, {
+        kind: 'note',
+        title: 'Packing',
+        body: 'passport\ncharger\nsocks',
+        order: 'a0',
+      });
+      await a.sync();
+      await b.sync();
+      await updateItem(a, id, { body: 'passport\nphone charger\nsocks\ntoothbrush' });
+      await updateItem(b, id, { body: 'ID card\nlaptop charger\nsocks' });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      const bodies = new Set<string | undefined>();
+      for (const engine of [a, b]) {
+        const r = await engine.storage.get(id);
+        const f = r?.payload?.type === 'item' ? r.payload.fields : null;
+        bodies.add(f?.body);
+        // The clashing lines (1–2) keep both versions, the older edit's first; on equal clocks the
+        // order is decided by device, the same on both.
+        expect([
+          'passport\nphone charger\nID card\nlaptop charger\nsocks\ntoothbrush',
+          'ID card\nlaptop charger\npassport\nphone charger\nsocks\ntoothbrush',
+        ]).toContain(f?.body);
+        expect(r?.dirty).toBe(false);
+      }
+      expect(bodies.size).toBe(1);
+    });
+
+    it('sharing: a list key passes to another user, contacts flag changed keys, rotation', async () => {
+      const { a: ann, list } = await twoDevices();
+      const { a: bob } = await twoDevices();
+      const bobId = await bob.identity();
+      const annId = await ann.identity();
+      const bobUser = {
+        id: 'bob',
+        email: 'bob@example.org',
+        publicKey: bobId.publicKey,
+        kemPublicKey: (await bob.kemIdentity()).kemPublicKey,
+      };
+      const annUser = {
+        id: 'ann',
+        email: 'ann@example.org',
+        publicKey: annId.publicKey,
+        kemPublicKey: (await ann.kemIdentity()).kemPublicKey,
+      };
+
+      expect((await checkKey(ann, bobUser)).status).toBe('new');
+      await trustContact(ann, bobUser, false);
+      expect(await checkKey(ann, bobUser)).toEqual({ status: 'known', verified: false });
+      expect((await checkKey(ann, { ...bobUser, publicKey: annId.publicKey })).status).toBe(
+        'changed',
+      );
+
+      const sealed = await sealSpaceKey(ann, list, bobUser, { name: 'Groceries' });
+      const message = await openSpaceKey(bob, { spaceId: list, sealed, from: annUser });
+      expect(message).toMatchObject({ spaceId: list, version: 1, name: 'Groceries' });
+      await expect(
+        openSpaceKey(bob, { spaceId: await newId(), sealed, from: annUser }),
+      ).rejects.toThrow();
+      await storeSpaceKey(bob, message);
+      expect(await bob.spaceKey(list, 1)).toEqual(await ann.spaceKey(list, 1));
+      expect(await bob.currentKeyId(list)).toBe(`${list}:1`);
+
+      expect(await rotateSpaceKey(ann, list)).toBe(2);
+      expect(await ann.currentKeyId(list)).toBe(`${list}:2`);
+      expect(await ann.spaceKey(list, 2)).not.toEqual(await ann.spaceKey(list, 1));
+    });
+
+    it('sections: sync, delete keeps the tasks, moving a task leaves its section', async () => {
+      const { a, b, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const sec = await createSection(a, list, { name: 'Later', order: 'a0' });
+      const id = await createItem(a, list, { title: 'x', order: 'a0', section: sec });
+      await a.sync();
+      await b.sync();
+      const rec = await b.storage.get(sec);
+      expect(rec?.spaceId).toBe(list);
+      expect(rec?.payload?.type === 'section' && rec.payload.fields.name).toBe('Later');
+      await deleteSection(b, sec);
+      await b.sync();
+      await a.sync();
+      const task = await a.storage.get(id);
+      expect(task?.payload?.type === 'item' && task.payload.fields.section).toBe(sec);
+      const moved = await moveItem(a, id, other);
+      const copy = await a.storage.get(moved);
+      expect(copy?.payload?.type === 'item' && (copy.payload.fields.section ?? null)).toBeNull();
+      // Deleted sections are purged with the trash.
+      await purgeExpired(a);
+      expect(await purgeExpired(a, Date.now() + 31 * 24 * 3600 * 1000)).toBe(1);
+      expect(await a.storage.get(sec)).toBeUndefined();
+    });
+
+    it('settings: one record per user, written from any device', async () => {
+      const { a, b } = await twoDevices();
+      await updateSettings(a, { accent: 'blue' });
+      await updateSettings(b, { accent: 'rose' });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      const id = await settingsRecordId(a);
+      const ra = await a.storage.get(id);
+      const rb = await b.storage.get(id);
+      expect(ra?.payload).toEqual(rb?.payload);
+      // Concurrent writes: both devices settle on the same one.
+      expect(['blue', 'rose']).toContain(
+        ra?.payload?.type === 'settings' && ra.payload.fields.accent,
+      );
+      // A later change wins everywhere.
+      await updateSettings(a, { accent: null });
+      await a.sync();
+      await b.sync();
+      const later = await b.storage.get(id);
+      expect(later?.payload?.type === 'settings' && later.payload.fields.accent).toBeNull();
+    });
+
+    it('completing a repeating task moves it on and keeps a completed copy', async () => {
+      const { a, list } = await twoDevices();
+      const once = await createItem(a, list, { title: 'once', order: 'a0' });
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a1',
+        start: { date: '2026-10-11', time: '09:00' },
+        reminders: [-15],
+        repeat: { freq: 'weekly', interval: 1 },
+        priority: 2,
+        tags: ['home'],
+      });
+      const now = new Date(2026, 9, 11, 12, 0);
+      expect(await completeItem(a, once, now)).toBeNull();
+      const copy = await completeItem(a, id, now);
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      expect((await fields(once))?.completedAt).toBe(now.toISOString());
+      const moved = await fields(id);
+      expect(moved?.completedAt ?? null).toBeNull();
+      expect(moved?.start).toEqual({ date: '2026-10-18', time: '09:00' });
+      expect(moved?.reminders).toEqual([-15]);
+      const done = await fields(copy!);
+      expect(done?.title).toBe('water plants');
+      expect(done?.completedAt).toBe(now.toISOString());
+      expect(done?.start).toEqual({ date: '2026-10-11', time: '09:00' });
+      expect(done?.repeat ?? null).toBeNull();
+      expect(done?.reminders ?? []).toEqual([]);
+      expect(done?.priority).toBe(2);
+      expect(done?.tags).toEqual(['home']);
+    });
+
+    it("undoing a repeating task's move on puts back its deadline, snooze and ticks", async () => {
+      const { a, list } = await twoDevices();
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        if (r?.payload?.type !== 'item') throw new Error('no item');
+        return r.payload.fields;
+      };
+      const id = await createItem(a, list, {
+        title: 'report',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        deadline: { date: '2026-10-13', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+        repeatEnd: { left: 3 },
+        snoozedUntil: '2026-10-11T15:00:00.000Z',
+      });
+      await updateChecklist(a, id, { l1: { text: 'draft', order: 'a0', done: 'x' } });
+      const before = await fields(id);
+      const copy = await completeItem(a, id, new Date(2026, 9, 11, 12, 0));
+      expect((await fields(id)).deadline?.date).toBe('2026-10-20');
+      await undoComplete(a, id, before, copy!);
+      const back = await fields(id);
+      expect(back.start).toEqual(before.start);
+      expect(back.deadline).toEqual(before.deadline);
+      expect(back.repeat).toEqual(before.repeat);
+      expect(back.repeatEnd).toEqual(before.repeatEnd);
+      expect(back.snoozedUntil).toBe('2026-10-11T15:00:00.000Z');
+      expect(back.checklist?.l1?.fields.done).toBe('x');
+      expect(await a.storage.get(copy!)).toBeUndefined();
+    });
+
+    it("won't do: closed but not done; a repeating task leaves a won't-do copy; reopening clears it", async () => {
+      const { a, list } = await twoDevices();
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      const now = new Date(2026, 9, 11, 12, 0);
+      const once = await createItem(a, list, { title: 'once', order: 'a0' });
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a1',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+      });
+      expect(await completeItem(a, once, now, true)).toBeNull();
+      expect(await fields(once)).toMatchObject({ completedAt: now.toISOString(), cancelled: true });
+      const copy = await completeItem(a, id, now, true);
+      expect(await fields(copy!)).toMatchObject({
+        completedAt: now.toISOString(),
+        cancelled: true,
+      });
+      expect((await fields(id))?.cancelled ?? false).toBe(false);
+      expect((await fields(id))?.start?.date).toBe('2026-10-18');
+      // Reopened (or ticked off) without a word on it: not won't do any more.
+      await updateItem(a, once, { completedAt: null });
+      expect(await fields(once)).toMatchObject({ completedAt: null, cancelled: false });
+    });
+
+    it('a repeat with a count ends with its last occurrence, skipping counts, pause stops it', async () => {
+      const { a, list } = await twoDevices();
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      const now = new Date(2026, 9, 11, 12, 0);
+      const id = await createItem(a, list, {
+        title: 'course',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+        repeatEnd: { left: 3 },
+      });
+      // Skip: moves on without a completed copy, and counts.
+      expect(await skipItem(a, id, now)).toBe(true);
+      expect((await fields(id))?.start?.date).toBe('2026-10-18');
+      expect((await fields(id))?.repeatEnd?.left).toBe(2);
+      expect((await fields(id))?.completedAt ?? null).toBeNull();
+      // Completing the second moves on to the last.
+      expect(await completeItem(a, id, now)).not.toBeNull();
+      expect((await fields(id))?.start?.date).toBe('2026-10-25');
+      expect((await fields(id))?.repeatEnd?.left).toBe(1);
+      // Nothing to skip to on the last one; completing it completes for good.
+      expect(await skipItem(a, id, now)).toBe(false);
+      expect(await completeItem(a, id, now)).toBeNull();
+      expect((await fields(id))?.completedAt).toBe(now.toISOString());
+      expect((await fields(id))?.start?.date).toBe('2026-10-25');
+
+      const until = await createItem(a, list, {
+        title: 'until',
+        order: 'a1',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+        repeatEnd: { until: '2026-10-12' },
+      });
+      expect(await completeItem(a, until, now)).not.toBeNull();
+      expect(await completeItem(a, until, now)).toBeNull();
+      expect((await fields(until))?.completedAt).not.toBeNull();
+
+      const paused = await createItem(a, list, {
+        title: 'paused',
+        order: 'a2',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+        repeatEnd: { paused: true },
+      });
+      expect(await skipItem(a, paused, now)).toBe(false);
+      expect(await completeItem(a, paused, now)).toBeNull();
+      expect((await fields(paused))?.completedAt).not.toBeNull();
+      expect((await fields(paused))?.repeatEnd?.paused).toBe(true);
+    });
+
+    it('a monthly task on the 31st comes back to the 31st after February (Pv2zZn6H)', async () => {
+      const { a, list } = await twoDevices();
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      const id = await createItem(a, list, {
+        title: 'rent',
+        order: 'a0',
+        start: { date: '2027-01-31', time: null },
+        repeat: { freq: 'monthly', interval: 1 },
+        repeatEnd: { until: '2027-12-31' },
+      });
+      await completeItem(a, id, new Date(2027, 0, 31, 12));
+      expect((await fields(id))?.start?.date).toBe('2027-02-28');
+      expect((await fields(id))?.repeat).toEqual({ freq: 'monthly', interval: 1, day: 31 });
+      expect(await skipItem(a, id, new Date(2027, 1, 28, 12))).toBe(true);
+      expect((await fields(id))?.start?.date).toBe('2027-03-31');
+      expect((await fields(id))?.repeat).toEqual({ freq: 'monthly', interval: 1 });
+      // The end stays as it was.
+      expect((await fields(id))?.repeatEnd).toEqual({ until: '2027-12-31' });
+    });
+
+    it("moves a repeating task's deadline along with its start date", async () => {
+      const { a, list } = await twoDevices();
+      const id = await createItem(a, list, {
+        title: 'report',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        deadline: { date: '2026-10-13', time: '17:00' },
+        repeat: { freq: 'weekly', interval: 1 },
+      });
+      const copy = await completeItem(a, id, new Date(2026, 9, 11, 12, 0));
+      const fields = async (i: string) => {
+        const r = await a.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      expect((await fields(id))?.start).toEqual({ date: '2026-10-18', time: null });
+      expect((await fields(id))?.deadline).toEqual({ date: '2026-10-20', time: '17:00' });
+      expect((await fields(copy!))?.deadline).toEqual({ date: '2026-10-13', time: '17:00' });
+    });
+
+    it('completing the same occurrence on two devices keeps one completed copy', async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+      });
+      await a.sync();
+      await b.sync();
+      const now = new Date(2026, 9, 11, 12, 0);
+      // Both offline: the same occurrence gets the same copy.
+      const copyA = await completeItem(a, id, now);
+      const copyB = await completeItem(b, id, now);
+      expect(copyA).toBe(copyB);
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        const items = (await e.storage.bySpace(list)).flatMap((r) =>
+          r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+        );
+        expect(items.map((i) => i.id).sort()).toEqual([id, copyA].sort());
+        expect(items.find((i) => i.id === id)?.start?.date).toBe('2026-10-18');
+      }
+    });
+
+    it("a stale device's completion doesn't move a repeating task back (vtWFtUYK)", async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        deadline: { date: '2026-10-12', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+        repeatEnd: { left: 5 },
+      });
+      await a.sync();
+      await b.sync();
+      const fields = async (e: typeof a) => {
+        const r = await e.storage.get(id);
+        return r?.payload?.type === 'item' ? r.payload.fields : undefined;
+      };
+      // A completes Sun and then Mon; B, offline and still on Sun, completes Sun later (newer HLC).
+      await completeItem(a, id, new Date(2026, 9, 11, 12, 0));
+      await completeItem(a, id, new Date(2026, 9, 12, 12, 0));
+      await completeItem(b, id, new Date(2026, 9, 11, 12, 0));
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        const f = await fields(e);
+        expect(f?.start?.date).toBe('2026-10-13');
+        expect(f?.deadline?.date).toBe('2026-10-14');
+        expect(f?.repeatEnd).toEqual({ left: 3 });
+        expect(f?.occurrence).toBe(2);
+      }
+      // Undo on B (actions.svelte.ts) still moves it back everywhere: it doesn't lower the count.
+      await updateItem(b, id, { start: { date: '2026-10-12', time: null } });
+      await b.sync();
+      await a.sync();
+      expect((await fields(a))?.start?.date).toBe('2026-10-12');
+    });
+
+    it('completes an occurrence again after its completion was undone', async () => {
+      const { a, b, list } = await twoDevices();
+      const due = { date: '2026-10-11', time: null };
+      const repeat = { freq: 'weekly' as const, interval: 1 };
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a0',
+        start: due,
+        repeat,
+      });
+      const now = new Date(2026, 9, 11, 12, 0);
+      const first = await completeItem(a, id, now);
+      await a.sync();
+      // Undo (actions.svelte.ts): back to this occurrence, the copy purged for good.
+      await updateItem(a, id, { start: due, repeat });
+      await purgeItems(a, [first!]);
+      await a.sync();
+      const again = await completeItem(a, id, now);
+      expect(again).not.toBe(first);
+      await a.sync();
+      await b.sync();
+      const copy = await b.storage.get(again!);
+      expect(copy?.payload?.type === 'item' && copy.payload.fields.completedAt).toBe(
+        now.toISOString(),
+      );
+      expect(await b.storage.get(first!)).toBeUndefined();
+    });
+
+    it('edits checklist lines, and a repeating task starts its next one unchecked', async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, {
+        title: 'shopping',
+        order: 'a0',
+        checklistMode: true,
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+      });
+      await updateChecklist(a, id, {
+        l1: { text: 'milk', order: 'a0' },
+        l2: { text: 'eggs', order: 'a1' },
+      });
+      await a.sync();
+      await b.sync();
+      // Both devices change the same line at once: one checks it, the other edits its text.
+      await updateChecklist(a, id, { l1: { done: '2026-10-11T08:00:00.000Z' } });
+      await updateChecklist(b, id, {
+        l1: { text: 'oat milk' },
+        l2: { deletedAt: new Date().toISOString() },
+      });
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      const lines = async (e: typeof a, i: string) => {
+        const r = await e.storage.get(i);
+        return r?.payload?.type === 'item' ? r.payload.fields.checklist : undefined;
+      };
+      for (const e of [a, b]) {
+        const l = await lines(e, id);
+        expect(l?.l1?.fields.text).toBe('oat milk');
+        expect(l?.l1?.fields.done).toBe('2026-10-11T08:00:00.000Z');
+        expect(l?.l2?.fields.deletedAt).not.toBeNull();
+      }
+      const copy = await completeItem(a, id, new Date(2026, 9, 11, 12, 0));
+      expect((await lines(a, copy!))?.l1?.fields.done).toBe('2026-10-11T08:00:00.000Z');
+      expect((await lines(a, id))?.l1?.fields.done).toBeNull();
+      // Lines deleted long ago become tombstones with the next edit: deleted, content cleared.
+      await updateChecklist(a, id, { l1: { text: 'milk' } }, Date.now() + 40 * 24 * 3600 * 1000);
+      expect(Object.keys((await lines(a, id)) ?? {}).sort()).toEqual(['l1', 'l2']);
+      expect((await lines(a, id))?.l2?.fields).toEqual({
+        text: '',
+        done: null,
+        order: 'a1',
+        deletedAt: PRUNED,
+      });
+    });
+
+    it('a device that returns after 45 days brings back no deleted line or attachment', async () => {
+      const { server, a, b, list, mk } = await twoDevices();
+      const id = await createItem(a, list, { title: 'shopping', order: 'a0' });
+      await updateChecklist(a, id, {
+        l1: { text: 'milk', order: 'a0' },
+        l2: { text: 'eggs', order: 'a1' },
+      });
+      await a.sync();
+      await b.sync();
+      // An attachment's entry as addAttachment writes it (the file itself doesn't matter here).
+      const file = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+      const r = (await a.storage.get(id))!;
+      const next = a.editClock();
+      await a.write({ spaceId: r.spaceId, id, keyId: r.keyId }, (cur) =>
+        setFields(cur as ItemPayload, { attachments: { f1: { t: next(''), fields: file } } }, next),
+      );
+      await a.sync();
+      await b.sync();
+      // Tablet c last syncs now, then stays away.
+      const c = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+      await c.sync();
+      await updateChecklist(a, id, { l2: { deletedAt: new Date().toISOString() } });
+      await setAttachmentDeleted(a, id, 'f1', new Date().toISOString());
+      await a.sync();
+      // 31 days later b edits the checklist and the attachments (removing f1 once more), which
+      // turns their deleted entries into tombstones.
+      const later = Date.now() + 31 * 24 * 3600 * 1000;
+      await b.sync();
+      await updateChecklist(b, id, { l1: { done: '2026-11-20T00:00:00.000Z' } }, later);
+      await setAttachmentDeleted(b, id, 'f1', PRUNED, later);
+      await b.sync();
+      // c comes back 45 days after the deletion with an edit of its stale copy, so it merges.
+      await updateItem(c, id, { title: 'groceries' });
+      await c.sync();
+      await a.sync();
+      await b.sync();
+      for (const e of [a, b, c]) {
+        const p = (await e.storage.get(id))?.payload;
+        if (p?.type !== 'item') throw new Error('no item');
+        expect(p.fields.title).toBe('groceries');
+        expect(p.fields.checklist?.l1?.fields.done).toBe('2026-11-20T00:00:00.000Z');
+        expect(p.fields.checklist?.l2?.fields).toMatchObject({ text: '', deletedAt: PRUNED });
+        expect(p.fields.attachments?.f1?.fields).toMatchObject({ key: '', deletedAt: PRUNED });
+        expect((await e.storage.get(id))?.dirty).toBeFalsy();
+      }
+      // Clients from before tombstones drop entries deleted more than 30 days ago; they keep these.
+      expect(Date.parse(PRUNED)).toBeGreaterThan(later + 365 * 24 * 3600 * 1000);
+    });
+
+    it('duplicates a task with its subtasks right below it, open and without comments', async () => {
+      const { a, list } = await twoDevices();
+      const section = await createSection(a, list, { name: 'S', order: 'a0' });
+      const id = await createItem(a, list, {
+        title: 'trip',
+        order: 'a0',
+        section,
+        tags: ['travel'],
+        start: { date: '2026-10-20', time: '09:00' },
+        pinnedAt: '2026-10-19T00:00:00.000Z',
+        completedAt: '2026-10-19T00:00:00.000Z',
+      });
+      const after = await createItem(a, list, { title: 'after', order: 'a1', section });
+      const kid = await createItem(a, list, { title: 'pack', order: 'a0', parent: id });
+      await createItem(a, list, { title: 'socks', order: 'a0', parent: kid });
+      await createComment(a, id, { body: 'hi', author: userId, createdAt: '2026-10-19T00:00:00Z' });
+      const { id: copy, filesLeft } = await duplicateItem(a, id);
+      expect(filesLeft).toBe(false);
+      const items = (await a.storage.bySpace(list)).flatMap((r) =>
+        r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+      );
+      const c = items.find((i) => i.id === copy)!;
+      expect(c).toMatchObject({ title: 'trip', section, tags: ['travel'] });
+      expect(c.completedAt ?? null).toBeNull();
+      expect(c.pinnedAt ?? null).toBeNull();
+      const orderOf = (i: string) => items.find((x) => x.id === i)!.order;
+      expect(orderOf(id) < c.order && c.order < orderOf(after)).toBe(true);
+      const kidCopy = items.find((i) => i.parent === copy)!;
+      expect(kidCopy.title).toBe('pack');
+      expect(items.find((i) => i.parent === kidCopy.id)?.title).toBe('socks');
+      const comments = (await a.storage.bySpace(list)).filter((r) => r.payload?.type === 'comment');
+      expect(comments).toHaveLength(1);
+    });
+
+    it('makes a template from a list and lists from it, with the dates moved along', async () => {
+      const { a, list } = await twoDevices();
+      await updateList(a, list, { color: 'red', layout: 'board', description: 'About' });
+      const section = await createSection(a, list, { name: 'Packing', order: 'a0' });
+      const parent = await createItem(a, list, {
+        title: 'bag',
+        order: 'a0',
+        section,
+        start: { date: '2026-10-20', time: '08:00' },
+        deadline: { date: '2026-10-22', time: null },
+        assignee: userId,
+      });
+      await createItem(a, list, { title: 'shoes', order: 'a0', parent });
+      await createItem(a, list, {
+        title: 'done',
+        order: 'a1',
+        completedAt: '2026-10-19T00:00:00Z',
+      });
+      const content = await listContent(a, list, '2026-10-20');
+      expect(content.tasks.map((t) => t.fields.title).sort()).toEqual(['bag', 'shoes']);
+      const tid = await createTemplate(a, { name: 'Trip', order: 'a0', content });
+      const template = (await a.storage.get(tid))?.payload;
+      expect(template?.type).toBe('template');
+      if (template?.type !== 'template') return;
+      const made = await createListFrom(
+        a,
+        { name: 'Trip to Rome', order: 'b0' },
+        template.fields.content,
+        '2026-11-01',
+      );
+      const records = await a.storage.bySpace(made);
+      const l = records.find((r) => r.id === made)?.payload;
+      expect(l?.type === 'list' && l.fields).toMatchObject({
+        name: 'Trip to Rome',
+        color: 'red',
+        layout: 'board',
+        description: 'About',
+      });
+      const newSection = records.find((r) => r.payload?.type === 'section');
+      const items = records.flatMap((r) =>
+        r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+      );
+      const bag = items.find((i) => i.title === 'bag')!;
+      expect(bag.section).toBe(newSection?.id);
+      expect(bag.start).toEqual({ date: '2026-11-01', time: '08:00' });
+      expect(bag.deadline).toEqual({ date: '2026-11-03', time: null });
+      expect(bag.assignee ?? null).toBeNull();
+      expect(items.find((i) => i.title === 'shoes')?.parent).toBe(bag.id);
+      // Removed templates are purged like the rest.
+      await updateTemplate(a, tid, { deletedAt: new Date().toISOString() });
+      await purgeExpired(a);
+      expect(await purgeExpired(a, Date.now() + 31 * 24 * 3600 * 1000)).toBe(1);
+    });
+
+    it('duplicates a list with its open tasks, dates unchanged', async () => {
+      const { a, list } = await twoDevices();
+      await createItem(a, list, {
+        title: 'x',
+        order: 'a0',
+        start: { date: '2020-01-01', time: null },
+      });
+      const { id: copy, summary } = await duplicateList(a, list, {
+        name: 'Inbox copy',
+        order: 'a1',
+      });
+      expect(summary).toEqual({ copied: 1, done: 0, comments: 0, files: 0, assigned: 0 });
+      const items = (await a.storage.bySpace(copy)).flatMap((r) =>
+        r.payload?.type === 'item' ? [r.payload.fields] : [],
+      );
+      expect(items).toMatchObject([{ title: 'x', start: { date: '2020-01-01', time: null } }]);
+      const l = (await a.storage.get(copy))?.payload;
+      expect(l?.type === 'list' && l.fields.inbox).toBeFalsy();
+    });
+
+    it('duplicating a list counts what stays behind', async () => {
+      const { a, list } = await twoDevices();
+      const open = await createItem(a, list, { title: 'open', order: 'a0', assignee: userId });
+      const done = await createItem(a, list, {
+        title: 'done',
+        order: 'a1',
+        completedAt: '2026-10-20T00:00:00Z',
+      });
+      const gone = await createItem(a, list, { title: 'gone', order: 'a2' });
+      await createComment(a, done, { body: 'hi', author: userId });
+      await createComment(a, gone, { body: 'trashed with its task', author: userId });
+      await deleteItem(a, gone);
+      const file = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+      const r = (await a.storage.get(open))!;
+      const next = a.editClock();
+      await a.write({ spaceId: r.spaceId, id: open, keyId: r.keyId }, (cur) =>
+        setFields(cur as ItemPayload, { attachments: { f1: { t: next(''), fields: file } } }, next),
+      );
+      const { id: copy, summary } = await duplicateList(a, list, { name: 'Copy', order: 'a1' });
+      expect(summary).toEqual({ copied: 1, done: 1, comments: 1, files: 1, assigned: 1 });
+      const items = (await a.storage.bySpace(copy)).flatMap((r) =>
+        r.payload?.type === 'item' ? [r.payload.fields] : [],
+      );
+      expect(items.map((f) => [f.title, f.assignee ?? null])).toEqual([['open', null]]);
+    });
+
+    it('purges what has been in the trash for more than 30 days', async () => {
+      const { a, list } = await twoDevices();
+      const old = await createItem(a, list, { title: 'old', order: 'a0' });
+      const recent = await createItem(a, list, { title: 'recent', order: 'a1' });
+      const kept = await createItem(a, list, { title: 'kept', order: 'a2' });
+      const trashedList = await createList(a, { name: 'Gone', order: 'a1' });
+      await deleteItem(a, old);
+      await deleteItem(a, recent);
+      await deleteList(a, trashedList);
+      const day = 24 * 3600 * 1000;
+      expect(await purgeExpired(a)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 10 * day)).toBe(0);
+      await updateItem(a, recent, { deletedAt: new Date(Date.now() + 20 * day).toISOString() });
+      expect(await purgeExpired(a, Date.now() + 31 * day)).toBe(2);
+      expect(await a.storage.get(old)).toBeUndefined();
+      expect(await a.storage.get(trashedList)).toBeUndefined();
+      expect(await a.storage.get(recent)).toBeDefined();
+      expect(await a.storage.get(kept)).toBeDefined();
+    });
+
+    it("a clock a month off can't empty the trash early", async () => {
+      const { server, a, list, mk } = await twoDevices();
+      const day = 24 * 3600 * 1000;
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      // A device whose clock is 40 days behind trashes it.
+      const behind = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+        clock: () => Date.now() - 40 * day,
+      });
+      await behind.sync();
+      await updateItem(behind, id, { deletedAt: new Date(Date.now() - 40 * day).toISOString() });
+      await behind.sync();
+      await a.sync();
+      // a has only just seen it in the trash.
+      expect(await purgeExpired(a)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 29 * day)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 31 * day)).toBe(1);
+      expect(await a.storage.get(id)).toBeUndefined();
+    });
+
+    it('a device whose clock is a month ahead purges only what it has seen for a month', async () => {
+      const { a, list } = await twoDevices();
+      const day = 24 * 3600 * 1000;
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await deleteItem(a, id);
+      expect(await purgeExpired(a, Date.now() + 40 * day)).toBe(0);
+      // Restored and trashed again: its days start over.
+      await updateItem(a, id, { deletedAt: null });
+      expect(await purgeExpired(a, Date.now() + 41 * day)).toBe(0);
+      await updateItem(a, id, { deletedAt: new Date().toISOString() });
+      expect(await purgeExpired(a, Date.now() + 42 * day)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 71 * day)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 73 * day)).toBe(1);
+    });
+  });
+});
+
+describe('withDefaultReminder', () => {
+  const at = (time: string | null) => ({ date: '2026-10-20', time });
+  it('adds the reminder when a task gets a time and has none', () => {
+    expect(withDefaultReminder(null, { start: at('09:00') }, -30)).toEqual({
+      start: at('09:00'),
+      reminders: [-30],
+    });
+    expect(
+      withDefaultReminder({ start: at(null), reminders: [] }, { start: at('09:00') }, 0),
+    ).toEqual({
+      start: at('09:00'),
+      reminders: [0],
+    });
+  });
+  it('leaves tasks alone that had a time, have reminders, get none or have no time', () => {
+    const c = { start: at('10:00') };
+    expect(withDefaultReminder({ start: at('09:00'), reminders: [] }, c, -30)).toBe(c);
+    expect(withDefaultReminder({ start: null, reminders: [-60] }, c, -30)).toBe(c);
+    expect(withDefaultReminder(null, { start: at(null) }, -30)).toEqual({ start: at(null) });
+    expect(
+      withDefaultReminder(null, { start: at('09:00'), reminders: [5] }, -30).reminders,
+    ).toEqual([5]);
+    expect(withDefaultReminder(null, c, null)).toBe(c);
+  });
+});
+
+describe('defaultReminder (93x0Zqy4)', () => {
+  it('is at the time for someone who never picked one, else what they picked', () => {
+    expect(DEFAULT_REMINDER).toBe(0);
+    expect(defaultReminderOf(null)).toBe(0);
+    expect(defaultReminderOf({})).toBe(0);
+    expect(defaultReminderOf({ defaultReminder: -30 })).toBe(-30);
+    // "None", picked, stays none.
+    expect(defaultReminderOf({ defaultReminder: null })).toBeNull();
+  });
+
+  it('reads the settings record: missing means at the time, an explicit None is kept', async () => {
+    const server = new FakeServer();
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    expect(await defaultReminder(engine)).toBe(0);
+    // A record with other settings but no pick: still the default.
+    await updateSettings(engine, { showCounts: false });
+    expect(await defaultReminder(engine)).toBe(0);
+    expect(withDefaultReminder(null, { start: { date: '2026-10-30', time: '09:00' } }, 0)).toEqual({
+      start: { date: '2026-10-30', time: '09:00' },
+      reminders: [0],
+    });
+    await updateSettings(engine, { defaultReminder: null });
+    expect(await defaultReminder(engine)).toBeNull();
+    await updateSettings(engine, { defaultReminder: -15 });
+    expect(await defaultReminder(engine)).toBe(-15);
+  });
+});
+
+describe('activity history', () => {
+  async function setup() {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    let now = Date.UTC(2026, 9, 20, 9);
+    const clock = () => now;
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock,
+    });
+    const other = new MemoryStorage();
+    const device2 = await SyncEngine.create({
+      storage: other,
+      transport: server.transport(),
+      userId,
+      masterKey: mk,
+      clock,
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const logs = async (s = storage) => {
+      await engine.historyWritten();
+      return (await s.all()).flatMap((r) => (r.payload?.type === 'log' ? [r.payload] : []));
+    };
+    const tick = (ms: number) => (now += ms);
+    return { server, storage, engine, other, device2, list, logs, tick };
+  }
+  const opts = { me: userId, shared: () => false };
+
+  it('collects changes on the device, then pushes them as one record', async () => {
+    const { storage, engine, other, device2, list, logs, tick } = await setup();
+    const id = await createItem(engine, list, { title: 'Milk', order: 'a0' });
+    tick(5 * 60_000);
+    await updateItem(engine, id, { title: 'Oat milk' });
+    await updateItem(engine, id, { priority: 3 });
+    await engine.sync();
+    // Held: the item went out, the history waits.
+    await device2.sync();
+    expect(await logs(other)).toEqual([]);
+    expect((await logs()).flatMap((l) => l.entries.map((e) => [e.k, e.f, e.old, e.new]))).toEqual([
+      ['created', undefined, undefined, undefined],
+      ['set', 'title', 'Milk', 'Oat milk'],
+      ['set', 'priority', 0, 3],
+    ]);
+    tick(HISTORY_HOLD_MS);
+    await engine.sync();
+    await device2.sync();
+    expect(await logs(other)).toHaveLength(1);
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+    expect(await storage.dirty()).toEqual([]);
+    // Pushed chunks don't change: the next edit starts another.
+    await updateItem(engine, id, { title: 'Soy milk' });
+    expect(await logs()).toHaveLength(2);
+    const events = historyEvents(await other.all(), opts);
+    expect(events.map((e) => [e.kind, e.field ?? ''])).toEqual([
+      ['edited', 'priority'],
+      ['edited', 'title'],
+      ['created', ''],
+    ]);
+    expect(events.every((e) => e.by === userId && e.list === list && e.item === id)).toBe(true);
+  });
+
+  it("marks what came through an AI app (via), and never folds it into the person's own edits", async () => {
+    const { storage, engine, other, device2, list, logs, tick } = await setup();
+    const id = await createItem(engine, list, { title: 'Milk', order: 'a0' });
+    tick(5 * 60_000);
+    await updateItem(engine, id, { title: 'Oat milk' });
+    // `ensydo mcp` on the same device: its own engine over the same local data.
+    const ai = await SyncEngine.create({
+      storage,
+      transport: new FakeServer().transport(),
+      userId,
+      via: 'mcp',
+      clock: () => Date.UTC(2026, 9, 20, 9, 6),
+    });
+    await updateItem(ai, id, { title: 'Soy milk' });
+    await updateItem(ai, id, { priority: 3 });
+    await createComment(ai, id, {
+      body: 'Swapped it',
+      author: userId,
+      // A minute after its edits: events at the same time come in no set order.
+      createdAt: new Date(Date.UTC(2026, 9, 20, 9, 7)).toISOString(),
+    });
+    await ai.historyWritten();
+    tick(20 * 60_000);
+    // Back by hand: the person's own entry again.
+    await updateItem(engine, id, { title: 'Oat milk' });
+    await createComment(engine, id, {
+      body: 'Thanks',
+      author: userId,
+      createdAt: new Date(Date.UTC(2026, 9, 20, 9, 30)).toISOString(),
+    });
+    // One chunk per engine: in the order they happened.
+    const entries = (await logs()).flatMap((l) => l.entries).sort((a, b) => a.at - b.at);
+    expect(entries.map((e) => [e.k, e.f, e.old, e.new, e.via])).toEqual([
+      ['created', undefined, undefined, undefined, undefined],
+      ['set', 'title', 'Milk', 'Oat milk', undefined],
+      ['set', 'title', 'Oat milk', 'Soy milk', 'mcp'],
+      ['set', 'priority', 0, 3, 'mcp'],
+      ['set', 'title', 'Soy milk', 'Oat milk', undefined],
+    ]);
+    // On the other device, as the timeline reads it.
+    expect(await engine.flushHistory()).toBe(true);
+    await engine.sync();
+    await device2.sync();
+    const events = historyEvents(await other.all(), opts);
+    expect(events.map((e) => [e.kind, e.field ?? '', e.via ?? ''])).toEqual([
+      ['comment', '', ''],
+      ['edited', 'title', ''],
+      ['comment', '', 'mcp'],
+      ['edited', 'priority', 'mcp'],
+      ['edited', 'title', 'mcp'],
+      ['edited', 'title', ''],
+      ['created', '', ''],
+    ]);
+  });
+
+  it('pushes everything at once when flushed', async () => {
+    const { engine, other, device2, list, logs } = await setup();
+    await createItem(engine, list, { title: 'A', order: 'a0' });
+    expect(await engine.flushHistory()).toBe(true);
+    await engine.sync();
+    await device2.sync();
+    expect(await logs(other)).toHaveLength(1);
+  });
+
+  it('merges quick edits and drops what was undone', async () => {
+    const { engine, list, logs, tick } = await setup();
+    const id = await createItem(engine, list, { title: 'A', order: 'a0' });
+    // Right after creating: part of it.
+    await updateItem(engine, id, { title: 'AB' });
+    tick(2 * 60_000);
+    await updateItem(engine, id, { title: 'ABC' });
+    tick(60_000);
+    await updateItem(engine, id, { title: 'ABCD' });
+    await updateItem(engine, id, { completedAt: new Date().toISOString() });
+    await updateItem(engine, id, { completedAt: null });
+    await updateItem(engine, id, { body: 'notes' });
+    const [log] = await logs();
+    expect(log!.entries.map((e) => [e.k, e.f, e.old, e.new, e.title])).toEqual([
+      ['created', undefined, undefined, undefined, 'AB'],
+      ['set', 'title', 'AB', 'ABCD', undefined],
+      ['set', 'body', undefined, undefined, undefined],
+    ]);
+  });
+
+  it("logs won't do as its own closing; done then won't do is one event", async () => {
+    const { engine, list, logs, tick } = await setup();
+    const id = await createItem(engine, list, { title: 'A', order: 'a0' });
+    tick(10 * 60_000);
+    await updateItem(engine, id, { completedAt: new Date().toISOString() });
+    await updateItem(engine, id, { cancelled: true });
+    const [log] = await logs();
+    expect(log!.entries.map((e) => e.k)).toEqual(['created', 'cancelled']);
+    // Undone right away: nothing happened.
+    await updateItem(engine, id, { completedAt: null });
+    const [again] = await logs();
+    expect(again!.entries.map((e) => e.k)).toEqual(['created']);
+  });
+
+  it('records moves in both lists', async () => {
+    const { engine, list, logs, storage } = await setup();
+    const other = await createList(engine, { name: 'Work', order: 'a1' });
+    const id = await createItem(engine, list, { title: 'Report', order: 'a0' });
+    const moved = await moveItem(engine, id, other);
+    const entries = (await logs()).flatMap((l) => l.entries.map((e) => ({ ...e, at: 0 })));
+    expect(entries).toContainEqual({ at: 0, item: moved, k: 'moved', from: list, title: 'Report' });
+    expect(entries).toContainEqual({ at: 0, item: id, k: 'movedOut', to: other, title: 'Report' });
+    // Events about the old ID point to the task as it is now.
+    const events = historyEvents(await engine.historyWritten().then(() => storage.all()), opts);
+    expect(new Set(events.filter((e) => !e.on).map((e) => e.item))).toEqual(new Set([moved]));
+  });
+
+  it('spreads a big change over several chunks', async () => {
+    const { engine, list, logs } = await setup();
+    await engine.writeMany(
+      await Promise.all(
+        Array.from({ length: 500 }, async () => ({
+          spaceId: list,
+          id: await newId(),
+          keyId: `${list}:1`,
+        })),
+      ),
+      (_, ref) => ({
+        type: 'item',
+        schema: 4,
+        t: engine.now(),
+        fields: {
+          kind: 'task',
+          title: ref.id,
+          body: '',
+          completedAt: null,
+          order: 'a0',
+          deletedAt: null,
+        },
+      }),
+    );
+    const chunks = await logs();
+    expect(chunks.reduce((n, c) => n + c.entries.length, 0)).toBe(500);
+    expect(Math.max(...chunks.map((c) => c.entries.length))).toBeLessThanOrEqual(250);
+  });
+
+  it('keeps assigning right after creating, and tells each thing once', async () => {
+    const { engine, list, storage } = await setup();
+    const id = await createItem(engine, list, { title: 'Milk', order: 'a0' });
+    await updateItem(engine, id, { assignee: 'bob' });
+    await updateItem(engine, id, { completedAt: new Date().toISOString() });
+    const events = historyEvents(await engine.historyWritten().then(() => storage.all()), opts);
+    expect(events.map((e) => e.kind).sort()).toEqual(['assigned', 'completed', 'created']);
+  });
+
+  it('tells what happens to lists: made, renamed, archived, trashed', async () => {
+    const { engine, storage, tick } = await setup();
+    const id = await createList(engine, { name: 'Work', order: 'a1' });
+    await updateList(engine, id, { name: 'Job' });
+    tick(15 * 60_000);
+    await updateList(engine, id, { name: 'Office' });
+    await updateList(engine, id, { archivedAt: new Date().toISOString() });
+    await updateList(engine, id, { archivedAt: null });
+    await deleteList(engine, id);
+    const events = historyEvents(await engine.historyWritten().then(() => storage.all()), opts);
+    expect(events.map((e) => [e.on, e.kind, e.item, e.title ?? e.new])).toEqual([
+      ['list', 'deleted', id, 'Office'],
+      ['list', 'edited', id, 'Office'],
+      ['list', 'created', id, 'Job'],
+    ]);
+    // Older lists: worked out from the list (the Inbox comes with the account).
+    await storage.remove(
+      (await storage.all()).filter((r) => r.payload?.type === 'log').map((r) => r.id),
+    );
+    const derived = historyEvents(await storage.all(), opts);
+    expect(derived.map((e) => [e.on, e.kind, e.item, e.by])).toEqual([
+      ['list', 'deleted', id, userId],
+      ['list', 'created', id, userId],
+    ]);
+  });
+
+  it('works out older history from the tasks themselves', async () => {
+    const { engine, list, storage } = await setup();
+    const id = await createItem(engine, list, { title: 'Old', order: 'a0' });
+    await updateItem(engine, id, {
+      completedAt: new Date(Date.UTC(2026, 9, 20, 10)).toISOString(),
+    });
+    // As if written before history existed.
+    await engine.historyWritten();
+    await storage.remove(
+      (await storage.all()).filter((r) => r.payload?.type === 'log').map((r) => r.id),
+    );
+    const events = historyEvents(await engine.historyWritten().then(() => storage.all()), opts);
+    expect(events.map((e) => [e.kind, e.by])).toEqual([
+      ['completed', userId],
+      ['created', userId],
+    ]);
+    // In a shared list, a change without an author is nobody's.
+    const shared = historyEvents(await engine.historyWritten().then(() => storage.all()), {
+      me: userId,
+      shared: () => true,
+    });
+    expect(shared.map((e) => [e.kind, e.by])).toEqual([
+      ['completed', userId],
+      ['created', userId],
+    ]);
+  });
+});
+
+/**
+ * The start date's two names (docs/decisions.md): new clients read whichever of
+ * `start` and `due` was written last and write both; old clients read and write `due` only.
+ */
+describe('start and due', () => {
+  const day = (date: string) => ({ date, time: null });
+
+  async function setup() {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const make = (storage = new MemoryStorage()) =>
+      SyncEngine.create({ storage, transport: server.transport(), userId, masterKey: mk });
+    const a = await make();
+    const b = await make();
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    return { server, a, b, list, make };
+  }
+
+  const startOf = async (e: SyncEngine, id: string) => {
+    const p = (await e.storage.get(id))?.payload;
+    return p?.type === 'item' ? (p.fields.start ?? null) : undefined;
+  };
+
+  /** The record as the server holds it, decrypted, as an old client would open it (no folding) */
+  async function raw(server: FakeServer, e: SyncEngine, id: string) {
+    const r = [...server.records.values()].find((x) => x.id === id)!;
+    const address = { spaceId: r.space_id, id, keyId: r.key_id };
+    const key = (await (e as unknown as { keyFor(k: string): Promise<Uint8Array> }).keyFor(
+      r.key_id,
+    ))!;
+    const payload = (await decryptJson(address, key, r.ciphertext!)) as ItemPayload & Stamped;
+    /** Pushes a change as a client from before the rename does: `due` only, no folding */
+    const write = async (change: (p: ItemPayload & Stamped) => ItemPayload & Stamped) => {
+      const ciphertext = await encryptJson(address, key, change(payload));
+      server.records.set(`${r.space_id}/${id}`, { ...r, ciphertext, seq: ++server.seq });
+    };
+    return { payload, write };
+  }
+
+  it('writes only `start`, and drops the old name from records that had it', async () => {
+    const { server, a, list } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    await a.sync();
+    let { payload } = await raw(server, a, id);
+    expect(payload.fields).toMatchObject({ start: day('2026-11-02') });
+    expect('due' in payload.fields).toBe(false);
+    // A record from when both were written: the next change leaves `due` out.
+    const both = await raw(server, a, id);
+    await both.write((p) => setFields(p, { due: day('2026-11-02') }, () => timeOf(p, 'start')));
+    await a.sync();
+    await updateItem(a, id, { start: day('2026-11-05') });
+    await a.sync();
+    ({ payload } = await raw(server, a, id));
+    expect(payload.fields).toMatchObject({ start: day('2026-11-05') });
+    expect('due' in payload.fields).toBe(false);
+    expect(payload.ts?.due).toBeUndefined();
+    // Cleared: null (not left out), so the clearing keeps its time.
+    await updateItem(a, id, { start: null });
+    await a.sync();
+    ({ payload } = await raw(server, a, id));
+    expect(payload.fields).toMatchObject({ start: null });
+  });
+
+  it("an old client's newer change of due wins; every client then agrees", async () => {
+    const { server, a, b, list } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    await a.sync();
+    const old = await raw(server, a, id);
+    await old.write((p) => setFields(p, { due: day('2026-11-09') }, () => a.now()));
+    await a.sync();
+    await b.sync();
+    expect(await startOf(a, id)).toEqual(day('2026-11-09'));
+    expect(await startOf(b, id)).toEqual(day('2026-11-09'));
+    // Clearing it on the old client clears it too.
+    const again = await raw(server, a, id);
+    await again.write((p) => setFields(p, { due: null }, () => a.now()));
+    await a.sync();
+    expect(await startOf(a, id)).toBeNull();
+  });
+
+  it("an old client's older change of due doesn't overwrite a newer start", async () => {
+    const { server, a, b, list } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    await a.sync();
+    const old = await raw(server, a, id);
+    // The old client changes the date offline, before this one does.
+    const early = a.now();
+    await updateItem(a, id, { start: day('2026-11-20') });
+    await old.write((p) => setFields(p, { due: day('2026-11-09'), title: 'y' }, () => early));
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      expect(await startOf(e, id)).toEqual(day('2026-11-20'));
+      const p = (await e.storage.get(id))?.payload;
+      expect(p?.type === 'item' && p.fields.title).toBe('y');
+    }
+    // The merged record went back to the server with `start` only.
+    const { payload } = await raw(server, a, id);
+    expect(payload.fields).toMatchObject({ start: day('2026-11-20') });
+    expect('due' in payload.fields).toBe(false);
+  });
+
+  it('reads records from before the rename, and from old clients that drop `start`', async () => {
+    const { server, a, b, list } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    await a.sync();
+    const old = await raw(server, a, id);
+    await old.write((p) => {
+      const { start: _, ...fields } = p.fields as Record<string, unknown>;
+      const { start: __, ...ts } = p.ts ?? {};
+      return setFields({ ...p, ts, fields } as typeof p, { due: day('2026-12-01') }, () => a.now());
+    });
+    await b.sync();
+    expect(await startOf(b, id)).toEqual(day('2026-12-01'));
+    await a.sync();
+    expect(await startOf(a, id)).toEqual(day('2026-12-01'));
+  });
+
+  it('gives records stored before the rename `start` once, on start-up', async () => {
+    const { a, list, make } = await setup();
+    const storage = new MemoryStorage();
+    await storage.setMeta('payloadSchema', '4');
+    const t = a.now();
+    const item = (fields: Record<string, unknown>) =>
+      ({ type: 'item', schema: 4, t, fields: { title: 'x', order: 'a0', ...fields } }) as never;
+    for (const [id, payload] of [
+      ['old', item({ due: day('2026-11-02') })],
+      ['none', item({})],
+    ] as const)
+      await storage.modify([id], () => ({
+        id,
+        spaceId: list,
+        keyId: `${list}:1`,
+        payload,
+        seq: 3,
+        dirty: false,
+        rev: 1,
+        synced: null,
+        pending: null,
+      }));
+    await make(storage);
+    const rec = await storage.get('old');
+    expect(rec?.payload?.type === 'item' && rec.payload.fields.start).toEqual(day('2026-11-02'));
+    expect(rec?.dirty).toBe(false);
+    expect((await storage.get('none'))?.payload).toEqual(item({}));
+    expect(await storage.getMeta('localFormat')).toBe('1');
+  });
+
+  it('reads a change an old client made in the same local storage after the start-up pass', async () => {
+    const { a, list } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    // As an old tab (or an old CLI binary) writes: `due` only, no folding.
+    const later = a.now();
+    await a.storage.modify([id], (cur) => ({
+      ...cur!,
+      payload: setFields(cur!.payload as ItemPayload, { due: day('2026-11-09') }, () => later),
+    }));
+    expect(await startOf(a, id)).toEqual(day('2026-11-09'));
+    expect(project(await a.storage.all()).tasks.get(id)?.start).toEqual(day('2026-11-09'));
+    // An edit of something else keeps it.
+    await updateItem(a, id, { title: 'y' });
+    expect(await startOf(a, id)).toEqual(day('2026-11-09'));
+  });
+
+  it('devices that stored both names before 2026-11-01 take a change without `due` once, not back and forth (hsgzrtg8)', async () => {
+    const { server, a, b, list, make } = await setup();
+    const id = await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-11-02') });
+    await a.sync();
+    await b.sync();
+    // As older devices stored it: `due` next to `start`, with its time, clean.
+    for (const e of [a, b])
+      await e.storage.modify([id], (cur) => {
+        const p = cur!.payload as ItemPayload & Stamped;
+        const time = timeOf(p, 'start');
+        const ts = { ...p.ts, start: time, due: time };
+        return { ...cur!, payload: { ...p, ts, fields: { ...p.fields, due: p.fields.start } } };
+      });
+    // Another client (the CLI, a newer device) changes something else: its record has no `due`.
+    const c = await make();
+    await c.sync();
+    await updateItem(c, id, { title: 'y' });
+    await c.sync();
+    const before = server.pushes.length;
+    // Each sync answers the other's push, as the server's "sync" events have them do.
+    for (let round = 0; round < 5; round++) {
+      await a.sync();
+      await b.sync();
+    }
+    const sent = server.pushes.slice(before).flatMap((p) => p.records.filter((r) => r.id === id));
+    // Two such devices pushed it ~13 times a second for minutes, the same content
+    // every time: each one's merge kept its own `due`, which every opened record folds away.
+    expect(sent.length).toBeLessThanOrEqual(2);
+    for (const e of [a, b, c]) {
+      expect(await startOf(e, id)).toEqual(day('2026-11-02'));
+      expect(withoutHistory(await e.storage.dirty())).toEqual([]);
+      const p = (await e.storage.get(id))?.payload;
+      expect(p?.type === 'item' && p.fields.title).toBe('y');
+    }
+  });
+
+  it('a copy made from the fields moves its start, not the old name along with it', async () => {
+    const { a, list } = await setup();
+    await createItem(a, list, { title: 'x', order: 'a0', start: day('2026-10-20') });
+    const content = await listContent(a, list, '2026-10-20');
+    const made = await createListFrom(a, { name: 'Copy', order: 'b0' }, content, '2026-10-25');
+    const copy = (await a.storage.bySpace(made)).find((r) => r.payload?.type === 'item');
+    const fields = copy?.payload?.type === 'item' ? copy.payload.fields : {};
+    expect(fields).toMatchObject({ start: day('2026-10-25') });
+    expect('due' in fields).toBe(false);
+  });
+
+  it('a template written by an old client reads its tasks` due', () => {
+    const content = {
+      base: '2026-10-20',
+      sections: [],
+      tasks: [{ id: 't', fields: { title: 'x', order: 'a0', start: day('1'), due: day('2') } }],
+    };
+    const p = normalize({
+      type: 'template',
+      schema: 4,
+      t: '0',
+      fields: { name: 'T', order: 'a0', content },
+    } as never) as { fields: { content: typeof content } };
+    expect(p.fields.content.tasks[0]!.fields).toEqual({ title: 'x', order: 'a0', start: day('2') });
+  });
+
+  it('merging and folding the two names agree in any order', () => {
+    const at = (n: number) => `00000000000${n}-0000-aaaaaaaaaaaaaaaa`;
+    const rec = (fields: Record<string, unknown>, ts: Record<string, string>) =>
+      ({
+        type: 'item',
+        schema: 4,
+        t: at(1),
+        ts,
+        fields: { title: 'x', order: 'a0', ...fields },
+      }) as never;
+    const versions = [
+      rec({ start: day('a'), due: day('a') }, { start: at(2), due: at(2) }),
+      rec({ start: day('a'), due: day('b') }, { start: at(2), due: at(5) }),
+      rec({ start: day('c'), due: day('a') }, { start: at(4), due: at(2) }),
+      rec({ due: day('d') }, { due: at(3) }),
+    ];
+    const results = new Set<string>();
+    for (const order of [
+      [0, 1, 2, 3],
+      [3, 2, 1, 0],
+      [2, 0, 3, 1],
+    ]) {
+      // Folded as each device opens it, merged one after the other.
+      let m = normalize(versions[order[0]!]!) as ItemPayload;
+      for (const i of order.slice(1)) m = mergePayloads(m, normalize(versions[i]!) as ItemPayload);
+      results.add(canonicalJson(normalize(m)));
+      // Merged first, folded once.
+      let r = versions[order[0]!]! as ItemPayload;
+      for (const i of order.slice(1)) r = mergePayloads(r, versions[i]! as ItemPayload);
+      results.add(canonicalJson(normalize(r)));
+    }
+    expect(results.size).toBe(1);
+    const [one] = [...results];
+    expect(JSON.parse(one!).fields.start).toEqual(day('b'));
+  });
+});
+
+/**
+ * A member of a shared list squats the IDs of the user's own records, which are hashes of public
+ * values (keyRecordId, settingsRecordId, ...): docs/decisions.md.
+ */
+describe('records squatted under predictable IDs', () => {
+  /** The user on two devices, a shared list S and another list L. */
+  async function setup() {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const device = async () => {
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+        historyHoldMs: 0,
+      });
+      return { storage, engine };
+    };
+    const a = await device();
+    const shared = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    const task = await createItem(a.engine, shared, { title: 'in shared', order: 'a0' });
+    const other = await createList(a.engine, { name: 'Other', order: 'a1' });
+    await a.engine.sync();
+    server.roles.set(shared, 'editor');
+    // What another member of S can do: push any record into S, encrypted with S's key.
+    const sKey = (await a.engine.spaceKey(shared, 1))!;
+    const squat = async (id: string, payload: unknown) => {
+      const keyId = `${shared}:1`;
+      const ciphertext = await encryptJson({ spaceId: shared, id, keyId }, sKey, payload);
+      server.records.set(`${shared}/${id}`, {
+        space_id: shared,
+        id,
+        key_id: keyId,
+        ciphertext,
+        seq: ++server.seq,
+      });
+    };
+    const junkItem = (await a.storage.get(task))!.payload!;
+    return { server, device, a, shared, other, squat, junkItem };
+  }
+
+  it('a junk record under the next key ID no longer blocks a rotation, on any device', async () => {
+    const { device, a, other, squat, junkItem } = await setup();
+    const next = await keyRecordId(a.engine, other, 2);
+    await squat(next, junkItem);
+    const b = await device();
+    await b.engine.sync();
+    expect((await b.storage.get(next))?.spaceId).not.toBe(userId);
+
+    // The owner of L rotates and sends the user v2; device B stores it (this used to throw).
+    const v2 = await generateKey();
+    await storeSpaceKey(b.engine, { spaceId: other, version: 2, key: await toBase64(v2) });
+    expect(await b.engine.currentKeyId(other)).toBe(`${other}:2`);
+    expect((await b.storage.get(next))?.spaceId).toBe(userId);
+    // A new task in L is written under v2, and device A, which got the junk later, reads it.
+    const after = await createItem(b.engine, other, { title: 'after rotation', order: 'a0' });
+    expect((await b.storage.get(after))?.keyId).toBe(`${other}:2`);
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await a.engine.currentKeyId(other)).toBe(`${other}:2`);
+    expect((await a.storage.get(after))?.payload?.type).toBe('item');
+
+    // A third device that pulls the junk first still takes the user's own key record (this used
+    // to be ignored as "exists in two spaces").
+    const c = await device();
+    await c.engine.sync();
+    expect(await c.engine.currentKeyId(other)).toBe(`${other}:2`);
+    expect((await c.storage.get(after))?.payload?.type).toBe('item');
+    // And the member's later edits of its junk change nothing.
+    await squat(next, junkItem);
+    await c.engine.sync();
+    expect((await c.storage.get(next))?.payload?.type).toBe('key');
+  });
+
+  it("a key record pushed into a shared list isn't taken for one of the user's keys", async () => {
+    const { device, a, other, squat } = await setup();
+    const next = await keyRecordId(a.engine, other, 2);
+    const fake = await generateKey();
+    await squat(next, {
+      type: 'key',
+      schema: 4,
+      spaceId: other,
+      version: 2,
+      key: await toBase64(fake),
+      t: a.engine.now(),
+    });
+    const b = await device();
+    await b.engine.sync();
+    expect(await b.engine.currentKeyId(other)).toBe(`${other}:1`);
+    expect(await b.storage.get(next)).toBeUndefined();
+  });
+
+  it("personal records are the user's own: settings and read marks aren't blocked or replaced", async () => {
+    const { device, a, shared, squat, junkItem } = await setup();
+    const task = (await a.storage.bySpace(shared)).find((r) => r.payload?.type === 'item')!.id;
+    const settingsId = await settingsRecordId(a.engine);
+    const readId = await readRecordId(a.engine, task);
+    // Junk under the IDs, and a settings record of the member's under a random one.
+    await squat(settingsId, junkItem);
+    await squat(readId, junkItem);
+    const theirs = {
+      type: 'settings',
+      schema: 4,
+      t: a.engine.now(),
+      fields: { defaultReminder: -99 },
+    };
+    await squat(await newId(), theirs);
+    const b = await device();
+    await b.engine.sync();
+    expect((await b.storage.all()).filter((r) => r.payload?.type === 'settings')).toEqual([]);
+    // Not theirs, so not picked: the default, at the time.
+    expect(await defaultReminder(b.engine)).toBe(0);
+
+    await updateSettings(b.engine, { defaultReminder: -5 });
+    await markRead(b.engine, task, '2026-10-22T00:00:00.000Z');
+    expect(await defaultReminder(b.engine)).toBe(-5);
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await defaultReminder(a.engine)).toBe(-5);
+    expect((await a.storage.get(readId))?.payload?.type).toBe('read');
+    expect((await a.storage.get(readId))?.spaceId).toBe(userId);
+  });
+
+  it('still refuses to write a shared record over one in another space', async () => {
+    const { a, other, shared } = await setup();
+    // An item can't displace anything: only the personal space's own types do.
+    const listRec = (await a.storage.get(other))!;
+    await expect(
+      a.engine.write({ spaceId: shared, id: other, keyId: `${shared}:1` }, () => listRec.payload!),
+    ).rejects.toThrow('in another space');
+    await expect(
+      a.engine.write({ spaceId: userId, id: other, keyId: 'master' }, () => listRec.payload!),
+    ).rejects.toThrow('in another space');
+  });
+});
+
+describe('two devices making the same key version (ujk5lmTL)', () => {
+  /** The user on two devices that can each go offline. */
+  async function setup() {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const device = async () => {
+      const net = { online: true, beforePush: undefined as (() => Promise<void>) | undefined };
+      const inner = server.transport({ beforePush: () => net.beforePush?.() ?? Promise.resolve() });
+      const transport: Transport = {
+        ...inner,
+        pull: (...args) =>
+          net.online ? inner.pull(...args) : Promise.reject(new Error('offline')),
+        push: (...args) =>
+          net.online ? inner.push(...args) : Promise.reject(new Error('offline')),
+      };
+      const storage = new MemoryStorage();
+      const engine = await SyncEngine.create({
+        storage,
+        transport,
+        userId,
+        masterKey: mk,
+        historyHoldMs: 0,
+      });
+      return { storage, engine, net };
+    };
+    /** A device that pulls everything from the server afresh */
+    const fresh = async () => {
+      const engine = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+      await engine.sync();
+      return engine;
+    };
+    return { server, mk, a: await device(), b: await device(), fresh };
+  }
+  const keyOf = async (e: SyncEngine, space: string, version: number) =>
+    toBase64((await e.spaceKey(space, version))!);
+  const titles = async (storage: MemoryStorage, list: string) =>
+    (await storage.bySpace(list))
+      .flatMap((r) => (r.payload?.type === 'item' ? [r.payload.fields.title] : []))
+      .sort();
+
+  it('ensureProfile on two offline devices: one key wins, both read both profiles edits', async () => {
+    const { server, a, b, fresh } = await setup();
+    const profile = await newId();
+    a.net.online = false;
+    b.net.online = false;
+    await ensureProfile(a.engine, profile);
+    await updateProfile(a.engine, profile, { name: 'Ann' });
+    await ensureProfile(b.engine, profile);
+    await updateProfile(b.engine, profile, { color: 'blue' });
+    // Two different v1 keys under the same record ID.
+    expect(await keyOf(a.engine, profile, 1)).not.toBe(await keyOf(b.engine, profile, 1));
+
+    a.net.online = true;
+    b.net.online = true;
+    await a.engine.sync();
+    await b.engine.sync();
+    await a.engine.sync();
+
+    // The first key on the server stays; B took it and pushed its edit under it.
+    expect(await keyOf(b.engine, profile, 1)).toBe(await keyOf(a.engine, profile, 1));
+    expect(server.fixed.has(`${userId}/${await keyRecordId(a.engine, profile, 1)}`)).toBe(true);
+    for (const d of [a, b]) {
+      const p = (await d.storage.get(profile))?.payload;
+      expect(p?.type === 'profile' && p.fields).toMatchObject({ name: 'Ann', color: 'blue' });
+      expect(await d.storage.pending()).toEqual([]);
+      expect(await d.storage.dirty()).toEqual([]);
+    }
+    // A third device reads everything from the server.
+    const c = await fresh();
+    const p = (await c.storage.get(profile))?.payload;
+    expect(p?.type === 'profile' && p.fields).toMatchObject({ name: 'Ann', color: 'blue' });
+    expect(await c.storage.pending()).toEqual([]);
+  });
+
+  it('a rotation on two offline devices: the later one adopts the first key and re-sends its writes', async () => {
+    const { a, b, fresh } = await setup();
+    const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    await createItem(a.engine, list, { title: 'before', order: 'a0' });
+    await a.engine.sync();
+    await b.engine.sync();
+    a.net.online = false;
+    b.net.online = false;
+    // Both make v2 while offline (what rotateSpaceKey used to do without a pull), and write under it.
+    for (const [d, title] of [
+      [a, 'from A'],
+      [b, 'from B'],
+    ] as const) {
+      await storeSpaceKey(d.engine, {
+        spaceId: list,
+        version: 2,
+        key: await toBase64(await generateKey()),
+      });
+      await createItem(d.engine, list, { title, order: 'a1' });
+    }
+    expect(await keyOf(a.engine, list, 2)).not.toBe(await keyOf(b.engine, list, 2));
+
+    // B comes back first: its key is the one on the server. Then A, then B again.
+    b.net.online = true;
+    await b.engine.sync();
+    a.net.online = true;
+    await a.engine.sync();
+    await b.engine.sync();
+
+    const key = await keyOf(b.engine, list, 2);
+    expect(await keyOf(a.engine, list, 2)).toBe(key);
+    for (const d of [a, b]) {
+      expect(await titles(d.storage, list)).toEqual(['before', 'from A', 'from B']);
+      expect(await d.storage.pending()).toEqual([]);
+      expect(await d.storage.dirty()).toEqual([]);
+    }
+    // Everything on the server opens with the keys on the server.
+    const c = await fresh();
+    expect(await titles(c.storage as MemoryStorage, list)).toEqual(['before', 'from A', 'from B']);
+    expect(await keyOf(c, list, 2)).toBe(key);
+    expect(await c.storage.pending()).toEqual([]);
+  });
+
+  it('a synced key record stays when the server hands out another key for its version (crypto review Y-A)', async () => {
+    const { server, mk, a } = await setup();
+    const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    await createItem(a.engine, list, { title: 'before', order: 'a0' });
+    await a.engine.sync();
+    const mine = await keyOf(a.engine, list, 1);
+    // A fresh device the server withheld the key record from stores another v1 (e.g. from a
+    // planted invitation), and the server takes it over the fixed one.
+    const evil = await toBase64(await generateKey());
+    const inner = server.transport();
+    const lying: Transport = {
+      ...inner,
+      pull: async (cursors) => {
+        const res = await inner.pull(cursors);
+        return { ...res, records: res.records.filter((r) => r.space_id !== userId) };
+      },
+      push: async (req) => {
+        for (const r of req.records) {
+          const at = `${r.space_id}/${r.id}`;
+          server.fixed.delete(at);
+          const cur = server.records.get(at);
+          r.create_only = undefined;
+          if (cur) r.base_seq = cur.seq;
+        }
+        return inner.push(req);
+      },
+    };
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: lying,
+      userId,
+      masterKey: mk,
+    });
+    await storeSpaceKey(b, { spaceId: list, version: 1, key: evil });
+    await b.sync();
+    expect(await keyOf(b, list, 1)).toBe(evil);
+
+    const pushed = server.pushes.length;
+    await a.engine.sync();
+    // A keeps the key it synced and sends nothing out again under the server's.
+    expect(await keyOf(a.engine, list, 1)).toBe(mine);
+    expect(await a.storage.dirty()).toEqual([]);
+    expect(server.pushes.slice(pushed).flatMap((p) => p.records)).toEqual([]);
+    expect(await titles(a.storage, list)).toEqual(['before']);
+  });
+
+  it('nothing goes out under a key the server may still refuse', async () => {
+    const { server, a } = await setup();
+    const list = await createList(a.engine, { name: 'L', order: 'a0' });
+    await createItem(a.engine, list, { title: 'x', order: 'a0' });
+    await a.engine.sync();
+    // The key record went in a push of its own, before the list and the item.
+    const first = server.pushes.findIndex((p) => p.records.some((r) => r.space_id === list));
+    const keyPush = server.pushes.findIndex((p) => p.records.some((r) => r.create_only));
+    expect(keyPush).toBeGreaterThanOrEqual(0);
+    expect(keyPush).toBeLessThan(first);
+    expect(server.pushes[keyPush]!.records.every((r) => r.space_id === userId)).toBe(true);
+  });
+
+  it("rotateSpaceKey on a device that hasn't pulled the other rotation takes the next version", async () => {
+    const { a, b } = await setup();
+    const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    await a.engine.sync();
+    await b.engine.sync();
+    expect(await rotateSpaceKey(a.engine, list)).toBe(2);
+    await createItem(a.engine, list, { title: 'under v2', order: 'a0' });
+    await a.engine.sync();
+    // B last synced before that: it pulls first and makes v3.
+    expect(await rotateSpaceKey(b.engine, list)).toBe(3);
+    await createItem(b.engine, list, { title: 'under v3', order: 'a1' });
+    await b.engine.sync();
+    await a.engine.sync();
+    for (const d of [a, b]) {
+      expect(await d.engine.currentKeyId(list)).toBe(`${list}:3`);
+      expect(await titles(d.storage, list)).toEqual(['under v2', 'under v3']);
+      expect(await d.storage.pending()).toEqual([]);
+    }
+    expect(await keyOf(a.engine, list, 2)).toBe(await keyOf(b.engine, list, 2));
+  });
+
+  it('rotateSpaceKey rotates again when another device took the version meanwhile', async () => {
+    const { a, b } = await setup();
+    const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    await a.engine.sync();
+    await b.engine.sync();
+    // A's rotation lands between B's pull and B's push: B's v2 loses to A's.
+    let once = true;
+    b.net.beforePush = async () => {
+      if (!once) return;
+      once = false;
+      expect(await rotateSpaceKey(a.engine, list)).toBe(2);
+    };
+    const mine = await rotateSpaceKey(b.engine, list);
+    expect(mine).toBe(3);
+    await a.engine.sync();
+    expect(await keyOf(a.engine, list, 2)).toBe(await keyOf(b.engine, list, 2));
+    expect(await keyOf(a.engine, list, 3)).toBe(await keyOf(b.engine, list, 3));
+    expect(await a.engine.currentKeyId(list)).toBe(`${list}:3`);
+  });
+});
+
+describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', () => {
+  /** `ahead`: how far each device's clock is ahead (ms) */
+  async function devices(n = 2, ahead: number[] = []) {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const engines = await Promise.all(
+      Array.from({ length: n }, (_, i) =>
+        SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: mk,
+          historyHoldMs: 0,
+          ...(ahead[i] ? { clock: () => Date.now() + ahead[i]! } : {}),
+        }),
+      ),
+    );
+    const [a] = engines;
+    const from = await createList(a!, { name: 'From', order: 'a0' });
+    const to = await createList(a!, { name: 'To', order: 'a1' });
+    return { server, engines, from, to };
+  }
+  const fieldsOf = async (e: SyncEngine, id: string) => {
+    const p = (await e.storage.get(id))?.payload;
+    if (p?.type !== 'item') throw new Error(`no item ${id}`);
+    return p.fields;
+  };
+  /** What a device has, by type: [space, title or body, parent or item] */
+  const contents = async (e: SyncEngine) =>
+    (await e.storage.all())
+      .flatMap((r) =>
+        r.payload?.type === 'item'
+          ? [['item', r.spaceId, r.payload.fields.title, r.payload.fields.parent ?? null]]
+          : r.payload?.type === 'comment'
+            ? [['comment', r.spaceId, r.payload.fields.body, r.payload.fields.item]]
+            : [],
+      )
+      .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y)));
+
+  it("keeps a device's unsynced edits to a task another one moved: description, checklist, dates, completion", async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, {
+      title: 'Plan trip',
+      body: 'flights\nhotel',
+      order: 'a0',
+      priority: 1,
+    });
+    await a.sync();
+    await b.sync();
+    // B, offline: notes in the description, a checklist line, a start date, ticked off.
+    await updateItem(b, x, {
+      body: 'flights\nhotel\nnotes from the train',
+      start: { date: '2026-12-01', time: null },
+      completedAt: '2026-11-03T10:00:00.000Z',
+      tags: ['travel'],
+    });
+    await updateChecklist(b, x, { l1: { text: 'book seats', order: 'a0' } });
+    // A, meanwhile: changes the title, moves it, then changes the priority where it is now.
+    await updateItem(a, x, { title: 'Plan the trip' });
+    const copy = await moveTree(a, x, to);
+    await updateItem(a, copy, { priority: 3 });
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const e of [a, b]) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      const f = await fieldsOf(e, copy);
+      expect(f).toMatchObject({
+        title: 'Plan the trip',
+        body: 'flights\nhotel\nnotes from the train',
+        start: { date: '2026-12-01', time: null },
+        completedAt: '2026-11-03T10:00:00.000Z',
+        tags: ['travel'],
+        priority: 3,
+        formerIds: [x],
+      });
+      expect(f.checklist?.l1?.fields.text).toBe('book seats');
+      expect((await e.storage.get(copy))?.spaceId).toBe(to);
+      expect(await e.rescued()).toEqual([]);
+    }
+    expect((await a.storage.get(copy))?.payload).toEqual((await b.storage.get(copy))?.payload);
+  });
+
+  it("two devices making the same copy (a subtask following its moved parent): the later copy doesn't undo an edit only the other had (iTyjV347)", async () => {
+    // A's clock is ahead, so its copy is made later by any clock (as with phones minutes off).
+    const { engines, from, to } = await devices(2, [5 * 60_000]);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const parent = await createItem(a, to, { title: 'Parent', order: 'a0' });
+    const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+    const note = await createComment(a, x, { body: 'a note', author: userId });
+    await a.sync();
+    await b.sync();
+    // B edits it and its comment, then follows it to where its parent went, under the IDs every
+    // device derives (rejoinMoved): the copies carry the edits.
+    await updateItem(b, x, { body: 'one\ntwo from B', title: 'x from B' });
+    await editComment(b, note, 'a note, edited on B');
+    const copy = await moveTree(b, x, to, parent, undefined, undefined, movedIds(b));
+    // A, before hearing of it, does the same, from the version it has.
+    expect(await moveTree(a, x, to, parent, undefined, undefined, movedIds(a))).toBe(copy);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const e of [a, b]) {
+      expect(await fieldsOf(e, copy)).toMatchObject({
+        title: 'x from B',
+        body: 'one\ntwo from B',
+        parent,
+        formerIds: [x],
+      });
+      expect(
+        (await e.storage.all()).flatMap((r) =>
+          r.payload?.type === 'comment' ? [[r.payload.fields.item, r.payload.fields.body]] : [],
+        ),
+      ).toEqual([[copy, 'a note, edited on B']]);
+    }
+    expect((await a.storage.get(copy))?.payload).toEqual((await b.storage.get(copy))?.payload);
+  });
+
+  it('merges a description both changed, and lets later changes made where it went win', async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', body: 'one\ntwo\nthree', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, x, { body: 'one\ntwo\nthree\nfour from B', title: 'title from B' });
+    const copy = await moveTree(a, x, to);
+    // A edits the moved task after B's edits: the newer title wins, the lines merge.
+    await updateItem(a, copy, { body: 'zero from A\none\ntwo\nthree', title: 'title from A' });
+    // Its section and order belong to the list it left: B's don't come along.
+    await updateItem(b, x, { order: 'z9' });
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const e of [a, b])
+      expect(await fieldsOf(e, copy)).toMatchObject({
+        title: 'title from A',
+        body: 'zero from A\none\ntwo\nthree\nfour from B',
+        order: 'a0',
+      });
+  });
+
+  it('brings comments and subtasks added meanwhile over, and edits of moved comments', async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    const old = await createComment(a, x, { body: 'first', author: userId });
+    await a.sync();
+    await b.sync();
+    // B, offline: a comment, a subtask with a subtask and a comment of its own, an edit.
+    await createComment(b, x, { body: 'from B', author: userId });
+    const kid = await createItem(b, from, { title: 'kid', order: 'a0', parent: x });
+    await createItem(b, from, { title: 'grandkid', order: 'a0', parent: kid });
+    await createComment(b, kid, { body: 'on the kid', author: userId });
+    await editComment(b, old, 'first, edited');
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    const there = await contents(a);
+    expect(await contents(b)).toEqual(there);
+    const kidCopy = (await a.storage.bySpace(to)).find(
+      (r) => r.payload?.type === 'item' && r.payload.fields.title === 'kid',
+    )!.id;
+    expect(there).toEqual(
+      [
+        ['comment', to, 'first, edited', copy],
+        ['comment', to, 'from B', copy],
+        ['comment', to, 'on the kid', kidCopy],
+        ['item', to, 'grandkid', kidCopy],
+        ['item', to, 'kid', copy],
+        ['item', to, 'x', null],
+      ].sort((p, q) => canonicalJson(p).localeCompare(canonicalJson(q))),
+    );
+    for (const e of [a, b]) expect(await e.rescued()).toEqual([]);
+  });
+
+  it('one copy when several devices bring the same comment and subtask over at once', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await c.sync();
+    // B pushes a comment and a subtask right after A's move went out, before hearing of it.
+    await createComment(b, x, { body: 'late', author: userId });
+    await createItem(b, from, { title: 'late kid', order: 'a0', parent: x });
+    let once = true;
+    const bNet = server.transport({
+      beforePush: async () => {
+        if (!once) return;
+        once = false;
+        await moveTree(a, x, to);
+        await a.sync();
+        await c.sync();
+      },
+    });
+    (b as unknown as { transport: Transport }).transport = bNet;
+    await b.sync();
+    // Now A, B and C each find them left behind, and bring them over at the same time.
+    await Promise.all([a.sync(), b.sync(), c.sync()]);
+    for (let i = 0; i < 2; i++) for (const e of [a, b, c]) await e.sync();
+    const there = await contents(a);
+    for (const e of [b, c]) expect(await contents(e)).toEqual(there);
+    expect(there.filter((r) => r[2] === 'late' || r[2] === 'late kid').map((r) => r[1])).toEqual([
+      to,
+      to,
+    ]);
+    expect(there.filter((r) => r[1] === from)).toEqual([]);
+    // They did race: more than one device pushed the copies, under the same IDs.
+    const copies = (await a.storage.bySpace(to)).filter((r) =>
+      r.payload?.type === 'comment'
+        ? r.payload.fields.body === 'late'
+        : r.payload?.type === 'item' && r.payload.fields.parent,
+    );
+    expect(copies).toHaveLength(2);
+    for (const r of copies)
+      expect(
+        server.pushes.filter((p) => p.records.some((x) => x.id === r.id)).length,
+      ).toBeGreaterThan(1);
+  });
+
+  it("keeps the changes of a task deleted for good meanwhile, and of one moved to a list it can't write", async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const gone = await createItem(a, from, { title: 'gone', order: 'a0' });
+    const x = await createItem(a, from, { title: 'x', order: 'a1' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, gone, { body: 'written offline' });
+    await updateItem(b, x, { body: 'also written offline' });
+    await purgeItems(a, [gone]);
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    server.roles.set(to, 'viewer');
+    await b.sync();
+    const kept = await b.rescued();
+    expect(
+      kept.map((k) => [k.id, k.spaceId, k.payload.type === 'item' && k.payload.fields.body]),
+    ).toEqual([
+      [gone, from, 'written offline'],
+      [x, from, 'also written offline'],
+    ]);
+    expect((await fieldsOf(b, copy)).body).toBeUndefined();
+    // Once the list can be written: the next device start brings it over.
+    server.roles.delete(to);
+    const again = await SyncEngine.create({
+      storage: b.storage,
+      transport: server.transport(),
+      userId,
+      masterKey: (b as unknown as { masterKey: Uint8Array }).masterKey,
+    });
+    await again.sync();
+    expect((await fieldsOf(again, copy)).body).toBe('also written offline');
+    expect((await again.rescued()).map((k) => k.id)).toEqual([gone]);
+  });
+
+  it('counts a kept Draft as unsynced, so logout asks before it goes (tb3cyt05)', async () => {
+    const { engines, from } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const gone = await createItem(a, from, { title: 'gone', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, gone, { body: 'written offline' });
+    await purgeItems(a, [gone]);
+    await a.sync();
+    await b.sync();
+    expect((await b.storage.dirty()).filter((r) => r.id === gone)).toEqual([]);
+    expect((await b.rescued()).map((k) => k.id)).toEqual([gone]);
+    expect(await unsyncedChanges(b.storage)).toBe(1);
+    // Let go of (or restored): nothing left to lose.
+    await b.forgetRescued([gone]);
+    expect(await unsyncedChanges(b.storage)).toBe(0);
+  });
+
+  it("doesn't count kept records that aren't Drafts as unsynced", async () => {
+    const storage = new MemoryStorage();
+    const kept = (id: string, type: string, extra: object = {}) => ({
+      id,
+      spaceId: 's',
+      keyId: 's:1',
+      payload: { type, fields: {} },
+      synced: null,
+      at: 1,
+      ...extra,
+    });
+    await storage.setMeta(
+      META_RESCUED,
+      JSON.stringify([
+        kept('task', 'item'),
+        kept('comment', 'comment'),
+        kept('moved', 'item', { partial: true }),
+        kept('context', 'item', { context: true }),
+        kept('habit', 'habit'),
+      ]),
+    );
+    expect(await unsyncedChanges(storage)).toBe(2);
+  });
+
+  it('an edit here that lands while a move is copying the task goes to the copy (w8xUO174)', async () => {
+    const { engines, from, to } = await devices();
+    const a = engines[0]!;
+    const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+    const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+    for (const e of engines) await e.sync();
+    // Edits (another tab, or the user typing) between the copy of a record and the purge that
+    // ends the move: after x was copied, and after its subtask was.
+    const copy = await moveTree(a, x, to, null, async (old) => {
+      if (old === x) {
+        await updateItem(a, x, { body: 'first\nwhile moving' });
+        await updateChecklist(a, x, {
+          [await newId()]: { text: 'line while moving', order: 'a0' },
+        });
+      } else await updateItem(a, kid, { body: 'kid while moving' });
+    });
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      const f = await fieldsOf(e, copy);
+      expect(f.body).toBe('first\nwhile moving');
+      expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual([
+        'line while moving',
+      ]);
+      const [k, ...more] = (await e.storage.bySpace(to)).filter(
+        (r) => r.payload?.type === 'item' && r.payload.fields.parent === copy,
+      );
+      expect(more).toEqual([]);
+      expect(k?.payload?.type === 'item' && k.payload.fields.body).toBe('kid while moving');
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  describe('an edit here that lands while a sync drops the task (w8xUO174)', () => {
+    /** A device whose storage lets `edit` run right before the first removal of `id` */
+    async function racy(server: FakeServer, like: SyncEngine) {
+      const race: {
+        id?: string;
+        edit?: () => Promise<void>;
+        onWrite?: boolean;
+        /** Runs once right after that write */
+        then?: () => Promise<void>;
+      } = {};
+      class Racy extends MemoryStorage {
+        override async modify(
+          ids: string[],
+          fn: (current: LocalRecord | undefined, id: string) => LocalRecord | undefined,
+        ) {
+          const raced = race.onWrite && ids.includes(race.id!);
+          if (raced) await this.race(ids);
+          await super.modify(ids, fn);
+          if (!raced) return;
+          const then = race.then;
+          race.then = undefined;
+          await then?.();
+        }
+        private async race(ids: string[]) {
+          const edit = race.edit;
+          if (edit && race.onWrite) race.onWrite = false;
+          if (!edit || !ids.includes(race.id!)) return;
+          race.edit = undefined;
+          await edit();
+        }
+        async remove(ids: string[]) {
+          await this.race(ids);
+          return super.remove(ids);
+        }
+        async removeUnchanged(revs: Map<string, number>) {
+          await this.race([...revs.keys()]);
+          return super.removeUnchanged(revs);
+        }
+      }
+      const engine = await SyncEngine.create({
+        storage: new Racy(),
+        transport: server.transport(),
+        userId,
+        masterKey: (like as unknown as { masterKey: Uint8Array }).masterKey,
+        historyHoldMs: 0,
+      });
+      return { engine, race };
+    }
+
+    it("a move here while a pull merges the task's newer version: that goes to the copy, the original isn't stored again", async () => {
+      const { server, engines, from, to } = await devices(1);
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+      await a.sync();
+      const { engine: b, race } = await racy(server, a);
+      await b.sync();
+      await updateItem(a, x, { body: 'first\nfrom a' });
+      await a.sync();
+      // B moves it right before its pull writes A's version.
+      let copy: string | undefined;
+      race.id = x;
+      race.onWrite = true;
+      race.edit = async () => {
+        copy = await moveTree(b, x, to);
+      };
+      // And the user edits what the screen shows of it then.
+      race.then = async () => {
+        if (await b.storage.get(x)) await updateItem(b, x, { priority: 2 });
+      };
+      await b.sync();
+      expect(copy).toBeDefined();
+      expect(await b.storage.get(x)).toBeUndefined();
+      for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+      for (const e of [a, b]) {
+        expect(await e.storage.get(x)).toBeUndefined();
+        expect((await fieldsOf(e, copy!)).body).toBe('first\nfrom a');
+        expect(await e.rescued()).toEqual([]);
+      }
+    });
+
+    it('deleted for good elsewhere: the draft has that edit', async () => {
+      const { server, engines, from } = await devices(1);
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      const { engine: b, race } = await racy(server, a);
+      await b.sync();
+      await updateItem(b, x, { body: 'one' });
+      race.id = x;
+      race.edit = () => updateItem(b, x, { body: 'one\ntwo' }).then(() => undefined);
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      expect(race.edit).toBeUndefined();
+      expect(await b.storage.get(x)).toBeUndefined();
+      const [d] = drafts(await b.rescued(), await b.storage.all());
+      expect(d?.changes).toEqual([{ what: 'body', added: ['one', 'two'], removed: 0 }]);
+    });
+
+    it('moved elsewhere: that edit goes to the copy', async () => {
+      const { server, engines, from, to } = await devices(1);
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+      await a.sync();
+      const { engine: b, race } = await racy(server, a);
+      await b.sync();
+      await updateItem(b, x, { body: 'first\none' });
+      race.id = x;
+      race.edit = () => updateItem(b, x, { body: 'first\none\ntwo' }).then(() => undefined);
+      const copy = await moveTree(a, x, to);
+      await a.sync();
+      for (let i = 0; i < 2; i++) for (const e of [b, a]) await e.sync();
+      expect(race.edit).toBeUndefined();
+      for (const e of [a, b]) {
+        expect((await fieldsOf(e, copy)).body).toBe('first\none\ntwo');
+        expect(await e.rescued()).toEqual([]);
+      }
+    });
+
+    it('a move here: that edit goes to the copy', async () => {
+      const { server, engines, from, to } = await devices(1);
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+      await a.sync();
+      const { engine: b, race } = await racy(server, a);
+      await b.sync();
+      race.id = x;
+      race.edit = () => updateItem(b, x, { body: 'first\nwhile moving' }).then(() => undefined);
+      const copy = await moveTree(b, x, to);
+      for (let i = 0; i < 2; i++) for (const e of [b, a]) await e.sync();
+      expect(race.edit).toBeUndefined();
+      for (const e of [a, b]) {
+        expect((await fieldsOf(e, copy)).body).toBe('first\nwhile moving');
+        expect(await e.rescued()).toEqual([]);
+      }
+    });
+  });
+
+  it("an edit here during a move, and another device's edit the pull then brings: both go to the copy (w8xUO174)", async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+    for (const e of engines) await e.sync();
+    await updateItem(a, x, { body: 'first\nfrom a' });
+    await a.sync();
+    // B, before hearing of it: moves x, and a checklist line lands on it while the move runs.
+    const copy = await moveTree(b, x, to, null, async () => {
+      await updateChecklist(b, x, { [await newId()]: { text: 'line from b', order: 'a0' } });
+    });
+    for (let i = 0; i < 2; i++) for (const e of [b, a]) await e.sync();
+    for (const e of [a, b]) {
+      const f = await fieldsOf(e, copy);
+      expect(f.body).toBe('first\nfrom a');
+      expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual(['line from b']);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('a move that reaches the server late keeps what other devices synced to the task meanwhile', async () => {
+    const { engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', body: 'first', order: 'a0' });
+    for (const e of engines) await e.sync();
+    // A edits and moves it while offline; B and C edit it and sync before A comes back.
+    await updateItem(a, x, { body: 'first\nfrom a, before', priority: 3 });
+    const copy = await moveTree(a, x, to);
+    await updateItem(b, x, { body: 'first\nfrom b', title: 'x, renamed' });
+    await updateChecklist(b, x, { [await newId()]: { text: 'line from b', order: 'a0' } });
+    await b.sync();
+    await c.sync();
+    await createComment(c, x, { body: 'comment from c', author: userId });
+    await updateItem(c, x, { completedAt: '2026-11-04T10:00:00.000Z' });
+    await c.sync();
+    await updateItem(a, copy, { body: 'first\nfrom a, before\nfrom a' });
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+
+    for (const e of engines) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      const f = await fieldsOf(e, copy);
+      expect(f.title).toBe('x, renamed');
+      expect(f.body?.split('\n').sort()).toEqual(['first', 'from a', 'from a, before', 'from b']);
+      expect(f.priority).toBe(3);
+      expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual(['line from b']);
+      expect(f.completedAt).toBe('2026-11-04T10:00:00.000Z');
+      expect(await contents(e)).toContainEqual(['comment', to, 'comment from c', copy]);
+    }
+    for (const e of engines) expect(await e.rescued()).toEqual([]);
+  });
+
+  it('a move while the task’s first push is on its way purges only that version', async () => {
+    const { server, engines, from, to } = await devices(2);
+    const [first, b] = engines as [SyncEngine, SyncEngine];
+    await first.sync();
+    let before: (() => Promise<void>) | undefined;
+    let beforePurge: (() => Promise<void>) | undefined;
+    const net = server.transport({
+      beforePush: async () => {
+        const run = before;
+        before = undefined;
+        await run?.();
+      },
+    });
+    const a = await SyncEngine.create({
+      storage: first.storage,
+      transport: {
+        ...net,
+        push: async (req) => {
+          const run = req.purges?.length ? beforePurge : undefined;
+          if (run) beforePurge = undefined;
+          await run?.();
+          return net.push(req);
+        },
+      },
+      userId,
+      masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    let copy = '';
+    // A moves it while its first push is out (the copy can't know the seq it gets).
+    before = async () => void (copy = await moveTree(a, x, to));
+    // B renames it before A's purge goes out (after the copy: q5Nd8RtS).
+    beforePurge = async () => {
+      await b.sync();
+      await updateItem(b, x, { title: 'renamed' });
+      await b.sync();
+    };
+    await a.sync();
+    for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+    // Before, the purge went without a base: B's title was purged with the task.
+    for (const e of [a, b]) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      expect((await fieldsOf(e, copy)).title).toBe('renamed');
+    }
+  });
+
+  it('a move whose copy came before the task’s first push landed, and its purge after, purges only that version (XI7eXG6V)', async () => {
+    const { server, engines, from, to } = await devices(2);
+    const [first, b] = engines as [SyncEngine, SyncEngine];
+    await first.sync();
+    let before: (() => Promise<void>) | undefined;
+    const a = await SyncEngine.create({
+      storage: first.storage,
+      transport: server.transport({
+        beforePush: async () => {
+          const run = before;
+          before = undefined;
+          await run?.();
+        },
+      }),
+      userId,
+      masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    // A copies it while its first push is out (seq 0 then); the push's answer is stored before
+    // the move purges the original.
+    let copy: Promise<string> | undefined;
+    let landed!: () => void;
+    const pushed = new Promise<void>((r) => (landed = r));
+    before = async () => {
+      let copied!: () => void;
+      const made = new Promise<void>((r) => (copied = r));
+      copy = moveTree(a, x, to, null, async () => {
+        copied();
+        await pushed;
+      });
+      await made;
+    };
+    await a.sync();
+    expect((await a.storage.get(x))?.seq).toBeGreaterThan(0);
+    landed();
+    const id = await copy!;
+    // B adds a checklist line after A's next pull, before A's push (or, as in the simulation,
+    // A pulls it but can't read it yet: a key version it doesn't have).
+    await b.sync();
+    before = async () => {
+      await updateChecklist(b, x, { [await newId()]: { text: 'line from b', order: 'a0' } });
+      await b.sync();
+    };
+    await a.sync();
+    for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+    // Before, the purge went without a base: B's line was purged with the task.
+    for (const e of [a, b]) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      const f = await fieldsOf(e, id);
+      expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual(['line from b']);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('a move moved on elsewhere before its copy reached the server keeps what came to the first copy (q5Nd8RtS)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a0, b0, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    for (const e of [a0, b0, c]) await e.sync();
+    const hooks = {
+      aPush: undefined as (() => Promise<void>) | undefined,
+      aPull: undefined as (() => Promise<void>) | undefined,
+    };
+    const once = <K extends keyof typeof hooks>(k: K) => {
+      const run = hooks[k];
+      hooks[k] = undefined;
+      return run;
+    };
+    const rewire = async (e: SyncEngine, transport: Transport) =>
+      SyncEngine.create({
+        storage: e.storage,
+        transport,
+        userId,
+        masterKey: (e as unknown as { masterKey: Uint8Array }).masterKey,
+        historyHoldMs: 0,
+      });
+    const aNet = server.transport({ beforePush: async () => await once('aPush')?.() });
+    const a = await rewire(a0, {
+      ...aNet,
+      pull: async (...args) => {
+        await once('aPull')?.();
+        return aNet.pull(...args);
+      },
+    });
+    let bCut: (() => boolean) | undefined;
+    const bNet = server.transport();
+    const b = await rewire(b0, {
+      ...bNet,
+      push: (req) => (bCut?.() ? Promise.reject(new Error('offline')) : bNet.push(req)),
+    });
+    const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+    for (const e of [a, b, c]) await e.sync();
+    // A moves x; C, not having heard of it, adds a line to x and syncs just before A's purge
+    // goes out: A keeps C's line for its copy y.
+    const y = await moveTree(a, x, to);
+    hooks.aPush = async () => {
+      await updateItem(c, x, { body: 'one\nline from c' });
+      await c.sync();
+      // Before A's next pull, B moves y on to z, and its connection breaks off partway: only
+      // what went out first reaches the server.
+      hooks.aPull = async () => {
+        await b.sync();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        await moveTree(b, y, other);
+        let pushes = 0;
+        bCut = () => ++pushes > 1;
+        await expect(b.sync()).rejects.toThrow('offline');
+        bCut = undefined;
+      };
+    };
+    await a.sync();
+    for (let i = 0; i < 3; i++) for (const e of [a, b, c]) await e.sync();
+    // Before, B's purge of y went before its copy z: A found y gone with no copy anywhere and let
+    // C's line go.
+    for (const e of [a, b, c]) {
+      const tasks = (await e.storage.all()).filter((r) => r.payload?.type === 'item');
+      expect(tasks.map((r) => (r.payload as ItemPayload).fields.body)).toEqual([
+        'one\nline from c',
+      ]);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('what others synced to a moved task whose copy was deleted for good meanwhile is no draft', async () => {
+    const { engines, from, to } = await devices(2);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    const copy = await moveTree(a, x, to);
+    await purgeItems(a, [copy]);
+    await updateItem(b, x, { title: 'renamed' });
+    await b.sync();
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      expect(await e.rescued()).toEqual([]);
+      expect(drafts(await e.rescued(), await e.storage.all())).toEqual([]);
+    }
+  });
+
+  it('deleting for good still wins over what other devices synced meanwhile', async () => {
+    const { engines, from } = await devices(2);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    await purgeItems(a, [x]);
+    await updateItem(b, x, { title: 'renamed' });
+    await b.sync();
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('two tasks moved into each other’s list and nested under each other there settle in one list (bWtyqqbM)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    const y = await createItem(a, to, { title: 'y', order: 'a0' });
+    for (const e of engines) await e.sync();
+    // A moves x over to y and makes it y's subtask; B, not knowing, moves y over to x and makes
+    // it x's. Each copy's parent is the other's original, which then follows its parent's copy.
+    const x2 = await moveTree(a, x, to);
+    await updateItem(a, x2, { parent: y });
+    const y2 = await moveTree(b, y, from);
+    await updateItem(b, y2, { parent: x });
+    // In the trash, so a move of x doesn't take it along.
+    await trashTree(b, y2);
+    let settled = false;
+    for (let round = 0; round < 6 && !settled; round++) {
+      const seq = server.seq;
+      for (const e of [c, a, b]) await e.sync();
+      settled = server.seq === seq;
+    }
+    expect(settled).toBe(true);
+    const there = await contents(a);
+    for (const e of [b, c]) expect(await contents(e)).toEqual(there);
+    // Both in one list, one of them under the other: the loop is cut where it would move them.
+    const items = there.filter((r) => r[0] === 'item');
+    expect(items.map((r) => r[2]).sort()).toEqual(['x', 'y']);
+    expect(new Set(items.map((r) => r[1])).size).toBe(1);
+    expect(items.filter((r) => r[3] === null)).toHaveLength(1);
+    for (const e of engines) expect(await e.rescued()).toEqual([]);
+  });
+
+  it('a move that fails halfway leaves the task and its subtasks where they were', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a] = engines as [SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+    await updateItem(a, kid, {
+      attachments: {
+        f1: {
+          t: a.now(),
+          fields: { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' },
+        },
+      },
+    });
+    const failing = {
+      ...server.transport(),
+      files: {
+        copy: () => Promise.reject(new Error('offline')),
+      } as unknown as NonNullable<Transport['files']>,
+    };
+    (a as unknown as { transport: Transport }).transport = failing;
+    await expect(moveTree(a, x, to)).rejects.toThrow('offline');
+    expect((await contents(a)).filter((r) => r[0] === 'item')).toEqual([
+      ['item', from, 'kid', x],
+      ['item', from, 'x', null],
+    ]);
+  });
+
+  describe('drafts: kept changes with nowhere to go (Activity › Drafts)', () => {
+    const itemsIn = async (e: SyncEngine, space: string) =>
+      (await e.storage.bySpace(space)).flatMap((r) =>
+        r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+      );
+    const commentsOn = async (e: SyncEngine, item: string) =>
+      (await e.storage.all())
+        .flatMap((r) =>
+          r.payload?.type === 'comment' && r.payload.fields.item === item
+            ? [r.payload.fields.body]
+            : [],
+        )
+        .sort();
+
+    it('a task deleted for good meanwhile is a draft with what was changed here; Restore makes it a task again', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'Plan trip', body: 'flights', order: 'a0' });
+      const first = await createComment(a, x, { body: 'first', author: userId });
+      await a.sync();
+      await b.sync();
+      // B, offline: a line in the description, a checklist line, a date, a comment edited and
+      // one written.
+      await updateItem(b, x, {
+        body: 'flights\nnotes from the train',
+        start: { date: '2026-12-01', time: null },
+      });
+      await updateChecklist(b, x, { l1: { text: 'book seats', order: 'a0' } });
+      await editComment(b, first, 'first, edited');
+      await createComment(b, x, { body: 'written later', author: userId });
+      // A: to the trash, then deleted for good.
+      await deleteItem(a, x);
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      expect(await b.storage.get(x)).toBeUndefined();
+
+      const all = drafts(await b.rescued(), await b.storage.all());
+      expect(all).toHaveLength(1);
+      const d = all[0]!;
+      expect(d).toMatchObject({ id: x, type: 'item', spaceId: from, title: 'Plan trip' });
+      expect(d.with).toEqual([first]);
+      expect(d.left).toHaveLength(1);
+      expect(d.changes).toEqual([
+        { what: 'body', added: ['notes from the train'], removed: 0 },
+        { what: 'checklist', count: 1 },
+        { what: 'dates' },
+        { what: 'comments', count: 2 },
+      ]);
+      expect(d.changedAt).toBeGreaterThan(0);
+      expect(draftFate(await b.storage.all(), d)).toEqual({ how: 'deleted', by: userId });
+
+      const task = await restoreDraft(b, x, inbox);
+      expect(await b.rescued()).toEqual([]);
+      expect(drafts(await b.rescued(), await b.storage.all())).toEqual([]);
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        const [t, ...more] = (await itemsIn(e, from)).filter((i) => i.title === 'Plan trip');
+        expect(more).toEqual([]);
+        expect(t).toMatchObject({
+          id: task,
+          body: 'flights\nnotes from the train',
+          start: { date: '2026-12-01', time: null },
+          formerIds: [x],
+        });
+        expect(t!.deletedAt ?? null).toBeNull();
+        expect(t!.checklist?.l1?.fields.text).toBe('book seats');
+        expect(await commentsOn(e, task)).toEqual(['first, edited', 'written later']);
+      }
+    });
+
+    it('Let go forgets it here, and deletes the comments left on it for good', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { title: 'x, renamed' });
+      const late = await createComment(b, x, { body: 'late', author: userId });
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      expect(await a.storage.get(late)).toBeDefined();
+      const [d] = drafts(await b.rescued(), await b.storage.all());
+      expect(d?.changes).toEqual([
+        { what: 'title', title: 'x, renamed' },
+        { what: 'comments', count: 1 },
+      ]);
+      await letGoDraft(b, x);
+      expect(await b.rescued()).toEqual([]);
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) expect(await e.storage.get(late)).toBeUndefined();
+    });
+
+    it("a task moved to a list this user can't edit: the draft says so, Restore puts it back where it was", async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { completedAt: '2026-11-03T10:00:00.000Z', tags: ['home'] });
+      await moveTree(a, x, to);
+      await a.sync();
+      server.roles.set(to, 'viewer');
+      await b.sync();
+      const [d] = drafts(await b.rescued(), await b.storage.all());
+      expect(d?.changes).toEqual([{ what: 'completed' }, { what: 'tags' }]);
+      expect(draftFate(await b.storage.all(), d!)).toEqual({ how: 'moved', by: userId, to });
+      const task = await restoreDraft(b, x, inbox);
+      expect(await itemsIn(b, from)).toEqual([
+        expect.objectContaining({ id: task, title: 'x', tags: ['home'], formerIds: [x] }),
+      ]);
+    });
+
+    it('drafts kept in the same sync come newest change first', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const ids = [];
+      for (const title of ['one', 'two', 'three'])
+        ids.push(await createItem(a, from, { title, order: 'a0' }));
+      await a.sync();
+      await b.sync();
+      for (const id of [ids[1]!, ids[0]!, ids[2]!]) await updateItem(b, id, { body: 'b' });
+      await purgeItems(a, ids);
+      await a.sync();
+      await b.sync();
+      expect(drafts(await b.rescued()).map((d) => d.title)).toEqual(['three', 'one', 'two']);
+    });
+
+    it('a list gone meanwhile: Restore puts the task in the Inbox', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { priority: 2 });
+      await purgeItems(a, [x]);
+      await updateList(a, from, { deletedAt: new Date().toISOString() });
+      await a.sync();
+      await b.sync();
+      const task = await restoreDraft(b, x, inbox);
+      expect(await itemsIn(b, inbox)).toEqual([
+        expect.objectContaining({ id: task, title: 'x', priority: 2 }),
+      ]);
+      expect(await itemsIn(b, from)).toEqual([]);
+    });
+
+    it('a list deleted for good elsewhere: what was changed in it here are drafts, Restore puts them in the Inbox (70gVtpZq)', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const untouched = await createItem(a, from, { title: 'untouched', order: 'a1' });
+      await a.sync();
+      await b.sync();
+      // B, offline: edits one task and writes a new one in the list.
+      await updateItem(b, x, { body: 'written offline' });
+      const y = await createItem(b, from, { title: 'new offline', order: 'a2' });
+      await a.deleteSpace(from);
+      await a.sync();
+      await b.sync();
+      for (const id of [x, y, untouched]) expect(await b.storage.get(id)).toBeUndefined();
+      const all = drafts(await b.rescued(), await b.storage.all());
+      expect(all.map((d) => [d.id, d.spaceId, d.title]).sort()).toEqual(
+        [
+          [x, from, 'x'],
+          [y, from, 'new offline'],
+        ].sort(),
+      );
+      for (const id of [x, y]) await restoreDraft(b, id, inbox);
+      await b.sync();
+      await a.sync();
+      expect((await itemsIn(a, inbox)).map((i) => [i.title, i.body ?? null]).sort()).toEqual([
+        ['new offline', null],
+        ['x', 'written offline'],
+      ]);
+      expect(await b.rescued()).toEqual([]);
+    });
+
+    it("a list deleted for good between this device's pull and push: its changes are drafts too (70gVtpZq)", async () => {
+      const { server, engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { body: 'written offline' });
+      let once = true;
+      (b as unknown as { transport: Transport }).transport = server.transport({
+        beforePush: async () => {
+          if (!once) return;
+          once = false;
+          await a.deleteSpace(from);
+          await a.sync();
+        },
+      });
+      await b.sync();
+      expect(await b.storage.get(x)).toBeUndefined();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d).toMatchObject({ id: x, spaceId: from, title: 'x' });
+      expect(d!.changes).toEqual([{ what: 'body', added: ['written offline'], removed: 0 }]);
+    });
+
+    it('a list this device deleted keeps nothing as drafts (70gVtpZq)', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { body: 'written offline' });
+      await b.deleteSpace(from);
+      await b.sync();
+      await a.sync();
+      for (const e of [a, b]) {
+        expect(await e.storage.get(x)).toBeUndefined();
+        expect(await e.rescued()).toEqual([]);
+      }
+    });
+
+    it("a comment edited here whose task went for good: the task comes along, so it's restored with it", async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      const c = await createComment(a, x, { body: 'ask about', author: userId });
+      await a.sync();
+      await b.sync();
+      await editComment(b, c, 'ask about the shots');
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d).toMatchObject({ id: x, type: 'item', title: 'Call the vet', with: [c] });
+      expect(d!.changes).toEqual([{ what: 'comments', count: 1 }]);
+      const task = await restoreDraft(b, x, inbox);
+      expect(await commentsOn(b, task)).toEqual(['ask about the shots']);
+    });
+
+    it('a comment deleted for good elsewhere, its task still there: Restore puts it back on the task', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const c = await createComment(a, x, { body: 'one', author: userId });
+      await a.sync();
+      await b.sync();
+      await editComment(b, c, 'one, edited');
+      await a.purge([c]);
+      await a.sync();
+      await b.sync();
+      const [d] = drafts(await b.rescued(), await b.storage.all());
+      expect(d).toMatchObject({ id: c, type: 'comment', item: x, title: '' });
+      expect(d!.changes).toEqual([{ what: 'comment', body: 'one, edited' }]);
+      expect(await restoreDraft(b, c, inbox)).toBe(x);
+      await b.sync();
+      await a.sync();
+      expect(await commentsOn(a, x)).toEqual(['one, edited']);
+    });
+  });
+
+  describe('mergeIntoMoved', () => {
+    const hlc = new Hlc('dev0000001', () => Date.parse('2026-11-03T12:00:00Z'));
+    const item = (fields: Record<string, unknown>, t: string, ts?: Record<string, string>) =>
+      ({ type: 'item', schema: 1, t, ...(ts ? { ts } : {}), fields }) as unknown as ItemPayload;
+
+    it('takes what changed here since the last sync, unless the copy changed it later', () => {
+      const [t0, t1, move, t2, t3] = Array.from({ length: 5 }, () => hlc.now()) as [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      const synced = item({ title: 'a', body: 'x' }, t0);
+      const base = { ...synced, t: t0 } as Payload;
+      // Here: title at t1 (before the move), priority at t3 (after the copy's change at t2).
+      const kept = item({ title: 'b', body: 'x', priority: 2, order: 'z' }, t0, {
+        title: t1,
+        priority: t3,
+        order: t1,
+      });
+      const copy = item(
+        { title: 'a', body: 'x', priority: 1, formerIds: ['old'], order: 'a' },
+        move,
+        {
+          priority: t2,
+        },
+      );
+      const merged = mergeIntoMoved(copy, kept, base, (prev) => hlc.after(prev));
+      expect(merged.fields).toMatchObject({ title: 'b', priority: 2, order: 'a' });
+      // Its own later change wins over an older one from here.
+      const later = item({ title: 'c', body: 'x', formerIds: ['old'] }, move, { title: t3 });
+      expect(mergeIntoMoved(later, kept, base, (p) => hlc.after(p)).fields.title).toBe('c');
+      // Nothing changed here since the sync: the copy as it is.
+      expect(mergeIntoMoved(copy, synced, base, (p) => hlc.after(p))).toBe(copy);
+    });
+  });
+});

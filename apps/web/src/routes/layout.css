@@ -1,0 +1,2596 @@
+/* dnd-kit's layer first, so lowest, where dnd-kit puts it (its rules: below). */
+@layer dnd-kit;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import './tints.css';
+@import './kit.css';
+
+/* dnd-kit's own rule for what's dragged in a popover, here for good instead of injected with each
+   drag (patches/@dnd-kit__dom): Chrome rebuilds its @font-face set when a sheet with an @layer comes
+   or goes, and every title was laid out in fallback metrics for a frame (5–7% narrower). */
+@layer dnd-kit {
+  :where([data-dnd-dragging][popover]) {
+    overflow: visible;
+    background: unset;
+    border: unset;
+    margin: unset;
+    padding: unset;
+    color: inherit;
+
+    &:is(input, button) {
+      border: revert;
+      background: revert;
+    }
+  }
+}
+
+/* Inter, served from static/fonts (preloaded in app.html) and shown only once loaded: with
+   font-display: swap the fallback font flashed for a moment on every start. Google's Inter with its
+   open digits (ss01) as the plain ones, nothing else changed (assets/README.md): no font feature
+   to turn on, so canvases measure the digits as drawn. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url('/fonts/inter-open-digits-latin-ext.woff2') format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url('/fonts/inter-open-digits-latin.woff2') format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@custom-variant dark (&:is(.dark *));
+/* Touch only, or with a mouse: by <html data-pointer> (src/app.html, lib/pointer.ts), not by media
+   queries. Phones may report a fine pointer and hover they don't have, touchscreen laptops a
+   coarse primary pointer. */
+@custom-variant pointer-fine (&:where([data-pointer='mouse'] *));
+@custom-variant pointer-coarse (&:where([data-pointer='touch'] *));
+/* Focus marks only after Tab or the arrow keys, not after the pointer (lib/focus-modality.ts);
+   text fields keep theirs. */
+@custom-variant focus-visible (&:focus-visible:where(:not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))));
+/* The same for what shows while something inside has focus (a row's hover buttons: Escape out of
+   their menu hands focus back to the ⋯ and kept them out): after the pointer only a text field. */
+@custom-variant focus-within (&:focus-within:where(:not(:root[data-modality='pointer'] *), :has(:is(input, textarea, select, [contenteditable]):focus)));
+/* Reduced motion: the system's, or animations turned off on this device (src/app.html sets
+   <html data-motion>), so never by the media query. */
+@custom-variant motion-safe (&:where([data-motion='full'] *));
+@custom-variant motion-reduce (&:where([data-motion='reduced'] *));
+@custom-variant hover {
+  &:where([data-pointer='mouse'] *):hover {
+    @slot;
+  }
+}
+
+:root {
+  /* The base colour: plain white, the default. Every background follows it
+     (cards, menus, the greys, the sidebar, the islands): they're steps of its lightness with its
+     own colour and hue, so a warmer or cooler base warms or cools them all (/dev/islands-tune).
+     Page colours are written as exact 8-bit sRGB: a value between two steps is drawn rounded in
+     GPU-painted layers (rows, the title) and unrounded where Chromium fills empty page, and a
+     desktop colour pipeline (HDR, ICC profile, 10-bit) shows the two as faint boxes (seen on
+     Fedora with an RTX 3070). */
+  --background: rgb(255 255 255);
+  --foreground: oklch(0.145 0 0);
+  --card: var(--background);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: var(--background);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  /* The accent is for actions: primary buttons (`bg-primary`, a step darker under the pointer:
+     `--primary-hover`), brand text and links (`text-primary-text`), the mark. What shows a state
+     (checked, picked, selected, counts, progress, focus) is the state ink (kit.css `--state`) in
+     every accent (the brand lab's "quiet", dlAvQPPt). */
+  --primary-hover: oklab(from var(--primary) calc(l - 0.04) a b);
+  /* Text in the accent (`text-primary-text`): the accent itself unless it's too light to read (BRAND_ACCENT) */
+  --primary-text: var(--primary);
+  --secondary: oklab(from var(--background) calc(l - 0.027) a b);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklab(from var(--background) calc(l - 0.027) a b);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklab(from var(--background) calc(l - 0.027) a b);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklab(from var(--background) calc(l - 0.077) a b);
+  --input: oklab(from var(--background) calc(l - 0.077) a b);
+  /* The focus ring: the state ink (kit.css), whatever the accent */
+  --ring: var(--state);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  /* A phone sheet that ends short of the top floats like Browse's card (A32): inset from the
+     sides and the bottom as the bar is (MobileNav, MENU.margin), all corners round (MENU.radius,
+     concentric with the screen's). BottomSheet, the menus that open as sheets. */
+  --sheet-float-inset: 0.75rem;
+  --sheet-float-bottom: max(var(--pill-bottom, 24px), calc(env(safe-area-inset-bottom) + 0.75rem));
+  --sheet-float-radius: 26px;
+  /* The sidebar is an island on the page: the page's own colour, like the glass and the page
+     behind it (islands.css), in light and dark. Its rows' hover and selection are the steps below. */
+  --sidebar: var(--background);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklab(from var(--background) calc(l - 0.074) a b);
+  /* A row under the pointer: half the selected row's step, so the open one still shows while
+     another is hovered */
+  --sidebar-hover: oklab(from var(--background) calc(l - 0.025) a b);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklab(from var(--background) calc(l - 0.077) a b);
+  --sidebar-ring: var(--state);
+  /* Tells the browser which theme is on (with <meta name=color-scheme> in app.html), so native
+     controls and scrollbars match and Brave's Night mode / Chromium's auto dark leave the page
+     alone: `only` forbids them to recolour it, in light as in dark. */
+  color-scheme: only light;
+}
+
+.dark {
+  /* Soft grey with a hint of blue, not black: the page, the sidebar and the islands' glass are
+     this one colour; cards and menus a step lighter. Text a little below white, so it doesn't
+     glare. Every background follows the base colour, as in light. Exact 8-bit sRGB (Ash,
+     oklch(0.265 0.006 286); the default; Charcoal, aRhyW7lG), for the same reason as light's: no faint boxes round layered rows. */
+  --background: rgb(37 37 40);
+  --foreground: oklch(0.94 0.003 286);
+  --card: oklab(from var(--background) calc(l + 0.04) a b);
+  --card-foreground: oklch(0.94 0.003 286);
+  --popover: oklab(from var(--background) calc(l + 0.04) a b);
+  --popover-foreground: oklch(0.94 0.003 286);
+  --primary: oklch(0.9 0.003 286);
+  --primary-foreground: var(--background);
+  --primary-hover: oklab(from var(--primary) calc(l - 0.035) a b);
+  --primary-text: var(--primary);
+  --secondary: oklab(from var(--background) calc(l + 0.07) a b);
+  --secondary-foreground: oklch(0.94 0.003 286);
+  --muted: oklab(from var(--background) calc(l + 0.06) a b);
+  --muted-foreground: oklch(0.7 0.01 286);
+  --accent: oklab(from var(--background) calc(l + 0.07) a b);
+  --accent-foreground: oklch(0.94 0.003 286);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: var(--state);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: var(--background);
+  --sidebar-foreground: oklch(0.92 0.003 286);
+  --sidebar-primary: oklch(0.9 0.003 286);
+  --sidebar-primary-foreground: var(--background);
+  --sidebar-accent: oklab(from var(--background) calc(l + 0.07) a b);
+  --sidebar-hover: oklab(from var(--background) calc(l + 0.035) a b);
+  --sidebar-accent-foreground: oklch(0.94 0.003 286);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: var(--state);
+  color-scheme: only dark;
+}
+
+/* The page colour picked in Settings › Appearance (appearance.ts BACKGROUNDS; synced): today's
+   hue in other strengths, exact 8-bit like the defaults above. White and Ash are the defaults
+   and have no rule here (Cream is gone: a saved Cream is White). */
+html:not(.dark)[data-light-bg='paper'] {
+  /* oklch(0.995 0.0035 85) */
+  --background: rgb(254 253 251);
+}
+html:not(.dark)[data-light-bg='ivory'] {
+  /* oklch(0.989 0.009 85) */
+  --background: rgb(254 251 245);
+}
+html.dark[data-dark-bg='graphite'] {
+  /* oklch(0.207 0.006 286) is 23.24 23.23 26.29 */
+  --background: rgb(23 23 26);
+  --open-card: rgb(32 32 35);
+}
+html.dark[data-dark-bg='charcoal'] {
+  /* oklch(0.235 0.006 286) */
+  --background: rgb(30 30 33);
+  --open-card: rgb(39 39 42);
+}
+
+/* An open task against the page (MST5iRZh, /dev/detail-separation):
+   its surface (the card in a list or on a board, the task panel; islands.css "Open task") is a
+   colour of its own, frosted at its own strength, and what's around it recedes: the page under
+   a shade around a board's floating card (PageRecede), a phone's list under a veil (`.row-veil`
+   below). Not beside the task panel: a sheet of its own, nothing shades the board beside it
+   (Z7qUYCV7). Light: pure white over the page. Dark: the page a step lighter (oklab l + 0.0375),
+   exact 8-bit for each page colour (Graphite, Charcoal, Ash). Only the open task's surfaces:
+   menus, sheets and the other islands keep the islands' material. */
+:root {
+  --open-card: rgb(255 255 255);
+  --open-card-tint: 85%;
+  /* Black 15 % over the page (as a mix, for what paints the page under it solid: islands.css) */
+  --recede-shade-k: 15%;
+  --recede-shade: color-mix(in srgb, black var(--recede-shade-k), transparent);
+  --recede-rows: 0.375;
+}
+/* (Ash's, the default's; Graphite's and Charcoal's with their page colours above) */
+.dark {
+  --open-card: rgb(46 46 49);
+  --open-card-tint: 78%;
+}
+
+/* Motion (lib/motion.svelte.ts has the same numbers for Svelte transitions and Web Animations).
+   fade: colour and opacity, small things leaving, everything under reduced motion. pop: menus,
+   popovers, dialogs and bars over the page (in / out). move: rows coming, going and changing
+   place, folds, panels, chevrons. sheet: bottom sheets and drill-ins (in / out).
+   morph: a card shrinking into its row or growing out of it, what the eye follows. panel: the
+   sidebar opening and closing (the page beside it gives way), and the phone's sidebar drawer. */
+:root {
+  --motion-fade: 120ms;
+  --motion-pop: 160ms;
+  --motion-pop-out: 120ms;
+  --motion-move: 240ms;
+  --motion-sheet: 260ms;
+  --motion-sheet-out: 220ms;
+  --motion-morph: 380ms;
+  --motion-panel: 320ms;
+}
+/* The three curves, as Tailwind's ease-out / ease-in-out / ease-sheet: entering and moving (Svelte's
+   cubicOut), morphs between two shapes on screen (cubicInOut), sheets a finger can drag. */
+@theme {
+  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  /* A check-off's pop: past its size and back */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* Corners (H74alid6): the app has four, on phones and desktops alike. Buttons and menu
+   items keep rounded-md (8). control: fields, popovers, segmented controls (rounded-lg).
+   surface: dialogs, cards, menus (rounded-xl). sheet: what floats or slides in (bottom sheets,
+   the bar's menu card, the selection bar, notification and Undo cards, tips, the comment field).
+   pill: chips (tags, filters, reminders, a task's date and other properties) and badges, squared
+   off like a button. Circles stay circles (+, round icon buttons, avatars, dots), and so does the
+   phone's bottom bar with its buttons and Undo. As Tailwind's rounded-<name>;
+   in scripts, read from an element that has it (BottomSheet: its computed border radius). */
+@theme {
+  --radius-control: var(--radius);
+  --radius-surface: calc(var(--radius) * 1.4);
+  --radius-sheet: calc(var(--radius) * 1.4);
+  /* Updates' and History's cards: a step rounder than a surface (16 px) */
+  --radius-card: calc(var(--radius) * 1.6);
+  --radius-pill: calc(var(--radius) * 0.8);
+  /* Page-level surfaces (A33): the islands, the Get started card, Settings' groups and
+     cards. 18 px, as the islands' own corners are (islands.css `--island-r`); popovers, menus and
+     the search popup stay `surface` (15). What sits inside one is its corner less the padding
+     between them (concentric). */
+  --radius-page: 18px;
+  /* The calendar's items (tasks, events, bars over days, ghosts): squarer than a button
+     (vIohy5ee: more rectangular-ish, still with rounding) */
+  --radius-item: calc(var(--radius) * 0.4);
+  /* Check marks: every checkbox (rows, the open task, checklists, notes, calendar layers) */
+  --radius-check: calc(var(--radius) * 0.4);
+}
+/* Shadows: one style for everything that floats, defined here once. The islands'
+   shadow ("5 Midway" of the graphite lab): a soft contact edge, a close shadow
+   and a wide low one. float: what floats over the page (islands, cards, menus, popovers, sheets,
+   dialogs, tips, drag previews, the phone's +); float-up: the same cast upwards, for what rises
+   from the bottom; raised: for what sits a step up inside a surface (a segmented control's thumb,
+   small chips); float-drop: float as filter drop-shadows, for a surface cut while it moves (a
+   clip-path cuts its own box-shadow; FloatTaskCard's stand-in). Float has no spread, so the
+   drop-shadows draw it exactly (the opening card's shadow must match the
+   one at rest): the same offsets and colours, half the blur (a drop-shadow's blur is a standard
+   deviation, a box-shadow's twice that). Change both together (islands-tune.test.ts checks). Tailwind's shadow-2xs…2xl point here too
+   (2xs–sm raised, md–2xl float), so `shadow-lg` in a component is this style. Change them here;
+   the islands tuner (/dev/islands-tune) sets --shadow-float to try others. */
+:root {
+  --shadow-raised: 0 0 1px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.06);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.12), 0 10px 20px rgb(0 0 0 / 0.11);
+  --shadow-float-up: 0 -1px 2px rgb(0 0 0 / 0.12), 0 -10px 20px rgb(0 0 0 / 0.11);
+  --shadow-float-drop: drop-shadow(0 1px 1px rgb(0 0 0 / 0.12))
+    drop-shadow(0 10px 10px rgb(0 0 0 / 0.11));
+}
+.dark {
+  /* Half the black of before: at 0.4/0.35 a switcher's raised choice read as outlined in black
+     */
+  --shadow-raised: 0 0 1px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.18);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.45), 0 10px 24px rgb(0 0 0 / 0.27);
+  --shadow-float-up: 0 -1px 2px rgb(0 0 0 / 0.45), 0 -10px 24px rgb(0 0 0 / 0.27);
+  --shadow-float-drop: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45))
+    drop-shadow(0 10px 12px rgb(0 0 0 / 0.27));
+}
+@theme inline {
+  --shadow-2xs: var(--shadow-raised);
+  --shadow-xs: var(--shadow-raised);
+  --shadow-sm: var(--shadow-raised);
+  --shadow-md: var(--shadow-float);
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-float);
+  --shadow-2xl: var(--shadow-float);
+}
+
+/* A chevron turns as long as what it folds. */
+@utility motion-chevron {
+  transition: transform var(--motion-move) var(--ease-out);
+}
+
+/* Back and Forward between views (motion historyNudge): only the list page moves, inside its
+   pane; the rest of the app stays live and clickable. The round buttons on phones stay above it
+   (a picture of them, kept up to date). */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(list-page) {
+  animation: none;
+  overflow: clip;
+}
+::view-transition-old(list-page),
+::view-transition-new(list-page),
+::view-transition-group(mobile-nav),
+::view-transition-new(mobile-nav) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(mobile-nav) {
+  display: none;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-text: var(--primary-text);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Colours of lists, tags, habits and calendars (src/lib/colors.ts): a hue and a strength. Each
+   hue has its own tones per theme (lib/tints.ts → tints.css): a fill near its most colourful
+   lightness, an ink for text on chips (and for text in yellows, too faint on white), and the
+   colour of a check on the fill. `text-tint`, `bg-tint` (with `text-tint-on` for icons and checks
+   on it, `text-tint-on-text` for letters and numbers) and
+   `text-tint-chip` take the hue from `tint-h-<0…355>` and the strength from `tint-vivid`,
+   `tint-soft` or `tint-gray` on the same element. Marks in currentColor that aren't text (a
+   habit's check, pies) take `tint-mark`, so they keep the fill where text takes the ink. These
+   are the tones without a hue. */
+:root {
+  --tint-l: 0.6;
+  --tint-c: 0.17;
+  --tint-chip-l: 0.45;
+  --tint-chip-c: 0.13;
+  --tint-solid-l: 0.5;
+  --tint-solid-c: 0.14;
+  /* The solid for what has no colour (an Inbox task in the calendar): white reads 4.5:1 on it */
+  --neutral-solid: oklch(0.55 0.006 260);
+}
+.dark {
+  --tint-l: 0.64;
+  --tint-c: 0.15;
+  --tint-chip-l: 0.86;
+  --tint-chip-c: 0.08;
+  --tint-solid-l: 0.5;
+  --tint-solid-c: 0.12;
+  --neutral-solid: oklch(0.5 0.006 260);
+}
+@theme inline {
+  --color-tint: oklch(var(--tint-l) calc(var(--tint-c) * var(--tint-s, 1)) var(--tint-h, 0));
+  --color-tint-chip: oklch(
+    var(--tint-chip-l) calc(var(--tint-chip-c) * var(--tint-s, 1)) var(--tint-h, 0)
+  );
+  --color-tint-on: var(--tint-on, oklch(0.99 0 0));
+  --color-tint-on-text: var(--tint-on-text, oklch(0.99 0 0));
+  /* A strong fill with text on it, 4.5:1 (the calendar's events; lib/tints.ts solidTone) */
+  --color-tint-solid: oklch(
+    var(--tint-solid-l) calc(var(--tint-solid-c) * var(--tint-s, 1)) var(--tint-h, 0)
+  );
+  --color-tint-on-solid: var(--tint-on-solid, oklch(0.99 0 0));
+  --color-neutral-solid: var(--neutral-solid);
+}
+@utility tint-h-* {
+  --tint-h: --value(integer);
+}
+@utility tint-vivid {
+  --tint-s: 1;
+}
+@utility tint-soft {
+  --tint-s: 0.45;
+}
+@utility tint-gray {
+  --tint-s: 0.08;
+}
+@source inline('tint-h-{0..355..5}');
+
+/* Text size scales everything (Tailwind sizes are in rem); density spaces task rows. Desktop
+   reads from further away: each size is 1 px larger there, Normal 17 px (o8PuIzt7, from the /dev/text lab; 18 is too large). */
+html[data-text='small'] {
+  font-size: 14px;
+}
+html[data-text='large'] {
+  font-size: 18px;
+}
+@media (min-width: 768px) {
+  html {
+    font-size: 17px;
+  }
+  html[data-text='small'] {
+    font-size: 15px;
+  }
+  html[data-text='large'] {
+    font-size: 19px;
+  }
+}
+/* A row's details and description a step quieter than other secondary text, so titles lead. */
+.row-details {
+  --muted-foreground: oklch(0.55 0.008 286);
+}
+.dark .row-details {
+  --muted-foreground: oklch(0.7 0.01 286);
+}
+/* A row's details on a line of their own (lib/details-place.ts): the title, its description,
+   then the details. Each as wide as its content, so the measuring sees their natural widths. */
+/* Beside the title: 8 px after its last word, the space before
+   them (0.27em of Inter, as the row has one: it vanishes at a line start) and a margin. The same
+   8 px as details-place.ts measures and cuts with (`placing.gap`). */
+[data-details-place]:not([data-details-below], [data-details-row], [data-details-cut])
+  > [data-testid='task-meta'] {
+  margin-left: calc(8px - 0.27em);
+}
+[data-details-below] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+[data-details-below] > [data-testid='task-description'] {
+  order: 1;
+}
+[data-details-below] > [data-testid='task-meta'] {
+  order: 2;
+}
+/* Details kept in the title's row (details-place.ts `placing.mode`, only /dev/row-wrap tries them):
+   `truncate` cuts the title to one line before them, `side` puts them at the first line's end with
+   the title wrapping beside them. The description goes on a line of its own below. */
+[data-details-row] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 0.5rem;
+}
+[data-details-row] > [data-testid='task-title'] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+[data-details-row='side'] > [data-testid='task-title'] {
+  flex: 1 1 0;
+}
+[data-details-row='truncate'] > [data-testid='task-title'] {
+  /* No room of its own to wrap on (the details would go to the next line): it takes what's left,
+     at most its own width. */
+  flex: 1 1 0;
+  max-width: fit-content;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: none;
+}
+[data-details-row] > [data-testid='task-meta'] {
+  flex: none;
+  height: 1lh;
+}
+[data-details-row] > [data-testid='task-description'] {
+  order: 1;
+  flex-basis: 100%;
+}
+/* A cut title with its details right after its … (details-place.ts `cutInline`/`cutNarrow`): its
+   lines wrap as they would whole and `--cut-lines` of them are kept. The last kept one is drawn
+   on its own (`data-cut-text`: its text unbroken, cut as late as the details let it, with its …)
+   over the title's, which a mask hides; the details follow at `--cut-left`. Shown whole until
+   the cut is measured (the attribute and vars unset). */
+[data-details-cut] {
+  position: relative;
+}
+[data-details-cut] > [data-testid='task-title']:not([contenteditable]) {
+  display: block;
+  -webkit-line-clamp: none;
+  overflow: hidden;
+  max-height: calc(var(--cut-lines) * 1lh);
+}
+[data-details-cut][data-cut-text] > [data-testid='task-title']:not([contenteditable]) {
+  mask-image: linear-gradient(#000 0 0);
+  mask-size: 100% calc((var(--cut-lines) - 1) * 1lh);
+  mask-repeat: no-repeat;
+}
+/* Its links styled as in the title, on every line (9nnzFzh1: plain text after a link's line
+   break). */
+[data-cut-line] {
+  display: none;
+}
+[data-details-cut][data-cut-text] > [data-cut-line] {
+  display: block;
+  position: absolute;
+  left: var(--cut-x);
+  top: var(--cut-y);
+  white-space: pre;
+  pointer-events: none;
+}
+/* The title's colour, from the same rules as the title (inherited, or muted when done): never one
+   read when it was cut, which stayed when the theme changed (Etv81Hjz). */
+[data-details-cut] > [data-testid='task-title'].text-muted-foreground ~ [data-cut-line] {
+  color: var(--color-muted-foreground);
+}
+/* A link to a task: its chip's colour (the chip itself doesn't fit an unbroken line). */
+[data-cut-line] > [data-cut-chip] {
+  color: var(--primary-text);
+}
+[data-cut-line] > [data-cut-chip]:is([data-cut-chip='done'], [data-cut-chip='unknown']) {
+  color: var(--muted-foreground);
+}
+/* Typed into in its row (the field scrolls inside its lines): no cut line, no details over it.
+   (Siblings after the title, not `:has()` on the paragraph: a title made editable had Chrome
+   restyle every row's paragraph, jdiErjNs.) */
+[data-details-cut] > [contenteditable] ~ [data-cut-line] {
+  display: none;
+}
+[data-details-cut] > [contenteditable] ~ [data-testid='task-meta'] {
+  visibility: hidden;
+}
+[data-details-cut] > [data-testid='task-meta'] {
+  position: absolute;
+  left: var(--cut-left, 0);
+  top: var(--cut-y, 0);
+  display: flex;
+  /* Its own width, never squeezed by the edge: measured so, and the cut leaves it that room. */
+  width: max-content;
+  max-width: none;
+  height: var(--row-title-lh);
+}
+/* The Android app: Capacitor 8's SystemBars writes the insets into these on <html> from native code
+   at every change (the keyboard coming up, going down). Nothing reads them (env(safe-area-inset-*)
+   does it), and inherited, each write restyled the whole page, in the frames of a new task's card
+   opening (4yqDa6nV; e2e/safe-area-restyle.spec.ts). */
+@property --safe-area-inset-top {
+  syntax: '*';
+  inherits: false;
+}
+@property --safe-area-inset-right {
+  syntax: '*';
+  inherits: false;
+}
+@property --safe-area-inset-bottom {
+  syntax: '*';
+  inherits: false;
+}
+@property --safe-area-inset-left {
+  syntax: '*';
+  inherits: false;
+}
+/* In whole pixels at every text size, as everything else (vite.config.ts wholePixels): rows on
+   a fraction would put each one after them, and a row scrolled to a sticky edge, on one too
+   (ENQAlKFk). Lengths, so scripts read them in px. Above and below a row's content: the same,
+   except on desktop at the normal density (one more above). */
+@property --task-row-pt {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --task-row-pb {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+/* A task title's line (ROW_TITLE) and its first line with the title's padding (TaskRow's --line:
+   the checkbox and details stay on it when the title wraps). */
+@property --row-title-lh {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --row-line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  /* Phones: 7 px above and below, 16 px titles (/dev/phone-size) */
+  --task-row-pt: round(0.4375rem, 1px);
+  --task-row-pb: round(0.4375rem, 1px);
+  /* 1.4: a little air between rows and between a long title's lines (/dev/type-tune lab). */
+  --row-title-lh: round(1.4 * 1rem, 1px);
+  --row-line: calc(var(--row-title-lh) + 2 * round(0.25rem, 1px));
+}
+html[data-density='compact'] {
+  --task-row-pt: round(0.125rem, 1px);
+  --task-row-pb: round(0.125rem, 1px);
+}
+html[data-density='roomy'] {
+  --task-row-pt: round(0.625rem, 1px);
+  --task-row-pb: round(0.625rem, 1px);
+}
+/* Desktop rows sit closer (34px at 17px text, Things-like); phones keep room for the thumb. The
+   padding is 2.5 px above and below (/dev/type-tune): as 3 above and 2 below, so
+   what's in a row rests on whole pixels too and a title gliding out of it (an opening card)
+   starts and ends on one; drawn at rest, the two are the same pixels. */
+@media (min-width: 768px) {
+  :root {
+    --task-row-pt: round(up, 0.15rem, 1px);
+    --task-row-pb: round(down, 0.15rem, 1px);
+    --row-title-lh: round(1.4 * 0.875rem, 1px);
+  }
+  html[data-density='compact'] {
+    --task-row-pt: 0px;
+    --task-row-pb: 0px;
+  }
+  html[data-density='roomy'] {
+    --task-row-pt: round(0.375rem, 1px);
+    --task-row-pb: round(0.375rem, 1px);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* What has no mark of its own gets the app's (kit.css focus-ring), not the browser's; after the
+     pointer none, as the variants above */
+  :focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ring) 50%, transparent);
+    outline-offset: 0.5px;
+  }
+  :root[data-modality='pointer'] :focus-visible:not(input, textarea, select, [contenteditable]) {
+    outline: none;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Touch screens: no link or image preview on a long press (iOS); it's ours (lib/context-menu.ts). */
+  /* (By <html data-pointer>, not a media query: see the variants at the top.) */
+  :where([data-pointer='touch']) body {
+    -webkit-touch-callout: none;
+  }
+  :where([data-pointer='touch'])
+    :where(input, textarea, [contenteditable]:not([contenteditable='false'])) {
+    -webkit-touch-callout: default;
+  }
+  /* Everything clickable shows the pointer (Tailwind v4 resets buttons to the default cursor). */
+  :where(
+    button,
+    [role='button'],
+    [role='checkbox'],
+    [role='switch'],
+    [role='radio'],
+    [role='option'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='tab'],
+    a[href],
+    label[for],
+    summary
+  ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Themed scrollbars: a thin rounded thumb, no track or arrows.
+   Chromium/WebKit get the pseudo-elements (rounder than scrollbar-color allows there);
+   Firefox gets the standard properties. */
+:root {
+  --scrollbar-thumb: color-mix(in oklch, var(--foreground) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 38%, transparent);
+  /* Phones' own scrollbars (ScrollIndicator, SheetScrollIndicator, TouchScrollbar): a thin
+     thumb with round ends, just in from the edge */
+  --touch-scrollbar-width: 4px;
+  --touch-scrollbar-inset: 2px;
+}
+/* Phones: no browser bar anywhere (Android's has square ends and shows on its own terms): every
+   scroller shows one of the app's thumbs instead (7rhbe5tw). Only where those can follow a
+   scroll; elsewhere the browser's stays. (Important: over a component's own thin bar for mice.) */
+@supports (animation-timeline: scroll()) {
+  :root[data-pointer='touch'] *,
+  :root[data-pointer='touch'] {
+    scrollbar-width: none !important;
+  }
+}
+/* (Only with a mouse, by <html data-pointer> (src/lib/pointer.ts): on touch screens a styled
+   scrollbar takes room on Android, the list's and the cards' right edge stopping short of the
+   screen's; their own scrollbars show over what scrolls, only while it does. Not by media queries:
+   a touchscreen laptop reports a coarse pointer, and got Windows' wide white bars.) */
+:root[data-pointer='mouse']::-webkit-scrollbar,
+:root[data-pointer='mouse'] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-pointer='mouse']::-webkit-scrollbar-track,
+:root[data-pointer='mouse'] ::-webkit-scrollbar-track,
+:root[data-pointer='mouse']::-webkit-scrollbar-corner,
+:root[data-pointer='mouse'] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-pointer='mouse']::-webkit-scrollbar-thumb,
+:root[data-pointer='mouse'] ::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 9999px;
+}
+:root[data-pointer='mouse']::-webkit-scrollbar-thumb:hover,
+:root[data-pointer='mouse'] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+:root[data-pointer='mouse']::-webkit-scrollbar-button,
+:root[data-pointer='mouse'] ::-webkit-scrollbar-button {
+  display: none;
+}
+/* A scroller's gutter (they keep it, scrollbar-gutter: stable): what sits above one and lines up
+   with its content (the list's header, notices, filter bar) adds it, or starts 10 px further
+   left than the rows (bgKMtJJj). Firefox's thin bars vary (often overlays): left at 0 there. */
+@supports selector(::-webkit-scrollbar) {
+  :root[data-pointer='mouse'] {
+    --sb: 10px;
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/* The app's outline while it starts (#boot-shell in src/app.html): plain CSS, as it shows before
+   any script runs. Phones and before anyone logged in here: the icon in the middle, a splash.
+   From md, for someone logged in: the desktop shell (below). */
+#boot-shell {
+  display: none;
+}
+[data-shell] #boot-shell {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  align-items: center;
+  justify-content: center;
+  background: var(--background);
+}
+#boot-shell :is(b, i) {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+#boot-shell i {
+  height: 0.75rem;
+}
+#boot-shell > :not(.bs-splash) {
+  display: none;
+}
+#boot-shell .bs-splash img {
+  display: block;
+  width: 4rem;
+  height: 4rem;
+}
+/* A start that takes a while (a cold one, a slow network): a spinner under the icon, which stays
+   where it is. Only after 400 ms, so a quick start never flashes it; it fades in and grows a little.
+   Reduced motion: it fades in and breathes, without growing or turning (boot spinner lab). */
+#boot-shell .bs-splash {
+  position: relative;
+}
+#boot-shell .bs-spin {
+  position: absolute;
+  top: calc(100% + 1.5rem);
+  left: 50%;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: -0.75rem;
+  color: oklch(0.42 0 0);
+  opacity: 0;
+  animation:
+    bs-spin-in 500ms ease-in-out 400ms forwards,
+    bs-spin-turn 1.6s linear infinite;
+}
+.dark #boot-shell .bs-spin {
+  color: oklch(0.5 0.01 286);
+}
+[data-motion='reduced'] #boot-shell .bs-spin {
+  animation:
+    bs-spin-fade 500ms ease-in-out 400ms forwards,
+    bs-spin-breathe 1.6s ease-in-out 900ms infinite;
+}
+@keyframes bs-spin-in {
+  from {
+    scale: 0.85;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes bs-spin-fade {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes bs-spin-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+/* Its own ends: left implicit they'd be the spinner's opacity: 0, not the faded-in 1 */
+@keyframes bs-spin-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+/* From md, for someone logged in: the desktop shell (routes/redesign.css) as it stands at rest.
+   The sidebar written on the desk at the window's edge (the account, the tools, the views, an
+   area's lists, New at its foot), or folded to its strip of icons; the list's sheet 10 px in
+   from the window's top, right and bottom, with the islands' corners, its column (the list's
+   heading with its buttons, a few rows) in the middle. Sizes are the app's at the 17 px root. */
+@media (min-width: 48rem) {
+  [data-shell='app'] #boot-shell {
+    align-items: stretch;
+    justify-content: flex-start;
+    background: var(--rd-desk);
+  }
+  [data-shell='app'] #boot-shell :is(i, b, u) {
+    animation: boot-pulse 1.6s ease-in-out 0.4s infinite;
+  }
+  [data-shell='app'] #boot-shell > :not(.bs-splash) {
+    display: block;
+  }
+  [data-shell='app'] #boot-shell .bs-splash {
+    display: none;
+  }
+  [data-shell='app'] #boot-shell u {
+    display: block;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  /* (The sidebar's width as dragged: lib/sidebar-width.ts, 290 by default, 270 to 480) */
+  [data-shell='app'] #boot-shell .bs-side {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: clamp(270px, var(--boot-side, 290px), 480px);
+    padding: 16px 12px 12px 16px;
+    overflow: hidden;
+  }
+  [data-shell='app'] #boot-shell .bs-side s {
+    display: block;
+    flex: 0 0 2.25rem;
+  }
+  [data-shell='app'] #boot-shell .bs-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 36px;
+    padding-left: 4px;
+  }
+  [data-shell='app'] #boot-shell .bs-top b {
+    width: 30px;
+    height: 30px;
+  }
+  [data-shell='app'] #boot-shell .bs-top u {
+    margin-left: auto;
+    background: none;
+    animation: none;
+  }
+  /* Tasks · Habits · Calendar, the open one on its chip */
+  [data-shell='app'] #boot-shell .bs-tools {
+    height: 42px;
+    margin: 10px 0 16px;
+    padding: 3px;
+    border-radius: var(--radius-control, 10px);
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  [data-shell='app'] #boot-shell .bs-tools em {
+    display: block;
+    width: 48%;
+    height: 100%;
+    border-radius: 7px;
+    background: var(--background);
+  }
+  [data-shell='app'] #boot-shell .bs-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 34px;
+    margin-bottom: 2px;
+    padding-left: 9px;
+  }
+  [data-shell='app'] #boot-shell .bs-item b {
+    width: 18px;
+    height: 18px;
+    margin-right: 0.5rem;
+    border-radius: 0.25rem;
+  }
+  /* An area's heading: small capitals, its icon on a tile */
+  [data-shell='app'] #boot-shell .bs-area {
+    padding-left: 7px;
+  }
+  [data-shell='app'] #boot-shell .bs-area b {
+    width: 22px;
+    height: 22px;
+    margin-right: 0.25rem;
+    border-radius: 6px;
+  }
+  [data-shell='app'] #boot-shell .bs-area i {
+    height: 0.5625rem;
+  }
+  /* New, and History and Fold at the right */
+  [data-shell='app'] #boot-shell .bs-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 34px;
+    margin-top: auto;
+    padding-left: 10px;
+  }
+  [data-shell='app'] #boot-shell .bs-foot b {
+    width: 14px;
+    height: 14px;
+    margin-right: 0.25rem;
+    border-radius: 0.1875rem;
+  }
+  [data-shell='app'] #boot-shell .bs-foot u {
+    width: 18px;
+    height: 18px;
+    margin: 0 8px;
+    border-radius: 0.25rem;
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+  [data-shell='app'] #boot-shell .bs-foot i + u {
+    margin-left: auto;
+  }
+  /* Folded: the strip of icons */
+  [data-shell='app'][data-boot-folded] #boot-shell .bs-side {
+    width: var(--rd-strip, 64px);
+  }
+  [data-shell='app'][data-boot-folded] #boot-shell .bs-side :is(i, u, .bs-tools) {
+    visibility: hidden;
+  }
+  /* The sheet */
+  [data-shell='app'] #boot-shell .bs-main {
+    flex: 1;
+    min-width: 0;
+    margin: var(--island-inset, 10px) var(--island-inset, 10px) var(--island-inset, 10px) 0;
+    border-radius: var(--island-r, 18px);
+    background: var(--background);
+    box-shadow: var(--rd-sheet-ring);
+  }
+  [data-shell='app'] #boot-shell .bs-col {
+    max-width: calc(46.5rem + 4rem);
+    margin: 0 auto;
+    padding: 34px 2rem 0;
+  }
+  [data-shell='app'] #boot-shell .bs-head {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 34px;
+    margin-bottom: 2.75rem;
+  }
+  [data-shell='app'] #boot-shell .bs-head b {
+    width: 24px;
+    height: 24px;
+    margin-right: 0.5rem;
+    border-radius: 0.375rem;
+  }
+  [data-shell='app'] #boot-shell .bs-head i {
+    width: 7rem;
+    height: 1.375rem;
+    margin-right: auto;
+  }
+  [data-shell='app'] #boot-shell .bs-head u {
+    width: 24px;
+    height: 24px;
+    margin-left: 10px;
+    background: none;
+    animation: none;
+  }
+  [data-shell='app'] #boot-shell .bs-row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 34px;
+  }
+  [data-shell='app'] #boot-shell .bs-row b {
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+    border-radius: 32%;
+    background: none;
+  }
+}
+@keyframes boot-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+:where(html[data-motion='reduced'])[data-shell='app'] #boot-shell :is(i, b, u) {
+  animation: none !important;
+}
+
+/* A new task's card unfolding: what it holds comes in just after it starts to grow, top to bottom. */
+/* (Rules reaching every child, `> *`, keep test IDs out of their selectors: Chrome then restyles
+   everything inside any element whose `data-testid` changes, the phone bar's whole card as it
+   opens, ~380 elements, yuIfXSys. Hence `data-task-detail`, `data-task-id`, `data-panning`.) */
+:where(html[data-motion='full']) [data-unfolding] [data-task-detail] > * {
+  animation: unfold-in 270ms var(--ease-out) both;
+}
+:where(html[data-motion='full']) [data-unfolding] [data-task-detail] > :nth-child(2) {
+  animation-delay: 60ms;
+}
+:where(html[data-motion='full']) [data-unfolding] [data-task-detail] > :nth-child(3) {
+  animation-delay: 100ms;
+}
+:where(html[data-motion='full']) [data-unfolding] [data-task-detail] > :nth-child(n + 4) {
+  animation-delay: 140ms;
+}
+@keyframes unfold-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Rows and board columns out of sight: the browser skips their style, layout and paint (and the
+   animations in them, like the rows stepping back below) until they come near. A board renders all
+   its cards, and restyling the hidden ones made every change on it slow on phones. */
+main [data-testid='task'] {
+  content-visibility: auto;
+  /* A one-line row's height until it's drawn: the first frame lays rows out at this before it
+     draws those in sight, and 2.5rem (a phone's row) made every desktop row in sight shrink by
+     ~11px on its second frame, the rows below with them (CLS 0.03 on each start, 8tOWbDF1). */
+  contain-intrinsic-block-size: auto calc(var(--row-line) + var(--task-row-pt) + var(--task-row-pb));
+}
+/* (A column is drawn in full until it's first out of sight, BoardColumn: laid out at 60vh in its
+   first frame, what's below a short one jumped up a frame later.) */
+[data-column-scroll] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 60vh;
+}
+
+/* Section headings and what else steps back with the rows (FloatCards' `floatRaise` lab on
+   desktops: the other rows fade while a card is open): only what's in them, so a sticky heading's
+   background still covers the rows scrolling under it. By a property they inherit from the heading
+   (else their own opacity, from the layers below): `main[…] [data-section-heading] > *` made Chrome
+   restyle everything in <main> when it flipped. */
+main [data-section-heading] > * {
+  opacity: var(--heading-dim, revert-layer);
+  transition: opacity var(--motion-morph) var(--ease-in-out);
+}
+main [data-steps-back] {
+  transition: opacity var(--motion-morph) var(--ease-in-out);
+}
+
+/* Phones: while a task is open in place (or a new task's card is), the list behind it recedes
+   under one veil (MainPane `.row-veil`): the page's colour, a little darker, over the rows and
+   their headings, under the header's pill and the card. What's under it shows at --recede-rows
+   (the veil is the rest of the way to the page's colour), and the page shows --veil-darken darker
+   (QMapSEmm: the rows stepped back each on a layer of their own, made in the card's first
+   frame, which left strips of the list unpainted for a frame or two on a phone). One layer, kept
+   once it has faded out (hidden), as PageRecede's shade. Over [data-islands-fade] (z 8),
+   under the header (ListColumn's [data-page-top], z 10, before it). */
+:root {
+  --veil-darken: 14%;
+}
+.dark {
+  --veil-darken: 34%;
+}
+.row-veil {
+  /* (The whole screen: the list's pane ends above where the bottom bar is, which steps aside.) */
+  position: fixed;
+  inset: 0;
+  /* (Just under the header's pill, --z-raised) */
+  z-index: calc(var(--z-raised) - 1);
+  pointer-events: none;
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--page), black var(--veil-darken)) calc((1 - var(--recede-rows)) * 100%),
+    transparent
+  );
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-morph) var(--ease-in-out),
+    visibility 0s linear var(--motion-morph);
+}
+.row-veil[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+html[data-motion='reduced'] .row-veil {
+  transition-duration: var(--motion-fade), 0s;
+  transition-delay: 0s, var(--motion-fade);
+}
+html[data-motion='reduced'] .row-veil[data-on] {
+  transition-delay: 0s;
+}
+
+:root {
+  --page: var(--background);
+}
+/* Phones: the card open in place keeps a layer of its own while it's there. Its opening moves it
+   and what's around it as layers, and as they ended all of it went back into the list's layer,
+   which the phone drew again: for a frame or two the card's area showed nothing but the page's
+   shade of then (the "dark flash", ym2F2NzW). As DueEditor's sheet body does (aZ8gNxiF). */
+[data-place-card][data-phone] {
+  will-change: transform;
+}
+/* …but while a sheet is up over it (BottomSheet's `html[data-sheets]`: slid in, the page dimmed),
+   only the card's own layer stays: not its parts' (keepLayers) nor its scroller's (and its fade's
+   mask), which held all of a long task (a 342×6720 px layer, twice over with a phone's composited
+   scrolling). With Activity open a phone ran out of room for the sheet's tiles and showed
+   the card through them (F0RPFlqQ; e2e in-place-layers.spec.ts). The scroller only
+   stops scrolling: it keeps its place. */
+/* (The same for a task's card over its row, 2c's FloatTaskCard: its scroller held 6756 px.) */
+html[data-sheets] :is([data-place-card][data-phone], [data-float-card]) [data-kept-layer] {
+  will-change: auto !important;
+}
+html[data-sheets]
+  :is([data-place-card][data-phone], [data-float-card])
+  [data-testid='inline-scroll'] {
+  overflow-y: hidden;
+  mask-image: none;
+}
+
+/* Phones: while a task is open in place, the page's header steps aside: it slides up over the list
+   (out of the layout at once, the list's scroll making up for it) and back in, taking its place in
+   the layout once it's there. The slide is lib/header-away.ts's (qqQIPupP); here where it rests. */
+[data-page-top][data-away],
+[data-page-top][data-back] {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 20;
+  background: var(--background);
+}
+[data-page-top][data-away] {
+  translate: 0 -100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Phones: typing in a task open in place (or a new one), the bar and Undo fade out of the way (the
+   card has the room), and back in after. Not the bar holding an open task's buttons (lib/card-bar):
+   it stays, above the keyboard. */
+[data-fabs] {
+  transition:
+    opacity var(--motion-fade) var(--ease-out),
+    visibility var(--motion-fade);
+}
+/* (<html data-typing-card>: lib/typing-card.ts. Was a body:has(… :focus) rule, which Chrome checked
+   against the whole page on every restyle that touched these, several times per task opened.) */
+[data-typing-card] [data-fabs],
+[data-typing-card] [data-feedback] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fade) var(--ease-out),
+    visibility var(--motion-fade),
+    translate var(--motion-move) var(--ease-out);
+}
+
+/* A dragged task's copy lifts off the list as it's taken (the finger has it now). */
+.drag-lift {
+  animation: drag-lift var(--motion-pop) var(--ease-out) forwards;
+}
+.drag-lift[data-lifted] {
+  animation: none;
+  transform: scale(1.03);
+}
+@keyframes drag-lift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.03);
+  }
+}
+:where(html[data-motion='reduced']) .drag-lift {
+  animation: none;
+}
+
+/* A dragged row about to become a subtask moves in by a transform (what's in it; the row clips it
+   at its edge), not by its margin. */
+main [data-testid='task'][data-dragging] {
+  overflow: clip;
+}
+main [data-task-id][data-dragging] > * {
+  transition: transform var(--motion-move) var(--ease-out);
+}
+main [data-task-id][data-nest-source] > * {
+  transform: translateX(2rem);
+}
+
+/* The sidebar's room changes at once (the pane glides, ListColumn). */
+[data-slot='sidebar-gap'] {
+  transition: none;
+}
+
+/* A list in the sidebar a dragged task would be dropped into (drag.svelte.ts). */
+[data-drop-target] > [data-sidebar='menu-button'] {
+  background: var(--sidebar-accent);
+  outline: 2px solid var(--state);
+  outline-offset: -2px;
+}
+
+/* A card folding open or away: what scrolls inside it shows no scrollbar meanwhile. Its details
+   keep their scrollbar's room all along (data-gutter): it only turns see-through, so nothing in
+   them reflows when it shows again at the end (or goes as it closes). */
+[data-folding] *:not([data-gutter]) {
+  scrollbar-width: none;
+}
+[data-gutter] {
+  scrollbar-gutter: stable;
+}
+:root[data-pointer='mouse'] [data-folding] [data-gutter]::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  [data-folding] [data-gutter] {
+    scrollbar-color: transparent transparent;
+  }
+}
+
+/* A task's row just back in sight (its card closed, or just added): lit up softly and fading out
+   again. The --flash-* variables and html[data-flash] are /dev/done's (lib/done-lab.ts), for
+   trying others; without them, the app's look. */
+.row-flash {
+  animation: row-flash var(--flash-ms, 1000ms) ease-out both;
+}
+@keyframes row-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* Its card landed already lit (FloatTaskCard glowIn): from full, only fading out (lighting up again after the card had landed read as a flash). */
+.row-flash[data-lit] {
+  animation-name: row-flash-lit;
+}
+@keyframes row-flash-lit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+html[data-flash] .row-flash {
+  background: color-mix(
+    in oklab,
+    var(--flash-color, var(--state)) var(--flash-tint, 15%),
+    transparent
+  );
+}
+html[data-flash='none'] .row-flash {
+  display: none;
+}
+/* Lit at once, held for --flash-hold of the time, then fading out. */
+html[data-flash='fade'] .row-flash {
+  animation: row-flash-fade calc(var(--flash-ms, 1000ms) * (1 - var(--flash-hold, 0.25))) ease-out
+    calc(var(--flash-ms, 1000ms) * var(--flash-hold, 0.25)) both;
+}
+@keyframes row-flash-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+html[data-flash='pulse'] .row-flash {
+  animation-name: row-flash-pulse;
+}
+@keyframes row-flash-pulse {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  15%,
+  65% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+html[data-flash='ring'] .row-flash {
+  background: color-mix(
+    in oklab,
+    var(--flash-color, var(--state)) calc(var(--flash-tint, 15%) / 3),
+    transparent
+  );
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--flash-color, var(--state)) 70%, transparent);
+}
+html[data-flash='bar'] .row-flash {
+  background:
+    linear-gradient(var(--flash-color, var(--state)), var(--flash-color, var(--state))) left / 3px
+      100% no-repeat,
+    color-mix(in oklab, var(--flash-color, var(--state)) var(--flash-tint, 15%), transparent);
+}
+html[data-flash='sweep'] .row-flash {
+  background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(
+        in oklab,
+        var(--flash-color, var(--state)) calc(var(--flash-tint, 15%) * 2),
+        transparent
+      ),
+      transparent
+    ) -100%
+    0 / 50% 100% no-repeat;
+  animation-name: row-flash-sweep;
+  animation-timing-function: var(--ease-in-out);
+}
+@keyframes row-flash-sweep {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+/* Checked off (motion.svelte.ts checkPauseMs): the checkbox bounces, a wash of the state ink
+   (kit.css) grows out of it over the row, and after a pause the row fades out; then it leaves for Completed and the gap
+   closes. The --done-* variables and html[data-done-in|out|pop] are /dev/done's (lib/done-lab.ts),
+   for trying others; without them, the app's look. */
+[data-testid='task'][data-checking]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(
+    in oklab,
+    var(--done-color, var(--state)) var(--done-tint, 16%),
+    var(--background)
+  );
+  clip-path: circle(0 at 1rem 50%);
+  pointer-events: none;
+  animation: done-wash var(--done-wash-ms, 250ms) cubic-bezier(0.3, 0, 0.2, 1) forwards;
+}
+@keyframes done-wash {
+  to {
+    clip-path: circle(150% at 1rem 50%);
+  }
+}
+[data-testid='task'][data-checking] {
+  animation: done-out var(--done-exit-ms, 200ms) cubic-bezier(0.5, 0, 0.6, 1)
+    calc(var(--done-wash-ms, 250ms) + var(--done-hold-ms, 150ms)) forwards;
+}
+@keyframes done-out {
+  to {
+    opacity: 0;
+  }
+}
+[data-testid='task'][data-checking] [role='checkbox'][data-slot='checkbox'] {
+  animation: done-pop 320ms var(--ease-pop);
+}
+@keyframes done-pop {
+  40% {
+    transform: scale(1.3);
+  }
+}
+html[data-done-pop='off']
+  [data-testid='task'][data-checking]
+  [role='checkbox'][data-slot='checkbox'] {
+  animation: none;
+}
+/* The tick of a task checkbox (TaskCheckbox) is drawn along its middle line only at this moment,
+   170 ms from 60 ms in (inside the wash); everywhere else it's whole. */
+.tick-draw {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 0;
+}
+html:where([data-motion='full']) [data-testid='task'][data-checking] .tick-draw {
+  animation: draw-tick 170ms var(--ease-out) 60ms backwards;
+}
+@keyframes draw-tick {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* A habit's checkbox bounces the same when it's checked off for today (HabitCheck). */
+html:where([data-motion='full']):not([data-done-pop='off'])
+  [data-testid='habit-check'][data-popping] {
+  animation: done-pop 320ms var(--ease-pop);
+}
+/* Coming in, others: the wash sweeps in from the left or fades in; or no wash
+   at all, the title only dims (and is struck through). */
+html[data-done-in='sweep'] [data-testid='task'][data-checking]::before {
+  clip-path: none;
+  transform-origin: left;
+  transform: scaleX(0);
+  animation-name: done-wash-sweep;
+}
+@keyframes done-wash-sweep {
+  to {
+    transform: scaleX(1);
+  }
+}
+html[data-done-in='fade'] [data-testid='task'][data-checking]::before {
+  clip-path: none;
+  opacity: 0;
+  animation-name: done-wash-fade;
+}
+@keyframes done-wash-fade {
+  to {
+    opacity: 1;
+  }
+}
+html:is([data-done-in='dim'], [data-done-in='strike'], [data-done-in='none'])
+  [data-testid='task'][data-checking]::before {
+  display: none;
+}
+html:is([data-done-in='dim'], [data-done-in='strike'])
+  [data-testid='task'][data-checking]
+  [data-testid='task-title'] {
+  animation: done-dim var(--done-wash-ms, 250ms) ease-out forwards;
+}
+html[data-done-in='strike'] [data-testid='task'][data-checking] [data-testid='task-title'] {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  animation-name: done-dim, done-strike;
+}
+@keyframes done-dim {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes done-strike {
+  from {
+    text-decoration-color: transparent;
+  }
+  to {
+    text-decoration-color: currentColor;
+  }
+}
+/* Going, others: wiped away from left to right, slid off to the right, shrunk,
+   or not at all (it just leaves). */
+html[data-done-out='wipe'] [data-testid='task'][data-checking] {
+  animation-name: done-out-wipe;
+}
+@keyframes done-out-wipe {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+html[data-done-out='slide'] [data-testid='task'][data-checking] {
+  animation-name: done-out-slide;
+}
+@keyframes done-out-slide {
+  to {
+    opacity: 0;
+    transform: translateX(40%);
+  }
+}
+html[data-done-out='shrink'] [data-testid='task'][data-checking] {
+  animation-name: done-out-shrink;
+}
+@keyframes done-out-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+html[data-done-out='none'] [data-testid='task'][data-checking] {
+  animation: none;
+}
+:where(html[data-motion='reduced']) [data-testid='task'][data-checking],
+:where(html[data-motion='reduced']) [data-testid='task'][data-checking]::before,
+:where(html[data-motion='reduced'])
+  [data-testid='task'][data-checking]
+  [role='checkbox'][data-slot='checkbox'] {
+  animation: none;
+  transform: none;
+  clip-path: none;
+  background: none;
+}
+
+/* A board column with more tasks than fit: a faint, thin scrollbar. */
+[data-column-scroll] {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 12%, transparent) transparent;
+}
+/* Its card reaching out over the columns beside it (BoardColumn): the scrollbar would jump to
+   the far end of that reach, over another column, so it's see-through meanwhile. Its room stays
+   (scrollbar-gutter), so nothing reflows. */
+[data-column-scroll][data-bar-hidden] {
+  scrollbar-color: transparent transparent;
+}
+/* With a mouse, only while the pointer is over its column (sn41X0lJ: hide the per-column
+   scroll bar unless the column is hovered); its room stays, so the cards don't rewrap as it shows.
+   Touch keeps it as it is. */
+:root[data-pointer='mouse'] [data-board-column]:not(:hover, :focus-within) > [data-column-scroll] {
+  scrollbar-color: transparent transparent;
+}
+/* A section's column is dragged by its heading (BoardColumn data-column-handle): a hand to grab
+   it, not the pointer of a button (ASjd9HR9); its own buttons (⋯) keep theirs. */
+:root[data-pointer='mouse'] [data-column-handle] {
+  cursor: grab;
+}
+:root[data-pointer='mouse'] [data-column-handle]:active {
+  cursor: grabbing;
+}
+/* (Its name being edited: a text field's.) */
+:root[data-pointer='mouse'] [data-column-handle] input {
+  cursor: text;
+}
+/* A desktop board's own sideways scrollbar is hidden: BoardScrollbar.svelte lays a thin one over
+   the columns' bottom edge instead, taking no height (crtxoBjt). */
+[data-board-scroll] {
+  scrollbar-width: none;
+}
+[data-board-scroll]::-webkit-scrollbar {
+  display: none;
+}
+/* A board's empty space drags it sideways with the mouse (board.svelte.ts boardPan). */
+[data-testid='board'][data-pannable] {
+  cursor: grab;
+}
+[data-testid='board'][data-panning],
+[data-panning] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* A row scrolling sideways (lib/scroll-fade.ts sideFade): its content fades out at an end with
+   more past it. Its scrollbar shows only while a mouse is over it, none on touch screens. */
+/* A list scrolled: an edge under what sticks at its top (lib/scroll-fade.ts scrollEdge). A very
+   short fade into the background, only the sliver right under the edge (the soft shadow is `column-shadow` in /dev/edge, which tries the others:
+   html[data-scroll-edge]).
+   It fades in and out, also when it moves to what has just stuck (a heading) and
+   back (scroll-fade.ts, Web Animations of its opacity).
+   It's in the list, first, stuck at its top (or under what has stuck: `top` from scroll-fade.ts),
+   taking no room, across the padding: over the rows, but under the section headings (z 5) and the
+   strip (z 6), so it never covers one. */
+.scroll-edge {
+  position: sticky;
+  z-index: 4;
+  display: block;
+  height: var(--edge-h);
+  margin-bottom: calc(-1 * var(--edge-h));
+  margin-inline: calc(-1 * var(--pad-l, 0px)) calc(-1 * var(--pad-r, 0px));
+  --edge-h: 0.5rem;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(var(--background), transparent) no-repeat;
+  /* The content's column: the scroller's padding, and the rows' own inset (px-2). */
+  --col-l: calc(var(--pad-l, 0px) + 0.5rem);
+  --col-r: calc(var(--pad-r, 0px) + 0.5rem);
+}
+.scroll-edge[data-on] {
+  opacity: 1;
+}
+/* The soft shadow. */
+html[data-scroll-edge='column-shadow'] .scroll-edge,
+html[data-scroll-edge='pane-shadow'] .scroll-edge {
+  --edge-h: 0.625rem;
+  background: linear-gradient(var(--edge-shadow), transparent) no-repeat;
+  /* A shadow is dark in either theme: the text colour would glow in the dark one. */
+  --edge-shadow: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+.dark .scroll-edge {
+  --edge-shadow: oklch(0 0 0 / 35%);
+}
+/* As wide as the list's tasks, fading out just inside their edges: never out into the margins
+   (reaching 3rem past them looked wrong). */
+html[data-scroll-edge='column-shadow'] .scroll-edge {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--col-l),
+    black calc(var(--col-l) + 1.5rem),
+    black calc(100% - var(--col-r) - 1.5rem),
+    transparent calc(100% - var(--col-r))
+  );
+}
+html[data-scroll-edge='line'] .scroll-edge {
+  --edge-h: 1px;
+  background: linear-gradient(var(--border), var(--border)) no-repeat;
+}
+html[data-scroll-edge='short'] .scroll-edge {
+  --edge-h: 0.75rem;
+}
+/* Only as wide as the tasks: a hairline from the icon's edge to the content's end, as the section
+   strip has one (it lands on it). */
+html[data-scroll-edge='column-line'] .scroll-edge {
+  --edge-h: 1px;
+  /* On the strip's own line, not a pixel below it. */
+  translate: 0 -1px;
+  background: linear-gradient(var(--border), var(--border)) no-repeat;
+  clip-path: inset(0 var(--col-r) 0 var(--col-l));
+}
+html[data-scroll-edge='none'] .scroll-edge,
+html[data-scroll-edge='fade'] .scroll-edge {
+  display: none;
+}
+
+[data-side-fade] {
+  --side-fade: 1.5rem;
+  /* Clear before the fade starts, for an arrow over the end (SectionStrip) */
+  --side-clear: 0px;
+}
+[data-side-fade][data-fade-start] {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--side-clear),
+    black calc(var(--side-clear) + var(--side-fade))
+  );
+}
+[data-side-fade][data-fade-end] {
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--side-clear),
+    black calc(var(--side-clear) + var(--side-fade))
+  );
+}
+[data-side-fade][data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--side-clear),
+    black calc(var(--side-clear) + var(--side-fade)),
+    black calc(100% - var(--side-clear) - var(--side-fade)),
+    transparent calc(100% - var(--side-clear))
+  );
+}
+/* (The standard properties: Chromium doesn't repaint a ::-webkit-scrollbar for a hover.) Thin,
+   and its room kept, so the tasks don't move when it shows. */
+[data-side-fade] {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+[data-side-fade]:where([data-pointer='mouse'] *):hover {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+[data-pointer='touch'] [data-side-fade] {
+  scrollbar-width: none;
+}
+
+/* Every scroller: its content fades out at an end while there's more past it, starting past
+   what sticks there (lib/scroll-fade.ts sets the attributes and the --fade-*-at offsets). Not
+   its scrollbar: a second layer keeps the strip it takes (--fade-bar) whole, else the scrollbar
+   faded out under a section heading stuck at the top. */
+/* What lies over a scroller's top from outside it (the task card's folded title line, TaskDetail):
+   what scrolls is hidden under it and fades in below it. Eased as the line comes and goes. */
+@property --fade-top-clear {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Written by scroll-fade.ts on the scroller itself, every look: not inherited, or each write
+   restyled everything in the list (lmpxz4Nw). */
+@property --fade-top-at {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom-at {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Hidden outright at the bottom this far up, under what lies over the scroller's end from outside
+   (a phone's task card: its bottom row, TaskDetail), the fade above it. */
+@property --fade-bottom-clear {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bar {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+[data-fade] {
+  /* A scroller can make it shorter: --fade-size (the task details). */
+  --fade: var(--fade-size, 3rem);
+  --fade-top-at: 0px;
+  --fade-bottom-at: 0px;
+  --fade-bar: 0px;
+}
+[data-fade][data-fade-top],
+[data-fade][data-fade-bottom] {
+  mask-size:
+    calc(100% - var(--fade-bar)) 100%,
+    var(--fade-bar) 100%;
+  mask-position:
+    left top,
+    right top;
+  mask-repeat: no-repeat;
+}
+/* Where the browser scrolls a caret or a focused field to: just clear of the fade, not into it
+   (typing at the end of a description left the line in the mask, XdFsTp1R). Whether or not the
+   fade shows yet: at the very end it's off, and what's typed there makes room below, turning it
+   on after the browser scrolled the caret flush with the edge. Only for the scrollers that set
+   a fade size of their own (the details), where text is read and written up to the edge. */
+[data-fade] {
+  scroll-padding-bottom: calc(var(--fade-size, 0px) + var(--fade-bottom-at));
+}
+/* Not while the caret is in what sticks to the bottom (the comment field): it's in that room by
+   design, so the browser scrolled the text above by the room on every letter typed, the field
+   sticking where it was (T022pbmj). */
+[data-fade]:has([data-sticky-bottom]:focus-within) {
+  scroll-padding-bottom: 0;
+}
+[data-fade][data-fade-top] {
+  mask-image:
+    linear-gradient(
+      to bottom,
+      black var(--fade-top-at),
+      transparent var(--fade-top-at),
+      transparent calc(var(--fade-top-at) + var(--fade-top-clear)),
+      black calc(var(--fade-top-at) + var(--fade-top-clear) + var(--fade))
+    ),
+    linear-gradient(black, black);
+}
+[data-fade][data-fade-bottom] {
+  mask-image:
+    linear-gradient(
+      to top,
+      transparent 0,
+      transparent var(--fade-bottom-clear),
+      black var(--fade-bottom-clear),
+      black var(--fade-bottom-at),
+      transparent max(var(--fade-bottom-at), var(--fade-bottom-clear)),
+      black calc(max(var(--fade-bottom-at), var(--fade-bottom-clear)) + var(--fade))
+    ),
+    linear-gradient(black, black);
+}
+[data-fade][data-fade-top][data-fade-bottom] {
+  mask-image:
+    linear-gradient(
+      to bottom,
+      black var(--fade-top-at),
+      transparent var(--fade-top-at),
+      transparent calc(var(--fade-top-at) + var(--fade-top-clear)),
+      black calc(var(--fade-top-at) + var(--fade-top-clear) + var(--fade)),
+      black calc(100% - max(var(--fade-bottom-at), var(--fade-bottom-clear)) - var(--fade)),
+      transparent calc(100% - max(var(--fade-bottom-at), var(--fade-bottom-clear))),
+      transparent calc(100% - var(--fade-bottom-at)),
+      black calc(100% - var(--fade-bottom-at)),
+      black calc(100% - var(--fade-bottom-clear)),
+      transparent calc(100% - var(--fade-bottom-clear))
+    ),
+    linear-gradient(black, black);
+}
+
+/* A list's "Add a task" rows (AddRow.svelte): exactly one shows, the one of the part under the
+   pointer, else the one of the tasks without a section. A part is a list's section
+   ([data-add-group]) or a group of a view of tasks from several lists, or Routines
+   ([data-add-part], UHUnulWx: not a list's section, which add-bar and drag look for). The others keep their room, invisible, so
+   nothing moves as they fade. They come in unhurried, sliding down a little as they fade in, and
+   leave a moment after the pointer, so passing over a list doesn't flicker (LSjxVR80). */
+[data-add-row] {
+  opacity: 0;
+  translate: 0 -0.25rem;
+  transition:
+    opacity var(--motion-pop) var(--ease-out) 60ms,
+    translate var(--motion-pop) var(--ease-out) 60ms;
+}
+[data-add-row][data-fallback],
+:is([data-add-group], [data-add-part]):where([data-pointer='mouse'] *):hover [data-add-row],
+[data-add-row]:focus-visible:where(
+    :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+  ),
+[data-add-row]:has(
+  :focus-visible:where(
+    :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+  )
+) {
+  opacity: 1;
+  translate: 0;
+  transition:
+    opacity var(--motion-move) var(--ease-out),
+    translate var(--motion-move) var(--ease-out);
+}
+/* (brA9mCfX) + New Task · Note: the list's own row too only while the pointer is over
+   the list, not always (the user, 2026-12-02); its keys show in their tooltips. */
+:root[data-pointer='mouse']
+  [data-add-row][data-kinds][data-fallback]:not(
+    :has(
+      :focus-visible:where(
+        :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+      )
+    )
+  ) {
+  opacity: 0;
+  translate: 0 -0.25rem;
+  transition:
+    opacity var(--motion-pop) var(--ease-out) 60ms,
+    translate var(--motion-pop) var(--ease-out) 60ms;
+}
+:root[data-pointer='mouse'] [data-add-rows]:hover [data-add-row][data-kinds][data-fallback] {
+  opacity: 1;
+  translate: 0;
+  transition:
+    opacity var(--motion-move) var(--ease-out),
+    translate var(--motion-move) var(--ease-out);
+}
+[data-add-rows]:has(
+    :is([data-add-group], [data-add-part]):where([data-pointer='mouse'] *):hover
+      [data-add-row]:not([data-fallback])
+  )
+  [data-add-row][data-fallback]:not(
+    :focus-visible:where(
+      :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+    ),
+    :has(
+      :focus-visible:where(
+        :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
+      )
+    )
+  ) {
+  opacity: 0;
+  translate: 0 -0.25rem;
+  transition:
+    opacity var(--motion-pop) var(--ease-out) 60ms,
+    translate var(--motion-pop) var(--ease-out) 60ms;
+}
+/* Reduced motion: the add rows only fade, they don't slide in (brA9mCfX: the list's own row now
+   comes and goes with the pointer too). */
+:where(html[data-motion='reduced']) [data-add-row] {
+  translate: none !important;
+}
+/* The first heading right under an add row outside its part: the row's room is already the gap
+   before it, so the heading's own top margin goes (A17: a hole of ~80 px between the Tags chips and
+   the first section, when a view of tasks from several lists had one Add a task at its top; its
+   groups have their own since UHUnulWx, each at its end, spaced as a list's sections). (Phones
+   have no add rows there: their jump mark, TaskGroups, would sit between the two.) */
+[data-add-row] + [data-section-heading],
+[data-add-row] + [data-group-drop] > [data-section-heading]:first-child {
+  margin-top: 0;
+}
+/* A desktop board column's New task (ColumnAdd.svelte, under its cards): with a mouse, on the
+   column the pointer is over and always on an empty one, fading the same way; with touch always
+   (crtxoBjt, ASjd9HR9). */
+:root[data-pointer='mouse'] [data-column-add] {
+  opacity: 0;
+  transition: opacity var(--motion-pop) var(--ease-out) 60ms;
+}
+:root[data-pointer='mouse'] [data-column-add]:is([data-empty], :focus-visible:where(:not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))), :hover),
+/* (Anywhere in the column's vertical space: its cards and the room below them, HU4IkxNz.) */
+:root[data-pointer='mouse']
+  :has(> [data-board-column] + [data-testid='column-below']):hover
+  [data-column-add] {
+  opacity: 1;
+  transition: opacity var(--motion-move) var(--ease-out);
+}
+/* Hidden while dragging, in place: a drag changes nothing in the list's layout (over the
+   hover rules above). */
+[data-add-row][data-dragging],
+[data-habit-dragging] [data-add-row],
+[data-column-add][data-dragging] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+/* Gone, in its room, while the new task it opened is being written: not moved on below the card
+   (9cy4QWb8). (Hidden, so not in the tab order or read out either.) */
+[data-add-row][data-adding],
+[data-column-add][data-adding] {
+  visibility: hidden;
+}
+
+/* Phones: every dropdown and long-press menu is a bottom sheet: across the screen at its
+   bottom, over a dimmed page (tapping it closes), thumb-sized rows; a submenu comes up over
+   its menu the same way, instead of flying out beside it (no room on a phone). */
+@media (max-width: 47.999rem) {
+  [data-bits-floating-content-wrapper]:has(
+    > :is(
+      [data-slot='dropdown-menu-content'],
+      [data-slot='dropdown-menu-sub-content'],
+      [data-slot='context-menu-content'],
+      [data-slot='context-menu-sub-content']
+    )
+  ) {
+    inset: auto var(--sheet-float-inset) var(--sheet-float-bottom) var(--sheet-float-inset) !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content']
+  ) {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 80dvh !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    border-radius: var(--sheet-float-radius) !important;
+    padding: 0.75rem 0.5rem !important;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32) !important;
+    transform-origin: bottom center !important;
+  }
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content']
+  )[data-state='open'] {
+    animation: menu-sheet-in var(--motion-sheet) var(--ease-sheet) !important;
+  }
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content']
+  )[data-state='closed'] {
+    animation: menu-sheet-out var(--motion-sheet-out) var(--ease-sheet) forwards !important;
+  }
+}
+/* Phones (shell.phone's width): a confirm is a bottom sheet too, as high as its words, its
+   buttons stacked full width at the foot in thumb reach, Cancel lowest (hnQF554N). */
+@media (max-width: 39.999rem) {
+  [data-slot='alert-dialog-content'] {
+    inset: auto var(--sheet-float-inset) var(--sheet-float-bottom) var(--sheet-float-inset) !important;
+    translate: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 2rem - var(--sheet-float-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--sheet-float-radius) !important;
+    padding: 1.5rem 1rem 0.75rem !important;
+    box-shadow: var(--shadow-float-up);
+  }
+  [data-slot='alert-dialog-content'][data-state='open'] {
+    animation: confirm-sheet-in var(--motion-sheet) var(--ease-sheet) !important;
+  }
+  [data-slot='alert-dialog-content'][data-state='closed'] {
+    animation: confirm-sheet-out var(--motion-sheet-out) var(--ease-sheet) forwards !important;
+  }
+  [data-slot='alert-dialog-footer'] {
+    margin: 0.5rem 0 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+  }
+  [data-slot='alert-dialog-footer'] > :is(button, a) {
+    height: 3rem;
+    border-radius: var(--radius-xl);
+    font-size: 1rem;
+  }
+}
+@keyframes confirm-sheet-in {
+  from {
+    transform: translateY(calc(100% + var(--sheet-float-bottom)));
+  }
+}
+@keyframes confirm-sheet-out {
+  to {
+    transform: translateY(calc(100% + var(--sheet-float-bottom)));
+  }
+}
+@keyframes menu-sheet-in {
+  from {
+    transform: translateY(calc(100% + var(--sheet-float-bottom)));
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0);
+  }
+}
+@keyframes menu-sheet-out {
+  to {
+    transform: translateY(calc(100% + var(--sheet-float-bottom)));
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0);
+  }
+}
+
+/*
+ * Where a card in place puts its title: its padding is 4 px smaller than a floating card's, so its
+ * title is exactly where its row's is and doesn't move as it opens. Rounded as the row's Tailwind
+ * steps are (wholePixels, ENQAlKFk), or it sits half a pixel off its row's at 17 px text.
+ */
+[data-place-card]:not([data-floating]) {
+  padding-left: round(0.5rem, 1px);
+}
+/* (Its rows indented under a heading on touch screens: as far in, `--indent` from PlaceCard.) */
+[data-place-card][data-edge] {
+  padding-left: calc(round(0.75rem, 1px) + var(--indent, 0px));
+}
+/* (Phones: the card's checkbox is a touch size, 4 px wider than a board row's.) */
+[data-place-card][data-board][data-phone]:not([data-floating]) {
+  padding-left: round(0.25rem, 1px);
+}
+/*
+ * On a board the column can't scroll its top card's title back to where its row's was (as a list
+ * does), so the card's padding above its title is its row's (`--task-row-pt`; the title's own
+ * padding is the row title's, a pixel more on phones: less by that).
+ */
+[data-place-card][data-board]:not([data-floating]) {
+  padding-top: var(--task-row-pt);
+}
+[data-place-card][data-board][data-phone]:not([data-floating]) {
+  padding-top: calc(var(--task-row-pt) - 1px);
+}
+/*
+ * Desktop board: more room around what the card holds. It reaches
+ * 8 px past its row on both sides (its column's scroller reaches out for it: DESKTOP_REACH), so its
+ * title keeps its row's width and place across (no rewrap); above it, the title slides down as the
+ * card opens (the layers move it).
+ */
+[data-place-card][data-board]:not([data-floating], [data-phone]) {
+  margin-inline: calc(-1 * round(0.5rem, 1px));
+  padding-top: calc(var(--task-row-pt) + round(0.5rem, 1px));
+  padding-inline: round(1rem, 1px);
+}
+
+/* Every transition on the motion tokens. Tailwind's default (150 ms) is a fade; the sidebar's
+   linear ones ease out; a new card's content is a move. */
+:root {
+  --default-transition-duration: var(--motion-fade);
+  --default-transition-timing-function: var(--ease-out);
+}
+:is([data-slot='sidebar-group-label'], [data-slot='sidebar-rail']) {
+  transition-duration: var(--motion-fade);
+  transition-timing-function: var(--ease-out);
+}
+:where(html[data-motion='full']) [data-unfolding] [data-task-detail] > * {
+  animation-duration: var(--motion-move);
+}
+/* …and reduced motion keeps only fades there: Undo's ends beside the pill and the undo dock. */
+:where(html[data-motion='reduced']) :is([data-reduce-to-fades], [data-reduce-to-fades] *) {
+  transition-property: opacity !important;
+  transition-duration: var(--motion-fade) !important;
+}
+
+/* …and the UI kit's dialogs, menus, popovers, sheets and tooltips (tw-animate-css's enter and exit)
+   only fade too, as docs/motion.md asks: no zoom, slide or turn (review 12#4, eCzIJd9X). */
+:where(html[data-motion='reduced']) :is([class*='animate-in'], [class*='animate-out']) {
+  --tw-enter-scale: 1;
+  --tw-exit-scale: 1;
+  --tw-enter-translate-x: 0;
+  --tw-enter-translate-y: 0;
+  --tw-exit-translate-x: 0;
+  --tw-exit-translate-y: 0;
+  --tw-enter-rotate: 0;
+  --tw-exit-rotate: 0;
+}
+
+/* Markdown, edited or shown (MarkdownEditor.svelte), and as LazyMarkdownEditor shows it until the
+   editor has loaded (lib/markdown-lite.ts): here, not in the editor's own lazily loaded styles, so
+   both take the same room from the first frame. */
+.markdown-editor .tiptap {
+  outline: none;
+  /* 15 px on phones and desktops, as checklist lines (ChecklistRow): one size for an open task's
+     text (/dev/list-look) */
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  min-height: inherit;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .markdown-editor .tiptap {
+    font-size: 0.8824rem;
+  }
+}
+/* The comment field on phones: 16 px at least, or the browser zooms in on focus (iOS). */
+.markdown-editor.comment-field-touch .tiptap {
+  font-size: max(1rem, 16px);
+}
+/* The gaps (F79WmKAu, picked in /dev/type-tune): 10 px between blocks, 4 px between a list's items,
+   20 px above a heading at the 15 px text; in parts of the text's size so the Text size setting
+   scales them. --md-text is that size in px, taken where it's set (a registered length computes
+   `1em` there, so a heading's bigger em doesn't change it). */
+@property --md-text {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.markdown-editor .tiptap {
+  --md-text: 1em;
+}
+/* (Not `> * + *`: a sibling rule ending in `*` puts every element of the page in its reach, so
+   Chrome restyled every row below one whose attributes changed, ~650 elements in a long list per
+   change while a task opened, meGiPFrQ.) */
+.markdown-editor .tiptap > :not(:first-child) {
+  margin-top: calc(var(--md-text) * 2 / 3);
+}
+.markdown-editor .tiptap > :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+  margin-top: calc(var(--md-text) * 4 / 3);
+}
+.markdown-editor .tiptap li:not(:first-child) {
+  margin-top: calc(var(--md-text) * 4 / 15);
+}
+/* Lists right after each other read as one: checklist lines among bullets, or a bullet changed
+   from - to *, are separate lists to Markdown, but a line apart only (IBFfyGAR). */
+.markdown-editor .tiptap > :is(ul, ol) + :is(ul, ol):not(:first-child) {
+  margin-top: calc(var(--md-text) * 4 / 15);
+}
+/* The empty line kept after a closing list or quote, until the cursor is in it (trailing-line.ts) */
+.markdown-editor .tiptap > p.trailing-line {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.markdown-editor .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.markdown-editor .tiptap h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.markdown-editor .tiptap h2 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.markdown-editor .tiptap h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* Markdown's deeper levels: the text's size, set apart by weight only. */
+.markdown-editor .tiptap :is(h4, h5, h6) {
+  font-weight: 600;
+}
+/* A table: as wide as its text, scrolled sideways in its own box when that's wider than the
+   description (a phone). */
+.markdown-editor .tiptap .tableWrapper {
+  overflow-x: auto;
+}
+.markdown-editor .tiptap table {
+  border-collapse: collapse;
+}
+.markdown-editor .tiptap :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.25em 0.625em;
+  text-align: start;
+  vertical-align: top;
+  min-width: 2.5em;
+  /* Words stay whole (the text around breaks anywhere): a table too wide scrolls instead. */
+  overflow-wrap: break-word;
+}
+.markdown-editor .tiptap th {
+  font-weight: 600;
+  background: color-mix(in oklab, var(--muted) 60%, transparent);
+}
+.markdown-editor .tiptap :is(th, td)[data-align='center'] {
+  text-align: center;
+}
+.markdown-editor .tiptap :is(th, td)[data-align='right'] {
+  text-align: end;
+}
+.markdown-editor .tiptap ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.markdown-editor .tiptap ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.markdown-editor .tiptap ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.125rem;
+}
+.markdown-editor .tiptap ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.markdown-editor .tiptap ul[data-type='taskList'] li > label {
+  margin-top: 0.2em;
+}
+.markdown-editor .tiptap ul[data-type='taskList'] li > div {
+  flex: 1;
+}
+.markdown-editor .tiptap ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+/* Like the app's checkboxes, not the browser's. */
+.markdown-editor .tiptap input[type='checkbox'] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+  border-radius: var(--radius-check);
+  cursor: pointer;
+}
+.markdown-editor .tiptap input[type='checkbox']:checked {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}
+.markdown-editor .tiptap input[type='checkbox']:checked::after {
+  content: '';
+  width: 0.3rem;
+  height: 0.55rem;
+  margin-top: -0.1rem;
+  border: solid var(--background);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.markdown-editor .tiptap a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+/* A link to a task (lib/task-links.svelte.ts): a chip with a rounded square like a task's
+   checkbox (done: filled, with a check) and the task's title, in titles (TitleText), descriptions
+   and comments. A pasted link being written (lib/task-link-marks.ts) keeps its address as text,
+   shrunk to nothing, and shows the title from data-title instead: sizes go by --task-link-size,
+   the text's size around the link. */
+@property --task-link-size {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 14px;
+}
+a:has(> .task-link) {
+  --task-link-size: 1em;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+.task-link {
+  --s: var(--task-link-size);
+  border-radius: calc(var(--s) * 0.4);
+  padding: calc(var(--s) * 0.08) calc(var(--s) * 0.45) calc(var(--s) * 0.08) calc(var(--s) * 0.35);
+  background: color-mix(in oklab, var(--primary) 11%, transparent);
+  color: var(--primary-text);
+  font-weight: 500;
+  /* One line, cut short with an ellipsis, so a long title doesn't take over the line; the full
+     title is in its title attribute. overflow: clip keeps the text's baseline (hidden wouldn't). */
+  display: inline-block;
+  max-width: min(calc(var(--s) * 14), 100%);
+  overflow: clip;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: background-color var(--motion-fade);
+}
+/* In a table's cell: a table works out its columns' widths with a percentage max-width counted as
+   none, so the column took the whole title's width while the chip was cut short (daw3ajxG). */
+:where(td, th) .task-link {
+  max-width: calc(var(--s) * 14);
+}
+/* Being written in (lib/task-link-marks.ts): all of its text, to see what's typed. */
+.task-link-editing {
+  display: inline;
+  max-width: none;
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+a:where([data-pointer='mouse'] *):hover > .task-link {
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+.task-link::before {
+  content: '';
+  display: inline-block;
+  width: calc(var(--s) * 0.9);
+  height: calc(var(--s) * 0.9);
+  margin-right: calc(var(--s) * 0.3);
+  vertical-align: calc(var(--s) * -0.12);
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5'%3E%3Crect x='3.25' y='3.25' width='17.5' height='17.5' rx='3.75'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.task-link[data-state='done'] {
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted-foreground) 12%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
+}
+.task-link[data-state='done']::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E%3Cpath d='m7.5 12 3 3 6-6.5' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect x='2' y='2' width='20' height='20' rx='5' mask='url(%23m)'/%3E%3C/svg%3E");
+}
+/* Not on this device (not shared with this user, or not loaded yet): its code, nothing else. */
+.task-link[data-state='unknown'] {
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted-foreground) 12%, transparent);
+  font-weight: 400;
+}
+.task-link[data-state='unknown']::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-dasharray='3.5 2.75'%3E%3Crect x='3.25' y='3.25' width='17.5' height='17.5' rx='3.75'/%3E%3C/svg%3E");
+}
+.task-link-bare {
+  /* Its background takes the title's height, not the hidden text's (none). */
+  font-size: 0;
+}
+/* Cut short on the title itself: the chip's own ellipsis would have its size, 0. */
+.task-link-bare {
+  max-width: none;
+}
+.task-link-bare::after {
+  content: attr(data-title);
+  font-size: var(--s);
+  display: inline-block;
+  max-width: calc(var(--s) * 12.8);
+  overflow: clip;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.markdown-editor .tiptap code {
+  background: var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.3em;
+  font-size: 0.85em;
+}
+.markdown-editor .tiptap pre {
+  background: var(--muted);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+}
+.markdown-editor .tiptap pre code {
+  background: none;
+  padding: 0;
+}
+/* ```mermaid blocks drawn as diagrams (Wg6OcCgl, as the /dev/diagram lab showed them): the same
+   box in the editor (diagram-node-view) and read only (diagrams.ts), so nothing moves when the
+   editor comes. Its Edit and Done buttons sit in its corner. */
+.markdown-editor .tiptap :is(.diagram-block, .diagram-static) {
+  position: relative;
+  margin-block: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+}
+/* (The text around keeps its spaces, break-spaces: the diagram's own markup mustn't make lines) */
+.markdown-editor .tiptap :is(.diagram-picture, .diagram-static) {
+  white-space: normal;
+}
+.markdown-editor .tiptap .diagram-block[data-editing] {
+  border-color: var(--border);
+}
+.markdown-editor .tiptap .diagram-block pre {
+  background: none;
+  padding: 0 4.5rem 0 0;
+  border-radius: 0;
+}
+.markdown-editor .tiptap .diagram-block[data-editing] .diagram-picture {
+  border-top: 1px solid var(--border);
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+}
+.markdown-editor .tiptap blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.markdown-editor .tiptap hr {
+  border-color: var(--border);
+}
+
+/* Desktop: the sidebar's edge, dragged wider or narrower (SidebarHandle, Z4RkW8M7). Only with a
+   mouse (<html data-pointer>, lib/pointer.ts). A line shows after hovering it a moment. */
+@media (min-width: 768px) {
+  /* While dragging, the sidebar follows the pointer: none of its fold's glides. */
+  html[data-sidebar-resizing] {
+    cursor: col-resize;
+    & :is([data-slot='sidebar-gap'], [data-slot='sidebar-container'], [data-slot='sidebar']) {
+      transition: none !important;
+    }
+    & body {
+      user-select: none;
+    }
+  }
+  html[data-pointer='mouse'] [data-sidebar-handle] {
+    display: block;
+  }
+  [data-sidebar-handle] {
+    display: none;
+    position: fixed;
+    inset-block: 0;
+    left: calc(var(--sidebar-width) - 4px);
+    z-index: 25;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      left: 3px;
+      width: 2px;
+      background: var(--state);
+      opacity: 0;
+      transition: opacity var(--motion-fade);
+    }
+    &:where([data-pointer='mouse'] *):hover::after {
+      opacity: 0.35;
+      transition-delay: 200ms;
+    }
+    &:focus-visible:where(:not(:root[data-modality='pointer'] *))::after,
+    &[data-dragging]::after {
+      opacity: 0.6;
+      transition-delay: 0ms;
+    }
+  }
+  [data-slot='sidebar-wrapper']:not(:has([data-slot='sidebar'][data-state='expanded']))
+    [data-sidebar-handle] {
+    display: none !important;
+  }
+  /* The sidebar's lists scroll with a thin bar of their own, in their right padding: the rows
+     end where the head's account row and Tasks · Habits · Calendar do, whether or not it scrolls
+     (the gutter stays, 6 px of the 8 px padding). The thumb shows while the pointer is over the
+     lists (or one is focused), like an overlay bar; the app's 10 px bars elsewhere. */
+  @supports selector(::-webkit-scrollbar) {
+    :root[data-pointer='mouse'] [data-slot='sidebar-inner'] [data-slot='sidebar-content'] {
+      --side-sb: 6px;
+    }
+  }
+  :root[data-pointer='mouse'] [data-slot='sidebar-inner'] [data-slot='sidebar-content'] {
+    &::-webkit-scrollbar {
+      width: var(--side-sb);
+    }
+    &::-webkit-scrollbar-thumb {
+      border-width: 1px;
+      background-color: transparent;
+    }
+    &:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+  }
+  /* The sidebar's spacing: 12 px all round, the head's and the groups' sides, each group's top and
+     bottom, below New and between blocks (fqSwRzrC; whole pixels,
+     the root's 17 px would make rem steps 8.5/12.75 px). The groups' right padding holds the
+     lists' scrollbar gutter, so rows still end where the head does. */
+  [data-slot='sidebar-inner'] [data-slot='sidebar-group'] {
+    padding-inline-start: 12px;
+    padding-inline-end: calc(12px - var(--side-sb, 0px));
+    &:not([data-testid='sidebar-new-row']) {
+      padding-block: 12px;
+    }
+    &[data-testid='sidebar-new-row'] {
+      padding-bottom: 12px;
+    }
+  }
+  [data-slot='sidebar-inner'] [data-sidebar-gap] {
+    height: 12px;
+  }
+}
+
+/* Menu labels a pixel lower (wckUVCrL): centred as a line, Inter's capitals sat ~1.45 px (Normal)
+   and ~1 px (Large) above the icons beside them, from the line's rounding to whole pixels;
+   Small was centred already (within 0.4 px). The text is a bare text node in most items, so the
+   content moves down a pixel and what isn't text (icons, avatars, colour dots) moves back up;
+   the item itself stays. Desktop sizes only (phones use sheets). e2e/menu-labels.spec.ts
+   measures every size. */
+@media (min-width: 768px) {
+  html:not([data-text='small'])
+    :is(
+      [data-slot='dropdown-menu-item'],
+      [data-slot='dropdown-menu-sub-trigger'],
+      [data-slot='dropdown-menu-checkbox-item'],
+      [data-slot='dropdown-menu-radio-item'],
+      [data-slot='context-menu-item'],
+      [data-slot='context-menu-sub-trigger'],
+      [data-slot='context-menu-checkbox-item'],
+      [data-slot='context-menu-radio-item']
+    ) {
+    padding-top: calc(0.375rem + 1px);
+    padding-bottom: calc(0.375rem - 1px);
+    & svg,
+    & > img,
+    & [data-slot='avatar'],
+    & > :empty {
+      translate: 0 -1px;
+    }
+  }
+}
+
+/* Phones: a sheet up covers the bar (it fades): the +'s glow showed through the sheet's glass.
+   (`data-sheets` comes once the sheet has slid in over it: the fade is unseen, so calm work such as
+   the sheet's editor doesn't wait for it, `data-unseen-motion` in lib/calm.ts.) */
+@media (width < 48rem) {
+  html[data-sheets] [data-testid='nav-bar'] {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fade);
+  }
+}
+/* A board's tasks as cards (View options › Cards, CjQ89f1j): a very slight tint and an extremely
+   faint edge, just enough to set each card apart from the column.
+   Subtasks go inside their task's card, so only the board's own cards get one. */
+[data-cards] [data-board-card]:not([data-testid='subtasks'] *) {
+  margin-bottom: 0.375rem;
+  border-radius: 0.5rem;
+  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 2%, transparent);
+}
+/* With its subtasks open below it: the card runs on around them (SubtaskRows' item). */
+[data-cards]
+  [data-board-card]:not([data-testid='subtasks'] *):has(+ li > [data-testid='subtasks']) {
+  margin-bottom: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow:
+    inset 1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
+    inset -1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
+    inset 0 1px 0 0 color-mix(in oklab, var(--foreground) 2%, transparent);
+}
+[data-cards] li:has(> [data-testid='subtasks']):not([data-testid='subtasks'] *) {
+  margin-bottom: 0.375rem;
+  padding-bottom: 0.125rem;
+  border-radius: 0 0 0.5rem 0.5rem;
+  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
+  box-shadow:
+    inset 1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
+    inset -1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
+    inset 0 -1px 0 0 color-mix(in oklab, var(--foreground) 2%, transparent);
+}
+/* The copy a dragged card leaves behind it (DragPreview): solid, lifted off the board. */
+[data-cards] .drag-lift [data-board-card]:not([data-testid='subtasks'] *) {
+  background-color: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 2%, transparent),
+    var(--shadow-float);
+}

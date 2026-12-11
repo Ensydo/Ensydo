@@ -1,0 +1,40 @@
+---
+title: Command reference
+description: Every ensydo command, generated from the list that ensydo help prints.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import CommandTable from '../../../../components/CommandTable.astro';
+import CommandNotes from '../../../../components/CommandNotes.astro';
+
+This is the list `ensydo help` prints, so it matches the CLI it came with. Put `--json` after `ls`,
+`show`, `lists` or `add` for output a script can read ([Scripts and agents](/docs/cli/scripting/)).
+
+## Account
+
+<CommandTable group="Account" />
+
+## Tasks
+
+<CommandTable group="Tasks" />
+
+## Agents
+
+<CommandTable group="Agents" />
+
+## Feedback
+
+<CommandTable group="Feedback" />
+
+## API keys
+
+<CommandTable group="API keys" />
+
+## Areas, lists and sharing
+
+<CommandTable group="Areas, lists and sharing" />
+
+## Names and sync
+
+<CommandNotes />

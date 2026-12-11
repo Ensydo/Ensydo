@@ -1,0 +1,76 @@
+# The dev instance (https://dev.ensydo.com -> the `app` port on the dev box), deployed on
+# every push to main. See deploy/README.md. Run as project "ensydo" from the deployer's checkout;
+# the state directory /workspace/ensydo-deploy holds app.env, the checkout, logs and backups.
+name: ensydo
+
+services:
+  app:
+    image: ensydo:main
+    restart: unless-stopped
+    env_file: /workspace/ensydo-deploy/app.env
+    environment:
+      ENSYDO_FILES_DIR: /data/files
+      # Its database is replaced by a copy now and then.
+      ENSYDO_MIRROR: 'true'
+    volumes:
+      # Attachments. A named volume, so it's owned by the app's user (a bind mount under
+      # /workspace would belong to root inside the rootless daemon's containers).
+      - files:/data/files
+    ports:
+      - '58000:8080'
+    networks: [ensydo]
+    # The same hardening as the production stack in the deploy repo.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      # Dumps the database before `app` starts (and migrates a new version), then daily. Not
+      # required: a backup that turns unhealthy or exits (its dump kept failing) only warns, so
+      # the app still starts instead of staying Created (7KwMIUzq, dev/backup-gate-test.sh).
+      backup:
+        condition: service_healthy
+        required: false
+
+  # Polls main every minute; on a new commit it pulls CI's images as ensydo:main (deployer.sh) and recreates `app`.
+  deployer:
+    image: docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
+    restart: unless-stopped
+    entrypoint: ['sh', '/workspace/ensydo-deploy/src/deploy/deployer.sh']
+    environment:
+      STATE: /workspace/ensydo-deploy
+    volumes:
+      - /run/user/1000/docker.sock:/var/run/docker.sock
+      - /workspace/ensydo-deploy:/workspace/ensydo-deploy
+
+  # The backup image (deploy/backup.sh): a dump when it starts, then daily, the newest 30 kept,
+  # each with a copy of the attachments (hard links to the previous copy where unchanged).
+  # The deployer builds it with `ensydo:main`; `build` covers a first deploy without it.
+  backup:
+    image: ensydo-backup:main
+    build:
+      context: ..
+      target: backup
+    restart: unless-stopped
+    # Root: the dumps go to a directory of this box's user (root in the rootless daemon).
+    user: '0:0'
+    environment:
+      PGHOST: ensydo-pg
+      PGUSER: ensydo
+      PGPASSWORD: ensydo
+      PGDATABASE: ensydo
+      TZ: Europe/Berlin
+    volumes:
+      - /workspace/ensydo-deploy/backups:/backups
+      - files:/files:ro
+    networks: [ensydo]
+
+volumes:
+  files:
+
+# The dev Postgres container ensydo-pg (dev/db.sh) is attached to this network.
+networks:
+  ensydo:
+    external: true

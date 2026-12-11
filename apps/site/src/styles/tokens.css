@@ -1,0 +1,115 @@
+/* Ensydo's colours and text font, shared by the marketing pages (site.css) and the docs
+   (docs-theme.css, mapped onto Starlight's scales), so both look the same in light and dark. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  /* ── Brand colours: the ONLY place they are set (light here, dark below). Everything in the brand colour on
+     the marketing pages derives from these three: the gradient (hero sheet, main buttons), the
+     fold (the logo's folded corner), --brand-text (links, focus, small text) and --brand-ink.
+     They mirror the app's brand, apps/web/src/lib/brand.ts (`brand('light')`, `brand('dark')`):
+     change it there and copy the values here (apps/web's tints.test.ts fails until they match). ── */
+  --brand-from: #007ac0;
+  --brand-to: #41cd9a;
+  --brand-angle: to bottom right; /* corner to corner on any box */
+  --brand-gradient: linear-gradient(
+    var(--brand-angle) in oklch,
+    var(--brand-from) 10%,
+    var(--brand-to)
+  );
+  /* The folded corner on anything filled with the gradient (sheet, main buttons): the gradient's
+     end, paler, like a lighter back of the page (same formula in dark) */
+  --brand-fold: color-mix(in oklch, var(--brand-to), white 32%);
+  /* Links, focus rings, small brand text: the app's brand text (brand.ts: the solid #007ac0 at
+     oklch L 0.52, 4.5:1 or more on every page colour) */
+  --brand-text: #006eae;
+  --brand-ink: #ffffff;
+  /* "Productivity" light (ensydo-site-tool lab): a neutral, barely cool white page,
+     navy text, the brand colour only for the logo, the main button and links. */
+  --bg: #fcfcfd; /* = the theme-color in layouts/Base.astro */
+  --app-bg: #ffffff; /* cards, secondary buttons */
+  --panel: #f3f4f6;
+  --ink: #1f2e5b; /* navy: text */
+  --muted: #5b6070;
+  --line: #e6e8ec;
+  --line-strong: #d3d6dc;
+  /* Links and focus rings in the brand colour. Icons and highlighted borders: navy-grey, so
+     the brand colour stays for the logo, the main button and links. */
+  --accent: var(--brand-text);
+  --accent-mark: #46506e;
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in oklab, var(--brand-from) 12%, #fff);
+  /* Small labels above headings */
+  --eyebrow: var(--muted);
+  /* "Open the app": the brand gradient, white text, 8 px corners and a folded corner */
+  --primary: var(--brand-gradient);
+  --primary-ink: var(--brand-ink);
+  --btn-radius: 8px;
+  --good: oklch(0.55 0.13 155);
+  --bezel: #141a2e;
+  --chrome: #f4f5f7;
+  --shadow-lg: 0 1px 2px rgb(16 24 40 / 0.06), 0 20px 50px -24px rgb(16 24 40 / 0.22);
+  /* No glow behind the hero */
+  --glow: transparent;
+  --glow-2: transparent;
+  --glow-at: center;
+  --radius: 16px;
+}
+
+/* Dark: the system's choice, or the reader's in the footer (layouts/Base.astro sets data-theme
+   before the first paint; the docs share the choice). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  /* Brand colours, dark: the gradient 0.05 darker (oklch L); links in the light theme's solid,
+     as in the app (brand.ts) */
+  --brand-from: #006ba9;
+  --brand-to: #29bd8b;
+  --brand-text: #45a6ef;
+  --brand-ink: #ffffff;
+  --bg: oklch(0.18 0.006 286); /* = the theme-color in layouts/Base.astro, #111114 */
+  --app-bg: oklch(0.23 0.006 286); /* the app's dark --background (apps/web layout.css) */
+  --panel: oklch(0.22 0.007 286);
+  --ink: oklch(0.95 0.003 286);
+  --muted: oklch(0.7 0.01 286);
+  --line: oklch(0.3 0.01 286);
+  --line-strong: oklch(0.4 0.01 286);
+  /* The brand colour in place of main's blue (8:1 on this ground) */
+  --accent: var(--brand-text);
+  --accent-mark: var(--brand-text);
+  --accent-ink: oklch(0.16 0.01 286);
+  --accent-soft: color-mix(in srgb, var(--brand-text) 16%, oklch(0.18 0.006 286));
+  --good: oklch(0.75 0.14 155);
+  --bezel: oklch(0.1 0.005 286);
+  --chrome: oklch(0.23 0.007 286);
+  --shadow-lg: 0 1px 2px oklch(0 0 0 / 0.3), 0 24px 60px -24px oklch(0 0 0 / 0.7);
+  --glow: color-mix(in srgb, var(--brand-from) 20%, transparent);
+  /* Dark is origin/main's theme as it was: only the light theme is rebranded.
+     The tokens the rebrand added keep main's look here. */
+  --primary: var(--brand-gradient);
+  --primary-ink: var(--brand-ink);
+  --glow-at: center;
+  --glow-2: transparent;
+  --eyebrow: var(--accent);
+  /* Folded-corner buttons need corners, not pills (the K hero) */
+  --btn-radius: 8px;
+}

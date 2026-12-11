@@ -1,0 +1,30 @@
+---
+title: Ensydo docs
+description: Running your own server, the CLI and its MCP server, and how the encryption works.
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <LinkCard
+    title="How to use Ensydo"
+    href="/guide/"
+    description="The user guide: Today, lists, boards, the calendar, routines, importing."
+  />
+  <LinkCard
+    title="Encryption"
+    href="/docs/encryption/"
+    description="What the server can see, and what it can’t."
+  />
+  <LinkCard
+    title="Run your own server"
+    href="/docs/self-hosting/quick-start/"
+    description="An Ensydo server with Docker Compose, its settings and sign-in."
+  />
+  <LinkCard
+    title="CLI & agents"
+    href="/docs/cli/"
+    description="The ensydo command and its MCP server, for scripts and assistants."
+  />
+  <LinkCard title="Changelog" href="/docs/changelog/" description="What changed in each release." />
+</CardGrid>

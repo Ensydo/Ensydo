@@ -1,0 +1,136 @@
+import { m } from '#lib/i18n.js';
+import { tick } from 'svelte';
+import { newId, ordersBetween, type ChecklistValues } from '@ensydo/core';
+import { joinChecklist, splitChecklist, withChanges } from '#lib/checklist.js';
+import { undoable } from '#lib/undo.js';
+import type { DetailProps } from './props.js';
+import type { DetailState } from './state.svelte.js';
+import type { EditBuffer } from './edit-buffer.svelte.js';
+
+/**
+ * Checklist mode: the description's checkbox lines ("- [ ] milk") become the checklist. Back
+ * to text, the checklist goes to the end of the description the same way, so nothing is lost.
+ */
+export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) {
+  /**
+   * The checklist modes asked for whose writes the view hasn't shown yet, the oldest first, and
+   * the descriptions written since the first of them. Toggled again before the view had the last
+   * one (off and on at once), it went by the view's old mode and turned it off twice (A2UeaoMz).
+   * One goes only when the view changes to it, not when the view merely equals the newest: off
+   * and on again, the view still on from before (the off not in yet) looked as if the on had
+   * landed, and the next toggle went by it and made the lines into a checklist a second time; and
+   * the off's description, coming in after the on had emptied it, showed the lines again
+   * (Z8eNLuTu).
+   */
+  let askedMode: { id: string; modes: boolean[]; bodies: string[] } | null = null;
+  let viewMode: { id: string; on: boolean } | null = null;
+  $effect(() => {
+    const [id, on] = [p.task.id, p.task.checklistMode];
+    const changed = viewMode?.id === id && viewMode.on !== on;
+    viewMode = { id, on };
+    if (!askedMode) return;
+    if (askedMode.id !== id) askedMode = null;
+    else if (changed) {
+      // In up to this one: writes that came in together skip the ones between.
+      const n = askedMode.modes.indexOf(on) + 1;
+      askedMode.modes.splice(0, n);
+      if (!askedMode.modes.length) askedMode = null;
+    }
+  });
+  /** An earlier toggle's description coming in after a later toggle's: not shown again. */
+  const stale = (text: string) =>
+    askedMode?.id === p.task.id &&
+    askedMode.bodies.includes(text) &&
+    askedMode.bodies.at(-1) !== text;
+
+  async function toggleChecklist() {
+    edit.flush();
+    const id = p.task.id;
+    const asked =
+      askedMode?.id === id ? askedMode : { modes: [] as boolean[], bodies: [] as string[] };
+    const on = asked.modes.at(-1) ?? p.task.checklistMode;
+    const ask = (text: string) =>
+      (askedMode = { id, modes: [...asked.modes, !on], bodies: [...asked.bodies, text] });
+    if (on) {
+      // The line just typed or added (written as the toggle took the focus) may not be in
+      // the view yet.
+      const lines = withChanges(p.task.checklist, unseen.id === id ? unseen.changes : {});
+      const text = joinChecklist(edit.body, lines);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
+      const now = new Date().toISOString();
+      ask(text);
+      editLines(id, Object.fromEntries(lines.map((i) => [i.id, { deletedAt: now }])));
+      p.onchange(id, { body: text, checklistMode: false });
+      edit.wrote(text);
+      return;
+    }
+    const split = splitChecklist(edit.body);
+    ask(split.body);
+    const last = p.task.checklist.at(-1)?.order ?? null;
+    const orders = ordersBetween(last, null, split.items.length);
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
+    const now = new Date().toISOString();
+    const changes: Record<string, Partial<ChecklistValues>> = {};
+    for (const [i, item] of split.items.entries())
+      changes[await newId()] = { text: item.text, done: item.done ? now : null, order: orders[i]! };
+    if (split.items.length) editLines(id, changes);
+    p.onchange(id, { body: split.body, checklistMode: true });
+    // (Another task shown by now, its own description stays.)
+    if (p.task.id === id) edit.wrote(split.body);
+    // Straight to writing the next line.
+    await tick();
+    if (p.task.id !== id) return;
+    const add = d.root?.querySelector<HTMLTextAreaElement>('[data-testid=checklist-add]');
+    add?.focus();
+    // The first checklist: what it is, and when a subtask fits better (Qa09AQO3).
+    d.explain('checklist', add ?? null);
+  }
+
+  function deleteLine(item: { id: string }) {
+    const id = p.task.id;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
+    editLines(id, { [item.id]: { deletedAt: new Date().toISOString() } });
+    undoable(m.toast_checklist_deleted(), () => editLines(id, { [item.id]: { deletedAt: null } }), {
+      short: m.undo_item_deleted(),
+    });
+  }
+
+  /**
+   * Checklist changes written but maybe not back through the view yet, so turning the
+   * checklist off right after typing a line doesn't lose it.
+   */
+  let unseen: { id: string; changes: Record<string, Partial<ChecklistValues>> } = {
+    id: '',
+    changes: {},
+  };
+  function editLines(id: string, changes: Record<string, Partial<ChecklistValues>>) {
+    if (unseen.id !== id) unseen = { id, changes: {} };
+    for (const [line, c] of Object.entries(changes))
+      unseen.changes[line] = { ...unseen.changes[line], ...c };
+    p.onchecklist(id, changes);
+  }
+  // What the view shows is the view's again (its newer remote edits win).
+  $effect(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once, not state
+    const lines = new Map(p.task.checklist.map((i) => [i.id, i]));
+    if (unseen.id !== p.task.id) return;
+    for (const [line, c] of Object.entries(unseen.changes)) {
+      const now = lines.get(line);
+      const seen = c.deletedAt
+        ? !now
+        : now &&
+          Object.entries(c).every(
+            ([k, v]) => k === 'deletedAt' || now[k as keyof typeof now] === v,
+          );
+      if (seen) delete unseen.changes[line];
+    }
+  });
+  return {
+    stale,
+    toggleChecklist,
+    deleteLine,
+    editLines,
+  };
+}
+
+export type ChecklistMode = ReturnType<typeof checklistMode>;

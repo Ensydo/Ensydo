@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-modality="pointer">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="text-scale" content="scale" />
+    <title>Ensydo</title>
+    <link
+      rel="preload"
+      href="/fonts/inter-open-digits-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Our own light and dark themes (layout.css sets which one is on): browsers' night modes
+         and Dark Reader-style extensions leave the page as it is. -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="darkreader-lock" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#252528" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Light, dark or the system's color scheme (src/lib/theme.ts; shadcn-svelte styles use
+      // the .dark class).
+      (() => {
+        const mq = matchMedia('(prefers-color-scheme: dark)');
+        const apply = () => {
+          let theme = null;
+          try {
+            theme = localStorage.getItem('ensydo:theme');
+          } catch {}
+          const dark = theme === 'dark' || (theme !== 'light' && mq.matches);
+          document.documentElement.classList.toggle('dark', dark);
+          for (const meta of document.querySelectorAll('meta[name=theme-color]'))
+            meta.setAttribute('content', dark ? '#252528' : '#ffffff');
+        };
+        apply();
+        mq.addEventListener('change', apply);
+        addEventListener('storage', apply);
+        const html = document.documentElement;
+        // Reduced motion: the system's, or animations turned off on this device
+        // (applyMotion in src/lib/appearance.ts; everything reads <html data-motion>).
+        const still = matchMedia('(prefers-reduced-motion: reduce)');
+        const motion = () => {
+          let off = false;
+          try {
+            off = JSON.parse(localStorage.getItem('ensydo:animations') ?? 'null') === 'off';
+          } catch {}
+          html.dataset.motion = off || still.matches ? 'reduced' : 'full';
+        };
+        motion();
+        still.addEventListener('change', motion);
+        addEventListener('storage', motion);
+        // The phone's font size (sxMMh4jY): Android's WebView zooms every font size by it, so a
+        // 100 px text measures 100 × f. Controls' labels grow less than that (kit.css, "Large
+        // fonts"). (Changing it restarts the app's activity, so once is enough.)
+        const probe = document.createElement('i');
+        probe.style.cssText = 'position:absolute;font-size:100px';
+        html.append(probe);
+        const f = Math.round(parseFloat(getComputedStyle(probe).fontSize)) / 100;
+        probe.remove();
+        if (f && f !== 1) {
+          html.style.setProperty('--font-scale', String(f));
+          html.dataset.fontScale = String(f);
+        }
+        // Accent, density and text size (src/lib/appearance.ts).
+        try {
+          // Ensydo's brand colour for everyone while there's no accent picker (ACCENT_PICKER in
+          // appearance.ts; with one, the cached ensydo:accent first).
+          html.dataset.accent = 'ensydo';
+          const density = JSON.parse(localStorage.getItem('ensydo:density') ?? 'null');
+          if (density) html.dataset.density = density;
+          const text = JSON.parse(localStorage.getItem('ensydo:text-size') ?? 'null');
+          if (text) html.dataset.text = text;
+          // The page colour in light and dark (BACKGROUNDS in appearance.ts; synced, cached here)
+          const lightBg = JSON.parse(localStorage.getItem('ensydo:light-bg') ?? 'null');
+          if (lightBg) html.dataset.lightBg = lightBg;
+          const darkBg = JSON.parse(localStorage.getItem('ensydo:dark-bg') ?? 'null');
+          if (darkBg) html.dataset.darkBg = darkBg;
+          // The sidebar's width as dragged (lib/sidebar-width.ts), for the outline below
+          const side = JSON.parse(localStorage.getItem('ensydo:sidebar-w') ?? 'null');
+          if (typeof side === 'number') html.style.setProperty('--boot-side', `${side}px`);
+          // Folded to its strip of icons (prefs.sidebarOpen), for the outline below
+          if (JSON.parse(localStorage.getItem('ensydo:sidebar-open') ?? 'true') === false)
+            html.dataset.bootFolded = '';
+        } catch {}
+        // Touch only, or with a mouse (src/lib/pointer.ts): from the primary pointer, until a
+        // mouse moves. Not by any-pointer: phones may report a fine pointer they don't have.
+        const pointer = (mode) => {
+          if (html.dataset.pointer === mode) return;
+          html.dataset.pointer = mode;
+          dispatchEvent(new Event('ensydo:pointer'));
+        };
+        pointer(matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse');
+        const moved = (e) => {
+          if (e.pointerType !== 'mouse') return;
+          pointer('mouse');
+          removeEventListener('pointermove', moved, true);
+        };
+        addEventListener('pointermove', moved, true);
+        // The app's outline until it starts (#boot-shell): on a desktop the full one for
+        // someone who was logged in here; else (and on phones) just the icon. Not on the browser
+        // extension's popup and background page.
+        if (!/^\/(popup|background)/.test(location.pathname)) {
+          let known = false;
+          let local = false;
+          try {
+            const me = localStorage.getItem('ensydo:me');
+            known = !!me;
+            // Local mode (no account): there's no server to ask.
+            local = known && !!JSON.parse(me).local;
+          } catch {}
+          html.dataset.shell = known ? 'app' : 'icon';
+          // Someone logged in here: ask who (and the session's key) while the app's code loads;
+          // src/lib/api.ts takes the answers. Not in the Android app or the browser extension
+          // (another server, a token).
+          if (
+            known &&
+            !local &&
+            !window.Capacitor?.isNativePlatform?.() &&
+            location.protocol.startsWith('http')
+          ) {
+            const get = (path) => {
+              const res = fetch(path, { signal: AbortSignal.timeout(15000) });
+              res.catch(() => {});
+              return res;
+            };
+            // The app's language, as src/lib/i18n.ts works it out (chosen, else the browser's):
+            // /api/me keeps it for the user's emails, and the app's own request sends the same.
+            const locales = ['en', 'de'];
+            let lang = null;
+            try {
+              lang = localStorage.getItem('ensydo:language');
+            } catch {}
+            if (!locales.includes(lang)) {
+              lang =
+                (navigator.languages ?? [])
+                  .map((tag) => (locales.includes(tag) ? tag : tag.split('-')[0]))
+                  .find((tag) => locales.includes(tag)) ?? 'en';
+            }
+            const mePath = '/api/me?locale=' + lang;
+            window.__ensydoEarly = {
+              [mePath]: get(mePath),
+              '/api/session/key': get('/api/session/key'),
+            };
+          }
+        }
+      })();
+    </script>
+    %sveltekit.head%
+  </head>
+  <body>
+    <!-- Stands in for the app while it starts; removed once there's something to show
+         (routes/[...path]/+page.svelte). Styles in routes/layout.css. -->
+    <div id="boot-shell" aria-hidden="true">
+      <div class="bs-splash">
+        <img src="/favicon.svg" alt="" />
+        <!-- A start that takes a while: a spinner under the icon (lucide's loader-circle, grey),
+             styles in routes/layout.css -->
+        <svg
+          class="bs-spin"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.25"
+          stroke-linecap="round"
+        >
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+      </div>
+      <div class="bs-side">
+        <div class="bs-top"><b></b><i style="width: 30%"></i><u></u></div>
+        <div class="bs-tools"><em></em></div>
+        <div class="bs-item"><b></b><i style="width: 30%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 18%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 20%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 28%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 18%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 22%"></i></div>
+        <s></s>
+        <div class="bs-item bs-area"><b></b><i style="width: 26%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 34%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 26%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 40%"></i></div>
+        <div class="bs-item"><b></b><i style="width: 22%"></i></div>
+        <div class="bs-foot"><b></b><i style="width: 14%"></i><u></u><u></u></div>
+      </div>
+      <div class="bs-main">
+        <div class="bs-col">
+          <div class="bs-head"><b></b><i></i><u></u><u></u><u></u></div>
+          <div class="bs-row"><b></b><i style="width: 42%"></i></div>
+          <div class="bs-row"><b></b><i style="width: 30%"></i></div>
+          <div class="bs-row"><b></b><i style="width: 51%"></i></div>
+          <div class="bs-row"><b></b><i style="width: 26%"></i></div>
+          <div class="bs-row"><b></b><i style="width: 38%"></i></div>
+          <div class="bs-row"><b></b><i style="width: 47%"></i></div>
+        </div>
+      </div>
+    </div>
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>

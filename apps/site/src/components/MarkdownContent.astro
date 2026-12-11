@@ -1,0 +1,151 @@
+---
+// Starlight's page content, plus the Mermaid diagrams (remark-mermaid.mjs, mermaid.ts).
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+  import { drawDiagrams } from './mermaid';
+  drawDiagrams();
+</script>
+
+<style is:global>
+  /* Tables (the encryption details' Keys and Operations): they take the column's whole width; a
+     long function name in one breaks after its underscores (remark-table-code.mjs). */
+  .sl-markdown-content table {
+    display: table;
+    width: 100%;
+    table-layout: auto;
+  }
+  /* Phones: too narrow for four columns side by side, so the table scrolls sideways on its own
+     (the page doesn't), with columns wide enough to read. */
+  @media (max-width: 50rem) {
+    .sl-markdown-content table {
+      display: block;
+      overflow-x: auto;
+    }
+    .sl-markdown-content :is(td, th) {
+      min-width: 9rem;
+    }
+  }
+  .mermaid-diagram {
+    margin-block: 1.5rem;
+    overflow-x: auto;
+    text-align: center;
+  }
+  .mermaid-diagram .mermaid-source {
+    display: none;
+  }
+  /* Until it's drawn (or without JavaScript): keep the room, show nothing. */
+  .mermaid-diagram:not([data-drawn]) {
+    min-height: 12rem;
+  }
+  .mermaid-diagram svg {
+    height: auto;
+  }
+  .mermaid-diagram svg {
+    overflow: visible;
+  }
+  /* The neo look's light drop shadows read as a glow on a dark page. */
+  :root[data-theme='dark'] .mermaid-diagram svg * {
+    filter: none !important;
+  }
+  /* Node kinds, set in the diagrams with :::key, :::cipher, :::way, :::plain. */
+  .mermaid-diagram .node :is(rect, path, polygon, circle) {
+    rx: 10px;
+    ry: 10px;
+  }
+  .mermaid-diagram .node.key :is(rect, path, polygon, circle) {
+    fill: var(--md-key-bg) !important;
+    stroke: var(--md-key-line) !important;
+  }
+  .mermaid-diagram .node.cipher :is(rect, path, polygon) {
+    fill: var(--md-cipher-bg) !important;
+    stroke: var(--md-cipher-line) !important;
+  }
+  .mermaid-diagram .node.way :is(rect, path, polygon) {
+    fill: var(--md-way-bg) !important;
+    stroke: var(--md-way-line) !important;
+  }
+  .mermaid-diagram .cluster rect {
+    rx: 14px;
+    ry: 14px;
+    stroke-dasharray: 5 4;
+  }
+  .mermaid-diagram .cluster-label b {
+    color: var(--sl-color-gray-3);
+  }
+  /* Sequence diagrams */
+  .mermaid-diagram rect.actor {
+    rx: 10px;
+    ry: 10px;
+  }
+  .mermaid-diagram text.actor {
+    font-weight: 600;
+  }
+  .mermaid-diagram rect.note {
+    rx: 8px;
+    ry: 8px;
+  }
+  .mermaid-diagram .nodeLabel b {
+    font-weight: 600;
+  }
+  .mermaid-diagram .edgeLabel,
+  .mermaid-diagram .edgeLabel p {
+    color: var(--sl-color-gray-3) !important;
+    font-size: 0.9em;
+  }
+  .mermaid-diagram small {
+    font-size: 0.8em;
+    opacity: 0.75;
+  }
+  /* Icons for the node kinds (mermaid.ts puts them in the labels before Mermaid measures them). */
+  .mi {
+    display: inline-block;
+    width: 1.05em;
+    height: 1.05em;
+    margin-right: 0.4em;
+    vertical-align: -0.17em;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .mi-key {
+    color: var(--md-key-line);
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z'/><circle cx='16.5' cy='7.5' r='1.2' fill='black'/></svg>");
+  }
+  .mi-cipher {
+    color: var(--md-cipher-icon);
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/></svg>");
+  }
+  .mi-way {
+    color: var(--md-way-line);
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 9.9-1'/></svg>");
+  }
+  :root {
+    --md-plain-bg: #fffdfa;
+    --md-plain-line: #cfcfd4;
+    --md-cluster-bg: #f5efe7;
+    --md-cluster-line: #ddd5ca;
+    --md-key-bg: #fff6d8;
+    --md-key-line: #c8930a;
+    --md-cipher-bg: #e8f5ee;
+    --md-cipher-line: #7cc4a0;
+    --md-cipher-icon: #2f8f5f;
+    --md-way-bg: #eef1ff;
+    --md-way-line: #6f84ea;
+  }
+  :root[data-theme='dark'] {
+    --md-plain-bg: #1c2128;
+    --md-plain-line: #3d444d;
+    --md-cluster-bg: #15191e;
+    --md-cluster-line: #3d444d;
+    --md-key-bg: #2d2410;
+    --md-key-line: #d29a1c;
+    --md-cipher-bg: #12291e;
+    --md-cipher-line: #2f6e4c;
+    --md-cipher-icon: #5fc48f;
+    --md-way-bg: #1d2645;
+    --md-way-line: #7487e6;
+  }
+</style>

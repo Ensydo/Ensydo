@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Every commit is public: the tree being pushed passes dev/public-check (AGENTS.md, Workflow).
+# Turned on by `pnpm install` (package.json `prepare`: core.hooksPath = .githooks).
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+while read -r _local sha _remote _rsha; do
+  [ "$sha" = 0000000000000000000000000000000000000000 ] && continue
+  "$root/dev/public-check" "$sha"
+done

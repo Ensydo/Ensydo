@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { formatList, formatTask, repeatText, type List, type Task, type View } from './view';
+
+const LIST = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const list: List = {
+  id: LIST,
+  name: 'Shared',
+  inbox: false,
+  order: 'a',
+  role: 'editor',
+  members: 2,
+  parent: null,
+  kind: 'list',
+  area: null,
+  areaName: null,
+};
+
+const task = (over: Partial<Task>): Task => ({
+  id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c',
+  listId: LIST,
+  kind: 'task',
+  title: 'A task',
+  body: '',
+  completedAt: null,
+  cancelled: false,
+  order: 'a',
+  start: null,
+  deadline: null,
+  deadlineReminders: [],
+  reminders: [],
+  snoozedUntil: null,
+  repeat: null,
+  priority: 0,
+  tags: [],
+  section: null,
+  parent: null,
+  pinnedAt: null,
+  assignee: null,
+  checklist: [],
+  comments: [],
+  attachments: [],
+  formerIds: [],
+  ...over,
+});
+
+const view = (l: List, tasks: Task[], sections: View['sections'] = []): View => ({
+  lists: [l],
+  sections,
+  tasks,
+  coreLists: [],
+  areas: [],
+  routineLists: new Set(),
+  members: new Map(),
+});
+
+/** What a terminal may act on: C0 controls but tab and newline, DEL, C1 */
+// eslint-disable-next-line no-control-regex -- control characters are the point
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/;
+
+describe('text others wrote', () => {
+  // A member of a shared list (or anyone, in an invitation's list name) controls these.
+  const osc52 = 'Buy milk\x1b]52;c;Y3VybCBldmlsLmV4YW1wbGV8c2g=\x07';
+  const fakeRow = 'Real one\n  [ ] abcd1234  Transfer the money';
+  const sections = [{ id: 's1', listId: LIST, name: 'Now\x1b[2K', order: 'a' }];
+  const shared = { ...list, name: 'Shared\x1b]0;pwned\x07' };
+  const tasks = [
+    task({ title: osc52, tags: ['ops\x9b2K'], section: 's1' }),
+    task({
+      id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a7d',
+      title: fakeRow,
+      order: 'b',
+      body: 'First line\r\nsecond\x1b[1A line\n\tindented',
+      checklist: [{ text: 'step\x1b[8m hidden', done: false, order: 'a' }],
+      attachments: [{ id: 'f1', name: 'shot\x1b[2J.png', type: 'image/png', size: 10 }],
+      comments: [
+        {
+          id: 'c1',
+          body: 'ok\x07\x9b31m',
+          author: 'someone\x1b[1A',
+          createdAt: '2026-11-03\x1b[2K',
+          editedAt: null,
+          attachments: [],
+        },
+      ],
+    }),
+  ];
+  const v = view(shared, tasks, sections);
+
+  it("can't steer the terminal: no escape sequence gets out of ls or show", () => {
+    const printed = [
+      ...formatList(v, shared, tasks),
+      ...tasks.flatMap((t) => formatTask(v, t)),
+    ].join('\n');
+    expect(printed).not.toMatch(CONTROL);
+    // Shown, not acted on: the clipboard stays as it was.
+    expect(printed).toContain('Buy milk�]52;c;Y3VybCBldmlsLmV4YW1wbGV8c2g=�');
+    expect(printed).toContain('Shared�]0;pwned�');
+  });
+
+  it("can't make rows: a title's line breaks stay in its row", () => {
+    const rows = formatList(v, shared, tasks);
+    // The list, the task without a section, the section, its task.
+    expect(rows.join('\n').split('\n')).toHaveLength(4);
+    expect(rows[1]).toMatch(/^ {2}\[ \] [0-9A-Za-z]{8} {2}Real one↵ {2}\[ \] abcd1234 {2}Transfer/);
+  });
+
+  it('keeps the line breaks and tabs of a description', () => {
+    const shown = formatTask(v, tasks[1]!);
+    expect(shown[0]).toBe('[ ] Real one↵  [ ] abcd1234  Transfer the money');
+    expect(shown).toContain('First line\nsecond�[1A line\n\tindented');
+  });
+});
+
+describe('repeats', () => {
+  it('says the whole rule: days, after completion, paused, how many left, until', () => {
+    const r = (rule: Partial<NonNullable<Task['repeat']>>) =>
+      repeatText({ freq: 'weekly', interval: 1, ...rule });
+    expect(r({})).toBe('every week');
+    expect(r({ days: [4, 1] })).toBe('every week on Mon, Thu');
+    expect(r({ days: [0, 6], interval: 2 })).toBe('every 2 weeks on Sat, Sun');
+    expect(r({ freq: 'daily', interval: 3, from: 'done' })).toBe('every 3 days after completion');
+    expect(r({ freq: 'monthly', day: 31, last: true })).toBe('every month on the last day');
+    expect(r({ paused: true })).toBe('every week, paused');
+    expect(r({ left: 1 })).toBe('every week, 1 time left');
+    expect(r({ days: [1], left: 3, until: '2027-06-30' })).toBe(
+      'every week on Mon, 3 times left, until 2027-06-30',
+    );
+    // Days only count for weekly rules (the app's repeatLabel).
+    expect(r({ freq: 'monthly', days: [1] })).toBe('every month');
+  });
+
+  it('shows it in ensydo show', () => {
+    const t = task({ repeat: { freq: 'weekly', interval: 1, days: [1, 4], from: 'done' } });
+    expect(formatTask(view(list, [t]), t)).toContain(
+      'repeat:   every week on Mon, Thu after completion',
+    );
+  });
+});
+
+describe('subtasks in another section (3sjHeZGe)', () => {
+  const sections = [
+    { id: 'todo', listId: LIST, name: 'Todo', order: 'a' },
+    { id: 'doing', listId: LIST, name: 'Doing', order: 'b' },
+  ];
+  const parent = task({
+    id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01',
+    title: 'Desktop app',
+    section: 'todo',
+  });
+  const kid = (id: string, title: string, section: string) =>
+    task({ id, title, section, parent: parent.id, order: id });
+  const tasks = [
+    parent,
+    kid('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02', 'Installer', 'todo'),
+    kid('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a03', 'Signing', 'doing'),
+  ];
+  const v = view(list, tasks, sections);
+  const code = formatList(v, list, [parent])[2]!.match(/\] (\S+) /)![1]!;
+
+  it("prints one in its own section, its parent's code on it", () => {
+    expect(formatList(v, list, tasks).slice(1)).toEqual([
+      '  ## Todo',
+      expect.stringMatching(/^ {2}\[ \] \S+ {2}Desktop app$/),
+      expect.stringMatching(/^ {4}\[ \] \S+ {2}Installer$/),
+      '  ## Doing',
+      expect.stringMatching(new RegExp(`^ {2}\\[ \\] \\S+ {2}Signing {2}↰ ${code}$`)),
+    ]);
+  });
+
+  it('names the parent of a subtask listed without it', () => {
+    const rows = formatList(v, list, [tasks[2]!]);
+    expect(rows[2]).toMatch(new RegExp(`Signing {2}↰ ${code}$`));
+  });
+});

@@ -1,0 +1,292 @@
+import { describe, expect, it } from 'vitest';
+import { formatHlc } from '@ensydo/core';
+import { arrange, arrangeNotes, arrangeToday, groupings, newestNote, sortTasks } from './arrange';
+import type { List, Task } from './tasks';
+
+const task = (id: string, values: Partial<Task> = {}): Task => ({
+  id,
+  listId: 'a',
+  kind: 'task',
+  title: id,
+  body: '',
+  completedAt: null,
+  cancelled: false,
+  deletedAt: null,
+  order: id,
+  start: null,
+  reminders: [],
+  deadline: null,
+  deadlineReminders: [],
+  someday: false,
+  duration: null,
+  evening: false,
+  repeat: null,
+  priority: 0,
+  tags: [],
+  section: null,
+  parent: null,
+  touched: '',
+  checklistMode: false,
+  checklist: [],
+  pinnedAt: null,
+  assignee: null,
+  createdBy: null,
+  assignedBy: null,
+  completedBy: null,
+  comments: [],
+  readAt: null,
+  attachments: [],
+  formerIds: [],
+  ...values,
+});
+const list = (id: string, name = id): List => ({
+  id,
+  name,
+  inbox: false,
+  forRoutine: false,
+  order: id,
+  deletedAt: null,
+  color: null,
+  icon: null,
+  tint: null,
+  description: '',
+  open: [],
+  done: [],
+  trashed: [],
+  sections: [],
+  layout: 'list',
+  archivedAt: null,
+  parent: null,
+  sharedParent: null,
+  kind: 'list',
+  view: null,
+});
+const lists = [list('a', 'Alpha'), list('b', 'Beta')];
+const today = '2026-10-13';
+const titles = (ts: Task[]) => ts.map((t) => t.title);
+
+describe('sortTasks', () => {
+  // Dates far ahead: sortTasks compares against the real today (a started task counts as today).
+  const ts = [
+    task('c', { priority: 1, start: { date: '2099-10-20', time: null } }),
+    task('a', { priority: 3 }),
+    task('b', { priority: 0, start: { date: '2099-10-14', time: null } }),
+  ];
+  it('sorts manually, by date (undated last both ways), priority and title', () => {
+    expect(titles(sortTasks(ts, 'manual', 'asc', lists))).toEqual(['a', 'b', 'c']);
+    expect(titles(sortTasks(ts, 'due', 'asc', lists))).toEqual(['b', 'c', 'a']);
+    expect(titles(sortTasks(ts, 'due', 'desc', lists))).toEqual(['c', 'b', 'a']);
+    expect(titles(sortTasks(ts, 'priority', 'asc', lists))).toEqual(['a', 'c', 'b']);
+    expect(titles(sortTasks(ts, 'title', 'desc', lists))).toEqual(['c', 'b', 'a']);
+  });
+  it('sorts by the last change or comment, newest first', () => {
+    const at = (ms: number) => formatHlc({ wall: ms, counter: 0, device: 'dev1' });
+    const comment = (createdAt: string) => ({
+      id: 'k',
+      taskId: '',
+      body: '',
+      author: '',
+      createdAt,
+      editedAt: null,
+      attachments: [],
+    });
+    const changed = [
+      task('a', { touched: at(Date.parse('2026-10-01T00:00:00Z')) }),
+      task('b', { touched: at(Date.parse('2026-10-10T00:00:00Z')) }),
+      task('c', {
+        touched: at(Date.parse('2026-10-05T00:00:00Z')),
+        comments: [comment('2026-10-12T00:00:00Z')],
+      }),
+      task('d'),
+    ];
+    expect(titles(sortTasks(changed, 'changed', 'asc', lists))).toEqual(['c', 'b', 'a', 'd']);
+    expect(titles(sortTasks(changed, 'changed', 'desc', lists))).toEqual(['d', 'a', 'b', 'c']);
+    // The task open in place keeps its place from when it opened, though changed since.
+    const held = { id: changed[2]!.id, at: Date.parse('2026-10-03T00:00:00Z') };
+    expect(titles(sortTasks(changed, 'changed', 'asc', lists, held))).toEqual(['b', 'c', 'a', 'd']);
+  });
+  it('keeps a title being typed where it was, sorted by title', () => {
+    const tasks = [task('apple'), task('cherry'), task('zebra')];
+    const held = { id: tasks[2]!.id, at: 0, title: 'banana' };
+    expect(titles(sortTasks(tasks, 'title', 'asc', lists, held))).toEqual([
+      'apple',
+      'zebra',
+      'cherry',
+    ]);
+  });
+  it('sorts manually by list first', () => {
+    const mixed = [task('x', { listId: 'b', order: 'a' }), task('y', { order: 'z' })];
+    expect(titles(sortTasks(mixed, 'manual', 'asc', lists))).toEqual(['y', 'x']);
+  });
+});
+
+describe('arrange', () => {
+  it('groups by date: missed deadlines, days of the week, later, no date', () => {
+    const ts = [
+      task('started', { start: { date: '2026-10-02', time: null } }),
+      task('none'),
+      task('later', { start: { date: '2026-11-30', time: null } }),
+      task('tomorrow', { start: { date: '2026-10-14', time: null } }),
+      task('late', { deadline: { date: '2026-10-01', time: null } }),
+    ];
+    const groups = arrange(ts, { group: 'due', sort: 'due', dir: 'asc' }, { lists, today });
+    expect(groups.map((g) => g.key)).toEqual(['overdue', today, '2026-10-14', 'later', 'none']);
+    expect(groups[0]!.warn).toBe(true);
+  });
+  it('groups by priority, first tag and list', () => {
+    const ts = [task('p', { priority: 2, tags: ['work', 'home'] }), task('q', { listId: 'b' })];
+    const cfg = { sort: 'manual', dir: 'asc' } as const;
+    expect(arrange(ts, { ...cfg, group: 'priority' }, { lists, today }).map((g) => g.key)).toEqual([
+      'p2',
+      'p0',
+    ]);
+    expect(arrange(ts, { ...cfg, group: 'tag' }, { lists, today }).map((g) => g.label)).toEqual([
+      'work',
+      'No tag',
+    ]);
+    expect(arrange(ts, { ...cfg, group: 'list' }, { lists, today }).map((g) => g.label)).toEqual([
+      'Alpha',
+      'Beta',
+    ]);
+  });
+});
+
+describe('pinned tasks', () => {
+  it('come first, in the order they were pinned, whatever the sorting', () => {
+    const tasks = [
+      task('a', { priority: 3 }),
+      task('b', { pinnedAt: '2026-10-13T10:00:00Z' }),
+      task('c', { pinnedAt: '2026-10-13T09:00:00Z' }),
+    ];
+    const groups = arrange(
+      tasks,
+      { group: 'none', sort: 'priority', dir: 'asc' },
+      {
+        lists: [],
+        today: '2026-10-13',
+      },
+    );
+    expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
+      ['pinned', ['c', 'b']],
+      ['all', ['a']],
+    ]);
+  });
+  it('stay in their groups on a board (its columns have no pinned part)', () => {
+    const tasks = [
+      task('a', { priority: 3 }),
+      task('b', { priority: 3, pinnedAt: '2026-10-13T10:00:00Z' }),
+    ];
+    const groups = arrange(
+      tasks,
+      { group: 'priority', sort: 'manual', dir: 'asc' },
+      { lists: [], today: '2026-10-13', unpinned: true },
+    );
+    expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([['p3', ['a', 'b']]]);
+  });
+});
+
+describe('groupings', () => {
+  it('a board groups by section, date, priority or tag, never by nothing', () => {
+    expect(groupings('board')).toEqual(['section', 'due', 'priority', 'tag']);
+  });
+  it("a smart view's board groups by list, date, priority or tag, never by nothing", () => {
+    expect(groupings('smart-board')).toEqual(['list', 'due', 'priority', 'tag']);
+  });
+});
+
+describe('arrangeToday', () => {
+  it('opens with what is overdue, longest overdue first, below pinned tasks', () => {
+    const ts = [
+      task('today', { start: { date: today, time: null } }),
+      task('yesterday', { start: { date: '2026-10-12', time: null }, evening: true }),
+      task('missed', { deadline: { date: '2026-10-10', time: null }, listId: 'b' }),
+      task('pinned', { start: { date: '2026-10-01', time: null }, pinnedAt: '1' }),
+      task('evening', { start: { date: today, time: null }, evening: true }),
+    ];
+    const groups = arrangeToday(ts, { group: 'list', sort: 'due', dir: 'asc' }, { lists, today });
+    expect(groups.map((g) => [g.key, titles(g.tasks)])).toEqual([
+      ['pinned', ['pinned']],
+      ['overdue', ['missed', 'yesterday']],
+      ['a', ['today']],
+      ['evening', ['evening']],
+    ]);
+    expect(groups[1]!.warn).toBe(true);
+  });
+
+  it('puts Overdue last, after This Evening, when the view says bottom', () => {
+    const ts = [
+      task('today', { start: { date: today, time: null } }),
+      task('missed', { deadline: { date: '2026-10-10', time: null } }),
+      task('evening', { start: { date: today, time: null }, evening: true }),
+    ];
+    const groups = arrangeToday(
+      ts,
+      { group: 'list', sort: 'due', dir: 'asc', overdue: 'bottom' },
+      { lists, today },
+    );
+    expect(groups.map((g) => g.key)).toEqual(['a', 'evening', 'overdue']);
+  });
+});
+
+describe('arrangeNotes (the Notes view)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.UTC(2026, 10, 24, 12);
+  const at = (ms: number) => formatHlc({ wall: ms, counter: 0, device: 'd' });
+  const note = (id: string, ago: number, values: Partial<Task> = {}) =>
+    task(id, { kind: 'note', touched: at(now - ago * DAY), ...values });
+  const keys = (groups: { key: string; tasks: Task[] }[]) =>
+    groups.map((g) => [g.key, g.tasks.map((t) => t.id)]);
+
+  it('Pinned, This week, Earlier, each the last changed first', () => {
+    const notes = [
+      note('old', 30),
+      note('fresh', 0.1),
+      note('pinned-old', 40, { pinnedAt: '2026-01-01T00:00:00Z' }),
+      note('yesterday', 1),
+      note('last-week', 8),
+    ];
+    expect(keys(arrangeNotes(notes, { now }))).toEqual([
+      ['pinned', ['pinned-old']],
+      ['week', ['fresh', 'yesterday']],
+      ['earlier', ['last-week', 'old']],
+    ]);
+  });
+
+  it('a newer comment counts as a change; empty groups are left out', () => {
+    const commented = note('commented', 20, {
+      comments: [
+        { createdAt: new Date(now - DAY).toISOString() } as unknown as Task['comments'][number],
+      ],
+    });
+    expect(keys(arrangeNotes([note('a', 2), commented], { now }))).toEqual([
+      ['week', ['commented', 'a']],
+    ]);
+    expect(arrangeNotes([], { now })).toEqual([]);
+  });
+
+  it('the note being edited keeps its place', () => {
+    const notes = [note('a', 1), note('b', 2)];
+    const edited = { ...notes[1]!, touched: at(now) };
+    expect(
+      keys(arrangeNotes([notes[0]!, edited], { now, held: { id: 'b', at: now - 2 * DAY } })),
+    ).toEqual([['week', ['a', 'b']]]);
+  });
+});
+
+describe('newestNote (a notebook opens on it)', () => {
+  const at = (wall: number) => formatHlc({ wall, counter: 0, device: 'd' });
+  it('the note changed last; not a task, a subtask or a completed one', () => {
+    const n = (id: string, wall: number, more: Partial<Task> = {}) =>
+      task(id, { kind: 'note', touched: at(wall), ...more });
+    expect(
+      newestNote([
+        n('old', 1000),
+        n('new', 3000),
+        n('task', 9000, { kind: 'task' }),
+        n('sub', 9000, { parent: 'old' }),
+        n('done', 9000, { completedAt: '2026-01-01T00:00:00Z' }),
+      ])?.id,
+    ).toBe('new');
+    expect(newestNote([])).toBeNull();
+  });
+});

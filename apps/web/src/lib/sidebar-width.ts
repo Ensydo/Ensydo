@@ -1,0 +1,48 @@
+/**
+ * Desktop: the sidebar's width, dragged by its edge (Z4RkW8M7):
+ * per device (`prefs`), double-click on the edge goes back to the default. Dragged well past the
+ * narrowest, it folds away, as in VS Code or Notion.
+ *
+ * Since the tool rail went into the sidebar the width is the whole sidebar's: its
+ * head (the account, search, Updates and Tasks · Habits · Calendar) and the lists. The narrowest
+ * is 270 (with the 12 px padding), and the
+ * default stays 20 px wider than it (290).
+ */
+export const SIDEBAR_DEFAULT = 290;
+export const SIDEBAR_MIN = 270;
+export const SIDEBAR_MAX = 480;
+/** Dragged this far past the narrowest, the sidebar folds away. */
+export const SIDEBAR_FOLD_PAST = 72;
+/** The tool rail that used to stand beside the sidebar (px): a width saved before is this wider now */
+export const OLD_RAIL = 64;
+
+/** The narrowest as the app uses it: SIDEBAR_MIN, or what the islands tuner (a lab) sets */
+export const sidebarLimits = { min: SIDEBAR_MIN };
+
+/** A width as the sidebar shows it: the default when there's none (or a broken one), else clamped. */
+export function sidebarWidth(w: number | null | undefined): number {
+  if (typeof w !== 'number' || !Number.isFinite(w)) return SIDEBAR_DEFAULT;
+  return Math.round(Math.min(SIDEBAR_MAX, Math.max(sidebarLimits.min, w)));
+}
+
+/** Where a drag that started at `from` is with the pointer `dx` px further: a width, or folded. */
+export function draggedWidth(from: number, dx: number): number | 'fold' {
+  const x = from + dx;
+  if (x < sidebarLimits.min - SIDEBAR_FOLD_PAST) return 'fold';
+  return sidebarWidth(x);
+}
+
+/**
+ * The width saved before the rail went (`ensydo:sidebar-width`, the column beside the rail), as the
+ * whole sidebar's: the rail's width more, so the list keeps its place. Null when none was saved.
+ */
+export function fromRailWidth(saved: string | null): number | null {
+  if (saved === null) return null;
+  let w: unknown;
+  try {
+    w = JSON.parse(saved);
+  } catch {
+    return null;
+  }
+  return typeof w === 'number' && Number.isFinite(w) && w > 0 ? w + OLD_RAIL : null;
+}

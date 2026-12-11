@@ -1,0 +1,1390 @@
+---
+/** The home page, in English (pages/index.astro) and German (pages/de/index.astro). */
+import Base from '../layouts/Base.astro';
+import { APP, DOCS, ENCRYPTION, FEATURES, guide } from '../links';
+import Shot from '../components/Shot.astro';
+import HeroName from '../components/HeroName.astro';
+import { langOf, localize, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const here = (p: string) => localize(lang, p);
+const DOCS_LANG = lang === 'en' ? undefined : 'en';
+
+type Feature = {
+  id: string;
+  guide: string;
+  shot: string;
+  device: 'browser' | 'phone';
+  eyebrow: string;
+  title: string;
+  body: string;
+  more: string;
+  alt: string;
+};
+const t = pick(lang, {
+  en: {
+    title: 'Ensydo: Secure To-Do List',
+    description:
+      'A calm, fast task manager with lists, boards, a calendar and routines. End-to-end encrypted, works offline, free on all your devices, self-hostable. Sync is the paid part.',
+    // The category in large type under the lockup: the headline alone doesn't say it's a task app.
+    subtitle: 'Tasks, notes and routines, on your own or together.',
+    lede: 'Lists, boards and a calendar. Synced across your devices, shared with the people you invite, encrypted end to end.',
+    open: 'Open the app',
+    apps: 'Get the apps',
+    highlightsLabel: 'Highlights',
+    highlights: [
+      { icon: 'lock', title: 'End-to-end encrypted', line: 'Not even we can read it, shared lists too' },
+      { icon: 'offline', title: 'Works offline', line: 'Starts on your device, no account' },
+      { icon: 'eu', title: 'Synced in the EU', line: 'On all your devices, hosted in Amsterdam' },
+      { icon: 'code', title: 'Open source', line: 'Free to use, run it on your own server' },
+    ],
+    heroDesktop: 'A board on the desktop: building a productivity app, planned in itself',
+    heroPhone: 'Today on a phone: what is due across every list',
+    heroWatch: 'Today on a Wear OS watch: the day’s tasks with their ticks and the add button',
+    features: [
+      {
+        id: 'lists',
+        guide: 'lists',
+        shot: 'task-desktop',
+        device: 'browser',
+        eyebrow: 'Lists',
+        title: 'Room for the details, out of the way until you need them',
+        body: 'Lists with sections, in areas; tags, priorities, checklists, notes in Markdown, comments and files. A task opens beside the list, so you never lose your place.',
+        more: 'More about lists',
+        alt: 'A moving list on the desktop with a task open: description, checklist and a comment',
+      },
+      {
+        id: 'board',
+        guide: 'boards',
+        shot: 'board-desktop',
+        device: 'browser',
+        eyebrow: 'Boards',
+        title: 'Any list is also a board',
+        body: 'Switch a list to columns and drag cards between its sections. Same tasks, same list, the view you need for the project at hand.',
+        more: 'More about boards',
+        alt: 'A work list as a board with the columns To do, Doing and Waiting',
+      },
+      {
+        id: 'today',
+        guide: 'today',
+        shot: 'today-phone',
+        device: 'phone',
+        eyebrow: 'Today',
+        title: 'Everything due today, from every list',
+        body: 'Today gathers what starts now, what is due soon and your routines in one place. Times, reminders, deadlines and repeats are typed in plain words: “call Grandma 6pm #family”.',
+        more: 'More about today',
+        alt: 'Today on a phone: routines, tasks from the Inbox and the Home list',
+      },
+      {
+        id: 'calendar',
+        guide: 'calendar',
+        shot: 'calendar-desktop',
+        device: 'browser',
+        eyebrow: 'Calendar',
+        title: 'Your week, with your tasks in it',
+        body: 'Timed tasks sit in the calendar next to your other calendars. Plan mode shows free hours and lets you drag what has no date yet onto the week.',
+        more: 'More about the calendar',
+        alt: 'A week in the calendar with timed tasks and deadlines',
+      },
+      {
+        id: 'habits',
+        guide: 'routines',
+        shot: 'habits-phone',
+        device: 'phone',
+        eyebrow: 'Routines',
+        title: 'Routines next to the tasks',
+        body: 'Daily or a few times a week, ticked off or counted. Streaks, history, reminders, and shared routines for doing something together.',
+        more: 'More about routines',
+        alt: 'Four routines with their week on a phone',
+      },
+    ] as Feature[],
+    wrist: {
+      eyebrow: 'Wear OS',
+      title: 'On your wrist too',
+      body: 'Add a task by voice, tick off Today and see what’s coming, right on your watch. It works with the Android app on your phone.',
+      link: 'Get the watch app',
+    },
+    allFeatures: 'All features',
+    allFeaturesLine: 'Sharing, search, reminders, imports and the rest, each with its guide.',
+    privacy: {
+      eyebrow: 'Privacy',
+      h2: 'Everything you write is encrypted. Not just the tasks.',
+      body: 'Your lists, boards, routines, comments and files are encrypted on your phone or laptop, with keys that never leave your devices. Nobody else can read them: not us, not whoever runs the server, not the company it’s hosted with.',
+      shared: 'Lists you share stay end-to-end encrypted too: everyone in them can read them, nobody else.',
+      more: 'How the encryption works →',
+      ledger: 'What the server sees compared to what you see',
+      phone: 'On your phone',
+      server: 'On the server',
+      kinds: { list: 'List', task: 'Task', habit: 'Routine', comment: 'Comment' },
+      examples: {
+        list: 'Moving to the new flat',
+        task: 'Label the boxes',
+        habit: 'Read 20 pages',
+        comment: 'Coffee machine goes last',
+      },
+      locked: 'Encrypted on your devices',
+      lockedItems: [
+        'Task titles, notes and checklists',
+        'Dates, reminders, repeats, tags and priorities',
+        'Lists, sections and boards, with their names, colours and icons',
+        'Routines and every check-in',
+        'Comments, attachments and pictures',
+        'The calendars you add and your settings',
+        'Your name and picture',
+      ],
+      known: 'What the server knows',
+      knownItems: [
+        'Your email and when you sync',
+        'How many encrypted items you have, and their sizes',
+        'Who shares a list with whom',
+        'When a reminder is due, not what for',
+      ],
+    },
+    eu: {
+      eyebrow: 'Hosted in the EU',
+      h2: 'Your data stays in the EU, and stays yours.',
+      lede: 'Encryption means nobody can read your tasks. Where they live decides whose rules apply: Ensydo Sync keeps them in the EU.',
+      stored: 'Stored in the EU',
+      storedBody:
+        'Your encrypted data sits on servers in the EU, under EU law. No US cloud provider in between.',
+      billed: 'Billed in the EU',
+      billedBody:
+        'Bought on the website, the plan is billed by an EU merchant of record, who handles payment and VAT under EU consumer law.',
+      leave: 'Free to leave',
+      leaveBody:
+        'Open source (AGPL). Export everything, or move to your own server whenever you like.',
+    },
+    pricing: {
+      eyebrow: 'Ways to use it',
+      h2: 'Free on all your devices. Sync is the paid part.',
+      why: 'Running sync costs us money, so a plan pays for it. Or run your own server.',
+      device: 'On this device',
+      free: 'Free',
+      deviceItems: [
+        'Every feature, no account',
+        'Backups to a file or folder',
+        'Move to a new phone with a backup',
+      ],
+      start: 'Start now',
+      syncTagline: 'Sync, share and back up, in the EU',
+      perMonth: ' / month',
+      perYear: 'or 40\u202f€ a year',
+      price: '4\u202f€',
+      syncItems: [
+        'All your devices, always in sync',
+        'Share lists, assign tasks, comment together',
+        'An encrypted backup off your devices, kept for you',
+        'Reminders by push on every device',
+        'People you share with join free',
+        'Stored in the EU, billed in the EU on the web',
+      ],
+      invite: 'Invite only for now',
+      own: 'Your own server',
+      ownItems: [
+        'Everything unlocked',
+        'One Docker image, Postgres, a proxy',
+        'Your sign-in: password or passkeys',
+      ],
+      selfHost: 'Self-hosting guide',
+      fine: 'Prices are not final.',
+    },
+    agents: {
+      eyebrow: 'For people who automate',
+      h2: 'Give your scripts and AI agents their own seat',
+      body: 'Ensydo’s <code>Ensydo</code> command line client works with the same encrypted lists. Pair an agent with a one-time code and it gets its own name in your lists: assign it tasks, read its comments, take its access away any time.',
+      terminal: 'Example in a terminal',
+      list: 'Groceries',
+      items: ['Oat milk', 'Coffee beans', 'Lemons'],
+      add: 'Basil',
+    },
+    faqTitle: 'Questions',
+    faq: [
+      {
+        q: 'What happens to my tasks if the hosted service stops?',
+        a: 'Every device keeps a full copy, so nothing disappears. Export a backup, or point the apps at your own server and carry on.',
+      },
+      {
+        q: 'Where is my data stored?',
+        a: 'With Ensydo Sync, on servers in the EU. It is encrypted before it leaves your device, so even there nobody can read it. On your own server, it is wherever you run it.',
+      },
+      {
+        q: 'What if I forget my password?',
+        a: 'When you set up an account you get a recovery key. With it you can reset the password and unlock your data. Without the password or the key nobody can, not even us: that is what end-to-end encryption means.',
+      },
+      {
+        q: 'Why can’t I buy sync in the Android app?',
+        a: 'Plans are sold on the web only, so prices stay the same everywhere. Buy on the website, then sign in on your phone.',
+      },
+      {
+        q: 'Can my family use my plan?',
+        a: 'People you share lists with don’t need a plan to join them. An admin of a server can also give accounts free sync.',
+      },
+      {
+        q: 'Is everything encrypted, or just the tasks?',
+        a: 'Everything you write: tasks, lists and their names, sections, boards, routines and check-ins, comments, files, your settings and the calendars you add. The server only knows what it needs to sync: your email, how much you store, who shares with whom and when reminders are due. Calendars you subscribe to by link pass through it while they’re fetched; it doesn’t keep or read them.',
+      },
+      {
+        q: 'Does it track me?',
+        a: 'No ads, no trackers, no cookies: this site only counts visits, anonymously, on our own server. With Ensydo Sync, the app’s diagnostics send timings and errors, never what you write, and you can turn them off. Anonymous usage statistics only if you say yes.',
+      },
+    ],
+    end: 'Try it now. It’s already on your device.',
+  },
+  de: {
+    title: 'Ensydo: Sichere To-do-Liste',
+    description:
+      'Ein ruhiger, schneller Aufgabenplaner mit Listen, Boards, Kalender und Routinen. Ende-zu-Ende-verschlüsselt, funktioniert offline, kostenlos auf all deinen Geräten, selbst hostbar. Bezahlt wird nur der Sync.',
+    // The headline stays English (the name is made of it): the lede carries its translation.
+    subtitle: 'Aufgaben, Notizen und Routinen, allein oder gemeinsam.',
+    lede: 'Verschlüsselt, synchronisiert, erledigt: Listen, Boards und ein Kalender, auf all deinen Geräten und geteilt mit den Leuten, die du einlädst.',
+    open: 'App öffnen',
+    apps: 'Apps holen',
+    highlightsLabel: 'Das Wichtigste',
+    highlights: [
+      { icon: 'lock', title: 'Ende-zu-Ende-verschlüsselt', line: 'Nicht mal wir können es lesen, auch geteilte Listen nicht' },
+      {
+        icon: 'offline',
+        title: 'Funktioniert offline',
+        line: 'Startet auf deinem Gerät, ohne Konto',
+      },
+      { icon: 'eu', title: 'Synchronisiert in der EU', line: 'Auf all deinen Geräten, gehostet in Amsterdam' },
+      {
+        icon: 'code',
+        title: 'Open Source',
+        line: 'Kostenlos, auch auf deinem eigenen Server',
+      },
+    ],
+    heroDesktop: 'Ein Board am Computer: Eine Produktivitäts-App, geplant in sich selbst',
+    heroPhone: 'Heute auf dem Handy: was in allen Listen ansteht',
+    heroWatch: 'Heute auf einer Wear-OS-Uhr: die Aufgaben des Tages zum Abhaken und der Hinzufügen-Knopf',
+    features: [
+      {
+        id: 'lists',
+        guide: 'lists',
+        shot: 'task-desktop',
+        device: 'browser',
+        eyebrow: 'Listen',
+        title: 'Platz für Details, aber nur, wenn du sie brauchst',
+        body: 'Listen mit Abschnitten, in Bereichen; Tags, Prioritäten, Checklisten, Notizen in Markdown, Kommentare und Dateien. Eine Aufgabe öffnet sich neben der Liste, so bleibst du, wo du warst.',
+        more: 'Mehr über Listen',
+        alt: 'Eine Umzugsliste am Computer mit einer offenen Aufgabe: Beschreibung, Checkliste und ein Kommentar',
+      },
+      {
+        id: 'board',
+        guide: 'boards',
+        shot: 'board-desktop',
+        device: 'browser',
+        eyebrow: 'Boards',
+        title: 'Jede Liste ist auch ein Board',
+        body: 'Stell eine Liste auf Spalten um und zieh Karten zwischen ihren Abschnitten hin und her. Dieselben Aufgaben, dieselbe Liste, die Ansicht, die dein Projekt gerade braucht.',
+        more: 'Mehr über Boards',
+        alt: 'Eine Arbeitsliste als Board mit den Spalten Zu erledigen, In Arbeit und Wartet',
+      },
+      {
+        id: 'today',
+        guide: 'today',
+        shot: 'today-phone',
+        device: 'phone',
+        eyebrow: 'Heute',
+        title: 'Alles, was heute ansteht, aus jeder Liste',
+        body: 'Heute sammelt, was jetzt beginnt, was bald fällig ist, und deine Routinen an einem Ort. Zeiten, Erinnerungen, Deadlines und Wiederholungen tippst du in ganz normalen Worten: „Oma anrufen 18 Uhr #familie“.',
+        more: 'Mehr über Heute',
+        alt: 'Heute auf dem Handy: Routinen, Aufgaben aus dem Eingang und der Liste Zuhause',
+      },
+      {
+        id: 'calendar',
+        guide: 'calendar',
+        shot: 'calendar-desktop',
+        device: 'browser',
+        eyebrow: 'Kalender',
+        title: 'Deine Woche, mit deinen Aufgaben darin',
+        body: 'Aufgaben mit Uhrzeit stehen im Kalender neben deinen anderen Kalendern. Im Planen-Modus siehst du freie Stunden und ziehst, was noch kein Datum hat, in die Woche.',
+        more: 'Mehr über den Kalender',
+        alt: 'Eine Woche im Kalender mit Aufgaben mit Uhrzeit und Deadlines',
+      },
+      {
+        id: 'habits',
+        guide: 'routines',
+        shot: 'habits-phone',
+        device: 'phone',
+        eyebrow: 'Routinen',
+        title: 'Routinen gleich neben den Aufgaben',
+        body: 'Täglich oder ein paarmal pro Woche, abgehakt oder gezählt. Serien, Verlauf, Erinnerungen und gemeinsame Routinen, wenn ihr etwas zusammen machen wollt.',
+        more: 'Mehr über Routinen',
+        alt: 'Vier Routinen mit ihrer Woche auf dem Handy',
+      },
+    ] as Feature[],
+    wrist: {
+      eyebrow: 'Wear OS',
+      title: 'Auch am Handgelenk',
+      body: 'Füg Aufgaben per Sprache hinzu, hak Heute ab und sieh, was ansteht, direkt auf der Uhr. Sie arbeitet mit der Android-App auf deinem Handy.',
+      link: 'Uhr-App holen',
+    },
+    allFeatures: 'Alle Funktionen',
+    allFeaturesLine: 'Teilen, Suche, Erinnerungen, Importe und der Rest, jeweils mit Anleitung.',
+    privacy: {
+      eyebrow: 'Datenschutz',
+      h2: 'Alles, was du schreibst, ist verschlüsselt. Nicht nur die Aufgaben.',
+      body: 'Deine Listen, Boards, Routinen, Kommentare und Dateien werden auf deinem Handy oder Laptop verschlüsselt, mit Schlüsseln, die deine Geräte nie verlassen. Niemand sonst kann sie lesen: nicht wir, nicht wer den Server betreibt, nicht die Firma, bei der er steht.',
+      shared: 'Geteilte Listen bleiben auch Ende-zu-Ende-verschlüsselt: Alle darin können sie lesen, sonst niemand.',
+      more: 'So funktioniert die Verschlüsselung (Englisch) →',
+      ledger: 'Was der Server sieht, verglichen mit dem, was du siehst',
+      phone: 'Auf deinem Handy',
+      server: 'Auf dem Server',
+      kinds: { list: 'Liste', task: 'Aufgabe', habit: 'Routine', comment: 'Kommentar' },
+      examples: {
+        list: 'Umzug',
+        task: 'Kartons beschriften',
+        habit: '20 Seiten lesen',
+        comment: 'Kaffeemaschine zuletzt',
+      },
+      locked: 'Verschlüsselt auf deinen Geräten',
+      lockedItems: [
+        'Titel, Notizen und Checklisten von Aufgaben',
+        'Termine, Erinnerungen, Wiederholungen, Tags und Prioritäten',
+        'Listen, Abschnitte und Boards, mit Namen, Farben und Symbolen',
+        'Routinen und jedes Abhaken',
+        'Kommentare, Anhänge und Bilder',
+        'Kalender, die du hinzufügst, und deine Einstellungen',
+        'Dein Name und dein Bild',
+      ],
+      known: 'Was der Server weiß',
+      knownItems: [
+        'Deine E-Mail-Adresse und wann du synchronisierst',
+        'Wie viele verschlüsselte Einträge du hast und wie groß sie sind',
+        'Wer eine Liste mit wem teilt',
+        'Wann eine Erinnerung fällig ist, aber nicht wofür',
+      ],
+    },
+    eu: {
+      eyebrow: 'Gehostet in der EU',
+      h2: 'Deine Daten bleiben in der EU und bleiben deine.',
+      lede: 'Die Verschlüsselung sorgt dafür, dass niemand deine Aufgaben lesen kann. Wo sie liegen, entscheidet, wessen Regeln gelten: Ensydo Sync hält sie in der EU.',
+      stored: 'Gespeichert in der EU',
+      storedBody:
+        'Deine verschlüsselten Daten liegen auf Servern in der EU, unter EU-Recht. Kein US-Cloud-Anbieter dazwischen.',
+      billed: 'Abgerechnet in der EU',
+      billedBody:
+        'Auf der Website gekauft, rechnet ein Händler aus der EU (Merchant of Record) den Tarif ab und kümmert sich um Zahlung und Mehrwertsteuer nach EU-Verbraucherrecht.',
+      leave: 'Frei zu gehen',
+      leaveBody:
+        'Open Source (AGPL). Exportiere alles oder zieh auf deinen eigenen Server um, wann immer du willst.',
+    },
+    pricing: {
+      eyebrow: 'So kannst du es nutzen',
+      h2: 'Kostenlos auf all deinen Geräten. Bezahlt wird nur der Sync.',
+      why: 'Der Sync kostet uns Geld, also bezahlt ein Tarif ihn. Oder du betreibst deinen eigenen Server.',
+      device: 'Auf diesem Gerät',
+      free: 'Kostenlos',
+      deviceItems: [
+        'Alle Funktionen, ohne Konto',
+        'Backups in eine Datei oder einen Ordner',
+        'Mit einem Backup aufs neue Handy umziehen',
+      ],
+      start: 'Jetzt loslegen',
+      syncTagline: 'Synchronisieren, teilen und sichern, in der EU',
+      perMonth: ' / Monat',
+      perYear: 'oder 40\u202f€ im Jahr',
+      price: '4\u202f€',
+      syncItems: [
+        'Alle deine Geräte, immer synchron',
+        'Listen teilen, Aufgaben zuweisen, gemeinsam kommentieren',
+        'Ein verschlüsseltes Backup außerhalb deiner Geräte, für dich aufbewahrt',
+        'Erinnerungen per Push auf jedem Gerät',
+        'Wer mit dir teilt, ist kostenlos dabei',
+        'Gespeichert in der EU, im Web abgerechnet in der EU',
+      ],
+      invite: 'Vorerst nur mit Einladung',
+      own: 'Dein eigener Server',
+      ownItems: [
+        'Alles freigeschaltet',
+        'Ein Docker-Image, Postgres, ein Proxy',
+        'Deine Anmeldung: Passwort oder Passkeys',
+      ],
+      selfHost: 'Anleitung zum Selbsthosten (Englisch)',
+      fine: 'Die Preise sind noch nicht endgültig.',
+    },
+    agents: {
+      eyebrow: 'Für alle, die automatisieren',
+      h2: 'Gib deinen Skripten und KI-Agenten einen eigenen Platz',
+      body: 'Der Kommandozeilen-Client <code>Ensydo</code> von Ensydo arbeitet mit denselben verschlüsselten Listen. Verbinde einen Agenten mit einem Einmalcode, und er bekommt seinen eigenen Namen in deinen Listen: Weise ihm Aufgaben zu, lies seine Kommentare, nimm ihm den Zugang jederzeit wieder weg.',
+      terminal: 'Beispiel im Terminal',
+      list: 'Einkaufen',
+      items: ['Hafermilch', 'Kaffeebohnen', 'Zitronen'],
+      add: 'Basilikum',
+    },
+    faqTitle: 'Fragen',
+    faq: [
+      {
+        q: 'Was passiert mit meinen Aufgaben, wenn der gehostete Dienst eingestellt wird?',
+        a: 'Jedes Gerät hat eine vollständige Kopie, es geht also nichts verloren. Exportiere ein Backup oder verbinde die Apps mit deinem eigenen Server und mach einfach weiter.',
+      },
+      {
+        q: 'Wo werden meine Daten gespeichert?',
+        a: 'Bei Ensydo Sync auf Servern in der EU. Sie werden verschlüsselt, bevor sie dein Gerät verlassen, also kann sie auch dort niemand lesen. Auf deinem eigenen Server liegen sie dort, wo du ihn betreibst.',
+      },
+      {
+        q: 'Was, wenn ich mein Passwort vergesse?',
+        a: 'Wenn du ein Konto einrichtest, bekommst du einen Wiederherstellungsschlüssel. Damit kannst du das Passwort zurücksetzen und deine Daten entsperren. Ohne Passwort oder Schlüssel kann das niemand, auch wir nicht: Genau das bedeutet Ende-zu-Ende-Verschlüsselung.',
+      },
+      {
+        q: 'Warum kann ich den Sync nicht in der Android-App kaufen?',
+        a: 'Tarife gibt es nur im Web, damit die Preise überall gleich bleiben. Kauf auf der Website und melde dich dann auf dem Handy an.',
+      },
+      {
+        q: 'Kann meine Familie meinen Tarif nutzen?',
+        a: 'Wer mit dir eine Liste teilt, braucht keinen eigenen Tarif, um mitzumachen. Wer einen Server verwaltet, kann Konten außerdem kostenlosen Sync geben.',
+      },
+      {
+        q: 'Ist alles verschlüsselt oder nur die Aufgaben?',
+        a: 'Alles, was du schreibst: Aufgaben, Listen und ihre Namen, Abschnitte, Boards, Routinen und jedes Abhaken, Kommentare, Dateien, deine Einstellungen und die Kalender, die du hinzufügst. Der Server weiß nur, was er zum Synchronisieren braucht: deine E-Mail-Adresse, wie viel du speicherst, wer mit wem teilt und wann Erinnerungen fällig sind. Kalender, die du per Link abonnierst, gehen beim Abrufen durch ihn hindurch; er speichert und liest sie nicht.',
+      },
+      {
+        q: 'Werde ich getrackt?',
+        a: 'Keine Werbung, keine Tracker, keine Cookies: Diese Website zählt nur Besuche, anonym, auf unserem eigenen Server. Mit Ensydo Sync senden die Diagnosedaten der App Zeiten und Fehler, nie das, was du schreibst, und du kannst sie abschalten. Anonyme Nutzungsstatistiken nur, wenn du zustimmst.',
+      },
+    ],
+    end: 'Probier es gleich aus. Es ist schon auf deinem Gerät.',
+  },
+});
+let phones = 0;
+// The server's side of the privacy ledger: what the four lines look like there. Made up, but
+// fixed (a seeded generator), so every build shows the same.
+const cipher = (() => {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  // xorshift32
+  let x = 0x9e3779b9;
+  const next = () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return x >>> 0;
+  };
+  return Array.from({ length: 4 }, () => Array.from({ length: 64 }, () => abc[next() >>> 26]).join(''));
+})();
+
+// The hero's highlights on the gradient sheet (the K hero): icon inline with a bold title, a
+// short line below. lucide icons; the EU's twelve stars in the text colour.
+const icons = {
+  lock: "<rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/>",
+  offline:
+    "<path d='M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M16.85 11.25a10 10 0 0 1 2.22 1.68M5 13a10 10 0 0 1 5.24-2.76'/><path d='m2 2 20 20'/>",
+  code: "<path d='m18 16 4-4-4-4'/><path d='m6 8-4 4 4 4'/><path d='m14.5 4-5 16'/>",
+};
+const stars = Array.from({ length: 12 }, (_, i) => {
+  const a = (i * Math.PI) / 6;
+  return `<circle cx='${(12 + 8.2 * Math.sin(a)).toFixed(2)}' cy='${(12 - 8.2 * Math.cos(a)).toFixed(2)}' r='1.5'/>`;
+}).join('');
+const icon = (i: keyof typeof icons | 'eu') =>
+  i === 'eu'
+    ? `<svg viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>${stars}</svg>`
+    : `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>${icons[i]}</svg>`;
+const highlights = t.highlights as { icon: keyof typeof icons | 'eu'; title: string; line: string }[];
+---
+
+<Base title={t.title} description={t.description}>
+  <section class="hero wrap">
+    <div class="intro">
+      <HeroName />
+      <div>
+        <p class="subtitle">{t.subtitle}</p>
+        <p class="lede">{t.lede}</p>
+        <div class="ctas">
+          <a class="btn primary" href={`${APP}?ref=site-hero`} data-umami-event="open-app">{t.open} <span aria-hidden="true">→</span></a>
+          <a class="btn fold ghost" href={here('/download/')}>{t.apps}</a>
+        </div>
+      </div>
+    </div>
+    <div class="sheet fold">
+      <ul class="highlights" aria-label={t.highlightsLabel}>
+        {
+          highlights.map((h) => (
+            <li>
+              <strong>
+                <Fragment set:html={icon(h.icon)} />
+                {h.title}
+              </strong>
+              <span>{h.line}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div class="hero-shot">
+      <div class="desk">
+        <Shot name="hero-desktop" device="browser" alt={t.heroDesktop} eager class="hero-desktop" />
+      </div>
+      <Shot name="hero-phone" device="phone" alt={t.heroPhone} eager class="hero-phone" />
+      <Shot name="hero-watch" device="watch" alt={t.heroWatch} eager class="hero-watch" />
+    </div>
+  </section>
+
+  <section id="features" class="features wrap">
+    {
+      t.features.map((f) => (
+        <article
+          class:list={['feature', f.device, { flip: f.device === 'phone' && phones++ % 2 === 1 }]}
+          id={f.id}
+        >
+          <div class="feature-text">
+            <p class="eyebrow">{f.eyebrow}</p>
+            <h2>{f.title}</h2>
+            <p>{f.body}</p>
+            <a class="guide-link" href={here(guide(f.guide))}>
+              {f.more} <span aria-hidden="true">→</span>
+            </a>
+          </div>
+          <div class="feature-shot">
+            <Shot name={f.shot} device={f.device} alt={f.alt} />
+          </div>
+        </article>
+      ))
+    }
+    <article class="feature phone watch" id="watch">
+      <div class="feature-text">
+        <p class="eyebrow">{t.wrist.eyebrow}</p>
+        <h2>{t.wrist.title}</h2>
+        <p>{t.wrist.body}</p>
+        <a class="guide-link" href={here('/download/#wear')}>
+          {t.wrist.link} <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <div class="feature-shot">
+        <Shot name="hero-watch" device="watch" alt={t.heroWatch} />
+      </div>
+    </article>
+    <div class="all-features">
+      <a class="btn" href={here(FEATURES)}>{t.allFeatures} <span aria-hidden="true">→</span></a>
+      <span>{t.allFeaturesLine}</span>
+    </div>
+  </section>
+
+  <section id="privacy" class="privacy">
+    <div class="wrap privacy-in">
+      <div class="privacy-text">
+        <p class="eyebrow">{t.privacy.eyebrow}</p>
+        <h2>{t.privacy.h2}</h2>
+        <p>{t.privacy.body}</p>
+        <p>{t.privacy.shared}</p>
+        <a class="more" href={ENCRYPTION} hreflang={DOCS_LANG}>{t.privacy.more}</a>
+      </div>
+      <div class="ledger" aria-label={t.privacy.ledger}>
+        <div class="col">
+          <h3>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" /></svg>
+            {t.privacy.phone}
+          </h3>
+          <ul>
+            <li><span class="kind">{t.privacy.kinds.list}</span>{t.privacy.examples.list}</li>
+            <li><span class="kind">{t.privacy.kinds.task}</span>{t.privacy.examples.task}</li>
+            <li><span class="kind">{t.privacy.kinds.habit}</span>{t.privacy.examples.habit}</li>
+            <li><span class="kind">{t.privacy.kinds.comment}</span>{t.privacy.examples.comment}</li>
+          </ul>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="col server">
+          <h3>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" /><rect width="20" height="8" x="2" y="14" rx="2" /><path d="M6 6h.01M6 18h.01" /></svg>
+            {t.privacy.server}
+          </h3>
+          <!-- Ciphertext runs on past the card's edge: it's longer than anything it hides. -->
+          <ul class="cipher">
+            {cipher.map((c) => <li>{c}</li>)}
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="wrap split">
+      <div class="locked">
+        <h3><span class="icon lock" aria-hidden="true"></span>{t.privacy.locked}</h3>
+        <ul>
+          {t.privacy.lockedItems.map((i) => <li>{i}</li>)}
+        </ul>
+      </div>
+      <div class="known">
+        <h3><span class="icon eye" aria-hidden="true"></span>{t.privacy.known}</h3>
+        <ul>
+          {t.privacy.knownItems.map((i) => <li>{i}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="eu" class="eu wrap">
+    <p class="eyebrow eu-flag">{t.eu.eyebrow}</p>
+    <h2>{t.eu.h2}</h2>
+    <p class="lede-sm">{t.eu.lede}</p>
+    <div class="eu-cards">
+      <div class="server">
+        <h3>{t.eu.stored}</h3>
+        <p>{t.eu.storedBody}</p>
+      </div>
+      <div class="billing">
+        <h3>{t.eu.billed}</h3>
+        <p>{t.eu.billedBody}</p>
+      </div>
+      <div class="leave">
+        <h3>{t.eu.leave}</h3>
+        <p>{t.eu.leaveBody}</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" class="pricing wrap">
+    <p class="eyebrow">{t.pricing.eyebrow}</p>
+    <h2>{t.pricing.h2}</h2>
+    <p class="why">{t.pricing.why}</p>
+    <div class="tiers">
+      <div class="tier">
+        <h3>{t.pricing.device}</h3>
+        <p class="price">{t.pricing.free}</p>
+        <ul>
+          {t.pricing.deviceItems.map((i) => <li>{i}</li>)}
+        </ul>
+        <a class="btn" href={`${APP}?ref=site-pricing-free`} data-umami-event="open-app">{t.pricing.start}</a>
+      </div>
+      <div class="tier main">
+        <h3>Ensydo Sync</h3>
+        <p class="tagline">{t.pricing.syncTagline}</p>
+        <p class="price">{t.pricing.price}<small>{t.pricing.perMonth}</small> <span>{t.pricing.perYear}</span></p>
+        <ul>
+          {t.pricing.syncItems.map((i) => <li>{i}</li>)}
+        </ul>
+        <a class="btn primary" href={`${APP}?ref=site-pricing`} data-umami-event="start-syncing">{t.pricing.invite}</a>
+      </div>
+      <div class="tier">
+        <h3>{t.pricing.own}</h3>
+        <p class="price">{t.pricing.free}</p>
+        <ul>
+          {t.pricing.ownItems.map((i) => <li>{i}</li>)}
+        </ul>
+        <a class="btn" href={`${DOCS}self-hosting/quick-start/`} hreflang={DOCS_LANG}>{t.pricing.selfHost}</a>
+      </div>
+    </div>
+    <p class="fine center">{t.pricing.fine}</p>
+  </section>
+
+  <section class="agents wrap">
+    <div>
+      <p class="eyebrow">{t.agents.eyebrow}</p>
+      <h2>{t.agents.h2}</h2>
+      <p set:html={t.agents.body} />
+    </div>
+    <pre aria-label={t.agents.terminal}><code><span class="dim">$</span> ensydo ls {t.agents.list}
+{t.agents.items.map((i) => `○ ${i}\n`)}<span class="dim">$</span> ensydo add "{t.agents.add}" --list {t.agents.list}
+<span class="ok">Added</span> to {t.agents.list}</code></pre>
+  </section>
+
+  <section class="faq wrap">
+    <h2>{t.faqTitle}</h2>
+    {
+      t.faq.map((f) => (
+        <details>
+          <summary>{f.q}</summary>
+          <p>{f.a}</p>
+        </details>
+      ))
+    }
+  </section>
+
+  <section class="end wrap">
+    <h2>{t.end}</h2>
+    <a class="btn primary" href={`${APP}?ref=site-cta`} data-umami-event="open-app">{t.open} <span aria-hidden="true">→</span></a>
+  </section>
+</Base>
+
+<style>
+  /* Hero (the K design): headline left, lede and buttons right, then the gradient sheet with the
+     four highlights, the app overlapping its lower edge. Colours: the --brand-* tokens (tokens.css). */
+  .hero {
+    padding-block: 56px 32px;
+  }
+  /* Centred: the headline folds towards the middle and the lockup ends over the lede (the user's
+     pick, 2026-11-29: a left-aligned lockup left the right side empty) */
+  .intro {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 24px;
+    margin-bottom: 40px;
+  }
+  .intro .ctas {
+    justify-content: center;
+  }
+  .subtitle {
+    margin: 0 0 10px;
+    font-size: clamp(22px, 2.6vw, 28px);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .lede {
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--muted);
+    /* centred under the wider subtitle */
+    margin: 0 auto 20px;
+    max-width: 44ch;
+  }
+  .ctas {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  /* 56 px tall, 16 px folds */
+  .ctas .btn {
+    --fold: 16px;
+    font-size: 16px;
+    font-weight: 650;
+    padding: 14px 20px;
+  }
+  .sheet {
+    --fold: 44px;
+    background: var(--brand-gradient);
+    color: var(--brand-ink);
+    border-radius: 20px;
+    padding: 30px clamp(20px, 3vw, 36px) 128px;
+  }
+  .highlights {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    /* Four in a row with room between the titles: each column at least
+       as wide as its title (the lines below don't widen it, they wrap), the rest shared equally,
+       48 px between. 2×2 only once the titles no longer fit. */
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+    gap: 22px 48px;
+  }
+  .highlights strong {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 16.5px;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+  .highlights :global(svg) {
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+  .highlights span {
+    display: block;
+    /* sized by the column, not sizing it */
+    width: 0;
+    min-width: 100%;
+    margin-top: 6px;
+    font-size: 15.5px;
+    line-height: 1.4;
+    text-wrap: balance;
+    color: color-mix(in srgb, var(--brand-ink) 93%, transparent);
+  }
+  /* The app overlaps the sheet's lower edge: the desktop shot (no folded corner), the phone over its bottom right corner like main's hero. */
+  .hero-shot {
+    position: relative;
+    margin: -100px clamp(16px, 3vw, 36px) 0;
+    padding-right: min(14%, 140px);
+    padding-bottom: 40px;
+  }
+  .hero-shot :global(.hero-desktop) {
+    width: 100%;
+  }
+  .hero-shot :global(.hero-phone) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(28%, 270px);
+  }
+  /* The watch in front of the browser's bottom left corner, across its lower edge. Like the phone it
+     stands on the hero's baseline (its case's bottom on the phone's bottom), at 60 % of the phone's
+     width (larger than true scale). */
+  .hero-shot :global(.hero-watch) {
+    position: absolute;
+    left: max(-2%, -24px);
+    bottom: 0;
+    width: calc(min(28%, 270px) * 0.6);
+  }
+  @media (max-width: 980px) {
+    .highlights {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 760px) {
+    .hero {
+      padding-top: 36px;
+    }
+    .intro {
+      margin-bottom: 28px;
+    }
+  }
+  @media (max-width: 640px) {
+    .highlights {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+    }
+    /* Phones: the app first, right under the buttons (the first screen shows a task list), the
+       highlights' sheet behind its lower part */
+    .hero {
+      display: flex;
+      flex-direction: column;
+    }
+    .hero-shot {
+      order: 1;
+      margin-block: 0 -96px;
+      padding: 0;
+      z-index: 1;
+    }
+    .sheet {
+      --fold: 34px;
+      order: 2;
+      padding-top: 120px;
+      padding-bottom: 30px;
+    }
+    .desk {
+      display: none;
+    }
+    .hero-shot :global(.hero-phone) {
+      position: static;
+      width: 64%;
+      margin-inline: auto;
+    }
+    /* …and the watch over the phone's bottom left */
+    .hero-shot :global(.hero-watch) {
+      /* as far left as the page allows: it covers less of the phone's list */
+      left: -6%;
+      width: calc(64% * 0.6);
+    }
+  }
+
+  .fine {
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 16px;
+  }
+  .center {
+    text-align: center;
+  }
+
+  /* Features */
+  .features {
+    display: grid;
+    gap: 120px;
+    padding-block: 96px;
+  }
+  .feature {
+    display: grid;
+    gap: 48px;
+    align-items: center;
+  }
+  .feature.phone {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+    justify-content: center;
+    max-width: 900px;
+    margin-inline: auto;
+  }
+  .feature.phone.flip {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  }
+  .feature.flip .feature-shot {
+    order: -1;
+  }
+  .feature.browser .feature-text {
+    max-width: 640px;
+  }
+  .feature h2 {
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 700;
+    margin-block: 10px 14px;
+  }
+  .guide-link {
+    display: inline-block;
+    margin-top: 16px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .guide-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* The watch app, a feature like the others: the hero's watch shot, a watch's size */
+  #watch {
+    scroll-margin-top: 120px;
+  }
+  .feature.watch .feature-shot {
+    width: min(100%, 280px);
+    justify-self: center;
+  }
+  .all-features {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .feature p:not(.eyebrow) {
+    color: var(--muted);
+    font-size: 18px;
+    margin: 0;
+  }
+  @media (max-width: 760px) {
+    .features {
+      gap: 80px;
+      padding-block: 64px;
+    }
+    .feature.phone,
+    .feature.phone.flip {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .feature.phone .feature-shot {
+      width: 76%;
+      margin-inline: auto;
+      order: 0;
+    }
+    .feature.watch .feature-shot {
+      width: 62%;
+    }
+  }
+
+  /* Privacy */
+  .privacy {
+    background: var(--panel);
+    border-block: 1px solid var(--line);
+    padding-block: 96px;
+  }
+  .privacy-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 56px;
+    align-items: center;
+  }
+  .privacy h2 {
+    font-size: clamp(28px, 3.6vw, 40px);
+    margin-block: 10px 14px;
+  }
+  .privacy p:not(.eyebrow) {
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .more {
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .ledger {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .arrow {
+    align-self: center;
+  }
+  .col {
+    background: var(--app-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow-lg);
+  }
+  .col h3 {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .col h3 svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .col ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    font-size: 15px;
+  }
+  .col li {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    height: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cipher li {
+    display: block;
+    line-height: 24px;
+    text-overflow: clip;
+  }
+  .kind {
+    flex: none;
+    width: 66px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+    gap: 16px;
+    margin-top: 56px;
+  }
+  .split > div {
+    background: var(--app-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+  }
+  .split h3 {
+    font-size: 17px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .split ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    display: grid;
+    gap: 8px;
+  }
+  .split li {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .split li::before {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    translate: 0 2px;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .locked li::before,
+  .locked .icon {
+    color: var(--safe);
+    --icon: var(--icon-lock);
+  }
+  .known li::before {
+    --icon: var(--icon-dot);
+  }
+  .known .icon {
+    --icon: var(--icon-eye);
+    color: var(--muted);
+  }
+  .icon {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: color-mix(in oklch, currentColor 14%, transparent);
+    position: relative;
+  }
+  .icon::after {
+    content: '';
+    position: absolute;
+    inset: 7px;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .split {
+    --icon-lock: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/></svg>");
+    --icon-eye: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0'/><circle cx='12' cy='12' r='3'/></svg>");
+    --icon-dot: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='4' fill='black'/></svg>");
+    --safe: oklch(0.55 0.13 155);
+  }
+  :global([data-theme='dark']) .split {
+    --safe: oklch(0.75 0.14 155);
+  }
+  @media (max-width: 760px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .cipher li {
+    font-family: ui-monospace, 'SF Mono', monospace;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .arrow {
+    color: var(--muted);
+    font-size: 22px;
+  }
+  @media (max-width: 1100px) {
+    .privacy-in {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 480px) {
+    .ledger {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .arrow {
+      transform: rotate(90deg);
+      justify-self: center;
+    }
+  }
+
+  /* EU */
+  .eu {
+    padding-block: 112px 0;
+    text-align: center;
+  }
+  .eu h2 {
+    font-size: clamp(28px, 3.6vw, 40px);
+    margin: 10px auto 14px;
+    max-width: 720px;
+  }
+  .lede-sm {
+    color: var(--muted);
+    font-size: 18px;
+    max-width: 620px;
+    margin: 0 auto 40px;
+  }
+  .eu-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    text-align: left;
+  }
+  .eu-cards > div {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--app-bg);
+    padding: 24px;
+  }
+  .eu-cards > div::before {
+    content: '';
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin-bottom: 14px;
+    background: var(--accent-mark);
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .eu-cards .server {
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='8' x='2' y='2' rx='2'/><rect width='20' height='8' x='2' y='14' rx='2'/><path d='M6 6h.01M6 18h.01'/></svg>");
+  }
+  .eu-cards .billing {
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='14' x='2' y='5' rx='2'/><path d='M2 10h20'/></svg>");
+  }
+  .eu-cards .leave {
+    --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/></svg>");
+  }
+  .eu-flag::before {
+    content: '';
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    vertical-align: -4px;
+    background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='12' fill='%23003399'/><circle cx='12.00' cy='5.80' r='1.05' fill='%23ffcc00'/><circle cx='15.10' cy='6.63' r='1.05' fill='%23ffcc00'/><circle cx='17.37' cy='8.90' r='1.05' fill='%23ffcc00'/><circle cx='18.20' cy='12.00' r='1.05' fill='%23ffcc00'/><circle cx='17.37' cy='15.10' r='1.05' fill='%23ffcc00'/><circle cx='15.10' cy='17.37' r='1.05' fill='%23ffcc00'/><circle cx='12.00' cy='18.20' r='1.05' fill='%23ffcc00'/><circle cx='8.90' cy='17.37' r='1.05' fill='%23ffcc00'/><circle cx='6.63' cy='15.10' r='1.05' fill='%23ffcc00'/><circle cx='5.80' cy='12.00' r='1.05' fill='%23ffcc00'/><circle cx='6.63' cy='8.90' r='1.05' fill='%23ffcc00'/><circle cx='8.90' cy='6.63' r='1.05' fill='%23ffcc00'/></svg>");
+  }
+  .eu-cards h3 {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+  .eu-cards p {
+    color: var(--muted);
+    margin: 0;
+  }
+  @media (max-width: 860px) {
+    .eu-cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Pricing */
+  .pricing {
+    padding-block: 112px 64px;
+    text-align: center;
+  }
+  .pricing h2 {
+    font-size: clamp(28px, 3.6vw, 40px);
+    margin: 10px auto 12px;
+    max-width: 720px;
+  }
+  .pricing .why {
+    color: var(--muted);
+    margin: 0 auto 40px;
+    max-width: 560px;
+    text-wrap: balance;
+  }
+  .tiers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    text-align: left;
+  }
+  .tier {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--app-bg);
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tier.main {
+    border: 2px solid var(--accent-mark);
+    box-shadow: var(--shadow-lg);
+  }
+  .tier h3 {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .tagline {
+    margin: 0;
+    color: var(--eyebrow);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .price {
+    font-size: 34px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    margin: 4px 0 8px;
+  }
+  .price small {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .price span {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .tier ul {
+    margin: 0 0 22px;
+    padding-left: 20px;
+    color: var(--muted);
+    flex: 1;
+  }
+  .tier li {
+    margin-block: 4px;
+  }
+  .tier .btn {
+    justify-content: center;
+  }
+  @media (max-width: 860px) {
+    .tiers {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tier.main {
+      order: -1;
+    }
+  }
+
+  /* Agents */
+  .agents {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: center;
+    padding-block: 64px;
+  }
+  .agents h2 {
+    font-size: clamp(26px, 3.2vw, 34px);
+    margin-block: 10px 14px;
+  }
+  .agents p:not(.eyebrow) {
+    color: var(--muted);
+    font-size: 17px;
+  }
+  code {
+    font-family: ui-monospace, 'SF Mono', monospace;
+    font-size: 0.92em;
+  }
+  pre {
+    margin: 0;
+    background: var(--bezel);
+    color: oklch(0.92 0.005 286);
+    border-radius: var(--radius);
+    padding: 22px;
+    font-size: 14px;
+    line-height: 1.7;
+    overflow-x: auto;
+    box-shadow: var(--shadow-lg);
+  }
+  .dim {
+    color: oklch(0.6 0.01 286);
+  }
+  .ok {
+    color: oklch(0.78 0.14 155);
+  }
+  @media (max-width: 860px) {
+    .agents {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* FAQ */
+  .faq {
+    max-width: 760px;
+    padding-block: 64px;
+  }
+  .faq h2 {
+    font-size: clamp(26px, 3.2vw, 34px);
+    margin-bottom: 20px;
+  }
+  details {
+    border-bottom: 1px solid var(--line);
+    padding-block: 16px;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 17px;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  summary::after {
+    content: '+';
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 22px;
+    line-height: 1;
+  }
+  details[open] summary::after {
+    content: '−';
+  }
+  details p {
+    color: var(--muted);
+    margin: 10px 0 0;
+  }
+
+  .end {
+    text-align: center;
+    padding-block: 72px 96px;
+  }
+  .end h2 {
+    font-size: clamp(28px, 4vw, 44px);
+    margin-bottom: 28px;
+  }
+</style>

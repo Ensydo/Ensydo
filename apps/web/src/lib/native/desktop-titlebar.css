@@ -1,0 +1,93 @@
+/* The desktop app's title bar (apps/desktop src/titlebar.ts, pFNrQfIP; docs/architecture/desktop.md,
+   "Title bar"). Only the desktop app loads this: its preload injects it (webFrame.insertCSS) before
+   the page paints, so nothing of it is in the web app's start (start-budget.json).
+
+   The system's bar is hidden, its window buttons drawn over the page's top right in a band
+   --titlebar high (Window Controls Overlay, env(titlebar-area-*); 0 in full screen and off screen).
+   The page leaves the band free (the desktop shell's sidebar head sits in it, left of the buttons)
+   and makes it the window's handle: dragged it moves the window, double-clicked it maximizes.
+   What's clickable in it, or floats over it, isn't the handle (no-drag: the window would take its
+   clicks). The selectors are as specific as the rules they adjust, or more, with their !important:
+   an injected sheet's place in the cascade isn't the app's to pick. */
+:root {
+  --titlebar: env(titlebar-area-height, 0px);
+}
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 0px);
+  height: var(--titlebar);
+  pointer-events: none;
+  app-region: drag;
+}
+:is(
+  [data-testid='sidebar-head'] :is(a, button),
+  [role='dialog'],
+  [role='alertdialog'],
+  [role='menu'],
+  [role='listbox'],
+  [role='tooltip'],
+  [data-bits-floating-content-wrapper]
+) {
+  app-region: no-drag;
+}
+
+/* Under the band: the start screen, a side sheet, what covers the window (the file viewer, the
+   image and drawing editors, the passkey step), the activity card and a narrow window's page */
+.auth-page.auth-page {
+  padding-top: var(--titlebar);
+}
+html [data-slot='sheet-content']:is([data-side='left'], [data-side='right']) {
+  top: var(--titlebar) !important;
+  height: auto !important;
+}
+html [data-testid='file-viewer'] > :first-child {
+  padding-top: max(0.25rem, var(--titlebar)) !important;
+}
+html
+  :is([data-testid='image-editor'], [data-testid='drawing-editor'], [data-testid='passkey-step']) {
+  padding-top: var(--titlebar) !important;
+}
+html[data-glass-phone] [data-testid='activity-card'] {
+  top: max(0.625rem, calc(var(--titlebar) + 0.5rem)) !important;
+}
+html:not([data-glass-phone]) [data-testid='activity-card'] {
+  top: max(0.625rem, var(--titlebar)) !important;
+}
+html[data-islands][data-glass-phone] [data-list-pane] > [data-page-top][data-page-top] {
+  padding-top: var(--titlebar) !important;
+}
+
+@media (min-width: 40rem) {
+  .auth-page.auth-page {
+    padding-top: max(1.5rem, var(--titlebar));
+  }
+}
+
+/* The desktop shell (routes/redesign.css): the sidebar head's first row centred in the band, the
+   sheet under it with 10 px less above the list's heading; the start's skeleton the same */
+@media (min-width: 48rem) {
+  html:root[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state]
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    > [data-slot='sidebar-inner'] {
+    padding-top: calc(round(0.25rem, 1px) - min(var(--titlebar), 2px)) !important;
+  }
+  html [data-testid='sidebar-head'][data-testid] {
+    padding-top: calc(12px - min(var(--titlebar), 12px)) !important;
+  }
+  html:root:not([data-glass-phone]) [data-slot='sidebar-inset'][data-slot] {
+    margin-top: max(var(--island-inset), var(--titlebar)) !important;
+  }
+  html header.group\/header {
+    padding-top: calc(2rem - min(var(--titlebar), 10px)) !important;
+  }
+  html[data-shell='app'] #boot-shell .bs-side.bs-side {
+    padding-top: calc(16px - min(var(--titlebar), 14px));
+  }
+  html[data-shell='app'] #boot-shell .bs-main.bs-main {
+    margin-top: max(var(--island-inset, 10px), var(--titlebar));
+  }
+}

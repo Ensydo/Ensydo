@@ -1,0 +1,173 @@
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
+
+/**
+ * A new version of the app arriving while a page of the old one is open (lib/update.ts,
+ * service-worker/index.ts; 4xV0Ca4a): the page opens from the cached old version, untouched, and
+ * the new worker takes over seconds later, as on most starts after a release (HyperDX
+ * over a week: 24 of 64 web starts the first on a new version, 10 of them a second start
+ * within 10 min of the one before).
+ *
+ * Playwright can't change the worker script the browser fetches (neither routes nor CDP's Fetch
+ * see that request), so the open page is made the older version instead: its version's cache
+ * copied under another version's name, with a file only that version has (a lazy part the
+ * newer one changed), and the page saying it runs that version. The new worker is the same
+ * script at another address (a new script address installs a new worker).
+ */
+const OLD = 'older';
+const OLD_ONLY = '/_app/immutable/chunks/older-only.js';
+
+async function olderPage(page: Page) {
+  await page.evaluate(
+    async ({ old, only }) => {
+      const current = (await caches.keys()).find((k) => k.startsWith('shell-'))!;
+      const from = await caches.open(current);
+      const to = await caches.open(`shell-${old}`);
+      for (const req of await from.keys()) await to.put(req, (await from.match(req))!);
+      await to.put(
+        only,
+        new Response('// older', { headers: { 'content-type': 'text/javascript' } }),
+      );
+      navigator.serviceWorker.controller!.postMessage({ type: 'page', version: old });
+    },
+    { old: OLD, only: OLD_ONLY },
+  );
+}
+
+/** A new worker installs and takes over the open pages (as after a deploy) */
+async function arrive(page: Page) {
+  test.setTimeout(120_000);
+  await page.evaluate(() => {
+    // Noted where a reload keeps it (the tab's session storage).
+    navigator.serviceWorker.addEventListener('controllerchange', () =>
+      sessionStorage.setItem('e2e:taken', '1'),
+    );
+    return navigator.serviceWorker.register('/service-worker.js?next', { type: 'module' });
+  });
+  await expect
+    .poll(
+      () => page.evaluate(() => sessionStorage.getItem('e2e:taken')).catch(() => null),
+      // It installs the whole version first (~360 files): over 30 s next to a full suite's
+      // other workers once (ruEDnnlU).
+      { timeout: 60_000 },
+    )
+    .toBe('1');
+}
+
+/** The paths a cache holds, null when there's no such cache */
+const cached = (page: Page, name: string) =>
+  page.evaluate(
+    async (n) =>
+      (await caches.has(n))
+        ? (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)
+        : null,
+    name,
+  );
+
+/** A started page of the account, from the cached version and not touched yet */
+async function started(ctx: BrowserContext, user: string) {
+  const a = await ctx.newPage();
+  await setUp(a, user, (s) => s.tasks(s.inbox, ['Kept']));
+  await a.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const res = await a.reload();
+  expect(res?.fromServiceWorker()).toBe(true);
+  await expect(tasks(a)).toHaveCount(1);
+  return a;
+}
+
+test('a new version arriving right after a start takes over without reloading the page, which goes on loading its own files (4xV0Ca4a)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext(withServiceWorker);
+  const a = await started(ctx, `e2e-update-${Date.now()}`);
+  await olderPage(a);
+  let loads = 0;
+  a.on('load', () => loads++);
+  await a.evaluate(() => ((window as unknown as { started: number }).started = 1));
+  await arrive(a);
+  // Long enough for the reload the old code did at once (after up to 2 s for unsaved text).
+  await a.waitForTimeout(3000);
+  expect(loads).toBe(0);
+  expect(await a.evaluate(() => (window as unknown as { started?: number }).started)).toBe(1);
+  // Its own version's file the new one doesn't have still loads.
+  expect(await a.evaluate((p) => fetch(p).then((r) => r.text()), OLD_ONLY)).toBe('// older');
+  // Kept for the page: only that file, not the older version's shell (a start would open the
+  // older version from it) nor the files the new version's cache has too.
+  expect(await cached(a, `shell-${OLD}`)).toEqual([OLD_ONLY]);
+  // A new start opens the new version, which works.
+  const b = await ctx.newPage();
+  const res = await b.goto('/');
+  expect(res?.fromServiceWorker()).toBe(true);
+  await expect(tasks(b)).toHaveCount(1);
+  await ctx.close();
+});
+
+test('the older version files go once no page of it is open (4xV0Ca4a)', async ({ browser }) => {
+  const ctx = await browser.newContext(withServiceWorker);
+  const a = await started(ctx, `e2e-update-gone-${Date.now()}`);
+  await olderPage(a);
+  await arrive(a);
+  await expect.poll(() => cached(a, `shell-${OLD}`)).toEqual([OLD_ONLY]);
+  // The page goes; the next start, on the new version, clears up after it.
+  const b = await ctx.newPage();
+  await a.close();
+  await b.goto('/');
+  await expect(tasks(b)).toHaveCount(1);
+  await expect.poll(() => cached(b, `shell-${OLD}`)).toBeNull();
+  await ctx.close();
+});
+
+test("the app's own reload waits for the connection where no service worker can answer it: not the browser's offline page (U3IMpruF)", async ({
+  browser,
+}) => {
+  // A device whose worker isn't there yet (a new one; one that blocks them).
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await setUp(
+    page,
+    `e2e-offline-reload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    (s) => s.tasks(s.inbox, ['Still here']),
+  );
+  await expect(tasks(page).filter({ hasText: 'Still here' })).toBeVisible();
+  await ctx.setOffline(true);
+  // One of the app's own reloads (update.ts: a file of this version is gone; also a 426, a 401).
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })),
+  );
+  // (A reload offline lands at once on the browser's error page.)
+  await page.waitForTimeout(1000);
+  expect(page.url()).toMatch(/^https?:/);
+  await expect(tasks(page).filter({ hasText: 'Still here' })).toBeVisible();
+  // Back online: the reload it asked for goes ahead.
+  const reloaded = page.waitForEvent('load');
+  await ctx.setOffline(false);
+  await reloaded;
+  await expect(tasks(page).filter({ hasText: 'Still here' })).toBeVisible();
+  await ctx.close();
+});
+
+test('a version the server no longer syncs with offers Update, not Send feedback, which reloads into the new one (BEDaDKMt)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-too-old-${Date.now()}`, (s) => s.tasks(s.inbox, ['Kept']));
+  // The server's answer to a version it no longer syncs with (routes/sync.ts, HTTP 426).
+  await page.route('**/api/sync/**', (route) =>
+    route.fulfill({
+      status: 426,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'update' }),
+    }),
+  );
+  await page.reload();
+  const notice = page.getByTestId('notice').filter({ hasText: 'Update the app to keep syncing' });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByTestId('notice-tell-us')).toHaveCount(0);
+  // The new version: the reload Update makes syncs again.
+  await page.unrouteAll();
+  const reloaded = page.waitForEvent('load');
+  await notice.getByRole('button', { name: 'Update', exact: true }).click();
+  await reloaded;
+  await expect(tasks(page).filter({ hasText: 'Kept' })).toBeVisible();
+  await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced');
+  await expect(notice).toHaveCount(0);
+});

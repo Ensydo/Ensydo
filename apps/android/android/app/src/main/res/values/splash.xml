@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind Android's start splash: the page's own background (apps/web routes/layout.css,
+         the background token, app.html theme-color), so its start splash takes over without a change of
+         colour (Hb6HzjIT). -->
+    <color name="splash_background">#FFFFFF</color>
+</resources>

@@ -1,0 +1,458 @@
+/* The islands tuner's layouts (/dev/islands-tune, islands-tune.ts LAYOUTS): Air with a Rail and
+   Sheets with a Rail, tried over the real app. Loaded only with the tuner (IslandsTuner.svelte);
+   everything is scoped to <html data-tune-layout>, desktop only (phones keep the islands).
+   Both keep the islands' geometry (lib/islands.ts places the list and the panel 10 px from the
+   window's edges) and change the surfaces:
+   - Air: no island surfaces, the rail and the lists on the page, hairlines between them;
+   - Sheets: flat opaque sheets side by side (navigation, list), one hairline each, on a desk a
+     step darker (light) or the page itself (dark); boards scroll inside the list sheet.
+   Both: the open task's panel is the one lifted sheet, with the brand's fold at its top-right;
+   section headings run a hairline after their name and count, on the text's baseline; search
+   sits in the sidebar on the app icon's line. */
+
+/* The mockups' greys (fresh-looks artifact, round 2): a hairline, the sheets, the fold's back */
+html[data-tune-layout] {
+  --tune-line: color-mix(in oklab, var(--foreground) 9%, var(--background));
+  --tune-sheet: oklch(1 0 0);
+  --tune-desk: oklch(from var(--background) calc(l - 0.044) calc(c + 0.004) 260);
+  --tune-behind: var(--background);
+  --tune-fold: color-mix(in oklab, var(--foreground) 15%, var(--tune-sheet));
+  /* (A sheet's outline: the hairline's grey unless the dark edges say otherwise) */
+  --tune-edge: var(--tune-line);
+  --tune-lift:
+    0 0 0 1px var(--tune-edge), 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 30px -14px rgb(0 0 0 / 0.16);
+  /* (The selected list and the rail's current tool: the mockups' soft grey) */
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 6%, var(--background)) !important;
+}
+html.dark[data-tune-layout] {
+  --tune-line: color-mix(in oklab, var(--foreground) 10%, var(--background));
+  --tune-sheet: oklab(from var(--background) calc(l + 0.055) a b);
+  --tune-desk: var(--background);
+  --tune-fold: color-mix(in oklab, var(--foreground) 16%, var(--tune-sheet));
+  --tune-edge: var(--tune-line);
+  --tune-lift: 0 0 0 1px var(--tune-edge), 0 14px 34px -10px rgb(0 0 0 / 0.6);
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 9%, var(--background)) !important;
+}
+html[data-tune-layout='sheets'] {
+  --tune-behind: var(--tune-desk);
+}
+html.dark[data-tune-layout='sheets'] {
+  --tune-sheet: oklab(from var(--background) calc(l + 0.045) a b);
+  --tune-line: color-mix(in oklab, var(--foreground) 9%, var(--tune-sheet));
+  --tune-edge: var(--tune-line);
+}
+/* Dark sheets read busier than light ones: on near-black every outline is a bright line, while in
+   light the sheets' white against the desk does the work. The tuner's "Sheet edges (dark)": a soft
+   outline, or none at all, with the tones alone telling the sheets apart (lighter = nearer) and
+   the open task's panel a step lighter than the sheets so it still stands off a board under it. */
+html.dark[data-tune-layout='sheets'][data-tune-dark-edge='soft'] {
+  --tune-edge: color-mix(in oklab, var(--foreground) 4.5%, var(--tune-sheet));
+}
+html.dark[data-tune-layout='sheets'][data-tune-dark-edge='none'] {
+  --tune-sheet: oklab(from var(--background) calc(l + 0.05) a b);
+  --tune-edge: transparent;
+  --tune-panel: oklab(from var(--background) calc(l + 0.08) a b);
+  --tune-lift: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+}
+/* Inside a sheet the selection is a step from the sheet's colour */
+html[data-tune-layout='sheets'] [data-slot='sidebar-container'][data-probe='sidebar'] {
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 6%, var(--tune-sheet)) !important;
+}
+
+/* ================================================================== Search on the icon's line */
+
+/* (Folded away, in the Tasks tool or by another tool, the rail's own search button comes back) */
+html[data-islands][data-tune-layout]:not([data-glass-phone])
+  [data-slot='sidebar-wrapper']:not(:has([data-state='collapsed']))
+  [data-testid='rail-search'] {
+  display: none !important;
+}
+@media (min-width: 768px) {
+  html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-tune-search] {
+    display: block !important;
+    /* (Its middle on the app icon's: the rail's padding + the icon's place) */
+    padding-top: 19px;
+  }
+  html[data-islands][data-tune-layout]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-slot='sidebar-content'] {
+    padding-top: 8px !important;
+  }
+}
+
+/* ================================================================== Section headings */
+
+/* Name, count, then a hairline to the row's end, standing on the name's baseline; the heading's
+   ⋯ and + (shown on hover) after it */
+html[data-tune-layout] [data-section-heading]:has(> h2 > [data-section-toggle]) > h2 {
+  align-self: baseline;
+}
+/* (Doubled attributes: glass.css takes sticky headings' ::after away, !important) */
+html[data-tune-layout][data-tune-layout]
+  [data-section-heading][data-section-heading]:has(> h2 > [data-section-toggle])::after {
+  content: '' !important;
+  order: 1;
+  flex: 1 1 0;
+  min-width: 1rem;
+  height: 1px;
+  align-self: baseline;
+  margin-inline-start: 0.5rem;
+  background: var(--tune-line);
+}
+html[data-tune-layout] [data-section-heading]:has(> h2 > [data-section-toggle]) > :not(h2) {
+  order: 2;
+}
+html[data-tune-layout] [data-section-heading] > span.flex-1:empty {
+  display: none;
+}
+
+/* ================================================================== The task panel: one sheet */
+
+/* (Inside the panel the page's colour is the panel's: its sticky title row matches it) */
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-float-card][data-state='full'],
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='detail-panel'] {
+  --background: var(--tune-panel, var(--tune-sheet));
+  --glass-page: var(--tune-panel, var(--tune-sheet));
+}
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-float-card][data-state='full'],
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='detail-panel']::before {
+  background: var(--tune-panel, var(--tune-sheet)) !important;
+  box-shadow: var(--tune-lift) !important;
+}
+/* The fold: the corner turned down, the page behind showing where it was */
+html[data-islands][data-tune-layout]:not([data-glass-phone])
+  [data-float-card][data-state='full']::after,
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='detail-panel']::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 26px;
+  height: 26px;
+  z-index: 30;
+  pointer-events: none;
+  border-bottom-left-radius: 4px;
+  background: linear-gradient(225deg, var(--tune-behind) 50%, var(--tune-fold) 50%);
+  box-shadow: -1px 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* ================================================================== Air with a Rail */
+
+/* The task sheet further from the window's edges (the mockup's), the rail and sidebar right at them */
+html[data-islands][data-tune-islands][data-tune-layout='air'] {
+  --island-inset: 16px;
+}
+
+/* The rail and the sidebar at the window's edges, on the page: no island, no inset */
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  :is(
+    [data-slot='sidebar-container'][data-probe='sidebar'],
+    [data-testid='tool-rail'],
+    [data-sidebar-handle]
+  ) {
+  --island-inset: 0px;
+  /* (Centred, the islands slide them to the island's place: here that's the window's edge) */
+  --ic-island: 0px;
+}
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* One hairline beside the rail, from under the app icon's line to above the rail's foot */
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='tool-rail']::after {
+  content: '';
+  position: absolute;
+  top: 4.25rem;
+  bottom: 1.25rem;
+  right: 0;
+  width: 1px;
+  background: var(--tune-line);
+  pointer-events: none;
+}
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  [data-testid='tool-rail']::after {
+  bottom: 4.25rem;
+}
+/* The lists a little further from the line */
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  > [data-slot='sidebar-inner'] {
+  padding-inline-start: 0.5rem;
+}
+/* (Peeking out while folded, it needs a surface: the page's own) */
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar'][data-peek]::before {
+  background: var(--background) !important;
+  box-shadow: var(--tune-lift) !important;
+  border-radius: var(--island-r);
+}
+
+/* ================================================================== Sheets with a Rail */
+
+html[data-islands][data-tune-layout='sheets']:not([data-glass-phone])
+  [data-slot='sidebar-wrapper'] {
+  background: var(--tune-desk) !important;
+}
+html[data-islands][data-tune-layout='sheets']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  background: var(--tune-sheet) !important;
+  box-shadow: 0 0 0 1px var(--tune-edge) !important;
+}
+/* The list's sheet: drawn on the pane and cut to the island's top, bottom and corners by a clip
+   (not by moving the pane: the app places the task panel from the pane's box), so whatever scrolls
+   in it (a board's columns too) is cut off at its edges. Inside it, the page's colour is the
+   sheet's (sticky headings, the fade under the header pill). Its hairline is a layer over it. */
+html[data-islands][data-tune-layout='sheets']:not([data-glass-phone]) [data-list-pane] {
+  --background: var(--tune-sheet);
+  --glass-page: var(--tune-sheet);
+  /* (The end: a gap before the open task's panel (centred lists: the pane ends 4 px before it),
+     the window's inset with none) */
+  --tune-end: max(calc(var(--island-inset) - 4px), calc(var(--island-inset) - var(--ic-end, 0px)));
+  background: var(--tune-sheet);
+  clip-path: inset(var(--island-inset) var(--tune-end) var(--island-inset) 0 round var(--island-r));
+}
+html[data-islands][data-tune-layout='sheets']:not([data-glass-phone]) [data-list-pane]::after {
+  content: '';
+  position: absolute;
+  inset: var(--island-inset) var(--tune-end) var(--island-inset) 0;
+  z-index: 40;
+  pointer-events: none;
+  border-radius: var(--island-r);
+  box-shadow: inset 0 0 0 1px var(--tune-edge);
+}
+/* A board (no centred layout): its pane stays whole while a task is open, the panel lies over the
+   board's end (FloatTaskCard's panelBox reads this margin) */
+html[data-islands][data-tune-layout='sheets']:not([data-islands-centred]):not([data-glass-phone])
+  [data-list-pane]:has([data-testid='board']) {
+  margin-inline-end: 0 !important;
+}
+
+/* How far the hairlines run (the tuner's Rail line and Sidebar line): all the way, 12 px short of
+   the window's edges, or off; 'part' is the rules above (the rail's) or none (the sidebar's) */
+html[data-islands][data-tune-layout][data-tune-rail-line='full']:not([data-glass-phone])
+  [data-testid='tool-rail']::after {
+  top: 0;
+  bottom: 0;
+}
+html[data-islands][data-tune-layout][data-tune-rail-line='almost']:not([data-glass-phone])
+  [data-testid='tool-rail']::after {
+  top: 12px;
+  bottom: 12px;
+}
+html[data-islands][data-tune-layout][data-tune-rail-line='off']:not([data-glass-phone])
+  [data-testid='tool-rail']::after {
+  display: none;
+}
+/* Air: a line between the sidebar and the list, at the sidebar's end */
+html[data-islands][data-tune-layout='air']:not([data-tune-side-line='off']):not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::after {
+  content: '';
+  position: absolute;
+  top: 4.25rem;
+  bottom: 4.25rem;
+  right: 0;
+  width: 1px;
+  background: var(--tune-line);
+  pointer-events: none;
+}
+html[data-islands][data-tune-layout='air'][data-tune-side-line='full']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::after {
+  top: 0;
+  bottom: 0;
+}
+html[data-islands][data-tune-layout='air'][data-tune-side-line='almost']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']::after {
+  top: 12px;
+  bottom: 12px;
+}
+/* (Folded away, the sidebar's line goes with it) */
+html[data-islands][data-tune-layout='air']:not([data-glass-phone])
+  [data-state='collapsed']
+  [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek])::after {
+  display: none;
+}
+/* (No line beside the rail: the lists come back the room they kept from it) */
+html[data-islands][data-tune-layout='air'][data-tune-rail-line='off']:not([data-glass-phone])
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  > [data-slot='sidebar-inner'] {
+  padding-inline-start: 0;
+}
+
+/* The panel's sticky title row: the islands give it a see-through page colour of their own; here
+   it takes the panel's, so it doesn't show as a darker band */
+html[data-islands][data-tune-layout]:not([data-glass-phone])
+  [data-float-card][data-state='full']
+  [data-testid='detail-title-row'] {
+  background: var(--tune-panel, var(--tune-sheet)) !important;
+}
+
+/* ================================================================== Stacked sidebar, no rail */
+
+/* The tuner's Sidebar: Stacked (sidebar-stack.svelte.ts, any layout): the rail goes and the
+   sidebar starts where it was. MainApp gives it the rail's width on top of its own (so the list
+   keeps its place) and drops the rail's spacer; the sidebar's box no longer reaches under a rail
+   (the glass's 4rem of padding), so folded it slides out whole and the islands (lib/islands.ts,
+   which reads the hidden rail as 0 wide) put the list at the window's left. */
+@media (min-width: 768px) {
+  html[data-tune-sidebar='stack']:not([data-glass-phone]) [data-testid='tool-rail'] {
+    display: none !important;
+  }
+  html[data-tune-sidebar='stack']:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar'] {
+    padding-inline-start: 0 !important;
+    width: var(--sidebar-width) !important;
+  }
+  /* (The layouts' search field: the stacked head has its own search) */
+  html[data-islands][data-tune-sidebar='stack']:not([data-glass-phone])
+    [data-tune-search][data-tune-search] {
+    display: none !important;
+  }
+  html[data-islands][data-tune-sidebar='stack']:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-slot='sidebar-content'][data-slot='sidebar-content'] {
+    padding-top: 0 !important;
+  }
+  /* The same gutter on both sides of the column: the lists' highlight sits as far in from the
+     sidebar's left edge as from its right, in line with the head (account, Tasks/Habits/Calendar).
+     Rail and sidebar shared a snug left gutter (routes/layout.css: the group's start padding 0);
+     with no rail the group gets its padding back, and the scroller reserves no gutter for a
+     scrollbar (that pushed the rows' right end 10 px short of the head's). */
+  html[data-islands][data-tune-sidebar='stack']:not([data-glass-phone])
+    [data-slot='sidebar-inner']
+    [data-slot='sidebar-group'][data-slot='sidebar-group'] {
+    padding-inline-start: round(0.5rem, 1px) !important;
+  }
+  html[data-islands][data-tune-sidebar='stack']:not([data-glass-phone])
+    [data-slot='sidebar-inner']
+    [data-slot='sidebar-content'][data-slot='sidebar-content'] {
+    scrollbar-gutter: auto !important;
+    scrollbar-width: thin;
+  }
+  /* (Folded: the strip that brings it out at the window's edge, no rail beside it) */
+  html[data-tune-sidebar='stack']:not([data-glass-phone]) [data-testid='sidebar-peek-zone'] {
+    left: var(--island-inset, 0px) !important;
+  }
+  /* (Air: no island, so the column at the window's edge keeps a little room from it, whatever
+     the rail line says) */
+  html[data-islands][data-tune-sidebar='stack'][data-tune-layout='air']:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    > [data-slot='sidebar-inner'][data-slot='sidebar-inner'] {
+    padding-inline-start: 0.5rem;
+  }
+}
+
+/* ================================================================== Flush and docked */
+
+/* (Layouts round 4, QLYcQLhQ: "Flush and docked") The sidebar's rows sit straight on the page (a
+   step darker than the sheet, like Sheets' desk), the list is one large sheet with the only
+   shadow in the window, and the open task docks into that sheet's right side behind one hairline:
+   list and task read as two columns of the same page. Over a board the panel floats, as in Sheets. */
+html[data-tune-layout='flush'] {
+  --tune-behind: var(--tune-desk);
+  --tune-flush-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px rgb(0 0 0 / 0.05),
+    0 10px 30px -10px rgb(0 0 0 / 0.1), 0 24px 60px -24px rgb(0 0 0 / 0.1);
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 6.5%, var(--tune-desk)) !important;
+}
+html.dark[data-tune-layout='flush'] {
+  --tune-sheet: oklab(from var(--background) calc(l + 0.05) a b);
+  --tune-line: color-mix(in oklab, var(--foreground) 9%, var(--tune-sheet));
+  --tune-flush-shadow: 0 0 0 1px rgb(255 255 255 / 0.03), 0 18px 44px -12px rgb(0 0 0 / 0.75);
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 9%, var(--tune-desk)) !important;
+}
+@media (min-width: 768px) {
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
+    [data-slot='sidebar-wrapper'] {
+    background: var(--tune-desk) !important;
+  }
+  /* The sidebar: no surface, its rows on the page */
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek])::before {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  /* (Peeking out while folded, it needs a surface: the sheet's) */
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar'][data-peek]::before {
+    background: var(--tune-desk) !important;
+    box-shadow: var(--tune-flush-shadow) !important;
+  }
+  /* The sheet: drawn once behind the list and the docked panel, from the list's start to the
+     window's inset (the panel's end), so the one shadow wraps both */
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
+    [data-slot='sidebar-inset']::before {
+    content: '';
+    position: absolute;
+    top: var(--island-inset);
+    bottom: var(--island-inset);
+    left: 0;
+    /* (To the docked panel's end, which stops short of the window on wide screens; else the
+       window's inset) */
+    width: var(--ic-panel-end, calc(100% - var(--island-inset)));
+    z-index: 0;
+    pointer-events: none;
+    border-radius: var(--island-r);
+    background: var(--tune-sheet);
+    box-shadow: var(--tune-flush-shadow);
+  }
+  /* The list: on the sheet, cut to it (whatever scrolls is cut at its edges); with a task docked
+     it runs right up to the panel */
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone]) [data-list-pane] {
+    --background: var(--tune-sheet);
+    --glass-page: var(--tune-sheet);
+    clip-path: inset(
+      var(--island-inset) var(--island-inset) var(--island-inset) 0 round var(--island-r)
+    );
+  }
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone]):has(
+      [data-testid='detail-panel']
+    )
+    [data-list-pane]:not(:has([data-testid='board'])) {
+    clip-path: inset(
+      var(--island-inset) 0 var(--island-inset) 0 round var(--island-r) 0 0 var(--island-r)
+    );
+  }
+  /* A board: its pane stays whole while a task is open, the panel floats over its end (as Sheets) */
+  html[data-islands][data-tune-layout='flush']:not([data-islands-centred]):not([data-glass-phone])
+    [data-list-pane]:has([data-testid='board']) {
+    margin-inline-end: 0 !important;
+  }
+  /* The docked panel: the sheet's own right column, no lift of its own, square on the list's side,
+     reaching back over the few px the islands leave between list and panel, one hairline there */
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone]):not(
+      :has([data-testid='board'])
+    )
+    [data-testid='detail-panel']::before {
+    left: calc(var(--ic-panel-gap, 4px) * -1);
+    right: 0;
+    width: auto !important;
+    border-radius: 0 var(--island-r) var(--island-r) 0 !important;
+    box-shadow: inset 1px 0 0 var(--tune-line) !important;
+  }
+}
+/* (The docked panel's sticky title row and foot: the sheet's colour, not the island's) */
+html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
+  [data-testid='detail-panel']
+  :is([data-sticky-top], [data-sticky-bottom], [data-detail-foot]) {
+  background: var(--tune-sheet) !important;
+}
+
+/* The fold in the brand's gradient (blue into mint, as on the app icon), every layout */
+html[data-islands][data-tune-layout]:not([data-glass-phone])
+  [data-float-card][data-state='full']::after,
+html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='detail-panel']::after {
+  background:
+    linear-gradient(225deg, var(--tune-behind) 50%, transparent 50%),
+    linear-gradient(to top right, #fe9864, #e07073) !important;
+  box-shadow: -1px 1px 3px rgb(160 60 50 / 0.18);
+}
+/* The sheet's shadow all the way round: the list's column clips what spills over its edges, and
+   the sheet starts right at its left edge; let the shadow spill into the gutter and the window's
+   inset (the column's own content stays cut by the list pane's clip) */
+@media (min-width: 768px) {
+  html[data-islands][data-tune-layout='flush']:not([data-glass-phone]) [data-slot='sidebar-inset'] {
+    overflow: clip !important;
+    overflow-clip-margin: 64px;
+  }
+}

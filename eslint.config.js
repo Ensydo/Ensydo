@@ -1,0 +1,136 @@
+import prettier from 'eslint-config-prettier';
+import path from 'node:path';
+import js from '@eslint/js';
+import svelte from 'eslint-plugin-svelte';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
+import globals from 'globals';
+import ts from 'typescript-eslint';
+import frozenToday from './apps/web/dev/frozen-today.js';
+import lateProps from './apps/web/dev/late-props.js';
+import styleTokens from './apps/web/dev/style-tokens.js';
+import controlSizes from './apps/web/dev/control-sizes.js';
+import uiPrimitives from './apps/web/dev/ui-primitives.js';
+
+export default defineConfig(
+  includeIgnoreFile(path.resolve(import.meta.dirname, '.gitignore')),
+  {
+    ignores: [
+      'apps/web/src/lib/components/ui/**',
+      'apps/android/android/**',
+      'apps/site/.astro/**',
+    ],
+  },
+  js.configs.recommended,
+  ts.configs.recommended,
+  svelte.configs.recommended,
+  prettier,
+  svelte.configs.prettier,
+  {
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    rules: {
+      'no-undef': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+    },
+  },
+  {
+    files: ['**/*.svelte', '**/*.svelte.ts'],
+    languageOptions: {
+      // No projectService: type-aware parsing of .svelte files took 2/3 of the lint time, and
+      // the only rule here that uses types is about stores (svelte-check does the type checking).
+      parserOptions: {
+        extraFileExtensions: ['.svelte'],
+        parser: ts.parser,
+      },
+    },
+  },
+  {
+    // Today's date read once in a $derived or the markup stays yesterday's after midnight.
+    files: ['apps/web/src/**/*.svelte', 'apps/web/src/**/*.svelte.ts'],
+    plugins: { ensydo: frozenToday },
+    rules: { 'ensydo/frozen-today': 'error' },
+  },
+  {
+    // A queued edit runs when its turn comes, maybe once its component is gone (n9VRKRnK).
+    files: ['apps/web/src/**/*.svelte'],
+    plugins: { 'ensydo-edit': lateProps },
+    rules: { 'ensydo-edit/late-props': 'error' },
+  },
+  {
+    // The style kit (docs/style.md): no hand-picked sizes, corners, layers, curves or colours.
+    files: ['apps/web/src/**/*.svelte', 'apps/web/src/**/*.ts'],
+    ignores: [
+      'apps/web/src/routes/dev/**',
+      'apps/web/src/lib/components/dev/**',
+      'apps/web/src/lib/motion-lab/**',
+      'apps/web/src/**/*.test.ts',
+      'apps/web/src/lib/paraglide/**',
+    ],
+    // Control sizes follow the pointer, from kit.css (YizmQ0qO, apps/web/dev/control-sizes.js).
+    // The ui components own how controls look, call sites lay them out (CRP634ZP,
+    // apps/web/dev/ui-primitives.js); older hits are in eslint-suppressions.json, which only shrinks.
+    plugins: {
+      'ensydo-style': {
+        rules: { ...styleTokens.rules, ...controlSizes.rules, ...uiPrimitives.rules },
+      },
+    },
+    rules: {
+      'ensydo-style/tokens': 'error',
+      'ensydo-style/control-sizes': 'error',
+      'ensydo-style/primitive-looks': 'error',
+      'ensydo-style/arbitrary-values': 'error',
+      'svelte/no-restricted-html-elements': [
+        'error',
+        {
+          elements: ['button', 'input', 'select', 'textarea'],
+          message:
+            'Use the ui component (Button, Input, Select, Textarea, Checkbox…) or add a variant in components/ui (docs/components.md).',
+        },
+      ],
+    },
+  },
+  {
+    // One write path: components write through `data.edit(() => coreFn(data.engine(), ...))`
+    // (LocalData.edit: queued after earlier edits, read back, the saving marker, "not saved"
+    // messages), never with `app.engine` and `app.changed()` themselves. Reads: `data.reader()`.
+    files: ['apps/web/src/lib/components/**/*.svelte'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'app',
+          property: 'engine',
+          message:
+            'Write with data.edit(() => coreFn(data.engine(), ...)) (LocalData, from getWorkspace()); read with data.reader().',
+        },
+      ],
+    },
+  },
+  {
+    // The specs' `test` checks what every test must pass, the hot-path guard (qG079enN) and the
+    // motion runtime's checks: e2e's from e2e/helpers.ts, e2e-motion's from e2e-motion/fixtures.ts.
+    files: ['apps/web/e2e/**/*.spec.ts', 'apps/web/e2e-motion/**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@playwright/test',
+              importNames: ['test'],
+              message:
+                "Import `test` from './helpers' (e2e) or './fixtures' (e2e-motion): they fail a test on the hot-path guard's reports.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Plain bookkeeping (timestamps, lookups) inside the app's state classes, not reactive state.
+    files: ['apps/web/src/lib/app/*.svelte.ts'],
+    rules: { 'svelte/prefer-svelte-reactivity': 'off' },
+  },
+);

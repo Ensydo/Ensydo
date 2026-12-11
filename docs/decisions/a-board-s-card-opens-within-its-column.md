@@ -1,0 +1,5 @@
+# A board's card opens within its column
+
+- **On desktops, a task opened in place on a board stays within its column**: it doesn't reach out over the columns beside it. It reaches 8 px past its row on both sides (into the gaps beside its column, the scroller reaching out by `DESKTOP_REACH`) with 16 px padding there, so its title keeps its row's width and place (no rewrap); 8 px more above its title, which slides down as it opens (the layers move it). A new task's card in a column looks the same, beside a task open in the side panel too.
+  **Why:** a card wider than its column meant a width change while it opened, which a clip can't follow; the extra 8 px keep it from feeling cramped.
+- **On phones it spans the screen**, and what it holds uses the screen's width as in a list's card: its title and checkbox slide over from the row's place as it opens (moved by the layers), and back as it closes. The column's scroller (Completed's too) reaches out to the board's edges by as much as the column has around it once the board is scrolled to it (`phoneReach`), not where it is now: opened from a link, the column is still far off screen.

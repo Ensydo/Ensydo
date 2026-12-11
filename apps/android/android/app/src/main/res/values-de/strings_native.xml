@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native parts (reminders, quick add, widget). The app's language comes from the snapshot (Lang.kt). -->
+<resources>
+    <string name="channel_reminders">Erinnerungen</string>
+    <string name="channel_reminders_desc">Erinnerungen an deine Aufgaben</string>
+    <string name="channel_routines">Routinen</string>
+    <string name="channel_routines_desc">Erinnerungen an deine Routinen</string>
+    <string name="channel_activity">Aktivität in geteilten Listen</string>
+    <string name="channel_activity_quiet">Aktivität, während du weg warst</string>
+    <string name="channel_quick_add">Schnell hinzufügen</string>
+    <string name="channel_background">Synchronisieren im Hintergrund</string>
+    <string name="syncing">Synchronisiere…</string>
+    <string name="done">Erledigt</string>
+    <string name="snooze">%1$d Min. später</string>
+    <string name="snooze_morning">Morgen %1$s</string>
+    <string name="lock_reminder">Erinnerung</string>
+    <string name="lock_routine">Routine-Erinnerung</string>
+    <string name="lock_activity">Neue Aktivität</string>
+    <string name="lock_download">Download abgeschlossen</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="download_saved">In Downloads gespeichert · Tippen zum Öffnen</string>
+    <string name="untitled">Ohne Titel</string>
+    <string name="test_title">Test-Erinnerung</string>
+    <string name="test_body">Erinnerungen funktionieren auf diesem Handy.</string>
+    <string name="new_task">Neue Aufgabe</string>
+    <string name="shortcut_inbox">In den Eingang</string>
+    <string name="shortcut_inbox_long">Neue Aufgabe oben im Eingang</string>
+    <string name="new_task_hint">Was ist zu tun?</string>
+    <string name="add">Hinzufügen</string>
+    <string name="open_in_app">In der App öffnen</string>
+    <string name="added">Aufgabe hinzugefügt</string>
+    <string name="speak">Sprechen: tippen oder beim Reden halten</string>
+    <string name="stop_listening">Zuhören beenden</string>
+    <string name="listening_now">Hört zu</string>
+    <string name="let_go">Loslassen zum Beenden</string>
+    <string name="speak_task">Aufgabe sprechen</string>
+    <string name="voice_unavailable">Spracherkennung ist auf diesem Handy nicht verfügbar</string>
+    <string name="voice_denied">Erlaube das Mikrofon, um Aufgaben zu sprechen</string>
+    <string name="voice_failed">Nicht verstanden</string>
+    <string name="description">Beschreibung</string>
+    <string name="remove_link">Link entfernen</string>
+    <string name="share_quick">Schnell zu Ensydo hinzufügen</string>
+    <string name="process_text">Zu Ensydo hinzufügen</string>
+    <!-- The ongoing notification: "Ensydo · Heute" (a tap opens Today) and its actions. -->
+    <string name="quick_add_title">%1$s · Heute</string>
+    <string name="quick_add">Schnell hinzufügen</string>
+    <string name="action_speak">Sprechen</string>
+    <string name="today">Heute</string>
+    <string name="today_none">Heute nichts fällig</string>
+    <!-- From the third swipe on, the question in its place (Settings → Notifications in the app), then the Undo after Turn off. -->
+    <string name="quick_add_ask_title">„%1$s“ behalten?</string>
+    <string name="quick_add_ask_body">Wieder anzeigen, 30 Minuten ausblenden oder ausschalten. Du kannst das jederzeit in der App unter Einstellungen → Benachrichtigungen ändern.</string>
+    <string name="quick_add_show">Wieder anzeigen</string>
+    <string name="quick_add_snooze">30 Min. ausblenden</string>
+    <string name="quick_add_turn_off">Ausschalten</string>
+    <string name="quick_add_off_title">„%1$s“ ausgeschaltet</string>
+    <string name="quick_add_off_body">Schalte sie in der App unter Einstellungen → Benachrichtigungen wieder ein.</string>
+    <string name="undo">Rückgängig</string>
+    <string name="widget_logged_out">Öffne die App, um dich anzumelden</string>
+    <string name="widget_description">Heutige und überfällige Aufgaben</string>
+    <plurals name="routines_due">
+        <item quantity="one">%d Routine steht an</item>
+        <item quantity="other">%d Routinen stehen an</item>
+    </plurals>
+    <plurals name="today_count">
+        <item quantity="one">%d Aufgabe heute</item>
+        <item quantity="other">%d Aufgaben heute</item>
+    </plurals>
+    <string name="channel_problems">Probleme</string>
+    <string name="channel_problems_desc">Wenn Erinnerungen ausbleiben könnten</string>
+    <string name="stale_title">Erinnerungen sind vielleicht nicht aktuell</string>
+    <string name="stale_body">Ensydo konnte sie seit %1$d Tagen nicht im Hintergrund aktualisieren. Öffne die App, um das zu beheben.</string>
+    <string name="signed_out_title">Auf diesem Handy abgemeldet</string>
+    <string name="signed_out_body">Erinnerungen an Aufgaben, die schon auf dem Handy sind, kommen weiter. Melde dich wieder an, um neue Aufgaben und Änderungen zu bekommen.</string>
+    <string name="channel_backup">Sicherungen</string>
+    <string name="backup_running">Wird gesichert …</string>
+    <string name="backup_progress">%1$s von %2$s</string>
+    <string name="backup_saved">Sicherung gespeichert</string>
+    <string name="backup_failed">Sicherung fehlgeschlagen</string>
+    <string name="backup_failed_body">In den Einstellungen unter Sicherung erneut versuchen.</string>
+</resources>

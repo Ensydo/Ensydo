@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cold start on API 31+ (Wear OS 4 and up; Wear OS 3 keeps the plain theme): the splash shows the cube on its dark circle over the app's black, not the
+         launcher PNG on a white circle of the system's own. -->
+    <style name="Theme.Ensydo.Wear" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_ensydo</item>
+        <item name="android:windowSplashScreenBackground">#FF000000</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF1D1D20</item>
+    </style>
+</resources>

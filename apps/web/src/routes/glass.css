@@ -1,0 +1,479 @@
+/* The app's glass (BqWFNxPe; lib/glass.ts keeps the marks and sizes these rules read and turns
+   them on with <html data-glass>). Selectors reach into the app's markup as it is (data-slot,
+   test ids, structure). Nothing here before lib/glass.ts has measured: the app as it was. */
+
+/* Sizes lib/glass.ts writes as things move (a heading sticking, the sidebar dragged), read only
+   where they're written: not inherited, so a change restyles that one element, not all inside it
+   (the list pane, a big board: 1,200 elements a frame of a sidebar drag). */
+/* The header's height over the view: read by the pane's ::before, its <main> and that one's
+   scroller, each taking it with `inherit`. Inherited, a change (a check-off's Undo card, the
+   header growing) restyled every row of the view, ~2,000 on a big board (jdiErjNs). */
+@property --glass-head {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --glass-under {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --glass-pr {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* How far the view is scrolled, up to a little more than the glass's fade: its lower edge slides
+   down by as much (none at the view's top, where nothing may be under the glass). */
+@property --glass-scrolled {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --glass-ext {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* The room under the glass at the view's scroller's top and its padding at the bottom, read by the
+   scroller itself (and its scrollbar and bottom fade, which take them with `inherit`). Inherited,
+   each change restyled every row in the view at once: ~860 elements, 47–85 ms at 4× CPU, a moment
+   after a new task was saved (Qxrbt0GC). */
+@property --glass-pad {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Phones: the room under the view's last row, past the nav pill and the Undo card over it (lib/glass.ts
+   navRoom, pi19zwsK); read by the scroller itself. No initial value: the views fall back to 7rem
+   until it's measured. */
+@property --nav-room {
+  syntax: '*';
+  inherits: false;
+}
+@property --glass-pb {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* The phone bar's corner radius (MobileNav), changed as it grows into a card and as it lands: read
+   only by `.pill-shape` itself. Inherited, each change restyled the whole open card inside it,
+   twice an open (~380 elements, 25–50 ms at 4×, yuIfXSys). */
+@property --pill-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+:root {
+  /* The material (chosen in the /dev/glass lab; zSQMs5AG): its colour
+     mixed over the page's, solid, no blur (Ir5myzEx: no blurs at all). */
+  --glass-tint: 60%;
+  --glass-tint-thick: 82%;
+  /* What sticks over text being read (the task panel's title row, AisYoJxu) */
+  --glass-tint-title: 96%;
+  --glass-edge: 55%;
+  /* The glass's soft lower edge */
+  --glass-fade: 0.75rem;
+  /* The page's colour as it shows */
+  --glass-page: var(--background);
+  /* Shadows: the app's one style (layout.css, "Shadows"), for what floats over the page and, cast
+     upward, for sheets; lifted (menus, popovers, the open pill's menu, dialogs) the same.
+     None on what's fixed to an edge: header, stuck headings, sidebar, rail, drawer.
+     Always box-shadow: a drop-shadow filter makes its element a backdrop root, and the blur sees
+     nothing. */
+  --glass-float: var(--shadow-float);
+  --glass-float-up: var(--shadow-float-up);
+  --glass-lift: var(--shadow-float);
+}
+.dark {
+  --glass-tint: 71%;
+  --glass-tint-thick: 87%;
+}
+* {
+  --glass-line: color-mix(in oklab, var(--border) var(--glass-edge), transparent);
+}
+
+/* A view-transition-name makes its element a backdrop root in Chromium: a blur inside the list
+   page or the phone's nav saw nothing of the list (crisp rows under the header, an opaque pill).
+   Back/Forward's nudge (motion/panes.svelte.ts) needs the names only while it runs. */
+@supports selector(:active-view-transition) {
+  html[data-glass]:not(:active-view-transition)
+    :is(.\[view-transition-name\:list-page\], .\[view-transition-name\:mobile-nav\]) {
+    view-transition-name: none !important;
+  }
+}
+
+/* --- Header: laid over the view (out of the layout, as the app's own header-away has it), the
+   view's scroller pulled up under whatever else is above it and padded by all of it. */
+html[data-glass] [data-list-pane] > [data-page-top] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Over the rows and the stuck headings (z ≤ 6), under the desktop's floating task panel (20),
+     which covers the header's end over a board: at 30 the header took the panel's close and ⤢. */
+  z-index: 10;
+  background: transparent !important;
+}
+/* The glass at the top is one layer under the header, the tabs or toolbar below it, and a heading
+   stuck below those (--glass-under), all laid over it without a glass of their own: two glass
+   boxes side by side each blur only what's under themselves, and where they meet the blur jumps
+   (a visible edge round a stuck heading). Above the rows (z ≤ 1; the app's scroll edge, z 4, is
+   off), under the headings (5) and the section strip (6). No hairline under it:
+   it fades out over --glass-fade, a soft edge. At the view's top that edge ends where
+   the view starts, over the header's own padding: nothing may sit under the glass there
+   (a8IZ8fB3: a list's description, Get started, a board's sections under the fade). As the view
+   scrolls its first --glass-fade the edge slides down below that line, as far as it scrolled. */
+html[data-glass] [data-list-pane]::before {
+  --glass-head: inherit;
+  --glass-under: inherit;
+  --glass-pr: inherit;
+  --glass-scrolled: inherit;
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: calc(-1 * var(--glass-pr));
+  height: calc(
+    var(--glass-head) + var(--glass-under) + min(var(--glass-scrolled), var(--glass-fade))
+  );
+  -webkit-mask-image: linear-gradient(black calc(100% - var(--glass-fade)), transparent);
+  mask-image: linear-gradient(black calc(100% - var(--glass-fade)), transparent);
+  z-index: 4;
+  pointer-events: none;
+  border-start-start-radius: var(--glass-corner, 0px);
+  background: color-mix(
+    in oklab,
+    var(--glass-page) var(--glass-tint),
+    var(--glass-page)
+  ) !important;
+  transition: background-color var(--motion-morph) var(--ease-in-out);
+}
+/* Nothing under it (the view at its top, nothing stuck; lib/glass.ts marks it): not drawn, the
+   page's own colour behind the title, not the tint over it, a step off (tT9Stil8). */
+html[data-glass] [data-list-pane][data-glass-rest]::before {
+  visibility: hidden;
+}
+/* Phones: the status bar above is the page's colour, solid, and the blur stopped hard against it
+   (GSL6hjh5). The glass's top few px fade from that colour in, so what's under it runs smoothly
+   into the bar (or the browser's own bar). */
+html[data-glass][data-glass-phone] [data-list-pane]::before {
+  background-image: linear-gradient(var(--glass-page), transparent 6px) !important;
+}
+/* <main> starts below it (Updates' tabs, a board's habits); the scroller runs up under all of it.
+   (Lists before wearGlass has marked their scroller: no row under the header for a frame.) */
+html[data-glass] [data-list-pane] > main {
+  --glass-head: inherit;
+  padding-top: var(--glass-head);
+}
+html[data-glass] [data-list-pane] > main > .overflow-y-auto:not([data-glass-scroller]) {
+  --glass-head: inherit;
+  margin-top: calc(-1 * var(--glass-head));
+  padding-top: var(--glass-head);
+}
+/* The list pane stays unisolated: an isolated pane kept the header's blur from seeing the view in
+   it (Chromium; Updates' rows crisp under the title). */
+html[data-glass] [data-list-pane] {
+  isolation: auto !important;
+}
+html[data-glass] [data-glass-scroller] {
+  margin-top: calc(-1 * var(--glass-pad, 0px)) !important;
+  padding-top: var(--glass-pad, 0px);
+  scroll-padding-top: var(--glass-pad, 0px);
+}
+/* The scrollbar starts below the glass, as iOS insets its indicators below the bars: its thumb
+   under the glass showed as a pale blurred box at the header's end. */
+html[data-glass] [data-glass-scroller]::-webkit-scrollbar-track {
+  --glass-pad: inherit;
+  margin-top: var(--glass-pad, 0px);
+}
+html[data-glass] [data-glass-chrome] {
+  position: relative;
+  z-index: 10;
+  background: transparent !important;
+}
+/* The calendar's day names and all-day row stay solid: the hours scroll under them (vIohy5ee) */
+html[data-glass] [data-glass-chrome][data-cal-solid] {
+  background: var(--background) !important;
+  /* On fractional pixels their edges let a hairline of what's under them show: a pixel more */
+  box-shadow:
+    0 -1px 0 var(--background),
+    0 1px 0 var(--background);
+}
+/* The calendar's day rows and the toolbar on the same glass: no edge between them. */
+html[data-glass] [data-glass-chrome].border-b {
+  border-bottom-color: transparent !important;
+}
+/* What sticks in the view sticks below the glass (a scroller's padding is where sticking starts:
+   no change to their top) and lies on the layer above once stuck: no background of its own, not
+   SectionHeader's and the pinned filter bar's side shadows of solid page colour either. */
+html[data-glass]
+  [data-glass-scroller]
+  :is([data-sticky-heading], [data-sticky-top], .sticky.top-0):not(
+    [data-place-card] *,
+    .scroll-edge
+  ) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* Stuck, no line under it either: its own bottom border goes. */
+html[data-glass] [data-glass-scroller] [data-glass-stuck] {
+  border-bottom-color: transparent !important;
+}
+/* The calendar's now-line and drag previews (z 10) under the layer, still over the events. */
+html[data-glass] [data-glass-scroller] .absolute.z-10 {
+  z-index: 3;
+}
+/* The app's own grounds on the header and the headings (their ::after) go: the glass is theirs. */
+html[data-glass] [data-list-pane] > [data-page-top]::after,
+html[data-glass]
+  [data-glass-scroller]
+  :is([data-sticky-heading], [data-sticky-top], .sticky.top-0):not(
+    [data-place-card] *,
+    .scroll-edge
+  )::after {
+  content: none !important;
+}
+html[data-glass] [data-glass-scroller] [data-sticky-heading]::before {
+  background: transparent !important;
+}
+/* The app's own scroll edge (a short fade of solid page colour under what sticks) goes: the
+   glass's soft lower edge takes its place. */
+html[data-glass] [data-glass-scroller] .scroll-edge {
+  display: none !important;
+}
+/* No fade masks: a masked scroller is a backdrop root, and in Chromium what's glass inside it (the
+   headings, the strip) then saw nothing of the rows (crisp under the strip). At the top the glass
+   takes the fade's place; at the bottom a gradient of the page's colour stands in for it, except
+   on phones with the glass pill, where what passes under the pill shows, as at the top. */
+html[data-glass] [data-glass-scroller][data-fade] {
+  mask-image: none !important;
+}
+html[data-glass] [data-glass-scroller][data-fade-bottom]::after {
+  --glass-pb: inherit;
+  content: '';
+  display: block;
+  position: sticky;
+  /* At the very bottom, over the scroller's padding too (sticky stops at the padding). */
+  bottom: calc(-1 * var(--glass-pb, 0px));
+  z-index: 4;
+  height: var(--fade);
+  margin-top: calc(-1 * var(--fade));
+  background: linear-gradient(transparent, var(--background));
+  pointer-events: none;
+}
+html[data-glass][data-glass-phone] [data-glass-scroller][data-fade-bottom]::after {
+  display: none;
+}
+html[data-glass][data-glass-phone] [data-list-pane] main [data-fade-bottom] {
+  mask-image: none !important;
+}
+
+/* --- Nav pill: its drop-shadow filter made it a backdrop root (the blur saw only the pill's own
+   layers), so the shadow is a box-shadow at rest; the edge and rim layers under the surface go
+   see-through (they show through it: a white wash, the milk, and a hairline round it). */
+html[data-glass] .pill-shape {
+  filter: none !important;
+  border-radius: var(--pill-r);
+  box-shadow: var(--glass-float);
+  /* (With the app's own fade: the pill goes while the + is dragged out of it.) */
+  transition-property: opacity, box-shadow;
+  transition-duration: var(--motion-fade), var(--motion-fade);
+}
+html[data-glass] .pill-shape[data-rest] {
+  border-radius: 999px;
+}
+/* Its menu, landed: lifted off the page like the other menus. */
+html[data-glass] [data-testid='nav-bar'][data-card] .pill-shape[data-landed] {
+  box-shadow: var(--glass-lift);
+}
+/* Only once landed: while it grows into its menu (or the batch bar) and back, the shape's box holds
+   where it is and where it goes (the clip draws the shape), and a box-shadow round that box showed
+   a pill as big as the menu from the first frame (the app's drop-shadow follows the clip). */
+html[data-glass] .pill-shape:not([data-landed]) {
+  box-shadow: none;
+  /* (Gone at once; landed it fades in.) */
+  transition-duration: var(--motion-fade), 0s;
+}
+html[data-glass] .pill-rim {
+  display: block !important;
+  background: rgb(0 0 0 / calc(var(--glass-edge) * 0.12)) !important;
+}
+html[data-glass] .pill-edge {
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.55),
+    rgb(255 255 255 / 0.12)
+  ) !important;
+}
+html.dark[data-glass] .pill-edge {
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.16),
+    rgb(255 255 255 / 0.03)
+  ) !important;
+}
+/* (The batch bar draws no surface of its own: it lies on this one.) */
+html[data-glass] .pill-surface-clip {
+  background: color-mix(in oklab, var(--popover) var(--glass-tint), var(--glass-page)) !important;
+}
+/* Grown into its menu: the header's glass (zSQMs5AG: thick, over the edge's white wash and the
+   rim, it let through a quarter of what the header does, "way less glass"). One layer: the edge,
+   clipped to the shape, is the glass, and the surface over it is see-through; glass on the surface
+   saw the edge and the rim under it as part of what's behind. */
+html[data-glass] [data-testid='nav-bar'][data-card] .pill-edge {
+  background: color-mix(in oklab, var(--popover) var(--glass-tint), var(--glass-page)) !important;
+  border-radius: var(--radius-sheet);
+}
+html[data-glass] [data-testid='nav-bar'][data-card] .pill-surface-clip {
+  background: transparent !important;
+}
+/* Brave on Android blurred the surface's whole box, a grey rectangle round the pill: its blur
+   ignores the clip-path that draws the shape, a border-radius it keeps. */
+html[data-glass] .pill-surface-clip {
+  border-radius: var(--radius-sheet);
+}
+/* (A pill's radius only at rest: on the box of a menu growing or shrinking it cut the menu into
+   an ellipse in the first frame of a close.) */
+html[data-glass] .pill-shape[data-rest] .pill-surface-clip {
+  border-radius: 999px;
+}
+/* The scrims behind what's laid over the page (here and below) lighter, so the glass shows what
+   it's over; only in the light theme: black at a tenth hardly darkened a near-black page, and the
+   menu no longer stood apart from it (menu-sheet, card-shade, open-page motion checks). */
+html[data-glass]:not(.dark) {
+  /* Every bg-scrim (dialogs, sheets, the drawer, bottom sheets: kit.css) */
+  --scrim: rgb(0 0 0 / 0.12);
+}
+html[data-glass]:not(.dark) [data-testid='nav-scrim'] {
+  background: rgb(0 0 0 / 0.1) !important;
+}
+
+/* --- The phone's sidebar drawer over the list (a lighter shade beside it, so the list shows). */
+html[data-glass] [data-slot='sidebar'][data-mobile] {
+  background: color-mix(in oklab, var(--sidebar) var(--glass-tint), var(--glass-page)) !important;
+  border-inline-end: 1px solid var(--glass-line);
+  box-shadow: none !important;
+}
+html[data-glass] [data-slot='sidebar'][data-mobile] :is(.bg-sidebar, [data-slot='sidebar-inner']) {
+  background: transparent !important;
+}
+
+/* --- The desktop's sidebar. Nothing moves under it but a board: its columns run on to the
+   window's edge when it's scrolled sideways (marked data-glass-ext with its width to the left,
+   --glass-ext, and its own padding, --glass-board-pad), out of the list's card. Its scrollbar
+   starts beside the sidebar. Peeking, the sidebar comes over the page (z 32, above the header
+   laid over the view). */
+html[data-glass] [data-slot='sidebar-container'][data-probe='sidebar'] {
+  width: var(--sidebar-width) !important;
+  background: color-mix(in oklab, var(--sidebar) var(--glass-tint), var(--glass-page)) !important;
+}
+html[data-glass]
+  [data-slot='sidebar-container'][data-probe='sidebar']
+  > [data-slot='sidebar-inner'] {
+  background: transparent !important;
+}
+html[data-glass] [data-slot='sidebar-container'][data-peek] {
+  z-index: 32;
+}
+html[data-glass] [data-glass-board] {
+  overflow: visible !important;
+  --glass-corner: 0.75rem;
+}
+html[data-glass] [data-glass-ext] {
+  margin-inline-start: calc(-1 * var(--glass-ext)) !important;
+  padding-inline-start: calc(var(--glass-ext) + var(--glass-board-pad)) !important;
+  scroll-padding-inline-start: var(--glass-ext);
+}
+html[data-glass] [data-glass-ext]::-webkit-scrollbar {
+  height: 10px;
+}
+html[data-glass] [data-glass-ext]::-webkit-scrollbar-track {
+  --glass-ext: inherit;
+  margin-inline-start: calc(var(--glass-ext) + 4px);
+}
+html[data-glass] [data-glass-ext]::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 22%, transparent) padding-box;
+}
+
+/* --- The desktop's task panel: the app's card, glass. Beside a list it's on the list's own colour
+   (the list stops before it: nothing passes under it, so it's that colour); over a board the
+   columns run on under it. The thick glass (AisYoJxu: it needs a less
+   transparent background; the header's thin glass let 40 % of the page through). */
+html[data-glass] [data-testid='detail-panel'] {
+  background: color-mix(
+    in oklab,
+    var(--background) var(--glass-tint-thick),
+    var(--glass-page)
+  ) !important;
+  box-shadow: var(--glass-float) !important;
+}
+html[data-glass] [data-testid='detail-panel'] .bg-background {
+  background: transparent !important;
+}
+/* Its title row, stuck over the details scrolled under it: all but opaque (AisYoJxu: "way, way
+   less transparent background. text just overlaps"; see-through, the details read through the
+   title). */
+html[data-glass] [data-testid='detail-panel'] [data-sticky-top] {
+  background: color-mix(
+    in oklab,
+    var(--background) var(--glass-tint-title),
+    var(--glass-page)
+  ) !important;
+}
+
+/* --- Menus, popovers, sheets, dialogs, the new-task card: the material thicker (thicker()). */
+html[data-glass]
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='popover-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='select-content']
+  ) {
+  background: color-mix(
+    in oklab,
+    var(--popover) var(--glass-tint-thick),
+    var(--glass-page)
+  ) !important;
+  border-color: var(--glass-line) !important;
+  box-shadow: var(--glass-lift) !important;
+}
+html[data-glass]
+  :is(.rounded-t-sheet.bg-popover, [data-slot='sheet-content']:not([data-slot='sidebar'])) {
+  background: color-mix(
+    in oklab,
+    var(--popover) var(--glass-tint-thick),
+    var(--glass-page)
+  ) !important;
+  box-shadow: var(--glass-float-up) !important;
+}
+html[data-glass] [data-slot='dialog-content'] {
+  background: color-mix(
+    in oklab,
+    var(--background) var(--glass-tint-thick),
+    var(--glass-page)
+  ) !important;
+  box-shadow: var(--glass-lift) !important;
+}
+html[data-glass] [data-slot='dialog-content'] :is(.bg-background, .bg-popover) {
+  background: transparent !important;
+}
+/* (Not under the islands: there the new task's card is one surface, as an open task's is, its
+   parts in its own colour, BOuZt1bm.) */
+html[data-glass]:not([data-islands])
+  [data-testid='new-task-card']
+  :is(.bg-card, .bg-popover, .bg-background) {
+  background: color-mix(
+    in oklab,
+    var(--card) var(--glass-tint-thick),
+    var(--glass-page)
+  ) !important;
+}
+html[data-glass]:not(.dark) [data-testid='new-task-scrim'] {
+  background: rgb(0 0 0 / 0.06) !important;
+}

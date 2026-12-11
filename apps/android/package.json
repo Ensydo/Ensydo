@@ -1,0 +1,33 @@
+{
+  "name": "@ensydo/android",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "sync": "cap sync android",
+    "capacitor:copy:after": "tsx scripts/csp.ts android/app/src/main/assets/public/index.html",
+    "capacitor:sync:after": "tsx scripts/csp.ts --check android/app/src/main/assets/public/index.html",
+    "test": "vitest run",
+    "test:coverage": "vitest run",
+    "test:device": "tsx test/reliability.ts",
+    "test:link-back": "tsx test/app-link-back.ts",
+    "test:predictive-back": "tsx test/predictive-back.ts",
+    "test:download-notice": "tsx test/download-notice.ts",
+    "test:window-color": "tsx test/window-color.ts",
+    "test:large-fonts": "tsx test/large-fonts.ts",
+    "test:start-splash": "tsx test/start-splash.ts",
+    "pictures": "node store/pictures.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2",
+    "@ensydo/core": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "tsx": "^4.23.15"
+  }
+}

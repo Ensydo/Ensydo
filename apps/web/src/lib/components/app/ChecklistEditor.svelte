@@ -1,0 +1,274 @@
+<script lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
+  import { m } from '#lib/i18n.js';
+  import { dragLabel } from '#lib/telemetry-span.js';
+  import {
+    foldBlock,
+    LINE_PAUSE_MS,
+    lineMotion,
+    markLine,
+    reducedMotion,
+  } from '#lib/motion.svelte.js';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Plus from '@lucide/svelte/icons/plus';
+  import { move as moveIds } from '@dnd-kit/helpers';
+  import { DragDropProvider } from '@dnd-kit/svelte';
+  import { newId, orderBetween, type ChecklistValues } from '@ensydo/core';
+  import type { ChecklistItem } from '#lib/checklist.js';
+  import { reorder } from '#lib/tasks.js';
+  import ChecklistRow from './ChecklistRow.svelte';
+  import { fieldsClearOfFade } from '#lib/scroll-within.js';
+  import { oneLine } from '#lib/task-detail/edit-buffer.svelte.js';
+
+  let {
+    taskId,
+    items,
+    onchange,
+    ondelete,
+  }: {
+    /** The task the lines are of */
+    taskId: string;
+    /** Open lines first, each by order (Task.checklist) */
+    items: ChecklistItem[];
+    /**
+     * Changes lines by ID; a new line comes with its order. For the task they were changed in,
+     * also when the write comes later (a tick's pause, typing's), after another task is shown.
+     */
+    onchange: (taskId: string, changes: Record<string, Partial<ChecklistValues>>) => void;
+    /** The red x: the caller deletes it and offers Undo. */
+    ondelete: (item: ChecklistItem) => void;
+  } = $props();
+
+  /**
+   * Lines just added, shown before the write comes back through the view, so the focus moves to
+   * them at once (typing straight on mustn't land in the line above).
+   */
+  let added = $state<ChecklistItem[]>([]);
+  const all = $derived.by(() => {
+    const known = new Set(items.map((i) => i.id));
+    const extra = added.filter((i) => !known.has(i.id));
+    if (!extra.length) return items;
+    return [...items, ...extra].sort((a, b) =>
+      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
+    );
+  });
+  // Once there, they're the view's (which also knows when they're deleted again).
+  $effect(() => {
+    if (added.some((x) => items.some((i) => i.id === x.id)))
+      added = added.filter((x) => items.every((i) => i.id !== x.id));
+  });
+  /**
+   * Lines just ticked or unticked: shown so in their place for a moment, then they move (the
+   * change is written then) and fold into the other part.
+   */
+  const ticked = new SvelteMap<string, boolean>();
+  function toggle(item: ChecklistItem, d: boolean) {
+    const id = taskId;
+    const write = () => {
+      markLine(item.id);
+      onchange(id, { [item.id]: { done: d ? new Date().toISOString() : null } });
+    };
+    if (reducedMotion()) return write();
+    ticked.set(item.id, d);
+    setTimeout(write, LINE_PAUSE_MS);
+  }
+  // Once the view has it, the line is the view's again.
+  $effect(() => {
+    for (const [id, d] of ticked) {
+      const i = items.find((x) => x.id === id);
+      if (!i || !!i.done === d) ticked.delete(id);
+    }
+  });
+  /** A line as shown: ticked at once */
+  const shown = (i: ChecklistItem): ChecklistItem =>
+    ticked.has(i.id) ? { ...i, done: ticked.get(i.id) ? (i.done ?? 'now') : null } : i;
+  const open = $derived(all.filter((i) => !i.done));
+  const done = $derived(items.filter((i) => i.done));
+  /** Completed lines shown: open at first (folded before) */
+  let doneOpen = $state(true);
+  let newText = $state('');
+  /** A line to focus once it shows up (just added, or the one above a removed one) */
+  let focusId = $state<string | null>(null);
+  let addInput = $state<HTMLTextAreaElement | null>(null);
+
+  /** IDs of the open lines while dragging, and until the new order is saved */
+  let dragIds = $state<string[] | null>(null);
+  let dragging = false;
+  const shownOpen = $derived.by(() => {
+    if (!dragIds) return open;
+    const byId = new Map(open.map((i) => [i.id, i]));
+    return dragIds.flatMap((id) => byId.get(id) ?? []);
+  });
+  $effect(() => {
+    const now = open.map((i) => i.id).join();
+    if (dragIds && !dragging && now === dragIds.join()) dragIds = null;
+  });
+
+  /** An ID ready for the next line, so adding one needn't wait */
+  let spare: string | null = null;
+  const refill = () => void newId().then((id) => (spare = id));
+  refill();
+
+  /** Adds a line after `after` (null: at the end of the open lines) and returns its ID. */
+  async function add(text: string, after: ChecklistItem | null): Promise<string> {
+    const task = taskId;
+    const id = spare ?? (await newId());
+    spare = null;
+    refill();
+    const i = after ? open.findIndex((x) => x.id === after.id) : open.length - 1;
+    const before = open[i]?.order ?? null;
+    const next = open[i + 1]?.order ?? null;
+    const order = orderBetween(before, next && next > (before ?? '') ? next : null);
+    added = [...added, { id, text, done: null, order }];
+    onchange(task, { [id]: { text, order } });
+    return id;
+  }
+
+  /** Saves a line's text, to the task it's typed in (read as the typing starts: ChecklistRow). */
+  function textOf(line: string) {
+    const task = taskId;
+    return (text: string) => onchange(task, { [line]: { text } });
+  }
+
+  /** The line typed below: added on Enter, and when leaving it (it's kept, like a line's edit). */
+  function addTyped() {
+    const text = newText.trim();
+    newText = '';
+    if (text) void add(text, null);
+  }
+
+  function removeLine(item: ChecklistItem) {
+    onchange(taskId, { [item.id]: { deletedAt: new Date().toISOString() } });
+  }
+</script>
+
+<!-- (Clipped at its bottom while a line moves: lib/motion/folds clipLines; room for rings and
+     the lines' highlight, ChecklistRow.) -->
+<section
+  class="flex flex-col [overflow-clip-margin:0.375rem]"
+  data-checklist
+  aria-label={m.checklist()}
+  data-testid="checklist"
+  {@attach fieldsClearOfFade}
+>
+  <!-- Checked lines are sortables too (disabled): every row needs the provider. -->
+  <DragDropProvider
+    onDragStart={() => {
+      dragLabel('checklist-drag', true);
+      dragging = true;
+      dragIds = open.map((i) => i.id);
+    }}
+    onDragOver={(e) => {
+      if (dragIds) dragIds = moveIds(dragIds, e);
+    }}
+    onDragEnd={(e) => {
+      dragLabel(e.canceled ? 'drag-cancel' : 'drop', false);
+      dragging = false;
+      const id = e.operation.source?.id;
+      if (e.canceled || !dragIds || typeof id !== 'string') {
+        dragIds = null;
+        return;
+      }
+      const updates = reorder(open, id, dragIds.indexOf(id));
+      if (updates.length === 0) dragIds = null;
+      else onchange(taskId, Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])));
+    }}
+  >
+    <ul class="flex flex-col">
+      {#each shownOpen as item, index (item.id)}
+        <ChecklistRow
+          item={shown(item)}
+          {index}
+          focus={focusId === item.id}
+          onfocused={() => (focusId = null)}
+          ontext={textOf(item.id)}
+          ontoggle={(d) => toggle(item, d)}
+          ondelete={() => ondelete(item)}
+          onenter={(empty) => {
+            if (empty) addInput?.focus();
+            // Focused before the ID is back: typing on goes to the new line.
+            else void add('', item).then((id) => (focusId = id));
+          }}
+          onempty={() => removeLine(item)}
+          onbackspace={() => {
+            const i = open.findIndex((x) => x.id === item.id);
+            removeLine(item);
+            if (open[i - 1]) focusId = open[i - 1]!.id;
+            else addInput?.focus();
+          }}
+        />
+      {/each}
+    </ul>
+    <form
+      class="flex min-h-[2.25rem] items-start gap-[0.5882rem] pe-1 pointer-coarse:gap-[0.625rem] md:min-h-8"
+      onsubmit={(e) => {
+        e.preventDefault();
+        addTyped();
+      }}
+    >
+      <Plus
+        class="text-primary mt-[0.53125rem] size-[1.1875rem] shrink-0 md:mt-[0.5rem] md:size-4"
+      />
+      <!-- Wraps like a line (ChecklistRow); Enter adds it. -->
+      <textarea
+        bind:this={addInput}
+        rows="1"
+        class="placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-[0.4706rem] md:text-check"
+        placeholder={m.checklist_add()}
+        aria-label={m.checklist_add()}
+        enterkeyhint="next"
+        data-testid="checklist-add"
+        bind:value={newText}
+        oninput={() => {
+          if (newText.includes('\n')) newText = oneLine(newText);
+        }}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            addTyped();
+          }
+        }}
+        onblur={addTyped}></textarea>
+    </form>
+    {#if done.length}
+      <h3 class="mt-1" in:lineMotion out:lineMotion>
+        <!-- The chevron in the column of the + and the boxes, its text where theirs starts; greyer
+             than the lines and Add an item. -->
+        <button
+          type="button"
+          class="text-subtle-foreground hover:text-foreground focus-ring flex h-control items-center gap-[0.5882rem] rounded-md pe-2 text-xs font-medium pointer-coarse:gap-[0.625rem] pointer-coarse:text-meta"
+          aria-expanded={doneOpen}
+          data-testid="checklist-done"
+          onclick={() => (doneOpen = !doneOpen)}
+        >
+          <span class="grid size-[1.1875rem] shrink-0 place-items-center md:size-4">
+            <ChevronRight
+              class="size-3.5 transition-transform duration-(--motion-move) ease-(--ease-out) {doneOpen
+                ? 'rotate-90'
+                : ''}"
+            />
+          </span>
+          {m.checklist_completed({ count: done.length })}
+        </button>
+      </h3>
+      {#if doneOpen}
+        <ul class="flex flex-col" in:foldBlock out:foldBlock data-testid="checklist-done-list">
+          {#each done as item (item.id)}
+            <ChecklistRow
+              item={shown(item)}
+              index={-1}
+              focus={focusId === item.id}
+              onfocused={() => (focusId = null)}
+              ontext={textOf(item.id)}
+              ontoggle={(d) => toggle(item, d)}
+              ondelete={() => ondelete(item)}
+              onenter={() => addInput?.focus()}
+              onbackspace={() => removeLine(item)}
+              onempty={() => removeLine(item)}
+            />
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+  </DragDropProvider>
+</section>

@@ -1,0 +1,211 @@
+name: E2E
+
+# The whole Playwright suite against the image CI built for a commit (ci.yaml, `image`):
+# <forge>/<owner>/ensydo:sha-<commit>, the image a release re-tags (release.yaml). ensydo-ship
+# starts it for the commit it's about to release and waits for the commit status `e2e` this run
+# sets (success / failure), which also tells later releases of the same commit that it passed.
+# Tests that fail in the full run run again alone (1 worker); only those that fail there too make
+# it red, the others are listed as flaky (the suite flakes under load), and not those in
+# the quarantine (dev/gate.sh, apps/web/e2e/quarantine.json).
+# Timeouts: Gitea's runner ignores a job's `timeout-minutes` (act only logs it, run 3959), so every
+# step has its own, sized from recent runs with room for a cold runner; the job's stays as
+# documentation. A step that hits its timeout fails its job, and the commit status says so.
+on:
+  # A release runs it as its `e2e` job (release.yaml); on its own it checks a commit without
+  # releasing it (the commit status is kept either way).
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      workers:
+        type: string
+        default: auto
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit (full SHA) whose image to test
+        required: true
+      workers:
+        description: Playwright workers (auto - as many as the runner's memory and cores allow)
+        default: auto
+
+concurrency:
+  group: e2e
+
+jobs:
+  e2e:
+    # The fast runners (the main runner and the fastest runner): the suite is CPU-bound, one worker
+    # per core. On the small runner's 3 cores it took 19.6 min (run 3862) against ~6.5 min with 6 workers on 12.
+    runs-on: motion
+    timeout-minutes: 90
+    env:
+      SHA: ${{ inputs.sha }}
+      ENSYDO_IMAGE: gitea.schorn.me/chrschorn/ensydo:sha-${{ inputs.sha }}
+      E2E_WORKERS: ${{ inputs.workers }}
+      # The run's ID: ensydo-ship reads its log through the API for the flaky tests' names.
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      STATUS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+      COMPOSE: docker compose -p ensydo-e2e-${{ github.run_id }} -f dev/compose.e2e.yaml
+    steps:
+      # Not actions/checkout: act_runner keeps one copy of an action per runner, and jobs that
+      # start together on it race on that copy (release runs 4109, 4113: `lstat
+      # /root/.cache/act/…: no such file`, task Om2GJpZw). Plain git, the token via env.
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ inputs.sha }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      - name: Mark the commit pending
+        timeout-minutes: 2
+        run: |
+          status() {
+            curl -fsS -X POST -H "Authorization: token $STATUS_TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"state\":\"$1\",\"context\":\"e2e\",\"description\":\"$2\",\"target_url\":\"$RUN_URL\"}" \
+              "$API/statuses/$SHA" >/dev/null
+          }
+          status pending "e2e suite on the image is running"
+
+      # CI pushes the image a few minutes after the push; a release may be started before that.
+      - name: Wait for the image
+        timeout-minutes: 35
+        run: |
+          for i in $(seq 60); do
+            docker buildx imagetools inspect "$ENSYDO_IMAGE" >/dev/null 2>&1 && { echo "$ENSYDO_IMAGE is there"; exit 0; }
+            echo "waiting for $ENSYDO_IMAGE ($i/60)"; sleep 30
+          done
+          echo "no image $ENSYDO_IMAGE after 30 min: did CI's image job run for this commit?"; exit 1
+
+      # auto: one worker per 750 MiB of memory left after 2 GiB for the stack (Postgres, the
+      # server, the mock provider, Mailpit), and one per CPU of the job's own share, 3 to 8
+      # (the suite waits more than it computes; 2 → 6 workers took a sample from 188 s to 79 s).
+      # The share is the job container's --cpus (the runner's RUNNER_JOB_OPTIONS), exported as
+      # JOB_CPUS: dev/compose.e2e.yaml caps the browsers' container at it (the servers lower), so
+      # the suite no longer spreads onto the whole host (ubNAW92x: sized from the host's free cores, run
+      # 7925 took 8 workers, and its tests ran at 2× their time and 23 flaked while a motion job
+      # started beside it). On a runner without a quota (dev/job-cpus.sh gives its cores), the
+      # host's busy cores (/proc/stat is the host's, sampled for 5 s) don't count.
+      # An Android emulator already running on this host (a container of the ensydo-e2e-android
+      # image: visual's android job, when e2e started after it) keeps 7 GiB (its container's
+      # mem_limit; the main runner has no swap), and 4 cores where there's no quota. Visual's emulator
+      # doesn't start beside e2e any more: its job waits for an e2e job on its host (visual.yaml,
+      # Y5DYz1ES). Beside it, e2e on the main runner flaked 9-19 tests a run with 8 workers (Z8eNLuTu:
+      # runs 4080/4115/4125; thMRV5VS) and still 12 with 6 (run 4550).
+      - name: Workers
+        timeout-minutes: 2
+        run: |
+          cpus=$(dev/job-cpus.sh)
+          echo "JOB_CPUS=$cpus" >> "$GITHUB_ENV"
+          echo "APP_CPUS=$(( (cpus + 1) / 2 ))" >> "$GITHUB_ENV"
+          echo "SIDE_CPUS=1" >> "$GITHUB_ENV"
+          w=$E2E_WORKERS
+          if [ "$w" = auto ]; then
+            avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+            emulator=0
+            kept=0
+            if [ -n "$(docker ps -q --filter ancestor=ensydo-e2e-android)" ]; then emulator=4; kept=7168; fi
+            w=$(( (avail - 2048 - kept) / 750 ))
+            if [ "$cpus" -lt "$(nproc)" ]; then
+              free=$cpus
+              echo "a share of $cpus CPUs of $(nproc), $kept MiB kept for an emulator running here, $avail MiB available"
+            else
+              cpu() { awk '/^cpu / { print $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9, $5 + $6 }' /proc/stat; }
+              read -r t1 i1 <<< "$(cpu)"; sleep 5; read -r t2 i2 <<< "$(cpu)"
+              busy=$(( ((t2 - t1) - (i2 - i1)) * $(nproc) / (t2 - t1) ))
+              free=$(( $(nproc) - busy - emulator ))
+              echo "no CPU share: $(nproc) cores, $busy busy, $emulator cores and $kept MiB kept for an emulator running here, $avail MiB available"
+            fi
+            [ "$free" -lt 3 ] && free=3
+            [ "$w" -gt "$free" ] && w=$free
+            [ "$w" -gt 8 ] && w=8
+            [ "$w" -lt 3 ] && w=3
+          fi
+          echo "$w workers"
+          echo "E2E_WORKERS=$w" >> "$GITHUB_ENV"
+
+      - name: Start the stack
+        timeout-minutes: 15
+        run: |
+          dev/sweep-stacks.sh  # what killed jobs left on this host's Docker (uNoqkNW9)
+          free -g | sed -n 2p
+          $COMPOSE pull ensydo
+          $COMPOSE build mock
+          # The test container stays up, so the failed tests can run again in it (--last-failed).
+          $COMPOSE run -d --name e2e-${{ github.run_id }} e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      # The full run, the failed tests again alone, the verdict with the quarantine (dev/gate.sh).
+      # LIMIT (min) for the full run and the rerun together, under the step's timeout: a hung suite
+      # ends as rc 124 and the status says it timed out. When the step's own timeout ends a step,
+      # the script may carry on unseen, so it's only the backstop.
+      - name: Run the suite
+        timeout-minutes: 50
+        id: suite
+        env:
+          LIMIT: 45
+        run: |
+          set +e
+          dev/gate.sh e2e-${{ github.run_id }} full --
+          rc=$?
+          [ "$rc" -eq 124 ] && echo "::error::The e2e suite timed out after $LIMIT min."
+          echo "limit=$LIMIT" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Set the commit status
+        timeout-minutes: 3
+        if: ${{ always() }}
+        run: |
+          # No rc: the suite didn't get to the end, a step before it failed or one hit its timeout.
+          rc="${{ steps.suite.outputs.rc }}"
+          q="${{ steps.suite.outputs.quarantined }}"
+          if [ "$rc" = 0 ]; then state=success; what="e2e suite passed on the image, ${{ steps.suite.outputs.flaky }} flaky$([ "${q:-0}" -gt 0 ] && echo ", $q quarantined red" || true)"
+          elif [ "$rc" = 124 ]; then state=failure; what="e2e suite timed out on the image (over ${{ steps.suite.outputs.limit }} min)"
+          elif [ -n "$rc" ]; then state=failure; what="e2e suite failed on the image"
+          elif [ "${{ steps.suite.outcome }}" = failure ]; then state=failure; what="e2e suite hit its step timeout (50 min) or crashed, see the run"
+          else state=failure; what="e2e didn't get to the suite: no image, or the stack failed or timed out, see the run"; fi
+          curl -fsS -X POST -H "Authorization: token $STATUS_TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"state\":\"$state\",\"context\":\"e2e\",\"description\":\"$what\",\"target_url\":\"$RUN_URL\"}" \
+            "$API/statuses/$SHA" >/dev/null
+          echo "$state"
+
+      - name: Collect the test results
+        timeout-minutes: 5
+        if: ${{ failure() }}
+        run: docker cp e2e-${{ github.run_id }}:/repo/apps/web/test-results test-results || true
+
+      - name: Upload the test results
+        timeout-minutes: 10
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: e2e-results
+          path: test-results
+          retention-days: 7
+
+      # The stack runs on the host's Docker, outside the job container's memory cap, so an
+      # out-of-memory kill shows as a crashed browser or server. Docker records it per container
+      # (kvIqDtDw).
+      - name: Out of memory?
+        timeout-minutes: 3
+        if: ${{ failure() }}
+        run: |
+          oom=$(docker ps -aq --filter label=com.docker.compose.project=ensydo-e2e-${{ github.run_id }} \
+            | xargs -r docker inspect -f '{{ if .State.OOMKilled }}{{ .Name }}{{ end }}' | sed 's|^/||' | xargs)
+          free -m | sed -n 2p
+          if [ -n "$oom" ]; then
+            echo "::error::Out of memory, OOM-killed: $oom. Re-run it."
+          else echo "no container of the stack was OOM-killed"; fi
+
+      - name: Stop the stack
+        timeout-minutes: 10
+        if: ${{ always() }}
+        run: |
+          docker rm -f e2e-${{ github.run_id }} >/dev/null 2>&1 || true
+          $COMPOSE down -v --remove-orphans

@@ -1,0 +1,88 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// The Wear OS watch app: capture, Today and Upcoming, through the phone (apps/android/README.md,
+// "The watch app"). Same application ID and signing key as the phone app: the Wearable Data
+// Layer only connects apps that share both.
+android {
+    namespace = "com.ensydo.wear"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.ensydo.app"
+        minSdkVersion 30
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // As the phone app's: set by the release (and build.sh).
+        versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
+        versionName System.getenv('ENSYDO_VERSION_NAME') ?: 'dev'
+    }
+    // Release signing: the phone app's key (ENSYDO_SIGNING, see apps/android/README.md).
+    def signingFile = System.getenv('ENSYDO_SIGNING') ? file(System.getenv('ENSYDO_SIGNING')) : null
+    if (signingFile?.exists()) {
+        def signing = new Properties()
+        signingFile.withInputStream { signing.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    } else if (System.getenv('ENSYDO_ALLOW_UNSIGNED') != '1') {
+        gradle.taskGraph.whenReady { graph ->
+            def release = graph.allTasks.find { it.project == project && it.name ==~ /(package|bundle)\w*Release/ }
+            if (release) {
+                throw new GradleException("${release.name}: no release signing key (ENSYDO_SIGNING=${System.getenv('ENSYDO_SIGNING') ?: 'unset'} not found). Set ENSYDO_SIGNING to signing.properties, see apps/android/README.md.")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // A watch has little room: R8 drops what Compose and Play services don't use.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    buildFeatures { compose true }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all { jvmArgs '--add-exports=java.base/jdk.internal.access=ALL-UNNAMED', '--add-opens=java.base/java.io=ALL-UNNAMED' }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    implementation "androidx.activity:activity-compose:$activityComposeVersion"
+    implementation "androidx.wear.compose:compose-material3:$wearComposeVersion"
+    implementation "androidx.wear.compose:compose-foundation:$wearComposeVersion"
+    implementation "androidx.wear.tiles:tiles:$wearTilesVersion"
+    implementation "androidx.wear.protolayout:protolayout:$wearProtolayoutVersion"
+    implementation "androidx.wear.protolayout:protolayout-expression:$wearProtolayoutVersion"
+    implementation "androidx.concurrent:concurrent-futures:1.3.0"
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+    // play-services-wearable pulls in play-services-base, which asks for androidx.fragment 1.1.0;
+    // Play's console flags that as an outdated SDK (4A2sPIHE). The phone app already has 1.8.9.
+    constraints {
+        implementation("androidx.fragment:fragment:$androidxFragmentVersion") {
+            because 'play-services-base asks for 1.1.0, which Play flags as outdated'
+        }
+    }
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:$robolectricVersion"
+    testImplementation "androidx.test:core:$androidxTestCoreVersion"
+    testImplementation "androidx.compose.ui:ui-test-junit4:$composeUiTestVersion"
+    debugImplementation "androidx.compose.ui:ui-test-manifest:$composeUiTestVersion"
+}

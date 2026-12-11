@@ -1,0 +1,9 @@
+# Dependencies are patched where they have a bug we hit (`patches/`)
+
+- **A bug in a dependency that we can't avoid cleanly is fixed with a pnpm patch** (`patchedDependencies` in `pnpm-workspace.yaml`, the diff in `patches/`), small and commented in the patched code, not worked around in our own code. The Dockerfile copies `patches/` before `pnpm install`. When the patched package is updated, pnpm stops on a patch that no longer applies: check whether the new version fixed it (then drop the patch) or move it over.
+- **The first one: Svelte's keyed `{#each}` kept removed items for good** (`pause_effects` in `each.js`) when some of them left with an outro and others at once (no duration): the outro group waited for the instant ones, which had finished already. Our rows do exactly that (on the screen they're covered, out of sight they go at once), so toggling Completed left blank space and leftover completed rows in a section until the list was left. The e2e test "completed tasks leave their places…" (`phone.spec.ts`) fails without the patch. **Why:** the fix is three lines in Svelte; avoiding instant outros in our code would make rows out of sight linger a frame everywhere.
+
+## Settings on phones are a tall bottom sheet with a grouped list
+
+- **The app's `BottomSheet`, a strip of the app above it;** ×, a drag down, a tap above it or Back close it (Back from a section goes to the list first, × closes from anywhere). The profile is a card on top, theme is the only setting right on the list, the sections are grouped (App, Data, Account, More) with their value where there is one. Developer is hidden until the version is tapped five times, remembered per device (`prefs.devSettings`). Desktop has the same groups and profile row in the dialog's sidebar.
+  **Why:** a full-screen page was the only overlay that wasn't a sheet, and its only way out was the ← top left, two taps from a section.

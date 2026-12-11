@@ -1,0 +1,17 @@
+---
+/** A German topic of the user guide (src/content/guide/de/<topic>.md), at /de/guide/<topic>/. */
+import { render } from 'astro:content';
+import Guide from '../../../layouts/Guide.astro';
+import { guidePages, type GuidePage } from '../../../lib/guide';
+
+export async function getStaticPaths() {
+  return (await guidePages('de')).map((page) => ({ params: { slug: page.topic }, props: { page } }));
+}
+
+const { page } = Astro.props as { page: GuidePage };
+const { Content } = await render(page);
+---
+
+<Guide page={page}>
+  <Content />
+</Guide>

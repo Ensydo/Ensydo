@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import { joinList, receiveShares, ShareGoneError, type AccountApi } from './account';
+import { fromBase64, toBase64 } from './encoding';
+import {
+  agentPairing,
+  forgetAgent,
+  getAgent,
+  newAgentKeys,
+  openPairing,
+  saveAgent,
+} from './agents';
+import { createList } from './repo';
+import {
+  agentPairingAuth,
+  deriveIdentity,
+  deriveKemIdentity,
+  generateKey,
+  newAgentPairing,
+  openAgentPairing,
+  WrongAgentCodeError,
+  type AgentPairingPayload,
+} from './keys';
+import type { IncomingShare, PushRequest, PushResponse } from './protocol';
+import { checkKey, getContact, sealSpaceKey, trustContact } from './sharing';
+import { SyncEngine } from './sync/engine';
+import { MemoryStorage } from './sync/storage';
+import type { Transport } from './sync/transport';
+
+const OWNER = '00000000-0000-4000-8000-0000000000a1';
+const AGENT = '00000000-0000-4000-8000-0000000000a2';
+const OTHER = '00000000-0000-4000-8000-0000000000a3';
+
+/** A server that takes every write and has nothing new: enough for one engine on its own. */
+function lonelyTransport(userId: string): Transport {
+  let seq = 0;
+  return {
+    pull: async () => ({
+      spaces: [{ id: userId, kind: 'personal', role: 'owner', members: 1 }],
+      records: [],
+      purged: [],
+      cursors: {},
+      more: false,
+    }),
+    push: async (req: PushRequest): Promise<PushResponse> => ({
+      accepted: req.records.map((r) => ({ space_id: r.space_id, id: r.id, seq: ++seq })),
+      conflicts: [],
+      purged: [],
+      deleted_spaces: [],
+      refused: [],
+    }),
+  };
+}
+
+const engineFor = async (userId: string, masterKey?: Uint8Array) =>
+  SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: lonelyTransport(userId),
+    userId,
+    masterKey: masterKey ?? (await generateKey()),
+  });
+
+const payload = async (agentId = AGENT): Promise<AgentPairingPayload> => ({
+  v: 1,
+  agentId,
+  masterKey: 'AAAA',
+  name: 'Claude',
+  owner: { id: OWNER, email: 'ann@example.com', publicKey: 'cGs=' },
+});
+
+describe('agent pairing codes', () => {
+  it('give the server `auth` and keep the key to themselves', async () => {
+    const { code, auth, sealed } = await newAgentPairing(await payload());
+    expect(code).toMatch(/^[\w-]{43}$/);
+    expect(await agentPairingAuth(code)).toBe(auth);
+    // Pasted with spaces around it still works.
+    expect(await agentPairingAuth(` ${code}\n`)).toBe(auth);
+    expect(await openAgentPairing(code, AGENT, sealed)).toEqual(await payload());
+    // `auth` alone (what the server knows) doesn't open it.
+    expect(sealed.ciphertext).not.toContain('Claude');
+  });
+
+  it('only open with their code, for their agent, unchanged', async () => {
+    const { code, sealed } = await newAgentPairing(await payload());
+    const other = await newAgentPairing(await payload());
+    await expect(openAgentPairing(other.code, AGENT, sealed)).rejects.toThrow(WrongAgentCodeError);
+    // Handed out for another agent (the server lied about whose session it is).
+    await expect(openAgentPairing(code, OTHER, sealed)).rejects.toThrow(WrongAgentCodeError);
+    const bytes = await fromBase64(sealed.ciphertext);
+    bytes[0]! ^= 1;
+    await expect(
+      openAgentPairing(code, AGENT, { ...sealed, ciphertext: await toBase64(bytes) }),
+    ).rejects.toThrow(WrongAgentCodeError);
+    for (const bad of ['', 'short', `${code}x`, code.replace(/./, '!')])
+      await expect(agentPairingAuth(bad)).rejects.toThrow(WrongAgentCodeError);
+  });
+});
+
+describe('agents of a person', () => {
+  it("keeps the agent's key, pairs it with the owner pinned, forgets it", async () => {
+    const owner = await engineFor(OWNER);
+    const { masterKey, publicKey, kemPublicKey } = await newAgentKeys();
+    expect((await deriveIdentity(masterKey)).publicKey).toBe(publicKey);
+    expect((await deriveKemIdentity(masterKey)).kemPublicKey).toBe(kemPublicKey);
+    await saveAgent(owner, AGENT, 'Claude (dev box)', masterKey);
+    expect(await getAgent(owner, AGENT)).toEqual({
+      agentId: AGENT,
+      name: 'Claude (dev box)',
+      masterKey,
+    });
+    // Renaming keeps the key.
+    await saveAgent(owner, AGENT, 'Claude');
+    expect((await getAgent(owner, AGENT))?.masterKey).toEqual(masterKey);
+
+    const { code, sealed } = await agentPairing(owner, AGENT, {
+      id: OWNER,
+      email: 'ann@example.com',
+    });
+    const opened = await openPairing(code, AGENT, sealed);
+    expect(opened.key).toEqual(masterKey);
+    expect(opened.name).toBe('Claude');
+    expect(opened.owner).toEqual({
+      id: OWNER,
+      email: 'ann@example.com',
+      publicKey: (await owner.identity()).publicKey,
+      kemPublicKey: (await owner.kemIdentity()).kemPublicKey,
+    });
+
+    await forgetAgent(owner, AGENT);
+    expect(await getAgent(owner, AGENT)).toBeNull();
+    await expect(agentPairing(owner, AGENT, { id: OWNER, email: null })).rejects.toThrow();
+  });
+});
+
+describe("an agent's invitations", () => {
+  async function setup() {
+    const owner = await engineFor(OWNER);
+    const other = await engineFor(OTHER);
+    const { masterKey, publicKey, kemPublicKey } = await newAgentKeys();
+    const agent = await engineFor(AGENT, masterKey);
+    const agentInfo = { id: AGENT, email: null, publicKey, kemPublicKey };
+    const ownerInfo = {
+      id: OWNER,
+      email: 'ann@example.com',
+      publicKey: (await owner.identity()).publicKey,
+      kemPublicKey: (await owner.kemIdentity()).kemPublicKey,
+    };
+    const otherInfo = {
+      id: OTHER,
+      email: 'bob@example.com',
+      publicKey: (await other.identity()).publicKey,
+      kemPublicKey: (await other.kemIdentity()).kemPublicKey,
+    };
+    const invite = async (from: SyncEngine, info: typeof ownerInfo, id: string) => {
+      const list = await createList(from, { name: `List of ${info.email}`, order: 'a0' });
+      return {
+        id,
+        spaceId: list,
+        kind: 'invite',
+        sealed: await sealSpaceKey(from, list, agentInfo, { name: `List of ${info.email}` }),
+        from: info,
+      } satisfies IncomingShare;
+    };
+    const shares = [await invite(owner, ownerInfo, 's1'), await invite(other, otherInfo, 's2')];
+    const accepted: string[] = [];
+    const api = {
+      getShares: async () => shares,
+      acceptShare: async (id: string) => accepted.push(id) > 0,
+      declineShare: async () => {},
+    } as unknown as AccountApi;
+    return { agent, ownerInfo, shares, accepted, api };
+  }
+
+  it("joins its owner's at once, from the key pinned at pairing; asks for the rest", async () => {
+    const { agent, ownerInfo, shares, accepted, api } = await setup();
+    await trustContact(agent, ownerInfo, true);
+    const got = await receiveShares(api, agent, { profiles: false, joinFrom: OWNER });
+    expect(got.joined).toBe(1);
+    expect(accepted).toEqual(['s1']);
+    expect(got.invitations.map((i) => i.id)).toEqual(['s2']);
+    expect(await agent.spaceKey(shares[0]!.spaceId, 1)).toBeDefined();
+  });
+
+  it("doesn't join without the pinned key, or for a client that isn't an agent", async () => {
+    const first = await setup();
+    // The owner's key never pinned: a server could claim anyone is the owner.
+    let got = await receiveShares(first.api, first.agent, { profiles: false, joinFrom: OWNER });
+    expect(first.accepted).toEqual([]);
+    expect(got.invitations).toHaveLength(2);
+    const second = await setup();
+    await trustContact(second.agent, second.ownerInfo, true);
+    got = await receiveShares(second.api, second.agent, { profiles: false });
+    expect(second.accepted).toEqual([]);
+    expect(got.invitations).toHaveLength(2);
+  });
+});
+
+describe('shares gone meanwhile', () => {
+  it('takes a profile another device took first (404) without failing; a gone invitation fails', async () => {
+    const owner = await engineFor(OWNER);
+    const other = await engineFor(OTHER);
+    const otherInfo = {
+      id: OTHER,
+      email: 'bob@example.com',
+      publicKey: (await other.identity()).publicKey,
+      kemPublicKey: (await other.kemIdentity()).kemPublicKey,
+    };
+    const ownerInfo = {
+      id: OWNER,
+      email: 'ann@example.com',
+      publicKey: (await owner.identity()).publicKey,
+      kemPublicKey: (await owner.kemIdentity()).kemPublicKey,
+    };
+    const space = await createList(other, { name: 'Profile', order: 'a0' });
+    const profile = {
+      id: 'p1',
+      spaceId: space,
+      kind: 'profile',
+      sealed: await sealSpaceKey(other, space, ownerInfo),
+      from: otherInfo,
+    } satisfies IncomingShare;
+    // Other invites the owner to a list: profiles come only from people one shares a list with.
+    const trip = await createList(other, { name: 'Trip', order: 'a1' });
+    const invite = {
+      id: 'i1',
+      spaceId: trip,
+      kind: 'invite',
+      sealed: await sealSpaceKey(other, trip, ownerInfo, { name: 'Trip' }),
+      from: otherInfo,
+    } satisfies IncomingShare;
+    const gone = {
+      getShares: async () => [invite, profile],
+      acceptShare: async () => false,
+      declineShare: async () => {},
+    } as unknown as AccountApi;
+    const got = await receiveShares(gone, owner, { profiles: true });
+    expect(got.gotKeys).toBe(true);
+    expect(await owner.profileKey(space)).toBeDefined();
+    await expect(joinList(gone, owner, { ...profile, kind: 'invite' }, false)).rejects.toThrow(
+      ShareGoneError,
+    );
+  });
+});
+
+describe('a verified contact stays verified when their invitation is accepted (audit 02-09)', () => {
+  async function setup() {
+    const owner = await engineFor(OWNER);
+    const { masterKey, publicKey, kemPublicKey } = await newAgentKeys();
+    const me = await engineFor(AGENT, masterKey);
+    const meInfo = { id: AGENT, email: null, publicKey, kemPublicKey };
+    const ownerInfo = {
+      id: OWNER,
+      email: 'ann@example.com',
+      publicKey: (await owner.identity()).publicKey,
+      kemPublicKey: (await owner.kemIdentity()).kemPublicKey,
+    };
+    const list = await createList(owner, { name: 'Shared', order: 'a0' });
+    const share = {
+      id: 's1',
+      spaceId: list,
+      kind: 'invite',
+      sealed: await sealSpaceKey(owner, list, meInfo, { name: 'Shared' }),
+      from: ownerInfo,
+    } satisfies IncomingShare;
+    const api = {
+      getShares: async () => [share],
+      acceptShare: async () => true,
+      declineShare: async () => {},
+    } as unknown as AccountApi;
+    // Security codes compared (or the owner pinned at pairing).
+    await trustContact(me, ownerInfo, true);
+    return { me, ownerInfo, share, api };
+  }
+
+  it('accepted by hand, as the app does (verified: false)', async () => {
+    const { me, ownerInfo, share, api } = await setup();
+    await joinList(api, me, share, false);
+    expect(await checkKey(me, ownerInfo)).toEqual({ status: 'known', verified: true });
+  });
+
+  it("joined by itself (an agent's owner pinned at pairing)", async () => {
+    const { me, api } = await setup();
+    const got = await receiveShares(api, me, { profiles: false, joinFrom: OWNER });
+    expect(got.joined).toBe(1);
+    expect((await getContact(me, OWNER))?.verified).toBe(true);
+  });
+
+  it('a new key is still noted as the caller says', async () => {
+    const { me, ownerInfo, share, api } = await setup();
+    await trustContact(me, { ...ownerInfo, publicKey: 'b3RoZXI=' }, true);
+    // Trusting the changed key on accepting (the app asks first): not verified.
+    await joinList(api, me, share, false);
+    expect(await checkKey(me, ownerInfo)).toEqual({ status: 'known', verified: false });
+  });
+});

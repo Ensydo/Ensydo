@@ -1,0 +1,42 @@
+# Justified exceptions for dev/public-check (packages/release/src/public-check.ts).
+# One entry per line: `<path glob>` or `<path glob> : <text the line contains>`; the reason above it.
+
+# The guard's own pattern list and its tests.
+packages/release/src/public-check.ts
+packages/release/src/public-check.test.ts
+dev/public-check.allow
+
+# Private address ranges that the server refuses to fetch from, and the tests that prove it
+# (any 192.168/16 address would do).
+apps/server/src/limits.ts : 192.168.0.0
+apps/server/src/outbound.ts : 192.168.0.0
+apps/server/test/calendar.test.ts : 192.168.7.25
+apps/server/test/link-title.test.ts : 192.168.7.25
+apps/server/test/push.test.ts : 192.168.7.25
+
+# Until the public repository exists (cut-over, K4NDI4II; links in 8QZiv5Yo): where the source,
+# the releases and the extension downloads live today. Each becomes the public repo's URL.
+README.md : ENSYDO_ANDROID_RELEASES
+apps/server/src/config.ts : RELEASES_REPO
+apps/server/src/releases.ts : e.g. https://
+apps/server/test/releases.test.ts
+apps/site/astro.config.mjs : const SOURCE
+apps/site/src/links.ts : SOURCE
+apps/site/src/views/Download.astro : SOURCE.replace
+apps/site/src/content/docs/docs/self-hosting/apps.md
+apps/site/src/content/docs/docs/self-hosting/quick-start.mdx : git clone
+apps/web/src/lib/site-links.ts : SOURCE
+apps/web/src/lib/extension-links.ts : RELEASE
+apps/extension/README.md : releases/download/extension
+apps/extension/store/listing.md
+apps/extension/store/privacy.md : also public at
+
+# CI's image registry on the forge the workflows run on (pending: generic registry or GitHub's,
+# decided with the cut-over).
+.gitea/workflows/*.yaml : gitea.schorn.me
+
+# ensydo-ship's deploy step: the deploy repo it bumps (pending: this tooling may move to a private
+# repo before the cut-over).
+packages/release/src/ship.ts : HOMELAB
+packages/release/src/ship.ts : homelab
+packages/release/src/ship.test.ts

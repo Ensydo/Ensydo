@@ -1,0 +1,127 @@
+name: Android unit
+
+# The native code's JVM unit tests (Robolectric, apps/android/android/app/src/test/, both flavors,
+# and the Wear OS watch app's, :wear:testDebugUnitTest; apps/android/scripts/unit-tests.sh), on pushes to main and pull requests that change
+# apps/android (6GBwymiv). Nothing else ran them: CI's check doesn't build Kotlin, the release's
+# android job only assembles. Its own workflow so the path filter leaves CI's other jobs alone,
+# and so it costs nothing on the other ~95 % of pushes. It gates nothing (ensydo-ship reads only
+# `CI / …` statuses); its status is `Android unit / test (push)`. Before landing: `dev/remote-check
+# android-unit` (dev/land adds it when apps/android changed).
+# Timeouts: the runner ignores a job's timeout-minutes (run 3959); every step has its own.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/android/**'
+      - '.gitea/workflows/android-unit.yaml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/android/**'
+      - '.gitea/workflows/android-unit.yaml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    # Not `large`: ~3 min warm, a JDK and a Gradle JVM of 1.5 GB fit the small runner's 5 GB, and the
+    # fastest runner has the gates.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+    defaults:
+      run:
+        shell: bash
+    env:
+      ANDROID_HOME: /opt/android-sdk
+    steps:
+      # Node too: the actions below (cache) run on the container's own Node.
+      - name: Tools
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq && apt-get install -qq -y --no-install-recommends git unzip curl xz-utils >/dev/null
+          curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components 1
+          node --version
+
+      # Not actions/checkout (Om2GJpZw, see ci.yaml). Plain git, the token via env.
+      - name: Checkout code
+        timeout-minutes: 5
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth="http.extraHeader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for i in 1 2 3; do git -c "$auth" fetch -q --depth=1 origin "$REF" && break; [ "$i" = 3 ] && exit 1; sleep 5; done
+          git checkout -qf --detach FETCH_HEAD
+          git log -1 --format="Checked out %H %s"
+
+      # The caches are per runner (actions/cache), like the release's android job's.
+      - name: Cache the Android SDK
+        timeout-minutes: 5
+        id: sdk
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /opt/android-sdk
+          # Same tools and packages as apps/android/Dockerfile (and release.yaml's key)
+          key: android-sdk-13114758-36-35.0.0
+
+      - name: Android SDK
+        timeout-minutes: 10
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q /tmp/tools.zip -d $ANDROID_HOME/cmdline-tools && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+          # Not `yes |`: under pipefail its SIGPIPE fails the step (exit 141).
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses < <(yes) >/dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
+
+      # Gradle's dependencies and Robolectric's Android jars (~/.m2). Not the release's key: that
+      # one has no test dependencies, and an exact hit never saves.
+      - name: Cache Gradle
+        timeout-minutes: 5
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle
+            ~/.m2
+          key: android-unit-${{ hashFiles('apps/android/android/**/*.gradle', 'apps/android/android/**/*.gradle.kts', 'apps/android/android/gradle/**/*.toml', 'apps/android/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: android-unit-
+
+      - name: Set up pnpm
+        timeout-minutes: 5
+        id: pnpm
+        run: |
+          git config --global --add safe.directory "$PWD"
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        timeout-minutes: 10
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-android-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-android-
+
+      # Only the Android app's packages: cap sync needs the Capacitor plugins, nothing else.
+      - name: Install
+        timeout-minutes: 10
+        run: pnpm install --frozen-lockfile --filter '@ensydo/android...'
+
+      - name: Unit tests
+        timeout-minutes: 20
+        run: apps/android/scripts/unit-tests.sh
+
+      - name: Upload the reports
+        timeout-minutes: 5
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1 (Gitea takes no v4: GHESNotSupportedError, run 4232)
+        with:
+          name: android-unit-reports
+          path: apps/android/android/app/build/reports/tests
+          if-no-files-found: ignore
+          retention-days: 7

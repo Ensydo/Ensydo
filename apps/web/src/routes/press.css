@@ -1,0 +1,17 @@
+/* How controls feel on touch. */
+
+/* Pressed, not flashed: on touch a pressed button of the UI kit shrinks a little and darkens
+   (lightens in dark) at once, like a native one; no grey flash (preflight already drops the tap
+   highlight). Only those buttons: rows, menu items, cards and the phone bar's + have their own
+   pressed looks (a whole row shrinking reads as a glitch; the + rises under the finger). */
+html[data-pointer='touch'] [data-slot='button']:not(:disabled):active {
+  scale: 0.96;
+  filter: brightness(0.93);
+}
+html.dark[data-pointer='touch'] [data-slot='button']:not(:disabled):active {
+  filter: brightness(1.15);
+}
+/* No pull to refresh: a web page's tell. Inner scrollers still stretch at their ends. */
+html {
+  overscroll-behavior-y: contain;
+}

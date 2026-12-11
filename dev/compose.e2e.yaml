@@ -1,0 +1,200 @@
+# The Playwright suite against the Docker image, all on one network over plain HTTP (the browser
+# opens the app on a forwarded localhost, so it's a secure context). The release
+# workflow (.gitea/workflows/release.yaml) runs it on the image it then re-tags; by hand:
+#   docker compose -f dev/compose.e2e.yaml run --build e2e          # builds the image from here
+#   ENSYDO_IMAGE=<forge>/<owner>/ensydo:sha-<commit> docker compose -f dev/compose.e2e.yaml run e2e
+#   docker compose -f dev/compose.e2e.yaml down -v
+# Extra arguments go to Playwright (`run e2e pnpm exec playwright test auth.spec.ts`). Nothing is
+# bind-mounted, so it also runs where the Docker daemon can't see this checkout.
+#
+# CPUs: CI exports JOB_CPUS, the job's own share (dev/job-cpus.sh), APP_CPUS (half of it) and
+# SIDE_CPUS (1): the test container (the browsers, most of the work) gets the share, the app and
+# the database half, the second app servers 1 (they mostly wait). Each is its
+# own cap, so a job can still burst past its share, but no longer onto all the host's cores
+# (ubNAW92x). Unset (by hand on a dev box), no limit.
+name: ensydo-e2e
+services:
+  db:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    cpus: ${APP_CPUS:-0}
+    environment:
+      POSTGRES_USER: ensydo
+      POSTGRES_PASSWORD: e2e
+      POSTGRES_DB: ensydo
+    tmpfs:
+      - /var/lib/postgresql
+    # Over TCP, as the app connects: during init the entrypoint's temporary server answers on the
+    # socket only, and a socket check passed there let the app start into a refused connection
+    # (exit 1 a few seconds after start, release run 4181, motion run 4274).
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ensydo -h 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches the server's emails; the tests read them through its API (mailTo in e2e/helpers.ts).
+  mailpit:
+    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+
+  # Not "app": the whole .app TLD is HSTS-preloaded, so Chromium would force HTTPS.
+  ensydo:
+    image: ${ENSYDO_IMAGE:-ensydo:e2e}
+    cpus: ${APP_CPUS:-0}
+    build: ..
+    environment:
+      DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
+      # The browser opens it on localhost (see E2E_FORWARD below).
+      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
+      ENSYDO_APP_URL: http://localhost:8080
+      ENSYDO_FILES_DIR: /data/files
+      ENSYDO_PASSWORD_SIGNUP: open
+      ENSYDO_EMAILS_VERIFIED: 'false'
+      # Finds people by email, as a self-hosted server; ensydo-invite is app.ensydo.com's `auto`
+      # (off: share-invite.spec.ts).
+      ENSYDO_USER_DISCOVERY: 'on'
+      ENSYDO_SMTP_HOST: mailpit
+      ENSYDO_SMTP_PORT: '1025'
+      ENSYDO_SMTP_SECURITY: 'off'
+      ENSYDO_SMTP_FROM: ensydo@example.test
+      ENSYDO_VAPID_SUBJECT: mailto:e2e@example.test
+      # A whole suite's sign-ups and resets (and --repeat runs) under one shared hourly cap.
+      ENSYDO_AUTH_MAILS_PER_HOUR: '100000'
+      # The calendar test serves its feed from the test container.
+      ENSYDO_CALENDAR_ALLOW_HOSTS: e2e
+      ENSYDO_ANDROID_RELEASES: 'off'
+      ENSYDO_TELEMETRY_DEFAULT: 'off'
+      # Takes the app's feedback itself (as dev/e2e-server.ts): feedback.spec sends and answers here
+      ENSYDO_FEEDBACK: 'on'
+      # Takes anonymous usage statistics (as dev/e2e-server.ts): usage-stats.spec asks and sends here
+      ENSYDO_USAGE_STATS: 'on'
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # The same app with paid sync on (the placeholder provider), same database: e2e/billing.spec.ts.
+  ensydo-billing:
+    image: ${ENSYDO_IMAGE:-ensydo:e2e}
+    cpus: ${SIDE_CPUS:-0}
+    environment:
+      DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
+      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
+      ENSYDO_APP_URL: http://localhost:8085
+      ENSYDO_FILES_DIR: /data/files
+      ENSYDO_PASSWORD_SIGNUP: open
+      ENSYDO_VAPID_SUBJECT: mailto:e2e@example.test
+      # A whole suite's sign-ups and resets (and --repeat runs) under one shared hourly cap.
+      ENSYDO_AUTH_MAILS_PER_HOUR: '100000'
+      ENSYDO_ANDROID_RELEASES: 'off'
+      ENSYDO_TELEMETRY_DEFAULT: 'off'
+      ENSYDO_BILLING: sandbox
+      # The trial's mails (e2e/billing.spec.ts reads the welcome).
+      ENSYDO_SMTP_HOST: mailpit
+      ENSYDO_SMTP_PORT: '1025'
+      ENSYDO_SMTP_SECURITY: 'off'
+      ENSYDO_SMTP_FROM: ensydo@example.test
+      # The sync trial's settings (tkyAb8oM): the specs rely on these values.
+      ENSYDO_TRIAL_DAYS: '14'
+      ENSYDO_TRIAL_KEEP_DAYS: '7'
+      ENSYDO_TRIAL_FILES_MB: '250'
+      ENSYDO_TRIAL_DAILY_CAP: '0'
+      # The other one applies them.
+      ENSYDO_MIGRATE_ON_START: 'false'
+    depends_on:
+      ensydo:
+        condition: service_healthy
+
+  # The same app with invite-only sign-up, same database, as app.ensydo.com (emails proven, so no
+  # user discovery): the 'Ask the admin to invite' flow and share requests in
+  # e2e/share-invite.spec.ts (E2E_INVITE_ONLY_URL).
+  ensydo-invite:
+    image: ${ENSYDO_IMAGE:-ensydo:e2e}
+    cpus: ${SIDE_CPUS:-0}
+    environment:
+      DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
+      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
+      ENSYDO_APP_URL: http://localhost:8086
+      ENSYDO_FILES_DIR: /data/files
+      ENSYDO_PASSWORD_SIGNUP: invite
+      ENSYDO_EMAILS_VERIFIED: 'false'
+      ENSYDO_SMTP_HOST: mailpit
+      ENSYDO_SMTP_PORT: '1025'
+      ENSYDO_SMTP_SECURITY: 'off'
+      ENSYDO_SMTP_FROM: ensydo@example.test
+      ENSYDO_VAPID_SUBJECT: mailto:e2e@example.test
+      # A whole suite's sign-ups and resets (and --repeat runs) under one shared hourly cap.
+      ENSYDO_AUTH_MAILS_PER_HOUR: '100000'
+      ENSYDO_ANDROID_RELEASES: 'off'
+      ENSYDO_TELEMETRY_DEFAULT: 'off'
+      # The other one applies them.
+      ENSYDO_MIGRATE_ON_START: 'false'
+    depends_on:
+      ensydo:
+        condition: service_healthy
+
+  # Builds the test image (`compose build mock`, as CI and dev/dev-check.sh do); nothing starts
+  # it. It ran the mock single sign-on provider until that was removed (docs/removed/oidc.md):
+  # the name stays so the scripts build it for commits from before and after.
+  mock:
+    image: ensydo-e2e-runner
+    cpus: ${SIDE_CPUS:-0}
+    build:
+      context: ..
+      dockerfile: dev/e2e.Dockerfile
+
+  e2e:
+    image: ensydo-e2e-runner
+    cpus: ${JOB_CPUS:-0}
+    hostname: e2e
+    working_dir: /repo/apps/web
+    ipc: host
+    environment:
+      # localhost:8080 is forwarded to ensydo:8080 (dev/e2e-entry.sh): a secure context.
+      E2E_FORWARD: ensydo:8080,8085=ensydo-billing:8080,8086=ensydo-invite:8080
+      E2E_BASE_URL: http://localhost:8080
+      E2E_BILLING_URL: http://localhost:8085
+      E2E_INVITE_ONLY_URL: http://localhost:8086
+      E2E_MAILPIT_URL: http://mailpit:8025
+      E2E_DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
+      E2E_FEED_HOST: e2e
+      E2E_WORKERS: ${E2E_WORKERS:-2}
+      CI: '1'
+    command: ['pnpm', 'exec', 'playwright', 'test']
+    depends_on:
+      ensydo:
+        condition: service_healthy
+      ensydo-billing:
+        condition: service_healthy
+      ensydo-invite:
+        condition: service_healthy
+
+  # The release gate's Android part (.gitea/workflows/visual.yaml runs dev/android-smoke.sh in it):
+  # the test image on the emulator base (build ensydo-android-emu from dev/android-emu.Dockerfile
+  # first), with /dev/kvm. localhost:8080 is the app here, and on the phone through adb reverse.
+  android:
+    image: ensydo-e2e-android
+    cpus: ${JOB_CPUS:-0}
+    build:
+      context: ..
+      dockerfile: dev/e2e.Dockerfile
+      args:
+        BASE: ensydo-android-emu
+    profiles: [android]
+    # The emulator's memory grows while it plays (dev/android-smoke.sh boots a fresh one per shard):
+    # past this only this container goes, not the runner's job.
+    mem_limit: 7g
+    devices:
+      - /dev/kvm
+    working_dir: /repo/apps/web
+    environment:
+      E2E_FORWARD: ensydo:8080
+      MOTION_BASE_URL: http://localhost:8080
+      CI: '1'
+    command: ['/repo/dev/android-smoke.sh']
+    depends_on:
+      ensydo:
+        condition: service_healthy

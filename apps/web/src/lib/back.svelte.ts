@@ -1,0 +1,360 @@
+import { navigating, page } from '$app/state';
+import { goto, pushState } from '$app/navigation';
+import { tick, untrack } from 'svelte';
+import { afterPaint } from './gradually.svelte.js';
+
+/**
+ * Entry ids, unique across loads too: a screen's entry (`screenEntry`) can outlive a reload in
+ * `page.state`, and a new one with the same id would read as still there after Back.
+ */
+let count = Date.now();
+/** The app's own Back (`goBack`) until it has landed */
+let backing = $state.raw<Promise<void> | null>(null);
+/** That Back only leaves the entry of a sheet or dialog closed in the app */
+let leaving = false;
+/** Closed layers whose entry is about to be left (`backEntry`'s `left`, a task later) */
+let queued = 0;
+/** Entries still to be pushed after a frame (`backEntry`'s `late`) */
+let pushing = 0;
+/** Their ids */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const closing = new Set<number>();
+/**
+ * For tests: `data-backing` on <html> while the app's own Back is coming or on its way. A page
+ * load started meanwhile (the e2e's `goto`, `reload`) is cancelled by it: `net::ERR_ABORTED`.
+ */
+function mark() {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (backing || queued) root.dataset.backing = '';
+  else delete root.dataset.backing;
+  if (pushing) root.dataset.pushing = '';
+  else delete root.dataset.pushing;
+}
+/** Phone-sized, as MainApp's `phone` */
+const PHONE = '(max-width: 639px)';
+
+/**
+ * `history.back()`, for every Back the app does itself. Until its popstate has landed, SvelteKit
+ * still counts the entry being left: a `pushState` or `goto` meanwhile gets that entry's index,
+ * and the push after it deletes the entry the browser is really on, so the next navigation fails
+ * ("Cannot set properties of undefined (setting 'scroll')"). So those wait: `backPending` (in an
+ * effect, which runs again once it's landed) or `landed`.
+ */
+export function goBack(leave = false, steps = 1): Promise<void> {
+  const done = new Promise<void>((resolve) => {
+    const end = () => {
+      removeEventListener('popstate', end);
+      clearTimeout(timer);
+      // After SvelteKit's own popstate listener.
+      setTimeout(resolve);
+    };
+    addEventListener('popstate', end);
+    // Nothing to go back to.
+    const timer = setTimeout(end, 1000);
+  });
+  backing = done;
+  leaving = leave;
+  mark();
+  void done.then(() => {
+    if (backing !== done) return;
+    backing = null;
+    leaving = false;
+    mark();
+  });
+  if (steps === 1) history.back();
+  else history.go(-steps);
+  return done;
+}
+
+/** The path an in-place URL change (`inPlace`) is going to, while it runs */
+let rewriting: string | null = null;
+
+/**
+ * Changes the URL in place (Settings' section), keeping the entry's sheets and dialogs: not a
+ * navigation away, so one of them closing meanwhile still leaves its entry.
+ */
+export async function inPlace(path: string) {
+  rewriting = path;
+  try {
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the caller
+    await goto(path, { replace: true, reset: false, state: { ...page.state } });
+  } finally {
+    if (rewriting === path) rewriting = null;
+  }
+}
+
+/**
+ * The app's own Back is only leaving a closed sheet's or dialog's entry: where it lands isn't
+ * where the user goes (a view chosen in it meanwhile stays; the URL follows once it's landed).
+ */
+export const leavingEntry = () => backing !== null && leaving;
+/** The app's own Back hasn't landed yet (reactive) */
+export const backPending = () => backing !== null;
+/** Once the app's own Back has landed */
+export const landed = (): Promise<void> => backing ?? Promise.resolve();
+
+/**
+ * Gives an open layer a history entry of its own (shallow, same URL; ids in `page.state.layers`,
+ * the newest last), so that Back closes it: `close` runs when Back has taken the entry away.
+ * Returns `leave`, for when it closes in the app: the entry is left again, unless a navigation
+ * from inside it (a link in a menu) already took its place.
+ *
+ * `late`: pushed once the layer's first frame is drawn, not in the moment it opens. SvelteKit's
+ * `pushState` reads the page's scroll position, which makes the browser work out the styles of
+ * everything the opening just changed then and there, in the tap: 8–20 ms at 4× for the phone
+ * bar's cards (yuIfXSys). `data-pushing` on <html> until it's pushed (tests' Back waits for it).
+ */
+export function backEntry(close: () => void, late = false, layer = true): () => void {
+  const id = ++count;
+  /** Our entry is in the history, or about to be */
+  let entry = true;
+  let pushed = false;
+  const drop = () => {
+    entry = false;
+    removeEventListener('popstate', popped);
+    if (layers.delete(dismiss)) layersChanged?.();
+  };
+  // `closeLayers`: closed, its entry left with the others'.
+  const dismiss = () => {
+    if (!entry) return;
+    drop();
+    close();
+  };
+  if (layer) {
+    layers.add(dismiss);
+    layersChanged?.();
+  }
+
+  // Back: our entry is gone. Only then (by popstate): the app rewriting the URL isn't Back.
+  const popped = () =>
+    setTimeout(() => {
+      if (entry && !page.state.layers?.includes(id)) {
+        drop();
+        close();
+      }
+    });
+  const push = () => {
+    if (!entry) return;
+    pushState('', { ...page.state, layers: [...(page.state.layers ?? []), id] });
+    pushed = true;
+    addEventListener('popstate', popped);
+  };
+  // Another layer's entry is still being left: after it. Also one closed in the same moment (a
+  // phone's menu sheet whose item opens this, ws38nyWK): ours on top of its entry would keep it
+  // from being left, and Back would land on it with nothing to close. Checked once the effects of
+  // that moment have run (its `leave` among them), and again once its Back has started.
+  const start = () => {
+    if (backing) void backing.then(push);
+    else if (queued) setTimeout(start);
+    else push();
+  };
+  if (late) {
+    pushing++;
+    mark();
+    void afterPaint().then(() => {
+      pushing--;
+      mark();
+      start();
+    });
+  } else queueMicrotask(start);
+
+  return () => {
+    if (!entry) return;
+    drop();
+    if (!pushed) return;
+    // After whatever the click that closed it does next, such as navigating somewhere.
+    const left = () => {
+      // Another Back is on its way (`closeLayers` for a notification, as the drawer closed):
+      // page.state still shows our entry, but that Back may be leaving it. Once it's landed, it
+      // shows whether ours is still there; going back now went one entry too far (yraxUNMP).
+      if (backing) return void backing.then(left);
+      if (navigating.to && navigating.to.url.pathname !== rewriting) {
+        closing.delete(id);
+        return;
+      }
+      // Ours and the others on top closed with it (a submenu's sheet and its menu's): left in one
+      // Back, so nothing opened meanwhile lands between them and the second takes it away.
+      const stack = page.state.layers ?? [];
+      let n = 0;
+      while (n < stack.length && closing.has(stack[stack.length - 1 - n]!)) n++;
+      const ours = stack.lastIndexOf(id) >= stack.length - n;
+      if (!ours) {
+        closing.delete(id);
+        return;
+      }
+      for (const c of stack.slice(-n)) closing.delete(c);
+      void goBack(true, n);
+    };
+    closing.add(id);
+    queued++;
+    mark();
+    setTimeout(() => {
+      queued--;
+      left();
+      mark();
+    });
+  };
+}
+
+/**
+ * A screen's history entry (the sync flow's steps, YFhqmyzw): while `current()` names what's
+ * showing, Back (the browser's, Android's) runs `back` for it instead of leaving the page; a new
+ * name gets an entry of its own in place of the last. Not a layer: `closeLayers` (a link, a
+ * notification) leaves the screen as it is. `back` returning false (busy) ignores that Back: the
+ * entry comes again. Call from a component's script.
+ */
+export function screenEntry<K extends string>(
+  current: () => K | null,
+  back: (key: K) => boolean | void,
+) {
+  let again = $state(0);
+  $effect(() => {
+    void again;
+    const key = current();
+    if (key === null) return;
+    return untrack(() =>
+      backEntry(
+        () => {
+          if (back(key) === false) again++;
+        },
+        false,
+        false,
+      ),
+    );
+  });
+}
+
+/** What `closeLayers` closes: the sheets, dialogs and viewers open now, the newest last */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const layers = new Set<() => void>();
+
+/** Told when a layer opens or closes (predictive Back: whether Back closes something) */
+let layersChanged: (() => void) | null = null;
+export function watchLayers(fn: (() => void) | null) {
+  layersChanged = fn;
+}
+/** How many layers are open now, with or without a history entry (not menus: Back leaves those) */
+export const openLayers = () => layers.size;
+
+/**
+ * Closes every open sheet, dialog and viewer (`closeOnBack`, `backEntry`), for something opened
+ * from outside them: a task's link, a notification. Their history entries are left in one go
+ * (`back`), unless a navigation already took their place. Resolves once that has landed.
+ */
+export function closeLayers(back = true): Promise<void> {
+  const entries = () => page.state.layers?.length ?? 0;
+  const count = entries();
+  for (const close of [...menus]) close();
+  for (const dismiss of [...layers].reverse()) dismiss();
+  const leave = (n: number) => (back && n ? goBack(true, n) : landed());
+  // A Back on its way (a layer closed just before, leaving its entry: the drawer as a notification
+  // comes in) may be leaving one of them: counted once it's landed (yraxUNMP).
+  return backing ? backing.then(() => leave(entries())) : leave(count);
+}
+
+/** A layer without a history entry (not on a phone), for `closeLayers`; returns its `leave`. */
+function without(close: () => void): () => void {
+  const dismiss = () => {
+    if (layers.delete(dismiss)) layersChanged?.();
+    close();
+  };
+  layers.add(dismiss);
+  layersChanged?.();
+  return () => {
+    if (layers.delete(dismiss)) layersChanged?.();
+  };
+}
+
+/** Open menus and popovers (`closeOnOutside`), which `closeLayers` closes too */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const menus = new Set<() => void>();
+
+/**
+ * A menu or popover that `closeLayers` closes too (something opened from outside: a
+ * notification), without a history entry or a part in Back. Call from a component's script.
+ */
+export function closeOnOutside(isOpen: () => boolean, close: () => void) {
+  $effect(() => {
+    if (!isOpen()) return;
+    const dismiss = () => untrack(close);
+    menus.add(dismiss);
+    return () => void menus.delete(dismiss);
+  });
+}
+
+/** Phone-sized, where Back closes sheets and dialogs first */
+export const backCloses = () => matchMedia(PHONE).matches;
+
+/**
+ * Phones: Back (the gesture, Android's Back in the app) closes this sheet or dialog first, by
+ * a `backEntry` while it's open. `entry`: whether it gets one (the phone drawer is a sheet up to
+ * 767 px, a phone on its side). Call from a component's script.
+ */
+export function closeOnBack(
+  isOpen: () => boolean,
+  close: () => void,
+  entry: () => boolean = backCloses,
+  /** The entry pushed once its first frame is drawn (`backEntry`'s `late`) */
+  late = false,
+) {
+  let leave: (() => void) | null = null;
+
+  $effect(() => {
+    const open = isOpen();
+    untrack(() => {
+      if (open && !leave) {
+        const closed = () => {
+          leave = null;
+          close();
+        };
+        // Elsewhere without an entry, but closed by `closeLayers` all the same.
+        leave = entry() ? backEntry(closed, late) : without(closed);
+      } else if (!open && leave) {
+        leave();
+        leave = null;
+      }
+    });
+  });
+
+  // Gone while open (its part of the page went away).
+  $effect(() => () => leave?.());
+}
+
+/**
+ * Runs `open` once a sheet closed just before has left its history entry: one sheet opening
+ * another (⋯ → Priority) would otherwise push its entry first, and leave the closed one's behind.
+ */
+export async function afterClose(open: () => void) {
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve));
+  await landed();
+  open();
+}
+
+/**
+ * Opens a sheet or dialog with an entry of its own (`closeOnBack`) right after one closed just
+ * before, without waiting for that one's Back to land: its entry is pushed once it has
+ * (`backEntry` waits for it). Search from the phone's Go to menu waited, and the page showed bare
+ * between the menu's shade and the sheet's for as long as the WebView took to land the Back, up
+ * to half a second on a busy phone (YNMvJjmV).
+ */
+export async function openAfterClose(open: () => void) {
+  await tick();
+  // The closed one's Back, queued by its `leave`, is on its way after this.
+  await new Promise((resolve) => setTimeout(resolve));
+  open();
+}
+
+/**
+ * Back with nothing to go back to: true if the app handled it (else the app is left). A layer
+ * still open (its entry skipped by the WebView, or it has none) closes first.
+ */
+export function backAtStart(): boolean {
+  const top = [...layers].at(-1);
+  if (top) {
+    top();
+    return true;
+  }
+  return false;
+}

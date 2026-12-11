@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dev/affected-specs [options]: the e2e spec files this branch's diff can break, as a
+# `dev/remote-check e2e:<specs>` argument (packages/release src/affected-specs.ts; --help).
+here=$(cd "$(dirname "$0")/.." && pwd)
+exec node "$here/packages/release/src/affected-specs.ts" "$@"

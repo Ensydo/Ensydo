@@ -1,0 +1,37 @@
+{
+  "board-drag": ["?"],
+  "calendar-plan": ["DIV.flex.min-h-0.flex-1"],
+  "check": ["::before"],
+  "checklist": ["svg.lucide.lucide-chevron-right.lucide-icon"],
+  "due-panels": [
+    "DIV.relative.flex.max-h-(--bits-floating-available-height)",
+    "DIV.rounded-control.pointer-events-none.absolute"
+  ],
+  "habit-drag": ["DIV.flex.min-w-0.flex-col"],
+  "habits": ["::before"],
+  "list-habit": ["BUTTON.focus-visible:border-ring.focus-visible:ring-ring/50."],
+  "phone-batch-bar": ["::before", "DIV.pill-shadow.pointer-events-none.absolute"],
+  "phone-calendar-plan": ["svg.lucide.lucide-chevron-down.lucide-icon"],
+  "phone-check": ["::before", "DIV.pill-shadow.pointer-events-none.absolute"],
+  "phone-checklist": ["svg.lucide.lucide-chevron-right.lucide-icon"],
+  "phone-fab-sections": [
+    "DIV",
+    "DIV.group.pointer-events-none.fixed",
+    "DIV.pill-shadow.pointer-events-none.absolute",
+    "DIV.text-foreground.fixed.top-0"
+  ],
+  "phone-habit-drag": ["DIV.flex.items-center.gap-1"],
+  "phone-list-switch": ["DIV.pill-shadow.pointer-events-none.absolute"],
+  "phone-menus": [
+    "BUTTON.fixed.inset-0.z-(--z-dock)",
+    "DIV.pill-shadow.pointer-events-none.absolute"
+  ],
+  "phone-move-section": ["DIV.pill-shadow.pointer-events-none.absolute"],
+  "phone-new": [
+    "DIV",
+    "DIV.pill-shadow.pointer-events-none.absolute",
+    "DIV.text-foreground.fixed.top-0"
+  ],
+  "phone-undo": ["DIV.pill-shadow.pointer-events-none.absolute"],
+  "quick-edit": ["::before", "LI.group.relative.rounded-md"]
+}

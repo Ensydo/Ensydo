@@ -1,0 +1,418 @@
+# GitHub's CI for the public repo, next to .gitea/workflows/ci.yaml (task 2u0dGGQX). Gitea ignores
+# this folder while .gitea/workflows exists, so nothing runs it before the cut-over. After it:
+# shadow mode. GitHub runs these checks on every push to main and on pull requests, while Gitea's
+# land queue (dev/land) stays the gate. Once both have agreed for about a week, dev/land may read
+# GitHub's check runs instead (that switch goes to Review first: it changes how landing works).
+#
+# Public-repo rules (packages/release/src/github-workflows.test.ts checks them):
+# - GitHub-hosted runners only, never self-hosted: a fork's pull request could run its code there.
+# - No secrets at all. Signing, ensydo-ship, the Scaleway deploy and Play uploads stay on the
+#   private Gitea runners. Fork pull requests get read-only tokens; first-time contributors' runs
+#   wait for approval (the repo's Actions setting).
+# - Read-only token, actions pinned to a commit.
+#
+# Differences from Gitea's CI: images aren't pushed anywhere. `image` builds them once and hands
+# them to the jobs that test them as an artifact. No commit statuses, no carry-over from a dev
+# check, no dispatched follow-ups: e2e runs here, sharded, on every push. The image's BUILD (the
+# commit count) is the public history's, not Gitea's.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request stops the older run; main runs every push.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Commit messages, the public-tree guard, pnpm check, the unit and server tests with coverage
+  # (their floors) and the dependency audit: Gitea's `check`.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    services:
+      # The server tests create and migrate their own database (apps/server/test/global-setup.ts).
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: ensydo
+          POSTGRES_DB: ensydo
+        options: --tmpfs /var/lib/postgresql/data
+      # A real S3 server for the bucket store's checks (apps/server/test/storage.test.ts).
+      s3:
+        image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+        env:
+          RUSTFS_ACCESS_KEY: ensydo-ci
+          RUSTFS_SECRET_KEY: ensydo-ci-secret
+    env:
+      TEST_ADMIN_DATABASE_URL: postgres://ensydo:ensydo@postgres:5432/ensydo
+      TEST_S3_ENDPOINT: http://s3:9000
+      TEST_S3_ACCESS_KEY_ID: ensydo-ci
+      TEST_S3_SECRET_ACCESS_KEY: ensydo-ci-secret
+    steps:
+      # The whole history: the push's commit range for the message check.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Conventional commits (AGENTS.md, Commits): every commit of the push or the pull request.
+      - name: Commit messages
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if [ -n "$BASE" ]; then range="$BASE..$HEAD"
+          elif git rev-parse -q --verify "$BEFORE^{commit}" >/dev/null; then range="$BEFORE..$GITHUB_SHA"
+          else range="$GITHUB_SHA^!"; fi
+          node packages/release/src/cli.ts check "$range"
+
+      # No secrets (gitleaks) and no internal hosts or names (dev/public-check).
+      - name: Public tree
+        run: |
+          git config --global --add safe.directory "$PWD"
+          curl -fsSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          dev/public-check HEAD
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        run: pnpm check
+
+      # Service containers without a health check aren't waited for; pnpm check usually takes
+      # longer than their start, but not always.
+      - name: Wait for Postgres and S3
+        run: |
+          for target in postgres:5432 s3:9000; do
+            for i in $(seq 61); do
+              [ "$i" = 61 ] && { echo "$target didn't come up"; exit 1; }
+              node -e "require('net').connect(process.argv[1].split(':')[1], process.argv[1].split(':')[0]).on('connect', () => process.exit(0)).on('error', () => process.exit(1))" "$target" && break
+              sleep 1
+            done
+          done
+
+      - name: Test
+        run: pnpm test:coverage
+
+      # The server is bundled, so image scanners can't see its dependencies: the lockfile's
+      # advisories here (AGENTS.md, "Dependency CVEs").
+      - name: Audit dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm audit --prod --audit-level high
+          pnpm audit --audit-level high --filter @ensydo/web --filter @ensydo/desktop
+
+  # The website's layout promises (apps/site/test/layout.spec.ts) on its built pages.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    steps:
+      # The tags too: the changelog (/docs/changelog/) is made from them.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          git config --global --add safe.directory "$PWD"
+          # Node 26 (Playwright's image since 1.65) ships no corepack (--force: over the image's own yarn).
+          npm install -g --force corepack@0.36.0
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-site-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-site-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @ensydo/site
+
+      - name: Build
+        run: pnpm --filter @ensydo/site build
+
+      - name: Layout checks
+        run: pnpm --filter @ensydo/site test:layout
+
+  # The app, backup and site images, built once: the app and backup images go to `selfhost` and
+  # `e2e` as an artifact (ensydo:ci, ensydo-backup:ci), the site image is checked here.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The whole history: the image knows its commit count (BUILD, /api/health) and the newest
+      # commit that changed the app's sources (dev/build-sources.sh).
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build number
+        id: vars
+        run: |
+          echo "build=$(dev/build-number)" >> "$GITHUB_OUTPUT"
+          echo "sources=$(dev/build-sources.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the app image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ensydo:ci
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+          build-args: |
+            VERSION=${{ steps.vars.outputs.sources }}
+            COMMIT=${{ github.sha }}
+            BUILD=${{ steps.vars.outputs.build }}
+
+      - name: Build the backup image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: backup
+          load: true
+          tags: ensydo-backup:ci
+          cache-from: type=gha,scope=app
+
+      # The changelog's history (apps/site/src/lib/changelog.ts): the image's build has no .git.
+      # Up to the last release; without a release tag yet (a fresh public history), all of it.
+      - name: History for the site's changelog
+        run: |
+          mkdir -p apps/site/src/generated
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || echo HEAD)
+          apps/site/dev/git-log.sh "$last" > apps/site/src/generated/git-log.txt
+          echo "$(grep -c 'tag: v' apps/site/src/generated/git-log.txt || true) releases in the history"
+
+      - name: Build the site image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/site/Dockerfile
+          load: true
+          tags: ensydo-site:ci
+          cache-from: type=gha,scope=site
+          cache-to: type=gha,scope=site,mode=max
+
+      # How the site image serves (apps/site/Caddyfile): the key gate, the legal pages, the headers.
+      - name: Check the site image
+        run: apps/site/dev/serve.test.sh ensydo-site:ci
+
+      - name: Save the images
+        run: docker save ensydo:ci ensydo-backup:ci | gzip -1 > images.tar.gz
+
+      - name: Upload the images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: images.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  # The docs' quick start on this push's images (dev/selfhost-smoke.sh), the backup's start
+  # dependency and moving the server to another host (dev/move-test.sh).
+  selfhost:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+
+      - name: Load the images
+        run: gunzip -c images.tar.gz | docker load
+
+      - name: Backup dependency
+        run: dev/backup-gate-test.sh deploy/compose.yaml && dev/backup-gate-test.sh compose.example.yaml
+
+      - name: Self-hosting smoke test
+        run: dev/selfhost-smoke.sh ensydo:ci ensydo-backup:ci
+
+      - name: Move export
+        run: dev/move-test.sh ensydo:ci ensydo-backup:ci
+
+  # The whole e2e suite on the image (dev/compose.e2e.yaml), in shards: GitHub's runners have 4
+  # CPUs and 16 GB each, Gitea's fast runners 12 cores. The verdict is dev/gate.sh's (failed tests
+  # again alone, the quarantine), as in Gitea's e2e.yaml.
+  e2e:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ENSYDO_IMAGE: ensydo:ci
+      COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
+      # The browsers get the runner's 4 CPUs, the app and database half; 3 workers per shard.
+      JOB_CPUS: '4'
+      APP_CPUS: '2'
+      SIDE_CPUS: '1'
+      E2E_WORKERS: '3'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The test container's image (dev/e2e.Dockerfile, a full pnpm install): from the cache the
+      # shards share, so it's installed once per lockfile, not four times per push. Compose then
+      # finds it (`mock` and `e2e` are ensydo-e2e-runner) and builds nothing.
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/e2e.Dockerfile
+          load: true
+          tags: ensydo-e2e-runner
+          cache-from: type=gha,scope=e2e
+          cache-to: type=gha,scope=e2e,mode=max
+
+      - name: Start the stack
+        run: |
+          gunzip -c images.tar.gz | docker load
+          rm images.tar.gz
+          # The test container stays up, so the failed tests can run again in it (--last-failed).
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Run the suite
+        env:
+          LIMIT: 45
+          SHARD: ${{ matrix.shard }}
+        run: dev/gate.sh e2e "e2e-$SHARD" -- --shard="$SHARD/4"
+
+      - name: Collect the test results
+        if: ${{ failure() }}
+        run: docker cp e2e:/repo/apps/web/test-results test-results || true
+
+      - name: Upload the test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The desktop app's e2e (apps/desktop/e2e, Playwright's Electron support on its build): Gitea
+  # runs it in a release, here on every push.
+  desktop-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build
+        run: |
+          # Node 26 (Playwright's image since 1.65) ships no corepack (--force: over the image's own yarn).
+          npm install -g --force corepack@0.36.0
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/desktop build
+
+      # Electron's binary isn't installed by pnpm (pnpm-workspace.yaml allowBuilds): fetched here.
+      - name: Tests
+        env:
+          CI: '1'
+        working-directory: apps/desktop
+        run: |
+          node node_modules/electron/install.js
+          pnpm exec playwright test
+
+      - name: Upload the results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-results
+          path: apps/desktop/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The macOS app (apps/desktop/scripts/mac.ts): .dmg files for Apple silicon and Intel, unsigned.
+  # Only GitHub has macOS runners; the Gitea runners can't build a .dmg. A build check for now: the
+  # .dmg files stay as the run's artifact for a week, nothing is released from here.
+  desktop-mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build
+        run: |
+          corepack enable
+          # The whole workspace: the desktop build includes the web app's (apps/desktop/scripts/build.ts).
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/desktop build
+          pnpm --filter @ensydo/desktop mac "0.0.0-ci.$GITHUB_RUN_NUMBER"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-mac
+          path: apps/desktop/mac/out/*.dmg
+          retention-days: 7
+          compression-level: 0

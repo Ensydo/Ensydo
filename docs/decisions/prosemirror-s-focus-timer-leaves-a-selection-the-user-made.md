@@ -1,0 +1,5 @@
+# ProseMirror's focus timer leaves a selection the user made alone
+
+**prosemirror-view is patched** (`patches/prosemirror-view@1.42.6.patch`, `handlers.focus`): 20 ms after an editor gets focus, ProseMirror puts its own selection back into the page when the page's isn't the one it had last read. With the patch it doesn't when the focus came with a click into the editor (`input.mouseDown`), or a click or key followed. Tab and `view.focus()` still get their selection back.
+
+**Why:** the browser tells of a caret it moved (`selectionchange`) only after the keys waiting behind a busy main thread, and the timer runs late then too. Run between them, it put the old selection over the user's: a click into the description and ↓ at once left the empty line after a list hidden, the caret back where ProseMirror last had it. `description.spec` runs the timer at that moment every time (red without the patch, green with it). Moving ↓ into the line ourselves didn't hold: ProseMirror's state was still the one from before the click.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs a memory-hungry step (build, type check, browser tests) through the box's job queue (a
+# `heavy` command on PATH, if installed), which limits how many run at once on a shared dev box
+# and waits while memory is short. Without it (CI, a laptop) it just runs the command.
+if command -v heavy > /dev/null 2>&1; then exec heavy "$@"; fi
+exec "$@"

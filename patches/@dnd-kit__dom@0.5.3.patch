@@ -1,0 +1,58 @@
+diff --git a/index.cjs b/index.cjs
+index 7cf56698d81f7269b6d73c85fdc83ab3a4eecaa7..e23eb2f80746d98c828d655d6a2c1799caf79f7f 100644
+--- a/index.cjs
++++ b/index.cjs
+@@ -639,21 +639,9 @@ var CSS_RULES = `
+     transform-origin: var(${CSS_PREFIX}transform-origin) !important;
+   }
+ 
+-  @layer dnd-kit {
+-    :where([${ATTRIBUTE}][popover]) {
+-      overflow: visible;
+-      background: unset;
+-      border: unset;
+-      margin: unset;
+-      padding: unset;
+-      color: inherit;
+-
+-      &:is(input, button) {
+-        border: revert;
+-        background: revert;
+-      }
+-    }
+-  }
++  /* @layer dnd-kit rules: in the app's CSS (layout.css), not injected on every drag: adding or
++     removing a sheet with an @layer makes Chrome rebuild its @font-face set, and text is laid out
++     in fallback metrics for a frame. */
+   [${ATTRIBUTE}]::backdrop, [${ATTR_PREFIX}overlay]:not([${ATTRIBUTE}]) {
+     display: none;
+     visibility: hidden;
+diff --git a/index.js b/index.js
+index 1cdfc024dba7744a1751427e3ed5620e1a1a4d04..9955910fb1365b4e890469a53cc1db4c54072c33 100644
+--- a/index.js
++++ b/index.js
+@@ -638,21 +638,9 @@ var CSS_RULES = `
+     transform-origin: var(${CSS_PREFIX}transform-origin) !important;
+   }
+ 
+-  @layer dnd-kit {
+-    :where([${ATTRIBUTE}][popover]) {
+-      overflow: visible;
+-      background: unset;
+-      border: unset;
+-      margin: unset;
+-      padding: unset;
+-      color: inherit;
+-
+-      &:is(input, button) {
+-        border: revert;
+-        background: revert;
+-      }
+-    }
+-  }
++  /* @layer dnd-kit rules: in the app's CSS (layout.css), not injected on every drag: adding or
++     removing a sheet with an @layer makes Chrome rebuild its @font-face set, and text is laid out
++     in fallback metrics for a frame. */
+   [${ATTRIBUTE}]::backdrop, [${ATTR_PREFIX}overlay]:not([${ATTRIBUTE}]) {
+     display: none;
+     visibility: hidden;

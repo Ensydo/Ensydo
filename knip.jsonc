@@ -1,0 +1,75 @@
+// knip: unused files, dependencies and exports across the workspace, checked by the root's
+// `pnpm check` (packages/release/src/knip.ts pins the export counts; sG3O5Rr6). Entries knip
+// can't find by itself (scripts run by hand or from workflows) are listed per workspace.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  // Programs on the box or in the runners, not npm packages.
+  "ignoreBinaries": [
+    "adb",
+    "heavy",
+    "gdbus",
+    "flock",
+    "ensydo",
+    "tsx",
+    "Xvfb",
+    "xdotool",
+    "openbox",
+    // apps/android's and apps/extension's own, run by .github/workflows/release.yml through
+    // `pnpm -C <app> exec` / from the app's folder, which knip reads as the root's.
+    "cap",
+    "web-ext",
+  ],
+  // apps/android/store/pictures.ts runs Gradle by its path.
+  "ignoreUnresolved": ["./gradlew"],
+  "ignoreIssues": {
+    // shadcn-svelte's components as its CLI writes them: their barrels name every part.
+    "apps/web/src/lib/components/ui/**": ["exports", "types"],
+    // FeedbackReplySchema is FeedbackDraftSchema on purpose: one name per endpoint.
+    "packages/core/src/protocol.ts": ["duplicates"],
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["dev/*.ts"],
+    },
+    "apps/android": {
+      "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts"],
+      "ignore": ["android/**"],
+    },
+    "apps/cli": {
+      "entry": ["dev/*.ts"],
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main.ts",
+        "src/preload.ts",
+        "dev/**/*.{ts,mjs}",
+        "flatpak/test/*.mjs",
+        "windows/test/*.mjs",
+      ],
+    },
+    "apps/extension": {
+      "entry": ["src/sw.ts", "src/clip.ts", "dev/*.ts"],
+      // release.yaml signs the Firefox add-on with `pnpm exec web-ext`.
+      "ignoreDependencies": ["web-ext"],
+    },
+    "apps/server": {
+      "entry": ["dev/*.ts"],
+    },
+    "apps/web": {
+      "entry": ["dev/*.ts", "scripts/*.mjs", "playwright.*.config.ts"],
+      // svelte-check runs through dev/heavy (knip can't see it), the message-format plugin is
+      // loaded by project.inlang/settings.json, and the server package is what the e2e runs
+      // (playwright.config.ts: ../server/dev/e2e-server.ts, test-lease.ts).
+      "ignoreDependencies": ["svelte-check", "@inlang/plugin-message-format", "@ensydo/server"],
+      // typing-card.ts lost its caller in f5f872928: follow-up https://app.ensydo.com/t/oD2j8FRX.
+      "ignoreFiles": ["src/lib/typing-card.ts"],
+    },
+    "packages/core": {
+      "entry": ["dev/*.ts"],
+    },
+    "packages/release": {
+      "entry": ["src/main-e2e.ts", "src/remote-check.ts", "src/ship.ts"],
+    },
+  },
+}

@@ -1,0 +1,128 @@
+---
+// The changelog: every release's features, fixes and performance changes from its conventional
+// commits, newest first, grouped by month (lib/changelog.ts). A Starlight page of its own, so the
+// months can be the "On this page" entries.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import { NOTE_TITLES, type NoteGroup } from '../../../../../packages/release/src/conventional.ts';
+import { changelog } from '../../lib/changelog';
+
+const md = await createMarkdownProcessor({ smartypants: false });
+const inline = async (text: string) =>
+  (await md.render(text)).code.replace(/^<p>/, '').replace(/<\/p>\s*$/, '');
+const monthOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dayOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+const months: {
+  name: string;
+  releases: {
+    id: string;
+    name: string;
+    day: string;
+    groups: { title: string; lines: { scope: string | null; html: string }[] }[];
+    internal: number;
+  }[];
+}[] = [];
+for (const r of changelog()) {
+  const name = monthOf(r.date);
+  if (months.at(-1)?.name !== name) months.push({ name, releases: [] });
+  months.at(-1)!.releases.push({
+    id: r.tag ?? 'unreleased',
+    name: r.tag ? r.tag.slice(1) : 'Not released yet',
+    day: dayOf(r.date),
+    groups: await Promise.all(
+      (Object.keys(NOTE_TITLES) as NoteGroup[])
+        .filter((k) => r.groups[k].length)
+        .map(async (k) => ({
+          title: NOTE_TITLES[k],
+          lines: await Promise.all(
+            r.groups[k].map(async (l) => ({ scope: l.scope, html: await inline(l.text) })),
+          ),
+        })),
+    ),
+    internal: r.internal,
+  });
+}
+const headings = months.map((m) => ({ depth: 2, slug: slug(m.name), text: m.name }));
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Changelog',
+    description: 'What changed in each Ensydo release, from its commits.',
+    editUrl: false,
+    lastUpdated: false,
+  }}
+  headings={headings}
+>
+  <p>
+    Every release of the server and the apps, newest first. The lines are the release's commit
+    messages (features, fixes and speed-ups); tests, tooling and other internal changes are only
+    counted. Releases from before 30 October 2026 aren't listed. Before you upgrade a server, see{' '}
+    <a href="/docs/self-hosting/upgrading/">Upgrading</a>.
+  </p>
+  {
+    months.map((m) => (
+      <>
+        <h2 id={slug(m.name)}>{m.name}</h2>
+        {m.releases.map((r) => (
+          <section class="release" id={r.id}>
+            <h3>
+              {r.name} <span class="day">{r.day}</span>
+            </h3>
+            {r.groups.map((g) => (
+              <>
+                <h4>{g.title}</h4>
+                <ul>
+                  {g.lines.map((l) => (
+                    <li>
+                      {l.scope && <span class="scope">{l.scope}</span>} <Fragment set:html={l.html} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ))}
+            {r.internal > 0 && (
+              <p class="internal">
+                {r.groups.length ? 'And ' : ''}
+                {r.internal} internal change{r.internal === 1 ? '' : 's'}.
+              </p>
+            )}
+          </section>
+        ))}
+      </>
+    ))
+  }
+</StarlightPage>
+
+<style>
+  .release h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+  .day {
+    font-size: var(--sl-text-sm);
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+  }
+  h4 {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .scope {
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+    color: var(--sl-color-gray-2);
+    background: var(--sl-color-gray-6);
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.2rem;
+  }
+  .internal {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+</style>

@@ -1,0 +1,26 @@
+{
+  "name": "@ensydo/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "tsx scripts/build.ts",
+    "windows": "tsx scripts/windows.ts",
+    "mac": "tsx scripts/mac.ts",
+    "start": "node node_modules/electron/install.js && electron .",
+    "check": "tsgo -p .",
+    "test": "vitest run",
+    "test:coverage": "vitest run",
+    "test:e2e": "node node_modules/electron/install.js && ../../dev/heavy playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  }
+}

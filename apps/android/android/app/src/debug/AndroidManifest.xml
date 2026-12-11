@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: plain HTTP to localhost, for the dev server tunnelled into the emulator
+     with `adb reverse` (see apps/android/README.md). Release builds stay HTTPS-only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/debug_network_security_config">
+        <!-- The reliability test's hooks (TestHooks.kt). -->
+        <receiver android:name=".TestHooks" android:exported="true" />
+        <!-- What autofill sees of the app's forms (TestAutofillService.kt). -->
+        <service
+            android:name=".TestAutofillService"
+            tools:targetApi="26"
+            android:exported="true"
+            android:label="Ensydo test autofill"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data android:name="android.autofill" android:resource="@xml/test_autofill_service" />
+        </service>
+    </application>
+</manifest>

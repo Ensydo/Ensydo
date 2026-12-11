@@ -1,0 +1,7 @@
+# The view lives in core and is kept up to date change by change
+
+- **`ViewBuilder` in `packages/core/src/view.ts` keeps the view (lists, tasks, subtasks, sections, comments, habits, calendars, filters, profiles)** and is given the records that changed; `project` builds one at once. The web app (and with it the Android app) and the CLI use it; the CLI maps it to the shapes it prints, so its `--json` output stays the same. Every view is a new object with new arrays only where something changed; `tasks` and `subtasks` are read-only windows on maps the builder keeps (copying 100k entries per change would cost more than the change).
+  **Why:** one view for every client (web, Android, CLI, the MCP server), and incremental so edits in a 100k account stay fast on a phone (re-sorting all tasks took ~175 ms in Node, 0.3–2 s on a slowed CPU; incrementally 0.2–0.4 ms in Node).
+- **Loops are broken the same way everywhere, independent of record order:** among tasks whose parents loop, the one with the smallest ID shows at the top level; a task that only leads into a loop keeps its parent. Of several placement, read or contact records for the same thing, the one with the largest record ID counts.
+  **Why:** an incremental view can't depend on the order records were read in.
+- **A randomized test (`view.test.ts`) checks that the view kept up change by change equals one built at once** after every step of random edits, batches and deletions.

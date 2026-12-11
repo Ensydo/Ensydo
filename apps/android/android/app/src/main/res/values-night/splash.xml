@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark: the page's dark background (routes/layout.css, the background token) -->
+    <color name="splash_background">#252528</color>
+</resources>

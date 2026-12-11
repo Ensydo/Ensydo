@@ -1,0 +1,65 @@
+# UI components: what exists
+
+The rule (CRP634ZP): **`apps/web/src/lib/components/ui` owns how controls look** (size, corners,
+colours, states, type). App components and pages compose them and lay them out: flex, grid, gap,
+margin, width, position. A look that's missing becomes a **variant or a new ui component**, never
+classes at the call site. Every component and variant, by pointer and theme:
+**[/dev/components](https://dev.ensydo.com/dev/components)**. Tokens behind them: [style.md](style.md)
+and `src/routes/kit.css`; where a component comes from: [ui-libraries.md](ui-libraries.md).
+
+## Need X → use Y
+
+| Need                                   | Use                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| Any button                             | `Button`: `variant` default, outline, secondary, ghost, quiet, destructive, link |
+| Its size                               | `size` xs, sm, default, lg; icon-only: icon-xs, icon-sm, icon, icon-lg           |
+| A link inside a sentence               | `Button variant="link" size="inline"` (the surrounding text's size)              |
+| A header's or toolbar's icon button    | `Button size="icon-bar"` (dense with a mouse, 44 px on touch)                    |
+| Text field, one line                   | `Input` (`h-control-lg` for a form's main field; `variant` filled, title)        |
+| A name heading its editor, with icon   | `IconNameField` (icon tile + `Input variant="title"`)                            |
+| A field with an icon, button or suffix | `InputGroup` (`.Root`, `.Input`, `.Addon`, `.Button`, `.Text`, `.Textarea`)      |
+| Text field, several lines              | `Textarea`                                                                       |
+| Pick one of a few, inline              | `segmented` + `segment` (kit.css); `segmented-lg` where it leads a page          |
+| Pick one of many                       | `Select` (never a native `<select>`)                                             |
+| On/off                                 | `Switch`; a tick in a list: `Checkbox`                                           |
+| A value on a range                     | `Slider`                                                                         |
+| Tabs over content                      | `Tabs`                                                                           |
+| A menu from a button / right click     | `DropdownMenu` / `ContextMenu`                                                   |
+| A row in a sheet or popover            | `menuRow()` (lib/utils.ts)                                                       |
+| Search with a list                     | `Command`                                                                        |
+| Overlay: centred / from an edge        | `Dialog` / `Sheet`; a question: `AlertDialog`                                    |
+| A small panel by its trigger           | `Popover`; a hint: `Tooltip` (or `tip()`)                                        |
+| A date grid                            | `Calendar`                                                                       |
+| A person                               | `Avatar`                                                                         |
+| Loading                                | `Skeleton`, `Progress`                                                           |
+| A shortcut                             | `Kbd`                                                                            |
+| A line between things                  | `Separator` (rarely: the app has almost no lines)                                |
+| The app's sidebar                      | `Sidebar` (`.MenuButton`, `.Trigger`…)                                           |
+
+## Adding a look
+
+1. Look in /dev/components and this table first.
+2. Close to one that exists: add a **variant** (`tv` in the component, e.g. a Button `variant` or
+   `size`), with its name saying what it's for, not how it looks.
+3. Nothing close: a **new component in `components/ui/<name>/`** (shadcn-svelte's, adapted, or our
+   own on bits-ui; [ui-libraries.md](ui-libraries.md)), shown on /dev/components and listed here.
+4. Sizes come from the control sizes (`h-control`, `size-control-sm`…), colours and corners from
+   kit.css tokens.
+
+## The check
+
+ESLint (`pnpm check`, CI) refuses, outside `components/ui` and the labs:
+
+- raw `<button>`, `<input>`, `<select>`, `<textarea>` (`svelte/no-restricted-html-elements`);
+- look classes on a ui component: heights and sizes, text size and colour, corners, background,
+  border, ring, shadow, font (`ensydo-style/primitive-looks`);
+- arbitrary values on looks: `h-[50px]`, `p-[7px]`, `bg-[#fff]`, `[mask:…]`
+  (`ensydo-style/arbitrary-values`); arbitrary layout (`w-[…]`, `top-[…]`) is fine;
+- control sizes picked by the width or per site (`ensydo-style/control-sizes`, [style.md](style.md)).
+
+The hits from before the check are in **`eslint-suppressions.json`**: a file can lose them, never
+gain. Fixed some? `pnpm exec eslint --prune-suppressions <files>` drops them (ESLint fails on
+an entry that's gone otherwise). `dev/suppressions-shrink.js` fails `pnpm check` when the file
+grows, so `--suppress-all` is no way out. A real exception takes
+`<!-- eslint-disable rule -->`…`<!-- eslint-enable rule -->` around the element with a comment
+saying why.

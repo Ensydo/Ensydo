@@ -1,0 +1,22 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["$app/types", "node", "chrome"]
+  },
+  "include": [
+    "src",
+    "../extension/src",
+    "vite.config.ts",
+    "e2e",
+    "e2e-screenshots",
+    "e2e-marketing",
+    "e2e-perf",
+    "playwright.config.ts",
+    "playwright.screenshots.config.ts",
+    "playwright.marketing.config.ts",
+    "playwright.perf.config.ts"
+  ],
+  "exclude": ["src/service-worker"]
+}

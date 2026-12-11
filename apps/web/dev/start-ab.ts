@@ -1,0 +1,380 @@
+/**
+ * Before/after of the start (the "app start" span's marks, telemetry-start.ts) on desktop web:
+ * one Chromium profile, one account, builds taking turns on the same origin and data.
+ *
+ *   TEST_INSTANCE=auto pnpm -C apps/android exec tsx ../web/dev/start-ab.ts <build-dir> <build-dir>… \
+ *     [--runs 24] [--rounds 2] [--records 7700] [--throttle 1] [--out results.json] [--profile prefix]
+ *
+ * Each build dir is a production build (`pnpm build`, then `cp -r build <dir>`). The e2e server
+ * serves apps/web/build, which this points at each build in turn (a symlink: the real build/ is
+ * moved aside to build.start-ab and put back at the end), restarting the server with the data
+ * kept (TEST_KEEP_DB). Per round and build: the first start of that build (an update: new
+ * service worker, `new_version`) reported on its own, 3 warm starts, then `runs / rounds`
+ * measured reloads. The account: a CLI user with `--records` tasks shaped like a long-used
+ * account's (apps/android/test/seed-many.ts: 60 % done long ago, so ~3,300 records read at start
+ * for 7,700), logged in once in the browser, which syncs them all before the first round.
+ * Prints median and p90 of each step (the time from the mark before), per build.
+ * Needs Postgres for the e2e server (`pnpm db:up`).
+ */
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { chromium, type Page } from '@playwright/test';
+import { leaseTestInstance } from '../../server/dev/test-lease';
+import { START_MARKS } from '../src/lib/telemetry-start';
+
+const { values: args, positionals: builds } = parseArgs({
+  options: {
+    runs: { type: 'string', default: '24' },
+    rounds: { type: 'string', default: '2' },
+    records: { type: 'string', default: '7700' },
+    throttle: { type: 'string', default: '1' },
+    out: { type: 'string' },
+    /** A CPU profile of one more start per build and round: <profile>-<build>-<round>.cpuprofile */
+    profile: { type: 'string' },
+  },
+  allowPositionals: true,
+});
+if (!builds.length) throw new Error('usage: start-ab.ts <build-dir>… [--runs N]');
+const ROUNDS = Number(args.rounds);
+const PER = Math.ceil(Number(args.runs) / ROUNDS);
+const RECORDS = Number(args.records);
+const THROTTLE = Number(args.throttle);
+
+process.env.TEST_INSTANCE ??= 'auto';
+const INSTANCE = leaseTestInstance();
+const PORT = 8790 + INSTANCE * 10;
+const BASE = `http://127.0.0.1:${PORT}`;
+const REPO = resolve(import.meta.dirname, '../../..');
+const WEB_BUILD = join(REPO, 'apps/web/build');
+const ASIDE = `${WEB_BUILD}.start-ab`;
+const PASSWORD = 'correct horse battery staple';
+const ME = `start-ab-${Date.now()}@test.example`;
+const STEPS = START_MARKS.map((m) => m.slice('ensydo:'.length));
+
+const log = (s: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${s}`);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const home = mkdtempSync(join(tmpdir(), 'ensydo-start-ab-cli-'));
+const cliEnv = { ...process.env, ENSYDO_HOME: home, ENSYDO_PASSWORD: PASSWORD };
+const cli = (...a: string[]) =>
+  execFileSync(
+    'pnpm',
+    ['--silent', '-C', join(REPO, 'apps/cli'), 'exec', 'tsx', 'src/main.ts', ...a],
+    { encoding: 'utf8', env: cliEnv },
+  ).trim();
+
+/** The CLI's sign-up, with the code from the e2e server's mail file */
+async function signup() {
+  const mails = join(tmpdir(), `ensydo-e2e-mail-${PORT}.jsonl`);
+  const p = spawn(
+    'pnpm',
+    ['--silent', '-C', join(REPO, 'apps/cli'), 'exec', 'tsx', 'src/main.ts', 'signup', BASE, ME],
+    { env: cliEnv, stdio: ['pipe', 'inherit', 'inherit'] },
+  );
+  const done = new Promise<number | null>((ok) => p.on('exit', ok));
+  for (let i = 0; i < 120; i++) {
+    const code = existsSync(mails)
+      ? readFileSync(mails, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l) as { to: string; subject: string })
+          .find((m) => m.to === ME)
+          ?.subject.match(/\d{6}/)?.[0]
+      : undefined;
+    if (code) {
+      p.stdin!.end(`${code}\n`);
+      break;
+    }
+    await sleep(500);
+  }
+  if ((await done) !== 0) throw new Error('signup failed');
+}
+
+let server: ChildProcess | null = null;
+async function startServer(keep: boolean) {
+  server = spawn('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'dev/e2e-server.ts'], {
+    cwd: REPO,
+    env: {
+      ...process.env,
+      TEST_INSTANCE: String(INSTANCE),
+      ...(keep ? { TEST_KEEP_DB: '1' } : {}),
+    },
+    stdio: ['ignore', 'ignore', 'inherit'],
+    detached: true,
+  });
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/health`)).ok) return;
+    } catch {
+      // not yet
+    }
+    await sleep(1000);
+  }
+  throw new Error('the e2e server did not start');
+}
+async function stopServer() {
+  if (!server?.pid) return;
+  const s = server;
+  server = null;
+  try {
+    process.kill(-s.pid!, 'SIGTERM');
+  } catch {
+    return;
+  }
+  for (let i = 0; i < 50; i++) {
+    try {
+      await fetch(`${BASE}/api/health`);
+      await sleep(200);
+    } catch {
+      return;
+    }
+  }
+}
+
+/** Points apps/web/build at `dir` */
+function serve(dir: string) {
+  if (existsSync(WEB_BUILD) && lstatSync(WEB_BUILD).isSymbolicLink()) rmSync(WEB_BUILD);
+  else if (existsSync(WEB_BUILD)) renameSync(WEB_BUILD, ASIDE);
+  symlinkSync(resolve(dir), WEB_BUILD);
+}
+function restoreBuild() {
+  if (existsSync(WEB_BUILD) && lstatSync(WEB_BUILD).isSymbolicLink()) rmSync(WEB_BUILD);
+  if (existsSync(ASIDE)) renameSync(ASIDE, WEB_BUILD);
+}
+
+/** The build's entry file, which the page loads only when it runs that build */
+const entryOf = (dir: string) =>
+  /_app\/immutable\/entry\/start\.[\w-]+\.js/.exec(
+    readFileSync(join(dir, 'index.html'), 'utf8'),
+  )?.[0] ?? /_app\/immutable\/[^"]+\.js/.exec(readFileSync(join(dir, 'index.html'), 'utf8'))![0];
+
+type Marks = Record<string, number | undefined>;
+
+async function start(page: Page, how: 'reload' | 'goto' = 'reload'): Promise<Marks> {
+  if (how === 'goto') await page.goto(BASE + '/');
+  else await page.reload();
+  await page.waitForFunction(
+    () => performance.getEntriesByName('ensydo:painted').length > 0,
+    null,
+    {
+      timeout: 60_000,
+    },
+  );
+  return page.evaluate((steps) => {
+    const out: Record<string, number | undefined> = {};
+    for (const s of steps)
+      out[s] = performance.getEntriesByName(`ensydo:${s}`, 'mark')[0]?.startTime;
+    const painted = performance.getEntriesByName('ensydo:painted')[0] as
+      PerformanceMark | undefined;
+    out.rows = (painted?.detail as { rows?: number } | undefined)?.rows;
+    out.files = performance
+      .getEntriesByType('resource')
+      .filter(
+        (r) => /\/_app\/immutable\/.*\.js$/.test(r.name) && r.startTime < (painted?.startTime ?? 0),
+      ).length;
+    const until = painted?.startTime ?? 0;
+    // Measures of a probe build (performance.measure('probe:…')) before the first screen
+    for (const m of performance.getEntriesByType('measure'))
+      if (m.name.startsWith('probe:') && m.startTime <= until)
+        out[m.name] = (out[m.name] ?? 0) + m.duration;
+    const long = (globalThis as { __long?: PerformanceEntry[] }).__long ?? [];
+    const before = long.filter((e) => e.startTime < until);
+    out['long tasks (ms)'] = before.reduce((a, e) => a + e.duration, 0);
+    out['longest task'] = Math.max(0, ...before.map((e) => e.duration));
+    return out;
+  }, STEPS);
+}
+
+/** The time of each step from the mark before it (marks a start doesn't set are skipped) */
+function deltas(m: Marks): Marks {
+  const out: Marks = {};
+  let last = 0;
+  for (const s of STEPS) {
+    const at = m[s];
+    // `me` comes from the first sync's session check, mostly after the first screen
+    if (at === undefined || s === 'me') continue;
+    out[s] = at - last;
+    last = at;
+  }
+  out.total = m.painted;
+  out['me (at)'] = m.me;
+  for (const [k, v] of Object.entries(m))
+    if (k.startsWith('probe:') || ['rows', 'files', 'long tasks (ms)', 'longest task'].includes(k))
+      out[k] = v;
+  return out;
+}
+
+const pct = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))];
+};
+
+function table(results: Map<string, Marks[]>) {
+  const keys = [
+    ...new Set([...results.values()].flatMap((rs) => rs.flatMap((r) => Object.keys(r)))),
+  ];
+  const names = [...results.keys()];
+  const lines = [
+    `| step | ${names.map((n) => `${n} p50 / p90`).join(' | ')} |`,
+    `|---|${names.map(() => '---').join('|')}|`,
+  ];
+  for (const k of keys) {
+    const cells = names.map((n) => {
+      const xs = results
+        .get(n)!
+        .map((r) => r[k])
+        .filter((x): x is number => x !== undefined);
+      return xs.length ? `${Math.round(pct(xs, 0.5))} / ${Math.round(pct(xs, 0.9))}` : '-';
+    });
+    lines.push(`| ${k} | ${cells.join(' | ')} |`);
+  }
+  return lines.join('\n');
+}
+
+async function main() {
+  serve(builds[0]!);
+  await startServer(false);
+  await signup();
+  for (let i = 1; i <= 25; i++) cli('add', `Task ${i}`);
+  if (RECORDS) {
+    log(`adding ${RECORDS} tasks`);
+    execFileSync('pnpm', ['--silent', 'exec', 'tsx', 'test/seed-many.ts', String(RECORDS)], {
+      cwd: join(REPO, 'apps/android'),
+      stdio: 'inherit',
+      env: cliEnv,
+    });
+  }
+  const profile = mkdtempSync(join(tmpdir(), 'ensydo-start-ab-profile-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    viewport: { width: 1280, height: 800 },
+    serviceWorkers: 'allow',
+  });
+  await context.addInitScript(() => {
+    const long: PerformanceEntry[] = ((globalThis as { __long?: PerformanceEntry[] }).__long = []);
+    new PerformanceObserver((l) => long.push(...l.getEntries())).observe({
+      type: 'longtask',
+      buffered: true,
+    });
+  });
+  const page = context.pages()[0] ?? (await context.newPage());
+  try {
+    await page.goto(BASE + '/');
+    const welcome = page.getByRole('button', { name: 'Log in or sign up' });
+    await page.locator('#email').or(welcome).first().waitFor({ timeout: 60_000 });
+    if (await welcome.isVisible()) await welcome.click();
+    await page.locator('#email').fill(ME);
+    await page.locator('#password').fill(PASSWORD);
+    await page.locator('#password').press('Enter');
+    await page.getByText('Task 25').first().waitFor({ timeout: 120_000 });
+    log('logged in; waiting for the first sync to store every record');
+    await page.waitForFunction(
+      async (n) => {
+        const name = (await indexedDB.databases()).find((d) => d.name?.startsWith('ensydo-'))?.name;
+        if (!name) return false;
+        const db = await new Promise<IDBDatabase>((ok, fail) => {
+          const r = indexedDB.open(name);
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => fail(r.error);
+        });
+        const count = db.transaction('records').objectStore('records').count();
+        const got = await new Promise<number>((ok) => (count.onsuccess = () => ok(count.result)));
+        db.close();
+        return got >= n;
+      },
+      RECORDS,
+      { timeout: 30 * 60_000, polling: 5000 },
+    );
+    // Settled: the first sync's writes, tagLater and the like after the first screen
+    await sleep(15_000);
+    if (THROTTLE > 1)
+      await (
+        await context.newCDPSession(page)
+      ).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+
+    const results = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
+    const updates = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
+    for (let round = 0; round < ROUNDS; round++) {
+      for (const dir of builds) {
+        const name = basename(dir);
+        if (builds.length > 1 || round > 0) {
+          await stopServer();
+          serve(dir);
+          await startServer(true);
+        }
+        // The first start of this build: the service worker brings it (one load may still run
+        // the one before), then it runs.
+        const entry = entryOf(dir);
+        let first: Marks | null = null;
+        for (let i = 0; i < 6; i++) {
+          const m = await start(page, 'goto');
+          const runs = await page.evaluate(
+            (e) => performance.getEntriesByType('resource').some((r) => r.name.includes(e)),
+            entry,
+          );
+          if (runs) {
+            first = m;
+            break;
+          }
+          await sleep(2000);
+        }
+        if (!first) throw new Error(`${name} never ran (entry ${entry})`);
+        updates.get(name)!.push(deltas(first));
+        await sleep(3000);
+        for (let i = 0; i < 3; i++) await start(page);
+        for (let i = 0; i < PER; i++) {
+          const m = deltas(await start(page));
+          results.get(name)!.push(m);
+          // Between starts: what a start leaves to do after its first screen
+          await sleep(1500);
+        }
+        if (args.profile) {
+          const cdp = await context.newCDPSession(page);
+          await cdp.send('Profiler.enable');
+          await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+          await cdp.send('Profiler.start');
+          await start(page);
+          const { profile } = await cdp.send('Profiler.stop');
+          writeFileSync(`${args.profile}-${name}-${round + 1}.cpuprofile`, JSON.stringify(profile));
+          await cdp.detach();
+        }
+        log(`${name} round ${round + 1}: ${PER} starts, rows ${results.get(name)!.at(-1)?.rows}`);
+      }
+    }
+    console.log(`\nWarm starts (${PER * ROUNDS} per build), ms per step (from the mark before):\n`);
+    console.log(table(results));
+    console.log(`\nThe first start of each build (after an update), ${ROUNDS} per build:\n`);
+    console.log(table(updates));
+    if (args.out)
+      writeFileSync(
+        args.out,
+        JSON.stringify({
+          results: Object.fromEntries(results),
+          updates: Object.fromEntries(updates),
+        }),
+      );
+  } finally {
+    await context.close();
+  }
+}
+
+main()
+  .catch((e: unknown) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await stopServer();
+    restoreBuild();
+  });

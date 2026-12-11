@@ -1,0 +1,20 @@
+---
+// The docs header's link back to the marketing pages (the site title goes there too, but reads as
+// "the docs"). Starlight shows this in the header on wide screens and in the menu on phones.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+---
+
+<a href="/" class="website">← Website</a>
+<Default />
+
+<style>
+  .website {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .website:hover {
+    color: var(--sl-color-white);
+  }
+</style>
