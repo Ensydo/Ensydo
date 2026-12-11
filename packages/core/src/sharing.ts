@@ -26,7 +26,7 @@ import { generateKey } from './keys';
  * first use), a different one later is flagged, and users can compare fingerprints.
  */
 
-/** A 32-byte key in base64: any other length would make every push under it throw (audit 01-03). */
+/** A 32-byte key in base64: any other length would make every push under it throw. */
 const KEY_B64 = 44;
 
 /** What an invitation or a new key version carries, encrypted for the recipient. */
@@ -268,7 +268,7 @@ export async function sealSpaceKey(
 
 /**
  * A share that opened, but whose message can never be used: not what a share carries (a key of
- * the wrong length, audit 01-03), or for another space than the share names.
+ * the wrong length), or for another space than the share names.
  */
 export class BadShareError extends Error {
   constructor(why: string) {

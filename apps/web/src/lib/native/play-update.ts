@@ -4,7 +4,7 @@ import { storePending } from '../unsaved';
 import { native, type PlayUpdateInfo } from './bridge';
 
 /**
- * A new app version from Google Play (https://app.ensydo.com/t/YfZmPVwu): Play's In-App Updates
+ * A new app version from Google Play (YfZmPVwu): Play's In-App Updates
  * (PlayUpdate.kt), for apps Play installed (internal and closed testing tracks too). Asked at every
  * start and whenever the app comes back (index.ts), after it booted: never in the way of starting
  * or of working offline (no Play, no network: nothing happens). Sideloaded APKs and the F-Droid
@@ -13,7 +13,7 @@ import { native, type PlayUpdateInfo } from './bridge';
 
 /**
  * While Ensydo isn't public yet, every newer version shows Play's full-screen "Update available"
- * (the immediate flow) at once (user, 2026-12-03). At public launch set this to false: a newer
+ * (the immediate flow) at once (2026-12-03). At public launch set this to false: a newer
  * version is then only offered in the account menu ("Update the app"), which starts the same
  * screen when tapped.
  */

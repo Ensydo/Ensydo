@@ -4,7 +4,7 @@ import { test, setUp } from './helpers';
 /**
  * Focus marks only after Tab or the arrow keys (focus-modality.ts). With the mouse, a list's ⋯ menu
  * closed with Escape hands focus back to the ⋯: it showed a focus ring there and the ⋯ stayed out
- * after the pointer left (the user, 2026-12-03). By keyboard both still show (tVkKjXJC).
+ * after the pointer left (2026-12-03). By keyboard both still show (tVkKjXJC).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 

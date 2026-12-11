@@ -7,7 +7,7 @@ import type { RouterRoute } from 'hono/types';
 /**
  * Every request body is capped, whatever the route: `c.req.json()` and `parseBody()` buffer the
  * whole body before a schema looks at it, and @hono/node-server sets no limit of its own, so a
- * few multi-GB POSTs to a sign-in route took the server's memory (deep review 01#5).
+ * few multi-GB POSTs to a sign-in route took the server's memory.
  * A route that needs more says so where it's declared, with `largeBody` or `streamedBody`;
  * test/body-limit.test.ts walks every route.
  */

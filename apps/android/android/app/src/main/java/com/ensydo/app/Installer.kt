@@ -7,7 +7,7 @@ import android.os.Build
 
 /**
  * Who installed the app and when, and the way to its store page: the store review prompt asks
- * only when Google Play installed the app (Review.kt, https://app.ensydo.com/t/BSEQ5pHl), never in
+ * only when Google Play installed the app (Review.kt, BSEQ5pHl), never in
  * a sideloaded APK of the Play build.
  */
 object Installer {

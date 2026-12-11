@@ -3,7 +3,7 @@ import { createHabit } from '@ensydo/core';
 import { test, setUp, localDay, viewChoice, viewOptions } from './helpers';
 import type { SeededList } from './seed';
 
-// UHUnulWx (the user: "add a task" showed up under Today's Routines and nowhere else; Routines
+// UHUnulWx ("Add a task" showed up under Today's Routines and nowhere else; Routines
 // should say "Add a routine", and every other part but the Schedule should have its own). Desktop
 // Today: Routines ends with Add a routine; each group a new task stays in (grouped by list: each
 // list's) ends with its own Add a task, which writes the new task there; Overdue has none (a new

@@ -30,7 +30,7 @@ describe('buildRelease', () => {
     expect(await buildRelease('1764', health({ version: '0.677.0' }))).toBeUndefined();
   });
 
-  it('has none for a commit (dev.ensydo.com) or a failed answer', async () => {
+  it('has none for a commit (a dev build) or a failed answer', async () => {
     expect(await buildRelease('1764', health({ version: '9c35434', web: '1764' }))).toBeUndefined();
     expect(
       await buildRelease('1764', () => Promise.reject(new TypeError('offline'))),

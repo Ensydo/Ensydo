@@ -1,9 +1,9 @@
 // Layout checks of the built site (test/layout.spec.ts): `pnpm --filter @ensydo/site build`, then
 // `pnpm --filter @ensydo/site test:layout`. Serves dist/ (test/serve.ts) on SITE_TEST_PORT
-// (58004 by default; CI job `site` in .gitea/workflows/ci.yaml).
+// (4322 by default, beside `astro dev`'s 4321; CI job `site` in .github/workflows/ci.yml).
 import { defineConfig, devices } from '@playwright/test';
 
-const port = Number(process.env.SITE_TEST_PORT ?? 58004);
+const port = Number(process.env.SITE_TEST_PORT ?? 4322);
 
 export default defineConfig({
   testDir: 'test',

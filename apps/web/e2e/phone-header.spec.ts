@@ -127,7 +127,7 @@ test('phone: only the blue + adds; held, its menu offers Note and Routine; the n
 }) => {
   const { ctx, a } = await phone(browser, 'e2e-phone-fab', 'Home');
   const card = a.getByTestId('new-task-card');
-  /** The Task · Note · Habit switch 767788e7 put at the card's top, removed again (JnEiUT7B) */
+  /** The Task · Note · Habit switch once put at the card's top, removed again (JnEiUT7B) */
   const kinds = card.getByRole('radio', { name: /^(Task|Note|Routine)$/ });
 
   // A tap: a new task, as before, its title first in the card.

@@ -2,7 +2,7 @@
  * Part of `pnpm motion:check`: another view shown while a card opens or is open in a list with
  * sections leaves none of them behind, even when the old view's animations never end. Svelte keeps
  * all the sections an update removes until the last outro in them has ended: once one
- * that didn't left a list's sections under another one (https://app.ensydo.com/t/z4Rz12VF).
+ * that didn't left a list's sections under another one (z4Rz12VF).
  */
 import { expect, test, type Page } from './fixtures';
 import { openStage } from './stage';

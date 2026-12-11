@@ -2,7 +2,7 @@ import type { Attachment } from 'svelte/attachments';
 import { reducedMotion } from './motion.svelte.js';
 
 /**
- * A wheel's column dragged with a mouse or pen (the user, 2026-12-03: only the scroll wheel
+ * A wheel's column dragged with a mouse or pen (2026-12-03: only the scroll wheel
  * moved it): the column follows the pointer, then settles on the nearest row (`row` px tall, a
  * row centred at every multiple of it). Touch scrolls the column itself. A drag isn't a click:
  * the row under the pointer at its end isn't picked.

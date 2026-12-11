@@ -193,7 +193,7 @@ test('phone app: the card rides the keyboard up and stays as it goes, nothing be
   expect(off.length, `off the keyboard's pace: ${shown(up)}`).toBe(0);
 
   // The field let go, the keyboard goes and the card stays where it is: it doesn't slide back
-  // down to where it rested (https://app.ensydo.com/t/hfoio4mw).
+  // down to where it rested (hfoio4mw).
   const stop3 = await record(page);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await ime(page, null);
@@ -206,7 +206,7 @@ test('phone app: the card rides the keyboard up and stays as it goes, nothing be
 test('phone app: ⋯ tapped while writing, its sheet never stands on the going keyboard', async ({
   page,
 }) => {
-  // The user's recording (https://app.ensydo.com/t/hfoio4mw): ⋯ tapped with the keyboard up for
+  // A recording (hfoio4mw): ⋯ tapped with the keyboard up for
   // the card's title, the sheet stood on that keyboard at once (high, in the screen's middle),
   // then slid down with it as the title let go: "slides in from the top". It comes up from the
   // bottom to where it rests, only up.
@@ -387,7 +387,7 @@ async function keyboardGoes(page: Page) {
 }
 
 test('phone app: a floating new task stays where it is as the keyboard goes', async ({ page }) => {
-  // The user's recording (https://app.ensydo.com/t/hfoio4mw): it slid back down to the screen's
+  // A recording (hfoio4mw): it slid back down to the screen's
   // bottom.
   await newOnKeyboard(page, 'phone-new-floating-keyboard');
   const down = await keyboardGoes(page);
@@ -400,7 +400,7 @@ test('phone app: a floating new task stays where it is as the keyboard goes', as
 test('phone app: a new task’s title tapped again, the card waits for the keyboard to move', async ({
   page,
 }) => {
-  // The user's recording (https://app.ensydo.com/t/hfoio4mw): tapped into again, it glided up to
+  // A recording (hfoio4mw): tapped into again, it glided up to
   // where the keyboard would end at once, 0.2 s ahead of the keyboard, which came in under it. In
   // its place in the list, it goes back down with the keyboard, so it has the way to go up again.
   const title = await newOnKeyboard(page, 'phone-new');

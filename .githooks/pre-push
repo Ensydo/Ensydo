@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# Every commit is public: the tree being pushed passes dev/public-check (AGENTS.md, Workflow).
+# Every commit is public: the tree being pushed passes dev/public-check (AGENTS.md, Workflow), and so
+# do the new commits' authors, committers and messages.
 # Turned on by `pnpm install` (package.json `prepare`: core.hooksPath = .githooks).
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-while read -r _local sha _remote _rsha; do
-  [ "$sha" = 0000000000000000000000000000000000000000 ] && continue
-  "$root/dev/public-check" "$sha"
+zero=0000000000000000000000000000000000000000
+while read -r _local sha _remote rsha; do
+  [ "$sha" = $zero ] && continue
+  # The commits the remote doesn't have: past its old tip when we know it, else past every
+  # remote-tracking branch (a new branch; the remote may be a URL with no branches of its own).
+  if [ "$rsha" != $zero ] && git cat-file -e "$rsha^{commit}" 2> /dev/null; then
+    "$root/dev/public-check" "$sha" "$rsha..$sha"
+  else
+    "$root/dev/public-check" "$sha" "$sha" --not --remotes
+  fi
 done

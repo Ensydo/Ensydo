@@ -15,7 +15,7 @@
   for class names, so a spec's text (`fade-out`, `-mx-0`, …) put rules into the app's CSS and a
   spec-only commit changed the build.
 - **CI's `site` job runs only when the push changed what the site reads** (the files
-  `apps/site/Dockerfile` copies, ci.yaml). It gates nothing. A push without its earlier commit (a
+  `apps/site/Dockerfile` copies, `ci.yml`). It gates nothing. A push without its earlier commit (a
   new branch, a forced push) runs it.
 - **Release artifacts (APK, CLI, extension, Flatpak, Windows) are built every release.** **Why:**
   they carry the release's version (the APK's version code, the extension's signed version, the

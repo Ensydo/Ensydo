@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
  * 127.0.0.1 at a port the OS picked for this login, served by the app while it waits. The server
  * redirects there only for `to=desktop` with this port (routes/auth.ts). A private-use scheme like
  * `ensydo://` can be claimed by any program (and on Android by any app), which then gets the code
- * and, after a hand-off, the master key (deep review 01#1); a port only one program
+ * and, after a hand-off, the master key; a port only one program
  * can hold, and only on this computer.
  */
 export const LOGIN_PATH = '/auth';
@@ -30,7 +30,7 @@ export interface LoginListener {
  * Listens for one login's redirect: the first request to LOGIN_PATH carrying this login's `state`
  * is handed to `arrived` (its full URL, like a link) and the listener closes. Anything else gets a
  * 404 and the listener keeps waiting, so another program or page on this computer finding the port
- * can't end the login (audit 09-03).
+ * can't end the login.
  */
 export async function listenForLogin(
   state: string,

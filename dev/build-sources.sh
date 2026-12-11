@@ -4,7 +4,7 @@
 # install and Settings › About's licenses (apps/web/dev/licenses.ts) read, and dev/heavy, which
 # apps/web's build runs; not the tests (e2e specs, Playwright configs, unit tests).
 # Sourced by dev/build-cached.sh (its hash). Run on its own, it prints the newest commit of HEAD
-# that changed one of them, which CI passes as the build's VERSION (ci.yaml `image`): a commit
+# that changed one of them, which CI passes as the build's VERSION (ci.yml `image`): a commit
 # that changed none of them builds the same layers again, which come from the registry cache.
 # The Dockerfile's build stage copies the same files (its COPY lines before `pnpm build`);
 # packages/release src/build-sources.test.ts holds the two to each other.

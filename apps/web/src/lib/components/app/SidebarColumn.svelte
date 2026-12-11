@@ -680,7 +680,7 @@
           </Sidebar.MenuButton>
         {/snippet}
       </DropdownMenu.Trigger>
-      <!-- (Its icons and marks in the words' colour, the user, 2026-12-02) -->
+      <!-- (Its icons and marks in the words' colour, 2026-12-02) -->
       <DropdownMenu.Content side="bottom" align="start" class="min-w-48 [&_svg]:text-foreground">
         <DropdownMenu.Item data-testid="sidebar-new-task" onclick={newRow.add}>
           <TaskCheckbox
@@ -846,7 +846,7 @@
             {/each}
           </Sidebar.Menu>
         </Sidebar.Group>
-        <!-- Groups are apart by space, not lines (Things-like). -->
+        <!-- Groups are apart by space, not lines. -->
         <div class="h-[round(0.75rem,1px)]" aria-hidden="true" data-sidebar-gap></div>
       {/if}
 

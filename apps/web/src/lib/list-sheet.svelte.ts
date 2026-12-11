@@ -1,6 +1,6 @@
 /**
- * Phones: the header's ⋯ ("3 dot in the title row
- * as discussed"; lab /dev/view-card round 3, ⋯ Summaries): everything about the list shown itself,
+ * Phones: the header's ⋯ (in the title row;
+ * lab /dev/view-card round 3, ⋯ Summaries): everything about the list shown itself,
  * the View sheet keeping only how you look at it. Each action calls what the list's ⋯ menu
  * (ListMenuItems) and the header's Add items call. A tag's and a saved filter's own items too.
  */

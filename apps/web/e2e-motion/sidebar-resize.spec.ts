@@ -82,7 +82,7 @@ test('desktop: dragging the sidebar over a big board restyles little, frames on 
   expect(restyles.length).toBeGreaterThan(10);
   expect(Math.max(...restyles)).toBeLessThan(RESTYLED_PER_FRAME);
   // At 4× CPU: not most frames late (the bug made 258 of 264 late). A loaded runner makes a third
-  // late with the restyles as few as on a calm one (36 elements, run 6402): the count above is
+  // late with the restyles as few as on a calm one (36 elements, on CI): the count above is
   // what tells the bug apart, this only catches a drag that stalls whole (8LcYLEWh).
   expect(late).toBeLessThan(gaps.length / 2);
 });

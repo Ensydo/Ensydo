@@ -6,10 +6,11 @@ trash dialogs) than it gave, so there are two fixed levels instead: areas, and t
 - **Every list lives in exactly one area; an area holds lists and nothing else** (no tasks, notes
   or habits); lists don't nest. Sections stay the level inside a list. The Inbox and the smart views
   stay outside areas.
-  **Why:** two fixed levels are what people actually use (TickTick folders, Things areas), and
+  **Why:** two fixed levels are what people actually use (folders or areas
+  above lists), and
   they're easy to explain.
-- **Named Areas / Bereiche.** **Why:** short in menus, the same in both languages, means the same
-  as in Things; "Spaces" clashes with the code's spaces (every list is one) and suggests switching
+- **Named Areas / Bereiche.** **Why:** short in menus, the same in both languages, a common name
+  for it; "Spaces" clashes with the code's spaces (every list is one) and suggests switching
   between them.
 - **An area is a list record with `kind: 'area'`** (packages/core schema), so it has its own space,
   key, members and owner like any list, and a list goes into it with the parent field or a
@@ -63,13 +64,13 @@ trash dialogs) than it gave, so there are two fixed levels instead: areas, and t
   derived from the list's (keyed with the user's ID key, `foldedAreaId`), so two of the user's
   devices folding at once make the same area instead of two; the same goes for tasks moved out of
   an area (`movedRecordId`). No claim or lock is needed.
-- **Imports:** TickTick folders become areas, lists without a folder go to the first area;
-  Todoist's top-level projects with sub-projects become areas, deeper projects path-named lists, a
+- **Imports:** a backup's folders become areas, lists without a folder go to the first area;
+  an account's top-level projects with sub-projects become areas, deeper projects path-named lists, a
   parent project's own tasks a list with its name; flat imports go to the first area (or an "Into
   area" choice once there are several).
 - **Habits** stay as they are: the user's own, or in a list, never directly in an area.
 - **Sidebar heading:** an area's icon turns into its fold chevron in place on hover or focus (touch
   keeps the icon and shows the chevron at the end); a hover + beside the ⋯ makes a list in it, and
   "New list here" is the first item of the area's menu.
-  **Why:** a chevron floating mid-row at rest looked unsettled; the icon/chevron swap (Notion,
-  Linear) keeps the row as clean as a list's.
+  **Why:** a chevron floating mid-row at rest looked unsettled; the icon/chevron swap
+  keeps the row as clean as a list's.

@@ -22,7 +22,7 @@ class EnsydoWebViewTest : AppTest() {
         assertEquals("https://app.ensydo.com", AutofillDomain.get(c))
         AutofillDomain.set(c, "http://10.0.2.2:8860")
         assertNull(AutofillDomain.get(c))
-        AutofillDomain.set(c, "ensydo.schorn")
+        AutofillDomain.set(c, "ensydo.example")
         assertNull(AutofillDomain.get(c))
         AutofillDomain.set(c, "https://ensydo.example.org:8443")
         assertEquals("https://ensydo.example.org", AutofillDomain.get(c))

@@ -72,7 +72,7 @@ test('phone: closing a task open in place without a tap (Back) moves no box, the
 test('desktop: opening the list, or a link to a task far down it, moves no box as the rest of the rows come in', async ({
   browser,
 }) => {
-  // The Agents list's shape: sections of a few to dozens of tasks.
+  // A long real-world list's shape: sections of a few to dozens of tasks.
   const sections: [string, number][] = [
     ['Doing', 2],
     ['Review', 15],
@@ -88,7 +88,7 @@ test('desktop: opening the list, or a link to a task far down it, moves no box a
   let list = '';
   let far = '';
   await setUp(a, `e2e-start-shift-${Date.now()}`, async (s) => {
-    const l = await s.list('Agents', {
+    const l = await s.list('Projects', {
       sections: sections.map(([name]) => name),
       tasks: sections.flatMap(([section, n]) =>
         Array.from({ length: n }, (_, i) => ({ title: `${section} ${i}`, section })),

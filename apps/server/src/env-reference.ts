@@ -288,7 +288,7 @@ export const ENV_REFERENCE: EnvGroup[] = [
         required: 'no',
         default: 'the official releases',
         description:
-          'The Gitea/Forgejo repository (its web URL) whose releases your server offers to phones at `/android`. `off`: no Android download.',
+          'The GitHub repository (its web URL, `https://github.com/owner/repo`) whose releases your server offers to phones at `/android`. `off`: no Android download.',
       },
       {
         names: ['ENSYDO_ANDROID_RELEASES_TOKEN'],
@@ -403,8 +403,8 @@ export const ENV_REFERENCE: EnvGroup[] = [
 
 /**
  * Settings only Ensydo's own servers use (app.ensydo.com and its test servers): paid sync, the
- * feedback inbox, a mirror of prod's database, the official app's App Links. Not on the docs site:
- * a self-hoster leaves them unset. Described here so they stay documented.
+ * feedback inbox, the official app's App Links. Not on the docs site: a self-hoster leaves them
+ * unset. Described here so they stay documented.
  */
 export const HOSTED_SETTINGS: EnvGroup[] = [
   {
@@ -522,13 +522,6 @@ export const HOSTED_SETTINGS: EnvGroup[] = [
         default: '`on` on app.ensydo.com, else `off`',
         description:
           'Takes the in-app feedback people send with Send feedback, for this server’s admins (Admin › Feedback). Leave it `off` on your own server: the apps send their feedback to the Ensydo team at app.ensydo.com, and so does the web app of a server with it off.',
-      },
-      {
-        names: ['ENSYDO_MIRROR'],
-        required: 'no',
-        default: '`false`',
-        description:
-          '`true` for a server whose database is replaced by a copy of another server’s now and then (a test instance with real data): after each copy, devices drop what they have and download the copy, instead of sending their own changes back into it. Changes made on such a server don’t last past the next copy.',
       },
       {
         names: ['ENSYDO_ANDROID_APP_LINK_LOGIN'],

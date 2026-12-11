@@ -12,7 +12,7 @@
  * Writes pictures/<lang>/<n>-<scene>.png (1080×1920), pictures/feature-<lang>.jpg
  * (1024×500, no alpha), pictures/<lang>/wear-<n>-<scene>.png (the watch's, as the emulator took
  * them: Play wants them square and bare, no frame or caption; cr66aKDC) and pictures/index.html,
- * a page showing them all (`lab publish`).
+ * a page showing them all.
  */
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';

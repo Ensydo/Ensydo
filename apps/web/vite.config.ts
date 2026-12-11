@@ -25,7 +25,7 @@ function version(): string {
 }
 
 /**
- * The release the Android app's web content is from (release.yaml's `android` job: `git describe`
+ * The release the Android app's web content is from (release.yml's `android` job: `git describe`
  * of its commit, 0.142.0 or 0.142.0+3 for 3 commits after it); '' elsewhere.
  */
 function tag(): string {
@@ -37,7 +37,7 @@ const apiTarget = process.env.API_URL ?? 'http://127.0.0.1:8787';
 
 const devServer = {
   host: '0.0.0.0',
-  port: Number(process.env.WEB_PORT ?? 58001),
+  port: Number(process.env.WEB_PORT ?? 5173),
   strictPort: true,
   allowedHosts: ['app.ensydo.com'],
   proxy: {
@@ -115,7 +115,8 @@ export default defineConfig({
       },
     },
   },
-  // Dev runs on port 58001 on every interface; 58000 is the deployed dev instance (deploy/).
+  // Dev runs on Vite's usual port 5173 on every interface (`WEB_PORT` moves it); preview on the
+  // same port, so the API's ENSYDO_APP_URL (apps/server/.env.development) fits both.
   // The HMR client uses the page's own host and port.
   server: devServer,
   // `vite preview` serves the production build (with the service worker) the same way.

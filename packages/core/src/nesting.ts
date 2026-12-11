@@ -326,8 +326,8 @@ export async function nestList(
 /**
  * Notes in a list that the people it names but the server no longer lists (as members or
  * invitees: `listed`) are gone (`removed`): they left, declined or deleted their account, and
- * nobody marked them, so a server listing them again would get them every later key (crypto
- * review M-B). Inviting them again unmarks them. Not for a record from before the identity reset
+ * nobody marked them, so a server listing them again would get them every later key.
+ * Inviting them again unmarks them. Not for a record from before the identity reset
  * (`keyEpoch` older than the engine's): the server doesn't list an invitee who has no key yet,
  * and such an invitation is sent again once they have one (resendInvites).
  */
@@ -523,7 +523,7 @@ async function linked(engine: SyncEngine, id: string) {
  * from now on (members.ts). Before the handover, while the server still lets this user send keys.
  * Only to someone the list itself names with the key the server gives for them, and whose key
  * didn't change in this user's contacts (vouched): the members pin the key it names, so a
- * server's own key or member would get the list's next keys from them (crypto review M-A).
+ * server's own key or member would get the list's next keys from them.
  */
 async function announceOwner(s: Sharer, id: string, to: string) {
   const { members } = await s.api.members(id);
@@ -532,8 +532,8 @@ async function announceOwner(s: Sharer, id: string, to: string) {
     throw new Error('The list does not name the one it would be handed to with that key');
   // A read-only link goes with the handover (the server deletes it, and the new owner's devices
   // don't have it): first a new key version, while this user may still make one, so the link's
-  // keys read nothing written from now on and the members are told with the new version (crypto
-  // review M-D). Noted off once it's handed over (viewLinkHandedOver).
+  // keys read nothing written from now on and the members are told with the new version.
+  // Noted off once it's handed over (viewLinkHandedOver).
   if (await linked(s.engine, id)) await rotateListKey(s, id);
   await vouchForSelf(s.engine, id);
   await s.engine.sync();
@@ -937,7 +937,7 @@ export async function resendInvites(s: Sharer): Promise<number> {
  * A list that has member records already (any device that lacks its owner record: a new one, or
  * one the server keeps it from) takes the server's owner only if those records name them with the
  * key the server gives for them (vouched), and notes nobody else: else the server could name an
- * owner of its own, whose keys would be taken (crypto review M-E); none is noted then, and keys
+ * owner of its own, whose keys would be taken; none is noted then, and keys
  * are taken from nobody meanwhile.
  * `people`: the list's members and invitations, if the caller has them. Whether it noted one.
  */
@@ -996,7 +996,7 @@ async function hasMemberRecords(engine: SyncEngine, id: string) {
  * to the people the list names; it can't plant a key or a member (JdDcIzYx). The owner who left
  * stays as `prior` (not `next`, which a handover and the new owner's keys change), so a new key
  * version from them (they never left: the server lied) still counts and makes them the owner
- * again while the list names them (account.ts fromListOwner, crypto review M-C). Account deletion
+ * again while the list names them (account.ts fromListOwner). Account deletion
  * ends that: the heir's device marks them gone before its first key version (markGone). Whether
  * it noted one.
  */

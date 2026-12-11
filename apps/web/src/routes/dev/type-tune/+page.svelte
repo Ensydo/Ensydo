@@ -47,7 +47,7 @@
     Use the whole app as it is, with a small panel on top that tunes its text live: the list title,
     section headings, task rows (size, line height, the room around each row), their dates and tags,
     the task panel's title and description, the checklist, the sidebar, the section outline, and the
-    font itself (Inter or the system's, like TickTick).
+    font itself (Inter or the system's).
   </p>
   <ul class="list-disc space-y-1 pl-5 text-sm">
     <li>
@@ -55,8 +55,8 @@
       window's width (768 px and wider is desktop).
     </li>
     <li>
-      <b>Starting points</b>: A (bigger rows), B (calmer headings), C (both, fewer sizes),
-      TickTick-like. Tune from there.
+      <b>Starting points</b>: A (bigger rows), B (calmer headings), C (both, fewer sizes), Airy
+      rows. Tune from there.
     </li>
     <li>
       <b>Checklist</b>: its text, its box (the row's square, or round) and its lines' height. Open

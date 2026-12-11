@@ -477,7 +477,7 @@ describe('backup', () => {
     await expect(reading(zip({ format: 'other' }))).rejects.toThrow(BackupFormatError);
   });
 
-  describe('entries it reads (crypto review Y-I)', () => {
+  describe('entries it reads', () => {
     /** A zip of these entries, deflated or stored. */
     const zipOf = (entries: [string, Uint8Array][], deflate = false) => {
       const parts: Uint8Array[] = [];

@@ -29,7 +29,7 @@ test('a new device unlocks by showing a QR code to an unlocked one', async ({ br
 
   await a.goto(url);
   await a.getByTestId('device-link-ask').getByRole('button', { name: 'Unlock it' }).click();
-  // (The undo dock shows it; an sr-only live region repeats it for screen readers, c713de1.)
+  // (The undo dock shows it; an sr-only live region repeats it for screen readers.)
   await expect(a.getByTestId('undo-dock').getByText('The other device is unlocked.')).toBeVisible();
   await expect(tasks(b).filter({ hasText: 'Only on A so far' })).toBeVisible({ timeout: 10_000 });
 

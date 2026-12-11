@@ -76,7 +76,7 @@ ENTRYPOINT ["ensydo-backup"]
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 COPY --from=runtime /rootfs /
 # /data/files for attachments: a volume mounted there starts out owned by the server's user. The
-# `volume-owner` services (deploy/compose.yaml and the deployment's compose file) read that user from here.
+# `volume-owner` service (compose.example.yaml, the deployment's compose file) reads that user from here.
 COPY --from=runtime --chown=65532:65532 /owned /
 WORKDIR /app
 ARG VERSION=dev
@@ -104,7 +104,7 @@ EXPOSE 8080
 # On the port the server listens on; /api/health fails when the database doesn't answer. Every
 # second while it starts (the first minute): without a start interval Docker's first check comes
 # after the 30 s interval, and everything that waits for a healthy app (compose's `service_healthy`,
-# `up --wait`: every e2e, motion and dev-check stack, ensydo-billing after Ensydo) sat idle for ~30 s
+# `up --wait`: every e2e and motion stack, ensydo-billing after Ensydo) sat idle for ~30 s
 # per step, ~1 min per stack.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=1m --start-interval=1s CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/api/health`, { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "dist/main.js"]

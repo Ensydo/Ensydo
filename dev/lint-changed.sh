@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # dev/lint-changed.sh: ESLint on the files changed against origin/main only (committed on this
-# branch, staged, unstaged and untracked), what `pnpm check` runs on a dev box. Linting the whole
-# repo on every check would be one of the box's most frequent queued jobs (NTSfEEJm).
+# branch, staged, unstaged and untracked), what `pnpm check` runs locally. Linting the whole
+# repo on every check would be one of the most frequent heavy steps (NTSfEEJm).
 #
-# The whole repo is linted instead (in a slot of the box's job queue, dev/heavy: ~20 s and
+# The whole repo is linted instead (through dev/heavy: ~20 s and
 # ~1.1 GB without a cache, against ~1 s and ~250 MB for a few files, ~4 s and ~700 MB for 60) in
 # CI (CI set), with LINT_ALL=1 (`pnpm lint`), without an
 # origin/main to compare with, or when something every file's lint depends on changed (the

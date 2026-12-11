@@ -52,8 +52,7 @@ pnpm pictures           # frames the screens already in store/pictures/screens/ 
 
 - `<lang>/<n>-<scene>.png`: the screenshots, in the listing's order
 - `feature-<lang>.jpg`: the feature graphic
-- `index.html`: all of them, and how a phone shows the listing; `lab publish play-store
-store/pictures` publishes it as a lab
+- `index.html`: all of them, and how a phone shows the listing (open it in a browser)
 
 ## Wear OS (cr66aKDC)
 
@@ -80,7 +79,7 @@ its `config.ini` set to `hw.lcd.width = 908`, `hw.lcd.height = 908`, `hw.lcd.den
 ```sh
 echo no | avdmanager create avd -n wear-play -k "system-images;android-34;android-wear;x86_64" -d wearos_large_round
 # then the three hw.lcd lines above in ~/.android/avd/wear-play.avd/config.ini
-nohup setsid heavy emulator -avd wear-play -port 5612 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > ~/emulator-wear.log 2>&1 < /dev/null &
+nohup setsid ../../dev/heavy emulator -avd wear-play -port 5612 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > ~/emulator-wear.log 2>&1 < /dev/null &
 adb -s emulator-5612 wait-for-device
 ANDROID_SERIAL=emulator-5612 pnpm pictures --wear   # from apps/android: builds wear-debug.apk, takes the shots, frames all
 # (Gradle reads the phone module too: it needs `pnpm exec cap sync android` once, as any build)

@@ -25,7 +25,7 @@ export const spanSinkOn = () => sink !== null;
  * (telemetry-interactions.ts): `actionLabel('open')` at the start of a handler, in the input's own
  * call stack (before any await). A drag says when it starts and ends (`dragLabel`), so its frames
  * are measured as one episode. Names are the motion e2e's action ids where there is one
- * (motion-lab/scenarios.ts, `MotionAction`), so prod and the first-frame budgets compare.
+ * (motion-lab/scenarios.ts, `MotionAction`), so real use and the first-frame budgets compare.
  *
  * Loaded with the app, so kept tiny: nothing is kept while telemetry is off.
  */

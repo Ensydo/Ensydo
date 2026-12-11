@@ -44,7 +44,7 @@ async function authenticator(page: Page) {
 /**
  * After a logout (it syncs, deletes the data here and starts the page over) or a login or unlock
  * on a device (the keys, then the first sync): as long as the helpers give a new browser's first
- * load and first sync. Under a full run's load these took over 5 s (run 7422, SjjDq0VM).
+ * load and first sync. Under a full run's load these took over 5 s (SjjDq0VM).
  */
 const afterReload = { timeout: 15_000 };
 

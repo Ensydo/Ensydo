@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test, setUp, headerAdd, settled, syncNow } from './helpers';
 
 /**
- * The routine editor (Uq66xRus; spec routines-spec.md on GJmdMsRM): the kind switch, How often's
+ * The routine editor (Uq66xRus): the kind switch, How often's
  * presets and Custom… shapes, How much, and Who for a chore in a shared list; editing shows all
  * of it again.
  */

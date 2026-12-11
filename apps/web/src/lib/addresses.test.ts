@@ -3,7 +3,7 @@ import { isAddress, pathClass } from './addresses';
 
 describe('isAddress', () => {
   it('takes the paths the app shows, not its start or the share target', () => {
-    for (const p of ['/today', '/l/nc5HhW0p', '/t/iUai2eiN', '/l/abc/t/def', '/tag/a%20b', '/f/x'])
+    for (const p of ['/today', '/l/Ab3dEf7h', '/t/Xy9kLm2q', '/l/abc/t/def', '/tag/a%20b', '/f/x'])
       expect(isAddress(p), p).toBe(true);
     for (const p of ['/', '/share', '/api/x', '/l/a/b', '/l/a:b', '/l/*', '/_app/immutable/x.js'])
       expect(isAddress(p), p).toBe(false);
@@ -14,8 +14,8 @@ describe('isAddress', () => {
 describe('pathClass', () => {
   it('names the kind of address without its codes', () => {
     expect(pathClass('/')).toBe('root');
-    expect(pathClass('/l/nc5HhW0p')).toBe('list');
-    expect(pathClass('/t/iUai2eiN')).toBe('task');
+    expect(pathClass('/l/Ab3dEf7h')).toBe('list');
+    expect(pathClass('/t/Xy9kLm2q')).toBe('task');
     expect(pathClass('/l/abc/t/def')).toBe('task');
     expect(pathClass('/today')).toBe('view');
     expect(pathClass('/tag/work')).toBe('view');

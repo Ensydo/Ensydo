@@ -150,7 +150,7 @@ async function checkQuota(sql: Sql, cfg: FilesConfig, owner: string, adding: num
 /**
  * Stores an uploaded (encrypted) file. Stored first, then recorded, as copies are: a row never
  * points at a file that isn't there, so an upload whose store write failed can be tried again
- * under the same ID (a restore's re-upload: 02#2 of the deep review). Of two uploads of one
+ * under the same ID (a restore's re-upload). Of two uploads of one
  * ID at once, the second write wins the store and the first the row: both are the same file (its
  * ID is new for each attachment; a restore uploads the device's copy of it).
  */

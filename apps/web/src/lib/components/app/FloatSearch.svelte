@@ -137,8 +137,8 @@
   /** Where the keyboard is about to start (px from the window's top), from last time */
   let guessTop = $state<number | null>(null);
   /**
-   * Tried in the lab only (`float-search-lab:keyboard` = overlay; resizing worked better on the
-   * user's phone): the keyboard overlays the page (the VirtualKeyboard API): the page isn't
+   * Tried in the lab only (`float-search-lab:keyboard` = overlay; resizing worked better on a
+   * real phone): the keyboard overlays the page (the VirtualKeyboard API): the page isn't
    * resized, so no blank band shows where the keyboard is about to be (
    * "slide up with the keyboard instead of jumping there, the keyboard area with a white bg"), and
    * this glides up on its own to where the keyboard will end. `kbHeight`: the keyboard's height
@@ -215,7 +215,7 @@
   /**
    * The Android app: the keyboard slides over the page instead of shrinking it (ImeMotion.hold),
    * and this rides up with the `ime` event's timing. Shrunk, the page was cut off right at the
-   * tap, this with it, and the list re-laid out behind while the keyboard rose (jumpy during pretty much all actions).
+   * tap, this with it, and the list re-laid out behind while the keyboard rose (jumpy during most actions).
    */
   function nativeOverlay(): (() => void) | null {
     return isNative ? holdOverlay() : null;

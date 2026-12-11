@@ -4,12 +4,12 @@ import type { Seeder } from './seed';
 
 // Scrolling to a place far down a long list on a phone. Rows out of sight are laid out at a
 // placeholder's height until they come near (layout.css, content-visibility), and grow on the way.
-// In the user's Agents list Go to › a section stopped 1783 px short (8qlEJrtB), and a task opened
+// In a long real-world list Go to › a section stopped 1783 px short (8qlEJrtB), and a task opened
 // by a link grew below the screen and closed back there (fBB2q22k). Here the titles wrap onto
 // three lines, so each row grows twice its placeholder's height, as the user's do.
 
 /** After each title: long enough to wrap onto three lines on a phone */
-const LONG = 'with a longer title, as agents write them, that wraps onto a second and a third line';
+const LONG = 'with a longer title, as people write them, that wraps onto a second and a third line';
 
 const SECTIONS = [
   ['Backlog', 30],
@@ -17,10 +17,10 @@ const SECTIONS = [
   ['Doing', 12],
 ] as const;
 
-/** The Agents list, its sections and tasks written before the app opens */
+/** A long list, its sections and tasks written before the app opens */
 const longList = async (s: Seeder) =>
   s.open(
-    await s.list('Agents', {
+    await s.list('Projects', {
       sections: SECTIONS.map(([name]) => name),
       tasks: SECTIONS.flatMap(([section, n]) =>
         Array.from({ length: n }, (_, i) => ({ title: `${section} ${i + 1} ${LONG}`, section })),
@@ -198,10 +198,10 @@ test('phone: a task opened from search while the keyboard is up opens in the mid
   await ctx.close();
 });
 
-// The user's Agents list (u6f80Cye): a Backlog of 157 tasks, more than a list builds at once, so
+// A long real-world list (u6f80Cye): a Backlog of 157 tasks, more than a list builds at once, so
 // its rows come in chunks as they near the screen (WindowedRows): those not built yet are empty
 // boxes of a guessed height, and the guess is off for rows of other lengths. Titles of one to
-// three lines, the short ones first, as in the user's list (agents' titles vary).
+// three lines, the short ones first, as in a real list (titles vary).
 const BIG = [
   ['Doing', 6],
   ['Review', 17],
@@ -214,7 +214,7 @@ const titleFor = (section: string, i: number) =>
   `${section} ${i + 1} ${i < 40 ? 'short' : i % 3 === 0 ? LONG : i % 3 === 1 ? 'with a title of about two lines on a phone, as some are' : 'mid'}`;
 const bigList = async (s: Seeder) =>
   s.open(
-    await s.list('Agents', {
+    await s.list('Projects', {
       sections: BIG.map(([name]) => name),
       tasks: BIG.flatMap(([section, n]) =>
         Array.from({ length: n }, (_, i) => ({ title: titleFor(section, i), section })),

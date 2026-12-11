@@ -30,7 +30,7 @@ const measure = (page: Page) =>
  * focus it puts ProseMirror's selection back into the page, unless the page's is still the one
  * ProseMirror last read. Behind a busy main thread (keys go first) it ran after ↓ had moved the
  * caret into the hidden line and before ProseMirror read that, and put the caret back: the line
- * stayed hidden (release runs 4365 to 4533, now and then). Here it runs right then, every time.
+ * stayed hidden (in release runs, now and then). Here it runs right then, every time.
  */
 function lateFocusTimer() {
   const held: (() => void)[] = [];

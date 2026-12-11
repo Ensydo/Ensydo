@@ -1,9 +1,9 @@
 /**
  * Every frame of a card's ride out of its row and back, on a desktop screen that draws LCD
  * letters (ClearType-like: Windows, most Linux desktops) in the dark theme: the title must be
- * drawn as bright as at rest all the way, never dimmer, never heavier, never twice. The user saw
- * "some small flash, as if the text is not fully white throughout at the beginning and end of the
- * title animation" (card-title-flash): the title at rest drawn with LCD letters and the moving one
+ * drawn as bright as at rest all the way, never dimmer, never heavier, never twice. A small flash
+ * showed, as if the text weren't fully white at the beginning and end of the title animation
+ * (card-title-flash): the title at rest drawn with LCD letters and the moving one
  * in grey-scale (a moving or fading layer never has them), and twins faded over the title where
  * both were half there, or a little apart.
  *
@@ -99,7 +99,7 @@ for (const [type, css0] of Object.entries(TYPES))
         );
         const found: string[] = [];
         // The title at rest as the screen draws it, and in grey-scale letters (the row on a layer
-        // of its own: what its copies draw; its LCD letters at rest are the user's choice, kept, a
+        // of its own: what its copies draw; its LCD letters at rest are a choice, kept, a
         // step in brightness the frame a copy takes over, card-title-flash)
         const grey = async () => {
           const on = await page.addStyleTag({
@@ -172,7 +172,7 @@ for (const [type, css0] of Object.entries(TYPES))
           // Between its ends, its density as its width has it between theirs
           const [a, b] = [from, to];
           // Its way: straight on towards where it lands, never back, never past it, on every frame,
-          // where a twin and the scaled title swap too (the user saw it rise past its place opening
+          // where a twin and the scaled title swap too (it used to rise past its place opening
           // and settle down at the end: card-title-jump). Its letters' middle goes straight on
           // while it grows (ride.ts `eye`), both start and land on the device pixel row text at
           // rest stands on, and the card rests on whole device px. Logged with TITLE_LOG.

@@ -8,7 +8,7 @@
   /**
    * Whose check-ins count in a shared list: Together (one track) or Each of us, each with its icon
    * (ways coming together, or parting). The one picked has an outline of the state ink and its
-   * faint tint, as Settings › Plan's cards (PlanCards; the user's pick, 2026-12-04, imoymxh4); no
+   * faint tint, as Settings › Plan's cards (PlanCards; 2026-12-04, imoymxh4); no
    * edges otherwise (the routine editor and Share).
    */
   let {

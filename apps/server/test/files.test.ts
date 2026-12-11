@@ -142,7 +142,7 @@ describe('attachments', () => {
     expect((await ann.request(`/api/spaces/${list}/files/${ids.never}`)).status).toBe(404);
   });
 
-  // Audit 06-01: a duplicate's files are copies under their own IDs, so deleting the original
+  // A duplicate's files are copies under their own IDs, so deleting the original
   // (or its attachment) leaves the duplicate's.
   it('copies a file under a new ID for a duplicate in the same list', async () => {
     const ann = await user();
@@ -184,7 +184,7 @@ describe('attachments', () => {
     expect(lost.status).toBe(404);
   });
 
-  // Audit 06-02: a task moved to another list and back (Undo) is copied back onto its old row,
+  // A task moved to another list and back (Undo) is copied back onto its old row,
   // whose item the first move purged. The row must follow the copy, or the cleanup deletes it.
   it('keeps the file of a task moved to another list and back', async () => {
     const ann = await user();
@@ -305,7 +305,7 @@ describe('attachments', () => {
     expect((await copy(done)).status).toBe(204);
   });
 
-  // 02#2 of the deep review: the row came first, so a failed write left a row without a
+  // The row came first, so a failed write left a row without a
   // file (404 for everyone, 409 for every retry, not missing for a restore).
   it.skipIf(files.s3)(
     'records a file only once it is stored, so a failed write can be tried again',
@@ -330,7 +330,7 @@ describe('attachments', () => {
     },
   );
 
-  // 02#3 and 01#8 of the deep review: an upload made its list before any check, so refused
+  // An upload made its list before any check, so refused
   // uploads made lists too, and uploads made lists past the limit.
   it('makes a list for a file only with its row, and within the lists limit', async () => {
     const strict = createApp({

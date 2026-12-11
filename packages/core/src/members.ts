@@ -27,7 +27,7 @@ export interface ListOwner {
   next: string | null;
   /**
    * The owner this user's devices knew before they took the server's word that that one left
-   * (nesting.ts followHeir; crypto review M-C): their new key versions still count, and make them
+   * (nesting.ts followHeir): their new key versions still count, and make them
    * the owner again, while the list names them (account.ts fromListOwner). Unset: none.
    */
   prior?: string;

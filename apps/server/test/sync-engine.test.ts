@@ -321,7 +321,7 @@ describe('sync engine with two clients', () => {
     expect(row?.item_id).toBe(after.r.id);
   });
 
-  // Audit 06-01: the duplicate's file was the original's row, gone with the original.
+  // The duplicate's file was the original's row, gone with the original.
   it("keeps a duplicate's files when the original is purged", async () => {
     const { a, b } = await twoDevices();
     const inbox = await createList(a.engine, { name: 'Inbox', order: 'a0', inbox: true });

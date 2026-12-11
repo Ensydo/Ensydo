@@ -761,7 +761,7 @@ export async function emailShareJoin(
 }
 
 /**
- * A pending share's notice to an account whose address isn't confirmed (audit 04-02): no link.
+ * A pending share's notice to an account whose address isn't confirmed: no link.
  * Anyone can sign up with someone else's address, so a confirmation link here, sent because a
  * person they know shared something, would confirm the address for whoever signed up with it.
  * The address is confirmed only with a code the account asks for itself (QTz8rUC7).

@@ -148,8 +148,8 @@ function readWho(w: HabitFields['who']): HabitWho | null {
  * 'build', how often from `goal`, once, anyone. `stamps` (the record's `t`/`ts`): a Do
  * routine's `goal` changed after its `often` (by a client that only knows `goal`) wins.
  * What a kind can't have is put right: Avoid counts times (a limit, 'every' becomes "never").
- * A chore takes any how often a Do routine can ("chores need more
- * options, more like habits"; before, always every N after it's done).
+ * A chore takes any how often a Do routine can (chores needed more
+ * options, like habits; before, always every N after it's done).
  */
 export function routineOf(
   f: Pick<HabitFields, 'goal' | 'kind' | 'often' | 'amount' | 'who'>,
@@ -595,7 +595,7 @@ export function credits(byPerson: Record<string, HabitDays>, amount: HabitAmount
   );
 }
 
-/** Who did it last and when ("Last: Kathi, 25 days ago"), or null when nobody has. */
+/** Who did it last and when ("Last: Sam, 25 days ago"), or null when nobody has. */
 export function lastBy(h: {
   byPerson: Record<string, HabitDays>;
   routine: Routine;

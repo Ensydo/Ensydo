@@ -82,9 +82,9 @@ for (const id of ['path-desktop-note', 'path-phone-note']) {
       const drawn = seen.filter((s): s is NonNullable<Sample> => !!s);
       // Closing a desktop's card, a first and a last frame are all it takes: headless Chromium (no
       // GPU) draws that card ~100 ms a frame as it rides, so its 380 ms close may show only 3
-      // (CI runs 7757 and 7787: 3 and 4; the main
-      // thread idle, Long Animation Frames show no scripts; on people's desktops cards animate at
-      // a p95 frame of ~7 ms, HyperDX `motion` spans).
+      // (two CI runs: 3 and 4; the main
+      // thread idle, Long Animation Frames show no scripts; on real desktops cards animate in
+      // short frames, the telemetry's `motion` spans).
       const least = !phone && action !== 'open' ? 2 : 5;
       expect(drawn.length, `${id} ${action}: frames with both marks`).toBeGreaterThanOrEqual(least);
       // Opening: the card's first frame; closing: its last.

@@ -3,7 +3,7 @@
  * rows it passes make room by dnd-kit's glide, which starts from where dnd-kit last saw each row.
  * It sees them late (a throttled IntersectionObserver), so while the list autoscrolled a row
  * started a few scroll steps too low: it stepped back 25–37 px, then glided up
- * (https://app.ensydo.com/t/lmg49uGh). Here every glide must start where its row was on the
+ * (lmg49uGh). Here every glide must start where its row was on the
  * frame before.
  */
 import { expect, test } from './fixtures';

@@ -146,8 +146,8 @@
       </section>
       <p class="text-muted-foreground text-xs">
         The phone is the real app on demo data (no account, nothing kept), with the developer flag
-        Slots bar on. On your own data: Settings › Developer › Slots bar on dev.ensydo.com (this
-        device only). Full screen works best on a phone.
+        Slots bar on. On your own data: Settings › Developer › Slots bar on a dev build (this device
+        only). Full screen works best on a phone.
       </p>
     </aside>
   </div>

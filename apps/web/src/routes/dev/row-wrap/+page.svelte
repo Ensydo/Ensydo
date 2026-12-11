@@ -8,8 +8,8 @@
 
   /**
    * The row details lab (eWoQgqwy): where a row's details (dates, tags, the marks for notes and
-   * comments) go, beside the title or on a line of their own. The real app on demo data like the
-   * Agents list; the rules are lib/details-place.ts `placing`, tuned on the stage at once
+   * comments) go, beside the title or on a line of their own. The real app on demo data like a long
+   * list; the rules are lib/details-place.ts `placing`, tuned on the stage at once
    * (`window.tunePlacing`). Title lines are the list's view option, so changing them reloads.
    */
 
@@ -190,7 +190,7 @@
         <h2 class="text-sm font-semibold">Same for the whole section</h2>
         <p class="text-muted-foreground text-xs">
           Once this share of a section’s rows needs a line of its own, every row there gets one, so
-          the section doesn’t zigzag. This is what put every row of your Todo section below.
+          the section doesn’t zigzag. This is what put every row of a section below.
         </p>
         <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="Section rule">
           {#each SHARES as [value, label] (label)}
@@ -336,9 +336,8 @@
         >
       </div>
       <p class="text-muted-foreground text-xs">
-        The app here is the real one on demo data shaped like the Agents list (no server). Scroll
-        down to the Ideas section for the long “research:” row. Open a row to see it grow into its
-        card.
+        The app here is the real one on demo data shaped like a long list (no server). Scroll down
+        to the Ideas section for the long “research:” row. Open a row to see it grow into its card.
       </p>
     </aside>
   </div>

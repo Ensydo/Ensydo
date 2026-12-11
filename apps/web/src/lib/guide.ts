@@ -8,7 +8,7 @@ import type { HabitOften } from '@ensydo/core';
  * Minute 1 is seven beats, each one short bubble on the real screen that goes as soon as it's
  * done. Five on their own first task: add (the empty Inbox with examples, then Save), open, its
  * date button, its ⋯ menu, finish; then two in Browse (the sidebar's switch on desktop): Routines
- * and Calendar (round 6: the user asked for them after the task beats, each pointed at). Skip ends the guide for good, on every device (`started.done.guide`); Get started takes
+ * and Calendar (round 6: added after the task beats, each pointed at). Skip ends the guide for good, on every device (`started.done.guide`); Get started takes
  * over after it. Week 1 brings at most one offer a day, each when the person's own tasks call for
  * it (a third timed task, a daily repeat, a list's second section, a full Inbox), each once.
  */

@@ -1,7 +1,7 @@
 import type { AskedReport } from './asked-report';
 
 /**
- * When to ask for a report and how a yes reaches the server (https://app.ensydo.com/t/8hkzzCvi):
+ * When to ask for a report and how a yes reaches the server (8hkzzCvi):
  *
  * - **Only with Send diagnostics off** (with it on, the error went out already, ./report).
  * - **Once per kind of error and session** (`AskedReport.kind`), and at most `MAX_ASKS` times a

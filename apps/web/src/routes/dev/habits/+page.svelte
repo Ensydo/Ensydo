@@ -398,7 +398,7 @@
         </p>
       </section>
       <section class="bg-muted/50 rounded-lg p-3 text-sm">
-        <h3 class="mb-1 font-semibold">My pick</h3>
+        <h3 class="mb-1 font-semibold">Chosen</h3>
         <ul class="text-muted-foreground list-disc space-y-1 pl-5">
           <li>
             <b class="text-foreground">Week, Month, Year and the new Table</b> on phones. Table is the

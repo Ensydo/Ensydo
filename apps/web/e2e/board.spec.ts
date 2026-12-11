@@ -456,7 +456,7 @@ test("board with the side panel: a card's title is edited in the card, moved to 
   await a.addInitScript(() => localStorage.setItem('ensydo:board-details', '"panel"'));
   await setUp(a, `e2e-board-panel-${Date.now()}`, async (s) =>
     s.open(
-      await s.list('Agents', {
+      await s.list('Projects', {
         layout: 'board',
         sections: ['Todo', 'Doing'],
         tasks: ['Write report', { title: 'Fix it', section: 'Todo' }],
@@ -493,7 +493,7 @@ test("board with the side panel: a card's title is edited in the card, moved to 
   // The open card dragged to another column lands there, no error screen. The copy following
   // the pointer held the open card's title field; taken down after the drop, it read the dragged
   // task once dnd-kit had let go of it, and the app went to its "500 Internal Error" screen
-  // (TcKGcpAc, the Agents board).
+  // (TcKGcpAc, a long board).
   await columns
     .nth(0)
     .getByTestId('task-title')
@@ -1378,7 +1378,7 @@ test('board: the header above it scrolls it sideways (wheel, trackpad, swipe); t
   const cdp = await ctx.newCDPSession(a);
   // Each event with its own time, 16 ms apart: dispatched one after the other they reach a busy
   // page up to 100s of ms apart, the finger read as stopped before it lifted, and the board
-  // snapped back to the first column (k7TdVTWu, ~/.claude/CLAUDE.md "Touch gestures with speed").
+  // snapped back to the first column (k7TdVTWu; touch flicks are timed from the events' own timestamps, not frames).
   let t0 = Date.now() / 1000;
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0, i = 0) =>
     cdp.send('Input.dispatchTouchEvent', {

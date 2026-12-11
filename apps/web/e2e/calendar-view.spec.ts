@@ -252,7 +252,7 @@ test('calendar view: calm week, Plan mode, drag to a time with a ghost, resize, 
     await expect(d.getByTestId('calendar-draft')).toBeVisible();
     await expect(newCard.getByLabel('Title', { exact: true })).toBeFocused();
     // Shown beside that day's ghost (it was anchored by a selector, looked up once: a ghost that
-    // came a moment later left the card hidden and its field blurred, release run 4037).
+    // came a moment later left the card hidden and its field blurred, in a release run).
     await expect(newCard).toBeVisible();
     await expect
       .poll(async () => {

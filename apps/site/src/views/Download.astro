@@ -9,7 +9,8 @@
 import { renderSVG } from 'uqr';
 import Base from '../layouts/Base.astro';
 import { LOGOS, type Logo } from '../lib/logos';
-import { APP, DOCS, FILES, SOURCE } from '../links';
+import { repoApi } from '../../../../packages/core/src/forge.ts';
+import { APP, DOCS, FILES, GITHUB } from '../links';
 import { langOf, pick } from '../i18n';
 
 const lang = langOf(Astro.url.pathname);
@@ -67,7 +68,7 @@ const t = pick(lang, {
           'Android asks whether your browser may install apps: allow it.',
           'Google Play Protect may not know the app yet: tap More details → Install anyway.',
         ],
-        also: [{ label: 'Obtainium', note: `add ${SOURCE} to get every update` }],
+        also: [{ label: 'Obtainium', note: `add ${GITHUB} to get every update` }],
       },
       wear: {
         title: 'Wear OS',
@@ -165,7 +166,7 @@ const t = pick(lang, {
           'Android fragt, ob dein Browser Apps installieren darf: Erlaub es.',
           'Google Play Protect kennt die App vielleicht noch nicht: Tippe auf Weitere Details → Trotzdem installieren.',
         ],
-        also: [{ label: 'Obtainium', note: `${SOURCE} hinzufügen, um jedes Update zu bekommen` }],
+        also: [{ label: 'Obtainium', note: `${GITHUB} hinzufügen, um jedes Update zu bekommen` }],
       },
       wear: {
         title: 'Wear OS',
@@ -275,14 +276,23 @@ async function appReleases(): Promise<{
   }
 }
 
-/** The newest release on Gitea (the CLI and the extension come with it) */
+/**
+ * The newest version release on the repo (the CLI and the extension come with it). GitHub also
+ * holds per-build `android-<n>` releases, so the first `vX.Y.Z` one that is out wins.
+ */
 async function release(): Promise<Latest | null> {
   try {
-    const api = SOURCE.replace('gitea.schorn.me/', 'gitea.schorn.me/api/v1/repos/');
-    const res = await fetch(`${api}/releases/latest`, { signal: AbortSignal.timeout(10_000) });
+    const url = `${repoApi(GITHUB)}/releases?per_page=50`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
-    const r = (await res.json()) as { tag_name: string; published_at: string };
-    return { version: r.tag_name.replace(/^v/, ''), date: r.published_at };
+    const list = (await res.json()) as {
+      tag_name: string;
+      published_at: string;
+      draft?: boolean;
+      prerelease?: boolean;
+    }[];
+    const r = list.find((x) => /^v\d+\.\d+\.\d+$/.test(x.tag_name) && !x.draft && !x.prerelease);
+    return r ? { version: r.tag_name.replace(/^v/, ''), date: r.published_at } : null;
   } catch {
     return null;
   }
@@ -511,7 +521,7 @@ const qr = renderSVG(FILES.apk, { border: 1 });
   <section class="wrap later">
     <p>
       <strong>{t.coming}</strong> {t.comingBody}
-      <a href={`${SOURCE}/releases`}>{t.notes}</a>
+      <a href={`${GITHUB}/releases`}>{t.notes}</a>
     </p>
   </section>
 </Base>

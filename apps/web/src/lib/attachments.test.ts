@@ -148,7 +148,7 @@ describe('files on this device', () => {
     await expect(localFiles(() => null).get('l', 'x')).rejects.toThrow('No local data');
   });
 
-  // Audit 07-01: a duplicate's file is its own copy, so removing it leaves the original's.
+  // A duplicate's file is its own copy, so removing it leaves the original's.
   it('local mode copies a file under a new ID, kept apart from the original', async () => {
     db = new EnsydoDb(`attachments-test-${n++}`);
     const files = localFiles(() => db);

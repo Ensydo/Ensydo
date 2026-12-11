@@ -17,8 +17,7 @@ flag. Overdue and Pinned take no drops; a task dragged out of Overdue is today's
   groups.
 - **While dragging, the empty groups show** (every day of the week, Later, No date, every
   priority, every list, No tag, This Evening), so a task can go there.
-- **Why:** grouping or sorting a view shouldn't cost dragging; this is what TickTick and Things do
-  with sorted and grouped views, and the drop says what it changed (a toast with Undo).
+- **Why:** grouping or sorting a view shouldn't cost dragging, and the drop says what it changed (a toast with Undo).
 
 **On touch, a task held still and let go selects it only after 1.5 s** (a drag starts after
 250 ms); swiping selects quickly. **Why:** a drag that barely moves mustn't turn into a selection.

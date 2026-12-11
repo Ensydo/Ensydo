@@ -7,7 +7,7 @@
   import { openViewer } from '#lib/viewer.js';
 
   /**
-   * A ```mermaid block drawn as its diagram (Wg6OcCgl; 1a 2 fit).
+   * A ```mermaid block drawn as its diagram (Wg6OcCgl).
    * Shrunk to the width it has (never drawn larger than its own size); a tap or click shows it
    * full size in the pictures' viewer (pinch, wheel, drag). `onedit`: a small Edit button in its
    * corner (always there on touch, on hover with a mouse; placed in the block around it). `preview`: under its code while it's

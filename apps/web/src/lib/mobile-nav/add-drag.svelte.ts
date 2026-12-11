@@ -528,7 +528,7 @@ export function addDrag(p: {
     if (drag) return endDrag();
     // A tap: it adds as the finger lifts, not on the click that may follow. Android's WebView
     // sends no click for a tap whose finger slid a few px, short of a drag (oWh9SrKN: + did
-    // nothing, mostly in Today, where the user's taps came out that way).
+    // nothing, mostly in Today, where real taps came out that way).
     addStep('+ tapped');
     primeKeyboard();
     // The click that may follow lands on the + or on the sheet opening over it: swallowed.

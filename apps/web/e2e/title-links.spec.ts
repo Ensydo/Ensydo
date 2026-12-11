@@ -13,7 +13,7 @@ const afterText = (title: Locator) =>
   });
 
 const URL =
-  'https://docs.google.com/spreadsheets/d/1Ph7NQixWC4dWWMlOJ6KHnL4gHQyNZdSqb6_EQ4TZesw/edit?gid=350547864#gid=350547864';
+  'https://docs.google.com/spreadsheets/d/1ExampleSheetIdForTests_madeUp00000000000000/edit?gid=123456789#gid=123456789';
 
 // A title with a link is edited as it's shown: the link stays its text (its address only in the
 // link's menu), so the title doesn't grow when clicked into and shrink again when left. It did:

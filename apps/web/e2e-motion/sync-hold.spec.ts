@@ -1,7 +1,7 @@
 /**
  * A sync landing while something moves waits for the motion (FexwPUA7): on a phone, a
  * sync's merge and the read that shows what it brought, landing mid-motion, took 200–390 ms
- * frames (HyperDX, `IDBRequest.onsuccess` in the motions' long frames). While one of the motion
+ * frames (the frame spans, `IDBRequest.onsuccess` in the motions' long frames). While one of the motion
  * runtime's plays runs, what can wait waits, at most HOLD_MAX_MS each time
  * (motion/runtime/play.ts `afterPlays`, calm.ts `holdForMotion`).
  *

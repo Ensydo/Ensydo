@@ -1,5 +1,7 @@
 # Feedback without toasts
 
+> **Superseded in part** by [Crashes and failures share one card](crashes-and-failures-share-one-card.md): failures that need the user show on the crash card, not a banner; on phones Undo is a card above the bar ([What the app tells is on the islands' material](what-the-app-tells-is-on-the-islands-material.md)), not a round button.
+
 - **No toasts. Each kind of feedback has one place** (`lib/feedback.svelte.ts`):
   - **Undo** (something that can be taken back): `UndoDock`. Phones: a round button in the
     bottom left corner, above the bottom bar (it moves up and fades while a dragged + needs that

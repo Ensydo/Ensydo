@@ -13,7 +13,7 @@
  * decided): no app-update.yml goes into the app, so it never checks (src/updates.ts).
  *
  * Not signed: SmartScreen warns on the first start ("Windows protected your PC" → More info → Run
- * anyway). windows/README.md has the options for when Ensydo goes public.
+ * anyway). windows/README.md has the signing options.
  */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev/build-cached.sh: `pnpm build` (apps/web/build, apps/server/dist), but only when its sources
 # changed since those were built. The local e2e webServer runs it (apps/web/playwright.config.ts):
-# without it, every spec run would rebuild the whole app in a slot of the box's job queue, also
+# without it, every spec run would rebuild the whole app (a heavy step, dev/heavy), also
 # when nothing had changed (mTZYarbv).
 #
 # The hash covers every file git sees (tracked and untracked, not ignored, as they are in the

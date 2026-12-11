@@ -316,7 +316,7 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
   // A context a test leaves open lives on in the worker's browser until the worker ends, its app
   // still syncing and polling: they added up to ~2 GB per worker over a release run, and with the
   // Android emulator beside it a runner ran out of memory (0.85 GB free) and every test running
-  // then timed out at once (run 4241, local.spec ×3; Jt5brE1g). So they're closed after each test.
+  // then timed out at once (local.spec ×3; Jt5brE1g). So they're closed after each test.
   closeContexts: [
     // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures it needs from it
     async ({}, use, testInfo) => {
@@ -354,7 +354,7 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
 });
 
 /**
- * The landing check (dev/dev-check.sh) runs without the service worker unless a test asks for it
+ * A pull request's e2e run (ci.yml) runs without the service worker unless a test asks for it
  * (E2E_SERVICE_WORKERS=block): every fresh context installed it and it precached ~360 files during
  * the app's boot, a third of a typical test's time (DmdsSQ29: 5.6 → 4.0 min on six heavy specs).
  * The release's suite keeps it on everywhere. A test that needs it: `withServiceWorker`.
@@ -376,7 +376,7 @@ export const withMotion = { reducedMotion: 'no-preference' } as const;
  * per address: 20 sign-ups and reset emails an hour (auth.ts `perIp`, counted in the database
  * the billing server shares), 30 passkey challenges a minute (SlBBey7H). A test that creates a
  * password account or asks for a reset email or a passkey uses it, or the suite's total goes
- * over and the last ones get 429s (release run 4652: no recovery key, no reset email; 63AEQtbW).
+ * over and the last ones get 429s (a release run: no recovery key, no reset email; 63AEQtbW).
  * Not for every context: the header makes cross-origin fetches send a CORS preflight.
  * `browser.newContext({ ...options, ...ownAddress() })`
  */
@@ -1296,7 +1296,7 @@ export async function setUp(page: Page, user: string, seed?: (s: Seeder) => Prom
  * browser context): logged in and bound to its session as setUp binds the first, so it opens
  * unlocked, without the unlock screen, and has synced once. For tests of what happens across
  * devices; a test of the unlock itself goes through the screen. The screen runs Argon2id at 256 MiB
- * (62d67b90) and then the first sync, which on a busy runner with 8 workers took more than an
+ * and then the first sync, which on a busy runner with 8 workers took more than an
  * expect's 5 s (knP33Y53: drafts and drawings, "syncing" when it should have said synced).
  */
 export async function anotherDevice(page: Page, user: string) {
@@ -1634,7 +1634,7 @@ export async function watchReveal(page: Page, title: string) {
 /**
  * A real touch drag from (x, y0) to (x, y1) over `ms`, in `steps`, each event with its own time
  * (dispatched one after the other they reach a busy page 50–80 ms apart and every flick would
- * read as slow: ~/.claude/CLAUDE.md, "Touch gestures with speed").
+ * read as slow: touch flicks are timed from the events' own timestamps, not frames).
  */
 export async function touchDrag(
   page: Page,
@@ -1702,7 +1702,6 @@ export async function touchAgain(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('data-pointer', 'touch');
 }
 
-/**
 /**
  * In the open share dialog: a member's role menu (the role on the right of their row) and one of
  * its items (`Remove <email>`, `Make owner`).
@@ -2129,7 +2128,7 @@ export function serverDb(query: string, ...params: string[]): Record<string, unk
  * Holds the blue + for `ms` with a finger (CDP touches), then lets go. First + must be what the
  * finger lands on: the bar sinks away while a card is open in place and rises back as it closes,
  * and a raw touch (unlike Playwright's tap) doesn't wait for that. Touched before it was back, the
- * list got the press and no Note · Habit came (release run 5247, a busy runner; MK44Dwvx).
+ * list got the press and no Note · Habit came (a release run on a busy runner; MK44Dwvx).
  */
 export async function holdFab(page: Page, ms: number) {
   const cdp = await page.context().newCDPSession(page);

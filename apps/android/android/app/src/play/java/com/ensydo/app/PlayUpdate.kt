@@ -11,7 +11,7 @@ import com.google.android.play.core.install.model.UpdateAvailability
 import org.json.JSONObject
 
 /**
- * A new app version from Google Play (https://app.ensydo.com/t/YfZmPVwu): Play's In-App Updates,
+ * A new app version from Google Play (YfZmPVwu): Play's In-App Updates,
  * its own "Update available" screen over the app. The web code decides when to ask and which flow
  * (play-update.ts); this only says what Play knows and starts the immediate flow. Only when Play
  * installed the app (Installer): a sideloaded or debug APK has nothing to update from Play.

@@ -5,8 +5,7 @@ import { CURVES, REST, type Curve, type Frame as Pose } from '#lib/motion/runtim
 import { play, settle, transformOf, type Playing } from '#lib/motion/runtime/play.js';
 
 /**
- * "Pull down to search" (iaCy6q3W; like Things' Quick
- * Find): on a phone, in any view (zwPKuwNj) scrolled to its very top, a downward drag pulls at half the
+ * "Pull down to search" (iaCy6q3W): on a phone, in any view (zwPKuwNj) scrolled to its very top, a downward drag pulls at half the
  * finger's distance. Nothing on the page moves: the page dims and a search field drops in from
  * above the top edge (the "drop" look). Once the field has come all the way down (`ARM` of
  * travel) the search opens at once (a tick): the floating search, as the bar's Search opens it,

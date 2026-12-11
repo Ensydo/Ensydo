@@ -229,9 +229,9 @@ test('phone: + dragged by a finger into a list adds the task where it is let go'
 test('phone: a tap on + opens the new task as the finger lifts, so what is typed next goes into it (nrAz3rgy)', async ({
   browser,
 }) => {
-  // + added on a timer after the finger lifted (f6826817): typed in that moment, the words went
+  // + added on a timer after the finger lifted: typed in that moment, the words went
   // into the sheet still leaving from the last add, and the new one opening then emptied it. Tests
-  // that tap + and type at once lost every second or third task on busy runners (run 5806).
+  // that tap + and type at once lost every second or third task on busy runners.
   // Held timers make that moment as long as it takes: the sheet must be open without them.
   const ctx = await browser.newContext({
     hasTouch: true,

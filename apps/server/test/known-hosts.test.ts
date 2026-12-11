@@ -13,7 +13,7 @@ describe('knownHosts (only APP_URL answers)', () => {
   const a = app('https://app.example.com', ['https://alt.example.com:8443']);
 
   it('answers 404 on a foreign host', async () => {
-    expect(await status(a, 'fn-abc.functions.fnc.nl-ams.scw.cloud')).toBe(404);
+    expect(await status(a, 'fn-abc.functions.cloud.example')).toBe(404);
     expect(await status(a, 'app.example.com.evil.test', '/api/instance')).toBe(404);
     expect(await status(a, '203.0.113.7:8787')).toBe(404);
   });
@@ -34,7 +34,9 @@ describe('knownHosts (only APP_URL answers)', () => {
   });
 
   it('reads the Host header, not the request URL', async () => {
-    const res = await a.request('http://app.example.com/', { headers: { host: 'raw.scw.cloud' } });
+    const res = await a.request('http://app.example.com/', {
+      headers: { host: 'raw.cloud.example' },
+    });
     expect(res.status).toBe(404);
   });
 
@@ -44,13 +46,13 @@ describe('knownHosts (only APP_URL answers)', () => {
   });
 
   it('ignores X-Forwarded-Host', async () => {
-    expect(await status(a, 'raw.scw.cloud', '/', { 'x-forwarded-host': 'app.example.com' })).toBe(
-      404,
-    );
+    expect(
+      await status(a, 'raw.cloud.example', '/', { 'x-forwarded-host': 'app.example.com' }),
+    ).toBe(404);
   });
 
   it('keeps /api/health open on any host', async () => {
-    expect(await status(a, 'raw.scw.cloud', '/api/health')).toBe(200);
+    expect(await status(a, 'raw.cloud.example', '/api/health')).toBe(200);
   });
 
   it('checks nothing without APP_URL', async () => {

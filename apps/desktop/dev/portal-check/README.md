@@ -11,7 +11,7 @@ the built app in it (`pnpm --filter @ensydo/desktop build` first) and check:
 - **GNOME:** the app opens a GlobalShortcuts session, and the quick-add command (what Settings
   shows for GNOME before 48) opens the window and saves the task.
 
-It needs the box's Docker (bind mounts only under `/workspace`). Results: both green.
+It needs Docker.
 
 What it can't show, and why:
 

@@ -4,13 +4,14 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  // Programs on the box or in the runners, not npm packages.
+  // Programs on PATH (optional local tools) or in the runners, not npm packages.
   "ignoreBinaries": [
     "adb",
     "heavy",
     "gdbus",
     "flock",
     "ensydo",
+    "ensydo-gh-token",
     "tsx",
     "Xvfb",
     "xdotool",
@@ -50,7 +51,7 @@
     },
     "apps/extension": {
       "entry": ["src/sw.ts", "src/clip.ts", "dev/*.ts"],
-      // release.yaml signs the Firefox add-on with `pnpm exec web-ext`.
+      // release.yml signs the Firefox add-on with `pnpm exec web-ext`.
       "ignoreDependencies": ["web-ext"],
     },
     "apps/server": {
@@ -62,14 +63,11 @@
       // loaded by project.inlang/settings.json, and the server package is what the e2e runs
       // (playwright.config.ts: ../server/dev/e2e-server.ts, test-lease.ts).
       "ignoreDependencies": ["svelte-check", "@inlang/plugin-message-format", "@ensydo/server"],
-      // typing-card.ts lost its caller in f5f872928: follow-up https://app.ensydo.com/t/oD2j8FRX.
+      // typing-card.ts lost its caller: follow-up oD2j8FRX.
       "ignoreFiles": ["src/lib/typing-card.ts"],
     },
     "packages/core": {
       "entry": ["dev/*.ts"],
-    },
-    "packages/release": {
-      "entry": ["src/main-e2e.ts", "src/remote-check.ts", "src/ship.ts"],
     },
   },
 }

@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 
 /**
  * CI keys the image's build on the newest commit that changed dev/build-sources.sh's files (the
- * build's VERSION, ci.yaml `image`): a file the Dockerfile's build stage copies that the list
+ * build's VERSION, ci.yml `image`): a file the Dockerfile's build stage copies that the list
  * misses would let a change to it take an old build from the cache. And one the list has that the
  * stage doesn't copy rebuilds for nothing. This holds the two to each other: the files the build
  * stage's COPY lines take (their `--exclude`s as Docker reads them: relative to the source, a
@@ -22,7 +22,7 @@ const git = (...args: string[]) =>
   })
     .split('\n')
     .filter((f) => f);
-/** Tracked files under `specs`; without `.git` (dev-check's `unit`), those `.gitignore` leaves. */
+/** Tracked files under `specs`; without `.git` (a copied tree), those `.gitignore` leaves. */
 function files(specs: string[]): string[] {
   if (existsSync(join(root, '.git'))) return git('ls-files', '--', ...specs);
   const dir = mkdtempSync(join(tmpdir(), 'build-sources-git-'));

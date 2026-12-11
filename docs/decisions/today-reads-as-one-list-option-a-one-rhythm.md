@@ -1,10 +1,12 @@
 # Today reads as one list, with Overdue on top
 
+> **Superseded in part:** Overdue sits under the routines by default (View › Overdue: Top or Bottom), and Today has no add field: a new task is written in a card ([A new task is written in a card over the list](a-new-task-is-written-in-a-card-over-the-list.md)).
+
 **Why:** Today mixed three looks (a bordered schedule card with chips, bare habit rows over a
 hairline, bare task rows), four heading styles and two row grids, and read as thrown together.
 
-- **Today opens with an Overdue group** (below pinned tasks, whatever the grouping, like
-  TickTick): every open task that started on an earlier day or missed its deadline, longest
+- **Today opens with an Overdue group** (below pinned tasks, whatever the grouping):
+  every open task that started on an earlier day or missed its deadline, longest
   overdue first. The row's start date shows the real day ("Yesterday", "Mon 19 Oct") in red (see
   [Overdue dates are red, everywhere](overdue-dates-are-red-everywhere.md)), and a row
   names its list only when the group holds more than one. **Why:** a started task that reads

@@ -367,7 +367,7 @@ describe('parsePayload', () => {
         base,
       );
       expect(m.fields.body).toBe('changed');
-      // Set back to the old text after the change elsewhere: that's the newer write (Y-B).
+      // Set back to the old text after the change elsewhere: that's the newer write.
       const back = mergePayloads(
         withBody('changed', at(2000)),
         withBody(base.fields.body!, at(3000, 'bb')),
@@ -376,7 +376,7 @@ describe('parsePayload', () => {
       expect(back.fields.body).toBe(base.fields.body);
     });
 
-    it('an older version brought back (a replayed record) does not undo a newer one (crypto review Y-B)', () => {
+    it('an older version brought back (a replayed record) does not undo a newer one', () => {
       // Here: the synced base, edited at 3000. Coming in: an older version, from 2000.
       const here = withBody('# Shopping\nmilk\neggs\nbread\nbutter', at(3000));
       const synced = mergeBase(here);
@@ -439,7 +439,7 @@ describe('parsePayload', () => {
   });
 });
 
-describe('a field named __proto__ (crypto review Y-H)', () => {
+describe('a field named __proto__', () => {
   const raw = (title: string, t: string) =>
     JSON.parse(
       `{"type":"item","schema":4,"t":"${t}","fields":{"title":"${title}","order":"a0","__proto__":{"deletedAt":"${t}","completedAt":"${t}"}}}`,
@@ -467,7 +467,7 @@ describe('a field named __proto__ (crypto review Y-H)', () => {
   });
 });
 
-describe('contacts (crypto review Y-F)', () => {
+describe('contacts', () => {
   const contact = (key: string, keyAt: string, verified: boolean | undefined, verifiedAt: string) =>
     payload<ContactPayload>('contact', {
       userId: ['u1', at(1)],

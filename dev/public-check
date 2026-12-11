@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # The public tree's guard (AGENTS.md, Workflow): gitleaks over the tracked files (secrets; its
-# exceptions in .gitleaks.toml) and packages/release/src/public-check.ts (internal hosts, LAN
-# addresses, build-box and runner names; exceptions in dev/public-check.allow).
+# exceptions in .gitleaks.toml) and packages/release/src/public-check.ts (LAN addresses, plus the
+# maintainers' patterns from PUBLIC_CHECK_PATTERNS or the gitignored dev/public-check.local;
+# exceptions in dev/public-check.allow).
 #   dev/public-check [<rev>]   # the working tree's tracked files, or a commit's
+#   dev/public-check <rev> <git log args…>   # also those commits' authors, committers and messages
 # gitleaks comes from PATH, else Docker; with neither (a contributor's laptop) the secrets part
 # is skipped with a note, and CI runs it.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 rev=${1:-}
+[ $# -gt 0 ] && shift
 GITLEAKS_IMAGE=zricethezav/gitleaks:v8.21.2
 
 node packages/release/src/public-check.ts ${rev:+"$rev"}
+[ $# -gt 0 ] && node packages/release/src/public-check.ts --commits "$@"
 
 # gitleaks scans a directory: the tracked files of the tree in question, in a scratch copy.
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/public-check.XXXXXX")

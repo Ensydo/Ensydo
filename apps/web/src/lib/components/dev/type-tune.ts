@@ -348,7 +348,7 @@ export const PRESETS: {
   {
     // What branch chksize-land ships, as values: the same as this build's own
     id: 'commit',
-    name: 'What I’ll commit',
+    name: 'Shipped values',
     desc: 'Desktop: open title 18 px (25 px line), description and checklist 16 px, checklist box 17 px square, lines 34 px, the card 4 px past its row. Phone: open title 16.5 px (26 px line), description and checklist 15 px, box 19 px square, lines 36 px.',
     checkShape: 'row',
     desktop: {
@@ -399,8 +399,8 @@ export const PRESETS: {
     },
   },
   {
-    id: 'ticktick',
-    name: 'TickTick-like',
+    id: 'airy',
+    name: 'Airy rows',
     desc: 'Rows 15 px with lots of air, bold sections at row size, a big panel title',
     desktop: {
       listTitle: 22,

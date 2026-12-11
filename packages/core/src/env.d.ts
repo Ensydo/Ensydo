@@ -17,10 +17,13 @@ declare const crypto: {
   randomUUID?(): string;
   getRandomValues<T extends Uint8Array>(array: T): T;
 };
-/** WHATWG URL, as far as core uses it (calendar-fetch.ts) */
+/** WHATWG URL, as far as core uses it (calendar-fetch.ts, forge.ts) */
 declare class URL {
-  constructor(url: string, base?: string | URL);
+  constructor(url: string | URL, base?: string | URL);
   href: string;
+  origin: string;
+  hostname: string;
+  pathname: string;
   protocol: string;
   username: string;
   password: string;

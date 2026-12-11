@@ -65,7 +65,7 @@ feature-group: label=''
 describe('the release', () => {
   it('checks the Play bundle right after building it, before it reaches Play', () => {
     const workflow = readFileSync(
-      new URL('../../../.gitea/workflows/release.yaml', import.meta.url),
+      new URL('../../../.github/workflows/release.yml', import.meta.url),
       'utf8',
     );
     const bundle = workflow.indexOf('./gradlew --no-daemon -q bundlePlayRelease');

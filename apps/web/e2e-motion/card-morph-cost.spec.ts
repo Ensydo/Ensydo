@@ -1,6 +1,6 @@
 /**
  * Part of `pnpm motion:check`: the phone card's ride out of its row, its grow to full screen, its
- * shrink back and its close leave nothing to the main thread (s4KzDBsE). The user's S23 drew the
+ * shrink back and its close leave nothing to the main thread (s4KzDBsE). A Galaxy S23 drew the
  * swipe up to full screen in 2 frames over 390 ms, the swipe down and the close in frames of
  * 100–243 ms, where every other frame took 8 ms.
  *
@@ -16,8 +16,8 @@
  *   none (before: ~20 of ~45). Counted, not timed, so a slow box doesn't change it.
  * - **Drawn once, then moved** (jlmcOMlQ): under the finger and once it's lifted, no tile of any
  *   layer is drawn (rastered) more than twice. The morph cut the card by a clip-path, which the
- *   compositor plays but draws its mask again on every frame, on a phone the whole screen's: the
- *   user's S23 dropped a third to half of the frames at 120 Hz, and here a tile was drawn 13–17
+ *   compositor plays but draws its mask again on every frame, on a phone the whole screen's: a
+ *   Galaxy S23 dropped a third to half of the frames at 120 Hz, and here a tile was drawn 13–17
  *   times under the finger and 5–8 times after it. On phones it's moved instead (morph.ts
  *   `moves`). Counted, not timed.
  *

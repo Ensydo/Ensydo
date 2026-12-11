@@ -71,19 +71,19 @@ test('phone: a section folding takes its rows out of sight and the lines under t
   const a = await ctx.newPage();
   let list!: SeededList;
   await setUp(a, `e2e-fold-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, async (s) => {
-    list = await s.list('Agents', {
+    list = await s.list('Projects', {
       sections: ['Todo', 'Doing', 'Review'],
       tasks: [
-        { title: 'Groups', section: 'Todo' },
-        { title: 'Hide accounts', section: 'Todo' },
+        { title: 'Garden', section: 'Todo' },
+        { title: 'Hang pictures', section: 'Todo' },
         // More than a screen: the rows below it are out of sight.
         ...Array.from({ length: 30 }, (_, i) => ({ title: `Doing ${i + 1}`, section: 'Doing' })),
         { title: 'Reviewed', section: 'Review' },
       ],
     });
     await s.tasks(list, [
-      // "1 in Review" under Groups
-      { title: 'Group areas', parent: list.tasks['Groups'], section: 'Review' },
+      // "1 in Review" under Garden
+      { title: 'Garden beds', parent: list.tasks['Garden'], section: 'Review' },
       // A subtask under each row from 8 on: one of them goes to the screen's foot (`toFoot`),
       // its subtask out of sight below (as "One motion runtime" in the video)
       ...Array.from({ length: 21 }, (_, i) => ({
@@ -98,7 +98,7 @@ test('phone: a section folding takes its rows out of sight and the lines under t
   await expect(part(a, list, 'Todo').getByTestId('subtasks-away')).toHaveText('1 in Review');
   await settled(a);
 
-  // Todo: its rows are covered where they are; the line under Groups goes with them.
+  // Todo: its rows are covered where they are; the line under Garden goes with them.
   expect.soft(await foldAndWatch(a, list, 'Todo')).toEqual([]);
   await expect(part(a, list, 'Todo').getByTestId('subtasks-away')).toHaveCount(0);
 
@@ -161,7 +161,7 @@ test('a folded section of a hundred tasks and more holds no room once scrolled a
     a,
     `e2e-foldfar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     async (s) => {
-      list = await s.list('Agents', {
+      list = await s.list('Projects', {
         sections: ['Backlog', 'Review'],
         tasks: [
           // More than WindowedRows renders whole (2 × 50): in chunks, a box for each one away.

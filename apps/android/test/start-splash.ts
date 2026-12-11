@@ -167,7 +167,7 @@ async function main() {
   if (!args['skip-build'] || !existsSync(APK)) {
     log('building the debug APK (a few minutes)');
     execFileSync(
-      'heavy',
+      join(import.meta.dirname, '../../../dev/heavy'),
       [join(import.meta.dirname, 'build-debug.sh'), 'http://localhost:1', APK],
       {
         stdio: 'inherit',
@@ -234,7 +234,7 @@ async function main() {
     // WebView (≥ 140) draws the page under the system bars; the emulator's (133) is below the
     // status bar, its middle lower. Android's splash and the page's last frame must be there. In
     // between, the emulator's WebView loses its padding for the bars for a frame or two now and
-    // then (on main too, more under load): those frames are printed, not judged. (The user's
+    // then (on main too, more under load): those frames are printed, not judged. (A real
     // phone showed the page's first frame laid out above the navigation bar, then under it:
     // SystemBars' initialViewportFitValueHint.)
     const placed = (f: Frame) =>

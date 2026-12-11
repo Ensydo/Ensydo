@@ -47,7 +47,7 @@ describe('rebasing a branch from before the squash (K4NDI4II)', () => {
   const landed = commit('feat(web): landed already', 'l.txt', 'l\n');
   git('checkout', '-q', 'main');
   commit('feat: three', 'c.txt', 'c\n');
-  // the branch's last commit landed on main (dev/land's rebase made a copy): git drops it
+  // the branch's last commit landed on main (a rebase made a copy): git drops it
   git('cherry-pick', landed);
   const oldMain = commit('fix(web): changed again on main', 'l.txt', 'l2\n');
   // the squash: main's tree as one root commit, then the cut-over commit

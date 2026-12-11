@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import type { Selection } from './affected.ts';
+import type { Tree } from './motion-gating.ts';
+import { outputs, parseArgs, plan, shardsFor, verdict } from './pr-gates.ts';
+
+const none: Tree = { importers: () => [] };
+const sel = (specs: string[], all: string[] = []): Selection => ({
+  all,
+  specs: new Map(specs.map((s) => [s, ['changed']])),
+});
+
+describe('pr-gates (bCYc3fwG)', () => {
+  it('shards: one job for a few specs, four for many or the whole suite', () => {
+    expect(shardsFor('none', 0)).toEqual([]);
+    expect(shardsFor('some', 1)).toEqual([1]);
+    expect(shardsFor('some', 6)).toEqual([1]);
+    expect(shardsFor('some', 7)).toEqual([1, 2]);
+    expect(shardsFor('some', 17)).toEqual([1, 2, 3, 4]);
+    expect(shardsFor('all', 0)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('docs only: nothing but the always-on jobs', () => {
+    const p = plan(['docs/design.md', 'README.md'], sel([]), none);
+    expect(p).toMatchObject({ e2e: 'none', shards: [], screenshots: false, android: false });
+    expect(p.motion.run).toBe(false);
+  });
+
+  it('the affected specs, as Playwright filters from apps/web', () => {
+    const p = plan(
+      ['apps/server/src/routes/x.ts'],
+      sel(['apps/web/e2e/b.spec.ts', 'apps/web/e2e/a.spec.ts']),
+      none,
+    );
+    expect(p.e2e).toBe('some');
+    expect(p.e2eSpecs).toEqual(['e2e/a.spec.ts', 'e2e/b.spec.ts']);
+    expect(p.shards).toEqual([1]);
+    // The server isn't something motion:check sees (every e2e-motion spec answers /api itself).
+    expect(p.motion.run).toBe(false);
+  });
+
+  it('a whole-suite reason runs the whole suite', () => {
+    const p = plan(['pnpm-lock.yaml'], sel(['apps/web/e2e/a.spec.ts'], ['dependencies']), none);
+    expect(p.e2e).toBe('all');
+    expect(p.e2eSpecs).toEqual([]);
+    expect(p.shards).toEqual([1, 2, 3, 4]);
+  });
+
+  it('no selection (no base) runs everything', () => {
+    const p = plan([], null, none);
+    expect(p.e2e).toBe('all');
+    expect(p.screenshots).toBe(false);
+  });
+
+  it("a shared app file: screenshots and motion's push set", () => {
+    const p = plan(
+      ['apps/web/src/lib/components/ui/Button.svelte'],
+      sel(['apps/web/e2e/a.spec.ts']),
+      none,
+    );
+    expect(p.screenshots).toBe(true);
+    expect(p.motion).toEqual({
+      run: true,
+      scope: 'affected',
+      surfaces: '',
+      specs: 'e2e-motion/conform.spec.ts e2e-motion/motion.spec.ts',
+    });
+    expect(p.android).toBe(false);
+  });
+
+  it("a surface's own file narrows motion to its scenarios", () => {
+    const p = plan(['apps/web/src/lib/habit-grid.ts'], sel([]), none);
+    expect(p.motion).toMatchObject({ run: true, scope: 'affected', surfaces: 'habit' });
+  });
+
+  it('the emulator runs for what it sees; a change to CI itself runs every part', () => {
+    expect(plan(['apps/web/src/lib/motion/runtime/layer.ts'], sel([]), none).android).toBe(true);
+    expect(plan(['apps/android/capacitor.config.json'], sel([]), none).android).toBe(true);
+    expect(plan(['apps/android/android/wear/src/x.kt'], sel([]), none).android).toBe(false);
+    const ci = plan(['.github/workflows/ci.yml'], sel([]), none);
+    expect(ci.android).toBe(true);
+    expect(ci.e2e).toBe('all');
+    expect(plan(['.github/actions/stack/action.yml'], sel([]), none).e2e).toBe('all');
+    expect(plan(['.github/workflows/nightly.yml'], sel([]), none).e2e).toBe('none');
+    expect(ci.screenshots).toBe(true);
+    expect(ci.motion.run).toBe(true);
+  });
+
+  it("full runs all of it, motion's bug guards too", () => {
+    const p = plan([], sel([]), none, { full: true });
+    expect(p).toMatchObject({ e2e: 'all', screenshots: true, android: true });
+    expect(p.motion).toEqual({ run: true, scope: 'all', surfaces: '', specs: '' });
+  });
+
+  it('outputs: strings the workflow reads, shards as JSON for its matrix', () => {
+    const o = outputs(plan(['apps/server/src/x.ts'], sel(['apps/web/e2e/a.spec.ts']), none));
+    expect(o).toMatchObject({
+      e2e: 'some',
+      e2e_specs: 'e2e/a.spec.ts',
+      e2e_shards: '[1]',
+      e2e_shard_count: '1',
+      motion: 'false',
+    });
+    expect(Object.values(o).every((v) => !v.includes('\n'))).toBe(true);
+  });
+
+  it("main's push after the merge queue: only the always-on jobs", () => {
+    const p = plan(
+      ['apps/web/src/lib/x.ts', '.github/workflows/ci.yml'],
+      sel(['apps/web/e2e/a.spec.ts']),
+      none,
+      { push: true },
+    );
+    expect(p).toMatchObject({ e2e: 'none', shards: [], screenshots: false, android: false });
+    expect(p.motion.run).toBe(false);
+    // A full run on a push (dispatched, called by a release) is still full.
+    expect(plan([], sel([]), none, { push: true, full: true }).e2e).toBe('all');
+  });
+
+  it('arguments: an empty base (a full run), the map, flags anywhere', () => {
+    expect(parseArgs(['', 'abc', '--map', 'm.gz', '--full'])).toEqual({
+      base: '',
+      head: 'abc',
+      map: 'm.gz',
+      full: true,
+      push: false,
+    });
+    expect(parseArgs(['--push', 'b', 'h', '--map', '--odd.gz'])).toEqual({
+      base: 'b',
+      head: 'h',
+      map: '--odd.gz',
+      full: false,
+      push: true,
+    });
+    expect(parseArgs([])).toMatchObject({ base: '', head: 'HEAD' });
+  });
+
+  it("gate's verdict: skipped parts pass, plan/check/image must have run", () => {
+    const ok = { result: 'success' };
+    const skip = { result: 'skipped' };
+    expect(verdict({ plan: ok, check: ok, image: ok, e2e: skip, motion: ok })).toEqual([]);
+    expect(verdict({ plan: ok, check: ok, image: ok, e2e: { result: 'failure' } })).toEqual([
+      'e2e: failure',
+    ]);
+    expect(verdict({ plan: ok, check: ok, image: ok, motion: { result: 'cancelled' } })).toEqual([
+      'motion: cancelled',
+    ]);
+    expect(verdict({ plan: skip, check: ok, image: ok })).toEqual(['plan: skipped']);
+  });
+});

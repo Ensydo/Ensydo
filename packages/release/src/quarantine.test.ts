@@ -2,19 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  CAP,
-  candidates,
-  errorOf,
-  flaked,
-  format,
-  judge,
-  load,
-  summaries,
-  taskFor,
-  testId,
-  type Entry,
-} from './quarantine.ts';
+import { CAP, flaked, judge, load, summaries, testId, type Entry } from './quarantine.ts';
 
 const T = '2026-11-01T02:21:24.4645668Z ';
 const habits =
@@ -25,7 +13,7 @@ const HABITS = 'e2e/habits.spec.ts › habits: create, check off (once and count
 const MOTION = 'e2e/motion.spec.ts › motion: rows slide when a task is trashed';
 const GERMAN = 'e2e/settings.spec.ts › German: follows the browser';
 
-/** A gate log's summary, as the list reporter prints it (run 4080's e2e, shortened). */
+/** A gate log's summary, as the list reporter prints it (a real e2e run's, shortened). */
 function summary(sections: Record<string, string[]>, passed = 316, stamp = T) {
   const out: string[] = [];
   for (const [kind, tests] of Object.entries(sections)) {
@@ -132,53 +120,6 @@ describe('judge', () => {
   });
 });
 
-describe('candidates', () => {
-  const now = new Date('2026-11-01T12:00:00Z');
-  const run = (id: number, at: string, tests: string[]) => ({ run: id, at, tests });
-  it('flaked in the newest release run and once more within 7 days, newest run first', () => {
-    expect(
-      candidates(
-        [
-          run(4066, '2026-10-31T22:21:00Z', [GERMAN, MOTION]),
-          run(4080, '2026-11-01T02:11:00Z', [GERMAN, GERMAN]),
-          run(3900, '2026-10-24T00:00:00Z', [MOTION]),
-        ],
-        [],
-        now,
-      ),
-    ).toEqual([{ test: GERMAN, runs: [4080, 4066] }]);
-  });
-  it('not once, not older than 7 days, not twice, not when it was fine in the newest run', () => {
-    expect(
-      candidates(
-        [
-          run(1, '2026-10-20T00:00:00Z', [GERMAN]),
-          run(2, '2026-10-30T00:00:00Z', [GERMAN, HABITS, MOTION]),
-          run(3, '2026-10-31T00:00:00Z', [HABITS, MOTION]),
-          run(4, '2026-11-01T00:00:00Z', [HABITS]),
-        ],
-        [entry(HABITS)],
-        now,
-      ),
-    ).toEqual([]);
-    expect(candidates([], [], now)).toEqual([]);
-  });
-  it('no more than the cap leaves room for', () => {
-    const many = Array.from({ length: 4 }, (_, i) => `e2e/x.spec.ts › ${i}`);
-    const runs = [run(1, '2026-10-31T00:00:00Z', many), run(2, '2026-11-01T00:00:00Z', many)];
-    const full = Array.from({ length: CAP - 1 }, (_, i) => entry(`e2e/y.spec.ts › ${i}`));
-    expect(candidates(runs, full, now).map((c) => c.test)).toEqual([many[0]]);
-    expect(candidates(runs, [...full, entry(HABITS)], now)).toEqual([]);
-  });
-});
-
-describe('errorOf', () => {
-  it("the first error line of the test's report", () => {
-    expect(errorOf(full, HABITS)).toBe('Test timeout of 60000ms exceeded.');
-    expect(errorOf(full, MOTION)).toBe('');
-  });
-});
-
 describe('load', () => {
   it('reads a list, or none', () => {
     const dir = mkdtempSync(join(tmpdir(), 'quarantine-'));
@@ -187,33 +128,5 @@ describe('load', () => {
     expect(load(file)).toEqual([entry(HABITS)]);
     expect(load(join(dir, 'none.json'))).toEqual([]);
     expect(Array.isArray(load())).toBe(true);
-  });
-});
-
-describe('format', () => {
-  it('writes the list as prettier would, and reads back', () => {
-    const list = [entry(HABITS), { ...entry(MOTION), runs: [4080, 4066] }];
-    const text = format(list);
-    expect(JSON.parse(text)).toEqual(list);
-    expect(text).toContain('    "runs": [4080, 4066]\n  }\n]\n');
-    expect(format([])).toBe('[]\n');
-  });
-});
-
-describe('taskFor', () => {
-  const test = 'e2e/sharing.spec.ts › logging in again: no news of an old join, no "not shared"';
-  const task = (code: string, title: string, more = {}) => ({ code, title, ...more });
-  it('finds the open task that names the spec and the title', () => {
-    const tasks = [
-      task('done1', "Flaky: sharing.spec:449 'logging in again: no news of an old join'", {
-        done: true,
-      }),
-      task('other', "Flaky: phone.spec 'logging in again: no news of an old join'"),
-      task('VFeJxssa', "Flaky: sharing.spec:449 'logging in again: no news of an old join'"),
-    ];
-    expect(taskFor(tasks, test)?.code).toBe('VFeJxssa');
-    expect(taskFor([task('b', 'Flaky test', { body: `in ${test}` })], test)?.code).toBe('b');
-    expect(taskFor(tasks.slice(0, 2), test)).toBeUndefined();
-    expect(taskFor(tasks, 'e2e/a.spec.ts › short')).toBeUndefined();
   });
 });

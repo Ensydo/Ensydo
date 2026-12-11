@@ -117,7 +117,7 @@
   /**
    * The cards built so far: each is built once (Places and Go to when the app is idle, the others
    * the first time they open) and kept, hidden while another or none shows. Built in the tap that
-   * opened it, Places took 60–120 ms on the user's phone (every list row and its icon) before the
+   * opened it, Places took 60–120 ms on a real phone (every list row and its icon) before the
    * card could start to grow: a pause, then a card already mostly open (deAv4cVW). Now the tap only
    * shows it. (`e2e-motion/menu-cost.spec.ts`)
    */
@@ -143,8 +143,8 @@
   /** The cards in the order they sit in the layer (each shows alone) */
   const CARDS: Menu[] = ['places', 'go', 'slot', 'cell'];
   /**
-   * Browse opens to here, its card's top at the screen's middle (n16jmtsq: the user asked for
-   * about half the screen; before, its lists alone could take half). Pushed up, it follows the finger
+   * Browse opens to here, its card's top at the screen's middle (n16jmtsq: about half the screen
+   * was wanted; before, its lists alone could take half). Pushed up, it follows the finger
    * (lib/mobile-nav/menu's `tall`). On a short screen (a phone on its side) at least 22rem high,
    * or it held its head and a row.
    */
@@ -482,10 +482,9 @@
 
 <!-- The slot bar's Go to (Ovy1Kd6n): the search bar on top, then recent tasks and recent lists. -->
 
-<!-- Go to (after four labs he rejected, then golab3's N3,
+<!-- Go to (after four labs that didn't fit, then golab3's N3,
      "a compact layout"): three recent tasks, the lists you opened last, a window of this list's
-     sections (about four, it scrolls; one line each), Inbox · Today · Upcoming on one line (icon
-
+     sections (about four, it scrolls; one line each), Inbox · Today · Upcoming on one line. -->
 
 <!-- (Kept once a card was built, hidden while none shows: see `built`. Hidden by
      `content-visibility`, not `display: none`: the browser keeps no styles for what isn't

@@ -16,7 +16,7 @@ apk=${1:-$here/../build/outputs/apk/debug/wear-debug.apk}
 out=$repo/apps/site/src/assets/shots
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the watch emulator}"
 pkg=com.ensydo.app
-work=$(mktemp -d "$repo/.wear-shots.XXXX")  # under /workspace: docker bind mounts work there
+work=$(mktemp -d "$repo/.wear-shots.XXXX")  # inside the repo, which docker bind-mounts
 trap 'rm -rf "$work"' EXIT
 
 # Awake, not charging (the charging screen would cover the app); the app's launch below waits

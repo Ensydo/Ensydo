@@ -56,7 +56,7 @@ describe('playPlan', () => {
     expect(plan({ state: 'failed' }, null)).toBe('none');
     expect(plan({ ...available, immediate: false }, null)).toBe('none');
   });
-  it('is always immediate while Ensydo is pre-public (user, 2026-12-03)', () => {
+  it('is always immediate while Ensydo is pre-public (2026-12-03)', () => {
     expect(ALWAYS_IMMEDIATE).toBe(true);
   });
 });

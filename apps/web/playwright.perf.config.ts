@@ -3,7 +3,7 @@ import base from './playwright.config';
 
 /**
  * The large-account budgets (e2e-perf/, u6vvre0Z), kept out of `pnpm test:e2e` and every landing:
- * perf-nightly.yaml runs them against main's image. The same server as the end-to-end tests
+ * ci.yml's nightly runs them against main's image. The same server as the end-to-end tests
  * (webServer, E2E_BASE_URL and TEST_INSTANCE as in playwright.config.ts). One test at a time, no
  * retries: a budget that fails only sometimes is a real cost.
  */

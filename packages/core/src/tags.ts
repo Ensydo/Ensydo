@@ -46,7 +46,7 @@ export function cleanTagName(input: string): string {
  */
 export function renameTags(tags: string[], from: string, to: string): string[] | null {
   // Part by part: a key can be longer or shorter than its spelling (NFD accents, "İ"), so the rest
-  // of a name can't be cut at the key's length (review 06#15).
+  // of a name can't be cut at the key's length.
   const base = tagKey(from).split('/');
   let changed = false;
   const out: string[] = [];

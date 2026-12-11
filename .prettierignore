@@ -27,5 +27,5 @@ apps/desktop/flatpak/out/
 apps/site/src/data/mcp-tools.json
 # Written by CI before the site build (apps/site/src/lib/changelog.ts)
 apps/site/src/generated/
-# Written once by the squash cut-over (docs/landing.md, "The squash"): the releases before it
+# The releases from before the public history (docs/landing.md, "The squash"), written once
 apps/site/src/changelog-archive.json

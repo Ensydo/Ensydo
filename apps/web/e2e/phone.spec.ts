@@ -224,7 +224,7 @@ test("phone: while a card is open in place, rows and the card don't swipe", asyn
 });
 
 // An open task's description and comments take the phone's width: they start at the checkbox's
-// edge, not under the title (Tv8GwbVg; an audit had moved them under the title once, A9). In the
+// edge, not under the title (Tv8GwbVg; an audit had moved them under the title once). In the
 // card in place and in the sheet.
 for (const details of ['inline', 'sheet'] as const) {
   test(`phone: an open task's description and comments start at its checkbox (${details})`, async ({
@@ -1258,7 +1258,7 @@ test('phone: a search result in another list, or a list from Go to, leaves no en
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
   await setUp(a, `e2e-back-search-${Date.now()}`, async (s) =>
-    s.open(await s.list('Agents', { tasks: ['Agent job'] })),
+    s.open(await s.list('Projects', { tasks: ['Paint job'] })),
   );
   await a.setViewportSize({ width: 390, height: 800 });
   const heading = a.getByRole('heading', { level: 1 });
@@ -1268,22 +1268,22 @@ test('phone: a search result in another list, or a list from Go to, leaves no en
   await a.getByTestId('fab-go').tap();
   await a.getByTestId('nav-search').tap();
   const search = a.getByTestId('fs-float');
-  await search.getByTestId('fs-input').fill('Agent job');
+  await search.getByTestId('fs-input').fill('Paint job');
   await search
-    .locator('[data-testid="fs-result"][data-fs-kind="task"]', { hasText: 'Agent job' })
+    .locator('[data-testid="fs-result"][data-fs-kind="task"]', { hasText: 'Paint job' })
     .tap();
   await expect(search).toBeHidden();
-  await expect(heading).toHaveText('Agents');
+  await expect(heading).toHaveText('Projects');
   await expect(a).toHaveURL(/\/t\//);
   // Back: the Inbox, where the search was (not its sheet's entry, the Inbox under the URL).
   await a.goBack();
   await expect(heading).toHaveText('Inbox');
   await expect(a).toHaveURL(/\/$/);
   await expect(tasks(a)).toHaveCount(0);
-  // Back again: Agents, the list before.
+  // Back again: Projects, the list before.
   await a.goBack();
-  await expect(heading).toHaveText('Agents');
-  await expect(tasks(a)).toHaveText([/Agent job/]);
+  await expect(heading).toHaveText('Projects');
+  await expect(tasks(a)).toHaveText([/Paint job/]);
   await ctx.close();
 });
 
@@ -1991,7 +1991,7 @@ test('debug: Animation speed slows every animation down (a new task card unfoldi
   await a.setViewportSize({ width: 390, height: 800 });
   await phoneView(a, 'Inbox');
   // How long the card keeps growing after + is tapped (normally 360 ms; four times that here).
-  // Its height, or what's cut off it: the compositor variant (on by default since 1da1c61) lays
+  // Its height, or what's cut off it: the compositor variant (on by default now) lays
   // the card out whole at once and unfolds it with a clip-path.
   const grown = a.evaluate(
     () =>
@@ -2535,7 +2535,7 @@ test('phone: completed tasks leave their places when Completed moves to a sectio
 }) => {
   // Some rows go with an animation (on the screen) and some at once (below it): all of them
   // must go. Svelte kept every one of them, blank or not, until the list was left
-  // (https://app.ensydo.com/t/gY3OoBrj; patches/svelte@*.patch).
+  // (gY3OoBrj; patches/svelte@*.patch).
   const ctx = await browser.newContext({ hasTouch: true });
   const a = await ctx.newPage();
   const done = new Date().toISOString();
@@ -2619,7 +2619,7 @@ test('phone: Back with the drawer or a bar card open closes only that, also afte
     await expect(drawer).toHaveCount(0);
     await expect(heading).toHaveText(name);
     // The URL follows once the drawer's entry is left: a card opened before that came first in
-    // the history, so a Back later landed on the view before (release run 4037).
+    // the history, so a Back later landed on the view before (a release run).
     await expect(a).toHaveURL(name === 'Today' ? /\/today$/ : /\/$/);
     await expect.poll(() => layers(a)).toBe(0);
   };
@@ -2692,12 +2692,12 @@ test("phone: the new task's card in place is the task's card: no kind chip, no p
 
   await a.getByTestId('fab-add').tap();
   await expect(title).toBeFocused();
-  // No kind chip: a habit is made in its own card, a note through ⋯ (v7TxvrEX, 4527c500).
+  // No kind chip: a habit is made in its own card, a note through ⋯ (v7TxvrEX).
   await expect(card.getByTestId('kind-chip')).toHaveCount(0);
   await expect(card.getByTestId('habit-draft')).toHaveCount(0);
-  // Written where it goes on screen: no "Inbox" line over it (TcqLlDZh, 39b82ce0).
+  // Written where it goes on screen: no "Inbox" line over it (TcqLlDZh).
   await expect(card.getByTestId('card-place')).toHaveCount(0);
-  // The list's name stays while there's room (reNbgr67, 39b82ce0), above the card.
+  // The list's name stays while there's room (reNbgr67), above the card.
   await a.waitForTimeout(600);
   await expect(pageTop).not.toHaveAttribute('data-away');
   await expect(heading).toBeInViewport();

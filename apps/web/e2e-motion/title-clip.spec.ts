@@ -2,7 +2,7 @@
  * Part of `pnpm motion:check`: a card opened from a row below another open card (that one closes
  * as this one opens) shows its title all the way. The title moves into place by a transform,
  * which counts in its box's `scrollHeight`: the box took itself for a scroller and its fade's
- * mask cut the title away for most of the opening (https://app.ensydo.com/t/bgw3FSTF). The probe
+ * mask cut the title away for most of the opening (bgw3FSTF). The probe
  * reads where things are, not what a mask or a scroller cuts, so it didn't see it.
  */
 import { expect, test } from './fixtures';

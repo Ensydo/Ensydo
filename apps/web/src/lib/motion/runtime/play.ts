@@ -232,7 +232,7 @@ export const SQUARE = 0.01;
  * animation to the compositor only when its keyframes are the same shape, and corners of 0 (or
  * none) aren't the same shape as round ones: such a clip plays on the main thread, painting the
  * element again every frame and waiting for it (Chromium 159 `compositeFailed`: the phone card's
- * morph to full screen, corners 12 → 0, drawn 2 frames in 390 ms on the user's S23; s4KzDBsE).
+ * morph to full screen, corners 12 → 0, drawn 2 frames in 390 ms on a Galaxy S23; s4KzDBsE).
  * The square end gets corners of a hundredth of a px instead.
  */
 export function clipKeyframes(a: Inset | null, b: Inset | null, held = false): [string, string] {

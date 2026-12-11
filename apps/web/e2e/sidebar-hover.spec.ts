@@ -3,15 +3,15 @@ import { decodeWire, encodeWire } from '@ensydo/core/wire';
 import { test, setUp } from './helpers';
 
 /**
- * Desktop: hovering a list in the sidebar shows its ⋯ (the Inbox has none, owner's request) over the row's end. The
+ * Desktop: hovering a list in the sidebar shows its ⋯ (the Inbox has none) over the row's end. The
  * name stays readable: only what runs under the ⋯ fades out, never the end of a short name, and
- * the shared icon makes room for the ⋯ instead of lying under it (UH7ZOPQx: "Agents" showed as
- * "Age" with the ⋯ over its shared icon). Light and dark, a shared list with a short and a long
+ * the shared icon makes room for the ⋯ instead of lying under it (UH7ZOPQx: "Garden" showed as
+ * "Gar" with the ⋯ over its shared icon). Light and dark, a shared list with a short and a long
  * name, at rest, hovered and with the ⋯ menu open; the screenshots are attached.
  */
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const SHORT = 'Agents';
+const SHORT = 'Garden';
 const LONG = 'Plans for the long weekend away in the mountains';
 const PLAIN = 'Errands';
 const PLAIN_LONG = 'Everything for the move to the new flat in spring';

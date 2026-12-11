@@ -3,7 +3,7 @@ import { viewAtSegment } from './routes';
 
 /**
  * A report the person is asked for when something goes wrong while Send diagnostics is off
- * (https://app.ensydo.com/t/8hkzzCvi; "Something went wrong. Send a
+ * (8hkzzCvi; "Something went wrong. Send a
  * report?"). One report is that one error: what kind it was, its message and stack, the app's
  * version and platform, the screen and two timings. **Never task details** (titles, bodies,
  * comments, tags, list names, file names, search text): the builder keeps

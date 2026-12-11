@@ -1,6 +1,8 @@
-# Nightly runs of the fuzz (property) tests and the sync simulation, on main's newest commit.
-# GitHub copy of .gitea/workflows/fuzz-nightly.yaml and sync-sim.yaml. It runs on GitHub-hosted
-# runners only and gates nothing: shadow mode, results only (task 2u0dGGQX).
+# Nightly runs of the fuzz (property) tests, the sync simulation and the Flatpak checks, on main's
+# newest commit (tasks 2u0dGGQX, bCYc3fwG). They gate nothing; a red run opens an issue labelled
+# `nightly-red` (or comments on the open one): the `report` job. The nightly parts that need the
+# app's image (the whole e2e suite, all of motion:check, a11y on every screen, the perf budgets,
+# the coverage map, the emulator) are ci.yml's schedule.
 name: Nightly
 
 # fuzz: the property tests (`*.property.test.ts`, fast-check; u6vvre0Z) with thousands of random
@@ -112,3 +114,105 @@ jobs:
           SYNC_SIM_RUNS: '500'
           SYNC_SIM_SKEW: '5'
         run: pnpm --filter @ensydo/core exec vitest run src/sync/simulation.test.ts
+
+  # The Flatpak bundle (apps/desktop/flatpak): built from this commit, installed over the newest
+  # release's bundle in GNOME's and KDE's runtimes (test.sh), and Flathub's linter. Without a
+  # release that has one (a fresh public repo), the old bundle is a build of this commit too.
+  flatpak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Two desktop runtimes and their SDKs, two bundles: more than ubuntu-latest's ~14 GB free.
+      - name: Free disk space
+        timeout-minutes: 10
+        uses: ./.github/actions/free-disk
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      # The public releases API, without a token (rate-limited; on a refusal the old bundle is
+      # built from source).
+      - name: Bundles
+        timeout-minutes: 60
+        id: b
+        run: |
+          out=apps/desktop/flatpak/out
+          mkdir -p "$out"
+          rels=$(curl -fsS --retry 5 --retry-all-errors "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases?per_page=10" || echo '[]')
+          read -r tag url < <(node -e 'for (const r of JSON.parse(process.argv[1])) {
+              const a = (r.assets ?? []).find((a) => a.name.endsWith(".flatpak"));
+              if (a) { console.log(r.tag_name, a.browser_download_url); break; } }' "$rels") || true
+          if [ -n "$url" ]; then
+            curl -fsSL --retry 5 --retry-all-errors -o "$out/old.flatpak" "$url"
+            echo "old: $tag's bundle ($url)"
+            new=${tag#v}-main.$(git rev-parse --short=8 HEAD)
+          else
+            echo "::warning::no release with a .flatpak; the old bundle is a build of this commit"
+            apps/desktop/flatpak/build.sh --from-source 0.0.1
+            mv "$out/ensydo-0.0.1-x86_64.flatpak" "$out/old.flatpak"
+            new=0.0.2
+          fi
+          apps/desktop/flatpak/build.sh --from-source "$new"
+          echo "new=$out/ensydo-$new-x86_64.flatpak" >> "$GITHUB_OUTPUT"
+          echo "old=$out/old.flatpak" >> "$GITHUB_OUTPUT"
+
+      - name: GNOME
+        timeout-minutes: 15
+        env:
+          OLD: ${{ steps.b.outputs.old }}
+          NEW: ${{ steps.b.outputs.new }}
+        run: apps/desktop/flatpak/test/test.sh gnome "$OLD" "$NEW"
+
+      - name: KDE
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.b.outcome == 'success' }}
+        env:
+          OLD: ${{ steps.b.outputs.old }}
+          NEW: ${{ steps.b.outputs.new }}
+        run: apps/desktop/flatpak/test/test.sh kde "$OLD" "$NEW"
+
+      - name: Flathub lint
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.b.outcome == 'success' }}
+        env:
+          NEW: ${{ steps.b.outputs.new }}
+        run: apps/desktop/flatpak/lint.sh "$NEW"
+
+  # A red night tells someone: GitHub mails a failed scheduled run only to whoever last changed
+  # its cron line. The one write this workflow has: issues, in a job that runs none of the repo's
+  # code (no checkout), on a schedule or by hand only (github-workflows.test.ts).
+  report:
+    needs: [fuzz, sync-sim, flatpak]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the nightly-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create nightly-red --color B60205 --description 'A nightly run is red' 2> /dev/null || true
+          n=$(gh issue list --label nightly-red --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Red again: $RUN"
+          else
+            gh issue create --label nightly-red --title 'The nightly run is red' \
+              --body "Run: $RUN. Its log names the failing job (fuzz: the seed and path to replay; sync-sim: the seed; flatpak: the desktop). Close this issue with the fix; the next red night opens a new one."
+          fi

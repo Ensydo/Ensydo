@@ -1,7 +1,7 @@
 #!/bin/sh
 # The self-hosting quick start (apps/docs, "Quick start"), checked: compose.example.yaml with a .env
 # written from .env.example, on the given images instead of a local build. CI runs it on every
-# push's images (.gitea/workflows/ci.yaml, job `selfhost`); by hand:
+# push's images (.github/workflows/ci.yml, job `selfhost`); by hand:
 #
 #   dev/selfhost-smoke.sh <forge>/<owner>/ensydo:sha-<commit> <forge>/<owner>/ensydo-backup:sha-<commit>
 #

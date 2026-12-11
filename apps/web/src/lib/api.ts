@@ -127,7 +127,7 @@ export const agents = agentsApi(client);
 export const apiKeys = apiKeysApi(client);
 
 let missing = false;
-/** Whether the last getMe found no Ensydo server here (404: a lab's static build) */
+/** Whether the last getMe found no Ensydo server here (404: the web build on a static host) */
 export const serverMissing = () => missing;
 
 /** The logged-in user, or null without a session. */
@@ -135,7 +135,7 @@ export async function getMe(): Promise<Me | null> {
   try {
     const res = await call(client.api.me.$get({ query: { locale: getLocale() } }));
     missing = res.status === 404;
-    // No account server here (a lab's /api answers 404): nobody is logged in. (Its error body
+    // No account server here (a static host's /api answers 404): nobody is logged in. (Its error body
     // read as the user started the passphrase setup, fqSwRzrC.)
     if (res.status === 404) return null;
     // The route's query check can't fail (an optional string), so its 400 never comes.

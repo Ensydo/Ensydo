@@ -74,7 +74,7 @@ export interface AppDeps {
   feed?: ChangeFeed;
   /** Where login throttles and email limits count; unset: in memory (tests). */
   counter?: Counter;
-  /** Origins besides APP_URL's that may write with the session cookie (e2e-server behind a lab). */
+  /** Origins besides APP_URL's that may write with the session cookie (e2e-server behind another origin). */
   extraOrigins?: string[];
   /** How long /api/health waits for the database (default 2 s; tests on a busy runner wait longer). */
   healthDbTimeoutMs?: number;

@@ -41,7 +41,7 @@ export default defineConfig({
   timeout: 60_000,
   // Tests run side by side, also those of one file (each test makes its own user), so the
   // workers stay busy to the end instead of one finishing a long file alone (26 → ? min in
-  // e2e.yaml). 2 workers halve the run on a dev box that several sessions share; E2E_WORKERS=1 when several sessions run e2e at once. One retry, so a test that
+  // CI). 2 workers halve the run on a dev machine that several sessions share; E2E_WORKERS=1 when several sessions run e2e at once. One retry, so a test that
   // flaked under load doesn't fail the whole run (Playwright still lists it as flaky).
   fullyParallel: true,
   workers: Number(process.env.E2E_WORKERS ?? 2),

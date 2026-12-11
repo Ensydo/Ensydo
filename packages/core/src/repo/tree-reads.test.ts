@@ -1,5 +1,5 @@
 // gtxA0Pmu: moving, trashing, duplicating and purging a task read and decrypted its list's whole
-// space (tasks, comments, history: Agents' 12k records, ~0.5 s each) to walk its subtasks, once
+// space (tasks, comments, history: a busy 12k-record space, ~0.5 s each) to walk its subtasks, once
 // per moved task for its comments. They walk the tree by index now (StorageAdapter.childrenOf).
 import { describe, expect, it, vi } from 'vitest';
 import { generateKey } from '../keys';

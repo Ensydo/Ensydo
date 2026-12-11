@@ -10,7 +10,7 @@ import { ScrubbingSpanProcessor, UNTRACED_URLS } from './telemetry-scrub';
 
 /**
  * Nothing a user typed leaves in a span ("Always exclude task details",
- * https://app.ensydo.com/t/5QemksMo): a canary typed into a task (its tag, a link in its
+ * 5QemksMo): a canary typed into a task (its tag, a link in its
  * description, a calendar's URL) goes into every URL attribute the SDK's instrumentations and
  * our own spans set, and must not come out of the exporter.
  */
@@ -84,7 +84,7 @@ describe('telemetry canary', () => {
 
 describe('untraced requests', () => {
   // Error reports are sent without the account: a fetch span (tagged with the user) and its
-  // traceparent would put them in a trace that names it (audit 10-01).
+  // traceparent would put them in a trace that names it.
   it('leave error reports, exports, the change stream and feedback out of fetch spans', () => {
     for (const url of [
       `${APP}/api/client-errors`,

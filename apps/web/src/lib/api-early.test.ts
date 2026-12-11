@@ -65,7 +65,7 @@ describe('askEarly (the Android app)', () => {
     expect(calls('/api/me')).toBe(2);
   });
 
-  it('reads no Ensydo server (a lab answering /api/* with 404) as nobody logged in', async () => {
+  it('reads no Ensydo server (a static host answering /api/* with 404) as nobody logged in', async () => {
     // (No early answer left from the tests before: they are too old by now.)
     vi.spyOn(performance, 'now').mockReturnValue(1e9);
     apiFetch.mockImplementationOnce(async () =>

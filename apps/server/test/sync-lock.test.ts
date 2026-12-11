@@ -11,7 +11,7 @@ import { Client, setupApp } from './helpers';
  * space seq order is commit order: a pull that moved its cursor past a seq never misses a record
  * committed later with a smaller one, and two pushes based on the same version of a record can't
  * both win. Nothing else would notice a refactor that drops the lock, so these tests hold one
- * push inside its transaction, right after its write, and race others against it (deep review 15#1). Both go red without the lock.
+ * push inside its transaction, right after its write, and race others against it. Both go red without the lock.
  */
 
 const { app, sql } = setupApp();

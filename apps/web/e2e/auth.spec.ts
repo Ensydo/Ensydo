@@ -511,7 +511,7 @@ test("start: the app's outline shows until the app is there, just the icon (and 
   await expect(a.locator('#boot-shell .bs-row').first()).toBeVisible();
   await expect(a.locator('#boot-shell .bs-side')).toBeVisible();
   // Then the app starts from cold (its code, the unlock): on a busy runner more than the default
-  // 5 s (run 4968, 3dQtkB9A). How long a start takes isn't what this test is about.
+  // 5 s (3dQtkB9A). How long a start takes isn't what this test is about.
   release();
   await expect(a.getByTestId('list').first()).toBeVisible({ timeout: 15_000 });
   await expect(a.locator('#boot-shell')).toHaveCount(0);

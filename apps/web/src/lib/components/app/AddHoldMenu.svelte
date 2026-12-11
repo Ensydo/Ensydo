@@ -349,8 +349,8 @@
         }}
       >
         <!-- The list's own marks (the bar's drop outline has them too): the checkbox, the note's
-             mark, the routine's, a section's; Ask's bubble as big. All in the words' colour (the user,
-             2026-12-02), as the desktop's New ▾ has them -->
+             mark, the routine's, a section's; Ask's bubble as big. All in the words' colour
+             (2026-12-02), as the desktop's New ▾ has them -->
         <span class="hold-mark grid size-5 shrink-0 place-items-center" aria-hidden="true">
           {#if k.kind === 'ask'}
             <Ask class="size-4 max-md:size-[1.1875rem]" />
@@ -376,8 +376,8 @@
     --hold-pad: 5px;
     border-radius: var(--hold-radius);
   }
-  /* A row and the oval: concentric with the card (its radius less its padding; the user,
-     2026-12-02: "more rounded to match popup rounding") */
+  /* A row and the oval: concentric with the card (its radius less its padding;
+     2026-12-02: rounder, to match the popup's corners) */
   .hold-inner {
     border-radius: calc(var(--hold-radius) - var(--hold-pad));
   }

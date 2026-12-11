@@ -58,10 +58,10 @@ describe('invite-only sign-up', () => {
 
     expect((await signup({ email: email() })).status).toBe(403);
     const to = email();
-    const inv = await invite(admin.client, to, 'Christoph');
+    const inv = await invite(admin.client, to, 'Carol');
     expect(inv.link).toMatch(/^http:\/\/app\.test\/join#token=/);
     const preview = await peek(inv.token);
-    expect(await preview.json()).toEqual({ from: 'Christoph', email: to });
+    expect(await preview.json()).toEqual({ from: 'Carol', email: to });
     // Not with the token in the query (older web bundles asked so).
     expect((await new Client(app).request(`/api/auth/invitation?token=${inv.token}`)).status).toBe(
       404,
@@ -187,7 +187,7 @@ describe('accounts', () => {
     expect((await put(admin.id, { blocked: true })).status).toBe(409);
   });
 
-  it('makes or removes admins, blocks and deletes only right after a sign-in (01#3)', async () => {
+  it('makes or removes admins, blocks and deletes only right after a sign-in', async () => {
     const admin = await person(true);
     const b = await person();
     const stale = () =>

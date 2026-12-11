@@ -276,7 +276,7 @@
                       class={cn(
                         'focus-ring flex w-full items-center justify-center text-meta leading-none select-none',
                         'data-[outside-month]:not-data-[selected]:text-muted-foreground',
-                        // Today: its number in the brand colour, no ring (the user, 2026-12-02)
+                        // Today: its number in the brand colour, no ring (2026-12-02)
                         'data-[today]:not-data-[selected]:text-today data-[today]:font-semibold',
                         'data-[selected]:text-state-foreground data-[selected]:font-semibold',
                         picking === 'deadline' && 'data-[selected]:text-white',
@@ -315,8 +315,8 @@
                       />
                     {/if}
                     {#if busy[day]}
-                      <!-- One quiet dot for a day with events, whichever calendars (the user,
-                         2026-12-02); a ring in the page colour keeps it on the filled picked day. -->
+                      <!-- One quiet dot for a day with events, whichever calendars
+                         (2026-12-02); a ring in the page colour keeps it on the filled picked day. -->
                       <span
                         class="pointer-events-none absolute inset-x-0 bottom-[2px] flex justify-center"
                         aria-hidden="true"

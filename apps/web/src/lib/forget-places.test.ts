@@ -40,7 +40,7 @@ afterEach(() => vi.unstubAllGlobals());
 /**
  * Signing out deletes the account's data from the device (privacy note): the last view, the last
  * tasks view, To schedule's filters and the folded groups name tags (`tag:therapy`), and the service worker keeps
- * the shell under the addresses shown (`/tag/therapy`), so they go too (audit 10-02).
+ * the shell under the addresses shown (`/tag/therapy`), so they go too.
  */
 describe('forgetPlaces', () => {
   it('drops the views, plan filters and remembered addresses the account left', async () => {
@@ -119,7 +119,7 @@ describe('forgetPlaces', () => {
  * Without a reload (local mode's Delete everything, a logout that doesn't start over) the next
  * person can tap Get started in the same page: its Navigation reads SvelteKit's `page.url`, which
  * the raw replaceState in forgetPlaces doesn't move, and wrote `ensydo:view = tag:<name>` back
- * from `/tag/<name>` (audit 10-02).
+ * from `/tag/<name>`.
  */
 describe('forgetAddress', () => {
   afterEach(() => (h.gone.length = 0));

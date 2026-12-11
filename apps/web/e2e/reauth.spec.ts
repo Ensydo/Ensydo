@@ -134,7 +134,7 @@ test('a passkey or a new recovery key waits for the password or a passkey', asyn
   await expect(ask).toHaveCount(0);
   await expect(page.getByTestId('passkey')).toHaveCount(1);
 
-  // A new recovery key after a while: asked before anything is asked or shown (08#3). Closing
+  // A new recovery key after a while: asked before anything is asked or shown. Closing
   // the question opens nothing and says so...
   signedInLongAgo(email);
   const row = page.getByTestId('key-recovery');
@@ -178,7 +178,7 @@ test('an API key, an agent and an admin blocking someone ask first after a while
     await expect(ask).toHaveCount(0);
   };
 
-  // A new API key (01#2): asked before its name, then made.
+  // A new API key: asked before its name, then made.
   signedInLongAgo(email);
   await account(page, 'Settings');
   await settingsTab(page, 'External access');
@@ -201,7 +201,7 @@ test('an API key, an agent and an admin blocking someone ask first after a while
   await page.getByLabel('Agent name').press('Enter');
   await expect(page.getByTestId('agent-command')).toContainText('--agent ');
 
-  // An admin blocking someone (01#3): asked, then done.
+  // An admin blocking someone: asked, then done.
   signedInLongAgo(email);
   await page.keyboard.press('Escape');
   await openAdmin(page);

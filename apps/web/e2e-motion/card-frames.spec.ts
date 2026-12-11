@@ -5,8 +5,8 @@
  * from three times (wIUz2uPa): a frame of the card empty, the shade through it.
  *
  * Full Chromium (not the headless shell), a phone's viewport, the CPU slowed down 4× and the main
- * thread blocked for 150 ms in the middle of each motion, as on the user's phone (frames of
- * 100–225 ms in HyperDX). For each action:
+ * thread blocked for 150 ms in the middle of each motion, as on a real phone (frames of
+ * 100–225 ms in the frame spans). For each action:
  *
  * - **frames:** every frame the compositor sends (CDP screencast) of the card's box; fails when
  *   one frame dips or peaks against the two around it (seen: the card's area
@@ -65,9 +65,9 @@ const ANDROID = process.env.MOTION_ANDROID;
  */
 const PATHS = [
   'path-phone-one',
-  'path-agents-dark',
-  'path-agents-low-cold',
-  'path-agents-new',
+  'path-long-dark',
+  'path-long-low-cold',
+  'path-long-new',
   'phone-new',
   'phone-card-bar',
   // (phone-board and phone-fab-drag open no card here since 2c: back once they do, 0qDjyUi9.)
@@ -106,7 +106,7 @@ const BAR = '[data-testid=nav-bar]';
 const NOT_HERE: Record<string, number[]> = {};
 /**
  * Where + can't write the new task in place, and its card floats over the page (a scenario, or
- * one step of it): Inbox, and since HsQVRTru (18c88913: the list scrolls there only
+ * one step of it): Inbox, and since HsQVRTru (the list scrolls there only
  * once the task is added) a first + from a list's top whose end is out of sight. Once added, the
  * list is at its new row, so the next + writes in place.
  */
@@ -265,7 +265,7 @@ async function phone(
 
 /**
  * A phone's context with the stage open in a page of it. On the emulator the browser can close
- * itself while it starts (nrAz3rgy, release run 5802: Brave restarted from its crash recovery a
+ * itself while it starts (nrAz3rgy, in a release run: Brave restarted from its crash recovery a
  * shard's first goto after the snapshot boot, "Target page, context or browser has been closed"):
  * launched once more then, as the gate would do on a fresh emulator.
  */

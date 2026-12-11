@@ -3,7 +3,7 @@ import { reportProblem, type ProblemState } from './report';
 /**
  * The last steps of adding a task (+ pressed, dragged, dropped, a card opened, a save started,
  * settled, a card closed), kept in memory and sent along with every report of a new task that
- * ended without being saved (lJpkbOZ4), so HyperDX shows how it got there. Only step names,
+ * ended without being saved (lJpkbOZ4), so the telemetry shows how it got there. Only step names,
  * lengths, flags and timings: never what was written (docs/architecture.md, Telemetry).
  */
 

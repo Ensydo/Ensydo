@@ -53,6 +53,13 @@ The server refuses to start on a missing or invalid value, and names the variabl
 
 <EnvTable group="Telemetry" />
 
+With a collector set, the server sends its logs, traces of API requests and HTTP and host metrics.
+The apps send traces of page loads and API calls (continued on the server) and web vitals through
+`/api/telemetry`, which forwards them with the server’s headers. Each user can turn the apps’
+telemetry off (Settings › Privacy & security, Send diagnostics); for users who haven’t chosen it’s
+on only with `ENSYDO_TELEMETRY_DEFAULT=true`. None of it carries task content (the server never
+has it), and URLs are sent without their query.
+
 ## Support
 
 <EnvTable group="Support" />

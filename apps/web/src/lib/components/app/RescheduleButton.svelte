@@ -14,7 +14,7 @@
 
   /**
    * Today's Overdue heading: Reschedule moves the dates of the tasks overdue (started on an
-   * earlier day, or past their deadline) to one day at once (Todoist's "Reschedule").
+   * earlier day, or past their deadline) to one day at once.
    */
   const { nav, model, act, shell } = getWorkspace();
   const today = $derived(nav.today);

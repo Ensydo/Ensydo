@@ -71,7 +71,7 @@ export async function listFromStorage(
 /**
  * A list as the view has it (`StorageAdapter.hotOf`: open and recently done tasks), as much as a
  * new task's place at the end needs: no long-done task, comment or history is opened
- * (boJce3yp; Agents' whole space was 12k records).
+ * (boJce3yp; a busy 12k-record space).
  */
 export async function hotListFromStorage(
   storage: StorageAdapter,

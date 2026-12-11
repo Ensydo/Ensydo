@@ -6,14 +6,14 @@
  * up, and so does the app coming back to the foreground. Nothing runs in the background.
  *
  * A short cut is what a server restart (a deploy) does to every open app at once: their catch-ups
- * would all land in the same second and time out (NFhvZO7l: 600 open apps, a minute of failed
+ * would all land in the same second and time out (NFhvZO7l: hundreds of apps at once, a minute of failed
  * pulls). After one the catch-up waits a random 0–30 s; the user's own edits, a "sync" event, the
  * app shown again or back online sync at once anyway, and take the wait's place. After a long
  * cut (the laptop slept, offline) the app catches up at once.
  *
  * Hidden (a background tab, the desktop app in the tray) it takes other devices' changes at most
  * once a minute: a burst of "sync" events (an agent's CLI writing task after task) is one pull,
- * not dozens nobody sees (uATG0TKz: a hidden desktop app pulled up to 220 times an hour). Shown
+ * not dozens nobody sees (uATG0TKz: a hidden desktop app pulled hundreds of times an hour). Shown
  * again, it catches up at once.
  */
 

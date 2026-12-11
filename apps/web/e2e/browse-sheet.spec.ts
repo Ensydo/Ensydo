@@ -2,7 +2,7 @@ import { expect, type CDPSession, type Locator, type Page } from '@playwright/te
 import { settled, setUp, test, touchAgain, withMotion } from './helpers';
 
 /**
- * Phones (Cf39MnzJ, the user's pick A in /dev/browse-sheet): Browse opens at half the screen and
+ * Phones (Cf39MnzJ, option A in /dev/browse-sheet): Browse opens at half the screen and
  * follows the finger like a sheet. Pushed up, the card rises under the thumb (the row touched
  * stays under it), and once tall the same swipe scrolls its lists; let go up there, it stays tall.
  * Pulled down from tall it rests at half again (a flick too), only the next pull closes it. Before,

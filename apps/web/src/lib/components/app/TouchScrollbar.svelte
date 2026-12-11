@@ -5,8 +5,8 @@
   import { slowed } from '#lib/animation-speed.js';
 
   /**
-   * Phones: every scroller's scrollbar (7rhbe5tw: "all mobile scrollable views need to show their
-   * scrollbar, with rounded ends"). The list view and the sheets have their own
+   * Phones: every scroller's scrollbar (7rhbe5tw: every scrollable view on a phone shows its
+   * scrollbar, with rounded ends). The list view and the sheets have their own
    * (ScrollIndicator, SheetScrollIndicator); this one is for all the others: Browse's lists,
    * menus, the calendar, a board's columns, a long field inside a sheet. Android's own bar has
    * square ends and comes and goes on its own terms, so it's hidden on touch screens

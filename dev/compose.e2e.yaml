@@ -1,13 +1,13 @@
 # The Playwright suite against the Docker image, all on one network over plain HTTP (the browser
 # opens the app on a forwarded localhost, so it's a secure context). The release
-# workflow (.gitea/workflows/release.yaml) runs it on the image it then re-tags; by hand:
+# workflow (.github/workflows/release.yml) runs it on the image it then re-tags; by hand:
 #   docker compose -f dev/compose.e2e.yaml run --build e2e          # builds the image from here
 #   ENSYDO_IMAGE=<forge>/<owner>/ensydo:sha-<commit> docker compose -f dev/compose.e2e.yaml run e2e
 #   docker compose -f dev/compose.e2e.yaml down -v
 # Extra arguments go to Playwright (`run e2e pnpm exec playwright test auth.spec.ts`). Nothing is
 # bind-mounted, so it also runs where the Docker daemon can't see this checkout.
 #
-# CPUs: CI exports JOB_CPUS, the job's own share (dev/job-cpus.sh), APP_CPUS (half of it) and
+# CPUs: CI exports JOB_CPUS, the job's own share, APP_CPUS (half of it) and
 # SIDE_CPUS (1): the test container (the browsers, most of the work) gets the share, the app and
 # the database half, the second app servers 1 (they mostly wait). Each is its
 # own cap, so a job can still burst past its share, but no longer onto all the host's cores
@@ -25,7 +25,7 @@ services:
       - /var/lib/postgresql
     # Over TCP, as the app connects: during init the entrypoint's temporary server answers on the
     # socket only, and a socket check passed there let the app start into a refused connection
-    # (exit 1 a few seconds after start, release run 4181, motion run 4274).
+    # (exit 1 a few seconds after start, in a release run and a motion run).
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ensydo -h 127.0.0.1']
       interval: 2s
@@ -136,7 +136,7 @@ services:
       ensydo:
         condition: service_healthy
 
-  # Builds the test image (`compose build mock`, as CI and dev/dev-check.sh do); nothing starts
+  # Builds the test image (`compose build mock`, as CI does); nothing starts
   # it. It ran the mock single sign-on provider until that was removed (docs/removed/oidc.md):
   # the name stays so the scripts build it for commits from before and after.
   mock:
@@ -172,7 +172,7 @@ services:
       ensydo-invite:
         condition: service_healthy
 
-  # The release gate's Android part (.gitea/workflows/visual.yaml runs dev/android-smoke.sh in it):
+  # The release gate's Android part (ci.yml's `android` job runs dev/android-smoke.sh in it):
   # the test image on the emulator base (build ensydo-android-emu from dev/android-emu.Dockerfile
   # first), with /dev/kvm. localhost:8080 is the app here, and on the phone through adb reverse.
   android:

@@ -6,8 +6,8 @@ import { test, setUp, tasks } from './helpers';
 // own, lib/details-place.ts, and was plain text), and a tap on a link opened the link instead of
 // the task.
 
-const LINK = 'https://makerworld.com/de/models/123456-stokke-tripp-trapp-haken';
-const TITLE = `Für Kathi drucken [Stokke Tripp Trapp Haken – Kostenloses 3D-Druckmodell – MakerWorld – mit Halterung für die Wand und den Tisch](${LINK})`;
+const LINK = 'https://makerworld.com/de/models/123456-kopfhoerer-wandhalter-haken';
+const TITLE = `Neu drucken [Kopfhörer Wandhalter Haken – Kostenloses 3D-Druckmodell – MakerWorld – mit Halterung für die Wand und den Tisch](${LINK})`;
 
 const phone = (browser: import('@playwright/test').Browser, colorScheme: 'light' | 'dark') =>
   browser.newContext({
@@ -19,7 +19,7 @@ const phone = (browser: import('@playwright/test').Browser, colorScheme: 'light'
 
 /** How many of the cut line's pixels are coloured (the link's colour; the title's text is grey) */
 async function linkInk(a: Page) {
-  const p = tasks(a).filter({ hasText: 'Für Kathi' }).locator('[data-cut-text]');
+  const p = tasks(a).filter({ hasText: 'Neu drucken' }).locator('[data-cut-text]');
   await expect(p).toHaveCount(1);
   await a.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
@@ -71,7 +71,7 @@ for (const scheme of ['light', 'dark'] as const)
         s.open(list);
       },
     );
-    const row = tasks(a).filter({ hasText: 'Für Kathi' });
+    const row = tasks(a).filter({ hasText: 'Neu drucken' });
     // The link starts on the first line and goes on past the cut.
     await expect(row.getByTestId('title-link')).toHaveAttribute('href', LINK);
     await expect(row.locator('[data-cut-text]')).toHaveAttribute('data-cut-text', /…$/);

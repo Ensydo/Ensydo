@@ -103,7 +103,7 @@ const withTint = (color: string | null | undefined, classes: string) => {
 /** An icon or text in the colour; '' without one */
 export const colorText = (color: string | null | undefined) => withTint(color, 'text-tint');
 /** A list's headings (its sections' names): in its icon's tone, also where text takes the darker
- * ink (yellows on white; the user's wish, b35QUZiP). '' without one */
+ * ink (yellows on white; b35QUZiP). '' without one */
 export const colorHeading = (color: string | null | undefined) =>
   withTint(color, 'text-tint tint-mark');
 /**

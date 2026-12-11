@@ -27,7 +27,7 @@ describe('redact', () => {
   });
 
   it('replaces emails, IDs and tokens', () => {
-    expect(redact('no user christoph@example.org')).toBe('no user <email>');
+    expect(redact('no user carol@example.org')).toBe('no user <email>');
     expect(redact('item 7194f51f-a83b-447d-83f7-7534d1b4a35b gone')).toBe('item <id> gone');
     expect(redact('key 3fJ8kL2mN9pQ4rS7tU1vW5xY missing')).toBe('key <token> missing');
   });

@@ -156,7 +156,7 @@ export class World {
             res.purged.push({ space_id: cur.space_id, id: cur.id, seq: cur.seq });
             continue;
           }
-          // As the server: create_only counts only in the personal space (crypto review V-B).
+          // As the server: create_only counts only in the personal space.
           const fixed = r.space_id === me && !!r.create_only;
           if (
             cur &&

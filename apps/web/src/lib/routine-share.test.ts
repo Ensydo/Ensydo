@@ -8,9 +8,9 @@ import {
 } from './routine-share';
 
 const people: Record<string, string[]> = {
-  pregnancy: ['katharina'],
-  own: ['kathi'],
-  family: ['kathi', 'max'],
+  garden: ['alex'],
+  own: ['sam'],
+  family: ['sam', 'kim'],
   personal: [],
 };
 const peopleOf = (id: string) => people[id] ?? [];
@@ -29,24 +29,24 @@ const input = (s: Partial<ShareInput>): ShareInput => ({
 describe('planShare', () => {
   it('does nothing while the picks match where it is', () => {
     expect(planShare(input({}), yes).plan).toEqual({ kind: 'none' });
-    const inList = input({ current: 'pregnancy', base: 'pregnancy', picked: ['katharina'] });
+    const inList = input({ current: 'garden', base: 'garden', picked: ['alex'] });
     expect(planShare(inList, yes).plan).toEqual({ kind: 'none' });
   });
 
   it('changes only the mode where it is', () => {
     const s = input({
-      current: 'pregnancy',
-      base: 'pregnancy',
-      picked: ['katharina'],
+      current: 'garden',
+      base: 'garden',
+      picked: ['alex'],
       modeChanged: true,
     });
-    expect(planShare(s, yes).plan).toEqual({ kind: 'move', listId: 'pregnancy' });
+    expect(planShare(s, yes).plan).toEqual({ kind: 'move', listId: 'garden' });
     // Only me has no mode.
     expect(planShare(input({ modeChanged: true }), yes).plan).toEqual({ kind: 'none' });
   });
 
   it('moves into a list picked with its people', () => {
-    const s = input({ base: 'family', picked: ['kathi', 'max'] });
+    const s = input({ base: 'family', picked: ['sam', 'kim'] });
     expect(planShare(s, yes).plan).toEqual({ kind: 'move', listId: 'family' });
     expect(planShare(input({ base: 'personal' }), yes).plan).toEqual({
       kind: 'move',
@@ -55,78 +55,78 @@ describe('planShare', () => {
   });
 
   it('gives a routine of the user alone its own list with whoever is picked (A)', () => {
-    const r = planShare(input({ picked: ['kathi'] }), yes);
-    expect(r.plan).toEqual({ kind: 'new', people: ['kathi'] });
-    expect(r.added).toEqual(['kathi']);
+    const r = planShare(input({ picked: ['sam'] }), yes);
+    expect(r.plan).toEqual({ kind: 'new', people: ['sam'] });
+    expect(r.added).toEqual(['sam']);
     // Only me isn't a list to add anyone to.
     expect(r.widen).toBeNull();
   });
 
   it('moves it out of a list into its own when someone is added, or offers all of the list (A1)', () => {
-    const s = input({ current: 'pregnancy', base: 'pregnancy', picked: ['katharina', 'kathi'] });
+    const s = input({ current: 'garden', base: 'garden', picked: ['alex', 'sam'] });
     const r = planShare(s, yes);
-    expect(r.plan).toEqual({ kind: 'new', people: ['katharina', 'kathi'] });
-    expect(r.added).toEqual(['kathi']);
+    expect(r.plan).toEqual({ kind: 'new', people: ['alex', 'sam'] });
+    expect(r.added).toEqual(['sam']);
     expect(r.removed).toEqual([]);
-    expect(r.widen).toEqual({ listId: 'pregnancy', add: ['kathi'] });
+    expect(r.widen).toEqual({ listId: 'garden', add: ['sam'] });
     // Not offered to someone who can't invite to that list.
     expect(planShare(s, () => false).widen).toBeNull();
   });
 
   it('moves it out into its own list when someone is taken off, never offering all of it (A2)', () => {
-    const s = input({ current: 'family', base: 'family', picked: ['kathi'] });
+    const s = input({ current: 'family', base: 'family', picked: ['sam'] });
     const r = planShare(s, yes);
-    expect(r.plan).toEqual({ kind: 'new', people: ['kathi'] });
-    expect(r.removed).toEqual(['max']);
+    expect(r.plan).toEqual({ kind: 'new', people: ['sam'] });
+    expect(r.removed).toEqual(['kim']);
     expect(r.widen).toBeNull();
   });
 
   it('goes back to Only me when nobody is left', () => {
-    const s = input({ current: 'pregnancy', base: 'pregnancy', picked: [] });
+    const s = input({ current: 'garden', base: 'garden', picked: [] });
     expect(planShare(s, yes).plan).toEqual({ kind: 'move', listId: null });
     const own = input({ current: 'own', ownList: true, base: 'own', picked: [] });
     expect(planShare(own, yes).plan).toEqual({ kind: 'move', listId: null });
   });
 
   it("changes the people of the routine's own list instead of making another", () => {
-    const s = input({ current: 'own', ownList: true, base: 'own', picked: ['max'] });
+    const s = input({ current: 'own', ownList: true, base: 'own', picked: ['kim'] });
     expect(planShare(s, yes).plan).toEqual({
       kind: 'members',
       listId: 'own',
-      add: ['max'],
-      remove: ['kathi'],
+      add: ['kim'],
+      remove: ['sam'],
     });
   });
 
   it('makes a new list when a list it is not in yet is picked and then changed', () => {
-    const s = input({ current: 'own', ownList: true, base: 'family', picked: ['kathi'] });
+    const s = input({ current: 'own', ownList: true, base: 'family', picked: ['sam'] });
     const r = planShare(s, yes);
-    expect(r.plan).toEqual({ kind: 'new', people: ['kathi'] });
+    expect(r.plan).toEqual({ kind: 'new', people: ['sam'] });
     expect(r.widen).toBeNull();
   });
 });
 
 describe('planShare with watchers (6p0xZrPZ)', () => {
-  const watchersOf = (id: string) => (id === 'family' ? ['max'] : []);
+  const watchersOf = (id: string) => (id === 'family' ? ['kim'] : []);
 
   it('gives someone who only watches a list of its own, never all of another list', () => {
     const r = planShare(
       input({
-        current: 'pregnancy',
-        base: 'pregnancy',
-        picked: ['katharina', 'kathi'],
-        watchers: ['kathi'],
+        current: 'garden',
+        base: 'garden',
+        picked: ['alex', 'sam'],
+        watchers: ['sam'],
       }),
       yes,
     );
-    expect(r.plan).toEqual({ kind: 'new', people: ['katharina', 'kathi'] });
+    expect(r.plan).toEqual({ kind: 'new', people: ['alex', 'sam'] });
     expect(r.widen).toBeNull();
     // As a doer, adding them to all of the list stays the other way.
     const doer = planShare(
-      input({ current: 'pregnancy', base: 'pregnancy', picked: ['katharina', 'kathi'] }),
+      input({ current: 'garden', base: 'garden', picked: ['alex', 'sam'] }),
       yes,
     );
-    expect(doer.widen).toEqual({ listId: 'pregnancy', add: ['kathi'] });
+    expect(doer.widen).toEqual({ listId: 'garden', add: ['sam'] });
   });
 
   it('switches roles in the routine’s own list', () => {
@@ -135,8 +135,8 @@ describe('planShare with watchers (6p0xZrPZ)', () => {
         current: 'family',
         base: 'family',
         ownList: true,
-        picked: ['kathi', 'max'],
-        watchers: ['kathi'],
+        picked: ['sam', 'kim'],
+        watchers: ['sam'],
         watchersOf,
       }),
       yes,
@@ -147,8 +147,8 @@ describe('planShare with watchers (6p0xZrPZ)', () => {
       add: [],
       remove: [],
       roles: [
-        { id: 'kathi', role: 'viewer' },
-        { id: 'max', role: 'editor' },
+        { id: 'sam', role: 'viewer' },
+        { id: 'kim', role: 'editor' },
       ],
     });
   });
@@ -158,13 +158,13 @@ describe('planShare with watchers (6p0xZrPZ)', () => {
       input({
         current: 'family',
         base: 'family',
-        picked: ['kathi', 'max'],
-        watchers: ['kathi', 'max'],
+        picked: ['sam', 'kim'],
+        watchers: ['sam', 'kim'],
         watchersOf,
       }),
       yes,
     );
-    expect(r.plan).toEqual({ kind: 'new', people: ['kathi', 'max'] });
+    expect(r.plan).toEqual({ kind: 'new', people: ['sam', 'kim'] });
     expect(r.widen).toBeNull();
   });
 
@@ -172,8 +172,8 @@ describe('planShare with watchers (6p0xZrPZ)', () => {
     const s = input({
       current: 'family',
       base: 'family',
-      picked: ['kathi', 'max'],
-      watchers: ['max'],
+      picked: ['sam', 'kim'],
+      watchers: ['kim'],
       watchersOf,
     });
     expect(planShare(s, yes).plan).toEqual({ kind: 'none' });
@@ -182,16 +182,12 @@ describe('planShare with watchers (6p0xZrPZ)', () => {
 
 describe('sharePeople', () => {
   it("puts the base list's people first, then everyone else once", () => {
-    expect(sharePeople('family', ['pregnancy', 'own', 'family'], peopleOf)).toEqual([
-      'kathi',
-      'max',
-      'katharina',
+    expect(sharePeople('family', ['garden', 'own', 'family'], peopleOf)).toEqual([
+      'sam',
+      'kim',
+      'alex',
     ]);
-    expect(sharePeople(null, ['pregnancy', 'family'], peopleOf)).toEqual([
-      'katharina',
-      'kathi',
-      'max',
-    ]);
+    expect(sharePeople(null, ['garden', 'family'], peopleOf)).toEqual(['alex', 'sam', 'kim']);
   });
 });
 

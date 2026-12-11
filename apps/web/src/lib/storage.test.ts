@@ -990,7 +990,7 @@ describe('the local key', () => {
   });
 });
 
-describe('the local key against a planted one (crypto review D-C)', () => {
+describe('the local key against a planted one', () => {
   const phone = (secret: string, failFirst = 0): KeyVault => {
     let fails = failFirst;
     return {

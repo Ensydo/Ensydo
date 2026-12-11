@@ -28,7 +28,7 @@ const { sql } = setupApp();
 
 const WEBHOOK_SECRET = 'whsec_test_ensydo';
 const PUSH_AUDIENCE = 'https://app.test/api/billing/google';
-const PUSH_ACCOUNT = 'play-rtdn@ensydo.iam.gserviceaccount.com';
+const PUSH_ACCOUNT = 'play-rtdn@example-project.iam.gserviceaccount.com';
 
 const billing: BillingConfig = {
   provider: 'creem',
@@ -45,7 +45,10 @@ const billing: BillingConfig = {
   },
   play: {
     packageName: PLAY_PACKAGE,
-    credentials: { client_email: 'play@ensydo.iam.gserviceaccount.com', private_key: 'unused' },
+    credentials: {
+      client_email: 'play@example-project.iam.gserviceaccount.com',
+      private_key: 'unused',
+    },
     products: {
       month: { product: 'ensydo_sync', plan: 'monthly' },
       year: { product: 'ensydo_sync', plan: 'yearly' },
@@ -887,8 +890,8 @@ describe('provider config', () => {
     ...extra,
   });
   const key = JSON.stringify({
-    project_id: 'ensydo',
-    client_email: 'play@ensydo.iam.gserviceaccount.com',
+    project_id: 'example-project',
+    client_email: 'play@example-project.iam.gserviceaccount.com',
     private_key: 'pem',
   });
 

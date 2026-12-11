@@ -207,7 +207,7 @@ describe('pending shares', () => {
       new Set([JSON.stringify([200, { via: 'email' }])]),
     );
     await settle();
-    // Unconfirmed: who wants to share and where to confirm, without a link (audit 04-02: whoever
+    // Unconfirmed: who wants to share and where to confirm, without a link (whoever
     // signed up with the address would get it confirmed by the owner's click). Only the
     // sign-up's own email carries one.
     const notice = mailsTo(unconfirmed.email).at(-1)!;

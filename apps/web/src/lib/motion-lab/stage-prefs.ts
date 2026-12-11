@@ -1,6 +1,6 @@
 /**
  * The stage's device settings, from its scenario. Loaded only on the stage (hooks.client.ts): the
- * scenarios are the playground's whole table, which no other start needs (review 12#1).
+ * scenarios are the playground's whole table, which no other start needs.
  */
 import { scenarioById } from './scenarios';
 import type { StageConfig } from './stage-env';

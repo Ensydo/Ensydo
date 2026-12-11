@@ -134,4 +134,4 @@ Server: `src/routes/auth.ts`, `src/auth.ts`, `src/config.ts`, `src/env.ts`, `src
 `lib/native/login.ts`, `lib/app/profiles.svelte.ts`, `lib/app/records.ts`,
 `lib/app/account.svelte.ts`, `routes/dev/account`, the `login_sso*`, `linked_*` and
 `adopt_password_*` messages. Elsewhere: `README.md`, `.env.example`, `dev/compose.e2e.yaml`,
-`deploy/scaleway`, `docs/architecture/auth.md`, the site's sign-in page.
+`docs/architecture/auth.md`, the site's sign-in page.

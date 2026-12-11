@@ -10,8 +10,8 @@
  * needs a reason, in the file's `why` and in the commit.
  *
  * It fails only with START_BUDGET=enforce, which the Dockerfile's build sets: that's the build
- * the limit is measured on. Other builds (Android, the extension, desktop, `pnpm lab`) set
- * VITE_DEFAULT_SERVER, VITE_LAB and the like, which keep a little more code in; they only print
+ * the limit is measured on. Other builds (Android, the extension, desktop) set
+ * VITE_DEFAULT_SERVER and the like, which keep a little more code in; they only print
  * the measurement.
  *
  *   node dev/start-budget.ts [out dir]   (default: WEB_OUT or build; package.json's `build` runs it)

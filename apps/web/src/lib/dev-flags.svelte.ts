@@ -11,7 +11,7 @@ export interface DevFlag {
   readonly name: string;
   readonly label: string;
   readonly desc: string;
-  /** The Agents task the feature belongs to */
+  /** The task the feature belongs to */
   readonly task: string;
   readonly state: PersistedState<boolean>;
   on(): boolean;
@@ -57,7 +57,7 @@ export const predictiveBackFlag = devFlag(
   'Android: Back’s gesture peeks what it goes back to (the open card or sheet, the list before) and shows Android’s home peek with nothing to close. After a restart of the app.',
   'hYNd0mag',
 );
-// Not a feature in the making: a debug option that stays (user, 2026-12-06, ult3oach).
+// Not a feature in the making: a debug option that stays (2026-12-06, ult3oach).
 export const meaningScoresFlag = devFlag(
   'meaning-scores',
   'Search by meaning: scores',

@@ -4,13 +4,13 @@
  * 0.6–4 s after the tap, once 6 s with the page held up for 5 s of it; Brave on a phone takes
  * 300–450 ms. Every frame from the tap, as drawn:
  *
- * - **floating** (https://app.ensydo.com/t/4h9L291X): the card starts where the keyboard ended last
+ * - **floating** (4h9L291X): the card starts where the keyboard ended last
  *   time (`keyboardTopGuess`) and stays there until the page resizes for it; if the page never
  *   does (a hardware keyboard), it goes down to the screen's bottom in the end. It gave up on the
  *   keyboard 1.2 s after it came, by a plain timer: it went down behind the keyboard to come and
  *   back up when the page resized (keyboard-card.spec red 2 of 10 on the emulator). Late: the page
  *   resizes 1.7 s after the tap; held up: the page is held up for 3 s first; none: it never does.
- * - **in place** (https://app.ensydo.com/t/BMJAjSK8): the first + (no keyboard seen yet), the page
+ * - **in place** (BMJAjSK8): the first + (no keyboard seen yet), the page
  *   resized 1.3 s after the tap, once the card has unfolded: it comes up into view above the
  *   keyboard. It stayed behind it (its top 662 px down a 500 px window; on the emulator after 9 of
  *   12 first +s, where card-frames then measured a sliver of it and saw dips).

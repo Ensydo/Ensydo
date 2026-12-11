@@ -2,8 +2,7 @@ import type { Sql } from './db';
 
 /**
  * Per-account limits, so one account (or a stolen session) can't fill a shared server
- * (docs/architecture.md, "Limits"). Generous: the owner's own heavy use is far below them
- * (the Agents list, the busiest, had 3,700 records and 4.4 MB after 12 days; at most
+ * (docs/architecture.md, "Limits"). Generous: heavy use stays far below them (at most
  * 68 pushes a minute from one account).
  */
 export interface Limits {

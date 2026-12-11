@@ -2,7 +2,7 @@
 #   cp .env.example .env                                   # then fill it in
 #   docker compose -f compose.example.yaml up -d --build
 # Put a reverse proxy with HTTPS in front (installing the app, offline mode and "stay unlocked"
-# need it). All settings: README.md, "Environment variables".
+# need it). All settings: https://ensydo.com/docs/self-hosting/configuration/
 services:
   app:
     image: ensydo:latest

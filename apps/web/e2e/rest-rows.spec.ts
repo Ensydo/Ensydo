@@ -2,8 +2,8 @@ import { expect } from '@playwright/test';
 import { test, setUp, tasks, TASK_ROWS, withMotion, settled } from './helpers';
 
 // A list shows its first screen of rows first, then the rest. The rest came all in one frame
-// after the first paint (and again after opening another list): 80–590 ms long frames on
-// desktops with ~115 rows and phones with 40–90, the second biggest source of long frames on prod
+// after the first paint (and again after opening another list): long frames of up to half a
+// second on lists of about a hundred rows, the second biggest source of long frames in the field
 // (pqniCfLf). Now the rest come in batches, a frame each, as many as ~40 ms of script builds
 // (data.firstRows, restBatch). Counted, not timed: how many times the rows grew per opening.
 

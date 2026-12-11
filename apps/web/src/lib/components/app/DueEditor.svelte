@@ -135,7 +135,7 @@
 
   // Phones get a bottom sheet (same breakpoint as the task details sheet).
   const phone = new IsMobile(640);
-  /** Desktops: the phone sheet's look, sized for a mouse (the user, 2026-12-03) */
+  /** Desktops: the phone sheet's look, sized for a mouse (2026-12-03) */
   const dense = $derived(!phone.current);
   let sheet = $state<HTMLElement | null>(null);
   /**
@@ -316,7 +316,7 @@
     { label: m.quick_evening(), date: today, icon: Moon, evening: true, testid: 'pick-evening' },
     { label: m.day_tomorrow(), date: addDays(today, 1), icon: Sunrise, testid: 'pick-tomorrow' },
     {
-      // Next week's start, said as the day it is (the user, 2026-12-03)
+      // Next week's start, said as the day it is (2026-12-03)
       label: m.week_monday(),
       date: nextMonday(today),
       icon: CalendarArrowRight,
@@ -326,7 +326,7 @@
   const isOn = (t: { date: string; evening?: boolean }) =>
     start?.date === t.date && (t.evening ?? false) === evening;
   const friday = $derived(nextWeekday(5, addDays(today, 1)));
-  /** The deadline's quick days, each with its weekday or date under it (the user, 2026-12-03) */
+  /** The deadline's quick days, each with its weekday or date under it (2026-12-03) */
   const deadlineTiles = $derived(
     [
       { label: m.day_today(), date: today },
@@ -432,7 +432,7 @@
   /**
    * Desktops: what grows or shrinks within the menu or a page beside it (Repeat's details as a
    * unit is picked, the custom reminder's wheel, Ends opening) moves the menu's edge smoothly, as
-   * on phones (the user, 2026-12-03). `box` holds the content; the menu it's in
+   * on phones (2026-12-03). `box` holds the content; the menu it's in
    * (`[data-due-menu]`) is the surface whose edge moves.
    */
   const smoothResize =
@@ -464,7 +464,7 @@
       return () => ro.disconnect();
     };
 
-  /** Desktops: the dates as a chip's dropdown opened, which its Cancel puts back (the user, 2026-12-03) */
+  /** Desktops: the dates as a chip's dropdown opened, which its Cancel puts back (2026-12-03) */
   let saved: Changes | null = null;
   const snapshot = (): Changes => ({
     start: given,
@@ -483,7 +483,7 @@
     panel = 'main';
   }
 
-  /** ✓ on a page: back to where it came from (the user, 2026-12-02); edits saved as they were made */
+  /** ✓ on a page: back to where it came from (2026-12-02); edits saved as they were made */
   function pageDone(p: Panel) {
     // (Opened for the deadline: its page is the whole menu, and ✓ closes it)
     if (forDeadline && p === 'deadline') return void (open = false);
@@ -566,7 +566,7 @@
   /** The length the duration page shows as picked: with a time any, without one only days */
   const pickedLen = $derived(start?.time ? duration : overDays);
   /**
-   * The chips under the calendar, two by two (the user, 2026-12-03): Start time and Deadline,
+   * The chips under the calendar, two by two (2026-12-03): Start time and Deadline,
    * then Repeat and Reminder. What each shows, whether it's set, and what its × clears.
    */
   const chips = $derived<
@@ -647,7 +647,7 @@
     },
   ]);
 
-  /** The phone's Start time page: all day, or at a time (the user, 2026-12-03) */
+  /** The phone's Start time page: all day, or at a time (2026-12-03) */
   function setTimed(which: 'start' | 'deadline', timed: boolean) {
     const due = which === 'deadline' ? deadline : start;
     if (timed === !!due?.time) return;
@@ -675,7 +675,7 @@
 </script>
 
 <!--
-  One "When" menu for everything about time (like Things, with TickTick's extras): the button
+  One "When" menu for everything about time: the button
   shows the start and the deadline. The menu has a typed date (quick add's parser), four quick
   starts, a calendar that always picks the start, and a row of chips (Time, Reminders, Repeat,
   Deadline), each opening a page of its own; the deadline's has its own calendar, time and
@@ -846,7 +846,7 @@
 
 {#snippet chipRow(large: boolean)}
   <!-- (Its room below is its own: the bar under every page keeps one spacing, or each page change
-       moved the sheet's edge at once by the difference, the jump the user saw: 2vuEaFFg) -->
+       moved the sheet's edge at once by the difference, the jump in 2vuEaFFg) -->
   <div
     class={cn(
       'grid grid-cols-2 gap-1.5 px-3 py-3',
@@ -888,7 +888,7 @@
 {/snippet}
 
 <!--
-  A phone tile that opens a page (the user, 2026-12-03): unset, its name in full ink (a button,
+  A phone tile that opens a page (2026-12-03): unset, its name in full ink (a button,
   not greyed out); set, the name small above what it's set to, and an × that clears it.
 -->
 {#snippet tile(t: {
@@ -1134,7 +1134,7 @@
 {/snippet}
 
 <!--
-  The deadline's page, built like Wann (the user, 2026-12-03): four quick days, its own calendar
+  The deadline's page, built like Wann (2026-12-03): four quick days, its own calendar
   (the start marked), what it comes to in words, and its time and reminders as pages of their own.
 -->
 {#snippet deadlinePage(large: boolean)}
@@ -1335,7 +1335,7 @@
 {/snippet}
 
 <!-- Done at the thumb (the sheet rides above the keyboard, so it does too), what clears on the
-   left, its text in line with the buttons' above (the user, 2026-12-02); the desktop menu too
+   left, its text in line with the buttons' above (2026-12-02); the desktop menu too
    (2026-12-03) -->
 {#snippet doneBar(p: Panel)}
   <div
@@ -1402,7 +1402,7 @@
       data-panel={panel}
     >
       {#if panel === 'main'}
-        <!-- No title row: the sheet starts with what you type (the user, 2026-12-02) -->
+        <!-- No title row: the sheet starts with what you type (2026-12-02) -->
         {@render typedField(true)}
         {#if typed.trim()}{@render typedReading()}{:else}{@render quickTiles(true)}{/if}
         {@render startCalendar(true)}
@@ -1459,7 +1459,7 @@
         data-panel={panel}
         {@attach smoothResize(() => shadow)}
       >
-        <!-- The phone sheet's look on desktops too (the user, 2026-12-03); typing stays -->
+        <!-- The phone sheet's look on desktops too (2026-12-03); typing stays -->
         {#if panel === 'main' || cascaded}
           <div class="flex flex-col pt-4">
             {@render typedField(true)}
@@ -1472,7 +1472,7 @@
             <!-- The chip's page, a menu of its own beside the chip (nested: a click in it keeps
                  the main one open). Escape or a click elsewhere, the main menu too, closes only
                  it. One per chip: another chip's opens fresh under that chip, not moved there from
-                 the last one's spot (the user, 2026-12-03). -->
+                 the last one's spot (2026-12-03). -->
             {#key anchor}
               <Popover.Root
                 open={panel !== 'main'}
@@ -1501,7 +1501,7 @@
                   }}
                 >
                   <!-- Its shadow a layer of its own, as the menu's: a resize clips the surface, and
-                     a shadow of the surface's own went and came back with it (the user, 2026-12-03) -->
+                     a shadow of the surface's own went and came back with it (2026-12-03) -->
                   <div
                     bind:this={besideShadow}
                     class="rounded-control pointer-events-none absolute inset-0 [box-shadow:var(--shadow-float)]"
@@ -1515,7 +1515,7 @@
                   >
                     <div class="flex flex-col pt-2" {@attach smoothResize(() => besideShadow)}>
                       {@render subPanel(true, beside)}
-                      <!-- Cancel undoes what was changed here, ✓ keeps it (the user, 2026-12-03) -->
+                      <!-- Cancel undoes what was changed here, ✓ keeps it (2026-12-03) -->
                       <div class="flex items-center gap-2 px-3 pt-1 pb-3">
                         <button
                           type="button"

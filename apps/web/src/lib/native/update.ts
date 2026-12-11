@@ -7,12 +7,12 @@ import { reloadPage, serverUrl } from './platform';
  * A newer APK for an Android app Google Play didn't install (play-update.ts covers the rest).
  * The app runs only the web code its APK brings: every change reaches it as a new APK, never as a
  * download of web code (docs/decisions/the-android-app-runs-only-its-apk-s-web-code.md, v5HB8aXi).
- * Releases are Gitea releases tagged `android-<build>` (.gitea/workflows/release.yaml; build =
+ * Releases are the repo's releases tagged `android-<build>` (.github/workflows/release.yml; build =
  * build number on main, dev/build-number = the APK's versionCode), read through the app's server
  * (`/api/app/releases`, apps/server/src/releases.ts: the repo needn't be reachable from the
  * phone). A newer one is offered in the account menu, which opens its release page. Asked at start
- * and when the app comes back, through native HTTP (an old VITE_RELEASES_URL, Gitea's own API,
- * sends no CORS headers).
+ * and when the app comes back, through native HTTP (an old VITE_RELEASES_URL, a forge's own API,
+ * may send no CORS headers).
  */
 const releasesUrl = (): string =>
   import.meta.env.VITE_RELEASES_URL ?? `${serverUrl()}/api/app/releases`;

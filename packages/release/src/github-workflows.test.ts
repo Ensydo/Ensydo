@@ -2,9 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // The GitHub workflows (.github/workflows, 2u0dGGQX) run on the public repo, where anyone's pull
-// request can start them. Gitea ignores that folder while .gitea/workflows exists, so nothing runs
-// them before the cut-over: these rules are what keeps them safe until then and after. Read as
-// text, like play-workflow.test.ts: no YAML parser in this package.
+// request can start them: these rules are what keeps them safe. Read as text, like
+// play-workflow.test.ts: no YAML parser in this package.
 
 const dir = new URL('../../../.github/workflows/', import.meta.url);
 const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
@@ -46,6 +45,11 @@ export function triggers(code: string): string[] {
  */
 const RELEASE_TRIGGERS = new Set(['schedule', 'workflow_dispatch']);
 const SECRETS = /\$\{\{[^}]*\bsecrets\b/;
+/**
+ * The one secret public CI may read: public-check's patterns of the private setup, which can't be
+ * in the tree (public-check.ts). A fork's pull request gets it empty; nothing prints it.
+ */
+const PUBLIC_SECRET = /\$\{\{\s*secrets\.PUBLIC_CHECK_PATTERNS\s*\}\}/g;
 const WRITE = /:\s*write\b/;
 
 /** The jobs of a workflow (without comments), each from its key on. */
@@ -67,10 +71,21 @@ function problems(text: string, file = ''): string[] {
     file === RELEASE_FILE && on.length > 0 && on.every((t) => RELEASE_TRIGGERS.has(t));
   if (/^\s*secrets:\s*inherit/m.test(code)) out.push('uses secrets');
   if (!release) {
-    // Signing keys, tokens, the deploy: none of it belongs in public CI. Not even GITHUB_TOKEN by
+    // Signing keys, tokens: none of it belongs in public CI. Not even GITHUB_TOKEN by
     // name: actions/checkout uses the job's read-only token by itself.
-    if (SECRETS.test(code)) out.push('uses secrets');
-    if (WRITE.test(code)) out.push('asks for a write permission');
+    if (SECRETS.test(code.replace(PUBLIC_SECRET, ''))) out.push('uses secrets');
+    // The one write outside the release: issues, to report a red night (nightly.yml `report`),
+    // in a job that runs none of the repo's code (no checkout, no local action), in a workflow
+    // that no push or pull request starts.
+    const clockOnly = on.length > 0 && on.every((t) => RELEASE_TRIGGERS.has(t));
+    const reporter = (job: string) =>
+      clockOnly &&
+      [...job.matchAll(/^\s*([\w-]+):\s*write\b/gm)].every((m) => m[1] === 'issues') &&
+      !/uses:\s*(actions\/checkout@|\.\/)/.test(job);
+    const at = code.search(/^jobs:\s*$/m);
+    const head = at < 0 ? code : code.slice(0, at);
+    if (WRITE.test(head) || jobsOf(code).some((j) => WRITE.test(j) && !reporter(j)))
+      out.push('asks for a write permission');
   } else {
     // The release: secrets and write permissions only in jobs of the `release` environment, which
     // only main may use (its deployment branch rule), never for the whole workflow.
@@ -93,9 +108,10 @@ function problems(text: string, file = ''): string[] {
   // would run strangers' code at home.
   for (const [, label = ''] of code.matchAll(/^\s*runs-on:\s*(.*)$/gm))
     if (!HOSTED.has(label.trim())) out.push(`runs-on ${label.trim()}: not a GitHub-hosted runner`);
-  // A tag can be moved to other code; a commit can't.
+  // A tag can be moved to other code; a commit can't. This repo's own actions (.github/actions)
+  // are the run's own commit.
   for (const [, action = ''] of code.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm))
-    if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(action))
+    if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$|^\.\/\.github\/actions\/[\w-]+$/.test(action))
       out.push(`uses ${action}: not pinned to a commit`);
   // Script injection: an expression inside a run block is pasted into the shell as code (a
   // branch name, a title), in a shell comment too (a newline ends it). Values go through env:,
@@ -124,13 +140,66 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       expect(problems(read(f), f)).toEqual([]);
     });
 
-  it('CI builds the macOS app and runs the e2e suite in shards', () => {
+  it('CI builds the macOS app and runs the e2e specs in the shards its plan picked', () => {
     const ci = read('ci.yml');
     expect(ci).toMatch(/^ {2}desktop-mac:\n(?: {4}.*\n|\n)*? {4}runs-on: macos-latest$/m);
     expect(ci).toMatch(/pnpm --filter @ensydo\/desktop mac /);
-    expect(ci).toMatch(/shard: \[1, 2, 3, 4\]/);
-    expect(ci).toMatch(/--shard="\$SHARD\/4"/);
+    expect(ci).toMatch(/shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.e2e_shards\) \}\}/);
+    expect(ci).toMatch(/--shard="\$SHARD\/\$SHARDS"/);
+    expect(ci).toMatch(/node packages\/release\/src\/cli\.ts pr-gates /);
   });
+
+  // bCYc3fwG: main's ruleset requires `gate` alone, on pull requests and in the merge queue.
+  it('CI runs for the merge queue, and `gate` waits for every part that gates', () => {
+    const ci = read('ci.yml');
+    expect(ci).toMatch(/^ {2}merge_group:$/m);
+    expect(ci).toMatch(/^ {2}pull_request:$/m);
+    const jobs = [...ci.slice(ci.search(/^jobs:$/m)).matchAll(/^ {2}([\w-]+):(?:\s+#.*)?$/gm)].map(
+      (m) => m[1]!,
+    );
+    const needs = [
+      .../^ {2}gate:\n {4}needs:\n((?: {6}- [\w-]+\n)+)/m.exec(ci)![1]!.matchAll(/- ([\w-]+)/g),
+    ].map((m) => m[1]!);
+    // The nightly's own parts gate nothing (a red one is a task to file).
+    const nightly = ['perf', 'coverage-image', 'coverage', 'coverage-map'];
+    expect(jobs).toEqual(expect.arrayContaining([...nightly, 'gate', 'e2e', 'check']));
+    // desktop-mac is off until the maintainer turns it on; android (the emulator) gates once a
+    // full run on the public repo's runners is green (ci.yml, above gate).
+    const notYet = ['desktop-mac', 'android'];
+    expect(jobs).toEqual(expect.arrayContaining(notYet));
+    expect(needs.sort()).toEqual(
+      jobs.filter((j) => j !== 'gate' && !nightly.includes(j) && !notYet.includes(j)).sort(),
+    );
+    expect(ci).toMatch(/^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) \}\}$/m);
+  });
+});
+
+describe('the nightly', () => {
+  // GitHub mails a red scheduled run only to whoever last changed the schedule.
+  it('reports a red night as an issue, after every other job', () => {
+    const code = read('nightly.yml').replace(/^\s*#.*$/gm, '');
+    const jobs = jobsOf(code).map((j) => j.trim().split(':')[0]!);
+    const report = jobsOf(code).find((j) => j.startsWith('  report:'))!;
+    expect(report).toMatch(/^ {4}if: \$\{\{ failure\(\) \}\}$/m);
+    const needs = /^ {4}needs: \[(.*)\]$/m.exec(report)![1]!.split(', ');
+    expect(needs.sort()).toEqual(jobs.filter((j) => j !== 'report').sort());
+    expect(report).toMatch(/--label nightly-red/);
+  });
+});
+
+// The repo's own composite actions (.github/actions/*/action.yml) run inside those workflows:
+// the same rules for what they use and run.
+describe('the GitHub actions', () => {
+  const actions = new URL('../../../.github/actions/', import.meta.url);
+  const names = readdirSync(actions);
+  it('are there', () => expect(names).toContain('stack'));
+  for (const name of names)
+    it(`${name} keeps the public-repo rules`, () => {
+      const text = readFileSync(new URL(`${name}/action.yml`, actions), 'utf8');
+      // problems() wants a workflow's frame; an action has none of its own.
+      const asWorkflow = `permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 1\n${text.replace(/^(?=.)/gm, '    ')}`;
+      expect(problems(asWorkflow)).toEqual([]);
+    });
 });
 
 describe('the release workflow (P0eiKjae)', () => {
@@ -165,12 +234,6 @@ describe('the release workflow (P0eiKjae)', () => {
         /node:24-bookworm@|actions\/setup-node@[0-9a-f]{40}[\s\S]*node-version: '24'|node-v24\.|electronuserland\/builder:wine@/,
       );
   });
-  it('deploys only with INFRA_REPO set, as the Ensydo Bot App', () => {
-    expect(job('deploy')).toMatch(/vars\.INFRA_REPO != ''/);
-    expect(job('deploy')).toMatch(/actions\/create-github-app-token@[0-9a-f]{40}/);
-    // (Its token reaches the infra repo only.)
-    expect(job('deploy')).toMatch(/^ {10}repositories: \$\{\{ steps\.infra\.outputs\.name \}\}$/m);
-  });
 });
 
 describe('the rules catch', () => {
@@ -204,6 +267,14 @@ jobs:
     expect(bad('    steps:', '    secrets: inherit\n    steps:')).toEqual(['uses secrets']);
     expect(bad('REF: ${{ github.head_ref }}', 'T: ${{ secrets.TOKEN }}')).toEqual(['uses secrets']);
   });
+  it("only public-check's patterns, by that exact name", () => {
+    expect(bad('REF: ${{ github.head_ref }}', 'P: ${{ secrets.PUBLIC_CHECK_PATTERNS }}')).toEqual(
+      [],
+    );
+    expect(
+      bad('REF: ${{ github.head_ref }}', 'P: ${{ secrets.PUBLIC_CHECK_PATTERNS || secrets.X }}'),
+    ).toEqual(['uses secrets']);
+  });
   it('pull_request_target and workflow_run, in every form', () => {
     expect(bad('on: push', 'on:\n  pull_request_target:')).toHaveLength(1);
     expect(bad('on: push', 'on: pull_request_target')).toHaveLength(1);
@@ -213,6 +284,37 @@ jobs:
     expect(bad('permissions:\n  contents: read\n', '')).toHaveLength(1);
     expect(bad('  contents: read\n', '  contents: read\n  packages: write\n')).toHaveLength(2);
   });
+  it('a write permission, except issues in a code-free job of a scheduled workflow', () => {
+    const report = (on: string, steps: string) =>
+      problems(
+        good
+          .replace('on: push', on)
+          .replace('    steps:\n', `    permissions:\n      issues: write\n    steps:\n`)
+          .replace(/ {6}- uses: actions\/checkout@.*\n/, steps),
+      );
+    expect(report('on: [schedule, workflow_dispatch]', '')).toEqual([]);
+    expect(report('on: push', '')).toEqual(['asks for a write permission']);
+    expect(
+      report(
+        'on: schedule',
+        '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n',
+      ),
+    ).toEqual(['asks for a write permission']);
+    expect(report('on: schedule', '      - uses: ./.github/actions/stack\n')).toEqual([
+      'asks for a write permission',
+    ]);
+    expect(
+      problems(
+        good
+          .replace('on: push', 'on: schedule')
+          .replace(/ {6}- uses: actions\/checkout@.*\n/, '')
+          .replace(
+            '    steps:\n',
+            '    permissions:\n      issues: write\n      contents: write\n    steps:\n',
+          ),
+      ),
+    ).toEqual(['asks for a write permission']);
+  });
   it('a self-hosted runner', () => {
     expect(bad('runs-on: ubuntu-latest', 'runs-on: self-hosted')).toHaveLength(1);
     expect(bad('runs-on: ubuntu-latest', 'runs-on: [self-hosted, linux]')).toHaveLength(1);
@@ -220,6 +322,12 @@ jobs:
   });
   it('an action on a tag', () => {
     expect(bad('@3d3c42e5aac5ba805825da76410c181273ba90b1', '@v7')).toHaveLength(1);
+  });
+  it("only this repo's own actions by path", () => {
+    const own = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
+    expect(bad(own, './.github/actions/stack')).toEqual([]);
+    expect(bad(own, './elsewhere/stack')).toHaveLength(1);
+    expect(bad(own, 'someone/action/.github/actions/x@main')).toHaveLength(1);
   });
   it('an expression in a run block', () => {
     expect(bad('echo "$REF"', 'echo "${{ github.head_ref }}"')).toHaveLength(1);

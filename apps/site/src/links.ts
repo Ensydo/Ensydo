@@ -1,14 +1,14 @@
-/** Where the site points. Placeholders until the name and the domains are settled. */
+import { REPO, latestReleaseFile, releaseFile } from '../../../packages/core/src/forge.ts';
+
+/** Where the site points */
 export const APP = 'https://app.ensydo.com';
 export const DOCS = '/docs/';
 /** What the app does; each feature links to its guide topic. The guide has its own start page, /guide/. */
 export const FEATURES = '/features/';
 export const guide = (topic: string) => `/guide/${topic}/`;
-export const SOURCE = 'https://gitea.schorn.me/chrschorn/ensydo';
-/** The public mirror people star and file issues on. Placeholder until the repo exists. */
-export const GITHUB_REPO = 'chrschorn/ensydo';
-export const GITHUB = `https://github.com/${GITHUB_REPO}`;
-const RELEASES = `${SOURCE}/releases/download`;
+/** The repo's web page (packages/core/src/forge.ts): source, issues, releases, stars (GITHUB_REPO) */
+export const GITHUB = REPO;
+export const GITHUB_REPO = new URL(GITHUB).pathname.slice(1);
 /** The full "what's encrypted, what the server knows": the docs' Encryption page (docs/crypto.md; details in docs/crypto-details.md). */
 export const ENCRYPTION = `${DOCS}encryption/`;
 
@@ -22,9 +22,9 @@ export const FILES = {
   linux: `${APP}/api/app/latest/linux`,
   /** The server redirects to the newest Wear OS watch APK (only releases whose watch code changed have one) */
   wear: `${APP}/api/app/latest/wear`,
-  /** Gitea's `latest` release */
-  cli: `${RELEASES}/latest/ensydo.mjs`,
+  /** The newest version release (forge.ts spells it per forge) */
+  cli: latestReleaseFile('ensydo.mjs'),
   /** The rolling `extension` release, updated in place (deploy/README.md) */
-  chromium: `${RELEASES}/extension/ensydo-extension.zip`,
-  firefox: `${RELEASES}/extension/ensydo-extension-firefox.zip`,
+  chromium: releaseFile('extension', 'ensydo-extension.zip'),
+  firefox: releaseFile('extension', 'ensydo-extension-firefox.zip'),
 };

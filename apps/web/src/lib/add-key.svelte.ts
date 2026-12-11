@@ -1,6 +1,6 @@
 /**
  * How often T (a new task) was pressed on this device: the "Add a task" rows show T beside them
- * until it's been used 8 times (LSjxVR80, the user's number).
+ * until it's been used 8 times (LSjxVR80).
  */
 const KEY = 'ensydo:add-key-uses';
 const LEARNED = 8;

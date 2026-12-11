@@ -4,8 +4,8 @@ import { setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
 /**
  * A new version of the app arriving while a page of the old one is open (lib/update.ts,
  * service-worker/index.ts; 4xV0Ca4a): the page opens from the cached old version, untouched, and
- * the new worker takes over seconds later, as on most starts after a release (HyperDX
- * over a week: 24 of 64 web starts the first on a new version, 10 of them a second start
+ * the new worker takes over seconds later, as on most starts after a release (the
+ * telemetry over a week: 24 of 64 web starts the first on a new version, 10 of them a second start
  * within 10 min of the one before).
  *
  * Playwright can't change the worker script the browser fetches (neither routes nor CDP's Fetch

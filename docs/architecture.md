@@ -29,7 +29,7 @@ apps/cli        `ensydo` command line client and MCP server, used by agents (Nod
 apps/site       website (Astro): marketing pages, user guide (/guide/), docs (/docs/)
 packages/core   data model, crypto, HLC, merge, sync engine, account flows, protocol types (used by every client and the server)
 packages/client typed API client (hono/client, server types only) and its error handling, used by the web app and the CLI
-packages/release release tooling (ensydo-ship)
+packages/release release tooling (release.yml's steps, CI's plan, dev/pr)
 ```
 
 ## Shared core and clients

@@ -3,7 +3,7 @@
  * a clip and a fade are animations of their own there, because Chromium plays a clip-path
  * animation on the compositor only when nothing else is in the same animation (a clip with a fade
  * in one went to the main thread, where it stood still on a busy frame while everything else moved
- * on: https://app.ensydo.com/t/fc3RfHbj, 0s9XKDiv). Svelte only keeps the element for as long.
+ * on: fc3RfHbj, 0s9XKDiv). Svelte only keeps the element for as long.
  */
 import { slowed } from '#lib/animation-speed.js';
 import { CURVES, REST, type Frame, type Track } from '#lib/motion/runtime/plan.js';

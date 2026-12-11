@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The native code's JVM unit tests (Robolectric, android/app/src/test/) of both flavors and the
 # Wear OS watch app's (android/wear/src/test/, once the module exists; GJqATrva), as CI
-# (.gitea/workflows/android-unit.yaml) and `dev/remote-check android-unit` run them (6GBwymiv).
+# (.github/workflows/android-unit.yml) runs them (6GBwymiv).
 # Needs the repo's node_modules (pnpm install), a JDK 21 and ANDROID_HOME: in CI the job's
 # container, elsewhere ensydo-android-build (apps/android/Dockerfile) with node added (see
-# dev/dev-check.sh). Prints `ANDROID-UNIT tests=<n> failed=<n> skipped=<n>` from the JUnit
+# android-unit.yml). Prints `ANDROID-UNIT tests=<n> failed=<n> skipped=<n>` from the JUnit
 # reports at the end, which are in android/{app,wear}/build/test-results/ (HTML: build/reports/tests/).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ tasks=(testPlayDebugUnitTest testFossDebugUnitTest)
 [ -d android/wear ] && tasks+=(:wear:testDebugUnitTest)
 
 # --continue: the other flavor (and the watch) still runs when one has a red test. A cold cache
-# downloads a few hundred jars, and Maven Central answers bursts with 429 (run 5377): once more
+# downloads a few hundred jars, and Maven Central answers bursts with 429: once more
 # after a pause then.
 log=$(mktemp)
 for try in 1 2; do

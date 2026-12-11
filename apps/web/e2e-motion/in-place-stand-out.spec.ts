@@ -202,7 +202,7 @@ for (const theme of ['light', 'dark'] as const) {
     // A new task's card: the rows step back as far. (The list scrolls to where it's written: a
     // row in sight then, against itself once that card has gone.) The list at its end first: from
     // its top, where it's written is out of sight, and + writes it in a card floating over the
-    // page instead, the list still (HsQVRTru, 18c88913).
+    // page instead, the list still (HsQVRTru).
     await toEnd(page);
     await stage.act('new');
     await settled(page);

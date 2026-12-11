@@ -135,7 +135,7 @@ describe('seenArea', () => {
 });
 
 describe("placeBubble beside a note (X6hx668Y: Routines comes beside the tick's Done note)", () => {
-  // The phone of the user's report: 412 wide, the Done note bottom left, Browse in the bar at x 282.
+  // A reported phone: 412 wide, the Done note bottom left, Browse in the bar at x 282.
   const phone: SeenArea = { top: 0, bottom: 915, width: 412 };
   const browse = { top: 845, bottom: 885, left: 262, width: 40 };
   const done = { left: 12, top: 759, right: 134, bottom: 831 };

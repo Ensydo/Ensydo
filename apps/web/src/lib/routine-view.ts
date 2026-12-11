@@ -22,7 +22,7 @@ import type { Habit } from './tasks';
 /**
  * How the three kinds of routine show and log (4hmBGNL8; spec routines-spec.md on GJmdMsRM):
  * Do (a tap adds its step, "12 / 20 pages"), Avoid (a tap logs a slip, "9 days without") and
- * Chore ("Due in 3 days", "Last: Kathi, 25 days ago", whose turn). The model is core's
+ * Chore ("Due in 3 days", "Last: Sam, 25 days ago", whose turn). The model is core's
  * routines.ts; this is its words and what a tap writes.
  */
 
@@ -193,7 +193,7 @@ export function daysAgo(date: string, today: string): string {
   );
 }
 
-/** "Last: Kathi, 25 days ago" ("Last: you, …"), or null when nobody did it yet */
+/** "Last: Sam, 25 days ago" ("Last: you, …"), or null when nobody did it yet */
 export function lastText(
   h: Habit,
   today: string,
@@ -212,7 +212,7 @@ export function lastText(
 export const turnFor = (h: Habit, members: readonly string[] | undefined) =>
   h.listId && h.routine.kind === 'chore' ? turnOf(h, members) : null;
 
-/** "Kathi's turn" / "Your turn"; null while their name isn't known yet (members still loading) */
+/** "Sam's turn" / "Your turn"; null while their name isn't known yet (members still loading) */
 export function turnText(
   turn: string,
   me: string | null,

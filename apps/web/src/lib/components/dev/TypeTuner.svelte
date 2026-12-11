@@ -217,8 +217,7 @@
             type="button"
             aria-pressed={tune.font === 'system'}
             onclick={() => (tune.font = 'system')}
-            title="Segoe UI on Windows, SF on Apple, Roboto on Android: what TickTick uses"
-            >System font</button
+            title="Segoe UI on Windows, SF on Apple, Roboto on Android">System font</button
           >
         </div>
         {@render slider('root', 12, 22, 1)}

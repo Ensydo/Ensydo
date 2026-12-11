@@ -9,7 +9,7 @@
  */
 
 /** The Content-ID of the icon attachment the HTML part shows (smtpSender attaches it) */
-export const MAIL_ICON_CID = 'icon@todo';
+export const MAIL_ICON_CID = 'icon@ensydo';
 
 export interface MailContent {
   lang: string;

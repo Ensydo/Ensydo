@@ -607,7 +607,7 @@ export const OwnerFieldsSchema = v.object({
   /** Who the owner is handing it to, until that one's first new key version arrives */
   next: v.optional(v.nullable(v.string())),
   /**
-   * The owner known before the user's devices took the server's word that they left (crypto review M-C): their new key versions still count while the list names them
+   * The owner known before the user's devices took the server's word that they left: their new key versions still count while the list names them
    */
   prior: v.optional(v.nullable(v.string())),
 });
@@ -1304,7 +1304,7 @@ export const ItemFieldsSchema = v.object({
    * user who isn't a member (any more) shows as nobody in particular.
    */
   assignee: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(64)))),
-  // A start date (`due`, as before) and a deadline are apart (Things-like).
+  // A start date (`due`, as before) and a deadline are apart.
   /** The date it must be done by, apart from when it starts (`due`); tasks only */
   deadline: v.optional(v.nullable(DueSchema)),
   /** Reminders before the deadline, as `reminders` are before the start date */

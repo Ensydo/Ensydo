@@ -1,10 +1,10 @@
 #!/bin/sh
-# Moving a server to another host (deploy/export-all.sh, chrschorn/ensydo-infra `move`), checked
+# Moving a server to another host (deploy/export-all.sh), checked
 # end to end on throwaway containers: a PostgreSQL 18 database migrated by the app image, with an
 # account, a session, a sync epoch and attachments; its export by the backup image; restored the
-# way the move restores it, into PostgreSQL 17 (Scaleway's newest) as a role that isn't a
+# way the move restores it, into PostgreSQL 17 (what managed hosts may still run) as a role that isn't a
 # superuser; then the app starts on it. Every row and every attachment must arrive. CI runs it
-# after the self-hosting smoke test (.gitea/workflows/ci.yaml, job `selfhost`); by hand:
+# after the self-hosting smoke test (.github/workflows/ci.yml, job `selfhost`); by hand:
 #
 #   dev/move-test.sh <forge>/<owner>/ensydo:sha-<commit> <forge>/<owner>/ensydo-backup:sha-<commit>
 #
@@ -16,7 +16,7 @@ set -eu
 app_image=${1:?usage: dev/move-test.sh <ensydo image> <ensydo-backup image>}
 backup_image=${2:?usage: dev/move-test.sh <ensydo image> <ensydo-backup image>}
 dir=$(mktemp -d)
-# Named like the smoke test's stack, so dev/sweep-stacks.sh clears what a killed job leaves
+# Named like the smoke test's stack, so whatever clears those also clears what a killed job leaves
 # (containers labelled as that project, their anonymous volumes, the network).
 name=ensydo-selfhost-$(basename "$dir" | tr -cd 'a-z0-9')-move
 net=${name}_default
@@ -32,7 +32,7 @@ trap cleanup EXIT INT TERM
 
 docker network create --internal "$net" >/dev/null
 # The source as on the old host (18, its attachments an anonymous volume at /files); the target
-# as on Scaleway (17, an admin who makes the database and a plain role that owns what it restores).
+# as on a managed host (17, an admin who makes the database and a plain role that owns what it restores).
 docker run -d --name "$name-src" --network "$net" --network-alias src \
   --label "com.docker.compose.project=$name" -v /files \
   -e POSTGRES_USER=ensydo -e POSTGRES_PASSWORD=ensydo -e POSTGRES_DB=ensydo \

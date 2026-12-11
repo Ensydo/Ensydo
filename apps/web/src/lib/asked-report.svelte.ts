@@ -6,7 +6,7 @@ import { isDesktop, isExtension, isNative } from './native/platform';
 import { apiUrl, wanted } from './report';
 
 /**
- * "Something went wrong. Send a report?" (https://app.ensydo.com/t/8hkzzCvi): the crash toast,
+ * "Something went wrong. Send a report?" (8hkzzCvi): the crash toast,
  * uncaught errors and problem banners `offer` their error here; while the person may be asked
  * (./asked-report-queue `mayAsk`), it becomes `pending`, which the prompt shows with "What's in
  * it" (the report itself). Nothing leaves the device unless they press Send.

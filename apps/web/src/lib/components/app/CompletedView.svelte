@@ -67,7 +67,7 @@
   <TagFilterBar inline />
   <!-- Only the rows near the screen are built (WindowedRows, up to 30 per chunk), the others are
        boxes of their height until they scroll near: all ~200 rows at once took ~400 ms on a
-       phone, and so did the first four days of a list where agents tick off 50 tasks a day. -->
+       phone, and so did the first four days of a busy list with 50 tasks ticked off a day. -->
   <ul>
     <WindowedRows items={parts} chunk={PARTS_PER_CHUNK} idsOf={(p) => p.tasks.map((t) => t.id)}>
       {#snippet row(p)}

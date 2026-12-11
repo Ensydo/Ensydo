@@ -119,7 +119,7 @@ describe('ListActions tags', () => {
     return new ListActions(ws as unknown as Workspace);
   }
 
-  it('renames the tag on tasks completed long ago too (10#3)', async () => {
+  it('renames the tag on tasks completed long ago too', async () => {
     await setUp().renameTag('work', 'job');
     expect(written).toEqual([
       { id: 'open', tags: ['job', 'home'] },
@@ -127,7 +127,7 @@ describe('ListActions tags', () => {
     ]);
   });
 
-  it('removes the tag from tasks completed long ago too (10#3)', async () => {
+  it('removes the tag from tasks completed long ago too', async () => {
     await setUp().removeTag('work');
     expect(written).toEqual([
       { id: 'open', tags: ['home'] },

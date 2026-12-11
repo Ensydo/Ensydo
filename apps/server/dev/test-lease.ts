@@ -4,8 +4,8 @@
  * dev/e2e-server.ts started on its own) takes an exclusive lease on its instance: a `flock` on
  * `~/.cache/ensydo-test-instances/<n>.lock`, held until that process exits (GY6USuFI). A second
  * run on a leased n stops at once, naming the holder's PID and cwd, instead of dropping the
- * first run's database. `TEST_INSTANCE=auto` takes the first free n from 11 up (not 20–29,
- * dev/land's own) and prints it. The lease's holder passes it on to its children (Playwright and
+ * first run's database. `TEST_INSTANCE=auto` takes the first free n from 11 up and prints
+ * it. The lease's holder passes it on to its children (Playwright and
  * vitest workers, the e2e server) through ENSYDO_TEST_LEASE, so they don't lease again.
  */
 import { spawnSync } from 'node:child_process';
@@ -13,10 +13,9 @@ import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** First and last n that `auto` hands out; 20–29 are dev/land's (packages/release/src/land.ts). */
+/** First and last n that `auto` hands out. */
 export const AUTO_FIRST = 11;
 export const AUTO_LAST = 59;
-const LAND = (n: number) => n >= 20 && n <= 29;
 
 const lockDir = () =>
   process.env.ENSYDO_TEST_LOCK_DIR ?? join(homedir(), '.cache/ensydo-test-instances');
@@ -125,7 +124,6 @@ export function leaseTestInstance(): number {
     return hand(n); // ok === null: can't lock here, run unleased as before
   }
   for (let i = AUTO_FIRST; i <= AUTO_LAST; i++) {
-    if (LAND(i)) continue;
     const ok = tryLock(i);
     if (ok === null) throw new Error('TEST_INSTANCE=auto needs flock(1) and a lock folder');
     if (ok) {

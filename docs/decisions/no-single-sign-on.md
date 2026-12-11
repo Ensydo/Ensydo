@@ -6,7 +6,7 @@ worked, with the commit to restore it from: [removed/oidc.md](../removed/oidc.md
 
 - **Why:** with end-to-end encryption, single sign-on only signs in to the server: people still
   need a separate passphrase to unlock their data, so it's two steps where email and password is
-  one. Ente, Proton and others don't offer it either. It was a lot of auth surface: several
+  one. It was a lot of auth surface: several
   providers, linking, leaving single sign-on, provider re-checks, provider pictures, the mock
   provider in development and the tests. If self-hosters ask for it, it can come back.
 - **`ENSYDO_PASSWORD_LOGIN` is gone:** it only existed so that one of the two ways could be

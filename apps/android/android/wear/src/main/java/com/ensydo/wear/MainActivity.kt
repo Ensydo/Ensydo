@@ -487,8 +487,8 @@ internal fun TaskRow(t: PhoneView.Task, onOpen: () -> Unit) {
 private val RowTextTop = 4.dp
 
 /**
- * Where the title's first line sits, so the box can be centred on it (fc4GRmG7: the user saw the
- * box sit off the text): the middle of that line, from the top of the Text, measured from its
+ * Where the title's first line sits, so the box can be centred on it (fc4GRmG7: the box sat off the
+ * text): the middle of that line, from the top of the Text, measured from its
  * layout, so it holds for any font size, line height or the watch's own text scale. Until the
  * first layout it takes half the style's line height, so the first frame doesn't jump.
  */
@@ -648,7 +648,7 @@ internal fun Details(t: PhoneView.Task) {
 
 /**
  * A new task: our own text field, with the watch's keyboard open on it at once (its mic key for
- * voice; as Todoist does). Its send key saves, back cancels.
+ * voice). Its send key saves, back cancels.
  */
 @Composable
 private fun NewTask(onSave: (String) -> Unit, onCancel: () -> Unit) {

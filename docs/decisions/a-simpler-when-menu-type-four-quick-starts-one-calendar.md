@@ -20,5 +20,5 @@ One menu for everything about time.
   field's placeholder names it.
 
 **Why:** a menu of sideways pills, a calendar that switches between two dates, rows, a deadline
-block and a banner fills a phone's screen. Like Things, the common case (a day) is one tap or a
+block and a banner fills a phone's screen. The common case (a day) is one tap or a
 few typed letters, and the rarer extras sit in chips that say at a glance what's set.

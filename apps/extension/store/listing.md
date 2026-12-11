@@ -2,7 +2,7 @@
 
 What to paste into the Chrome Web Store and addons.mozilla.org (AMO, listed). The privacy and
 permission answers are in [privacy.md](privacy.md). Task:
-[RffHZVnv](https://app.ensydo.com/t/RffHZVnv). Decided in [docs/decisions.md](../../../docs/decisions.md)
+RffHZVnv. Decided in [docs/decisions.md](../../../docs/decisions.md)
 (onboarding: "The extension goes into the stores").
 
 The texts describe what [the README](../README.md) and `src/sw.ts` do today. When a feature
@@ -51,7 +51,7 @@ Ensydo is a task manager with end-to-end encryption. Your tasks are encrypted in
 
 The extension reads a page only when you save it, and sends it nowhere but your own Ensydo account. No ads, no tracking.
 
-Source code: https://gitea.schorn.me/chrschorn/ensydo
+Source code: https://github.com/Ensydo/Ensydo
 Privacy: https://ensydo.com/privacy
 ```
 
@@ -71,7 +71,7 @@ Ensydo ist eine Aufgabenverwaltung mit Ende-zu-Ende-Verschlüsselung. Deine Aufg
 
 Die Erweiterung liest eine Seite nur, wenn du sie speicherst, und schickt sie nirgendwohin außer in dein eigenes Ensydo-Konto. Keine Werbung, kein Tracking.
 
-Quellcode: https://gitea.schorn.me/chrschorn/ensydo
+Quellcode: https://github.com/Ensydo/Ensydo
 Datenschutz: https://ensydo.com/privacy
 ```
 
@@ -79,15 +79,15 @@ Both quick add examples parse (`apps/web/src/lib/quickadd.test.ts` has "morgen 1
 
 ## Other fields
 
-| Field              | Chrome Web Store                                | AMO                                                                                               |
-| ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Language           | English (default), German added                 | English (default), German added                                                                   |
-| Homepage / website | https://app.ensydo.com                          | https://app.ensydo.com                                                                            |
-| Support            | https://gitea.schorn.me/chrschorn/ensydo/issues | same, or the operator's email                                                                     |
-| Privacy policy     | https://ensydo.com/privacy                      | https://ensydo.com/privacy                                                                        |
-| License            | –                                               | the repo has no `LICENSE` yet: AMO asks for one (a choice for the user, or "All Rights Reserved") |
-| Visibility         | Public                                          | Listed                                                                                            |
-| Price              | Free, no in-app purchases                       | –                                                                                                 |
+| Field              | Chrome Web Store                        | AMO                                  |
+| ------------------ | --------------------------------------- | ------------------------------------ |
+| Language           | English (default), German added         | English (default), German added      |
+| Homepage / website | https://app.ensydo.com                  | https://app.ensydo.com               |
+| Support            | https://github.com/Ensydo/Ensydo/issues | same, or the operator's email        |
+| Privacy policy     | https://ensydo.com/privacy              | https://ensydo.com/privacy           |
+| License            | –                                       | AGPL-3.0-only (the repo's `LICENSE`) |
+| Visibility         | Public                                  | Listed                               |
+| Price              | Free, no in-app purchases               | –                                    |
 
 ## Pictures
 

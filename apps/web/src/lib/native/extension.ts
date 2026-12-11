@@ -92,7 +92,7 @@ export const extension = {
 
 const SETTINGS_KEY = 'settings';
 
-/** How the popup saves a page (one-click-ticktick's options, the ones that still apply). */
+/** How the popup saves a page (its options in the extension's settings). */
 export interface ClipSettings {
   /** The saved task's start date, from the day it's saved (kept under its old name) */
   due: 'none' | 'today' | 'tomorrow';

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BUDGET_FILE, mergeBudget, rebaseResolving } from './budget-merge.ts';
 import { Git } from './git.ts';
-import { pickStack } from './land-bisect.ts';
 
 const file = (kb: number, why: string, extra: Record<string, unknown> = {}) =>
   `${JSON.stringify({ kb, why, ...extra }, null, 2)}\n`;
@@ -23,7 +22,7 @@ describe('mergeBudget (Mq6LglPt)', () => {
         1298,
         `${BASE} 2026-12-02, 1296: menus (Xt2CW60h). 2026-12-02, 1298: chips (b67UPNpV) measured 1294.1 KB.`,
       ),
-      note: `${BUDGET_FILE}: main's 1296 KB + this branch's 2 KB = 1298 KB (merged by dev/land; main's image build checks it)`,
+      note: `${BUDGET_FILE}: main's 1296 KB + this branch's 2 KB = 1298 KB (merged by dev/pr; main's image build checks it)`,
     });
   });
 
@@ -67,7 +66,7 @@ describe('mergeBudget (Mq6LglPt)', () => {
   });
 });
 
-describe('rebaseResolving and pickStack in a real repo (Mq6LglPt)', () => {
+describe('rebaseResolving in a real repo (Mq6LglPt)', () => {
   const root = mkdtempSync(join(tmpdir(), 'budget-merge-'));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args: string[]) =>
@@ -92,7 +91,7 @@ describe('rebaseResolving and pickStack in a real repo (Mq6LglPt)', () => {
   git('config', 'user.name', 'T');
   git('config', 'commit.gpgsign', 'false');
   const base = commit('feat: base', { [BUDGET_FILE]: file(1293, BASE), 'a.txt': 'a\n' });
-  // main: another landing raised the budget
+  // main: another pull request raised the budget
   const main = commit('feat: menus (X)', {
     [BUDGET_FILE]: file(1296, `${BASE} 2026-12-02, 1296: menus.`),
     'menus.txt': 'm\n',
@@ -107,7 +106,7 @@ describe('rebaseResolving and pickStack in a real repo (Mq6LglPt)', () => {
     'chips.txt': 'c\n',
   });
   commit('docs: note', { 'note.txt': 'n\n' });
-  const tip = commit('feat: more chips (B)', {
+  commit('feat: more chips (B)', {
     [BUDGET_FILE]: file(1296, `${BASE} 2026-12-02, 1295: chips. 2026-12-02, 1296: more.`),
   });
 
@@ -155,32 +154,15 @@ describe('rebaseResolving and pickStack in a real repo (Mq6LglPt)', () => {
     git('rebase', '--abort');
   });
 
-  it("a batch's stack takes a member that raised the budget too", () => {
-    git('checkout', '-q', '--detach', base);
-    const s = pickStack(root, [`${base}..${main}`, `${base}..${tip}`])!;
-    expect(s.took).toEqual([true]);
-    expect(budget().kb).toBe(1299);
-    expect(git('status', '--porcelain')).toBe('');
-  });
-
-  it('a branch that only lowered it: the rebase drops the emptied commit, the stack skips it', () => {
+  it('a branch that only lowered it: the rebase drops the emptied commit', () => {
     git('checkout', '-q', '-b', 'lower', base);
     commit('perf: smaller', { [BUDGET_FILE]: file(1290, BASE) });
-    const lowered = commit('feat: after', { 'after.txt': 'z\n' });
+    commit('feat: after', { 'after.txt': 'z\n' });
     const r = rebaseResolving(new Git(root), main);
     expect(r.ok).toBe(true);
     expect(r.notes).toEqual([expect.stringMatching(/kept main's 1296 KB/)]);
     expect(git('log', '--format=%s', `${main}..HEAD`)).toBe('feat: after');
     expect(budget().kb).toBe(1296);
-    git('checkout', '-q', '--detach', main);
-    const ours = commit('feat: ours', { 'ours.txt': 'o\n' });
-    git('checkout', '-q', '--detach', main);
-    const s = pickStack(root, [`${main}..${ours}`, `${base}..${lowered}`]);
-    expect(s?.took).toEqual([true]);
-    expect(git('log', '--format=%s', `${main}..HEAD`).split('\n')).toEqual([
-      'feat: after',
-      'feat: ours',
-    ]);
     expect(git('status', '--porcelain')).toBe('');
   });
 });

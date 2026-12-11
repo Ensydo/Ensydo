@@ -299,12 +299,12 @@ describe('ensydo mcp', () => {
     });
 
     // Paired as an agent after the server started: the next call uses it.
-    const chris = await account();
-    expect((await chris.ensydo('signup', TEST_APP_URL, chris.email)).code).toBe(0);
-    const pairing = await chris.ensydo('agent', 'add', 'Claude', '--json');
+    const carol = await account();
+    expect((await carol.ensydo('signup', TEST_APP_URL, carol.email)).code).toBe(0);
+    const pairing = await carol.ensydo('agent', 'add', 'Claude', '--json');
     const { code } = JSON.parse(pairing.out) as { code: string };
-    expect((await chris.ensydo('list', 'add', 'Shared work')).code).toBe(0);
-    expect((await chris.ensydo('share', 'Shared work', 'claude')).code).toBe(0);
+    expect((await carol.ensydo('list', 'add', 'Shared work')).code).toBe(0);
+    expect((await carol.ensydo('share', 'Shared work', 'claude')).code).toBe(0);
     expect((await box.ensydo('login', TEST_APP_URL, '--agent', code)).code).toBe(0);
 
     const lists = await call('list_lists');
@@ -315,13 +315,13 @@ describe('ensydo mcp', () => {
       'Agents have no Inbox; give --list',
     );
     const id = addedId(
-      (await call('add_task', { title: 'From Claude', list: 'Shared work', assign: chris.email }))
+      (await call('add_task', { title: 'From Claude', list: 'Shared work', assign: carol.email }))
         .text,
     );
     // The owner sees it, assigned to them, and their comment reaches the agent's activity.
-    expect((await chris.ensydo('ls', '--mine')).out).toContain(`${id}  From Claude`);
-    expect((await chris.ensydo('comment', id, 'Thanks!')).code).toBe(0);
-    expect((await chris.ensydo('done', id)).code).toBe(0);
+    expect((await carol.ensydo('ls', '--mine')).out).toContain(`${id}  From Claude`);
+    expect((await carol.ensydo('comment', id, 'Thanks!')).code).toBe(0);
+    expect((await carol.ensydo('done', id)).code).toBe(0);
     const activity = await call('recent_activity', { days: 1 });
     expect(activity.isError).toBe(false);
     expect(activity.text).toMatch(/completed "From Claude"/);

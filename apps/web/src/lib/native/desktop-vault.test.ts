@@ -75,7 +75,7 @@ describe("the desktop app's token", () => {
 });
 
 describe('logging out in the desktop app', () => {
-  it('tells the main process, which deletes the copies made before updates (crypto review D-B)', async () => {
+  it('tells the main process, which deletes the copies made before updates', async () => {
     vi.resetModules();
     const { native } = await import('./bridge');
     await native.loggedOut();

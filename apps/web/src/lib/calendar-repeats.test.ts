@@ -26,7 +26,7 @@ describe('repeats drawn ahead', () => {
   });
 
   it('keeps a month end and Feb 29 as the series does', () => {
-    // As stored: the rule names no day while the date is on its own (lXyyRhvb, 06#5: from Feb
+    // As stored: the rule names no day while the date is on its own (lXyyRhvb: from Feb
     // 28 on, the ghosts stayed on the 28th).
     const monthly = { freq: 'monthly' as const, interval: 1 };
     expect(repeatsAhead('2027-01-31', monthly, '2027-01-31', '2027-06-01')).toEqual([

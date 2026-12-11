@@ -451,7 +451,7 @@ describe('replies', () => {
 describe('what the sheet shows', () => {
   it('masks the account’s email', async () => {
     const { maskEmail } = await import('./send-feedback.svelte');
-    expect(maskEmail('christoph@example.org')).toBe('c•••@example.org');
+    expect(maskEmail('carol@example.org')).toBe('c•••@example.org');
   });
 
   it('the platform and the phone from an Android WebView', async () => {

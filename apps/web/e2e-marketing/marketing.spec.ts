@@ -73,7 +73,7 @@ for (const lang of LANGS) {
 
     test('the calendar on the desktop', async ({ browser }) => {
       // The week (the site says "a week in the calendar"), not the Month the calendar opens on
-      // since 5abf2cf8: November 2026 takes six Monday-first weeks in German, too short a row
+      // now: November 2026 takes six Monday-first weeks in German, too short a row
       // for Thursday's Teamplanung, which went under "n more".
       const { page } = await scene(browser, 'desktop', lang, {
         'ensydo:calendar-range': '"week"',

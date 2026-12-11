@@ -1,7 +1,7 @@
 /**
  * Every letter of the card's title goes in a straight line as the card opens out of its row and
- * closes back into it, on a phone and on a desktop. The user saw on a phone (Android Brave, the
- * font lab's type) that "the title does not move in a straight line" (card-title-jump): its size
+ * closes back into it, on a phone and on a desktop. On a phone (Android Brave, the
+ * font lab's type) the title didn't move in a straight line (card-title-jump): its size
  * changed on a stretch of its own while its first line moved on the ride's, so its last letter
  * went 4.6 px back towards its start and then out past it as the title grew. Moved and scaled on
  * one progress (ride.ts `planRide`), every point of it goes straight from where it starts to
@@ -22,7 +22,7 @@ import { openStage } from './stage';
 /**
  * A short title on both, and a long one on a desktop: a scaled title a fraction of a per cent off
  * its row's width is a fraction of a pixel off at its end on "Call Ana back", under `OFF`, and
- * 1.1 px on a title four times as long. The user saw that one "grow a bit" as a card closed
+ * 1.1 px on a title four times as long. That one grew a bit as a card closed
  * (Brave on Linux at 1.25x, the font lab's letter spacing per text size, -0.0085em on the row's
  * and -0.011em on the card's: the card's title scaled down came out 0.4 % narrower than its row's
  * and stepped out to it as the row showed; red here on that build, 1.1 px at 1x and 1.25x). That
@@ -36,7 +36,7 @@ const TYPES = {
   own: '',
   tracked: ':where(body, body *) { letter-spacing: -0.01em; }',
   // The row's title further in than the card's: its letters go back left as the title grows
-  // (the user's font lab list on a phone, its first letter 4.6 px left, its last 3.3 px right)
+  // (the font lab's list on a phone, its first letter 4.6 px left, its last 3.3 px right)
   inset: '[data-testid=task] :has(> [data-testid=task-title]) { padding-left: 8px; }',
   // Both, the geometry of the font lab's Recommended type over its desktop list (its letter
   // spacing, −0.01em, and its rows' titles further in than the card's; the app's own Inter, not

@@ -144,7 +144,7 @@ test('a table column of task links is as wide as its chips, not their whole titl
   const origin = new URL(baseURL!).origin;
   await setUp(a, `e2e-clink-table-${Date.now()}`, async (s) => {
     await s.tasks(s.inbox, [...titles, 'Has the table']);
-    // As agents write them: the task's code as the link's text.
+    // As the CLI writes them: the task's code as the link's text.
     const rows = titles.map((t) => {
       const code = linkCode(s.inbox.tasks[t]!);
       return `| [${code}](${origin}/t/${code}) | Yes |`;

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * dev/android-smoke.sh's verdict after a shard's rerun alone: the release gate's quarantine rule
  * (dev/gate.sh), so a quarantined test red alone on the phone doesn't gate (xwDCAq4O: release
- * 0.662.0 stopped on path-phone-one, quarantined since IkdPATd9). The logs are as run 8238's.
+ * 0.662.0 stopped on path-phone-one, quarantined since IkdPATd9). The logs are shaped like a real run's.
  */
 const script = new URL('../../../dev/android-smoke.sh', import.meta.url).pathname;
 const one = 'e2e-motion/card-frames.spec.ts:124:3 › frames path-phone-one';
@@ -52,9 +52,7 @@ describe('android-smoke.sh verdict', () => {
   it("a quarantined test red alone doesn't gate, and is counted", () => {
     const out = verdict(1, first(one), rerun(one), [id(one)]);
     expect(out.at(-1)).toBe('VERDICT=0 QUARANTINED=1 VFLAKY=0');
-    expect(out[0]).toBe(
-      `QUARANTINED (red, but doesn't gate; https://app.ensydo.com/t/IkdPATd9): ${id(one)}`,
-    );
+    expect(out[0]).toBe(`QUARANTINED (red, but doesn't gate; task IkdPATd9): ${id(one)}`);
   });
 
   it('counts what passed alone as flaky when the rest is quarantined', () => {

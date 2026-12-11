@@ -4,9 +4,9 @@
  * in releases that built it: src/wear.ts) to the Wear OS internal track. Builds move on to closed
  * testing and production by hand, in the Play Console.
  *
- * release.yaml's `play` job (after `android`, which attaches the bundles) and play.yaml (by hand,
- * for any release: when Play was down or the key didn't exist yet) run `play-upload <tag>`: it
- * downloads the release's bundles from Gitea and, per bundle, opens an edit with the Play
+ * release.yml's `play` job (after `android`, which attaches the bundles) runs `play-upload <tag>`
+ * (gh-release.ts; again with "Re-run failed jobs" when Play was down): it downloads the release's
+ * bundles and, per bundle, opens an edit with the Play
  * Developer API (androidpublisher v3), uploads the bundle unless Play has its versionCode already
  * (a rerun), sets the track's release (named after the version, `completed`: internal testing has
  * no review, with the changes as its notes) and commits. DRY=1 validates the edit and deletes it
@@ -23,7 +23,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebStream } from 'node:stream/web';
 import { setTimeout as delay } from 'node:timers/promises';
-import { backoff, type Release, transient } from './gitea.ts';
+import { backoff, type Release, transient } from './common.ts';
 import { versionCode, WEAR_AAB } from './wear.ts';
 
 /** The Play app */
@@ -184,7 +184,7 @@ export async function publish(
   }
 }
 
-/** Downloads a release file (`url`: its browser_download_url) to `dir`, tried again like Gitea's API calls */
+/** Downloads a release file (`url`: its browser_download_url) to `dir`, tried again like the API calls */
 export async function download(
   url: string,
   token: string,
@@ -222,7 +222,7 @@ export interface UploadDeps {
 
 /**
  * The step (`play-upload <tag>`): the release's bundles onto Play's internal tracks. Each bundle
- * is tried; the first failure is thrown once all were (the job goes red, ensydo-ship warns).
+ * is tried; the first failure is thrown once all were (the job goes red).
  */
 export async function upload(tag: string, d: UploadDeps): Promise<'skipped' | 'none' | 'done'> {
   if (!d.key) {
@@ -233,9 +233,7 @@ export async function upload(tag: string, d: UploadDeps): Promise<'skipped' | 'n
   if (!rel) throw new Error(`no release ${tag}`);
   const bundles = bundlesOf(rel);
   if (!bundles.length) {
-    d.log(
-      `${tag} has no .aab attached (built without the upload key, or pruned): nothing for Google Play`,
-    );
+    d.log(`${tag} has no .aab attached (built without the upload key): nothing for Google Play`);
     return 'none';
   }
   const version = tag.replace(/^v/, '');

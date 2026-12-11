@@ -32,8 +32,8 @@ try {
     git('fetch', '--quiet', '--depth=1', 'origin', 'main');
     base = git('rev-parse', 'FETCH_HEAD');
   } catch {
-    // Some runners' checkouts can't fetch (no credentials for origin): the box's check and
-    // dev/land's run the ratchet against origin/main before anything lands.
+    // Some checkouts can't fetch (no credentials for origin): CI's check runs the ratchet
+    // against main before anything merges.
     console.log('suppressions-shrink: no origin/main to fetch here, skipped');
     process.exit(0);
   }

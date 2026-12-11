@@ -21,7 +21,7 @@ Follows [Quick add reads both languages](quick-add-reads-both-languages.md). Row
   "every morning", "jeden Abend" (daily at the part of the day's time, from the next one).
   These are read whole, not partly.
 - **Priority:** "!1" to "!3" are low to high, **as the keys 1–3 on an open task** (Shortcuts:
-  "1 low, 2 medium, 3 high"). **Why:** Todoist's order (!1 high) would contradict the app's own
+  "1 low, 2 medium, 3 high"). **Why:** the reverse order (!1 high) would contradict the app's own
   keyboard, so the keys win. "!!" and "p1" stay text.
 - **Date ranges** keep the range in the title and start on the first day: a deadline means "must
   be done by", not a holiday's last day.

@@ -89,7 +89,6 @@ export function syncRoutes(
             where id = ${sessionId} and sync_protocol is distinct from ${req.protocol ?? 0}`;
         const page = await pull(sql, c.var.user.id, req.cursors, {
           epoch: req.epoch,
-          mirror: config.mirror,
           discovery,
         });
         // Every key this server holds is of this generation (migration 037 forgot the others).

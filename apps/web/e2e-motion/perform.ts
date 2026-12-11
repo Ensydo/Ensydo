@@ -115,7 +115,7 @@ export async function writeNew(page: Page, text: string) {
     );
   await focused(false).catch(() => focused(true));
   // In one go: typed key by key while its card opens, a long title's every new line pushed
-  // what's below by a line at once (text wrapping, not the motion: path-agents-new).
+  // what's below by a line at once (text wrapping, not the motion: path-long-new).
   await page.keyboard.insertText(text);
   const written = await page
     .locator(field)

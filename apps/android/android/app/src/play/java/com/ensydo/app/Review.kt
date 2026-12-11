@@ -5,7 +5,7 @@ import com.google.android.play.core.review.ReviewManagerFactory
 
 /**
  * The store review prompt in the Play build: Google's In-App Review API, its own card over the
- * app (https://app.ensydo.com/t/BSEQ5pHl). Never our own question first (Google forbids review
+ * app (BSEQ5pHl). Never our own question first (Google forbids review
  * gating). The web code decides when (review-prompt.ts); Play decides whether the card shows (its
  * own quota) and never says whether it did. Only when Play installed the app (Installer).
  */

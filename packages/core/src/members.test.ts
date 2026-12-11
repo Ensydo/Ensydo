@@ -67,7 +67,7 @@ async function sharedList(world: World, ann: Person, people: Person[]) {
   return list;
 }
 
-describe('someone invited after a key rotation (04#1)', () => {
+describe('someone invited after a key rotation', () => {
   it('reads what was written before it and can write', async () => {
     const world = new World();
     const [ann, bob, cy] = [
@@ -117,7 +117,7 @@ describe('someone invited after a key rotation (04#1)', () => {
 const sealedBy = async (from: Person, to: Person, message: object) =>
   sealForUser(message, to.info, (await from.engine.identity()).secretKey);
 
-describe('a share brings only key versions older than its own (crypto review S-A)', () => {
+describe('a share brings only key versions older than its own', () => {
   it('an invitation whose older keys hold its own version, a newer one or one twice is refused, nothing stored', async () => {
     const world = new World();
     const [ann, bob] = [await world.user('ann'), await world.user('bob')];
@@ -199,7 +199,7 @@ describe('a share brings only key versions older than its own (crypto review S-A
   });
 });
 
-describe('no invitation for a list the device is in, or holds keys of, plants a key (crypto review S-B)', () => {
+describe('no invitation for a list the device is in, or holds keys of, plants a key', () => {
   it('a made-up sender’s invitation naming only the next version of a list one is in: not offered, not joined', async () => {
     const world = new World();
     const [ann, bob] = [await world.user('ann'), await world.user('bob')];
@@ -335,7 +335,7 @@ describe('no invitation for a list the device is in, or holds keys of, plants a 
   });
 });
 
-describe('a handover is taken only fresh, and only to someone the list names (crypto review S-C)', () => {
+describe('a handover is taken only fresh, and only to someone the list names', () => {
   /** Ann's list with Bob, Cy and Dan; Bob's devices hold the key and Ann for its owner. */
   const setUp = async () => {
     const world = new World();
@@ -428,7 +428,7 @@ describe('a handover is taken only fresh, and only to someone the list names (cr
   });
 });
 
-describe('new key versions go only to people the list itself names (04#2)', () => {
+describe('new key versions go only to people the list itself names', () => {
   it('a rekey mark on a list never shared is left alone; a made-up member gets nothing', async () => {
     const world = new World();
     const ann = await world.user('ann');
@@ -497,7 +497,7 @@ describe('new key versions go only to people the list itself names (04#2)', () =
   });
 });
 
-describe("new key versions are taken only from the list's owner (04#3)", () => {
+describe("new key versions are taken only from the list's owner", () => {
   it('none from someone made up, from a member who is not the owner, or for an own list', async () => {
     const world = new World();
     const [ann, bob, cy] = [
@@ -585,7 +585,7 @@ describe("new key versions are taken only from the list's owner (04#3)", () => {
   });
 });
 
-describe('a profile share never brings a key for a list (audit 02-01)', () => {
+describe('a profile share never brings a key for a list', () => {
   it("none from someone made up or from a member, for an own list, a shared one or one's personal space", async () => {
     const world = new World();
     const [ann, bob, cy] = [
@@ -1190,7 +1190,7 @@ describe('profiles still open, but a profile key opens nothing else (tD53bfvE)',
   });
 });
 
-describe('profiles are taken only from people this user shares a list with (audit 02-02)', () => {
+describe('profiles are taken only from people this user shares a list with', () => {
   /** A profile space of `from`'s, its key sealed to `to` with `keys` (made-up older versions). */
   const profileShare = async (
     world: World,
@@ -1253,7 +1253,7 @@ describe('profiles are taken only from people this user shares a list with (audi
     // An unbroken run from version 1, as many as fit.
     const keys = Array.from({ length: 300 }, (_, i) => ({ version: i + 1, key }));
     const before = (await bob.engine.storage.bySpace(bob.id)).length;
-    // Versions newer than the message's own: no share message at all (crypto review S-A).
+    // Versions newer than the message's own: no share message at all.
     const odd = await profileShare(world, ann, bob, { version: 1, keys: keys.slice(1) });
     expect(await receiveShares(bob.acct, bob.engine, { profiles: true })).toMatchObject({
       gotKeys: false,
@@ -1267,7 +1267,7 @@ describe('profiles are taken only from people this user shares a list with (audi
     expect(await bob.engine.profileKey(space)).toBeDefined();
     expect(await bob.engine.spaceKey(space, 1)).toBeUndefined();
     expect(await bob.engine.spaceKey(space, 2)).toBeUndefined();
-    // A profile's key never rotates: another version is left on the server (audit 02-01).
+    // A profile's key never rotates: another version is left on the server.
     const later = await profileShare(world, ann, bob, { version: 301, keys });
     expect(await receiveShares(bob.acct, bob.engine, { profiles: true })).toMatchObject({
       gotKeys: false,
@@ -1293,7 +1293,7 @@ describe('an owner deletes their account (JdDcIzYx)', () => {
 
     // Before, Bob's devices still took Ann for the owner: no new key, and the mark stayed.
     await bob.housekeeping();
-    // Ann stays as `prior`, but Bob's device noted her gone before its key (crypto review M-C, M-B).
+    // Ann stays as `prior`, but Bob's device noted her gone before its key.
     expect(await listOwner(bob.engine, list)).toEqual({ user: bob.id, next: null, prior: ann.id });
     expect(await namedIn(bob.engine, list, ann.id)).toBe(false);
     expect(await version(bob, list)).toBe(2);
@@ -1310,7 +1310,7 @@ describe('an owner deletes their account (JdDcIzYx)', () => {
     expect(await cy.titles(list)).toEqual(['Eggs', 'Milk']);
   });
 
-  it('an old key message of the owner who left is taken no more once the list notes them gone (crypto review M-C)', async () => {
+  it('an old key message of the owner who left is taken no more once the list notes them gone', async () => {
     const world = new World();
     const [ann, bob, cy] = [
       await world.user('ann'),
@@ -2229,7 +2229,7 @@ describe('the identity reset (M51bVT2d): every key changes once, shared lists ke
   });
 });
 
-describe('a handover names only an heir the list vouches for (crypto review M-A)', () => {
+describe('a handover names only an heir the list vouches for', () => {
   /** What was sealed to someone, opened with their real key. */
   const openedBy = async (world: World, p: Person) =>
     (await world.opened({ id: p.id, ...(await p.engine.shareIdentity()) })) as {
@@ -2269,7 +2269,7 @@ describe('a handover names only an heir the list vouches for (crypto review M-A)
   });
 });
 
-describe('someone who went on their own is noted as gone at the next key (crypto review M-B)', () => {
+describe('someone who went on their own is noted as gone at the next key', () => {
   it('a server listing a leaver or a decliner again gets them no later key', async () => {
     const world = new World();
     const [ann, bob, cy, dee] = [
@@ -2313,7 +2313,7 @@ describe('someone who went on their own is noted as gone at the next key (crypto
     await leaveList(cy.s, await cy.lists(), { id: list });
     await ann.housekeeping();
     await inviteToList(ann.s, await ann.lists(), { id: list, name: 'Groceries' }, cy.info);
-    // As the app: a sync first, so Cy's device no longer counts itself in the list (crypto review S-B).
+    // As the app: a sync first, so Cy's device no longer counts itself in the list.
     await cy.engine.sync();
     expect(await cy.accept()).toBe(1);
     await removeFromList(ann.s, await ann.lists(), { id: list }, bob.id);
@@ -2322,7 +2322,7 @@ describe('someone who went on their own is noted as gone at the next key (crypto
   });
 });
 
-describe("the server's word that the owner left can be undone by the owner (crypto review M-C)", () => {
+describe("the server's word that the owner left can be undone by the owner", () => {
   it('a member who followed a made-up heir still takes the real owner’s next key', async () => {
     const world = new World();
     const [ann, bob, cy, dan] = [
@@ -2353,7 +2353,7 @@ describe("the server's word that the owner left can be undone by the owner (cryp
   });
 });
 
-describe('a handover ends the list’s read-only link with a new key (crypto review M-D)', () => {
+describe('a handover ends the list’s read-only link with a new key', () => {
   it('the members are told of the new owner with a version the link never had', async () => {
     const world = new World();
     const [ann, bob, cy] = [
@@ -2394,7 +2394,7 @@ describe('a handover ends the list’s read-only link with a new key (crypto rev
   });
 });
 
-describe("a fresh device takes the server's owner only if the list names them (crypto review M-E)", () => {
+describe("a fresh device takes the server's owner only if the list names them", () => {
   it('none for a member the server made owner while withholding the owner record', async () => {
     const world = new World();
     const [ann, bob] = [await world.user('ann'), await world.user('bob')];
@@ -2448,7 +2448,7 @@ describe("a fresh device takes the server's owner only if the list names them (c
     await bob.housekeeping();
     expect(await version(bob, list)).toBe(2);
     expect(await cy.housekeeping()).toMatchObject({ gotKeys: true });
-    // Before, Bob's key ended the fallback (`next` cleared, crypto review S-C).
+    // Before, Bob's key ended the fallback (`next` cleared).
     expect(await listOwner(cy.engine, list)).toEqual({ user: bob.id, next: null, prior: ann.id });
     m.set(ann.id, 'owner');
     m.set(bob.id, 'editor');

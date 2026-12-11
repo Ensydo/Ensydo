@@ -137,7 +137,7 @@ describe('analyze', () => {
 
   it('calls a move next to a stalled frame jank, the same move between drawn frames a jump (jG4rVvFl)', () => {
     // A card's last step of growing before a switch stops it, a frame after a 316 ms stall (a
-    // busy runner, release 7080's switch-down › open-switch).
+    // busy runner, a release run's switch-down › open-switch).
     const card = (t: number, h: number, busy?: number): Frame => ({
       t,
       boxes: { 'float:Call the plumber': { x: 100, y: 107 - (h - 34) / 10, w: 400, h, o: 1 } },

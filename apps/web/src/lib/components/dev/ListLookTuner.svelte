@@ -420,7 +420,7 @@
           <button type="button" class="primary" onclick={load}>Add</button>
         {/if}
         <p class="hint flush">
-          Saved in this browser only. “Copy all mine” to keep them elsewhere or send them to Claude.
+          Saved in this browser only. “Copy all mine” to keep them elsewhere.
         </p>
       </details>
 

@@ -1,6 +1,6 @@
 /**
  * A tip put away without Got it (a tap elsewhere, Escape, its button gone) is snoozed, not seen
- * (https://app.ensydo.com/t/Ua8ycKE5): it shows again on a later start, up to
+ * (Ua8ycKE5): it shows again on a later start, up to
  * `SNOOZES` more times, and only then counts as seen. A stray tap no longer loses it for good.
  */
 export const SNOOZES = 2;

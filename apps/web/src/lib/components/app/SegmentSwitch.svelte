@@ -6,7 +6,7 @@
 
   /**
    * A choice of a few, looking like the app's other switchers (the tool switcher's raised choice
-   * with its icon, gliding to the one picked): the phone's All day / Time (the user, 2026-12-03),
+   * with its icon, gliding to the one picked): the phone's All day / Time (2026-12-03),
    * a routine's Share's With people / In a list (2026-12-04).
    */
   let {

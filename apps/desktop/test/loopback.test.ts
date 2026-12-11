@@ -37,7 +37,7 @@ describe('the login redirect on 127.0.0.1', () => {
     await expect(fetch(`http://127.0.0.1:${timedOut.port}${LOGIN_PATH}`)).rejects.toThrow();
   });
 
-  it("keeps listening through requests that aren't this login's (audit 09-03)", async () => {
+  it("keeps listening through requests that aren't this login's", async () => {
     const arrived: string[] = [];
     const login = await listenForLogin('mine', (url) => arrived.push(url));
     const base = `http://127.0.0.1:${login.port}${LOGIN_PATH}`;

@@ -166,7 +166,7 @@ async function shell(req: Request | string): Promise<Response> {
 
 /**
  * What the browser answers from the cache without starting this worker (Static Routing API,
- * Chromium 123+ incl. Brave): starting it took up to a second (HyperDX, `app start`'s
+ * Chromium 123+ incl. Brave): starting it took up to a second (the telemetry, `app start`'s
  * html with the worker: p50 39 ms, p90 1011 ms; without one p90 186 ms). The app's start (`/`,
  * no query: links with one, the share target and the motion stage need the handler below) and
  * its immutable files. A miss goes to the network, as the handler would.
@@ -184,7 +184,7 @@ type RouterInstallEvent = ExtendableEvent & { addRoutes?: (rules: unknown) => Pr
 /**
  * Puts the shell under one of the app's addresses (a list, a task, …), so the next version
  * answers it from the cache too: browsers reopen a tab at the address it was showing (Brave on
- * phones nearly always, per HyperDX), which ROUTES' `/` doesn't match. The routes can only
+ * phones nearly always, per the telemetry), which ROUTES' `/` doesn't match. The routes can only
  * be set while a version installs, so this version's handler goes on answering it.
  */
 async function remember(pathname: string) {

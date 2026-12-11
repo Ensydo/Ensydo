@@ -4,8 +4,8 @@
  * whole pixels"): the motion probe sees boxes, this sees the letters. A title that should stand
  * still but lands a pixel off for a frame is the jitter a 1x screen shows and a phone hides.
  *
- *   pnpm --filter @ensydo/web exec vite dev --port 58007     (or any dev server)
- *   pnpm --filter @ensydo/server exec tsx ../web/dev/pixel-check.ts http://127.0.0.1:58007
+ *   pnpm --filter @ensydo/web exec vite dev     (or any dev server; WEB_PORT moves it from 5173)
+ *   pnpm --filter @ensydo/server exec tsx ../web/dev/pixel-check.ts http://127.0.0.1:5173
  *
  * Runs the motion lab's stage (no server, demo data) with its animations slowed down (SPEED,
  * 0.2: the app's own animation speed, so its timers wait along; the browser's clock can't be
@@ -32,7 +32,7 @@ import { scenarioById, VIEWPORTS, type Scenario } from '../src/lib/motion-lab/sc
 
 type Action = 'open' | 'close' | 'switch' | 'add';
 
-const base = process.argv[2] ?? 'http://127.0.0.1:58007';
+const base = process.argv[2] ?? 'http://127.0.0.1:5173';
 const CARD_SCENARIOS = [
   'list',
   'list-end',

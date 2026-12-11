@@ -5,8 +5,8 @@
   import ViewOptions from './ViewOptions.svelte';
 
   /**
-   * The phone's View sheet for Tasks (ViewSheet, "view:
-   * let's go with desktop (hide the keyboard shortcuts)"): the desktop header's View options
+   * The phone's View sheet for Tasks (ViewSheet: as
+   * on desktop, without the keyboard shortcuts): the desktop header's View options
    * (ViewOptions) in place, with the props PageHeader gives them, without the key hints.
    * Desktop-only rows that do nothing on a phone (Width, tasks opening beside the list) are left
    * out; Tasks open is the phone's (in place or a sheet).

@@ -3,7 +3,7 @@ import TurndownService from 'turndown';
 
 /**
  * Injected into the page being saved (chrome.scripting, in the extension's isolated world): its
- * article as Markdown, like One-Click TickTick's page content. Defines `ensydoClip` for the
+ * article as Markdown. Defines `ensydoClip` for the
  * background script to call (sw.ts, `pageContent`), so the libraries load once per page.
  */
 

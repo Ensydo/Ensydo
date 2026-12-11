@@ -1,5 +1,7 @@
 # A list's sections are an outline in its margin, and nothing sticks on top of it
 
+> **Superseded** in part by [The islands](islands.md): phones' header no longer names the section in view; it always shows the list's title, and the bottom bar's quick switcher jumps between sections.
+
 - **Desktop: the sections are an outline in the margin left of the list** (`SectionOutline`,
   `lib/section-outline.ts`). Their names, 27 px apart and cut after 22 characters, while the margin
   has 230 px (48 to the list, 150 for the names, 32 to the edge); short ticks 14 px apart, with

@@ -4,7 +4,7 @@ import { SWIPE_ACTIONS } from './swipe';
 import { snooze } from './tip-snooze';
 
 /**
- * One-time tips on the fast ways to do things (https://app.ensydo.com/t/LwYcbCn5):
+ * One-time tips on the fast ways to do things (LwYcbCn5):
  * a bubble next to the button shows once the slow way was used a few times, and never once the
  * fast way was. Not in the first session, at most one a day. A tip is seen once Got it was pressed
  * (or the fast way used); put away any other way it's snoozed and comes again on a later start, a

@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Ensydo Sync bought in the Play build (https://app.ensydo.com/t/H4wPz55r): Google Play Billing,
+ * Ensydo Sync bought in the Play build (H4wPz55r): Google Play Billing,
  * thin on purpose. The web code (lib/store/google-play.ts) picks the price and the offer, sends
  * the purchase token to the server (POST /api/billing/verify), and the server checks it with Google
  * and acknowledges it. Here: Play's products with their offers and localized prices, the purchase

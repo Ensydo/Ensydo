@@ -13,7 +13,7 @@ The crypto, merge and sync are JavaScript (core), so native code can't read or c
 
 **No live updates** ([why](../decisions/the-android-app-runs-only-its-apk-s-web-code.md), v5HB8aXi): the app runs only the web code its APK brings. A newer version comes from Google Play's In-App Updates (`play-update.ts`) or, outside Play, as the release's APK offered in the account menu (`native/update.ts`, from the server's `/api/app/releases`). Phones that took a live update before fall back to the APK's code on the new APK's first start (Capacitor's `isNewBinary` clears `serverBasePath`); `OldLiveUpdates.kt` deletes the old updater's bundles.
 
-**Google Play** (apps/android/README.md, "Google Play internal testing"; [why](../decisions/releases-upload-to-play-internal-testing.md)): release.yaml's `play` job, after `android`, puts the release's `-play.aab` (and `-wear.aab` when built) on Play's internal tracks with the Play Developer API (`packages/release/src/play.ts`), skipped without the secret `PLAY_SERVICE_ACCOUNT_B64`; a red `play` job holds nothing back (ensydo-ship warns). `.gitea/workflows/play.yaml` runs it again for any release.
+**Google Play** (apps/android/README.md, "Google Play internal testing"; [why](../decisions/releases-upload-to-play-internal-testing.md)): release.yml's `play` job, after `android`, puts the release's `-play.aab` (and `-wear.aab` when built) on Play's internal tracks with the Play Developer API (`packages/release/src/play.ts`), skipped without the secret `PLAY_SERVICE_ACCOUNT_B64`; a red `play` job holds nothing back. Re-running the failed `play` job on its release run uploads again (the newest release only).
 
 What native code does with them:
 

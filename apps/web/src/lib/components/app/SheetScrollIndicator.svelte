@@ -8,8 +8,8 @@
    * (ScrollIndicator.svelte), it stays while the sheet rests: a sheet is opened to be read, and
    * what's below its edge is easy to miss. It runs along the part that scrolls
    * (`data-sheet-scroll`; of several, the one in sight: Settings' list and section), clear of
-   * the sheet's round corners and its footer. Half open too (7rhbe5tw, Cf39MnzJ: Browse "not
-   * obvious that I can scroll to see more"): there it says the sheet holds more below the screen's
+   * the sheet's round corners and its footer. Half open too (7rhbe5tw, Cf39MnzJ: in Browse it
+   * wasn't clear that there's more to scroll to): there it says the sheet holds more below the screen's
    * edge, its thumb as long as the share in sight. Not only sheets: what else is opened over the
    * page to be read (an in-place menu, Browse's card) passes its root as `sheet`, and `scroll`
    * for its scrollers when they aren't marked `data-sheet-scroll`.

@@ -75,3 +75,34 @@ export function withArchive(
   const archived = new Set(old.map((r) => r.tag));
   return [...releases.filter((r) => !r.tag || !archived.has(r.tag)), ...old];
 }
+
+/** Scopes of the maintainers' tooling: CI, the release tool, dev labs. Readers of the site don't use them. */
+const TOOLING_SCOPES = new Set(['release', 'ci', 'dev', 'deploy', 'ops', 'lab', 'e2e']);
+/** A trailing `(AbCd1234)` or `(AbCd1234, EfGh5678)`: the task codes a subject ends with */
+const TRAILING_GROUP = /\s*\(([A-Za-z0-9]{8}(?:, [A-Za-z0-9]{8})*)\)$/;
+
+/** A line's text without the task codes at its end (a word in brackets, like "(strength)", stays) */
+export function withoutCodes(text: string): string {
+  const m = TRAILING_GROUP.exec(text);
+  if (!m || m[1]!.split(', ').some((part) => /^[a-z]+$/.test(part))) return text;
+  return text.slice(0, m.index);
+}
+
+/**
+ * The changelog as the site shows it: lines about the maintainers' tooling (`TOOLING_SCOPES`)
+ * only counted as internal, and task codes left out (they point at a private
+ * tracker).
+ */
+export function forReaders(releases: ChangelogRelease[]): ChangelogRelease[] {
+  return releases.map((r) => {
+    let dropped = 0;
+    const groups = Object.fromEntries(
+      Object.entries(r.groups).map(([k, lines]) => {
+        const kept = lines.filter((l) => !(l.scope && TOOLING_SCOPES.has(l.scope)));
+        dropped += lines.length - kept.length;
+        return [k, kept.map((l) => ({ ...l, text: withoutCodes(l.text) }))];
+      }),
+    ) as ChangelogRelease['groups'];
+    return { ...r, groups, internal: r.internal + dropped };
+  });
+}

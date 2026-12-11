@@ -3,7 +3,7 @@ import { account, settingsTab, setUp, tasks, test, touchAgain } from './helpers'
 
 /**
  * With Send diagnostics off, something going wrong asks once for a report of that one error
- * (https://app.ensydo.com/t/8hkzzCvi; lib/asked-report.ts).
+ * (8hkzzCvi; lib/asked-report.ts).
  *
  * A guarded part fails on a `ensydo:crash-test` event (CrashProbe.svelte), as in crash.spec.ts.
  */

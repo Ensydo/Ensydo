@@ -1,7 +1,7 @@
 # Monthly and yearly repeats keep their day of month
 
 Monthly from Jan 31 goes Feb 28, Mar 31, Apr 30 (not stuck on the 28th after February); yearly
-from Feb 29 goes Feb 28 in common years and back to Feb 29 in leap years, like TickTick and Google.
+from Feb 29 goes Feb 28 in common years and back to Feb 29 in leap years, as calendars do.
 
 - **The rule gets an optional `day` (1–31)**, written by a completion or skip only while the date
   is cut short by a short month (Feb 28 for the 31st) and removed again once it's back on that

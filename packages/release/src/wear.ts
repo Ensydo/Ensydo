@@ -1,11 +1,9 @@
 /**
- * Whether a release builds the Wear OS watch app (GJqATrva), in release.yaml's `android` job. The
+ * Whether a release builds the Wear OS watch app (GJqATrva), in release.yml's `android` job. The
  * watch APK (`ensydo-<version>-<short>-wear.apk`) is attached only when the watch's code changed
  * since the newest release that has one, so a watch isn't asked to update for every phone
  * release. The server offers the newest release that has one (apps/server/src/releases.ts, `wear`;
- * `/api/app/latest/wear`). When that release is pruned (the newest 10 keep theirs, steps.ts
- * `prune`), no release has one any more and the next release builds it again, so the download
- * never goes away for long.
+ * `/api/app/latest/wear`). Releases are never deleted, so that download stays.
  *
  * Google Play (cr66aKDC): the same step also builds the watch's App Bundle
  * (`ensydo-<version>-<short>-wear.aab`, signed with the upload key like the phone's `-play.aab`).
@@ -18,12 +16,12 @@
  *
  * Its versionCode (`versionCode`): every bundle of one Play app needs its own code, and the phone
  * and the watch both start from the commit count, so the watch adds WEAR_CODE_OFFSET. The watch
- * APK on Gitea gets the same code as the bundle, so a watch that came from Play still updates from
- * Gitea and back; it only goes up (the server matches watch APKs by version name, not by code).
+ * APK on the release gets the same code as the bundle, so a watch that came from Play still updates
+ * from the release and back; it only goes up (the server matches watch APKs by version name, not by code).
  */
 import type { Git } from './git.ts';
-import type { Release } from './gitea.ts';
-import { type Ctx, newer } from './steps.ts';
+import type { Release } from './common.ts';
+import { newer } from './common.ts';
 
 /** The watch app's Gradle module */
 export const WEAR_DIR = 'apps/android/android/wear';
@@ -43,10 +41,10 @@ export const WEAR_PATHS = [
   'apps/android/android/gradlew',
 ];
 
-/** The watch APK's file name (release.yaml), as the server matches it */
+/** The watch APK's file name (release.yml), as the server matches it */
 export const WEAR_APK = /^ensydo-\d+\.\d+\.\d+(?:\+\d+)?-[0-9a-f]{7,40}-wear\.apk$/;
 
-/** The watch's App Bundle for Google Play (release.yaml) */
+/** The watch's App Bundle for Google Play (release.yml) */
 export const WEAR_AAB = /^ensydo-\d+\.\d+\.\d+(?:\+\d+)?-[0-9a-f]{7,40}-wear\.aab$/;
 
 /** The phone's App Bundle: a release with it was built with the upload key, so it has the watch's too */
@@ -117,30 +115,4 @@ export function changedSince(git: Git, from: string, sha: string): string[] | nu
 /** Whether the commit has the watch's module */
 export function hasModule(git: Git, sha: string): boolean {
   return git.run('ls-tree', '--name-only', sha, `${WEAR_DIR}/`) !== '';
-}
-
-/**
- * The step (`wear <sha> <tag> <build>`): prints why and outputs build=true|false and code (the
- * watch's versionCode for the phone's `build`).
- */
-export async function step(
-  ctx: Ctx,
-  sha: string,
-  tag: string,
-  build: number,
-): Promise<WearDecision> {
-  const code = versionCode(build);
-  const exists = hasModule(ctx.git, sha);
-  const d = decide({
-    sha,
-    tag,
-    exists,
-    // Only read when it matters: the module exists.
-    releases: exists ? await ctx.gitea.releases() : [],
-    changed: (from) => changedSince(ctx.git, from, sha),
-  });
-  ctx.log(`watch app: ${d.build ? 'build' : 'skip'}: ${d.why}`);
-  ctx.output('build', String(d.build));
-  ctx.output('code', String(code));
-  return d;
 }

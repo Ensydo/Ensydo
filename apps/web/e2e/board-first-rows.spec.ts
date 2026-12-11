@@ -4,7 +4,7 @@ import { test, setUp, TASK_ROWS } from './helpers';
 // A board's first frame after its data is read built a screen of list rows (the shortest a row
 // can be) in every column, though its cards are taller: ~3× the cards that fit, and the long
 // frame billed to IndexedDB's onsuccess (the read the first render follows) was the biggest
-// source of long frames on prod (80TYXFAJ: p50 289 ms, up to 932 ms, on 99–199-card boards).
+// source of long frames in the field (80TYXFAJ: hundreds of ms on boards of a hundred cards or more).
 // The next chunk of a long column, a screen ahead, came in right after it in one
 // IntersectionObserver callback (another ~a screen of cards in one frame). Now a column gets the
 // cards that fit at this device's card height (remembered from the last board drawn), and chunks

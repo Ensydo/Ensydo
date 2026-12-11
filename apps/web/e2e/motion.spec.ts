@@ -9,11 +9,11 @@ const SLIDE_MS = 200;
 
 /**
  * Some frame has the row between where it started and where it ended: it glided, not jumped.
- * A busy runner's renderer sometimes draws no frame for a while (yWoCS3eQ, run 5353): when the
+ * A busy runner's renderer sometimes draws no frame for a while (yWoCS3eQ): when the
  * frames before and after the move are that far apart, the slide went by unseen and there's
  * nothing to judge (noted on the test). A jump is two frames in a row at its
  * two ends, the second exactly where it ends. (A slide eases out: a frame late in it, after a
- * 200 ms gap, was a fifth of a pixel short of the end; dev run 5439.)
+ * 200 ms gap, was a fifth of a pixel short of the end in one run.)
  */
 function expectGlided(fs: Frame[], what: string) {
   const [first, last] = [fs[0]!.top, fs.at(-1)!.top];

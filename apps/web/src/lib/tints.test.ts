@@ -117,8 +117,8 @@ describe('the brand (lib/brand.ts)', () => {
   });
 
   it('keeps the gradient label readable on the page: its first colour 4.5:1, its last 3:1', () => {
-    // The label starts in the first colour and only its far end reaches the last (user,
-    // 2026-12-09: the brand's colours on the page's surface, picked at a little under 4.5:1 there)
+    // The label starts in the first colour and only its far end reaches the last
+    // (2026-12-09: the brand's colours on the page's surface, picked at a little under 4.5:1 there)
     for (const theme of ['light', 'dark'] as const) {
       const b = brand(theme);
       const [from, to] = [b.labelFrom, b.labelTo].map((c) => {

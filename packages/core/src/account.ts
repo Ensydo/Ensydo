@@ -365,7 +365,7 @@ async function keysDisagree(
   }
   // Keys kept from having been in the list (left, removed): a real invitation sends the versions
   // before its newest, so it names one of them. One naming none (only versions after them) would
-  // have this device write under a key someone made up (crypto review S-B).
+  // have this device write under a key someone made up.
   if (!confirmed && (await heldVersions(engine, message.spaceId)) > 0) return true;
   // Writes go under the newest of the unbroken run from version 1 (currentKeyId): a version 1
   // kept from before, with a gap up to the oldest the invitation names (a list rotated past what
@@ -410,11 +410,11 @@ export async function takeInvitation(
 ): Promise<ShareMessage> {
   const message = await openSpaceKey(engine, share);
   // Already in it: an invitation can only bring keys someone made up, or an owner from before
-  // (a replayed one), crypto review S-B.
+  // (a replayed one).
   if (await inSpace(engine, message.spaceId)) throw new KeyConflictError();
   if (await keysDisagree(engine, message)) throw new KeyConflictError();
   await storeSpaceKey(engine, message);
-  // The key known already keeps its mark: security codes compared stay compared (audit 02-09).
+  // The key known already keeps its mark: security codes compared stay compared.
   const known = await checkKey(engine, share.from);
   await trustContact(engine, share.from, verified || (known.status === 'known' && known.verified));
   const { owner } = message;
@@ -445,7 +445,7 @@ async function pinKey(engine: SyncEngine, user: NonNullable<ShareMessage['owner'
  * one the owner is handing it to), from the key this user knows for them: no one else's are
  * taken, and none for a list this user owns (A57iWmtk). The owner noted before this user's
  * devices took the server's word that they left (`prior`) still counts, also when this user is
- * the owner since, while the list names them (crypto review M-C).
+ * the owner since, while the list names them.
  */
 async function fromListOwner(engine: SyncEngine, share: IncomingShare): Promise<boolean> {
   const owner = await listOwner(engine, share.spaceId);
@@ -458,7 +458,7 @@ async function fromListOwner(engine: SyncEngine, share: IncomingShare): Promise<
     return (await checkKey(engine, share.from)).status === 'known';
   if (owner.user === engine.personalSpace) return false;
   if (share.from.id !== owner.user && share.from.id !== owner.next) return false;
-  // Whom it was going to, only while the list itself still names them (crypto review S-C).
+  // Whom it was going to, only while the list itself still names them.
   if (share.from.id !== owner.user && !(await namedIn(engine, share.spaceId, share.from.id)))
     return false;
   return (await checkKey(engine, share.from)).status === 'known';
@@ -469,7 +469,7 @@ async function fromListOwner(engine: SyncEngine, share: IncomingShare): Promise<
  * a space they know as anything else (a list or area they're in or own, one with a second key
  * version, or one an invitation now names). The server picks the space a share names; its key
  * is stored apart and opens only a profile (storeProfileKey, tD53bfvE), so this keeps the
- * contact from pointing at a list (audit 02-01, A57iWmtk).
+ * contact from pointing at a list (A57iWmtk).
  */
 async function mayBeProfile(
   engine: SyncEngine,
@@ -511,7 +511,7 @@ async function profileKeyFits(
  * Whether this user shares a list with someone, as their own devices know it: a list they're in
  * names them (a member, or someone invited) or has them for its owner, or they invite this user
  * now. Profiles go only to the people one shares lists with; from anyone else they'd be pushed on
- * the user unasked (audit 02-02). Someone in a list this user is only invited to counts once
+ * the user unasked. Someone in a list this user is only invited to counts once
  * they've joined it (the profile waits on the server until then).
  */
 async function sharesListWith(
@@ -553,9 +553,9 @@ async function namedInAny(
  * After a new key version from the owner: the one the list was being handed to sent it, so they
  * own it now; or the owner names whom they're handing it to, or, naming no one, that it's handed
  * to no one. What the message says of the owner counts only if it isn't older than the newest
- * version this device held before it (`held`): a replayed old handover changes nothing (crypto
- * review S-C). From the owner noted before the server said they left (`prior`), such a version
- * makes them the owner again (crypto review M-C); a handover leaves `prior` as it is.
+ * version this device held before it (`held`): a replayed old handover changes nothing.
+ * From the owner noted before the server said they left (`prior`), such a version
+ * makes them the owner again; a handover leaves `prior` as it is.
  */
 async function takeOwner(
   engine: SyncEngine,

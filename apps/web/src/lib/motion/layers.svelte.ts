@@ -8,7 +8,7 @@
  * card closing, a card's edge and background layers), and how many hold each: it's put back only
  * when the last lets go. Each kept its own before, and one card's opening ended by putting back
  * the list it shared with a card still closing there, whose box then stood 100 px up and left for
- * the rest of its closing (https://app.ensydo.com/t/0s9XKDiv).
+ * the rest of its closing (0s9XKDiv).
  */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 export const positionHolds = new Map<HTMLElement, { n: number; set: boolean }>();

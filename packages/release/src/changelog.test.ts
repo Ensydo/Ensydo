@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { parseLog, withArchive } from './changelog.ts';
+import { forReaders, parseLog, withArchive, withoutCodes } from './changelog.ts';
 
 const SCRIPT = new URL('../../../apps/site/dev/git-log.sh', import.meta.url).pathname;
 
@@ -153,5 +153,34 @@ describe('changelog', () => {
     expect(all.map((r) => r.tag)).toEqual([null, 'v0.4.0', 'v0.3.0', 'v0.2.0']);
     expect(all[2]!.groups).toEqual(archive[0]!.groups); // v0.3.0's notes from the old history
     expect(withArchive(all, [])).toEqual(all);
+  });
+
+  it('shows readers no tooling lines and no task codes, counting the lines left out as internal', () => {
+    const [r] = forReaders(
+      parseLog(
+        repo([
+          { subject: 'feat(web): due dates on the board (AbCd1234)' },
+          { subject: 'fix(release): the release keeps its place (EfGh5678)' },
+          { subject: 'perf(ci): faster shards' },
+          { subject: 'feat(dev): a lab for the list look' },
+          { subject: 'fix: two crashes on start (IjKl9012, mnOp3456)', tag: 'v0.2.0' },
+        ]),
+        '',
+        'v0.2.0',
+      ),
+    );
+    expect(r!.groups.feat).toEqual([{ scope: 'web', text: 'due dates on the board' }]);
+    expect(r!.groups.fix).toEqual([{ scope: null, text: 'two crashes on start' }]);
+    expect(r!.groups.perf).toEqual([]);
+    expect(r!.internal).toBe(3);
+  });
+
+  it('keeps a word in brackets at the end, and codes that are not at the end', () => {
+    expect(withoutCodes('weights in one place (strength)')).toBe('weights in one place (strength)');
+    expect(withoutCodes('Habits are Routines (Routinen) now')).toBe(
+      'Habits are Routines (Routinen) now',
+    );
+    expect(withoutCodes('a fix (Lfeebvja)')).toBe('a fix');
+    expect(withoutCodes('no code here')).toBe('no code here');
   });
 });

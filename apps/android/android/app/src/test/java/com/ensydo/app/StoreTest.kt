@@ -68,7 +68,7 @@ class StoreTest : AppTest() {
 
     @Test
     fun clearTakesTheAccountsNoticesAway() {
-        // Audit 08-03: logging out left others' comments and file names in the shade.
+        // Logging out left others' comments and file names in the shade.
         val nm = c.getSystemService(android.app.NotificationManager::class.java)
         ActivityNotice.show(c, "task:t1", "Anna commented", "the comment", "t1")
         DownloadNotice.show(c, android.net.Uri.parse("content://downloads/1"), "Invoice.pdf", "application/pdf")

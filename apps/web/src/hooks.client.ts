@@ -19,7 +19,7 @@ if (import.meta.env.DEV || window.__hotPath)
 // The motion lab's stage (lib/motion-lab/stage.ts) keeps device settings in memory, seeded with
 // the scenario's, so the playground never changes this browser's own settings. Before anything
 // reads them: the hooks load before the app's modules (and the app waits for this await). Loaded
-// here only: the scenarios aren't part of any other start (review 12#1, dev/start-check.ts).
+// here only: the scenarios aren't part of any other start (dev/start-check.ts).
 if (isMotionStage()) {
   const { stagePrefs } = await import('#lib/motion-lab/stage-prefs.js');
   const items = new Map(Object.entries(stagePrefs(stageConfig())));

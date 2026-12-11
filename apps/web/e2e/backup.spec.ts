@@ -169,7 +169,7 @@ test('backup: download, restore into a new account (another device), and merge i
 });
 
 /**
- * The recovery key's Download at setup saves a text file with the key (eCzIJd9X, review 08#7: it
+ * The recovery key's Download at setup saves a text file with the key (eCzIJd9X: it
  * goes through attachments' download(), which the Android app saves with DownloadsPlugin).
  */
 test('recovery key: Download saves it as a text file', async ({ browser }) => {

@@ -193,66 +193,6 @@ describe('SyncEngine', () => {
       expect(await storage.getMeta('syncEpoch')).toBe(E2);
     });
 
-    it("a mirror's new copy replaces everything here: nothing goes back, not even unsynced changes", async () => {
-      const server = new FakeServer();
-      server.epoch = E1;
-      server.mirror = true;
-      const storage = new MemoryStorage();
-      const engine = await SyncEngine.create({
-        storage,
-        transport: server.transport(),
-        userId,
-        masterKey: await generateKey(),
-        historyHoldMs: 0,
-      });
-      const inbox = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
-      const kept = await createItem(engine, inbox, { title: 'kept', order: 'a0' });
-      const gone = await createItem(engine, inbox, { title: 'deleted there', order: 'a1' });
-      await engine.sync();
-      // The next copy: the other server deleted one task for good meanwhile.
-      const copy = new Map(server.records);
-      for (const [key, r] of copy) if (r.id === gone) copy.delete(key);
-      const seq = server.seq;
-
-      // Here, before the copy comes: a synced task, an edit and a list, then unsynced changes.
-      const synced = await createItem(engine, inbox, { title: 'made here', order: 'a2' });
-      const mine = await createList(engine, { name: 'Mine', order: 'a1' });
-      await createItem(engine, mine, { title: 'in mine', order: 'a0' });
-      await updateItem(engine, kept, { title: 'kept, edited here' });
-      await engine.sync();
-      await purgeItems(engine, [synced]);
-      await createItem(engine, inbox, { title: 'not synced', order: 'a3' });
-      await storage.setMeta(META_REMINDERS_UPLOADED, 'fingerprint');
-
-      server.records = copy;
-      server.spaces = new Set([userId, inbox]);
-      server.seq = seq;
-      server.epoch = E2;
-      const pushes = server.pushes.length;
-      await engine.sync();
-
-      const titles = (await storage.all())
-        .flatMap((r) => (r.payload?.type === 'item' ? [r.payload.fields.title] : []))
-        .sort();
-      expect(titles).toEqual(['kept']);
-      expect((await storage.all()).some((r) => r.spaceId === mine)).toBe(false);
-      expect(await storage.dirty()).toEqual([]);
-      const sent = server.pushes.slice(pushes);
-      expect(sent.flatMap((p) => p.records)).toEqual([]);
-      expect(sent.flatMap((p) => p.purges ?? [])).toEqual([]);
-      expect(sent.flatMap((p) => p.delete_spaces ?? [])).toEqual([]);
-      expect(server.spaces.has(mine)).toBe(false);
-      expect(await storage.getMeta(META_REMINDERS_UPLOADED)).toBe('');
-      expect(await storage.getMeta('syncEpoch')).toBe(E2);
-      // Changes made after that sync as usual.
-      await updateItem(engine, kept, { title: 'kept, edited after' });
-      await engine.sync();
-      expect(await storage.dirty()).toEqual([]);
-      expect(server.pushes.slice(pushes).flatMap((p) => p.records.map((r) => r.id))).toContain(
-        kept,
-      );
-    });
-
     it('deletions made after the dump stay deleted: a purge, a move and a list, on this device or another', async () => {
       const server = new FakeServer();
       server.epoch = E1;
@@ -400,7 +340,7 @@ describe('SyncEngine', () => {
     });
   });
 
-  it('an old version of a description the server brings back does not undo the newer one (crypto review Y-B)', async () => {
+  it('an old version of a description the server brings back does not undo the newer one', async () => {
     const server = new FakeServer();
     const mk = await generateKey();
     const device = () =>
@@ -428,7 +368,7 @@ describe('SyncEngine', () => {
     }
   });
 
-  it('the identity generation never goes down, and a fresh device starts at this build’s (crypto review Y-E)', async () => {
+  it('the identity generation never goes down, and a fresh device starts at this build’s', async () => {
     const server = new FakeServer();
     let identity: number | undefined;
     const inner = server.transport();
@@ -467,7 +407,7 @@ describe('SyncEngine', () => {
     expect(await engine.identityEpoch()).toBe(2);
   });
 
-  describe('drops the server asks for (crypto review Y-G)', () => {
+  describe('drops the server asks for', () => {
     const E1 = '00000000-0000-4000-8000-0000000000e1';
     const E2 = '00000000-0000-4000-8000-0000000000e2';
 
@@ -802,7 +742,7 @@ describe('SyncEngine', () => {
 
   it('opens with one round of storage reads and no write when nothing changed (2Qf6W0KK)', async () => {
     // At an app start its reads wait behind the early read of the records: each one after
-    // another waited again (unlocked→ready ~400 ms on prod).
+    // another waited again (unlocked→ready took hundreds of ms).
     class CountingStorage extends MemoryStorage {
       rounds = 0;
       reading = 0;
@@ -1233,7 +1173,7 @@ describe('SyncEngine', () => {
       );
   });
 
-  it('does not open a record that failed to unpack again at the next sync (crypto review Y-C)', async () => {
+  it('does not open a record that failed to unpack again at the next sync', async () => {
     const server = new FakeServer();
     const opened: string[] = [];
     const engine = await SyncEngine.create({
@@ -4012,7 +3952,7 @@ describe('two devices making the same key version (ujk5lmTL)', () => {
     expect(await c.storage.pending()).toEqual([]);
   });
 
-  it('a synced key record stays when the server hands out another key for its version (crypto review Y-A)', async () => {
+  it('a synced key record stays when the server hands out another key for its version', async () => {
     const { server, mk, a } = await setup();
     const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
     await createItem(a.engine, list, { title: 'before', order: 'a0' });

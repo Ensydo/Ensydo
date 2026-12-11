@@ -475,7 +475,7 @@
       card
         ? // Plain rows like the list's (no edges); the column's heading line keeps columns apart.
           'focus-ring mb-0.5 rounded-lg'
-        : // No lines between tasks: spacing keeps them apart (Things-like).
+        : // No lines between tasks: spacing keeps them apart.
           '',
       shown && 'overflow-hidden after:hidden',
       // The placeholder; a copy follows the pointer (MainApp's DragOverlay).
@@ -1048,7 +1048,7 @@
                 </span>
               {/if}
               {#if task.body.trim() && has('counts') && !description}
-                <!-- It has notes (Things-like): a small mark, the notes are in the details. -->
+                <!-- It has notes: a small mark, the notes are in the details. -->
                 <span
                   class="flex shrink-0 items-center"
                   {...tip(m.has_notes())}

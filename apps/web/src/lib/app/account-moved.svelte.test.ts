@@ -17,7 +17,7 @@ vi.mock('../app-handoff', () => ({}));
 const { Account } = await import('./account.svelte');
 
 /**
- * An account whose app files moved to another phone (audit 01-01): the Keystore key didn't come
+ * An account whose app files moved to another phone: the Keystore key didn't come
  * along. The boot fetches the key blob before the unlock (Boot.boot → Account.loadKeys); caching
  * it needs the storage key, which only the unlock's master key opens again (Keyring.keepWith).
  * loadKeys must not fail there, or the boot ends at the error screen and the unlock never shows.

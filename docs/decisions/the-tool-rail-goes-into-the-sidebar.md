@@ -1,5 +1,7 @@
 # The tool rail goes into the sidebar
 
+> **Superseded in part:** Search is an icon button on the sidebar head's first row, beside the bell (`SidebarHead`), not a view row above the lists.
+
 On desktops there is no narrow tool rail at the window's left. Its tools are in the sidebar itself,
 one island from the window's edge; phones keep their bottom bar and drawer.
 

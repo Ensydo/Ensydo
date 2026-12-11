@@ -1,4 +1,4 @@
-// Restoring a backup that holds a list the user isn't in any more (HGEceSWA, audit 03-03): the
+// Restoring a backup that holds a list the user isn't in any more (HGEceSWA): the
 // list comes back as a new list of the user's own, with all its tasks and a key of its own, and
 // the device's pushes keep going through (before, every push was refused for good).
 import { describe, expect, it } from 'vitest';

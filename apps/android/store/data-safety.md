@@ -108,9 +108,9 @@ Not declared, and why:
   switches to another app. The service is only started while the app is open and stops as soon as
   the backup is written. Short backups finish before the notification is shown." Video: an
   emulator recording of Back up now → home → the progress notification → "Backup saved"
-  ([Yqy4CnKI](https://app.ensydo.com/t/Yqy4CnKI)). Play asks for this declaration with every
+  (Yqy4CnKI). Play asks for this declaration with every
   release, the watch's too: declarations are per app.
-- **Exact alarms** (`USE_EXACT_ALARM`): core functionality **Calendar** ([yWgx24rV](https://app.ensydo.com/t/yWgx24rV)): the week view shows timed tasks next to
+- **Exact alarms** (`USE_EXACT_ALARM`): core functionality **Calendar** (yWgx24rV): the week view shows timed tasks next to
   the user's other calendars, and reminders must fire at the set time, offline too. If Play refuses
   it: drop `USE_EXACT_ALARM`, ask for `SCHEDULE_EXACT_ALARM` with a prompt (mockup first), inexact
   fallback.

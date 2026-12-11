@@ -28,7 +28,7 @@
   let deleting = $state(false);
   let downloading = $state(false);
   /**
-   * Delete can't be undone, so it waits for the word typed (https://app.ensydo.com/t/v0IRoEra): the same word, in the app's language, as deleting the
+   * Delete can't be undone, so it waits for the word typed (v0IRoEra): the same word, in the app's language, as deleting the
    * account (DeleteAccount), any case.
    */
   const word = $derived(m.delete_account_word());

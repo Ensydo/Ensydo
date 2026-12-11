@@ -16,10 +16,10 @@ import type { SeededList } from './seed';
 // link alike. Before, a subtask always showed under its parent, whatever its own section said.
 
 /**
- * Agents: Todo (Desktop app with Installer and Signing; `keys`: Keys under Signing), Doing
+ * Projects: Todo (Kitchen with Cabinets and Worktop; `keys`: Handles under Worktop), Doing
  * (Idea), Review; opened.
  */
-async function seedAgents(
+async function seedList(
   a: Page,
   name: string,
   layout: 'list' | 'board' = 'list',
@@ -32,23 +32,23 @@ async function seedAgents(
     `e2e-subsec-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     async (s) => {
       engine = s.engine;
-      list = await s.list('Agents', {
+      list = await s.list('Projects', {
         layout,
         sections: ['Todo', 'Doing', 'Review'],
         tasks: [
-          { title: 'Desktop app', section: 'Todo' },
+          { title: 'Kitchen', section: 'Todo' },
           { title: 'Idea', section: 'Doing' },
           // (A card to drop onto: an empty column's middle takes no drop)
           ...(layout === 'board' ? [{ title: 'Notes', section: 'Review' }] : []),
         ],
       });
-      const parent = list.tasks['Desktop app'];
+      const parent = list.tasks['Kitchen'];
       await s.tasks(list, [
-        { title: 'Installer', parent, section: 'Todo' },
-        { title: 'Signing', parent, section: 'Todo' },
+        { title: 'Cabinets', parent, section: 'Todo' },
+        { title: 'Worktop', parent, section: 'Todo' },
       ]);
       if (keys)
-        await s.tasks(list, [{ title: 'Keys', parent: list.tasks['Signing'], section: 'Todo' }]);
+        await s.tasks(list, [{ title: 'Handles', parent: list.tasks['Worktop'], section: 'Todo' }]);
       s.open(list);
     },
   );
@@ -92,59 +92,59 @@ test('a subtask moved to another section shows there, its parent named on it, an
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'menu');
+  const { list } = await seedList(a, 'menu');
   const todo = part(a, list, 'Todo');
   const doing = part(a, list, 'Doing');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer', 'Signing']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets', 'Worktop']);
 
-  await moveToSection(a, 'Signing', 'Doing');
+  await moveToSection(a, 'Worktop', 'Doing');
   // A row of its own in Doing, its parent first on its details line.
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
   await expect(row(a, 'Idea').getByTestId('task-up')).toHaveCount(0);
-  // Under its parent only Installer, and where the other one is; the count is still of both.
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
+  // Under its parent only Cabinets, and where the other one is; the count is still of both.
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(todo.getByTestId('subtasks-away')).toHaveText('1 in Doing');
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/2');
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/2');
   // Said so, with Undo and Make it a task.
   const said = toast(a, 'Moved to Doing');
   await expect(said.getByTestId('feedback-action')).toHaveText('Make it a task');
   await said.getByRole('button', { name: /Undo/ }).click();
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer', 'Signing']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets', 'Worktop']);
   await expect(a.getByTestId('subtasks-away')).toHaveCount(0);
 
-  await moveToSection(a, 'Signing', 'Doing');
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await moveToSection(a, 'Worktop', 'Doing');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   // The open parent lists both, the one elsewhere with its section's name.
-  await row(a, 'Desktop app').getByTestId('task-title').click();
+  await row(a, 'Kitchen').getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
   await expect(detail.getByTestId('detail-subtasks').locator('li')).toHaveText([
-    'Installer',
-    /Signing\s*Doing/,
+    'Cabinets',
+    /Worktop\s*Doing/,
   ]);
   await expect(detail.getByTestId('detail-subtask-section')).toHaveText(['Doing']);
   await a.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
 
-  // The parent into Review: Installer, with it, goes along; Signing stays in Doing.
-  await moveToSection(a, 'Desktop app', 'Review');
+  // The parent into Review: Cabinets, with it, goes along; Worktop stays in Doing.
+  await moveToSection(a, 'Kitchen', 'Review');
   const review = part(a, list, 'Review');
-  await expect(titles(review)).toHaveText(['Desktop app', 'Installer']);
+  await expect(titles(review)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(titles(todo)).toHaveCount(0);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await expect(review.getByTestId('subtasks-away')).toHaveText('1 in Doing');
   await reload(a);
-  await expect(titles(review)).toHaveText(['Desktop app', 'Installer']);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
+  await expect(titles(review)).toHaveText(['Kitchen', 'Cabinets']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
 
   // Made a task of its own, it stays where it is, and its parent no longer counts it.
-  await row(a, 'Signing').getByTestId('task-title').click({ button: 'right' });
+  await row(a, 'Worktop').getByTestId('task-title').click({ button: 'right' });
   await a.getByTestId('more-expand').click();
   await a.getByRole('menuitem', { name: 'Make it a normal task' }).click();
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveCount(0);
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/1');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveCount(0);
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/1');
   await expect(a.getByTestId('subtasks-away')).toHaveCount(0);
   await ctx.close();
 });
@@ -154,36 +154,36 @@ test('several tasks moved at once take their subtasks along; Undo puts back only
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'batch');
+  const { list } = await seedList(a, 'batch');
   const todo = part(a, list, 'Todo');
   const doing = part(a, list, 'Doing');
-  await moveToSection(a, 'Signing', 'Doing');
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await moveToSection(a, 'Worktop', 'Doing');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   // (Its menu gone: under load it was still fading out, its "Doing" beside the batch menu's.)
   await expect(a.getByRole('menu')).toHaveCount(0);
 
-  // Desktop app picked and moved to Doing from the batch bar: Installer goes along, and
-  // Signing, there already, is under it again.
-  await row(a, 'Desktop app')
+  // Kitchen picked and moved to Doing from the batch bar: Cabinets goes along, and
+  // Worktop, there already, is under it again.
+  await row(a, 'Kitchen')
     .getByTestId('task-title')
     .click({ modifiers: ['ControlOrMeta'] });
   await a.getByTestId('batch-bar').getByTestId('batch-move').click();
   await a.getByRole('menuitem', { name: 'Doing', exact: true }).click();
   await expect(titles(todo)).toHaveCount(0);
   await expect(doing.getByTestId('subtasks').getByTestId('task-title')).toHaveText([
-    'Installer',
-    'Signing',
+    'Cabinets',
+    'Worktop',
   ]);
   await expect(a.getByTestId('task-up')).toHaveCount(0);
 
-  // Undo: Desktop app and Installer back in Todo; Signing stays in Doing, where it was.
+  // Undo: Kitchen and Cabinets back in Todo; Worktop stays in Doing, where it was.
   await toast(a, '1 task moved to Doing').getByRole('button', { name: /Undo/ }).click();
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
   await reload(a);
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await ctx.close();
 });
 
@@ -192,20 +192,20 @@ test('a subtask’s subtask made a normal task goes where it shows: below the su
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'deep', 'list', { keys: true });
+  const { list } = await seedList(a, 'deep', 'list', { keys: true });
   const doing = part(a, list, 'Doing');
-  await moveToSection(a, 'Signing', 'Doing');
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing', 'Keys']);
+  await moveToSection(a, 'Worktop', 'Doing');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop', 'Handles']);
 
-  await row(a, 'Keys').getByTestId('task-title').click({ button: 'right' });
+  await row(a, 'Handles').getByTestId('task-title').click({ button: 'right' });
   await a.getByTestId('more-expand').click();
   await a.getByRole('menuitem', { name: 'Make it a normal task' }).click();
-  // Right below Signing, in Doing (not below Desktop app in Todo).
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing', 'Keys']);
+  // Right below Worktop, in Doing (not below Kitchen in Todo).
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop', 'Handles']);
   await expect(doing.getByTestId('subtasks')).toHaveCount(0);
-  await expect(titles(part(a, list, 'Todo'))).toHaveText(['Desktop app', 'Installer']);
+  await expect(titles(part(a, list, 'Todo'))).toHaveText(['Kitchen', 'Cabinets']);
   await reload(a);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing', 'Keys']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop', 'Handles']);
   await expect(doing.getByTestId('subtasks')).toHaveCount(0);
   await ctx.close();
 });
@@ -215,25 +215,25 @@ test('a subtask dragged out of its parent into another section stays its subtask
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'drag');
+  const { list } = await seedList(a, 'drag');
   const todo = part(a, list, 'Todo');
   const doing = part(a, list, 'Doing');
   const idea = (await row(a, 'Idea').boundingBox())!;
-  await mouseDrag(a, 'Signing', { y: idea.y + idea.height * 0.8 });
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
+  await mouseDrag(a, 'Worktop', { y: idea.y + idea.height * 0.8 });
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(todo.getByTestId('subtasks-away')).toHaveText('1 in Doing');
   await expect(toast(a, 'Moved to Doing')).toBeVisible();
   await saved(a);
   await reload(a);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/2');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/2');
 
   // Dragged like any row there, onto its parent's section it's under its parent again.
-  const parent = (await row(a, 'Desktop app').boundingBox())!;
-  await mouseDrag(a, 'Signing', { y: parent.y + parent.height * 0.8, x: parent.x + 120 });
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer', 'Signing']);
+  const parent = (await row(a, 'Kitchen').boundingBox())!;
+  await mouseDrag(a, 'Worktop', { y: parent.y + parent.height * 0.8, x: parent.x + 120 });
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets', 'Worktop']);
   await expect(titles(doing)).toHaveText(['Idea']);
   await ctx.close();
 });
@@ -243,31 +243,31 @@ test('board: a subtask card in another column is a card there, its parent card s
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'board', 'board');
+  const { list } = await seedList(a, 'board', 'board');
   const todo = column(a, list, 'Todo');
   const doing = column(a, list, 'Doing');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer', 'Signing']);
-  await moveToSection(a, 'Signing', 'Doing');
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets', 'Worktop']);
+  await moveToSection(a, 'Worktop', 'Doing');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(todo.getByTestId('subtasks-away')).toHaveText('1 in Doing');
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/2');
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/2');
 
-  // The parent card into Review takes Installer along, not Signing. (Dragged between columns as
+  // The parent card into Review takes Cabinets along, not Worktop. (Dragged between columns as
   // in board.spec.ts; the menu here, so the drop's place is the test's, not the pointer's.)
   const review = column(a, list, 'Review');
-  await moveToSection(a, 'Desktop app', 'Review');
+  await moveToSection(a, 'Kitchen', 'Review');
   const inReview = async () => (await titles(review).allTextContents()).sort();
-  await expect.poll(inReview).toEqual(['Desktop app', 'Installer', 'Notes']);
-  await expect(review.getByTestId('subtasks').getByTestId('task-title')).toHaveText(['Installer']);
+  await expect.poll(inReview).toEqual(['Kitchen', 'Cabinets', 'Notes']);
+  await expect(review.getByTestId('subtasks').getByTestId('task-title')).toHaveText(['Cabinets']);
   await expect(titles(todo)).toHaveCount(0);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await expect(review.getByTestId('subtasks-away')).toHaveText('1 in Doing');
   await saved(a);
   await reload(a);
-  await expect.poll(inReview).toEqual(['Desktop app', 'Installer', 'Notes']);
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
+  await expect.poll(inReview).toEqual(['Kitchen', 'Cabinets', 'Notes']);
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await ctx.close();
 });
 
@@ -280,17 +280,17 @@ test('phone: a subtask held and dragged into another section stays its subtask',
     viewport: { width: 412, height: 915 },
   });
   const a = await ctx.newPage();
-  const { list } = await seedAgents(a, 'phone');
+  const { list } = await seedList(a, 'phone');
   await touchAgain(a);
   const todo = part(a, list, 'Todo');
   const doing = part(a, list, 'Doing');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer', 'Signing']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets', 'Worktop']);
   const cdp = await ctx.newCDPSession(a);
   const touch = (type: string, points: { x: number; y: number }[] = []) =>
     cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points });
 
   await settled(a);
-  const box = (await row(a, 'Signing').getByTestId('task-title').boundingBox())!;
+  const box = (await row(a, 'Worktop').getByTestId('task-title').boundingBox())!;
   const from = { x: box.x + 20, y: box.y + box.height / 2 };
   const idea = (await row(a, 'Idea').boundingBox())!;
   const to = { x: from.x, y: idea.y + idea.height * 0.8 };
@@ -302,10 +302,10 @@ test('phone: a subtask held and dragged into another section stays its subtask',
   }
   await settled(a);
   await touch('touchEnd');
-  await expect(titles(doing)).toHaveText(['Idea', 'Signing']);
-  await expect(row(a, 'Signing').getByTestId('task-up')).toHaveText('↰ Desktop app');
+  await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
+  await expect(row(a, 'Worktop').getByTestId('task-up')).toHaveText('↰ Kitchen');
   await expect(todo.getByTestId('subtasks-away')).toHaveText('1 in Doing');
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/2');
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/2');
 
   await ctx.close();
 });
@@ -324,26 +324,26 @@ test('phone board: a subtask in another column is a card there with its parent n
     a,
     `e2e-subsec-phoneboard-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     async (s) => {
-      list = await s.list('Agents', {
+      list = await s.list('Projects', {
         layout: 'board',
         sections: ['Todo', 'Doing'],
-        tasks: [{ title: 'Desktop app', section: 'Todo' }],
+        tasks: [{ title: 'Kitchen', section: 'Todo' }],
       });
-      const parent = list.tasks['Desktop app'];
+      const parent = list.tasks['Kitchen'];
       await s.tasks(list, [
-        { title: 'Installer', parent, section: 'Todo' },
-        { title: 'Signing', parent, section: 'Doing' },
+        { title: 'Cabinets', parent, section: 'Todo' },
+        { title: 'Worktop', parent, section: 'Doing' },
       ]);
       s.open(list);
     },
   );
   const todo = column(a, list, 'Todo');
-  await expect(titles(todo)).toHaveText(['Desktop app', 'Installer']);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(todo.getByTestId('subtasks-away')).toHaveText('1 in Doing');
-  await expect(row(a, 'Desktop app').getByTestId('subtask-count')).toHaveText('0/2');
+  await expect(row(a, 'Kitchen').getByTestId('subtask-count')).toHaveText('0/2');
   const doing = column(a, list, 'Doing');
-  await expect(titles(doing)).toHaveText(['Signing']);
-  await expect(doing.getByTestId('task-up')).toHaveText('↰ Desktop app');
+  await expect(titles(doing)).toHaveText(['Worktop']);
+  await expect(doing.getByTestId('task-up')).toHaveText('↰ Kitchen');
   await ctx.close();
 });
 
@@ -359,14 +359,14 @@ test('an open subtask an old build left in another section than its parent joins
     `e2e-subsec-old-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     async (s) => {
       engine = s.engine;
-      list = await s.list('Agents', {
+      list = await s.list('Projects', {
         sections: ['Todo', 'Doing'],
-        tasks: [{ title: 'Desktop app', section: 'Doing' }],
+        tasks: [{ title: 'Kitchen', section: 'Doing' }],
       });
-      const parent = list.tasks['Desktop app'];
-      await s.tasks(list, [{ title: 'Installer', parent, section: 'Doing' }]);
+      const parent = list.tasks['Kitchen'];
+      await s.tasks(list, [{ title: 'Cabinets', parent, section: 'Doing' }]);
       // Put into Todo by a build from before, which showed it under its parent all the same.
-      const id = list.tasks['Installer']!;
+      const id = list.tasks['Cabinets']!;
       const r = (await engine.storage.get(id))!;
       const device = parseHlc(engine.now()).device;
       const before = formatHlc({ wall: SUBTASK_SECTIONS_SINCE - 86_400_000, counter: 0, device });
@@ -379,7 +379,7 @@ test('an open subtask an old build left in another section than its parent joins
   );
   // With its parent in Doing, not on its own in Todo.
   const doing = part(a, list, 'Doing');
-  await expect(titles(doing)).toHaveText(['Desktop app', 'Installer']);
+  await expect(titles(doing)).toHaveText(['Kitchen', 'Cabinets']);
   await expect(a.getByTestId('task-up')).toHaveCount(0);
   // Written so: another device reads it in Doing.
   await saved(a);
@@ -387,7 +387,7 @@ test('an open subtask an old build left in another section than its parent joins
     .poll(
       async () => {
         await engine.sync();
-        const p = (await engine.storage.get(list.tasks['Installer']!))?.payload;
+        const p = (await engine.storage.get(list.tasks['Cabinets']!))?.payload;
         return p?.type === 'item' ? p.fields.section : null;
       },
       { timeout: 15_000 },

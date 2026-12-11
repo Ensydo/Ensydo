@@ -135,16 +135,16 @@ describe('search by meaning’s model files (n232y15P)', () => {
 
   it('lets the app fetch from the downloads bucket’s origin, and serves no MODEL_DIR then', async () => {
     const s3 = {
-      endpoint: new URL('https://s3.nl-ams.scw.cloud'),
-      bucket: 'ensydo-downloads-stg',
-      region: 'nl-ams',
+      endpoint: new URL('https://s3.storage.example'),
+      bucket: 'downloads-test',
+      region: 'eu-1',
       accessKeyId: 'k',
       secretAccessKey: 's',
     };
     const bucket = withStatic(api, dir, { models: { dir: models }, downloads: s3 });
     const csp = (await bucket.request('/')).headers.get('content-security-policy')!;
     expect(csp).toContain(
-      `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')} https://s3.nl-ams.scw.cloud;`,
+      `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')} https://s3.storage.example;`,
     );
     expect((await bucket.request(`/models/${name}`)).status).toBe(404);
   });

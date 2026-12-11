@@ -38,17 +38,17 @@ type Look = {
 
 test.use({ channel: 'chromium' });
 
-/** The open task's description starts so (FINDING, see scenarios.ts; the user's Flatpak task) */
+/** The open task's description starts so (FINDING, see scenarios.ts; a long moving task) */
 const FINDING = 'Seen 2026-10-19';
-const RICH = 'From Desktop 4';
-const BLANK_TAIL = 'TickTick’s is bigger';
-const LIST_TAIL = 'Hospital search';
+const RICH = 'From Move 4';
+const BLANK_TAIL = 'The neighbour’s is bigger';
+const LIST_TAIL = 'Bike shops';
 
 const CASES = [
-  { scenario: 'path-agents-middle', viewport: 'phone', theme: 'light', text: FINDING },
-  { scenario: 'path-agents-dark', viewport: 'phone', theme: 'dark', text: FINDING },
-  { scenario: 'path-agents-desktop', viewport: 'desktop', theme: 'light', text: FINDING },
-  { scenario: 'path-agents-desktop', viewport: 'desktop', theme: 'dark', text: FINDING },
+  { scenario: 'path-long-middle', viewport: 'phone', theme: 'light', text: FINDING },
+  { scenario: 'path-long-dark', viewport: 'phone', theme: 'dark', text: FINDING },
+  { scenario: 'path-long-desktop', viewport: 'desktop', theme: 'light', text: FINDING },
+  { scenario: 'path-long-desktop', viewport: 'desktop', theme: 'dark', text: FINDING },
   // A pasted link to a task, code, a list (3BNAaCJW): the stand-in drew the link as a chip with
   // its title, the editor its address shrunk to nothing and the title after it, narrower, so the
   // line broke elsewhere once the editor came.

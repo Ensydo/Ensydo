@@ -4,7 +4,7 @@
   import { listProgress, type List } from '#lib/tasks.js';
   import { cn } from '#lib/utils.js';
 
-  /** Things-like project pie: a thin ring that fills as a wedge (sidebar, the phone's All lists). */
+  /** Project pie: a thin ring that fills as a wedge (sidebar, the phone's All lists). */
   let { list, class: className }: { list: List; class?: string } = $props();
 
   const p = $derived(listProgress(list));

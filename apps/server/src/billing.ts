@@ -462,7 +462,7 @@ export function periodEnd(plan: 'month' | 'year', from = new Date()): Date {
  * The placeholder provider (BILLING=sandbox): its checkout and portal are a page of the app
  * (`/billing/sandbox`) whose buttons send the events a real provider's webhook would. Like a real
  * provider's payment link it knows the account by a reference in the link, not by a session (on
- * Android it opens in the browser). For ensydo-dev and tests: anyone with an account can give
+ * Android it opens in the browser). For development servers and tests: anyone with an account can give
  * themselves a plan there.
  */
 export class Sandbox {

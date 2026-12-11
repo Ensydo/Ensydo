@@ -196,38 +196,3 @@ describe('the server refusing to sync with the version', () => {
     expect(reloadPage).not.toHaveBeenCalled();
   });
 });
-
-describe('a lab build (pnpm lab)', () => {
-  beforeEach(() => {
-    vi.stubEnv('VITE_LAB', 'demo');
-  });
-
-  it('reloads into each new publish as soon as it takes over', async () => {
-    await start();
-    sw.take();
-    await settle();
-    expect(reloadPage).toHaveBeenCalledTimes(1);
-    // The reloaded page, and another publish 20 s later.
-    await start();
-    await vi.advanceTimersByTimeAsync(20_000);
-    sw.take();
-    await settle();
-    expect(reloadPage).toHaveBeenCalledTimes(2);
-  });
-
-  it('asks for one every few seconds while on screen, not while hidden', async () => {
-    const { LAB_CHECK_MS } = await start();
-    await vi.advanceTimersByTimeAsync(2000);
-    sw.update.mockClear();
-    await vi.advanceTimersByTimeAsync(LAB_CHECK_MS * 3);
-    expect(sw.update).toHaveBeenCalledTimes(3);
-    setVisibility('hidden');
-    sw.update.mockClear();
-    await vi.advanceTimersByTimeAsync(LAB_CHECK_MS * 3);
-    expect(sw.update).not.toHaveBeenCalled();
-    // And at once as it comes back.
-    setVisibility('visible');
-    await settle();
-    expect(sw.update).toHaveBeenCalledTimes(1);
-  });
-});

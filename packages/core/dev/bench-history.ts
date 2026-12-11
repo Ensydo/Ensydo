@@ -2,7 +2,7 @@
  * The activity history after one change (BEzRHnfq): worked out again from all records, as Activity,
  * For you and a task's history did before the history index, against HistoryIndex kept up to date. At 1k
  * and 100k tasks, each with a comment and a log chunk per 10 tasks; counts the records whose events
- * were worked out (exact) and the time (the box's timings vary a lot: compare counts).
+ * were worked out (exact) and the time (the machine's timings vary a lot: compare counts).
  *
  *   pnpm --filter @ensydo/core exec tsx dev/bench-history.ts
  */

@@ -7,7 +7,7 @@
   import BottomSheet from './BottomSheet.svelte';
 
   /**
-   * "Send a report?" (https://app.ensydo.com/t/8hkzzCvi): opened from Send report on the crash
+   * "Send a report?" (8hkzzCvi): opened from Send report on the crash
    * toast, with diagnostics off (AskedReportBody says the rest). A sheet on phones, a dialog on
    * desktops (as Send feedback).
    */

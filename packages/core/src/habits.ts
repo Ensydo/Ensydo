@@ -221,7 +221,7 @@ export function resolveHabits(
           ...h,
           listId: personalSpace === null || h.spaceId === personalSpace ? null : h.spaceId,
           prefs: prefs.get(h.id) ?? null,
-          // Only logs in the habit's own space: anyone can name a habit in theirs (Y-D).
+          // Only logs in the habit's own space: anyone can name a habit in theirs.
           logs: (logs.get(h.id) ?? []).filter((l) => l.spaceId === h.spaceId).map((l) => l.fields),
         },
         personalSpace,

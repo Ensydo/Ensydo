@@ -1,6 +1,6 @@
 # One daily overdue nudge
 
-What reminds of tasks and routines that slipped (DmxScquF, picked from three options on 2026-12-02).
+What reminds of tasks and routines that slipped.
 
 - **One notification a morning sums up what's overdue**, instead of reminding again per task or per routine: "3 overdue, 1 routine behind", the tasks' titles and a line per routine. Settings › Notifications: Off · Every day · Weekdays, at a time; **on by default, every day at 9:00.** Nothing comes on a morning with nothing overdue. A task's and a routine's own reminders stay as they are.
   **Why:** a reminder per overdue task stacks up (5 overdue tasks, 5 notifications a day), and nothing at all (a badge, a line in Today) never reaches someone who doesn't open the app. One calm summary answers "remind me every day?" with a single setting. Per-item control can come later if this turns out too coarse.

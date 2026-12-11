@@ -10,8 +10,8 @@
   grouped by date) show subtasks under their parent. Completed subtasks, and the open
   subtasks of a completed task, stay under it. **Why:** when a subtask always showed under its
   parent, its own `section` was stored but never shown: Move to section on a subtask changed
-  nothing on screen, and subtasks moved into another section (by the CLI, say) never showed there. Unlinking on a move (option B) would forget the parent;
-  showing the link only in the details (C) makes every subtask a flat row.
+  nothing on screen, and subtasks moved into another section (by the CLI, say) never showed there. Unlinking on a move would forget the parent;
+  showing the link only in the details makes every subtask a flat row.
 - **Moving a task to another section takes along the subtasks that are with it** (core's
   `withSubtasksAlong`, in `updateItem`/`updateItems`, so the app, the CLI and the MCP tools do the
   same): those in the section it leaves, what's under them, and its completed ones (they show

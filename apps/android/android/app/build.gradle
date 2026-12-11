@@ -61,7 +61,7 @@ android {
         release {
             // R8 drops the library code the app never calls and optimises the rest (Play rated
             // the unshrunk DEX "Low", H6vVqIFq). The bundle carries the mapping (Play
-            // deobfuscates crash traces with it); release.yaml attaches it to the release too.
+            // deobfuscates crash traces with it); release.yml attaches it to the release too.
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

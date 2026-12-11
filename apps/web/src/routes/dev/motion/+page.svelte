@@ -21,7 +21,7 @@
   import { STAGE_NAME } from '#lib/motion-lab/stage-env.js';
 
   /**
-   * The motion lab (.claude/skills/motion/SKILL.md): the real app on demo data in a frame (the
+   * The motion lab (docs/motion.md): the real app on demo data in a frame (the
    * stage), with its animations slowed down, paused or stepped, the scenario's actions on buttons,
    * and the probe recording each action frame by frame.
    */

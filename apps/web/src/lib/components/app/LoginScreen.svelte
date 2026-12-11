@@ -359,31 +359,6 @@
     }
   }
 
-  /** A lab's build only (auth/lab-accounts.ts): its test accounts, loaded apart */
-  let lab: typeof import('./auth/lab-accounts.js') | null = null;
-  let LabLogins = $state<typeof import('./auth/LabLogins.svelte').default | null>(null);
-  /** A lab's test account (auth/LabLogins.svelte): signed in as if typed */
-  async function labLogin(name: string) {
-    if (!lab) return;
-    mode = 'login';
-    email = lab.labEmail(name);
-    password = lab.LAB_PASSWORD;
-    busy = true;
-    app.message = null;
-    try {
-      await signUp();
-    } finally {
-      busy = false;
-    }
-  }
-  if (import.meta.env.VITE_LAB_ACCOUNTS)
-    void (async () => {
-      lab = await import('./auth/lab-accounts.js');
-      if (lab.LAB_ACCOUNTS.length) LabLogins = (await import('./auth/LabLogins.svelte')).default;
-      const as = lab.labAccountInUrl();
-      if (as) void labLogin(as);
-    })();
-
   /** Logs in or creates the account with what's typed (and the code, when one was mailed) */
   async function signUp() {
     const invite = mode === 'join' ? (app.joinToken ?? undefined) : undefined;
@@ -633,7 +608,7 @@
     } finally {
       busy = false;
       // Offer the autofill again after the dialog or a failed pick.
-      // Not on the forgot-password form: its email field would offer passkeys (the review's bug).
+      // Not on the forgot-password form: its email field would offer passkeys (a bug found in review).
       if (again && app.screen === 'login' && mode === 'login')
         setTimeout(() => void startAutofill());
     }
@@ -1090,9 +1065,6 @@
             class="flex-1"
           />
         </div>
-      {/if}
-      {#if import.meta.env.VITE_LAB_ACCOUNTS && LabLogins && mode === 'login'}
-        <LabLogins {busy} onpick={(name) => void labLogin(name)} />
       {/if}
       {@render emailField()}
       {@render passwordField()}

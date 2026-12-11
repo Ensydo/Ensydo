@@ -3,15 +3,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { UNSEEN } from './steps.ts';
+import { UNSEEN } from './unseen.ts';
 
 /**
  * UNSEEN is a hand-written list: a path on it that a check does use would let a change to it carry
- * an old pass (steps.ts `carry`). This reads every file a check sees and fails when one of them
- * imports (or reads, by `new URL(…, import.meta.url)` or `import.meta.glob`) a file that check
- * can't see. Type-only imports don't count: they're gone at runtime (web imports the server's types).
- * What it can't follow (a path built at runtime, a file a Dockerfile copies) is caught by the
- * daily real run (CARRY_MAX_AGE_MS).
+ * a pull request skip a check it needs (pr-gates.ts). This reads every file a check sees and fails
+ * when one of them imports (or reads, by `new URL(…, import.meta.url)` or `import.meta.glob`) a
+ * file that check can't see. Type-only imports don't count: they're gone at runtime (web imports
+ * the server's types). What it can't follow (a path built at runtime, a file a Dockerfile copies)
+ * the full runs (a release's, the nightly's) still play.
  */
 const root = normalize(join(dirname(new URL(import.meta.url).pathname), '../../..'));
 const git = (...args: string[]) =>
@@ -24,7 +24,7 @@ const git = (...args: string[]) =>
     .filter((f) => f);
 /**
  * The files `.gitignore` leaves, through a throwaway git dir over the tree: for a copy of the repo
- * without `.git` (dev-check's `unit` runs in the e2e image, `.dockerignore` drops it). In that
+ * without `.git` (a run in the e2e image, where `.dockerignore` drops it). In that
  * fresh copy it's the tracked files.
  */
 function unignored(): string[] {
@@ -92,7 +92,7 @@ function dependencies(file: string): { spec: string; path: string }[] {
 const sees = (check: string, path: string) => !UNSEEN[check]!.some((re) => re.test(path));
 
 /**
- * The lab list Settings › Developer links to (steps.ts LABS): the app imports it, yet no check
+ * The lab list Settings › Developer links to (unseen.ts LABS): the app imports it, yet no check
  * sees it, so it must stay plain data (its only import `$app/paths`, for the links).
  */
 const LAB_LIST = 'apps/web/src/lib/dev-labs.ts';
@@ -123,7 +123,7 @@ describe('UNSEEN', () => {
         for (const { spec, path } of dependencies(file))
           if (!sees(check, path) && path !== LAB_LIST)
             bad.push(`${file} imports '${spec}' (${path})`);
-      expect(bad, `add these to what ${check} sees (steps.ts UNSEEN) or drop the import`).toEqual(
+      expect(bad, `add these to what ${check} sees (unseen.ts UNSEEN) or drop the import`).toEqual(
         [],
       );
     });
@@ -153,7 +153,7 @@ describe('UNSEEN', () => {
         .filter((check) => !sees(check, p))
         .map((check) => `${check} can't see ${p}`),
     );
-    expect(bad, 'a spec opens these labs: keep them out of steps.ts LABS').toEqual([]);
+    expect(bad, 'a spec opens these labs: keep them out of unseen.ts LABS').toEqual([]);
   });
 
   it('a lab no spec opens, and the lab list, are unseen; what the app uses of labs is seen', () => {
@@ -168,6 +168,49 @@ describe('UNSEEN', () => {
       // +layout.svelte loads it over the real app.
       expect(sees(check, 'apps/web/src/lib/components/dev/ListLookTuner.svelte'), check).toBe(true);
       expect(sees(check, 'apps/web/src/routes/+layout.svelte'), check).toBe(true);
+    }
+  });
+
+  it("every check sees the app's code and its build", () => {
+    const app = [
+      'apps/web/src/lib/x.svelte',
+      'apps/web/src/lib/x.ts',
+      'apps/web/static/x.svg',
+      'apps/web/vite.config.ts',
+      'apps/web/package.json',
+      'apps/web/e2e/helpers.ts',
+      'packages/core/src/x.ts',
+      'packages/client/src/x.ts',
+      'patches/svelte@5.57.2.patch',
+      'pnpm-lock.yaml',
+      'package.json',
+      'Dockerfile',
+      'dev/compose.e2e.yaml',
+      'dev/e2e.Dockerfile',
+      'dev/gate.sh',
+      '.github/workflows/ci.yml',
+      'new-folder/x.ts',
+    ];
+    for (const [check, unseen] of Object.entries(UNSEEN))
+      for (const f of app)
+        expect(
+          unseen.some((re) => re.test(f)),
+          `${check}: ${f}`,
+        ).toBe(false);
+    expect(sees('e2e', 'apps/server/src/x.ts')).toBe(true);
+    expect(sees('visual', 'apps/server/src/x.ts')).toBe(true);
+    expect(sees('motion', 'apps/server/src/x.ts')).toBe(false);
+    expect(sees('e2e', 'apps/cli/src/x.ts')).toBe(true);
+    expect(sees('e2e', 'apps/web/e2e/x.spec.ts')).toBe(true);
+    expect(sees('visual', 'apps/web/e2e/x.spec.ts')).toBe(false);
+    expect(sees('visual', 'apps/web/e2e-motion/x.spec.ts')).toBe(true);
+    expect(sees('motion', 'apps/web/e2e-motion/x.spec.ts')).toBe(true);
+    expect(sees('e2e', 'apps/web/e2e-motion/x.spec.ts')).toBe(false);
+    // The accessibility check runs in the screenshots (BJoidY8h).
+    expect(sees('visual', 'apps/web/e2e-screenshots/axe.ts')).toBe(true);
+    for (const check of ['e2e', 'visual', 'motion']) {
+      expect(sees(check, '.github/workflows/release.yml'), check).toBe(false);
+      expect(sees(check, 'dev/pr'), check).toBe(false);
     }
   });
 });

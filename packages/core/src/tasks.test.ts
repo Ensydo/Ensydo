@@ -710,7 +710,7 @@ describe('search', () => {
       return { cold, warm };
     });
     // The fastest of each, not the median of each round's share: load only ever adds time, and
-    // a burst during one warm search turned dev/land red at 0.57 (jdXMDG9F).
+    // a burst during one warm search turned a landing check red at 0.57 (jdXMDG9F).
     const fastest = (xs: number[]) => Math.min(...xs);
     const coldMs = fastest(rounds.map((r) => r.cold));
     const results = Object.fromEntries(

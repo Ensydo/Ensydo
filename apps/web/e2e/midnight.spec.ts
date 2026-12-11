@@ -120,7 +120,7 @@ for (const timers of ['running', 'frozen', 'hidden'] as const) {
     await expect
       .soft(month.locator(`[data-date="${today}"]`))
       .toHaveAttribute('data-state', 'done');
-    // Overnight into a new month (run 9554, 2026-11-30): yesterday is a month back.
+    // Overnight into a new month (a run on 2026-11-30): yesterday is a month back.
     if (yesterday.slice(0, 7) !== today.slice(0, 7))
       await month.getByRole('button', { name: 'Previous month' }).click();
     await expect

@@ -4,7 +4,7 @@ import en from '../../messages/en.json';
 
 /**
  * A count before a plural noun needs the message's plural variants (`countPlural=one` …), or it
- * reads "1 tasks", "1 comments" (review 16#8, eCzIJd9X). Plain texts that count so are listed
+ * reads "1 tasks", "1 comments" (eCzIJd9X). Plain texts that count so are listed
  * here only when their count is never 1, with where that's so.
  */
 const NEVER_ONE: Record<string, string> = {

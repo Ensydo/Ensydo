@@ -103,7 +103,7 @@ test("phone: an open task's card goes onto the keyboard as its field takes the f
   await expect
     .poll(() => bottom(a, 'inline-detail'), { timeout: 900 })
     .toBeGreaterThan(KEYBOARD_TOP - 24);
-  // (Where it ends: the poll can catch it in its last frames, a px or two short; run 8878.)
+  // (Where it ends: the poll can catch it in its last frames, a px or two short.)
   await settled(a);
   const there = await bottom(a, 'inline-detail');
   expect(there).toBeLessThanOrEqual(KEYBOARD_TOP);

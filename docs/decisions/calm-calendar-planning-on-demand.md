@@ -48,7 +48,7 @@ calendar with lanes, load bars and an always-open tray beside the grid is too bu
   same for a new task's card). **Why:** quick details by default, a way to switch, and one setting
   per surface, switched where it's used, as Tasks does with Inline/side panel.
 - **Phones:** the month name opens a menu with the range (Schedule, Day, 3 days, Month), a small month to jump to a date, and Plan. Schedule is the default (an agenda of two
-  weeks). Month is Google Calendar's, not Apple's: the month fills the screen, each day with its
+  weeks). In Month the month fills the screen, each day with its
   items as small chips (titles cut short) and events of several days as bars across them, "+n"
   past what fits; a tap opens that day. In Plan mode a bar above the pill opens To schedule; a
   task picked there goes to the free stretch tapped in Schedule, or waits for a tap on an hour or

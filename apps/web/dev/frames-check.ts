@@ -10,7 +10,7 @@
  * The test server collects no telemetry: the page is told it does, and its exports are read here.
  * LOGIN=<email> LIST=<list name>: animates a seeded account's list or board (apps/cli/dev/seed.ts,
  * SECTIONS=5 BOARD=1 for a board) instead of a new account's 25 tasks. SUMMARY=1: a line per span.
- * CPU=1 for the box's own speed, DESKTOP=1 for a laptop-sized window.
+ * CPU=1 for the machine's own speed, DESKTOP=1 for a laptop-sized window.
  */
 import { chromium, type Page } from '@playwright/test';
 

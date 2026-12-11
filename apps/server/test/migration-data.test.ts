@@ -27,11 +27,11 @@ const ACCEPTED_LOSS: Record<number, string[]> = {
 };
 
 /**
- * Columns a migration drops that held no value anywhere, checked on prod before (the migration
+ * Columns a migration drops that held no value anywhere, checked before (the migration
  * refuses to run otherwise). Before it runs, every seeded row must have null there.
  */
 const ALL_NULL_DROPS: Record<number, string[]> = {
-  32: ['reminders.space_id', 'reminders.item_id'], // task jYtSILhM, prod 0 of 34
+  32: ['reminders.space_id', 'reminders.item_id'], // task jYtSILhM
 };
 
 /**
@@ -66,7 +66,7 @@ const SEALED_DROPS: Record<number, Record<string, string>> = {
 };
 
 /**
- * Tables of removed features a migration drops that held no row anywhere, checked on prod before
+ * Tables of removed features a migration drops that held no row anywhere, checked before
  * (the migration refuses to run otherwise; their seeded rows end with `_until`).
  */
 const EMPTY_TABLE_DROPS: Record<number, string[]> = {
@@ -487,7 +487,7 @@ const SEED: [table: string, rows: Row[]][] = [
   [
     'reminders',
     [
-      // Old builds' rows (task IDs): gone from prod before 032 dropped the columns.
+      // Old builds' rows (task IDs): gone before 032 dropped the columns.
       { user_id: U1, space_id: U1, item_id: R(1), fire_at: '2026-11-01T08:00:00Z', _until: 32 },
       { user_id: U2, space_id: L1, item_id: R(2), fire_at: at, sent_at: at, _until: 32 },
       { user_id: U1, token: 'f'.repeat(32), fire_at: '2026-11-02T08:00:00Z', _since: 27 },

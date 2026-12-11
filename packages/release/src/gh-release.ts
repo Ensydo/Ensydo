@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * The release on GitHub Actions (P0eiKjae): the steps of .github/workflows/release.yml, one command
- * each, on GitHub's API (github.ts). Gitea's release.yaml keeps cli.ts and steps.ts until the
- * cut-over (K4NDI4II); this file is the GitHub side, so nothing on Gitea changes before then.
+ * each, on GitHub's API (github.ts).
  *
  *   node packages/release/src/gh-release.ts <command> …   (in a checkout with origin/main and the tags)
  *
@@ -14,16 +13,14 @@
  *                              Outputs release, sha, version, tag, build.
  *   tag <sha> <tag>            the tag (a rerun on the same commit is fine)
  *   release <sha> <tag>        the release and its text (`ensydo-build: <n>` last: the server
- *                              offers its APK to phones by it, apps/server/src/releases.ts)
+ *                              offers its APK to phones by it, apps/server/src/releases.ts), not
+ *                              yet GitHub's "latest": its files come after
  *   attach <tag> <file>…       the files onto the release (one of the same name is replaced)
+ *   latest <tag>               the release becomes GitHub's "latest" (`releases/latest/download/…`),
+ *                              once all its files are there
  *   wear <sha> <tag> <build>   whether to build the watch app: build=, code= (wear.ts)
  *   extension <sha>            apps/extension's builds as the rolling pre-release `extension`
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
- *   prune [<keep>]             all but the newest <keep> (10) version releases go; tags stay
- *   infra-bump <version>       opens the pull request that deploys the version to prod in the
- *                              infra repo (INFRA_REPO, INFRA_TOKEN: the Ensydo Bot App's token;
- *                              APP_DIGEST, SITE_DIGEST, IMAGE; INFRA_AUTOMERGE=on: auto-merge
- *                              once its checks pass; INFRA_ASSIGNEE: who it's assigned to)
  *
  * Env: GITHUB_REPOSITORY (owner/repo), TOKEN (the job's token), GITHUB_SHA (the workflow's
  * commit: `version` passes over commits whose release tool differs from it), IMAGE (the server image's name,
@@ -38,8 +35,7 @@ import { bump, notes } from './conventional.ts';
 import { Git } from './git.ts';
 import { GitHub, type GhRun } from './github.ts';
 import * as play from './play.ts';
-import { pinSiteTfvars, pinTfvars, tfvarsHasSite, tfvarsVersion } from './ship-logic.ts';
-import { newer, Refused, stale } from './steps.ts';
+import { newer, Refused } from './common.ts';
 import * as wear from './wear.ts';
 
 export interface GhCtx {
@@ -123,7 +119,7 @@ export function buildNumber(
  * What release.yml runs from the commit it releases: its jobs check that commit out and call its
  * gh-release.ts, while the workflow file is main's newest (the run's `tool` commit). A commit whose
  * tool differs from the workflow's could miss a command or an env the file now uses, so it isn't
- * picked: a newer one carries the tool (as Gitea's run-at-the-commit rule, P90QCkU0).
+ * picked: a newer one carries the tool (P90QCkU0).
  */
 const TOOL = ['packages/release/src', '.github/workflows/release.yml'];
 
@@ -277,8 +273,26 @@ export async function release(ctx: GhCtx, sha: string, tagName: string, image: s
     target_commitish: sha,
     name: `ensydo ${tagName.slice(1)}`,
     body,
+    // Not "latest" until its files are attached (`latest`, the workflow's last job): the site links
+    // releases/latest/download/…, which would be a 404 meanwhile, or stay one when an attach fails.
+    make_latest: 'false',
   });
   ctx.log(`${gh.web}/releases/tag/${tagName}`);
+}
+
+/** The release becomes GitHub's "latest", once every file is attached (release.yml's `latest`). */
+export async function latest(ctx: GhCtx, tagName: string): Promise<void> {
+  const { gh } = ctx;
+  const rel = await gh.release(tagName);
+  if (!rel) {
+    if (gh.dry)
+      return ctx.log(
+        `DRY: no release ${tagName} (not made in a dry run): would make it the latest`,
+      );
+    throw new Error(`no release ${tagName}`);
+  }
+  await gh.write('PATCH', `/releases/${rel.id}`, { make_latest: 'true' });
+  ctx.log(`${tagName} is the latest release`);
 }
 
 /**
@@ -319,7 +333,7 @@ const EXTENSION_FILES = [
   'ensydo-extension.xpi',
 ];
 
-/** The rolling pre-release `extension`, like steps.ts `extension` (its tag stays on the first commit). */
+/** The rolling pre-release `extension` (its tag stays on the first commit). */
 export async function extension(ctx: GhCtx, sha: string, dir = 'apps/extension'): Promise<void> {
   const { gh } = ctx;
   const v = (JSON.parse(readFileSync(`${dir}/dist/manifest.json`, 'utf8')) as { version: string })
@@ -358,13 +372,6 @@ See [apps/extension](${gh.web}/tree/main/apps/extension).`;
   ctx.log(`Published ${v}: ${gh.web}/releases/tag/extension`);
 }
 
-export async function prune(ctx: GhCtx, keep = 10): Promise<void> {
-  for (const r of stale(await ctx.gh.releases(), keep)) {
-    await ctx.gh.write('DELETE', `/releases/${r.id}`);
-    ctx.log(`deleted the release ${r.tag_name} (its tag stays)`);
-  }
-}
-
 export async function wearStep(ctx: GhCtx, sha: string, tagName: string, build: number) {
   const exists = wear.hasModule(ctx.git, sha);
   const d = wear.decide({
@@ -397,103 +404,6 @@ export function playDeps(
     dry: gh.dry,
     log,
   };
-}
-
-/** The tfvars with `image_source` set (the registry the release's digest is from). */
-export function pinSource(tfvars: string, source: string): string {
-  if (!/^image_source\s*=\s*"[^"]*"/m.test(tfvars))
-    throw new Error('no image_source in the tfvars');
-  return tfvars.replace(/^(image_source\s*=\s*)"[^"]*"/m, `$1"${source}"`);
-}
-
-export interface BumpOpts {
-  version: string;
-  digest: string;
-  siteDigest?: string;
-  /** The image's registry name (ghcr.io/ensydo/ensydo); the infra repo's deploy copies from it */
-  source: string;
-  file?: string;
-  automerge?: boolean;
-  assignee?: string;
-  /** Where the release ran, for the PR's text */
-  run?: string;
-  log: (line: string) => void;
-}
-
-/**
- * The pull request that deploys `version` to prod: the infra repo's `file` with the image (and the
- * website, where it pins one) on the version's digests. Merging it deploys (the infra repo's CI).
- * A rerun finds its open PR. Returns the PR's URL, or null when prod pins the version already.
- */
-export async function infraBump(infra: GitHub, o: BumpOpts): Promise<string | null> {
-  const file = o.file ?? 'envs/prod.tfvars';
-  const base = (await infra.get<{ default_branch: string }>('')).default_branch;
-  const cur = await infra.get<{ content: string; sha: string }>(`/contents/${file}?ref=${base}`);
-  const text = Buffer.from(cur.content, 'base64').toString('utf8');
-  // Never a downgrade: an older release onto the newer schema prod's database has (CGmZ02xs).
-  const live = tfvarsVersion(text);
-  if (live !== o.version && !newer(o.version, live))
-    throw new Refused(`prod runs ${live}, newer than ${o.version}: not opening a downgrade`);
-  let next = pinSource(pinTfvars(text, o.version, o.digest), o.source);
-  if (tfvarsHasSite(next)) {
-    if (!o.siteDigest) throw new Error(`${file} pins the website, but there's no site digest`);
-    next = pinSiteTfvars(next, o.version, o.siteDigest);
-  }
-  if (next === text) {
-    o.log(`${infra.repo} ${file} pins ${o.version} already`);
-    return null;
-  }
-  const branch = `release/v${o.version}`;
-  const owner = infra.repo.split('/')[0]!;
-  const open = await infra.get<{ html_url: string }[]>(
-    `/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`,
-  );
-  if (open[0]) {
-    o.log(`the deploy PR is open already: ${open[0].html_url}`);
-    return open[0].html_url;
-  }
-  const head = (await infra.get<{ object: { sha: string } }>(`/git/ref/heads/${base}`)).object.sha;
-  await infra.write('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: head }, { ok: [422] });
-  // The file as it is on the branch (a rerun's branch may have it changed already).
-  const onBranch = infra.dry
-    ? cur
-    : await infra.get<{ sha: string }>(`/contents/${file}?ref=${encodeURIComponent(branch)}`);
-  const title = `chore(prod): ensydo ${o.version}`;
-  await infra.write('PUT', `/contents/${file}`, {
-    message: title,
-    content: Buffer.from(next).toString('base64'),
-    sha: onBranch.sha,
-    branch,
-  });
-  const pr = await infra.write<{ number: number; node_id: string; html_url: string }>(
-    'POST',
-    '/pulls',
-    {
-      title,
-      head: branch,
-      base,
-      body: `Deploys Ensydo ${o.version} to prod: \`${o.source}:${o.version}@${o.digest}\`${o.siteDigest ? `, the website \`${o.source}-site:${o.version}@${o.siteDigest}\`` : ''}.${o.run ? `\n\nOpened by the release run ${o.run}.` : ''}${o.automerge ? '\n\nMerges by itself once its checks pass.' : '\n\nMerging it deploys.'}`,
-    },
-  );
-  if (o.assignee)
-    await infra
-      .write('POST', `/issues/${pr.number}/assignees`, { assignees: [o.assignee] })
-      .catch((err: unknown) => o.log(`WARNING: couldn't assign ${o.assignee}: ${String(err)}`));
-  // GitHub refuses auto-merge on a PR that is mergeable already (no required checks) or where the
-  // repo has it off: the PR stays open for a merge by hand, the release isn't failed for it.
-  if (o.automerge)
-    await infra
-      .graphql(
-        `mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }`,
-        { id: pr.node_id },
-      )
-      .catch((err: unknown) =>
-        o.log(
-          `WARNING: couldn't turn on auto-merge (${String(err)}): merge ${pr.html_url} by hand`,
-        ),
-      );
-  o.log(`the deploy PR: ${pr.html_url ?? `(dry) ${branch}`}`);
-  return pr.html_url ?? null;
 }
 
 function ctxOf(env: NodeJS.ProcessEnv): GhCtx {
@@ -533,6 +443,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     case 'attach':
       await attach(ctxOf(env), a[0]!, a.slice(1));
       return 0;
+    case 'latest':
+      await latest(ctxOf(env), a[0]!);
+      return 0;
     case 'wear':
       await wearStep(ctxOf(env), a[0]!, a[1]!, Number(a[2]));
       return 0;
@@ -542,27 +455,6 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     case 'play-upload': {
       const c = ctxOf(env);
       await play.upload(a[0]!, playDeps(c.gh, env.PLAY_SERVICE_ACCOUNT_B64, c.log));
-      return 0;
-    }
-    case 'prune':
-      await prune(ctxOf(env), a[0] ? Number(a[0]) : 10);
-      return 0;
-    case 'infra-bump': {
-      const log = (line: string) => console.log(line);
-      if (!env.INFRA_REPO || !env.INFRA_TOKEN)
-        throw new Refused('needs the env INFRA_REPO and INFRA_TOKEN');
-      if (!env.APP_DIGEST) throw new Refused('needs the env APP_DIGEST');
-      const infra = new GitHub(env.INFRA_REPO, env.INFRA_TOKEN, { dry: !!env.DRY, log });
-      await infraBump(infra, {
-        version: a[0]!,
-        digest: env.APP_DIGEST,
-        siteDigest: env.SITE_DIGEST || undefined,
-        source: image(),
-        automerge: env.INFRA_AUTOMERGE === 'on',
-        assignee: env.INFRA_ASSIGNEE || undefined,
-        run: env.RUN_URL,
-        log,
-      });
       return 0;
     }
     default:

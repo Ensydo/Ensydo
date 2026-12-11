@@ -9,8 +9,8 @@
   import { routinesViewChoicesPart } from './routine-parts.js';
 
   /**
-   * Phones: the list header's View, a normal sheet (IcyrKPKB: "list view
-   * options should open as a normal sheet - not from the bottom nav pill"). In Tasks the desktop's
+   * Phones: the list header's View, a normal sheet (IcyrKPKB: list view
+   * options open as a normal sheet, not from the bottom nav pill). In Tasks the desktop's
    * View options (ViewCardOptions) and Filter at the foot; in Habits its views, in Calendar its
    * ranges (`items`: the bar's viewMenuItems).
    */

@@ -114,7 +114,7 @@
     testid?: string;
   } = $props();
 
-  /** Sections of a list are coloured (Things-like); other groupings stay plain. */
+  /** Sections of a list are coloured; other groupings stay plain. */
   const colour = $derived(
     warn
       ? ''

@@ -14,7 +14,7 @@ import { weekdayName } from './habits';
 import { m } from './i18n';
 
 /**
- * The routine editor's choices (Uq66xRus; spec: routines-spec.md on GJmdMsRM): How often's presets per kind, the words for a routine's how often and how
+ * The routine editor's choices (Uq66xRus): How often's presets per kind, the words for a routine's how often and how
  * much, and keeping a day's amount within what a check-in holds (MAX_DAY_AMOUNT).
  */
 

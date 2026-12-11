@@ -45,6 +45,6 @@ PHASE=after OUT=$DE SHOWN="~/Picked backups" timeout 60 node $here/probe.mjs || 
 stop
 echo "picked folder: $(ls "$HOME/Picked backups" | tr '\n' ' ')"
 ls "$HOME/Picked backups" | grep -q '^ensydo-backup-' || fail "no backup in the picked folder"
-echo "--- portal log"; grep -i -E "app_id|app id|me.schorn|GlobalShortcuts|bind|FileChooser|OpenFile|Discarded" /tmp/portal.log | sort | uniq -c | sort -rn | head -25
+echo "--- portal log"; grep -i -E "app_id|app id|com.ensydo.app|GlobalShortcuts|bind|FileChooser|OpenFile|Discarded" /tmp/portal.log | sort | uniq -c | sort -rn | head -25
 [ $DE = kde ] && { echo "--- portal backend"; grep -i -E "shortcut|app_id|file" /tmp/xdpk.log | head -20; }
 echo PASS

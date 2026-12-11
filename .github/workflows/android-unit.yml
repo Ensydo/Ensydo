@@ -1,5 +1,6 @@
-# GitHub copy of .gitea/workflows/android-unit.yaml. It runs on GitHub-hosted runners only and
-# gates nothing: shadow mode, results only (task 2u0dGGQX).
+# Android's unit tests on GitHub-hosted runners (task 2u0dGGQX). Their check shows on the pull
+# request, but main's ruleset doesn't require it: a path-filtered workflow that doesn't run would
+# leave a required check waiting forever. A red one is read before the pull request merges.
 name: Android unit
 
 # The native code's JVM unit tests (Robolectric, apps/android/android/app/src/test/, both flavors,
@@ -46,21 +47,24 @@ jobs:
         timeout-minutes: 5
         run: |
           apt-get update -qq && apt-get install -qq -y --no-install-recommends git unzip curl xz-utils >/dev/null
-          curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components 1
+          # Pinned by checksum (nodejs.org's SHASUMS256.txt for v24.21.0), as in release.yml.
+          curl -fsSL -o /tmp/node.tar.xz https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz
+          echo "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6  /tmp/node.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components 1
           node --version
 
       - name: Checkout code
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The caches are per runner (actions/cache), like the release's android job's.
+      # The caches are per runner (actions/cache). The release's android job has none: it signs.
       - name: Cache the Android SDK
         timeout-minutes: 5
         id: sdk
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /opt/android-sdk
-          # Same tools and packages as apps/android/Dockerfile (and release.yaml's key)
+          # Same tools and packages as apps/android/Dockerfile (and release.yml's key)
           key: android-sdk-13114758-36-35.0.0
 
       - name: Android SDK
@@ -69,13 +73,24 @@ jobs:
         run: |
           mkdir -p "$ANDROID_HOME"/cmdline-tools
           curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  /tmp/tools.zip" | sha256sum -c -
           unzip -q /tmp/tools.zip -d "$ANDROID_HOME"/cmdline-tools && mv "$ANDROID_HOME"/cmdline-tools/cmdline-tools "$ANDROID_HOME"/cmdline-tools/latest
           # Not `yes |`: under pipefail its SIGPIPE fails the step (exit 141).
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses < <(yes) >/dev/null
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
 
-      # Gradle's dependencies and Robolectric's Android jars (~/.m2). Not the release's key: that
-      # one has no test dependencies, and an exact hit never saves.
+      # The cache key from the build files, worked out here: hashFiles() runs on the host, and in this
+      # container job its post step fails on the files the build leaves (as release.yml's android
+      # did in lSFYxBRg's rehearsal: "Fail to hash files under directory").
+      - name: Gradle's cache key
+        id: gradle-key
+        run: |
+          files=$(find apps/android/android \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' -o -name gradle-wrapper.properties \) -not -path '*/build/*' | sort)
+          # shellcheck disable=SC2086 # one file per word
+          echo "key=android-unit-$(cat $files | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+      # Gradle's dependencies and Robolectric's Android jars (~/.m2). The release's android job
+      # has no cache (it signs).
       - name: Cache Gradle
         timeout-minutes: 5
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -83,7 +98,7 @@ jobs:
           path: |
             ~/.gradle
             ~/.m2
-          key: android-unit-${{ hashFiles('apps/android/android/**/*.gradle', 'apps/android/android/**/*.gradle.kts', 'apps/android/android/gradle/**/*.toml', 'apps/android/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: android-unit-
 
       - name: Set up pnpm

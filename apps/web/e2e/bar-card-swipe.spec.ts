@@ -49,7 +49,7 @@ const grip = (a: Page, which: Card) =>
 async function gripAtRest(a: Page, which: Card) {
   await expect(grip(a, which)).toBeVisible();
   // The card's slide played out first: on a busy box frames stall, and two reads 100 ms apart
-  // found the grip in the same place mid-slide (143 px low, run 7422; SjjDq0VM).
+  // found the grip in the same place mid-slide (143 px low; SjjDq0VM).
   await settled(a);
   let last = -1;
   await expect

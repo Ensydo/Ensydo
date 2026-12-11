@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { setUp, swipeFull, tasks, test, touchDrag, withMotion } from './helpers';
 
 /**
- * The card a task opens in over its row (2c, FloatTaskCard; https://app.ensydo.com/t/trt0NprP):
+ * The card a task opens in over its row (2c, FloatTaskCard; trt0NprP):
  *
  * - Phones (Android's bottom sheet): a swipe down closes it, the row lighting up
  *   as it's back; a short slow one springs back; a swipe up goes full screen and down from there
@@ -12,8 +12,8 @@ import { setUp, swipeFull, tasks, test, touchDrag, withMotion } from './helpers'
  *   the side panel and back; on a board it stays in its column as the board scrolls sideways.
  *
  * Real touch events by CDP, each with its own timestamp: dispatched one after the other, they
- * reach a busy page 50–80 ms apart and every flick would read as slow (~/.claude/CLAUDE.md,
- * "Touch gestures with speed").
+ * reach a busy page 50–80 ms apart and every flick would read as slow (touch flicks are timed from
+ * the events' own timestamps, not frames).
  */
 
 const LONG = Array.from(

@@ -12,7 +12,7 @@ import { Client, type TestApp } from './helpers';
 
 /**
  * Users without diagnostics never send spans or data, period
- * (https://app.ensydo.com/t/lGVHyj6d). The real pipeline, sending to a collector in this test: an
+ * (lGVHyj6d). The real pipeline, sending to a collector in this test: an
  * opted-out user's requests, sent in a trace of their own, cause what could slip through: the
  * session lookup's query (it ends before the request knows whose it is), `pg_notify` to the other
  * processes, a wake that goes out after the request ended and fails with a log line, and the

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # dev/gate.sh <container> <name> [-e VAR=value]... -- <playwright test args>
 #
-# A release gate's Playwright run in its stack's test container (e2e.yaml, motion.yaml's shards,
-# visual.yaml's screenshots): the full run, then the tests that failed in it again alone (1 worker;
+# A gate's Playwright run in its stack's test container (ci.yml's and release.yml's e2e shards,
+# motion and screenshots): the full run, then the tests that failed in it again alone (1 worker;
 # without --shard, so a shard reruns its own failures). The verdict is packages/release `gate`'s:
 # red only for tests that fail alone too and aren't in the quarantine (apps/web/e2e/quarantine.json,
 # 3fbVewqM); the rest counts as flaky. LIMIT (min) bounds both runs together: a hung run ends as rc

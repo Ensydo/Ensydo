@@ -30,7 +30,7 @@
     testid = 'add-row',
     onopen,
   }: {
-    /** For screen readers: where it adds ("Add a task to Rohbau") */
+    /** For screen readers: where it adds ("Add a task to Groceries") */
     label?: string;
     /** Shown while the pointer is over no other part (the tasks without a section) */
     fallback?: boolean;
@@ -62,7 +62,7 @@
   });
   /**
    * The marks raised from the line's middle toward the words' capitals: 2 px put them right on the
-   * capitals, which read as too high on Windows and Linux (the user, 2026-12-02); 1 px, a little
+   * capitals, which read as too high on Windows and Linux (2026-12-02); 1 px, a little
    * under them, on the lowercase letters' weight.
    */
   const LIFT = '-translate-y-px';
@@ -84,7 +84,7 @@
     data-adding={adding || undefined}
     data-testid={testid}
   >
-    <!-- + New ☐ Task: one button (the user, 2026-12-02), the + in the rows' checkbox column (17 px,
+    <!-- + New ☐ Task: one button (2026-12-02), the + in the rows' checkbox column (17 px,
          9 px in) and "New" on their titles' line (11 px on), as TaskRow has them; then Note
          (and Routine) of their own. -->
     <button
@@ -155,7 +155,7 @@
   </button>
 {/snippet}
 
-<!-- The rows' own marks (the user, 2026-12-02): an open task's checkbox, a note's page -->
+<!-- The rows' own marks (2026-12-02): an open task's checkbox, a note's page -->
 {#snippet taskMark()}<TaskCheckbox
     mark
     checked={false}

@@ -5,7 +5,7 @@
  *
  * The Android build changes asset names on its own: AGP's asset merge unpacks every `….gz` file
  * and drops the suffix, so OCR's models shipped as `eng.traineddata.<hash>` while the app asked
- * for `….gz` and got a 404. Run after every APK build (test/build-debug.sh, release.yaml); exits
+ * for `….gz` and got a 404. Run after every APK build (test/build-debug.sh, release.yml); exits
  * 1 and names the files the app would not find.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';

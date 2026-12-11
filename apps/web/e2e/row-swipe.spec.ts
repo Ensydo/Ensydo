@@ -56,7 +56,7 @@ test('phone: a row swiped while the list changes under it springs back and swipe
   });
   // Swiping right marks a task as done (the default since U7GCY2G4).
   const a = await ctx.newPage();
-  // Today with Overdue above Today, as on the user's phone.
+  // Today with Overdue above Today, as on a real phone.
   await setUp(a, `e2e-row-swipe-${Date.now()}`, async (s) => {
     await s.tasks(s.inbox, [
       { title: 'Alpha', start: { date: localDay(-6), time: null } },

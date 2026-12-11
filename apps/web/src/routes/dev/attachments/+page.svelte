@@ -581,7 +581,7 @@
           </ul>
         </section>
         <section class="bg-muted/50 rounded-lg p-3 text-sm">
-          <h3 class="mb-1 font-semibold">My pick: C</h3>
+          <h3 class="mb-1 font-semibold">Chosen: C</h3>
           <p class="text-muted-foreground">
             Attachments here are mostly photos, scans and the odd voice memo. C gives photos the
             room they need, makes a scanned PDF recognisable by its first page, and lets a memo play

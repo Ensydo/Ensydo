@@ -1,5 +1,5 @@
 # Builds the APK and runs the unit tests: JDK, Android SDK, and Node for cap sync and the unit
-# tests' script (scripts/unit-tests.sh, dev/dev-check.sh). See README.md.
+# tests' script (scripts/unit-tests.sh, android-unit.yml). See README.md.
 FROM eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
 
 ENV ANDROID_HOME=/opt/android-sdk

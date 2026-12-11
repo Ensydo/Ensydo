@@ -192,7 +192,7 @@
        they were before a drag: a part going flat as its last task is dragged out moved the list
        under the pointer.) A new task's card written there (T) keeps it so on desktop: its mark
        takes no room, the card floats over the list, and nothing moves until the task is added
-       (agents-new-desktop, ufboJ7Fr). On phones a + dragged in keeps the room it made. -->
+       (ufboJ7Fr). On phones a + dragged in keeps the room it made. -->
   {@const flat =
     !group.section && !!list?.sections.length && !(cardHere && shell.phone) && !looseShown}
   <!-- A part of the list under the pointer shows its "Add a task" (flow-root: the heading's margin

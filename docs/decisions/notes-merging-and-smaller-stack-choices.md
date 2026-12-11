@@ -1,7 +1,7 @@
 # Notes, merging and smaller stack choices
 
 - **Tasks and notes share one record type, `item`, with a `kind` field.** The task description field is called `body` (Markdown) and doubles as note content.
-  **Why:** like in TickTick, notes live in the same lists as tasks and can be converted, so they share lists, ordering, tags and search.
+  **Why:** notes live in the same lists as tasks and can be converted, so they share lists, ordering, tags and search.
 - **Merge strategy is chosen per field.** Mostly last write wins; `body` (notes and task descriptions) gets a three-way line merge against the last synced version. A CRDT only if live multi-user editing becomes a goal.
   **Why:** with last write wins, concurrent offline edits to a long note lose one side completely.
 - **Payloads carry a `schema` version, and the client keeps the last synced version of the records it has changed.**

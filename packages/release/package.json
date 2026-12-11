@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "The release steps (.gitea/workflows/release.yaml), conventional commits and ensydo-ship; run with node, no build.",
+  "description": "The release steps (.github/workflows/release.yml), CI's plan for a pull request, dev/pr and conventional commits; run with node, no build.",
   "scripts": {
     "check": "tsgo -p .",
     "test:coverage": "vitest run --coverage",

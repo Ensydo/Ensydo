@@ -801,7 +801,7 @@ class App {
     this.sharing.reset();
     this.profiles.reset();
     forgetAgentNames();
-    // The views and addresses it was at name its tags (audit 10-02). Local mode's Log out keeps
+    // The views and addresses it was at name its tags. Local mode's Log out keeps
     // them with its data.
     if (!keep) await forgetPlaces();
     // Feedback threads and the errors kept for them belong to whoever was here (local mode's Log
@@ -824,7 +824,7 @@ class App {
     else {
       this.screen = local ? 'start' : 'login';
       // No reload: the address SvelteKit holds moves too, once the app's views are gone (they
-      // would follow it), or the next Get started here opens the tag again (audit 10-02).
+      // would follow it), or the next Get started here opens the tag again.
       await tick();
       if (!keep) await forgetAddress();
     }

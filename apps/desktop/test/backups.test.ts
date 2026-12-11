@@ -74,12 +74,12 @@ describe('backup names', () => {
     // Bytes outside ASCII as octal escapes, quotes, two entries.
     expect(
       parseHostPaths(
-        `({'a1': b'/home/me/Sicherungsk\\303\\244sten', 'b2': b"/home/me/Chris' backups"},)`,
+        `({'a1': b'/home/me/Sicherungsk\\303\\244sten', 'b2': b"/home/me/Carol' backups"},)`,
       ),
     ).toEqual(
       new Map([
         ['a1', '/home/me/Sicherungskästen'],
-        ['b2', "/home/me/Chris' backups"],
+        ['b2', "/home/me/Carol' backups"],
       ]),
     );
     expect(parseHostPaths("({'c3': [byte 0x2f, 0x74, 0x6d, 0x70]},)")).toEqual(

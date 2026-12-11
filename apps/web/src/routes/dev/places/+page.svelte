@@ -910,7 +910,7 @@
         </ul>
       </section>
       <section class="bg-muted/50 rounded-lg p-3 text-sm">
-        <h3 class="mb-1 font-semibold">My pick: B</h3>
+        <h3 class="mb-1 font-semibold">Chosen: B</h3>
         <p class="text-muted-foreground">
           The five things are two kinds: Reminders and Activity say “look at this now”, Completed,
           archived lists and the Trash are things you put away and sometimes get back. B gives each

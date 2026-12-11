@@ -1,6 +1,6 @@
 # Ask's changes are previewed and undone field by field
 
-Ask (plan RDDu4kBq, a9p7Ewvq) may change existing tasks only after a before → after preview with
+Ask may change existing tasks only after a before → after preview with
 a checkbox per field, at most 50 tasks per answer. "Undo last Ask change" puts the last applied
 change back for 24 hours, field by field. Suggest steps (a task's ⋯ menu) shows the model's steps
 as faded drafts under the task, made subtasks only once kept.
@@ -19,6 +19,5 @@ as faded drafts under the task, made subtasks only once kept.
   logout), one at a time: a new Ask change replaces it, an undo removes it.
 
 **Why:** a model's bulk change is the one AI action that can quietly undo a person's own work, so
-nothing is written unseen, and undo must never overwrite what changed since (the user asked for a
-24 h undo, 2026-11-30). Per field rather than per task, because a conflict is usually one field
+nothing is written unseen, and undo must never overwrite what changed since. Per field rather than per task, because a conflict is usually one field
 (the priority someone else set) while the rest of the change is still wanted.

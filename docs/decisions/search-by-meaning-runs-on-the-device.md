@@ -1,12 +1,11 @@
 # Search by meaning runs on the device, its index sealed per device
 
-Plan and decisions: https://app.ensydo.com/t/RDDu4kBq (user, 2026-11-30); model pick
-https://app.ensydo.com/t/56yL9sRm; built in https://app.ensydo.com/t/n232y15P, behind the
-`meaning-search` developer flag until the plan's last step.
+Planned 2026-11-30; built behind the `meaning-search` developer flag until the plan's last
+step.
 
 - **The model runs on the device: Granite Embedding 97M multilingual r2 (Apache-2.0), int8 ONNX on
   onnxruntime-web's WASM backend, with @huggingface/tokenizers** (not all of transformers.js).
-  **Why:** the server never sees content; it was the best of what ran on a phone (56yL9sRm), and
+  **Why:** the server never sees content; it was the best of what ran on a phone, and
   transformers.js would bring sharp and onnxruntime-node along.
 - **It isn't in the app: devices download it (74 MB gzipped) from where the server says**
   (`/api/instance` `models`: ENSYDO_MODEL_URL, signed links at /api/models/ to `models/` in the
@@ -14,15 +13,14 @@ https://app.ensydo.com/t/56yL9sRm; built in https://app.ensydo.com/t/n232y15P, b
   named by their SHA-256, which the app checks. The Android app waits for Wi-Fi and charging, phone
   browsers for "Download now", desktops start at once. **Why:** 74 MB in every install would weigh
   on everyone who never uses it; the hash keeps a changed or swapped file out wherever it's hosted;
-  where it's hosted can change without an app release (wDz2u6d2).
-- **Ensydo's servers: a private Scaleway bucket with signed links** (wDz2u6d2, user 2026-12-03),
-  `models/` in the general downloads bucket `ensydo-downloads-<env>` (bbktIlSx, user 2026-12-03:
-  later release files go there too; never user data, which keeps its own buckets).
+  where it's hosted can change without an app release.
+- **With a bucket: a private one with signed links** (2026-12-03), `models/` in the downloads
+  bucket (never user data, which keeps its own buckets).
   `/api/models/<sha256>.gz` redirects to a link valid for a minute (200 a day per address, 12 through the server);
   `?via=server` streams it through the server when a device can't reach the bucket, which the app
   tries by itself. **Why:** no third party (Hugging Face, GitHub) sees users' addresses, the files
   can't be linked from elsewhere or fetched in a loop for free, and the bytes skip the container.
-  Egress costs €0 up to ~3,000 devices a month. **Not in the self-hosted Docker image:**
+  **Not in the self-hosted Docker image:**
   self-hosters set ENSYDO_MODEL_URL (or a bucket) if they want it; the image stays small.
 - **ONNX Runtime's WASM (15 MB) ships with the app but isn't installed with it**: the service worker
   leaves it out, devices that use the feature keep it with the model in Cache Storage

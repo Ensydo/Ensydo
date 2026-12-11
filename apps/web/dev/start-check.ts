@@ -5,7 +5,7 @@
  * (`src/lib/motion-lab`, but its `stage-env.ts`, which the start asks whether it's the stage),
  * the labs' own components (`src/lib/components/dev`) or their pages (`src/routes/dev`). Their
  * scenario table once came along through the hooks and every user loaded 61 KB of it on every
- * start (review 12#1, eCzIJd9X).
+ * start (eCzIJd9X).
  *
  * The start's scripts are preload.ts's `startFiles` (the entries, the root layout and page, MainApp
  * and what they import). Mermaid (~1.5 MB gz, loaded with `import()` where a diagram is drawn, and

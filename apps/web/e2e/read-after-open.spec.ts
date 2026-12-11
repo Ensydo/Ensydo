@@ -5,7 +5,7 @@ import { settled, setUp, tasks, test } from './helpers';
 /**
  * A task opened with comments it hadn't shown yet marks them read once its card has opened, not
  * while it opens (VRJNLnt6): the write, its read-back and the redraw it brings (every list's
- * unread counts) took the opening's frames on the user's phone (worst frame p90 ~100 ms). What
+ * unread counts) took the opening's frames on a real phone (worst frame p90 ~100 ms). What
  * the card shows doesn't wait for it: the marks of what was new are taken as it opens.
  *
  * Seen from the row's unread count, per frame: it stays while the opening moves.

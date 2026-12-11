@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Builds the signed release APKs into /workspace/ensydo-deploy/android/: ensydo.apk (Play flavor,
+# Builds the signed release APKs into apps/android/out/ (ENSYDO_ANDROID_OUT): ensydo.apk (Play flavor,
 # FCM or UnifiedPush) and ensydo-foss.apk (F-Droid flavor, no Google code). See README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO=$(git rev-parse --show-toplevel)
-OUT=${ENSYDO_ANDROID_OUT:-/workspace/ensydo-deploy/android}
-SIGNING=${ENSYDO_SIGNING:-/workspace/ensydo-deploy/android-signing}
+OUT=${ENSYDO_ANDROID_OUT:-$PWD/out}
+# The folder with release.jks and signing.properties, outside the repo.
+SIGNING=${ENSYDO_SIGNING:?set ENSYDO_SIGNING to the folder with release.jks and signing.properties}
+mkdir -p "$OUT"
 SERVER=${ENSYDO_DEFAULT_SERVER:-https://app.ensydo.com}
 
 docker build -q -t ensydo-android-build . > /dev/null

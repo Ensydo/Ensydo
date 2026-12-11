@@ -9,6 +9,5 @@ in doesn't count as a way to set a new password without the old one.
 
 **Why:** a reset that sets the password first and asks for the recovery key afterwards leaves
 someone without it logged in and locked out, with only Log out left (and no way to delete the
-account, which needs Settings). Proton asks the same way round; Bitwarden and 1Password have no
-reset at all. Whoever controls the email can wipe the data, as with Bitwarden's delete-by-email;
-they could lock the owner out anyway.
+account, which needs Settings). Whoever controls the email can wipe the data; they could lock the
+owner out anyway.

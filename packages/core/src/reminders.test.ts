@@ -269,7 +269,7 @@ describe('habit reminders', () => {
     );
     expect(out[0]).toMatchObject({ space_id: 'me', item_id: 'habit' });
     // Twice a day from today (9:00 is past) for 35 days: someone who gets them by email or Web
-    // Push only still gets them after a week without opening the app (06#6: it was a week).
+    // Push only still gets them after a week without opening the app (it used to be a week).
     expect(out).toHaveLength(2 * 35 - 1);
     const last = new Date(out.at(-1)!.fire_at);
     expect([localDate(last), at(last)]).toEqual(['2026-11-18', '18 21:30']);
@@ -380,7 +380,7 @@ describe('scheduledReminders of an on-schedule repeat', () => {
       r.item_id,
       localDate(new Date(r.fire_at)),
     ]);
-    // Every day for the next 35 days (06#6: a week, so the server's schedule ran out after it).
+    // Every day for the next 35 days (it used to be a week, so the server's schedule ran out after it).
     const days = Array.from({ length: 35 }, (_, i) => addDays('2026-10-20', i));
     expect(times).toEqual(days.map((d) => ['pill', d]));
   });
@@ -470,7 +470,7 @@ describe('reminderTimeline', () => {
 
   it("shows a habit's coming reminders as far ahead as a daily repeat's, and no further", () => {
     // The Reminders tool's week ends at this time in 7 days: the 8:00 ones of 22–28 Oct are in
-    // it for both, 29 Oct's isn't, though the server's schedule goes on for 35 days (bc6654d3).
+    // it for both, 29 Oct's isn't, though the server's schedule goes on for 35 days.
     const stretch = habitRecords('stretch', {
       name: f('Stretch'),
       goal: f({ per: 'day', count: 1 }),

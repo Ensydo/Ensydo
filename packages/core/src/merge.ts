@@ -189,7 +189,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
 
 /**
  * Sets an own property: defined, not assigned, so a key named `__proto__` (a field a record may
- * carry, kept as unknown) stays data instead of setting the object's prototype (crypto review Y-H).
+ * carry, kept as unknown) stays data instead of setting the object's prototype.
  */
 function put(o: Record<string, unknown>, name: string, value: unknown): void {
   Object.defineProperty(o, name, { value, enumerable: true, writable: true, configurable: true });
@@ -334,7 +334,7 @@ function max(a: Timed, b: Timed): Timed {
 function text(a: Timed, b: Timed, base: unknown): Timed {
   if (a.value === b.value || typeof base !== 'string') return lww(a, b);
   // One side unchanged: the other's change, unless it's older (an old version brought back, e.g.
-  // a replayed record: it must not undo what's here; crypto review Y-B).
+  // a replayed record: it must not undo what's here).
   if (a.value === base) return b.time >= a.time ? b : a;
   if (b.value === base) return a.time >= b.time ? a : b;
   if (typeof a.value !== 'string' || typeof b.value !== 'string') return lww(a, b);
@@ -466,7 +466,7 @@ export function mergePayloads<P extends Payload>(a: P, b: P, base?: Payload | nu
 }
 
 /**
- * A contact's `verified` belongs to the key it was set for (crypto review Y-F): when the two
+ * A contact's `verified` belongs to the key it was set for: when the two
  * sides hold different keys, it comes from the side whose key won, not from the other one by its
  * own time (a newer key from elsewhere would otherwise show as verified).
  */

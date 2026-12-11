@@ -33,14 +33,14 @@ const ONLY = process.env.MOTION_ONLY?.split(',');
 
 /** Desktop and phone, a row in the middle and low on the screen, a board, Today, new tasks */
 const PATHS = [
-  'path-agents-desktop',
-  'path-agents-desktop-low',
-  'path-agents-low',
+  'path-long-desktop',
+  'path-long-desktop-low',
+  'path-long-low',
   'path-phone-one',
   'board',
   'phone-board-open',
   'upcoming',
-  'path-agents-new',
+  'path-long-new',
   'new',
   'agents-new-desktop',
   'phone-new',
@@ -80,7 +80,7 @@ for (const id of PATHS) {
     });
     // New tasks written in place: the list at its end, where they go. From its top that's out of
     // sight, and + writes the task in a card floating over the page, the list scrolled to its row
-    // only once added (HsQVRTru, 18c88913): no title lands from the card into its row.
+    // only once added (HsQVRTru): no title lands from the card into its row.
     if (TO_END.includes(id))
       await page.evaluate(() => {
         const list = document

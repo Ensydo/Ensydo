@@ -39,7 +39,7 @@ const text = fc.array(span, { minLength: 1, maxLength: 4 }).map((s) => s.join(' 
 /**
  * A description: blocks with an empty line between them, as the editor writes them. (Not yet a
  * line right under a list item, a quote or a line of text, nor lists in lists: the parser reads
- * those as other blocks than the editor wrote, https://app.ensydo.com/t/EAlziNGt.)
+ * those as other blocks than the editor wrote, EAlziNGt.)
  */
 const items = (start: (i: number) => string) =>
   fc

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
-import { apiBase, releaseBuild, Releases } from '../src/releases';
+import { REPO as OFFICIAL_REPO, repoApi } from '@ensydo/core/forge';
+import { releaseBuild, Releases } from '../src/releases';
 import { releaseRoutes } from '../src/routes/releases';
 import { testConfig, TEST_DATA_KEY } from './env';
 
-const REPO = new URL('https://git.lan/owner/ensydo');
+const REPO = new URL('https://github.com/owner/ensydo');
 const APP = new URL('https://ensydo.example');
 
 const release = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -16,12 +17,12 @@ const release = (n: number, extra: Record<string, unknown> = {}) => ({
     {
       name: `ensydo-0.5${n}.0-abcdef${n}-play.apk`,
       size: 1000 + n,
-      browser_download_url: `https://git.lan/owner/ensydo/releases/download/android-${n}/ensydo-0.5${n}.0-abcdef${n}-play.apk`,
+      browser_download_url: `https://github.com/owner/ensydo/releases/download/android-${n}/ensydo-0.5${n}.0-abcdef${n}-play.apk`,
     },
     {
       name: 'bundle.json',
       size: 10,
-      browser_download_url: `https://git.lan/owner/ensydo/releases/download/android-${n}/bundle.json`,
+      browser_download_url: `https://github.com/owner/ensydo/releases/download/android-${n}/bundle.json`,
     },
   ],
   ...extra,
@@ -34,16 +35,16 @@ function fakeRepo(list: unknown[] | (() => Response)) {
     const url = String(input);
     const auth = new Headers(init?.headers).get('authorization');
     calls.push({ url, auth });
-    if (url.startsWith(`${apiBase(REPO)}/releases`))
+    if (url.startsWith(`${repoApi(REPO)}/releases`))
       return typeof list === 'function' ? list() : Response.json(list);
-    if (url.startsWith('https://git.lan/owner/ensydo/releases/download/'))
+    if (url.startsWith('https://github.com/owner/ensydo/releases/download/'))
       return new Response(url, { headers: { 'content-length': String(url.length) } });
     return new Response('nope', { status: 404 });
   }) as typeof fetch;
   return { fetchFn, calls };
 }
 
-/** A version's release (release.yaml): tag v0.<n>.0, its build in the text. */
+/** A version's release (release.yml): tag v0.<n>.0, its build in the text. */
 const versionRelease = (n: number, build: number, apk = true) => ({
   tag_name: `v0.${n}.0`,
   body: `ensydo 0.${n}.0, built from abcdef0.\n\n- a change\n\nensydo-build: ${build}`,
@@ -56,14 +57,14 @@ const versionRelease = (n: number, build: number, apk = true) => ({
           {
             name: `ensydo-0.${n}.0-abcdef0-play.apk`,
             size: 2000,
-            browser_download_url: `https://git.lan/owner/ensydo/releases/download/v0.${n}.0/ensydo-0.${n}.0-abcdef0-play.apk`,
+            browser_download_url: `https://github.com/owner/ensydo/releases/download/v0.${n}.0/ensydo-0.${n}.0-abcdef0-play.apk`,
           },
         ]
       : []),
     {
       name: 'bundle.json',
       size: 10,
-      browser_download_url: `https://git.lan/owner/ensydo/releases/download/v0.${n}.0/bundle.json`,
+      browser_download_url: `https://github.com/owner/ensydo/releases/download/v0.${n}.0/bundle.json`,
     },
   ],
 });
@@ -104,7 +105,7 @@ describe('android releases', () => {
     // The download goes to the version's release.
     const res = await r.download('android-12', 'bundle.json');
     expect(await res!.text()).toBe(
-      'https://git.lan/owner/ensydo/releases/download/v0.575.0/bundle.json',
+      'https://github.com/owner/ensydo/releases/download/v0.575.0/bundle.json',
     );
   });
 
@@ -150,7 +151,7 @@ describe('android releases', () => {
     const r = new Releases({ repo: REPO, token: 'secret' }, APP, fetchFn);
     const res = await r.download('android-10', 'bundle.json');
     expect(await res!.text()).toBe(
-      'https://git.lan/owner/ensydo/releases/download/android-10/bundle.json',
+      'https://github.com/owner/ensydo/releases/download/android-10/bundle.json',
     );
     expect(res!.headers.get('content-type')).toBe('application/json');
     expect(calls.every((c) => c.auth === 'token secret')).toBe(true);
@@ -158,13 +159,13 @@ describe('android releases', () => {
     expect(await r.download('android-9', 'bundle.json')).toBeNull();
   });
 
-  it('reads the list once a minute, and serves the old one when the repo is down', async () => {
+  it('reads the list once a minute (with a token), and serves the old one when the repo is down', async () => {
     let now = 0;
     let up = true;
     const { fetchFn, calls } = fakeRepo(() =>
       up ? Response.json([release(10)]) : new Response('down', { status: 503 }),
     );
-    const r = new Releases({ repo: REPO }, APP, fetchFn, () => now);
+    const r = new Releases({ repo: REPO, token: 't' }, APP, fetchFn, () => now);
     await Promise.all([r.releases(), r.releases()]);
     now = 30_000;
     await r.releases();
@@ -214,7 +215,7 @@ describe('android releases', () => {
     const file = (n: number, name: string) => ({
       name,
       size: 5000 + n,
-      browser_download_url: `https://git.lan/owner/ensydo/releases/download/v0.${n}.0/${name}`,
+      browser_download_url: `https://github.com/owner/ensydo/releases/download/v0.${n}.0/${name}`,
     });
     const withDesktop = (n: number, build: number, files: ('linux' | 'windows')[]) => {
       const r = versionRelease(n, build);
@@ -289,7 +290,7 @@ describe('android releases', () => {
     const wear = (n: number) => ({
       name: `ensydo-0.${n}.0-abcdef0-wear.apk`,
       size: 300 + n,
-      browser_download_url: `https://git.lan/owner/ensydo/releases/download/v0.${n}.0/ensydo-0.${n}.0-abcdef0-wear.apk`,
+      browser_download_url: `https://github.com/owner/ensydo/releases/download/v0.${n}.0/ensydo-0.${n}.0-abcdef0-wear.apk`,
     });
     // The watch APK sorts before the phone's in a release: the phone must still get its own.
     const withWear = (n: number) => {
@@ -361,22 +362,136 @@ describe('android releases', () => {
       ENSYDO_DATA_KEY: TEST_DATA_KEY,
       ENSYDO_APP_URL: 'https://ensydo.example',
     };
-    expect(loadConfig(base).androidReleases?.repo.href).toBe(
-      'https://gitea.schorn.me/chrschorn/ensydo',
-    );
+    // The official repo by default.
+    expect(loadConfig(base).androidReleases?.repo.href).toBe(OFFICIAL_REPO);
     expect(
       loadConfig({
         ...base,
-        ENSYDO_ANDROID_RELEASES: 'https://git.lan/me/ensydo/',
+        ENSYDO_ANDROID_RELEASES: 'https://github.com/me/ensydo/',
         ENSYDO_ANDROID_RELEASES_TOKEN: 't',
       }).androidReleases,
-    ).toEqual({ repo: new URL('https://git.lan/me/ensydo/'), token: 't' });
+    ).toEqual({ repo: new URL('https://github.com/me/ensydo/'), token: 't' });
     expect(loadConfig({ ...base, ENSYDO_ANDROID_RELEASES: 'off' }).androidReleases).toBeUndefined();
-    expect(() => loadConfig({ ...base, ENSYDO_ANDROID_RELEASES: 'https://git.lan/me' })).toThrow(
-      'ANDROID_RELEASES',
+    // Only a GitHub repo: its release API is the one read. Anything else stops the start.
+    for (const value of [
+      'https://code.example/me/ensydo',
+      'https://github.com/me',
+      'http://github.com/me/ensydo',
+      'not a url',
+    ])
+      expect(() => loadConfig({ ...base, ENSYDO_ANDROID_RELEASES: value }), value).toThrow(
+        'ANDROID_RELEASES',
+      );
+    expect(() =>
+      loadConfig({ ...base, ENSYDO_ANDROID_RELEASES: 'https://code.example/me/ensydo' }),
+    ).toThrow("ANDROID_RELEASES must be a GitHub repo's web URL");
+    expect(repoApi('https://github.com/Ensydo/Ensydo/')).toBe(
+      'https://api.github.com/repos/Ensydo/Ensydo',
     );
-    expect(apiBase(new URL('https://git.lan/me/ensydo.git'))).toBe(
-      'https://git.lan/api/v1/repos/me/ensydo',
+    expect(loadConfig({ ...base, ENSYDO_ANDROID_RELEASES: OFFICIAL_REPO }).androidReleases).toEqual(
+      {
+        repo: new URL(OFFICIAL_REPO),
+      },
     );
+  });
+});
+
+describe('android releases on GitHub', () => {
+  const GH = new URL('https://github.com/Ensydo/Ensydo');
+  const API = 'https://api.github.com/repos/Ensydo/Ensydo';
+  /** A release as GitHub's API has it: `url` is the asset's API URL, besides its download link */
+  const ghRelease = (n: number, extra: Record<string, unknown> = {}) => ({
+    tag_name: `android-${n}`,
+    body: `ensydo-build: ${n}`,
+    draft: false,
+    prerelease: false,
+    published_at: '2026-12-10T00:00:00Z',
+    assets: [
+      {
+        url: `${API}/releases/assets/${n}`,
+        name: `ensydo-0.7${n}.0-abcdef0-play.apk`,
+        size: 3000 + n,
+        browser_download_url: `${GH.href}/releases/download/android-${n}/ensydo-0.7${n}.0-abcdef0-play.apk`,
+      },
+    ],
+    ...extra,
+  });
+  /** api.github.com's release list, the API's asset downloads and the public download links */
+  function fakeGithub(list: unknown[]) {
+    const calls: { url: string; auth: string | null; accept: string | null }[] = [];
+    const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const h = new Headers(init?.headers);
+      calls.push({ url, auth: h.get('authorization'), accept: h.get('accept') });
+      if (url.startsWith(`${API}/releases?`)) return Response.json(list);
+      if (
+        url.startsWith(`${API}/releases/assets/`) ||
+        url.startsWith(`${GH.href}/releases/download/`)
+      )
+        return new Response(url);
+      return new Response('nope', { status: 404 });
+    }) as typeof fetch;
+    return { fetchFn, calls };
+  }
+
+  it('reads the list from api.github.com, android-<build> and version releases alike', async () => {
+    const { fetchFn, calls } = fakeGithub([
+      ghRelease(21, { prerelease: true }),
+      ghRelease(20),
+      { ...ghRelease(19), tag_name: 'v0.719.0' },
+      { ...ghRelease(18), tag_name: 'extension', prerelease: true },
+    ]);
+    const r = new Releases({ repo: GH }, APP, fetchFn);
+    expect((await r.releases()).map((x) => x.tag_name)).toEqual(['android-20', 'android-19']);
+    expect(calls[0]).toEqual({
+      url: `${API}/releases?per_page=50`,
+      auth: null,
+      accept: 'application/vnd.github+json',
+    });
+    expect(await r.latest(0)).toMatchObject({ tag: 'android-20', build: 20, version: '0.720.0' });
+  });
+
+  it('asks GitHub every 5 minutes without a token (60 calls an hour), every minute with one', async () => {
+    let now = 0;
+    const anonymous = fakeGithub([ghRelease(20)]);
+    const r = new Releases({ repo: GH }, APP, anonymous.fetchFn, () => now);
+    await r.releases();
+    now = 4 * 60_000;
+    await r.releases();
+    expect(anonymous.calls).toHaveLength(1);
+    now = 5 * 60_000;
+    await r.releases();
+    expect(anonymous.calls).toHaveLength(2);
+
+    now = 0;
+    const withToken = fakeGithub([ghRelease(20)]);
+    const t = new Releases({ repo: GH, token: 'ghs_x' }, APP, withToken.fetchFn, () => now);
+    await t.releases();
+    now = 60_000;
+    await t.releases();
+    expect(withToken.calls).toHaveLength(2);
+  });
+
+  it("downloads a public repo's files from their links", async () => {
+    const { fetchFn, calls } = fakeGithub([ghRelease(20)]);
+    const r = new Releases({ repo: GH }, APP, fetchFn);
+    const res = await r.download('android-20', 'ensydo-0.720.0-abcdef0-play.apk');
+    expect(await res!.text()).toBe(
+      `${GH.href}/releases/download/android-20/ensydo-0.720.0-abcdef0-play.apk`,
+    );
+    expect(calls.at(-1)!.auth).toBeNull();
+  });
+
+  it("downloads a private repo's files through the API, with the token", async () => {
+    const { fetchFn, calls } = fakeGithub([ghRelease(20)]);
+    const r = new Releases({ repo: GH, token: 'ghs_x' }, APP, fetchFn);
+    const res = await r.download('android-20', 'ensydo-0.720.0-abcdef0-play.apk');
+    expect(await res!.text()).toBe(`${API}/releases/assets/20`);
+    expect(calls.at(-1)).toEqual({
+      url: `${API}/releases/assets/20`,
+      auth: 'token ghs_x',
+      accept: 'application/octet-stream',
+    });
+    expect(res!.headers.get('content-type')).toBe('application/vnd.android.package-archive');
   });
 });

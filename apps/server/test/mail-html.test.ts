@@ -33,7 +33,7 @@ describe('invitation emails', () => {
     expect(mail!.html).not.toContain('<script>');
     expect(mail!.html).toContain('Eve &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;co&quot;');
     // The icon is an inline attachment, not a link to the server.
-    expect(mail!.html).toContain('src="cid:icon@todo"');
+    expect(mail!.html).toContain('src="cid:icon@ensydo"');
     expect(mail!.html).not.toContain('/icons/');
   });
 
@@ -79,7 +79,7 @@ describe('every email', () => {
     expect(sent[1]!.html).toMatch(/class="w"[^>]*>\s*<span[^>]*>123456<\/span>/);
     expect(sent[1]!.html).not.toContain('href=');
     expect(sent[0]!.text).toContain('https://ensydo.example/');
-    for (const m of sent) expect(m.html).toContain('src="cid:icon@todo"');
+    for (const m of sent) expect(m.html).toContain('src="cid:icon@ensydo"');
   });
 
   it('is written in the recipient’s language: English unless German', async () => {

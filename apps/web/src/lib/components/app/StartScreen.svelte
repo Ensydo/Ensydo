@@ -38,11 +38,6 @@
     app.message = null;
     app.screen = 'login';
   }
-  // A lab's `?as=<name>` link signs in on the login screen (auth/lab-accounts.ts).
-  if (import.meta.env.VITE_LAB_ACCOUNTS)
-    void import('./auth/lab-accounts.js').then((lab) => {
-      if (lab.labAccountInUrl()) login();
-    });
   $effect(() => {
     if (isBundled) return;
     void getAuthMethods('')

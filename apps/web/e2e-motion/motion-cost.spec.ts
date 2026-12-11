@@ -2,7 +2,7 @@
  * Part of `pnpm motion:check` (EgLKdD4K): no animation of the `SMOKE` scenarios plays on the main
  * thread. Each action of a scenario's sequence is played with real input under a Chrome trace at
  * 4× CPU (frame-cost.ts). An animation Chrome can't hand to the compositor paints on the main
- * thread every frame and waits for it: on the user's S23 that's where frames of 100 ms and more
+ * thread every frame and waits for it: on a Galaxy S23 that's where frames of 100 ms and more
  * came from while everything around them took 8 ms (s4KzDBsE).
  *
  * What may run there is in frame-cost.ts `drawnOnMain` (unseen elements, colours, strokes drawn

@@ -31,7 +31,7 @@ export function defaultConfig(view: string): ViewConfig {
     return { group: 'list', sort: 'manual', dir: 'asc' };
   if (view === 'assigned') return { group: 'list', sort: 'due', dir: 'asc' };
   if (view === 'upcoming') return { group: 'due', sort: 'due', dir: 'asc' };
-  // Today in the lists it comes from (Things-like), each by date.
+  // Today in the lists it comes from, each by date.
   if (view === 'today') return { group: 'list', sort: 'due', dir: 'asc' };
   // The Notes view (1Gbh2nbZ): the last changed first (arrangeNotes groups it)
   if (view === 'notes') return { group: 'none', sort: 'changed', dir: 'asc' };
@@ -175,7 +175,7 @@ export const EVENING = 'evening';
 
 /**
  * Today's tasks arranged: pinned ones first, then "Overdue" (started on an earlier day or past
- * the deadline, longest overdue first, whatever the grouping: TickTick-like), the day's part as
+ * the deadline, longest overdue first, whatever the grouping), the day's part as
  * `config` says, then "This Evening" (the tasks with the evening flag, sorted the same way, in
  * one group).
  */

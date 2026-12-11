@@ -11,17 +11,12 @@
   "semanticCommitType": "chore",
   "semanticCommitScope": "deps",
   "automerge": true,
-  "platformAutomerge": false,
+  "platformAutomerge": true,
   "packageRules": [
     {
-      "description": "Workflow files: only their container and service images, not the actions",
+      "description": "Actions stay pinned to a full commit SHA, with the version in a comment",
       "matchManagers": ["github-actions"],
-      "enabled": false
-    },
-    {
-      "matchManagers": ["github-actions"],
-      "matchDatasources": ["docker"],
-      "enabled": true
+      "pinDigests": true
     },
     {
       "description": "Majors (node 24, postgres 18 = prod's server for pg_dump) are a decision, not a bump",
@@ -36,7 +31,7 @@
     {
       "description": "Built locally or by CI, not pulled",
       "matchPackageNames": [
-        "Ensydo",
+        "ensydo",
         "ensydo-backup",
         "ensydo-e2e-runner",
         "ensydo-e2e-android",

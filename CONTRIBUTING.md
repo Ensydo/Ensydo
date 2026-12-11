@@ -1,17 +1,17 @@
 # Contributing to Ensydo
 
-Thanks for your interest! Ensydo is built in the open, but it isn't open to outside pull requests
-yet: we'll accept them once a contributor license agreement (CLA) is in place. Until then:
+Thanks for your interest! Ensydo is built in the open. Pull requests are coming soon: we'll
+accept them once a contributor license agreement (CLA) is in place, and this file will say how to
+sign it. Until then, issues are welcome:
 
-- **Bugs and ideas** are welcome as issues. For a bug, say what you did, what you expected and what
+- **Bugs and ideas** go in [issues](https://github.com/Ensydo/Ensydo/issues). For a bug, say what you did, what you expected and what
   happened, with the app (web, Android, desktop, extension, CLI), its version (Settings › About)
   and your platform. Screenshots help.
 - **Security issues** don't go in issues: see [SECURITY.md](SECURITY.md).
 - **Questions** about using or self-hosting Ensydo: the guide at [ensydo.com/docs](https://ensydo.com/docs/),
   then an issue, or support@ensydo.com.
 
-You're welcome to build, run and change Ensydo for yourself under the [AGPL-3.0](LICENSE); a fork
-you share needs its own name and icon ([TRADEMARKS.md](TRADEMARKS.md)).
+You're welcome to build, run and change Ensydo for yourself under the [AGPL-3.0](LICENSE).
 
 ## Building and testing
 
@@ -19,8 +19,9 @@ You need Node 24, pnpm (through corepack: `corepack enable`) and Docker (for Pos
 end-to-end tests).
 
 ```sh
+git clone https://github.com/Ensydo/Ensydo.git && cd Ensydo
 pnpm install          # everything, and the git hooks (.githooks)
-pnpm dev              # Postgres, the API server and the web app at http://localhost:58001
+pnpm dev              # Postgres, the API server and the web app at http://localhost:5173
 pnpm check            # types, lint, formatting, unused code, dependency licenses
 pnpm test             # unit and integration tests (the server's need `pnpm db:up`)
 pnpm test:e2e         # Playwright end-to-end tests of the web app

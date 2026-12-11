@@ -145,7 +145,7 @@
         data-page={page ?? 'root'}
       >
         {#if !page}
-          <!-- His order (Xt2CW60h): Add, description, Edit, Copy & export, link, then the rest -->
+          <!-- The order (Xt2CW60h): Add, description, Edit, Copy & export, link, then the rest -->
           {#snippet topRow(a: Action)}
             {@render row(a.id, a.icon, a.label, a.pick?.short ?? a.line ?? '', !!a.pick, () =>
               a.pick ? turn(a.id) : run(a),

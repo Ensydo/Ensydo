@@ -48,7 +48,7 @@ function change(rand: () => number) {
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 
 /** Shuffled with `rand` (Fisher–Yates): the same order on every engine (a random comparator to
- * `sort` isn't: CI's Node ordered seed 145 otherwise than this box's) */
+ * `sort` isn't: CI's Node ordered seed 145 otherwise than a local machine's) */
 function shuffle<T>(items: T[], rand: () => number) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));

@@ -88,7 +88,7 @@ test('desktop: the empty Inbox asks for a task only; then one step at a time, th
   await expect(card.getByTestId('start-progress')).toHaveText(/^4 of \d$/);
   await expect(card.getByTestId('start-step')).not.toHaveAttribute('data-step', 'date');
 
-  // Fold: the row, which opens in place to every step, in the user's order: the tour, the
+  // Fold: the row, which opens in place to every step, in this order: the tour, the
   // phone, reminders (where they can be had: headless Chromium blocks them), a date, the
   // extension, import (7PC9CFC9).
   await a.getByTestId('start-fold').click();

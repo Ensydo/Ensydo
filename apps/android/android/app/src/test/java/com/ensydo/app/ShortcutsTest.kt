@@ -21,7 +21,7 @@ import kotlin.math.pow
 /**
  * The launcher's long-press shortcuts (res/xml/shortcuts.xml). Their icons are white glyphs on a
  * circle; when the circle borrowed the launcher icon's background and that turned white with the
- * new icon (6b54be0c), every shortcut showed an empty white circle (KM7wwr8N); when their glyphs were
+ * new icon, every shortcut showed an empty white circle (KM7wwr8N); when their glyphs were
  * inset by a fixed 30dp, a launcher that draws them small (Niagara) showed a dot (Dyqh4fsH). Drawn for
  * real here.
  */

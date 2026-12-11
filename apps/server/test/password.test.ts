@@ -252,7 +252,7 @@ describe('password reset by email', () => {
     await signUp(a, { email: mail, password: 'hunter22' });
     // An account from before sign-up codes (nLGOWYoo) may not be confirmed, and the reset goes
     // there all the same: otherwise someone who never confirmed the address would be
-    // locked out. Reminder emails wait for a confirmed address (15a22249); a reset can't.
+    // locked out. Reminder emails wait for a confirmed address; a reset can't.
     await sql`update users set email_verified = false where email_hmac = ${emailLookup(mail)}`;
     const [row] = await sql<{ verified: boolean }[]>`
       select email_verified as verified from users where email_hmac = ${emailLookup(mail)}`;
@@ -425,7 +425,7 @@ describe('password reset by email', () => {
     expect((await login(mail, 'new-password')).status).toBe(200);
   });
 
-  it("starting over keeps the account's plan (audit 05-03)", async () => {
+  it("starting over keeps the account's plan", async () => {
     const { a, link } = await withData();
     const before = (await (await a.request('/api/me')).json()) as { id: string };
     // Given by an admin to themselves: the giver's old ID goes too.

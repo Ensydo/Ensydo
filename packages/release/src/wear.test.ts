@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Git } from './git.ts';
-import type { Release } from './gitea.ts';
-import type { Ctx } from './steps.ts';
+import type { Release } from './common.ts';
 import * as wear from './wear.ts';
 
 /** A throwaway repo: `change(files)` commits them (null deletes), `tag(name)` tags HEAD. */
@@ -149,7 +148,7 @@ describe('the watch app in a release', () => {
       tag: 'v0.12.0',
       exists: true,
       releases: [
-        // Gitea's order isn't the versions' (a rerun's edit moves one up).
+        // The API's order isn't the versions' (a rerun's edit moves one up).
         rel('v0.9.0', watch('0.9.0')),
         rel('v0.10.0', watch('0.10.0')),
         rel('v0.11.0', phone('0.11.0')),
@@ -161,39 +160,6 @@ describe('the watch app in a release', () => {
     });
     expect(changed).toEqual(['v0.10.0']);
     expect(d.build).toBe(false);
-  });
-
-  it("runs as a step: logs why and outputs build and the watch's code", async () => {
-    const r = repo();
-    const sha = r.change({ [`${A}/wear/build.gradle`]: 'watch' });
-    const out: string[] = [];
-    let read = 0;
-    const ctx = {
-      git: r.git,
-      gitea: {
-        releases: async () => (read++, [rel('v0.1.0', phone('0.1.0'))]),
-      },
-      output: (k: string, v: string) => out.push(`${k}=${v}`),
-      log: (l: string) => out.push(l),
-      sleep: async () => {},
-    } as unknown as Ctx;
-    await wear.step(ctx, sha, 'v0.2.0', 2074);
-    expect(out).toEqual([
-      'watch app: build: no release has the watch app yet',
-      'build=true',
-      'code=100002074',
-    ]);
-
-    // Without the module it doesn't read the releases.
-    const none = r.change({ [`${A}/wear/build.gradle`]: null });
-    out.length = 0;
-    await wear.step(ctx, none, 'v0.2.0', 2075);
-    expect(out).toEqual([
-      `watch app: skip: no ${A}/wear in ${none.slice(0, 7)}`,
-      'build=false',
-      'code=100002075',
-    ]);
-    expect(read).toBe(1);
   });
 
   it('matches only the watch bundle by name', () => {

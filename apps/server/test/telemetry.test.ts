@@ -503,7 +503,7 @@ describe('telemetry config', () => {
   });
 
   it('takes a full URL per signal, the base for the others (QGrWAibG)', () => {
-    const traces = 'https://abc.traces.cockpit.nl-ams.scw.cloud/otlp/v1/traces';
+    const traces = 'https://traces.otlp.example/otlp/v1/traces';
     expect(
       loadConfig({
         ...base,

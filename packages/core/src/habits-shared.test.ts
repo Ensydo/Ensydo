@@ -282,7 +282,7 @@ describe('shared habits', () => {
     expect(each?.data.checkins['2026-10-28']?.count).toBe(1);
   });
 
-  it('check-ins written in another space don’t count for the habit (crypto review Y-D)', async () => {
+  it('check-ins written in another space don’t count for the habit', async () => {
     const { engine, list } = await setup();
     const id = await createHabit(
       engine,

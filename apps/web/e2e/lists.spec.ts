@@ -289,7 +289,7 @@ test('New ▾: task, note, routine, then area, list and filter; New list picks l
     await a.getByTestId('sidebar-new').click();
     await a.getByTestId('new-list').click();
     await expect(icon).toBeVisible();
-    // The title stays New list whatever is picked (the user's A, zmhqYSSn)
+    // The title stays New list whatever is picked (option A, zmhqYSSn)
     await expect(editor.getByTestId('list-kind-list')).toHaveAttribute('aria-checked', 'true');
     if (kind !== 'list') await editor.getByTestId(`list-kind-${kind}`).click();
     await expect(editor.getByTestId(`list-kind-${kind}`)).toHaveAttribute('aria-checked', 'true');
@@ -1700,7 +1700,7 @@ for (const [form, viewport, details] of [
   test(`${form}: scrolled past the first section, the header names the one in view and jumps to another`, async ({
     browser,
   }) => {
-    // (B6UPcQs4: the user's Mac. The side panel leaves the margin room for ticks only: the header
+    // (B6UPcQs4: on a Mac. The side panel leaves the margin room for ticks only: the header
     // names the section. Phones don't: their header keeps the list's title, gJnCcgLc.)
     const ctx = await browser.newContext({ viewport });
     const a = await ctx.newPage();

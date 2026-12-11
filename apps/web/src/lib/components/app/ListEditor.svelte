@@ -240,7 +240,7 @@
     onpick={() => (picking = true)}
   />
   {#if creating && !area}
-    <!-- List · Board · Notebook (zmhqYSSn, the user's A): the title stays New list -->
+    <!-- List · Board · Notebook (zmhqYSSn, option A): the title stays New list -->
     <div
       class={cn('segmented grid grid-cols-3', phone && 'segmented-lg')}
       role="radiogroup"

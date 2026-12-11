@@ -12,8 +12,8 @@ what to do. With Send diagnostics off it offers Send report: that one error, sho
 with task details, not tied to anyone. `CrashCard.svelte`, `lib/asked-report.svelte.ts`,
 `lib/swipe-away.ts`, e2e/asked-report.spec.ts.
 
-**Why:** the user's picks in /dev/report-prompt (8hkzzCvi, 2026-12-03/04): one look for all three
-cases ("all 3 should show … not in 2 different ways"), the Undo card's shape, swiped away; at the
-bottom of a phone the room is +'s, the scroll button's and Undo's, and a card above + was "super
-duper ugly", so phones show it at the top. With diagnostics off by default, asking at the moment
+**Why:** one look for all three
+cases rather than two different ways, the Undo card's shape, swiped away; at the
+bottom of a phone the room is +'s, the scroll button's and Undo's, and a card above + crowded
+it, so phones show it at the top. With diagnostics off by default, asking at the moment
 something goes wrong is how errors still reach us.

@@ -5,4 +5,4 @@
 - **The base images are pinned by digest,** and Renovate keeps them current ([Renovate updates the Docker images only](renovate-updates-the-docker-images-only.md)).
 - **No pg_dump in the image, and no backup code in the server.** Dumps run in the separate `backup` image (the Dockerfile's `backup` target: `postgres:18-alpine` with `deploy/backup.sh`) beside the server: one when it starts, which the server waits for (`depends_on: service_healthy`), so a new version migrates only after a dump, then one every day. Details and restores in `deploy/README.md`.
   **Why:** the server needs no child processes and the backup tool follows the database's image. Dumping before every start instead of only before migrations costs a few seconds per deploy and needs no knowledge of migrations outside the server.
-- **Stacks run the server hardened:** `read_only`, a tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges` (`compose.example.yaml`, `deploy/compose.yaml`).
+- **Stacks run the server hardened:** `read_only`, a tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges` (`compose.example.yaml`).

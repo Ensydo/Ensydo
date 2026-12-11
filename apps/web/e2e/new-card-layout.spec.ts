@@ -40,7 +40,7 @@ for (const theme of ['light', 'dark'] as const) {
       viewport: { width: 1440, height: 900 },
       colorScheme: theme,
     });
-    // Tasks open in place (the user's setting; tests default to the side panel).
+    // Tasks open in place (a setting; tests default to the side panel).
     await ctx.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
     const a = await ctx.newPage();
     await setUp(a, `e2e-new-card-layout-${theme}-${Date.now()}`, async (s) =>

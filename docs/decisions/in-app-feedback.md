@@ -5,7 +5,7 @@
   device, language, local or synced, the last 20 redacted client errors), shown first under "See
   what's sent". **Why:** people should tell us "it has bug xyz" in the app, not in a store review.
 - **It always goes to the server that takes feedback** (`ENSYDO_FEEDBACK`, on by default only on
-  app.ensydo.com), never to a self-hosted server or a dev instance: the apps send to their default
+  app.ensydo.com), never to a self-hosted server: the apps send to their default
   server, the web app to its own server if that takes feedback, else to app.ensydo.com, from any
   origin, without cookies. Local mode sends nothing else, and this only when the user taps Send.
   **Why:** feedback is about the app, and self-hosters don't receive it.

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const members = vi.hoisted(() => ({
   l1: [
     { id: 'me', email: 'me@x' },
-    { id: 'kathi', email: 'kathi@x' },
+    { id: 'sam', email: 'sam@x' },
     { id: 'bot', email: null, agentOf: 'me' },
   ],
   l2: [{ id: 'me', email: 'me@x' }],
@@ -18,7 +18,7 @@ import { sharedWith } from './shared-with';
 
 describe('sharedWith', () => {
   it('is the people other than the user, agents left out', () => {
-    expect(sharedWith('l1').map((p) => p.id)).toEqual(['kathi']);
+    expect(sharedWith('l1').map((p) => p.id)).toEqual(['sam']);
     expect(sharedWith('l2')).toEqual([]);
   });
 });

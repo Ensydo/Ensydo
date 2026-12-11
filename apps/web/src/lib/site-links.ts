@@ -1,3 +1,4 @@
+import { REPO } from '@ensydo/core/forge';
 import { getLocale } from './i18n.js';
 import { openExternal } from './native/external.js';
 import { isDesktop, isNative } from './native/platform.js';
@@ -16,8 +17,8 @@ export const siteGuide = (topic: string) =>
 export const siteEncryption = () => siteGuide('sync');
 /** Where each calendar provider shows its subscription (ICS) link: linked from adding a calendar */
 export const siteCalendarLinks = () => siteGuide('calendar-links');
-/** The code (AGPL), as apps/site/src/links.ts `SOURCE` */
-export const SOURCE = 'https://gitea.schorn.me/chrschorn/ensydo';
+/** The code (AGPL): the repo's web page, from packages/core/src/forge.ts like apps/site/src/links.ts `SOURCE` */
+export const SOURCE = REPO;
 
 /** Opens a page of the website: a new tab, the system browser from the Android or desktop app. */
 export function openSite(url: string) {

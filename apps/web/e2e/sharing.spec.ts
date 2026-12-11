@@ -368,7 +368,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
 
   await ann.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
-  // Removing asks first (08#4, eCzIJd9X): Cancel keeps Bob, Remove takes him out.
+  // Removing asks first (eCzIJd9X): Cancel keeps Bob, Remove takes him out.
   await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
   const removing = ann.getByTestId('remove-member-dialog');
   await expect(removing).toContainText(`Remove ${bobName}@example.test from “Groceries”?`);
@@ -507,7 +507,7 @@ test('sharing an area shares its lists; a member removed from it loses them', as
   await garden.click();
   await expect(tasks(bob).filter({ hasText: 'Mow' })).toBeVisible();
 
-  // Removing Bob asks first and says he loses the area's lists (08#4, eCzIJd9X).
+  // Removing Bob asks first and says he loses the area's lists (eCzIJd9X).
   await openShare();
   await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
   await expect(ann.getByTestId('remove-member-dialog')).toContainText(
@@ -527,7 +527,7 @@ test('sharing an area shares its lists; a member removed from it loses them', as
 test('logging in again: no news of an old join, no "not shared" for the list it was on', async ({
   browser,
 }) => {
-  // The app didn't reload between a logout and the next login (it does since 07#5): what it knew
+  // The app didn't reload between a logout and the next login (it does now): what it knew
   // of the last session made old joins news, and the list's link "not shared" (teHU5pGk).
   test.slow();
   const stamp = Date.now();
@@ -582,7 +582,7 @@ test('logging in again: no news of an old join, no "not shared" for the list it 
   await ann.getByLabel('Email').fill(email);
   await ann.getByLabel('Password', { exact: true }).fill('ann-password');
   await ann.getByRole('button', { name: 'Log in', exact: true }).click();
-  // A logout forgets where the account was (its views can name tags, audit 10-02): the next login
+  // A logout forgets where the account was (its views can name tags): the next login
   // starts at the Inbox, and the list's link is opened again.
   await expect(ann.getByRole('heading', { level: 1 })).toHaveText('Inbox');
   await ann.goto(at);

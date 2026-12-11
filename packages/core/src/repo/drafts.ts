@@ -4,8 +4,8 @@
  * when the server purged it (SyncEngine.rescued); repo/moved.ts brings over those of a task moved
  * to a list this user can write. What's left (the task was deleted for good meanwhile, or moved
  * to a list this user can't edit) shows as a draft, until the user restores it (a task again) or
- * lets it go. Nothing lets one go by itself (the user, f05-3: "nothing should ever be fully thrown
- * away").
+ * lets it go. Nothing lets one go by itself (f05-3: nothing should ever be thrown away
+ * entirely).
  */
 import { parseHlc } from '../hlc';
 import { MERGE_STRATEGIES } from '../merge';

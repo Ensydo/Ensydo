@@ -47,7 +47,7 @@ auditConfig:
     # and desktop pulls it in (vite, tinyglobby/fdir, unplugin, svelte-check, sass's chokidar via
     # excalidraw, electron-builder); none of it ships in the app or server, and its globs come
     # from our own config and file paths, never user input. Drop once picomatch ships
-    # a fix: https://app.ensydo.com/t/6V2WBpUJ
+    # a fix: 6V2WBpUJ
     - GHSA-fc5q-39xc-vjpf
     # tar <8: symlink and path escapes on extract, PAX/GNU header parsing differentials, and hangs,
     # crashes or memory blowups on crafted archives (deep symlink chains, unbuffered decompression:
@@ -58,7 +58,7 @@ auditConfig:
     # electron-builder, @electron/rebuild > node-gyp; android: @capacitor/cli), and it only extracts
     # (async extract(), never UnpackSync) Capacitor's own templates, Electron release and
     # Node/Electron header archives fetched over HTTPS, never user input; nothing ships. Drop once
-    # electron-builder and node-gyp move to tar 8: https://app.ensydo.com/t/eogqmbdy (Q7mcDX0D)
+    # electron-builder and node-gyp move to tar 8: eogqmbdy (Q7mcDX0D)
     - GHSA-25mm-r35j-6hgm
     - GHSA-343g-5v7x-x325
     - GHSA-3wwj-8j6r-q339

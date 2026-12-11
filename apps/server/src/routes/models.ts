@@ -12,7 +12,7 @@ export const MODEL_LINK_SECONDS = 60;
 /**
  * Signed links per address and day. A device takes one per file (three for the model today),
  * again after its browser drops the cache or for a new model. Generous, as many phones share one
- * IPv4 address behind their carrier's NAT; a link costs only the bucket's egress (€0.01/GB).
+ * IPv4 address behind their carrier's NAT; a link costs only the bucket's egress.
  */
 export const MODEL_LINKS_PER_DAY = 200;
 

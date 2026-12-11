@@ -21,7 +21,7 @@ export type ListLook = {
   /**
    * The Notebook preset (1Gbh2nbZ): only notes, the open one beside them. Kept on this device
    * only: a synced field needs one the list record can carry safely (`notebook` in the record's
-   * `layout` picklist would make older apps reject the whole list; docs: ~/notes/ui-redesign.md).
+   * `layout` picklist would make older apps reject the whole list).
    */
   notebook?: boolean;
 };

@@ -14,7 +14,7 @@ test('desktop board: a task written below the last card closes into its row, whi
   const a = await ctx.newPage();
   await setUp(a, `e2e-board-add-landing-${Date.now()}`, async (s) =>
     s.open(
-      await s.list('Agents', {
+      await s.list('Projects', {
         layout: 'board',
         sections: ['Todo', 'Doing'],
         tasks: [

@@ -319,7 +319,7 @@ html[data-glass] .pill-surface-clip {
   background: color-mix(in oklab, var(--popover) var(--glass-tint), var(--glass-page)) !important;
 }
 /* Grown into its menu: the header's glass (zSQMs5AG: thick, over the edge's white wash and the
-   rim, it let through a quarter of what the header does, "way less glass"). One layer: the edge,
+   rim, it let through a quarter of what the header does, far less glass). One layer: the edge,
    clipped to the shape, is the glass, and the surface over it is see-through; glass on the surface
    saw the edge and the rim under it as part of what's behind. */
 html[data-glass] [data-testid='nav-bar'][data-card] .pill-edge {
@@ -414,9 +414,8 @@ html[data-glass] [data-testid='detail-panel'] {
 html[data-glass] [data-testid='detail-panel'] .bg-background {
   background: transparent !important;
 }
-/* Its title row, stuck over the details scrolled under it: all but opaque (AisYoJxu: "way, way
-   less transparent background. text just overlaps"; see-through, the details read through the
-   title). */
+/* Its title row, stuck over the details scrolled under it: all but opaque (AisYoJxu: see-through,
+   the details read through the title and the text overlapped). */
 html[data-glass] [data-testid='detail-panel'] [data-sticky-top] {
   background: color-mix(
     in oklab,

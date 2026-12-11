@@ -36,7 +36,7 @@ describe('codeLanguage', () => {
 });
 
 describe('SafeLink', () => {
-  it('never takes class, title, target or rel from the HTML (08#1 probe payloads)', () => {
+  it('never takes class, title, target or rel from the HTML (probe payloads)', () => {
     const attrs = linkAttrs({
       href: 'https://evil.example/login',
       class: 'bg-background fixed inset-0 z-50 flex items-center justify-center text-2xl',

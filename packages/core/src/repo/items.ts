@@ -620,7 +620,7 @@ export async function duplicateItem(
     const live = Object.entries(values.attachments ?? {}).filter(([, a]) => !a.fields.deletedAt);
     const copy = await newId();
     // Each file copied under a new ID, for the copy: removing it from one of the two (or
-    // purging the original) must leave the other's (audit 06-01). The key stays the same.
+    // purging the original) must leave the other's. The key stays the same.
     // A copy that fails (quota, connection) leaves the rest behind; the ones copied so far stay
     // in the copy, or their rows would point at a live task that lists none of them: never
     // cleaned up, not deletable from the app, counted against the quota.

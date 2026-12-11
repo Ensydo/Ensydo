@@ -152,7 +152,7 @@ export async function openViewLink(
     try {
       plain = decrypt(VIEW_LINK_DOMAIN);
     } catch {
-      // Sealed by a build before Ensydo's labels (never released, todo-dev only); the owner's
+      // Sealed by a build before Ensydo's labels (an unreleased build); the owner's
       // next re-seal replaces it.
       plain = decrypt(OLD_LABELS.viewLink);
     }

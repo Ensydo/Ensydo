@@ -15,7 +15,7 @@ test('another list in the sidebar: the press doesn’t close the open card', asy
   await expect(page.locator('[data-float-card]')).toBeVisible();
   await page.waitForTimeout(800);
   const list = await page
-    .locator('[data-testid=list]', { hasText: 'Agents' })
+    .locator('[data-testid=list]', { hasText: 'Renovation' })
     .first()
     .boundingBox();
   if (!list) throw new Error('no other list in the sidebar');
@@ -27,6 +27,6 @@ test('another list in the sidebar: the press doesn’t close the open card', asy
   await expect(page.locator('[data-float-card]')).toBeVisible();
   await page.mouse.up();
   // The click goes to the other list, the card with the old one.
-  await expect(page.locator('main h1, main header').first()).toContainText('Agents');
+  await expect(page.locator('main h1, main header').first()).toContainText('Renovation');
   await expect(page.locator('[data-float-card]')).toHaveCount(0);
 });

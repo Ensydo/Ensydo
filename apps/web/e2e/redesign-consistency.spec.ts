@@ -4,7 +4,7 @@ import { localDay, setUp, tasks, test, viewChoice, viewOptions } from './helpers
 
 /**
  * The desktop look (redesign.css over islands.css) the same wherever it shows, from the
- * screenshot review after f59382b6: the sidebar's colours with a menu open from it, the popover
+ * screenshot review after the redesign: the sidebar's colours with a menu open from it, the popover
  * margin in the task panel, the area headings in every tool's sidebar, the section headings' rule.
  */
 test.use({ viewport: { width: 1280, height: 800 } });

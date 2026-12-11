@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# dev/pr [options]: this worktree's branch to a GitHub pull request with auto-merge (the merge queue
+# merges it once its checks are green); --wait watches it until it merges (packages/release
+# src/pr.ts; --help; docs/landing.md, "Pull requests"). The last line is one summary: `PR <RESULT>: …`.
+here=$(cd "$(dirname "$0")/.." && pwd)
+exec node "$here/packages/release/src/pr.ts" "$@"

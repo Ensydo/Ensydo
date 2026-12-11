@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in Ensydo doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! A security problem doesn't go here: see [SECURITY.md](https://github.com/Ensydo/Ensydo/blob/main/SECURITY.md).
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      description: Where did it happen?
+      options:
+        - Web (app.ensydo.com or your own server)
+        - Android
+        - Desktop (Windows, macOS, Linux)
+        - Browser extension
+        - CLI
+        - Server (self-hosting)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings › About shows it; a self-hosted server's is in `/api/health`.
+      placeholder: 0.689.0
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: The device and system, and the browser for the web app.
+      placeholder: Pixel 8, Android 16 / Firefox 146 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Screenshots help.
+    validations:
+      required: true

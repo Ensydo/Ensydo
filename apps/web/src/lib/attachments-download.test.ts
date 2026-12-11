@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 /**
  * In the Android app, download() saves through DownloadsPlugin.kt: the WebView ignores
- * `<a download>` of a blob. The recovery key's Download uses it too (eCzIJd9X, review 08#7).
+ * `<a download>` of a blob. The recovery key's Download uses it too (eCzIJd9X).
  */
 const calls: { method: string; args: Record<string, unknown> }[] = [];
 const written: string[] = [];

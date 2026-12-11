@@ -1426,7 +1426,7 @@ export class Drag {
     // Once the drop's write has landed, the list shows what was saved, also when that isn't the
     // dragged order (tasks pinned at the same time, a sorted list, a task synced in meanwhile).
     // Waiting for the two to match, the dragged order stayed for good: the list froze and others
-    // showed empty (review 10#1). The match above stays the quick way out.
+    // showed empty. The match above stays the quick way out.
     const drop = ++this.#drops;
     void this.#ws.data.landed().then(() => {
       if (drop === this.#drops && !this.dragging && this.dragIds) this.dragIds = null;

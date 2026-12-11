@@ -43,7 +43,7 @@ test('Today as a board: a column per list, Overdue first; L and B switch it back
   await expect(a.getByTestId('smart-view')).toBeVisible();
   await setLayout(a, 'Board');
 
-  // Pinned first, Overdue next, a column per list, This Evening last (the user's 1A).
+  // Pinned first, Overdue next, a column per list, This Evening last (option 1A).
   await expect(headings(a)).toHaveText(['Pinned', 'Overdue', 'Work', 'Home', 'This Evening']);
   await expect(column(a, 'Pinned').getByTestId('task-title')).toHaveText(['Pinned one']);
   await expect(column(a, 'This Evening').getByTestId('task-title')).toHaveText(['Cook dinner']);
@@ -109,7 +109,7 @@ test('Upcoming as a board: a column per day; a card dragged into another day tak
   await a.mouse.move(from.x + 10, from.y + from.height / 2);
   await a.mouse.down();
   await a.mouse.move(from.x + 20, from.y + from.height / 2 + 10, { steps: 3 });
-  // While it's dragged, the empty days between show as columns to drop into (the user's 2A).
+  // While it's dragged, the empty days between show as columns to drop into (option 2A).
   await expect(columns(a)).not.toHaveCount(2);
   expect(await columns(a).count()).toBeGreaterThan(2);
   const to = (await four.getByTestId('task').boundingBox())!;

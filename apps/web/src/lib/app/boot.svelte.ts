@@ -238,7 +238,7 @@ export class Boot {
       if (!me) {
         // Someone who was logged in here (the session ended), or a login that failed: the login.
         // Anyone else starts at the start screen, with or without an account. So does everyone
-        // on a web page with no Ensydo server behind it (a lab): there is nothing to log in to.
+        // on a web page with no Ensydo server behind it (a static host): there is nothing to log in to.
         const nowhere = !isBundled && !isExtension && api.serverMissing();
         this.app.screen = nowhere
           ? 'start'

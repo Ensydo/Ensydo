@@ -10,7 +10,7 @@ import { setUp, test, touchAgain } from './helpers';
  *   properties on `<html>` from native code whenever they change: the keyboard coming up for a new
  *   task's title, going down again, the phone turning (`injectSafeAreaCSS`, android/…/SystemBars.java).
  *   The app reads none of them (it uses `env(safe-area-inset-*)`), yet each write restyled the
- *   whole page, in the frames of the new-task card's opening (the user's S23: a native script of
+ *   whole page, in the frames of the new-task card's opening (a Galaxy S23: a native script of
  *   27–129 ms, all of it style; 4yqDa6nV). Registered in layout.css.
  * - The glass (lib/glass.ts) writes the room under the header and the bottom padding on the view's
  *   scroller: ~860 elements, all the rows, restyled at once a moment after a new task was saved

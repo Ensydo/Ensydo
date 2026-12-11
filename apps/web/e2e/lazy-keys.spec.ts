@@ -96,7 +96,7 @@ test('Escape while Settings loads calls it off: it doesn’t come up afterwards 
 test('P right after picking the calendar, while it loads: Plan mode, not a lost key (agiJHkae)', async ({
   browser,
 }) => {
-  // Since the calendar loads on its own (0fa3181c), the keys pressed before it was there went
+  // Since the calendar loads on its own, the keys pressed before it was there went
   // to the page's shortcuts or nowhere: P for Plan was lost (calendar-view.spec's Plan tests
   // flaked on it), T made a task in the list instead of on the day.
   const ctx = await browser.newContext({

@@ -9,12 +9,13 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 desktop=$(cd "$here/../.." && pwd)
+root=$(git -C "$here" rev-parse --show-toplevel)
 dist=$(realpath "${1:-$desktop/dist}")
 out=$desktop/windows/out/flash
 version=$(node -p "require('$desktop/node_modules/electron/package.json').version")
 rm -rf "$out" && mkdir -p "$out"
 docker build -q -t ensydo-windows-test "$here" > /dev/null
-docker run --rm -v /workspace:/workspace -v ensydo-electron:/electron:ro ensydo-windows-test bash -c "
+docker run --rm -v "$root:$root" -v "$dist:$dist:ro" -v ensydo-electron:/electron:ro ensydo-windows-test bash -c "
   set -e
   export WINEPREFIX=/root/wp WINEDEBUG=-all DISPLAY=:99
   Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &

@@ -3,7 +3,7 @@ import { reportError } from '#lib/report.js';
 /**
  * Looks for sections of another list still shown in `root` (marked `data-section-of`) and reports
  * them: once, two sections of an unrelated list stayed below a list's own after switching
- * (https://app.ensydo.com/t/z4Rz12VF), and it couldn't be reproduced. `shown`: the section IDs
+ * (z4Rz12VF), and it couldn't be reproduced. `shown`: the section IDs
  * the list view means to show, to tell a wrong model from rows Svelte left behind. Only IDs and
  * counts go out, never names.
  */

@@ -3,8 +3,7 @@
 The sources of the files every app shares: the Ensydo icon and the text font. `pnpm assets` writes
 them into the apps. The apps keep their copies committed and never read this folder at build time.
 
-- `icon/`: the icon's two master SVGs, exported from the colour tool ("Bold sheet colours"
-  Artifact, **Export for repo**), and `settings.json`, the tool settings they came from (paste it
+- `icon/`: the icon's two master SVGs, exported from the colour tool (its **Export for repo**), and `settings.json`, the tool settings they came from (paste it
   into the tool's Import to get back to this icon).
   - `mark.svg`: the bare cube, no tile, in a square tight around it.
   - `mono.svg`: the cube in one colour with the tick cut out (its own drawing, not a framing).

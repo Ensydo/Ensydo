@@ -19,7 +19,7 @@ function start(fails: number, tries: number) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  // As right after ensydo-dev's backup was recreated.
+  // As right after the backup container was recreated, before the database answers.
   tool(
     'pg_dump',
     `echo x >> '${calls}'

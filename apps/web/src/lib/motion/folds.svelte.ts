@@ -17,7 +17,7 @@ import { glideScroll } from '#lib/scroll-motion.svelte.js';
  * (a new task's in place, or a task's over its row: up to its edge), past the card's own scrollers
  * too: what's in a card folding changes the card's height,
  * so its bottom row and the rows below it in the list move as well (they jumped,
- * https://app.ensydo.com/t/qS7e3aLy). (A scroller that does scroll keeps its height: what follows
+ * qS7e3aLy). (A scroller that does scroll keeps its height: what follows
  * it doesn't move, and isn't moved.)
  */
 export function after(el: HTMLElement) {
@@ -376,7 +376,7 @@ function clipLines(node: Element) {
  * archived habits): its height and opacity, so what's below slides. Use as local `in:` and `out:`
  * on the `{#if}` that folds, not `transition:`: Svelte tells that one's function no direction
  * ('both'), so a block folding away was measured as if it came (the checklist's Completed, its
- * card and the rows below jumped at the end, https://app.ensydo.com/t/qS7e3aLy).
+ * card and the rows below jumped at the end, qS7e3aLy).
  */
 /** A notice coming or going above the list: as `foldBlock`. */
 export function noticeMotion(node: Element, _params?: unknown, options?: { direction?: string }) {

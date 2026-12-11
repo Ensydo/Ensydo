@@ -153,7 +153,7 @@
 
     <p class="text-meta text-muted-foreground leading-snug">
       The bubble: accent colour, the screen dimmed around what it points at until the first touch
-      (the user's pick, 2026-12-02).
+      (chosen 2026-12-02).
     </p>
 
     {#each LANES as lane, li (lane.id)}

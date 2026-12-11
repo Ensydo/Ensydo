@@ -12,7 +12,7 @@
  *   motion. No peek with reduced motion.
  * - With nothing open, Back to the list before is peeked natively, from a snapshot of that list
  *   (`snapshot`), taken while it's shown and still: nothing per frame crosses the bridge then.
- *   The phone's bar (the pill and +) isn't part of the list: it stays where it is (user, 2026-12-05).
+ *   The phone's bar (the pill and +) isn't part of the list: it stays where it is (2026-12-05).
  *   Each snapshot carries pictures of its parts (`pins`); while the list peeks they're laid over
  *   the moving WebView where the bar is, and the page's own bar is hidden.
  */

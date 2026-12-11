@@ -169,7 +169,7 @@ describe('attachments', () => {
     expect((await commentOf()).attachments.map((a) => a.id).sort()).toEqual([old!.id, id].sort());
   });
 
-  // Audit 07-04: files of one comment shared its createdAt, and the app reads drawings with the
+  // Files of one comment shared its createdAt, and the app reads drawings with the
   // same addedAt as versions of one drawing (opening one merged both, saving replaced both).
   it('gives each file of a comment its own time, in the order sent', async () => {
     const { engine, item } = await setUp(fileStore());

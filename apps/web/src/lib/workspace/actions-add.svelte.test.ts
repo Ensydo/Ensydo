@@ -49,7 +49,7 @@ const row = (id: string, order: string, section: string | null = null) =>
 
 /**
  * A list as the view holds it (its open tasks), and storage that counts its reads: a list's
- * whole space is its tasks, comments and history (Agents: 12k records, c4PmPug6).
+ * whole space is its tasks, comments and history (a busy 12k-record space, c4PmPug6).
  */
 function setup() {
   const list = {

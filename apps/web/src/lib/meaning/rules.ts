@@ -1,5 +1,5 @@
 /**
- * How search by meaning picks and shows related tasks: the values the user picked on the tuning
+ * How search by meaning picks and shows related tasks: the values picked on the tuning
  * lab (ult3oach, 2026-12-06). Granite r2 bunches its scores (any query 0.70–0.84 against any
  * task), so the floor only drops the clearly off; the row caps keep the rest few.
  */

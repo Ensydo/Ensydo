@@ -156,8 +156,8 @@ test('desktop: T over a pinned task in a list grouped by priority opens the card
   await expect(titles).toHaveText(['Packing list', 'Renew passport', 'Loose end']);
 });
 
-// xjJHQeZp (the user: "pinned section should behave like any other, i.e. show the + new task on
-// hover etc."): Today's (any view of tasks from several lists) Pinned had no Add a task while
+// xjJHQeZp (the Pinned section should behave like any other, show + New task on hover and so
+// on): Today's (any view of tasks from several lists) Pinned had no Add a task while
 // its other groups had theirs, and T over a pinned task wrote an unpinned one, which left Pinned.
 test('desktop Today: Pinned has its own Add a task, like the other groups, adding pinned', async ({
   page: a,

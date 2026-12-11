@@ -1,8 +1,7 @@
 # 2026-12-04: Routines are filed in your own categories; lists made for a routine are hidden
 
 Builds on [2026-12-03: Sharing a routine picks people](2026-12-03-sharing-a-routine-picks-people.md)
-(the list underneath stays). The user's decisions on 2026-12-04, from the mockup
-https://claude.ai/artifact/KfmTMFAvMQpiT2dpS55YU4:
+(the list underneath stays). Decided on 2026-12-04:
 
 - **Every routine sits in one of the user's categories**, shared or not (`habitPrefs.category`,
   already personal). The Routines page groups by category by default; its view options switch to
@@ -19,10 +18,9 @@ https://claude.ai/artifact/KfmTMFAvMQpiT2dpS55YU4:
   them) is guessed once, by its owner: a routine's when it's shared, named after its one routine
   and holds nothing else. No cut-off date: an older version's lists keep coming after a release.
 - **"Put it in a list" stays a proper option** in the Share dialog, for routines that belong to a
-  real list (Familie's chores): they show on that list's page as before and, on the Routines page,
+  real list (a family's chores): they show on that list's page as before and, on the Routines page,
   in the user's category with the list as a label.
-- **The Share dialog is one or the other** (the user's pick of the mockup's "Two tabs",
-  2026-12-04): a switcher at the top, "With people | In a list" (the app's segmented switcher with
+- **The Share dialog is one or the other**: a switcher at the top, "With people | In a list" (the app's segmented switcher with
   an icon each, the shared `SegmentSwitch`), and only the chosen side's controls: the person chips
   and Someone new…, or the list picker (the user's lists, and Only me while the routine is shared:
   unshared, picking a list just moves it). The button says what it
@@ -43,7 +41,7 @@ https://claude.ai/artifact/KfmTMFAvMQpiT2dpS55YU4:
 - **Wording:** "category", not "section". A list's section is shared and belongs to one list; a
   routine category is the user's alone and spans everything.
 
-**Why:** the user wants to file a shared routine under his own category (Flossing under Teeth,
-shared only with his fiancée), and four routines shared with four people must not make four
+**Why:** a shared routine must be fileable under one's own category (Flossing under Teeth,
+shared with one other person), and four routines shared with four people must not make four
 sections. A routine with its own members (option C of 2026-12-03) is still not needed: the hidden
 list gives the same result with the machinery that exists.

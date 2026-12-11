@@ -424,7 +424,7 @@ async function main() {
     log('building the debug APK (a few minutes)');
     // No server: the app runs without an account.
     execFileSync(
-      'heavy',
+      join(import.meta.dirname, '../../../dev/heavy'),
       [join(import.meta.dirname, 'build-debug.sh'), 'http://localhost:1', APK],
       {
         stdio: 'inherit',

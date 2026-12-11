@@ -65,7 +65,7 @@ describe('the answer kept a minute', () => {
 });
 
 describe('getMe', () => {
-  it('has nobody logged in where /api answers 404 (a lab without a server), not an account', async () => {
+  it('has nobody logged in where /api answers 404 (a static host without a server), not an account', async () => {
     vi.stubGlobal('location', new URL('https://x.lab.example.com/'));
     apiFetch.mockResolvedValueOnce(Response.json({ error: 'not_found' }, { status: 404 }));
     expect(await getMe()).toBeNull();

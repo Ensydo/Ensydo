@@ -1,5 +1,7 @@
 # A calmer first start: Get started after the first task, one step at a time
 
+> **Superseded in part** by [The new user guide](2026-11-29-the-new-user-guide.md): a new account's empty Inbox is the guide's (how adding works, three examples), and Get started appears only once the guide is over.
+
 We assume people never open Settings, so every first-run offer has to be found without it, and a
 new account must not be asked for six things at once (a backup banner, a checklist of paragraphs
 with two buttons each, "No tasks yet", New task, a tip line, the + bar).

@@ -23,7 +23,7 @@ import { openStage, PHONE, type Stage } from './stage';
 
 test.use({ channel: 'chromium', ...PHONE });
 
-/** How long after the tap the keyboard resizes the page (the user's phone: ~160 ms) */
+/** How long after the tap the keyboard resizes the page (a real phone: ~160 ms) */
 const KEYBOARD_AFTER = 150;
 /** The most a card may move in one frame (a glide's steps on a 60 Hz screen are up to ~50 px) */
 const STEP = 80;

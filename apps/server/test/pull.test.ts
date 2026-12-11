@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
 import { pull } from '../src/sync';
-import { testConfig } from './env';
 import { Client, setupApp } from './helpers';
 
 const { app, sql } = setupApp();
@@ -103,16 +101,5 @@ describe('pull across spaces', () => {
     // Over HTTP too.
     const res = await c.json('/api/sync/pull', 'POST', { cursors: ahead, epoch: first.epoch });
     expect(await res.json()).toMatchObject({ epoch: first.epoch, restart: true });
-  });
-
-  it('says it is a mirror only where ENSYDO_MIRROR is set (devices then drop their copy on a new epoch)', async () => {
-    const c = new Client(app);
-    await c.login(`user-${randomUUID()}`);
-    const plain = await c.json('/api/sync/pull', 'POST', { cursors: {} });
-    expect(await plain.json()).not.toHaveProperty('mirror');
-    const mirror = new Client(createApp({ config: { ...testConfig, mirror: true }, sql }));
-    await mirror.login(`user-${randomUUID()}`);
-    const told = await mirror.json('/api/sync/pull', 'POST', { cursors: {} });
-    expect(await told.json()).toMatchObject({ mirror: true });
   });
 });

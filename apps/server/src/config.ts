@@ -1,3 +1,4 @@
+import { isGithub, REPO } from '@ensydo/core/forge';
 import { readFileSync } from 'node:fs';
 import type { BlockList } from 'node:net';
 import { DataKeyError, MAKE_DATA_KEY, parseDataKey, type DataKey } from './data-key';
@@ -112,8 +113,8 @@ export interface Config {
    */
   androidPlay: boolean;
   /**
-   * The Gitea/Forgejo repo with the Android app's releases (ANDROID_RELEASES, its web URL; `off`:
-   * none; ANDROID_RELEASES_TOKEN for a private one). The server hands them on to phones
+   * The GitHub repo with the Android app's releases (ANDROID_RELEASES, its web URL; `off`: none;
+   * ANDROID_RELEASES_TOKEN for a private one). The server hands them on to phones
    * (/api/app/..., releases.ts), so the repo needn't be public. Default: the official app's.
    */
   androidReleases: ReleasesConfig | undefined;
@@ -124,7 +125,6 @@ export interface Config {
   vapidSubject: string;
   /** The passkeys' RP ID instead of APP_URL's host name: only for e2e tests on `localhost`. */
   passkeyRpId?: string;
-  /**
   /**
    * DATA_KEY (required, NtgnrkXe): seals the emails, login IDs and two-step secrets the server
    * keeps, and keys their lookups (data-key.ts).
@@ -137,20 +137,14 @@ export interface Config {
    */
   migrateOnStart: boolean;
   /**
-   * MIRROR: this server's database is replaced by a copy of another one now and then
-   * (ensydo-dev). Pulls say so, and after a new sync epoch devices drop what they have and
-   * pull the copy instead of pushing their own back (docs/architecture/sync.md, "Sync epoch").
-   */
-  mirror?: boolean;
-  /**
    * Who runs this instance, for the privacy note (OPERATOR_NAME, OPERATOR_EMAIL): self-hosters
    * name themselves there. Unset: the note names nobody.
    */
   operator: { name?: string; email?: string };
   /**
    * Paid sync (BILLING, docs/decisions.md): `off` (the default: everything syncs, as on
-   * any self-hosted server), `sandbox`, the placeholder provider for ensydo-dev and tests, or `skip`,
-   * the sandbox whose checkout pays itself (stg; refused on APP_LINK_HOST, 1agJd0eg). With it
+   * any self-hosted server), `sandbox`, the placeholder provider for development servers and tests, or `skip`,
+   * the sandbox whose checkout pays itself (a test server; refused on APP_LINK_HOST, 1agJd0eg). With it
    * on, the lists an account owns sync only while its plan does (billing.ts). BILLING_PRICES:
    * `month:4:EUR,year:40:EUR`, what the app shows.
    */
@@ -230,7 +224,7 @@ export interface BillingConfig {
   play?: PlayConfig;
   /**
    * BILLING=skip: a checkout gives the plan at once, nothing is charged, and the browser goes to a
-   * "Payment skipped" page instead of the provider's (a test server like stg; never prod).
+   * "Payment skipped" page instead of the provider's (a test server; never a live one).
    */
   skipPayment?: boolean;
   prices: BillingPrice[];
@@ -253,7 +247,7 @@ export interface TrialConfig {
 /** Where Support Ensydo goes unless SUPPORT_URL says otherwise (a placeholder page for now). */
 export const DEFAULT_SUPPORT_URL = 'https://app.ensydo.com/support';
 
-/** The certificate the official Android app (Gitea releases and Google Play) is signed with. */
+/** The certificate the official Android app (the repo's releases and Google Play) is signed with. */
 export const RELEASE_CERT_SHA256 =
   '51:7E:9F:17:FA:89:55:5C:F0:1E:86:15:85:3F:4A:90:96:FA:A6:B1:ED:E4:7D:43:49:E9:94:3A:D5:5B:28:4C';
 
@@ -261,8 +255,8 @@ export const RELEASE_CERT_SHA256 =
 const OLD_RELEASE_CERT_SHA256 =
   '58:A7:B1:D8:96:65:4A:1C:66:7A:6C:CE:BA:3E:83:7C:08:68:3C:69:27:6E:0B:7D:95:F0:D8:1F:FD:2F:DA:8E';
 
-/** Where the official Android app is released (.gitea/workflows/release.yaml) */
-export const RELEASES_REPO = 'https://gitea.schorn.me/chrschorn/ensydo';
+/** Where the official Android app is released: the repo (packages/core/src/forge.ts) */
+export const RELEASES_REPO = REPO;
 
 /** The Android app's application ID */
 export const ANDROID_PACKAGE = 'com.ensydo.app';
@@ -527,7 +521,6 @@ export function loadConfig(raw: Env = process.env): Config {
     dataKey,
     ...proxyConfig(env, flag('PROXY_ONLY', false)),
     migrateOnStart: flag('MIGRATE_ON_START', true),
-    mirror: flag('MIRROR', false),
     feedback: flag('FEEDBACK', appUrl.host === APP_LINK_HOST),
     models: modelsConfig(env),
     downloads: downloadsConfig(env),
@@ -729,9 +722,17 @@ function releasesConfig(env: Env): ReleasesConfig | undefined {
   } catch {
     throw new ConfigError(`ANDROID_RELEASES is not a valid URL: ${value}`);
   }
-  if (!/^https?:$/.test(repo.protocol) || repo.pathname.split('/').filter(Boolean).length !== 2)
+  // Only GitHub's release API is read (releases.ts).
+  if (
+    repo.protocol !== 'https:' ||
+    !isGithub(repo) ||
+    repo.pathname
+      .replace(/\.git\/?$/, '')
+      .split('/')
+      .filter(Boolean).length !== 2
+  )
     throw new ConfigError(
-      `ANDROID_RELEASES must be a repo's web URL (https://host/owner/repo) or off: ${value}`,
+      `ANDROID_RELEASES must be a GitHub repo's web URL (https://github.com/owner/repo) or off: ${value}`,
     );
   const token = env.ANDROID_RELEASES_TOKEN?.trim();
   return token ? { repo, token } : { repo };
@@ -792,7 +793,7 @@ function serviceAccountKey(
 
 /**
  * Where each signal goes (the OTel spec): OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT is the full URL,
- * used as it is (Scaleway Cockpit has a host per signal); else OTEL_EXPORTER_OTLP_ENDPOINT is a base
+ * used as it is (some backends have a host per signal); else OTEL_EXPORTER_OTLP_ENDPOINT is a base
  * that gets /v1/<signal>. Blank values count as unset.
  */
 function otlpEndpointsOf(

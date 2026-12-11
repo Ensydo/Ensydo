@@ -494,7 +494,7 @@
          little further left, and the scroller cut its left edge as the card opened and closed
          (NpyqZe4r), the title's focus ring with it. -->
     <!-- The scroller with the title's folded line over its top, not in the scroller (its fade's
-         mask would cut it), on the card's colour (islands.css; no glass since 03e19554). What scrolls fades out before it reaches the line
+         mask would cut it), on the card's colour (islands.css; no glass any more). What scrolls fades out before it reaches the line
          (`--fade-top-clear`, layout.css [data-fade]). A drag on the line moves the card, as on
          its top edge (it's not in the scroller). -->
     <!-- Cut at its top (only there: the scroller reaches past its sides): the line comes in
@@ -502,7 +502,7 @@
     <div class="relative flex min-h-0 flex-col overflow-y-clip" data-inline-scroll-wrap>
       <!-- No overscroll stretch (overscroll-none, not -contain): Android stretched what it holds
            past its ends, the comment field stuck to its bottom with it, over the bottom row and
-           out of its fade (a fling up to the title, the user's recording, hBvJP1vi). A pull past
+           out of its fade (a fling up to the title in a recording, hBvJP1vi). A pull past
            its ends moves the card instead (FloatTaskCard). -->
       <div
         class="-ms-2 -me-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none ps-2 pe-2 pb-(--under-foot) scroll-pb-(--under-foot) [--fade-bottom-clear:calc(var(--under-foot)/2)] [--fade-size:calc(var(--under-foot)/2+1.25rem)]"

@@ -63,8 +63,8 @@
   {@render trail?.(l)}
 {/snippet}
 
-<!-- A section: a plain line under its list, its name where the list's starts (GbL1FWbG, the
-     user's sketch) -->
+<!-- A section: a plain line under its list, its name where the list's starts (GbL1FWbG, a
+     sketch) -->
 {#snippet indented(sectionName: string)}
   <span class="size-4 shrink-0" aria-hidden="true"></span>
   <span class="flex-1 truncate">{sectionName || m.untitled()}</span>

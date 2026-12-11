@@ -6,7 +6,7 @@
  * Counted, not timed (a loaded runner's milliseconds say little): from a Chrome trace of the tap,
  * the elements restyled in it. A sibling rule ending in `*` (`.tiptap > * + *`, `peer-hover:`)
  * made Chrome restyle the whole list for each row whose attributes changed: ~650 elements per
- * restyle on the user's list (style-cost.test.ts bans them now). And the card's Tiptap editor isn't
+ * restyle on a real list (style-cost.test.ts bans them now). And the card's Tiptap editor isn't
  * built in the tap (MarkdownEditor `late`: 17–47 ms of it at 4×), only once the card has opened.
  */
 import { expect, test } from './fixtures';
@@ -15,7 +15,7 @@ import { openStage, PHONE } from './stage';
 test.use({ channel: 'chromium', ...PHONE });
 
 /**
- * Elements restyled in the tap, at most: ~350 (the stage's Agents list is shorter than the user's);
+ * Elements restyled in the tap, at most: ~350 (the stage's long list is shorter than real ones);
  * with `.tiptap > * + *` back, ~620.
  */
 const RESTYLED = 480;
@@ -33,7 +33,7 @@ test('phone: the tap that opens a task in place restyles little and builds no ed
   page,
   browser,
 }) => {
-  const stage = await openStage(page, 'path-agents-middle', { rest: 0 });
+  const stage = await openStage(page, 'path-long-middle', { rest: 0 });
   for (let run = 0; run < 2; run++) {
     await page.waitForTimeout(300);
     await stage.cpu(4);

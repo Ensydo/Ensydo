@@ -4,7 +4,7 @@ import { setUp, test, touchAgain } from './helpers';
 /**
  * Phones: the nav pill grown into its menu is the same material as the header's pill (zSQMs5AG:
  * thick glass over the pill's edge and rim layers let through a quarter of what the header did,
- * "way less transparency/glass effect than other ui elements"; since the islands, BOuZt1bm, both
+ * far less see-through than the other glass; since the islands, BOuZt1bm, both
  * wear the islands' material, solid). Pixels, light and dark: how much of what's under it shows through
  * (a black, then a white page under both), the menu's against the header pill's in the same frame,
  * with the menu's scrim over both.

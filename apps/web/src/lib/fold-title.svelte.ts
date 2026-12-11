@@ -20,7 +20,7 @@ export function foldTitle() {
 
   /**
    * Over the 24 px its last line takes to scroll out of sight at the top, the line comes in, and
-   * goes back the same way: fully in as the title is gone (hBvJP1vi, the user's pick C). The title
+   * goes back the same way: fully in as the title is gone (hBvJP1vi, option C). The title
    * is always in sight, as itself or as the line; it came 28 px late before, on a fade of its own.
    */
   const check = () => {

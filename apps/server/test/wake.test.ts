@@ -24,7 +24,7 @@ const app = createApp({ config: testConfig, sql, wake: fake.send, wakeDebounceMs
 afterAll(() => sql.end());
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Wakes from HTTP routes go out in the background: wait for them, however slow the box. */
+/** Wakes from HTTP routes go out in the background: wait for them, however slow the machine. */
 const poll = <T>(f: () => T) => expect.poll(f, { timeout: 10_000, interval: 20 });
 const sealed = (s: string) => Buffer.from([3, ...Buffer.from(s)]).toString('base64');
 

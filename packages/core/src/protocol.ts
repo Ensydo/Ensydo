@@ -521,11 +521,6 @@ export interface PullResponse {
    */
   restart?: true;
   /**
-   * This server's database is replaced by a copy of another one now and then (ENSYDO_MIRROR, ensydo-dev): when the epoch changes, the client drops what it has (unsynced changes
-   * too) and pulls the copy, instead of pushing its own records back into it.
-   */
-  mirror?: true;
-  /**
    * Changes whenever what `GET /api/shares` returns does: clients fetch the
    * shares only then. Missing from older servers: fetch on every sync.
    */
@@ -553,7 +548,7 @@ export const PushRecordSchema = v.object({
    * A record that must never be overwritten (key records). Refused as a
    * conflict if the record exists, whatever base_seq; once written, any later write over it is a
    * conflict too (docs/decisions.md, "A key on the server never changes"). Only in the personal
-   * space, where key records live; elsewhere a plain write (crypto review V-B).
+   * space, where key records live; elsewhere a plain write.
    */
   create_only: v.optional(v.boolean()),
   /**
@@ -667,7 +662,7 @@ export interface PlanInfo {
    */
   store?: 'web' | 'google_play';
   /**
-   * The free days of a new account (`plan` free, not `given`; ). `until` is the
+   * The free days of a new account (`plan` free, not `given`). `until` is the
    * trial's end: a store purchase during it buys the store's free trial for the days left.
    */
   trial?: boolean;

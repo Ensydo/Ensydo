@@ -94,7 +94,7 @@ test('dragged into Pinned a task is pinned; out into a section, unpinned', async
 });
 
 /**
- * A drop whose saved order isn't the dragged one (eCzIJd9X, review 10#1): tasks pinned at the
+ * A drop whose saved order isn't the dragged one (eCzIJd9X): tasks pinned at the
  * same moment (Pin on a selection) sort by ID, so one dropped between two of them lands back
  * where it was. The dragged order was kept until the list had it, i.e. for good: the list froze
  * and every other list showed its tasks as empty.

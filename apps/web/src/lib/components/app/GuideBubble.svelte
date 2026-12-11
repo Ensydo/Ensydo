@@ -40,7 +40,7 @@
    * can be seen and hides while it covers what it points at), the task out of sight (a "Show it"),
    * a reload or a closed card at When (back at the row), resizes and rotation (looked at again).
    * Beats dim the screen around what they point at until the first touch; the bubble is in the
-   * accent (the user's pick on 2026-12-02, over ink or a plain card, and over a ring or nothing).
+   * accent (chosen on 2026-12-02 over ink or a plain card, and over a ring or nothing).
    */
   const { data, sel, nav, shell, habits, act, addBar } = getWorkspace();
 
@@ -207,7 +207,7 @@
 
   /**
    * Their task isn't in the view shown (a date like "tomorrow" keeps it out of Today, another list
-   * is open): where it is, pointed at, at once (the user, 2026-12-01: with no way on unless they
+   * is open): where it is, pointed at, at once (2026-12-01: with no way on unless they
    * found it themselves). The phone bar's Inbox, or the sidebar's list; null when that isn't on
    * screen either (lostShown then says it in words, with Show it).
    */
@@ -251,7 +251,7 @@
     const count = m.start_progress({ done: beatNumber(beat), total: BEATS.length });
     const base = { key: beat, count, quiet: skipButton };
     const id = guide.state?.taskId ?? '';
-    // The whole row: it's the row that opens it, not only its title (the user, 2026-12-01).
+    // The whole row: it's the row that opens it, not only its title (2026-12-01).
     const atRow = () => inSight(row(id));
     switch (beat) {
       case 'add': {
@@ -789,7 +789,7 @@
     if (narrow && narrow.key !== shown.key) narrow = null;
     pos = at;
     if (shown.key === 'when') sawWhen ||= !!at;
-    // The dim's hole: around a beat's anchor (the first one at + too, the user 2026-12-01), not
+    // The dim's hole: around a beat's anchor (the first one at + too, 2026-12-01), not
     // while typing, not for offers.
     if (!r || !at || !untrack(() => guide.beat) || shown.key.startsWith('add-'))
       return void (spot = null);
@@ -819,7 +819,7 @@
 
   const dimmed = $derived(!!spot && !!shown && lifted !== shown.key && !!guide.beat);
   // A note at the bottom (the tick's Done with its Undo) stays over the dim, so its Undo can be
-  // seen and reached (the user, 2026-12-01: Routines mustn't wait for the note to go).
+  // seen and reached (2026-12-01: Routines mustn't wait for the note to go).
   $effect(() => {
     if (!dimmed) return;
     const html = document.documentElement;
@@ -827,7 +827,7 @@
     return () => delete html.dataset.guideDim;
   });
 
-  /** The bubble's colours: the accent (the user's pick, 2026-12-02) */
+  /** The bubble's colours: the accent (2026-12-02) */
   const tone = {
     box: 'bg-primary text-primary-foreground',
     count: 'text-primary-foreground/75',

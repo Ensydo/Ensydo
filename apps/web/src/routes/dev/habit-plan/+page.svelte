@@ -1742,7 +1742,7 @@
       </section>
 
       <section class="bg-muted/50 rounded-xl p-3">
-        <h2 class="mb-2 font-semibold">Questions (also on the task)</h2>
+        <h2 class="mb-2 font-semibold">Questions</h2>
         <ol class="text-muted-foreground list-decimal space-y-1.5 pl-5">
           <li>
             Goal as one sentence with two parts, replacing the four tabs? <b class="text-foreground"

@@ -1,6 +1,6 @@
 /**
  * The motion lab's demo data and scenarios (the /motion playground, `pnpm motion:check`; see
- * .claude/skills/motion/SKILL.md). The same data is seeded for every scenario, so a scenario only
+ * docs/motion.md). The same data is seeded for every scenario, so a scenario only
  * says where to look (list, screen size, settings) and which task the motion is about.
  */
 
@@ -601,7 +601,7 @@ export const actionsFor = (viewport: Scenario['viewport']): MotionAction[] =>
 
 /**
  * Titles of every length, for the title's path as a card opens and closes (the path-* scenarios,
- * https://app.ensydo.com/t/CpuTJZ63). On a phone a row cuts after 2 lines.
+ * CpuTJZ63). On a phone a row cuts after 2 lines.
  */
 const TITLES = {
   one: 'Call Ana back',
@@ -643,7 +643,7 @@ const DESKTOP_CLOSINGS: MotionAction[] = [
 ];
 
 /**
- * The title's path as a card opens and closes in place (https://app.ensydo.com/t/CpuTJZ63): it
+ * The title's path as a card opens and closes in place (CpuTJZ63): it
  * has to move smoothly whatever the title's length, the row's place, what the card holds, the
  * way it's closed, the screen and the theme. The probe's `titlePath` judges every frame.
  */
@@ -685,18 +685,18 @@ const PATH_SCENARIOS: Scenario[] = [
       [
         'middle',
         'a long title, long description (the 2026-10-23 video)',
-        'e2e layout.spec:199',
+        'Damp patch by the window',
         'center',
       ],
-      ['low', 'a row just above the round buttons', 'artifact: how to reduce', 'end'],
+      ['low', 'a row just above the round buttons', 'Storage: how to reduce', 'end'],
     ] as const
   ).map(([id, title, task, rowAt]): Scenario => ({
-    id: `path-agents-${id}`,
-    title: `Title path, phone, a list like Agents: ${title}`,
-    note: 'Sections, long titles and descriptions, as in the user’s Agents list.',
-    list: 'Agents',
+    id: `path-long-${id}`,
+    title: `Title path, phone, a long list: ${title}`,
+    note: 'Sections, long titles and descriptions, as in a long list of everyday tasks.',
+    list: 'Renovation',
     task,
-    other: 'Harden the Docker image',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     rowAt,
     sequence: PHONE_CLOSINGS,
@@ -704,7 +704,7 @@ const PATH_SCENARIOS: Scenario[] = [
   {
     id: 'path-loose-close',
     title: 'Title path, phone: a long task outside the sections, closed by a tap beside it',
-    note: 'His Agents list (aLvmUDUP): a long task with its description shown, at the top of the list above its sections. Its close starts from the open card in the first frame, the second close too.',
+    note: 'A long list (aLvmUDUP): a long task with its description shown, at the top of the list above its sections. Its close starts from the open card in the first frame, the second close too.',
     list: 'Loose',
     lists: [
       {
@@ -712,8 +712,8 @@ const PATH_SCENARIOS: Scenario[] = [
         tasks: [
           {
             title:
-              'Release gate red: e2e-motion first-frame phone-board-open + path-agents-middle close-back (0.682.0 @85099ee) Release run https://git.example.com/acme/tasks/actions/runs/10325 (jobs motion 26082, motion (1) 26089) is red on 85099ee0d, red on retry and alone too: - e2e-motion/first-frame.spec.ts:172 > first frame: phone-board-open open (a board card): Error: elements restyled before it. URGENT: blocks the release ensydo.com waits for (ZoxpbZIq).',
-            body: 'Claimed by session 68c19015-6bfc-58f6-8b00-f0aac4c6 at 2026-12-06T08:18:02Z: supervisor; a worker session follows',
+              'Kitchen fitting stuck: the cabinets came but two doors are the wrong size and the worktop is cut for the old sink (order 10325, delivery 26082, invoice 26089), so the fitter can’t finish on Thursday and won’t come back alone: - call the shop before noon > ask for the right doors and a new worktop: if they can’t deliver this week, move the fitter to Tuesday. URGENT: the plumber waits for it (week 49).',
+            body: 'Called the shop on 2026-12-06 at 08:18: they check the order and call back by noon tomorrow; a visit follows',
             priority: 3,
             comments: 2,
           },
@@ -722,15 +722,15 @@ const PATH_SCENARIOS: Scenario[] = [
           {
             name: 'Backlog Longterm',
             tasks: [
-              { title: 'A quiet Button variant for muted ghost buttons (CRP634ZP follow-up)' },
-              { title: 'Extract date/time chips into a ui component (CRP634ZP follow-up)' },
+              { title: 'Paint the hallway once the new light fittings are in (after the move)' },
+              { title: 'Sort the garage shelves and take the old paint to the recycling yard' },
             ],
           },
           {
             name: 'Todo',
             tasks: [
-              { title: 'Extract sheet/menu rows into a Row ui component (CRP634ZP follow-up)' },
-              { title: 'Harden the Docker image' },
+              { title: 'Find a carpenter for the wardrobe in the small bedroom (get a quote)' },
+              { title: 'Repaint the garden gate' },
               { title: 'Write the release notes' },
               { title: 'Record a demo' },
               { title: 'Plan the launch' },
@@ -742,65 +742,65 @@ const PATH_SCENARIOS: Scenario[] = [
       },
     ],
     listView: { group: 'section', sort: 'manual', dir: 'asc', notes: true },
-    task: 'Release gate red',
-    other: 'Harden the Docker image',
+    task: 'Kitchen fitting stuck',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     rowAt: 'start',
     sequence: ['open', 'close-outside', 'open', 'close-outside'],
   },
   {
-    id: 'path-agents-dark',
-    title: 'Title path, phone, a list like Agents, dark',
+    id: 'path-long-dark',
+    title: 'Title path, phone, a long list, dark',
     note: 'The card’s background against the page’s in dark mode.',
-    list: 'Agents',
-    task: 'e2e layout.spec:199',
-    other: 'Harden the Docker image',
+    list: 'Renovation',
+    task: 'Damp patch by the window',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     rowAt: 'center',
     theme: 'dark',
     sequence: ['open', 'close-back', 'open', 'switch'],
   },
   {
-    id: 'path-agents-low-cold',
+    id: 'path-long-low-cold',
     title: 'Phone: a long task low on the screen, the editor not loaded yet',
     note: 'What the card holds comes while it unfolds: it still opens in one motion, up into view, not opened and then slid up (the 22:27 video, 2026-10-28).',
-    list: 'Agents',
-    task: 'motion:check list-end',
-    other: 'Harden the Docker image',
+    list: 'Renovation',
+    task: 'Window seals: the living',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     rowAt: 'end',
     coldEditor: true,
     sequence: ['open', 'close-back', 'open'],
   },
   {
-    id: 'path-agents-desktop',
-    title: 'Title path, desktop, a list like Agents',
+    id: 'path-long-desktop',
+    title: 'Title path, desktop, a long list',
     note: 'Sections, long titles and descriptions, on a wide screen.',
-    list: 'Agents',
-    task: 'e2e layout.spec:199',
-    other: 'artifact: how to reduce',
+    list: 'Renovation',
+    task: 'Damp patch by the window',
+    other: 'Storage: how to reduce',
     viewport: 'desktop',
     rowAt: 'center',
     sequence: DESKTOP_CLOSINGS,
   },
   {
-    id: 'path-agents-desktop-low',
-    title: 'Title path, desktop, a list like Agents: a row low on the screen',
+    id: 'path-long-desktop-low',
+    title: 'Title path, desktop, a long list: a row low on the screen',
     note: 'Its card rises to fit, its title going far over the rows above: on the card’s surface, never over their text (azenI0jP, the user’s recording 2026-11-05).',
-    list: 'Agents',
-    task: 'design (as artifact): login flow',
-    other: 'Harden the Docker image',
+    list: 'Renovation',
+    task: 'Plan (with a sketch): the living room',
+    other: 'Repaint the garden gate',
     viewport: 'desktop',
     rowAt: 'end',
     sequence: DESKTOP_CLOSINGS,
   },
   {
     id: 'agents-new-desktop',
-    title: 'Desktop, a list like Agents: a new task (T) above the sections',
+    title: 'Desktop, a long list: a new task (T) above the sections',
     note: 'Its card floats over the list where the task goes: no row moves while it’s written; added, its title goes into its new row and the rows below make its room once (L2LOsbUH).',
-    list: 'Agents',
-    task: 'Harden the Docker image',
-    other: 'Harden the Docker image',
+    list: 'Renovation',
+    task: 'Repaint the garden gate',
+    other: 'Repaint the garden gate',
     viewport: 'desktop',
     newTitles: ['Write the release notes', 'Ship it'],
     sequence: ['new', 'add-enter', 'new', 'close-escape'],
@@ -839,12 +839,12 @@ const PATH_SCENARIOS: Scenario[] = [
     sequence: ['new', 'add-enter', 'new', viewport === 'phone' ? 'close-back' : 'close-escape'],
   })),
   {
-    id: 'path-agents-new',
+    id: 'path-long-new',
     title: 'Title path, phone: a new task with a long title on a full screen',
     note: 'Written, then added: its card closes into its row as the keyboard goes.',
-    list: 'Agents',
-    task: 'Harden the Docker image',
-    other: 'Harden the Docker image',
+    list: 'Renovation',
+    task: 'Repaint the garden gate',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     rowAt: 'center',
     newTitles: [`Write down ${TITLES.cut.slice(4)}`],
@@ -872,7 +872,7 @@ const ERRANDS: DemoList = {
 };
 
 /**
- * A long list like the user's Agents list: a task whose description links to one far below it,
+ * A long list: a task whose description links to one far below it,
  * out of sight (MheUqVbd: following a task's link to another switched the card with long frames)
  */
 const LINKED: DemoList = {
@@ -882,12 +882,12 @@ const LINKED: DemoList = {
       name: 'Doing',
       tasks: [
         {
-          title: 'Lots of janky when opening the Fitnessstudio task (second half of video)',
-          body: 'Grouped with {{Enlarging and minimizing a task card is always pretty laggy}} (card open perf). Measured from the recording: the jank is the shrink from full screen.',
+          title: 'Lots of noise when opening the garage door (second half of the morning)',
+          body: 'Grouped with {{Oil the hinges and the rollers of the garage door, both sides}} (garage). Heard from the hallway: the noise is the top roller on the left side.',
           comments: 2,
         },
         ...Array.from({ length: 6 }, (_, i) => ({
-          title: `Perf ${i + 1}: telemetry gaps and spans`,
+          title: `Garage ${i + 1}: shelves, hooks and the bike rack`,
         })),
       ],
     },
@@ -895,12 +895,12 @@ const LINKED: DemoList = {
       name: 'Review',
       tasks: [
         ...Array.from({ length: 24 }, (_, i) => ({
-          title: `Sync flow ${i + 1}: the Play build starts the trial in the app`,
+          title: `Garden ${i + 1}: the hedge along the street gets a trim in spring`,
           comments: i % 3,
         })),
         {
-          title: 'Enlarging and minimizing a task card is always pretty laggy',
-          body: 'Needs to not lag at all, 120hz no framedrops',
+          title: 'Oil the hinges and the rollers of the garage door, both sides',
+          body: 'Needs to run quietly, no squeaks at all, both ways',
           comments: 4,
         },
       ],
@@ -969,7 +969,7 @@ const PICNIC: DemoList = {
   ],
 };
 
-/** /dev/row-wrap: rows like the Agents list's (eWoQgqwy), whose details went below every title */
+/** /dev/row-wrap: rows of a long list (eWoQgqwy), whose details went below every title */
 const NOTE = 'What to do, in a few lines.';
 export const ROW_LISTS: DemoList[] = [
   {
@@ -980,34 +980,34 @@ export const ROW_LISTS: DemoList[] = [
         tasks: [
           {
             title:
-              'Test cost: measure why the median e2e test takes ~10 s and cut it (accounts, animations, 60 s tests)',
+              'Energy bill: find out why the monthly gas bill went up ~10 % and cut it (heating, hot water, old boiler)',
             body: NOTE,
           },
           {
-            title: 'ensydo-dev deploy: a failed backup healthcheck leaves the app stopped (502)',
+            title: 'Car inspection: a failed brake light check leaves the car off the road (MOT)',
             body: NOTE,
             comments: 1,
             priority: 2,
           },
-          { title: 'Agents: follow-ups after LaeD9EBC', body: NOTE, priority: 3 },
+          { title: 'Holiday: follow-ups after the trip', body: NOTE, priority: 3 },
           {
             title:
-              'Motion: the other added glides (rows, habits, drags, phone bar) off the main thread',
+              'Garden: the other planned beds (herbs, berries, beans, the pond) after the main border',
             body: NOTE,
           },
           {
             title:
-              'Motion: + drag across sections, a row sometimes steps once (phone-fab-sections) After v0.222.0 (14wZfT5w): MOTION_RUNS=2 pnpm motion:check -g phone-fab-sections fails in about 1 of 2 runs',
+              'Bike: the gears skip across the middle cogs, the chain sometimes jumps once (uphill) After the service in May: on the long climb home it slips in about 1 of 2 rides, the shop says new cassette',
             note: true,
             comments: 1,
           },
           {
-            title: 'Shared habits: drop the old in-record check-ins once no build writes them',
+            title: 'Shared flat: drop the old cleaning rota once nobody writes on the board',
             body: NOTE,
           },
           {
             title:
-              'create a configurable artifact that explores the in-list and in-kanban look of tasks, i.e. checkbox styles, inline task property styles, checkbox placement (where it sits relative to title/description), and spacing',
+              'make a mood board that explores the look of the living room and the hall, i.e. wall colours, curtain styles, sofa placement (where it sits relative to the window and the door), and lighting',
             tags: ['design'],
           },
         ],
@@ -1015,61 +1015,64 @@ export const ROW_LISTS: DemoList[] = [
       {
         name: 'Ideas',
         tasks: [
-          { title: 'Per-account storage quota (plans)', body: NOTE },
+          { title: 'Per-room storage boxes (labels)', body: NOTE },
           {
-            title: 'iOS support for iPhone users (PWA first, native via TestFlight later)',
+            title: 'Swimming lessons for the kids (pool first, the lake in summer later)',
             body: NOTE,
             priority: 2,
           },
-          { title: 'More notification channels', body: NOTE },
+          { title: 'More plants on the balcony', body: NOTE },
           {
-            title: 'TickTick extras: duration/time blocking, Eisenhower matrix, timeline/Gantt',
+            title: 'Garden extras: raised beds, a rain barrel, a compost bin, a small greenhouse',
             body: NOTE,
           },
-          { title: 'Location reminders', body: NOTE },
+          { title: 'Learn the guitar', body: NOTE },
           {
             title:
-              'research: how much work is it to make encryption optional per user? self hosters or some users might want additional features that are only possible without encryption',
+              'research: how much would solar panels on the roof cost? the town or the energy company might have a grant that only works if we apply before the end of the year',
             body: NOTE,
             comments: 1,
           },
-          { title: 'Space snapshots for a fast first sync', body: NOTE },
+          { title: 'Spare keys for the neighbours next door', body: NOTE },
           {
-            title: 'Android: open links to any server (self-hosted) in the app',
+            title: 'Kitchen: a new tap for the sink (the plumber) in the spring',
             body: NOTE,
             priority: 3,
           },
           {
-            title: 'Calendars P3: Google, Apple (iCloud) and Outlook accounts with read + write',
+            title: 'Holidays 2027: Spain, Italy (Sicily) and Portugal, with flights and a car',
             body: NOTE,
             priority: 3,
             due: 'tomorrow',
           },
-          { title: 'Calendar feed out (ICS)', body: NOTE, priority: 3, tags: ['calendar'] },
+          { title: 'Family calendar on the fridge', body: NOTE, priority: 3, tags: ['calendar'] },
         ],
       },
     ],
   },
 ];
 
-/** The user's Flatpak task, in short: a task link amid the text, code, a list */
+/** A moving task, in short: a task link amid the text, code, a list */
 const RICH_TASKS: DemoTask[] = [
-  { title: 'Desktop 4: Flatpak packaging', done: true },
-  { title: 'Desktop: check the Windows installer on a real Windows (runner or VM)' },
+  { title: 'Move 4: pack the kitchen', done: true },
+  { title: 'Move: read the gas and power meters in the old flat (photo of each)' },
   {
-    title: 'Desktop: Flatpak update remote (once hosting is decided)',
+    title: 'Move: internet at the new flat (once the provider is decided)',
     comments: 2,
     body: [
-      'From Desktop 4 ({{Desktop 4: Flatpak packaging}}). Waits for the user’s decision where to host it (2026-11-02: decide later); don’t ask again, pick this up once it’s decided.',
+      'From Move 4 ({{Move 4: pack the kitchen}}). Waits for Sam’s decision which provider to take (2026-11-02: decide later); don’t ask again, pick this up once it’s decided.',
       '',
-      'The Flatpak bundle has no update remote yet (`apps/desktop/flatpak/build.sh`, `ENSYDO_FLATPAK_REPO_URL` empty). To wire it:',
+      'The new flat has no internet line yet (`fibre box in the hallway`, `line ID` not on the contract). To set it up:',
       '',
-      '- **Keep one OSTree repo** across releases (flatpak-builder `--repo=` into a persistent folder or a volume, then `flatpak build-update-repo --generate-static-deltas --prune`), published as static files over HTTPS.',
-      '- **Sign it with a GPG key** (flatpak-builder `--gpg-sign`, `build-update-repo --gpg-sign`); the public key goes into a `.flatpakrepo` and a `.flatpakref`.',
+      '- **Keep one router** across both flats (take the old one along `in the box it came in`, or rent one, then `reset it to factory settings and keep the old Wi-Fi name`), set up on the same evening.',
+      '- **Book the technician** (online `first free slot`, or by phone `mornings only`); the confirmation goes into the `move folder` and the `calendar`.',
     ].join('\n'),
   },
-  { title: 'Invitations: notify with the app closed (Web Push / Android background)', comments: 1 },
-  { title: 'Desktop 6: macOS build' },
+  {
+    title: 'Post: forward the letters once the old address closes (online or in a shop)',
+    comments: 1,
+  },
+  { title: 'Move 6: the cellar' },
 ];
 
 /**
@@ -1082,7 +1085,7 @@ const RICH_TASKS: DemoTask[] = [
 const RICH_BELOW: DemoTask[] = RICH_TASKS.map((t) => ({
   ...t,
   due: '2026-10-31',
-  tags: ['desktop', 'packaging'],
+  tags: ['home', 'moving'],
   subtasks: ['Write it down'],
 }));
 
@@ -1489,12 +1492,12 @@ const STAGED: Scenario[] = [
   ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
     id: viewport === 'phone' ? 'phone-row-wrap' : 'row-wrap',
     title: `Rows and their details (${viewport})`,
-    note: 'A list like the Agents list (/dev/row-wrap): long and short titles, notes, comments, dates and tags in the rows’ details, which go beside the title or below it (lib/details-place.ts).',
+    note: 'A long list (/dev/row-wrap): long and short titles, notes, comments, dates and tags in the rows’ details, which go beside the title or below it (lib/details-place.ts).',
     list: 'Rows',
     lists: ROW_LISTS,
     listView: { group: 'section', sort: 'manual', dir: 'asc' },
-    task: 'Agents: follow-ups after LaeD9EBC',
-    other: 'Location reminders',
+    task: 'Holiday: follow-ups after the trip',
+    other: 'Learn the guitar',
     viewport,
     sequence: viewport === 'phone' ? ['open', 'close-back'] : ['open', 'close-escape'],
   })),
@@ -1511,7 +1514,7 @@ const STAGED: Scenario[] = [
   {
     id: 'switch-down',
     title: 'Another row below',
-    note: 'With a task open, a row further down is clicked: one card closes into its row while the other grows out of its own. Each title stays itself, nothing fades or blinks (https://app.ensydo.com/t/bgw3FSTF, qQ7oE5s4).',
+    note: 'With a task open, a row further down is clicked: one card closes into its row while the other grows out of its own. Each title stays itself, nothing fades or blinks (bgw3FSTF, qQ7oE5s4).',
     list: 'Inbox',
     task: 'Call the plumber',
     other: 'Reply to Anna',
@@ -1529,7 +1532,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-upcoming',
     title: 'Phone: Upcoming, two tasks one after the other',
-    note: 'In Upcoming, a task opens, Back, and another is tapped while the first still closes (or tapped twice: the first tap only closes): the second’s card opens edge to edge like the first, its row keeps its place and indent (https://app.ensydo.com/t/M5lxNnu8).',
+    note: 'In Upcoming, a task opens, Back, and another is tapped while the first still closes (or tapped twice: the first tap only closes): the second’s card opens edge to edge like the first, its row keeps its place and indent (M5lxNnu8).',
     list: 'Groceries',
     view: 'upcoming',
     lists: [
@@ -1589,7 +1592,7 @@ const STAGED: Scenario[] = [
   {
     id: 'delete',
     title: 'Deleting the open task',
-    note: 'Delete in the open task’s ⋯ menu: the card folds away where it is, the rows below close up. It never shrinks into its row first, and no row blinks in and out (https://app.ensydo.com/t/1z9VTC32).',
+    note: 'Delete in the open task’s ⋯ menu: the card folds away where it is, the rows below close up. It never shrinks into its row first, and no row blinks in and out (1z9VTC32).',
     list: 'Groceries',
     task: 'Greek yoghurt',
     other: 'Spinach',
@@ -1748,8 +1751,8 @@ const STAGED: Scenario[] = [
     note: 'A task open in place in a long list follows the link in its description to a task out of sight below: the card goes, the list goes to the linked task and its card opens there (MheUqVbd: the user’s recording, long frames as it switched).',
     list: 'Linked',
     lists: [LINKED],
-    task: 'Lots of janky when opening the Fitnessstudio task (second half of video)',
-    other: 'Enlarging and minimizing a task card is always pretty laggy',
+    task: 'Lots of noise when opening the garage door (second half of the morning)',
+    other: 'Oil the hinges and the rollers of the garage door, both sides',
     viewport: 'phone',
     prefs: { 'ensydo:phone-details': '"inline"' },
     sequence: ['open', 'follow-link', 'list-back'],
@@ -1805,7 +1808,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-swipe-close',
     title: 'Phone: swipe to close',
-    note: 'Dragging an open card past the end of what it holds moves it with the finger (swipe-close.ts, https://app.ensydo.com/t/TmJ7cBb0): a short drag glides back with nothing else moving (https://app.ensydo.com/t/WE9DMrcU), a long one goes off the way it was pulled, down or up, its row back in place under it (https://app.ensydo.com/t/BXpyd9bC). Back still closes it into its row.',
+    note: 'Dragging an open card past the end of what it holds moves it with the finger (swipe-close.ts, TmJ7cBb0): a short drag glides back with nothing else moving (WE9DMrcU), a long one goes off the way it was pulled, down or up, its row back in place under it (BXpyd9bC). Back still closes it into its row.',
     list: 'Groceries',
     task: 'Oat milk',
     other: 'Bananas',
@@ -1816,7 +1819,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-full-swipe-up',
     title: 'Phone: full screen, swiped up past the end',
-    note: 'A swipe up makes the open card full screen (phones have no enlarge button, https://app.ensydo.com/t/VBFnoNnj); pulled on up past the end of what it holds it moves with the finger and, let go past 30 % of the screen, goes on off the top, closed and saved (lib/float-swipe.ts `upClose`).',
+    note: 'A swipe up makes the open card full screen (phones have no enlarge button, VBFnoNnj); pulled on up past the end of what it holds it moves with the finger and, let go past 30 % of the screen, goes on off the top, closed and saved (lib/float-swipe.ts `upClose`).',
     list: 'Groceries',
     task: 'Oat milk',
     other: 'Bananas',
@@ -1827,7 +1830,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-full-fold',
     title: 'Phone: a long task full screen, scrolled, and back to a card',
-    note: 'The user’s recording (https://app.ensydo.com/t/hBvJP1vi): a long task swiped up to full screen, its text scrolled until the title folds into the line at the top, then swiped down to a card again. The line comes and goes inside the card, and nothing of the full screen stays behind as it shrinks.',
+    note: 'The user’s recording (hBvJP1vi): a long task swiped up to full screen, its text scrolled until the title folds into the line at the top, then swiped down to a card again. The line comes and goes inside the card, and nothing of the full screen stays behind as it shrinks.',
     list: 'Long task',
     lists: [
       {
@@ -1836,29 +1839,29 @@ const STAGED: Scenario[] = [
           {
             name: 'Backlog',
             tasks: [
-              { title: 'Encrypt in-app feedback end to end' },
-              { title: 'iOS support for iPhone users' },
+              { title: 'Clean out the fridge before the trip' },
+              { title: 'Swimming lessons for the kids' },
               {
-                title: '100k tasks: an edit still spends 150–400 ms in the UI',
+                title: 'Old flat: the deposit still misses 150–400 € in total',
                 // (Long, as the user's: the card full screen still scrolls. Not FINDING: declared
                 // further down.)
                 body: Array.from(
                   { length: 9 },
                   (_, i) =>
-                    `After the incremental view, profiling a check-off at 100k shows the view itself is gone from the profile; what's left: the sidebar's counts recomputed over all open tasks on every change, records copied and scanned for the settings record on every read (${i + 1}).`,
+                    `After the final walk-through, the landlord's letter shows the wall paint is gone from the list; what's left: the kitchen's cupboards checked again for every hinge on every door, the carpets cleaned and checked for the stains in every corner (${i + 1}).`,
                 ).join('\n\n'),
                 comments: 1,
               },
-              { title: 'Harden the Docker image' },
-              { title: 'Remove the owl' },
-              { title: 'Search opens faster' },
+              { title: 'Repaint the garden gate' },
+              { title: 'Return the drill' },
+              { title: 'Find the spare keys' },
             ],
           },
         ],
       },
     ],
-    task: '100k tasks',
-    other: 'Harden the Docker image',
+    task: 'Old flat',
+    other: 'Repaint the garden gate',
     viewport: 'phone',
     theme: 'dark',
     prefs: { 'ensydo:phone-details': '"inline"' },
@@ -1901,7 +1904,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-new-long-section',
     title: 'Phone: new task, the first section in view a long one',
-    note: 'A plain + with a long section at the top of the screen (the user’s Agents list, its Completed shown): the task goes to that section’s end (ZxXsCbuv), out of sight: its card floats over the page, the list stays where it is, and once it’s added the list scrolls to its row (HsQVRTru); the sidebar stays shut (SP0QQXys, 2026-10-29).',
+    note: 'A plain + with a long section at the top of the screen (a long list, its Completed shown): the task goes to that section’s end (ZxXsCbuv), out of sight: its card floats over the page, the list stays where it is, and once it’s added the list scrolls to its row (HsQVRTru); the sidebar stays shut (SP0QQXys, 2026-10-29).',
     list: 'Long section',
     lists: [
       {
@@ -2415,7 +2418,7 @@ const STAGED: Scenario[] = [
     viewport: 'desktop',
     setup: ['open'],
     // (Ticking and folding Completed snapped the card's edge and the rows below,
-    // https://app.ensydo.com/t/qS7e3aLy.)
+    // qS7e3aLy.)
     sequence: [
       'checklist-check',
       'checklist-fold',
@@ -2435,7 +2438,7 @@ const STAGED: Scenario[] = [
     viewport: 'phone',
     setup: ['open'],
     // (Ticking and folding Completed snapped the card's edge and the rows below,
-    // https://app.ensydo.com/t/qS7e3aLy.)
+    // qS7e3aLy.)
     sequence: [
       'checklist-check',
       'checklist-fold',
@@ -2522,15 +2525,15 @@ const STAGED: Scenario[] = [
     (['list', 'board', 'below'] as const).map((layout): Scenario => ({
       id: `${viewport}-rich-${layout === 'list' ? 'open' : layout}`,
       title: `${viewport === 'phone' ? 'Phone' : 'Desktop'}: a task with a formatted description${layout === 'board' ? ', on a board' : layout === 'below' ? ', its row’s details on a line of their own' : ''}`,
-      note: 'The user’s Flatpak task (3BNAaCJW, oXynJnwB): a link to a task as a chip, code, a list. As its card rises from its row, the description’s lines stay as they are, the checkbox grows from its row’s size, and the row’s icons fade out (and back in as it closes). What else the card holds fades out as it closes (qK4fVKDW).',
+      note: 'A long moving task (3BNAaCJW, oXynJnwB): a link to a task as a chip, code, a list. As its card rises from its row, the description’s lines stay as they are, the checkbox grows from its row’s size, and the row’s icons fade out (and back in as it closes). What else the card holds fades out as it closes (qK4fVKDW).',
       list: 'Desktop',
       lists: [
         layout === 'board'
-          ? { name: 'Desktop', layout, sections: [{ name: 'Todo', tasks: RICH_TASKS }] }
-          : { name: 'Desktop', tasks: layout === 'below' ? RICH_BELOW : RICH_TASKS },
+          ? { name: 'Moving', layout, sections: [{ name: 'Todo', tasks: RICH_TASKS }] }
+          : { name: 'Moving', tasks: layout === 'below' ? RICH_BELOW : RICH_TASKS },
       ],
-      task: 'Desktop: Flatpak update remote',
-      other: 'Desktop 6: macOS build',
+      task: 'Move: internet at the new flat',
+      other: 'Move 6: the cellar',
       viewport,
       ...(viewport === 'phone' ? { prefs: { 'ensydo:phone-details': '"inline"' } } : {}),
       sequence:
@@ -2719,39 +2722,39 @@ const LABS: Scenario[] = [
     viewport,
     sequence: [],
   })),
-  // The user's feedback task (Fymwkn0o): a description ending in blank lines and a `&nbsp;`, the
+  // A task (Fymwkn0o) with a description ending in blank lines and a `&nbsp;`, the
   // empty paragraphs the editor makes of them. The stand-in drew them with no height, so the card
   // grew by two lines once the editor came (e2e-motion/description-standin.spec.ts).
   ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
     id: `${viewport}-blank-tail`,
     title: `${viewport === 'phone' ? 'Phone' : 'Desktop'}: a description ending in blank lines`,
     note: 'Its empty paragraphs keep their lines from the first frame on; nothing below moves when the editor comes (Fymwkn0o).',
-    list: 'Feedback',
+    list: 'Garden',
     lists: [
       {
-        name: 'Feedback',
+        name: 'Garden',
         sections: [
           {
-            name: 'Visual',
+            name: 'Front',
             tasks: [
               {
-                title: 'Option to change the font size in lists',
-                body: 'TickTick’s is bigger, see the pictures \n\n\n\n&nbsp;',
+                title: 'Plant tulips along the path in October',
+                body: 'The neighbour’s is bigger, see the pictures \n\n\n\n&nbsp;',
               },
-              { title: 'Maybe a grey frame around attached screenshots?' },
-              { title: 'Odd layout on an ultrawide screen' },
+              { title: 'Maybe a low hedge around the vegetable patch?' },
+              { title: 'A bench for the corner by the shed' },
             ],
           },
         ],
       },
     ],
-    task: 'Option to change the font size',
-    other: 'Odd layout on an ultrawide screen',
+    task: 'Plant tulips along the path in October',
+    other: 'Maybe a low hedge around the vegetable patch?',
     viewport,
     ...(viewport === 'phone' ? { prefs: { 'ensydo:phone-details': '"inline"' } } : {}),
     sequence: [],
   })),
-  // The user's task (SximaIG3): a description ending in a list of links and a blank line (as the
+  // A real-world shape (SximaIG3): a description ending in a list of links and a blank line (as the
   // editor writes one it keeps after a list). Read, that's an empty line after the list, which
   // the editor hides (trailing-line.ts); the stand-in drew it a line high, so the card's foot
   // moved up a line once the editor came.
@@ -2765,15 +2768,15 @@ const LABS: Scenario[] = [
         name: 'Errands',
         tasks: [
           {
-            title: 'Hospital',
-            body: 'Hospital search https://example.com/atlas\n\n- https://example.com/one\\\n  Level 1 perinatal centre\n- University hospital\\\n  https://example.com/two\n\n',
+            title: 'Bike shops',
+            body: 'Bike shops https://example.com/atlas\n\n- https://example.com/one\\\n  Open on Sundays\n- City centre\\\n  https://example.com/two\n\n',
           },
           { title: 'Pick up the bike' },
           { title: 'Return the library books' },
         ],
       },
     ],
-    task: 'Hospital',
+    task: 'Bike shops',
     other: 'Pick up the bike',
     viewport,
     ...(viewport === 'phone' ? { prefs: { 'ensydo:phone-details': '"inline"' } } : {}),
@@ -2844,10 +2847,10 @@ export const SMOKE: Record<string, readonly string[]> = {
   'dragging on a board': ['board-drag'],
   // (phone-fab-hold: + springs back, its menu comes, iDxDy60T, FFDjCKKn)
   'dragging +': ['phone-fab-sections', 'phone-fab-hold'],
-  // Every way to close it, in a list like the user's Agents list.
-  'the card, desktop': ['path-agents-desktop', 'list-end', 'delete', 'board-long'],
+  // Every way to close it, in a long list.
+  'the card, desktop': ['path-long-desktop', 'list-end', 'delete', 'board-long'],
   // (low-cold: the editor not loaded yet, a long task low on the screen; upcoming: M5lxNnu8)
-  'the card, phone': ['path-agents-middle', 'path-agents-low-cold', 'phone-upcoming'],
+  'the card, phone': ['path-long-middle', 'path-long-low-cold', 'phone-upcoming'],
   'the card ridden by a finger, phone': ['phone-swipe-close', 'phone-full-swipe-up'],
   'the card on a board, phone': ['phone-board-open'],
   'the new task’s card in place': ['new', 'phone-new'],
@@ -3139,7 +3142,7 @@ export const DEMO_LISTS: DemoList[] = [
             title: 'Collect the launch notes',
             body: Array.from(
               { length: 12 },
-              (_, i) => `Claimed by session 6c71a83d at 2026-10-22T12:27:13Z: worker ${i}`,
+              (_, i) => `Checked with the printer on 2026-10-22 at 12:27: batch ${i}`,
             ).join('\n\n'),
           },
           ...items('Plan the release', 'Freeze features'),
@@ -3166,16 +3169,16 @@ const MOVE = `Before the move:
 
 The keys go back on Monday. Take photos of every room before we hand them over, especially the floor in the bedroom.`;
 
-/** Long, like the user's Agents list (claims, links, findings), for the path-agents scenarios */
+/** Long, like a busy list's (calls, links, findings), for the path-long scenarios */
 const CLAIMS = Array.from(
   { length: 8 },
   (_, i) =>
-    `Claimed by session 6c71a83d-123d-54f2-94ce-2e0dcfa3a409 at 2026-10-22T12:27:13Z: supervisor; a worker session follows ${i}`,
+    `Called the builder on 2026-10-22 at 12:27 about the quote: no answer yet; left a message, will try again ${i}`,
 ).join('\n\n');
 
-const FINDING = `Seen 2026-10-19 while checking https://app.ensydo.com/t/Cn1JqWqX, on main's code too: 'layout: tool rail, tasks open in place or in the side panel, phone Tasks tab' expects the first frame of an opening card to be about a row high. It's 136 px from the first frame. Likely since 486ed9d ('Cards in place open and close as layers': the card is laid out in full at once, uncovered by a clip). The test's expectation may just need updating to measure the clip instead of the height.
+const FINDING = `Seen 2026-10-19 while painting the hallway, in the bedroom too: the wall by the window that 'the damp check last spring' said was dry is wet again. The meter reads 136 from the first try. Likely since the gutter came loose ('Storm on the 12th': the rain runs down the wall at once, behind the drainpipe). The reading may just need taking again on a dry day, a week or so after the last rain, instead of right after it.
 
-**Before fixing:** confirm the issue still exists on current origin/main (reproduce it, or check the code). If it no longer does, comment what you checked and tick the task off instead of fixing it.`;
+**Before fixing:** check the gutter first (look from the ladder, or ask the neighbour). If it's fine, write down what you checked and tick the task off instead of calling the builder.`;
 
 export const PATH_LISTS: DemoList[] = [
   {
@@ -3193,14 +3196,14 @@ export const PATH_LISTS: DemoList[] = [
     ],
   },
   {
-    name: 'Agents',
+    name: 'Renovation',
     sections: [
       {
         name: 'Backlog',
         tasks: items(
-          'Motion: details panel’s title pops away on Escape',
-          'Habits: drag cards to reorder and between categories',
-          'Opening a big list builds ~100 rows at once',
+          'Bathroom: the extractor fan rattles when it’s on',
+          'Garden: move the raised beds to the sunnier corner',
+          'Order around 100 tiles for the hallway floor',
         ),
       },
       {
@@ -3208,51 +3211,51 @@ export const PATH_LISTS: DemoList[] = [
         tasks: [
           {
             title:
-              'Android live update rolled back when the app comes back right after going to the background, the new bundle is lost',
+              'Boiler service moved when the engineer called back right after we had left for work, the new date is not confirmed',
             body: FINDING,
           },
           {
-            title: `e2e layout.spec:199 fails on main: card-open growth (grow[0] height 136, expected < 68) ${FINDING}`,
+            title: `Damp patch by the window: the wall reads 136 on the meter (dry is below 68, says the builder) ${FINDING}`,
             body: FINDING,
           },
           {
             title:
-              'artifact: how to reduce number of items and readability of desktop rail? lots of icons there now',
+              'Storage: how to reduce the number of boxes in the attic and find things up there more easily?',
             note: true,
             body: CLAIMS,
             comments: 13,
           },
           {
             title:
-              'motion:check list-end › switch: card height jumps 26-102 px (also on main) Seen 2026-10-19 while working on the list',
+              'Window seals: the living room draughts in 26 to 102 places (also the new frames) Seen 2026-10-19 while airing it',
             body: FINDING,
           },
         ],
       },
       {
         name: 'Doing',
-        tasks: [{ title: 'Harden the Docker image and the server stack', comments: 2 }],
+        tasks: [{ title: 'Repaint the garden gate and the fence by it', comments: 2 }],
       },
       {
         name: 'Review',
         tasks: [
           ...items(
-            'Help & tips: looping demos and Try it, in Settings › Help',
-            'Lab pill-look: A next to two toned-down versions',
-            'Account card menu, account sheet in the phone’s Tools',
-            'Batch bar: turn picked tasks into notes and back, with one Undo',
-            'Search opens without restyling the whole page',
-            'More one-time tips: quick-add marks, N, picking several, Go to sections',
+            'Curtains: measure the bedroom windows and order two pairs',
+            'Paint samples: A next to two toned-down versions',
+            'New door handles, a key safe by the garden shed door',
+            'Lights: swap the old bulbs for LEDs in every room, one at a time',
+            'Sand the floor without moving the whole room',
+            'More quotes for the roof: two local firms, the one Ana used, a big one',
           ),
           {
             title:
-              'design (as artifact): login flow - how to cleanly handle password, passkey and then passphrase in a nice, simple UI?',
+              'Plan (with a sketch): the living room - how to fit a sofa, a desk and then the bookshelf in a calm, simple layout?',
             body: CLAIMS,
           },
           ...items(
-            'Settings: change the passphrase and make a new recovery key',
-            'Remove the owl; empty views in words and buttons',
-            'Completed builds only the rows near the screen',
+            'Locks: change the front door lock and make a new spare key',
+            'Remove the old shelf; fill the holes and paint over',
+            'The rubble from the drive goes into the skip',
           ),
         ],
       },

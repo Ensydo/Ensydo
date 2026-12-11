@@ -116,7 +116,7 @@ const INFLATE_STEP = 4096;
 /**
  * Inflates at most MAX_PAYLOAD_BYTES (what a record may hold): a small record that would
  * inflate to gigabytes (from a member with bad intent) is refused, not unpacked. The work is
- * bounded too, not only the memory (crypto review Y-C: fflate's one-shot inflate decodes the
+ * bounded too, not only the memory (fflate's one-shot inflate decodes the
  * whole stream even into a full buffer): records that could unpack past ONE_SHOT_BYTES go
  * through the stream in steps, which stops as soon as the output passes the limit.
  */

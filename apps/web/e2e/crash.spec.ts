@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { addTask, setUp, tasks, test, viewOptions } from './helpers';
 
 /**
- * Unexpected errors never take the app down (https://app.ensydo.com/t/4HiNRu9v, lib/crash.svelte.ts):
+ * Unexpected errors never take the app down (4HiNRu9v, lib/crash.svelte.ts):
  * a toast says nothing was lost, the failed part is built again and the app goes on; Reload only
  * when a part can't come back. Before, any error in an effect swapped the whole app for
  * SvelteKit's bare "500 Internal Error" page.

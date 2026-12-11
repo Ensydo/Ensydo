@@ -7,7 +7,7 @@ import { Client, setupApp } from './helpers';
 import { emailLookup } from '../src/data-key';
 
 /*
- * Per-account login parameters (VlX9EYBc step 2, the user's 1A 2B 3A): the server hands them out
+ * Per-account login parameters (VlX9EYBc step 2, options 1A 2B 3A): the server hands them out
  * before login, stores what new passwords were derived with, and moves an account to stronger
  * ones in one request (hash and login slot together), keeping nothing of the old ones. The
  * server never sees the password: the "passwords" here stand for authKeys derived with the

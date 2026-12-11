@@ -49,7 +49,7 @@ export interface Task {
   cancelled: boolean;
   deletedAt: string | null;
   order: string;
-  /** When it starts (Things' "When"): in Today from then on */
+  /** When it starts ("When"): in Today from then on */
   start: Due | null;
   reminders: number[];
   repeat: RepeatRule | null;
@@ -1250,7 +1250,7 @@ export class ViewBuilder {
             ...h,
             listId,
             prefs: this.#habitPrefs.get(h.id)?.prefs ?? null,
-            // Only logs in the habit's own space: anyone can name a habit in theirs (Y-D).
+            // Only logs in the habit's own space: anyone can name a habit in theirs.
             logs: [...(this.#habitLogs.get(h.id)?.values() ?? [])]
               .filter((l) => l.spaceId === h.spaceId)
               .map((l) => l.fields),

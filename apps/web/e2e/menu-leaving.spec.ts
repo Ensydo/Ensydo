@@ -18,7 +18,7 @@ async function seed(a: Page) {
     a,
     `e2e-menu-leaving-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     async (s) => {
-      list = await s.list('Agents', {
+      list = await s.list('Projects', {
         sections: ['Todo', 'Doing', 'Review'],
         tasks: [
           { title: 'Alpha', section: 'Todo' },

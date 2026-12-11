@@ -329,7 +329,7 @@
         </Button>
       </div>
     {/if}
-    <!-- p-px: room for the ring of today's day in the first or last column (run 3906). -->
+    <!-- p-px: room for the ring of today's day in the first or last column (once cut on CI). -->
     <div
       class={cn('grid grid-cols-7 p-px text-center', dense ? 'gap-0.5' : 'gap-1')}
       data-dense={dense || undefined}

@@ -3,7 +3,7 @@ import { isNetworkFailure } from './network-failure';
 import { reportError } from './report';
 
 /**
- * Unexpected errors (a bug of ours) never take the app down (https://app.ensydo.com/t/4HiNRu9v): "show a toast on unexpected errors. the app must always stay
+ * Unexpected errors (a bug of ours) never take the app down (4HiNRu9v): "show a toast on unexpected errors. the app must always stay
  * active. offer reload only if required and say that data was not lost."
  *
  * - A part that throws while it renders or in an effect sits in a `Guard` (a `<svelte:boundary>`):

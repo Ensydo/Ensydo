@@ -14,7 +14,7 @@ docker build -q -t "ensydo-portal-$de" -f "$desktop/dev/portal-check/Dockerfile.
 docker build -q -t "ensydo-flatpak-$de" --build-arg DE="$de" "$here" > /dev/null
 
 # What the container needs goes in through tar on stdin, not a bind mount (like build.sh): CI's job
-# containers talk to the host's Docker, whose paths aren't theirs (the nightly flatpak.yaml). The
+# containers talk to the host's Docker, whose paths aren't theirs (the nightly, nightly.yml). The
 # session scripts, this folder, the bundles, and Playwright for probe.mjs (its package folder from
 # pnpm's store, links followed).
 stage=$(mktemp -d)

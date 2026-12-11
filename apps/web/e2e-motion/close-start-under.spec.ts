@@ -1,6 +1,6 @@
 /**
  * A close's first frame drawn before its animations are applied shows where the close starts, not
- * where it ends (aLvmUDUP). His phone drew a tap-outside close's first two frames at the close's end
+ * where it ends (aLvmUDUP). A phone drew a tap-outside close's first two frames at the close's end
  * (the card cut to its row's strip, the row's title and details copies at full opacity, the row
  * lit), then the open card again, and the close played from there: the browser applies new
  * animations a frame or more after the one they're made in when that frame brings new layers, and
@@ -93,7 +93,7 @@ async function differs(
   );
 }
 
-for (const scenario of ['path-loose-close', 'path-agents-middle']) {
+for (const scenario of ['path-loose-close', 'path-long-middle']) {
   test(`${scenario}: a close drawn before its animations run shows the open card`, async ({
     page,
   }) => {

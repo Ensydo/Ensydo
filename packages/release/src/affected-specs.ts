@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * dev/affected-specs [options]: the e2e spec files a branch's diff can break (src/affected.ts has
- * the rules), as a `dev/remote-check e2e:<specs>` argument. dev/land runs them.
+ * the rules), on its last line as `e2e:<spec>,…` (`e2e`: the whole suite). A pull request's CI
+ * runs the same selection (pr-gates.ts).
  *
  *   --base <rev>   the diff's base (default: the merge-base of --head and origin/main)
  *   --head <rev>   (default HEAD; committed changes only)
@@ -15,19 +16,19 @@
  *                  it loses; exit 1 with any
  *   --old          without the map's elements (the rules before iycdHf3G)
  *
- * The map is the pre-release `e2e-coverage`'s asset (built nightly from main by
- * .gitea/workflows/coverage-map.yaml), cached in ~/.cache/affected-specs. Without one, app changes
- * run the whole suite. Env: TOKEN (default the `tea` login's).
+ * The map is the `e2e-coverage-map` artifact of ci.yml's newest scheduled (nightly) run on main,
+ * fetched with the GitHub CLI (`gh`, logged in) and cached in ~/.cache/affected-specs. Without
+ * one, app changes run the whole suite.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { posix } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix } from 'node:path';
 import {
   backward,
   cachedMap,
   checkArg,
   MAP_ASSET,
-  MAP_RELEASE,
   parseDiff,
   readMap,
   select,
@@ -39,26 +40,49 @@ import {
   type Selection,
 } from './affected.ts';
 import { Git } from './git.ts';
-import { Gitea } from './gitea.ts';
-import { forge, forgeToken } from './forge.ts';
 
-export const API = () => forge().api;
+const gh = (...args: string[]) =>
+  execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-/** The published map, or null when there's none (yet). */
-export async function publishedMap(token = forgeToken()): Promise<CoverageMap | null> {
-  const gitea = new Gitea(API(), token, { retryFor: 60_000 });
-  const rel = await gitea.release(MAP_RELEASE);
-  const asset = rel?.assets.find((a) => a.name === MAP_ASSET);
-  if (!rel || !asset) return null;
-  return cachedMap(asset.id, async () => {
-    const res = await fetch(`${API()}/releases/${rel.id}/assets/${asset.id}`, {
-      headers: { Authorization: `token ${token}` },
-    });
-    const url = ((await res.json()) as { browser_download_url: string }).browser_download_url;
-    const gz = await fetch(url, { headers: { Authorization: `token ${token}` } });
-    if (!gz.ok) throw new Error(`downloading the coverage map: ${gz.status}`);
-    return Buffer.from(await gz.arrayBuffer());
-  });
+/** The nightly's map (ci.yml `coverage-map`), or null when there's none (yet). */
+export async function publishedMap(): Promise<CoverageMap | null> {
+  const runs = gh(
+    'run',
+    'list',
+    '--workflow',
+    'ci.yml',
+    '--branch',
+    'main',
+    '--event',
+    'schedule',
+    '--status',
+    'completed',
+    '--limit',
+    '5',
+    '--json',
+    'databaseId',
+    '--jq',
+    '.[].databaseId',
+  )
+    .split('\n')
+    .filter(Boolean)
+    .map(Number);
+  for (const id of runs) {
+    try {
+      return await cachedMap(id, async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'affected-specs-'));
+        try {
+          gh('run', 'download', String(id), '-n', 'e2e-coverage-map', '-D', dir);
+          return readFileSync(join(dir, MAP_ASSET));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    } catch {
+      // no map in that run (its coverage job failed): an older one
+    }
+  }
+  return null;
 }
 
 const DIFF = [
@@ -275,7 +299,7 @@ export async function main(argv: string[]): Promise<number> {
   if (map && argv.includes('--old')) for (const f of Object.values(map.files)) delete f.els;
   if (map && Date.now() - Date.parse(map.built) > 2 * 86400_000)
     console.error(
-      `affected-specs: the coverage map is from ${map.built.slice(0, 10)}, more than 2 days old (the nightly coverage-map.yaml run didn't publish): files written since select broadly`,
+      `affected-specs: the coverage map is from ${map.built.slice(0, 10)}, more than 2 days old (the nightly ci.yml run made none since): files written since select broadly`,
     );
   const rec = opt('--recall');
   if (rec) {

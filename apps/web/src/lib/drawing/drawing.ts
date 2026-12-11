@@ -58,7 +58,7 @@ export function safeElements<T extends { type: string }>(elements: readonly T[])
 
 /**
  * A drawing file's JSON, for Excalidraw's `restore`. Throws a fixed 'not a drawing' instead of
- * the parser's error, which quotes the file: an error opening a drawing is reported (audit 10-04).
+ * the parser's error, which quotes the file: an error opening a drawing is reported.
  */
 export function parseDrawing(json: string): object {
   let scene: unknown;

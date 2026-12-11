@@ -1,8 +1,8 @@
 # Motion
 
 How everything that moves in the app is built, and how it should look. It applies to the web app and with
-it the Android app. Read this, and the `motion` skill (`.claude/skills/motion/SKILL.md`, the workflow:
-contract, playground, checks), before you add or change an animation. Why it is built this way:
+it the Android app. Read this, with its workflow (contract, playground, checks: [The workflow](#the-workflow)), before you
+add or change an animation. Why it is built this way:
 [One motion runtime](decisions/one-motion-runtime.md).
 
 ## What it looks like
@@ -225,8 +225,8 @@ Traced on Chromium 159, these go to the main thread even though they look compos
 
 On the compositor isn't free either: **a clip-path animation draws its mask again on every frame**, and
 a filter (a drop-shadow) blurs again whenever what's under it moves. On a full-screen layer a phone's
-GPU can't keep up: the card's grow to full screen and back dropped a third to half of the user's
-120 Hz frames (jlmcOMlQ). There the phone card is cut by moves alone (morph.ts `moves`,
+GPU can't keep up: the card's grow to full screen and back dropped a third to half of a 120 Hz
+phone's frames (jlmcOMlQ). There the phone card is cut by moves alone (morph.ts `moves`,
 `morph-surface.ts`): the card clips what it holds at its own edge (`overflow: clip`), moved, its
 content moved back; its surface two clipping boxes moved to its top and bottom edges; its shadow a
 box-shadow on a box moved and stretched as it fades. Every layer is drawn once and moved.
@@ -323,7 +323,7 @@ check-off sequence (`DONE_MS`), the flash, the + button family; they follow ever
   `--force-device-scale-factor` screen).
 - **LCD letters at rest, grey-scale ones moving.** A screen with ClearType-like text (Windows, most Linux
   desktops under 2x) draws LCD letters only on still, opaque layers, a little heavier and brighter than
-  the grey-scale ones of every layer that moves or fades. The user chose LCD letters at rest over the
+  the grey-scale ones of every layer that moves or fades. LCD letters at rest were chosen over the
   same letters all the way (a row layer made them grey-scale): the step the frame a copy takes over is
   accepted, and `title-frames.spec.ts` compares the moving title with the rest drawn in grey-scale.
 - **Following the finger:** what a finger holds is where the finger is on every frame, no transition on it;
@@ -387,6 +387,31 @@ What made a tap restyle more than it builds:
 - **Reads first, then writes** (BottomSheet's `show`): the first read styles what was just built, once;
   a flush after writing to a few elements (a transition's start) restyles only those.
 
+## The workflow
+
+Most animation bugs were at the frame where one element hands over to another (a row to its card), on
+a trigger nobody checked (Escape works, Back on a board doesn't), or a scroll nobody set (a measurement
+shrank the list for a frame and the browser clamped its scroll). Screenshots and e2e don't see a
+one-frame jump, and reading the code isn't a check.
+
+1. **Write the motion contract** first: what moves, which element is there from start to end and where
+   elements hand over; durations and curves from the tokens; every trigger (Escape, Back, a tap outside,
+   another row) and layout (list, board; phone, desktop) it runs in.
+2. **Add or extend a scenario** in `lib/motion-lab/scenarios.ts` (`DEMO_LISTS` is the demo data; new
+   actions go into `MotionAction` and `stage.ts`'s `gesture()`). Add it to `SMOKE` only for a surface
+   with none, or for a bug the self-checks can't see.
+3. **Build it in the app, looking at it in the playground** (`/dev/motion?scenario=<id>`), not in a
+   separate mockup.
+4. **Run `pnpm motion:check -g <scenario>`** until it passes (`MOTION_VIDEO=1` records videos into
+   `apps/web/motion-results/`); full passes run in CI. For text that should stand still, also
+   `apps/web/dev/pixel-check.ts`.
+5. **Stop rule:** when the second fix for the same animation fails, stop patching and look at the
+   structure (two nodes where one could persist, two systems moving one element).
+
+Slow motion slows CSS and Web Animations, but not `setTimeout`, smooth scrolling or dropped frames:
+judge at 1x. After changing the stage, the playground or how the app is served, also open `/dev/motion`
+on the production build: `vite dev` sends none of the server's headers.
+
 ## Looking at it
 
 The playground `/dev/motion` (the real app on demo data, slowed down, paused, recorded) and the labs
@@ -399,5 +424,4 @@ real phones and laptops.
 
 On a push, `motion:check` plays at most those smoke scenarios and `e2e-motion/conform.spec.ts`, narrowed to
 what the change can reach (`packages/release/src/motion-gating.ts`). The bug guards (every other e2e-motion
-spec) run in the nightly full run (`motion-nightly`, red holds back releases) and in a release's own run. A
-spec red in the nightly: `dev/motion-bisect <green> <red> <spec>…` finds the commit that broke it.
+spec) run in the nightly full run (ci.yml) and in a release's own run.

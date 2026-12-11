@@ -1,7 +1,7 @@
 # Phones: the card holds its buttons; the bar steps aside
 
 **Why:** with the card's actions in two places (the card's own row and the bar), an open task
-isn't self-contained; in Things 3 an open to-do is.
+isn't self-contained.
 
 - **The card** (TaskDetail, phones, in place; a new task's card too) has the desktop card's bottom
   row (its buttons: [One task menu](one-task-menu.md)) and a **round ✓** at the end

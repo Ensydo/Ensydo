@@ -4,7 +4,7 @@ import { glob } from 'astro/loaders';
 
 // The docs (Starlight, under /docs/): the pages in src/content/docs/docs, plus the repository's
 // docs/crypto.md as /docs/encryption/ and docs/crypto-details.md as /docs/encryption/details/.
-// Those two are the one description of the cryptography (agents keep them in step with the code;
+// Those two are the one description of the cryptography (kept in step with the code;
 // apps/server/test/crypto-doc.test.ts), so the site reads them from there instead of keeping a copy.
 const CRYPTO_PAGES: Record<string, string> = {
   'docs/crypto.md': 'docs/encryption',

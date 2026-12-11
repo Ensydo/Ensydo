@@ -465,13 +465,13 @@ describe('cli reminders and repeats', () => {
 describe('cli', () => {
   it('signs up, shares a list with another user, and both edit it', async () => {
     const agent = cli(`agent-${randomUUID()}@example.com`);
-    const chris = cli(`chris-${randomUUID()}@example.com`);
+    const carol = cli(`carol-${randomUUID()}@example.com`);
 
     const up = await agent.ensydo('signup', TEST_APP_URL, agent.email);
     expect(up.code).toBe(0);
     expect(up.out).toMatch(/Recovery key/);
-    expect((await chris.ensydo('signup', TEST_APP_URL, chris.email)).code).toBe(0);
-    await confirm(chris.email);
+    expect((await carol.ensydo('signup', TEST_APP_URL, carol.email)).code).toBe(0);
+    await confirm(carol.email);
     expect((await agent.json<{ name: string }[]>('lists')).map((l) => l.name)).toEqual(['Inbox']);
 
     // A list with a section, made on the fly.
@@ -545,19 +545,19 @@ describe('cli', () => {
     expect(there.find((t) => t.title === 'Small')).toMatchObject({ parent: bigThere.id });
     expect((await agent.ensydo('rm', bigThere.code)).code).toBe(0);
 
-    // Sharing: chris accepts, sees the tasks, ticks one off; the agent sees it.
-    const shared = await agent.ensydo('share', 'Agents', chris.email);
+    // Sharing: carol accepts, sees the tasks, ticks one off; the agent sees it.
+    const shared = await agent.ensydo('share', 'Agents', carol.email);
     expect(shared.code).toBe(0);
     expect(shared.out).toMatch(/Their fingerprint: [0-9a-f]{4} /);
-    const invites = await chris.ensydo('invites');
+    const invites = await carol.ensydo('invites');
     expect(invites.out).toContain(`"Agents" from ${agent.email}`);
     const inviteId = /^([0-9A-Za-z]{8})/.exec(invites.out)![1]!;
-    expect((await chris.ensydo('accept', inviteId)).out).toBe('Joined "Agents".');
-    const seen = await chris.json<Task[]>('ls', 'Agents');
+    expect((await carol.ensydo('accept', inviteId)).out).toBe('Joined "Agents".');
+    const seen = await carol.json<Task[]>('ls', 'Agents');
     expect(seen.map((t) => t.title).sort()).toEqual(['Deploy Ensydo', 'Write README']);
-    expect((await chris.ensydo('done', sub.code.slice(0, 6))).code).toBe(0);
+    expect((await carol.ensydo('done', sub.code.slice(0, 6))).code).toBe(0);
     expect(
-      (await chris.ensydo('edit', added.code.slice(0, 6), '--append', 'Use port 56530')).code,
+      (await carol.ensydo('edit', added.code.slice(0, 6), '--append', 'Use port 56530')).code,
     ).toBe(0);
     expect((await agent.json<Task[]>('ls', 'Agents', '--done')).map((t) => t.title)).toEqual([
       'Write README',
@@ -566,24 +566,24 @@ describe('cli', () => {
       'Stack in ops\n\nUse port 56530',
     );
 
-    // A list made in a shared area is shared along: chris joins it without being asked. Lists
+    // A list made in a shared area is shared along: carol joins it without being asked. Lists
     // don't go inside lists any more.
     expect((await agent.ensydo('area', 'add', 'Team')).code).toBe(0);
-    expect((await agent.ensydo('share', 'Team', chris.email)).out).toMatch(
+    expect((await agent.ensydo('share', 'Team', carol.email)).out).toMatch(
       /^Invited .+ to "Team" and its lists\./,
     );
-    const teamInvite = /^([0-9A-Za-z]{8})/.exec((await chris.ensydo('invites')).out)![1]!;
-    expect((await chris.ensydo('accept', teamInvite)).code).toBe(0);
+    const teamInvite = /^([0-9A-Za-z]{8})/.exec((await carol.ensydo('invites')).out)![1]!;
+    expect((await carol.ensydo('accept', teamInvite)).code).toBe(0);
     expect((await agent.ensydo('list', 'add', 'Ideas', '--area', 'Team')).out).toMatch(
       /^Created list [0-9A-Za-z]{8} in Team, shared with its members\.$/,
     );
-    expect((await chris.json<{ name: string }[]>('lists')).map((l) => l.name).sort()).toEqual([
+    expect((await carol.json<{ name: string }[]>('lists')).map((l) => l.name).sort()).toEqual([
       'Agents',
       'Ideas',
       'Inbox',
       'Team',
     ]);
-    expect((await chris.ensydo('invites')).out).toBe('No invitations.');
+    expect((await carol.ensydo('invites')).out).toBe('No invitations.');
     expect((await agent.ensydo('list', 'add', 'Someday', '--parent', 'Ideas')).err).toBe(
       "ensydo: Lists don't go inside lists: put it in an area with --area <area>",
     );
@@ -600,10 +600,10 @@ describe('cli', () => {
       `Removed ${dana.email} from "Agents".`,
     );
     const rotated = await agent.json<Task>('add', 'After the new key', '--list', 'Agents');
-    expect((await chris.json<Task[]>('ls', 'Agents')).map((t) => t.title)).toContain(
+    expect((await carol.json<Task[]>('ls', 'Agents')).map((t) => t.title)).toContain(
       'After the new key',
     );
-    expect((await chris.ensydo('rm', rotated.code.slice(0, 8))).code).toBe(0);
+    expect((await carol.ensydo('rm', rotated.code.slice(0, 8))).code).toBe(0);
     expect((await dana.json<{ name: string }[]>('lists')).map((l) => l.name)).toEqual(['Inbox']);
     expect((await agent.ensydo('unshare', 'Agents', dana.email)).err).toMatch(/isn't a member/);
 
@@ -611,11 +611,11 @@ describe('cli', () => {
     expect(
       (await agent.ensydo('comment', added.code.slice(0, 6), 'Deployed in **#943**')).code,
     ).toBe(0);
-    expect((await chris.ensydo('comment', added.code.slice(0, 6), 'Thanks')).code).toBe(0);
+    expect((await carol.ensydo('comment', added.code.slice(0, 6), 'Thanks')).code).toBe(0);
     const shown = (await agent.ensydo('show', added.code.slice(0, 6))).out;
     expect(shown).toContain(`--- ${agent.email}, `);
     expect(shown).toContain('\nDeployed in **#943**\n');
-    expect(shown).toContain(`--- ${chris.email}, `);
+    expect(shown).toContain(`--- ${carol.email}, `);
     expect(shown.trimEnd().endsWith('\nThanks')).toBe(true);
     // Own comments can be edited, others' can't.
     const comments = (
@@ -636,42 +636,42 @@ describe('cli', () => {
     expect((await agent.ensydo('attach', added.code.slice(0, 6), log)).out).toBe(
       'Attached 1 file(s) to "Deploy Ensydo".',
     );
-    expect((await chris.ensydo('show', added.code.slice(0, 6))).out).toContain(
+    expect((await carol.ensydo('show', added.code.slice(0, 6))).out).toContain(
       'file:     deploy.log (10 KB)',
     );
-    const saved = join(chris.home, 'copy.log');
+    const saved = join(carol.home, 'copy.log');
     expect(
-      (await chris.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved)).code,
+      (await carol.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved)).code,
     ).toBe(0);
     expect(readFileSync(saved, 'utf8')).toBe('all green\n'.repeat(1000));
-    expect((await chris.ensydo('file', added.code.slice(0, 6), 'nope.txt')).err).toMatch(/No file/);
+    expect((await carol.ensydo('file', added.code.slice(0, 6), 'nope.txt')).err).toMatch(/No file/);
     // The name is the uploader's: an existing file stays unless --force.
     writeFileSync(saved, 'mine');
     expect(
-      (await chris.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved)).err,
+      (await carol.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved)).err,
     ).toMatch(/exists; pass --force/);
     expect(readFileSync(saved, 'utf8')).toBe('mine');
     expect(
-      (await chris.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved, '--force'))
+      (await carol.ensydo('file', added.code.slice(0, 6), 'deploy.log', '--out', saved, '--force'))
         .code,
     ).toBe(0);
     expect(readFileSync(saved, 'utf8')).toBe('all green\n'.repeat(1000));
 
-    // Assigning: to members of the shared list only; chris finds it under --mine.
-    expect((await agent.ensydo('edit', added.code.slice(0, 6), '--assign', chris.email)).code).toBe(
+    // Assigning: to members of the shared list only; carol finds it under --mine.
+    expect((await agent.ensydo('edit', added.code.slice(0, 6), '--assign', carol.email)).code).toBe(
       0,
     );
-    expect((await chris.json<Task[]>('ls', '--mine')).map((t) => t.title)).toEqual([
+    expect((await carol.json<Task[]>('ls', '--mine')).map((t) => t.title)).toEqual([
       'Deploy Ensydo',
     ]);
-    expect((await chris.ensydo('show', added.code.slice(0, 6))).out).toContain(
-      `assigned: ${chris.email}`,
+    expect((await carol.ensydo('show', added.code.slice(0, 6))).out).toContain(
+      `assigned: ${carol.email}`,
     );
-    expect((await agent.ensydo('ls', 'Agents')).out).toContain(`@${chris.email.split('@')[0]}`);
+    expect((await agent.ensydo('ls', 'Agents')).out).toContain(`@${carol.email.split('@')[0]}`);
     expect(
       (await agent.ensydo('add', 'x', '--assign', 'nobody@example.com', '--list', 'Agents')).err,
     ).toMatch(/isn't a member of "Agents"/);
-    expect((await agent.ensydo('add', 'x', '--assign', chris.email)).err).toMatch(/isn't shared/);
+    expect((await agent.ensydo('add', 'x', '--assign', carol.email)).err).toMatch(/isn't shared/);
     const mine = await agent.json<Task & { assigneeEmail: string }>(
       'add',
       'Mine',
@@ -688,7 +688,7 @@ describe('cli', () => {
     // Trash, and errors that say what's wrong.
     // Its subtask goes to the trash with it, as in the app.
     expect((await agent.ensydo('rm', added.code.slice(0, 6))).code).toBe(0);
-    expect(await chris.json<Task[]>('ls', 'Agents', '--all')).toEqual([]);
+    expect(await carol.json<Task[]>('ls', 'Agents', '--all')).toEqual([]);
     expect((await agent.ensydo('show', 'zzzz')).err).toBe('ensydo: No task "zzzz"');
     expect((await agent.ensydo('add', 'x', '--due', 'soon')).code).toBe(1);
     expect((await agent.ensydo('add', 'x', '--start', 'today', '--due', 'tomorrow')).err).toMatch(
@@ -1141,13 +1141,13 @@ describe('cli areas', () => {
 
 describe('cli agents', () => {
   it('pairs an agent with a code; it works in the lists its owner adds it to, and only there', async () => {
-    const chris = cli(`chris-${randomUUID()}@example.com`);
-    expect((await chris.ensydo('signup', TEST_APP_URL, chris.email)).code).toBe(0);
-    const { code } = await chris.json<{ code: string }>('agent', 'add', 'Claude');
-    expect((await chris.ensydo('list', 'add', 'Work')).code).toBe(0);
-    expect((await chris.ensydo('list', 'add', 'Private')).code).toBe(0);
+    const carol = cli(`carol-${randomUUID()}@example.com`);
+    expect((await carol.ensydo('signup', TEST_APP_URL, carol.email)).code).toBe(0);
+    const { code } = await carol.json<{ code: string }>('agent', 'add', 'Claude');
+    expect((await carol.ensydo('list', 'add', 'Work')).code).toBe(0);
+    expect((await carol.ensydo('list', 'add', 'Private')).code).toBe(0);
     // By name: one of the user's own agents, no email lookup.
-    const shared = await chris.ensydo('share', 'work', 'claude');
+    const shared = await carol.ensydo('share', 'work', 'claude');
     expect(shared.code).toBe(0);
     expect(shared.out).toMatch(/Invited claude to "Work"/);
 
@@ -1162,12 +1162,12 @@ describe('cli agents', () => {
     const paired = await box.ensydo('login', TEST_APP_URL, '--agent', code);
     expect(paired.err).toBe('');
     expect(paired.code).toBe(0);
-    expect(paired.out).toMatch(new RegExp(`Paired as Claude, an agent of ${chris.email}`));
+    expect(paired.out).toMatch(new RegExp(`Paired as Claude, an agent of ${carol.email}`));
     // The owner's invitation was joined without asking.
     expect(paired.out).toMatch(/Lists: Work$/m);
     expect((await box.json<{ name: string }[]>('lists')).map((l) => l.name)).toEqual(['Work']);
     expect((await box.ensydo('whoami')).out).toMatch(
-      new RegExp(`^Claude \\(an agent of ${chris.email}\\)`),
+      new RegExp(`^Claude \\(an agent of ${carol.email}\\)`),
     );
 
     // Once only.
@@ -1180,14 +1180,14 @@ describe('cli agents', () => {
     const task = await box.json<Task>('add', 'Written by the agent', '--list', 'work');
     expect((await box.ensydo('list', 'add', 'Mine')).err).toMatch(/Agents don't make lists/);
     expect((await box.ensydo('add', 'Nowhere')).err).toMatch(/Agents have no Inbox/);
-    const seen = await chris.json<Task[]>('ls', 'work');
+    const seen = await carol.json<Task[]>('ls', 'work');
     expect(seen.map((t) => t.title)).toContain('Written by the agent');
     const [row] = await sql<{ id: string; owner_id: string }[]>`
       select id, owner_id from users where owner_id is not null
-        and owner_id = (select id from users where email_hmac = ${emailLookup(chris.email)})`;
+        and owner_id = (select id from users where email_hmac = ${emailLookup(carol.email)})`;
     expect(task.code).toBeTruthy();
     // Assigned to the agent by its ID, to the owner by email.
-    expect((await chris.ensydo('edit', task.code, '--assign', row!.id)).code).toBe(0);
+    expect((await carol.ensydo('edit', task.code, '--assign', row!.id)).code).toBe(0);
     expect((await box.json<Task[]>('ls', 'work', '--mine')).map((t) => t.title)).toEqual([
       'Written by the agent',
     ]);
@@ -1197,37 +1197,37 @@ describe('cli agents', () => {
       select 1 from space_shares where from_user = ${row!.id} and kind = 'profile'`;
     expect(profiles).toHaveLength(1);
     // The owner sees it and where it's paired.
-    expect((await chris.ensydo('agents')).out).toMatch(/Claude {2}last seen/);
+    expect((await carol.ensydo('agents')).out).toMatch(/Claude {2}last seen/);
     // Its own agents: none.
     expect((await box.ensydo('agent', 'add', 'Sub')).err).toMatch(/Agents don't have agents/);
   });
 
   it('asks a person signed in long ago to log in again before an agent, a code or a key', async () => {
-    const chris = cli(`chris-${randomUUID()}@example.com`);
-    expect((await chris.ensydo('signup', TEST_APP_URL, chris.email)).code).toBe(0);
+    const carol = cli(`carol-${randomUUID()}@example.com`);
+    expect((await carol.ensydo('signup', TEST_APP_URL, carol.email)).code).toBe(0);
     await sql`update sessions set authed_at = now() - interval '1 hour'
-      where user_id = (select id from users where email_hmac = ${emailLookup(chris.email)})`;
+      where user_id = (select id from users where email_hmac = ${emailLookup(carol.email)})`;
     for (const args of [
       ['agent', 'add', 'Claude'],
       ['key', 'add', 'Backup'],
     ]) {
-      const res = await chris.ensydo(...args);
+      const res = await carol.ensydo(...args);
       expect(res.code).not.toBe(0);
       expect(res.err).toBe(
-        `ensydo: This needs a sign-in within the last 10 minutes: run \`ensydo login ${TEST_APP_URL} ${chris.email}\` again, or do it in the app (Settings › External access).`,
+        `ensydo: This needs a sign-in within the last 10 minutes: run \`ensydo login ${TEST_APP_URL} ${carol.email}\` again, or do it in the app (Settings › External access).`,
       );
     }
     // Logged in again: it goes through.
-    expect((await chris.ensydo('login', TEST_APP_URL, chris.email)).code).toBe(0);
-    expect((await chris.ensydo('key', 'add', 'Backup')).out).toMatch(/^ {2}ensydo_key_/m);
+    expect((await carol.ensydo('login', TEST_APP_URL, carol.email)).code).toBe(0);
+    expect((await carol.ensydo('key', 'add', 'Backup')).out).toMatch(/^ {2}ensydo_key_/m);
   });
 
   it('joins an area its owner only edits: editors invite, with the lists in it', async () => {
-    // As with an agents' account: Ann's list, Chris edits it and adds his agent.
-    const [ann, chris, dana] = ['ann', 'chris', 'dana'].map((n) =>
+    // As with an agents' account: Ann's list, Carol edits it and adds his agent.
+    const [ann, carol, dana] = ['ann', 'carol', 'dana'].map((n) =>
       cli(`${n}-${randomUUID()}@example.com`),
     ) as [ReturnType<typeof cli>, ReturnType<typeof cli>, ReturnType<typeof cli>];
-    for (const u of [ann, chris, dana]) {
+    for (const u of [ann, carol, dana]) {
       expect((await u.ensydo('signup', TEST_APP_URL, u.email)).code).toBe(0);
       await confirm(u.email);
     }
@@ -1235,12 +1235,12 @@ describe('cli agents', () => {
     await ann.ensydo('list', 'add', 'Agents', '--area', 'Team');
     await ann.ensydo('list', 'add', 'Ops', '--area', 'Team');
     await ann.ensydo('add', 'Old task', '--list', 'Agents');
-    expect((await ann.ensydo('share', 'Team', chris.email)).code).toBe(0);
-    const inviteId = /^([0-9A-Za-z]{8})/.exec((await chris.ensydo('invites')).out)![1]!;
-    expect((await chris.ensydo('accept', inviteId)).code).toBe(0);
+    expect((await ann.ensydo('share', 'Team', carol.email)).code).toBe(0);
+    const inviteId = /^([0-9A-Za-z]{8})/.exec((await carol.ensydo('invites')).out)![1]!;
+    expect((await carol.ensydo('accept', inviteId)).code).toBe(0);
 
-    const { code } = await chris.json<{ code: string }>('agent', 'add', 'Claude');
-    const shared = await chris.ensydo('share', 'Team', 'claude');
+    const { code } = await carol.json<{ code: string }>('agent', 'add', 'Claude');
+    const shared = await carol.ensydo('share', 'Team', 'claude');
     expect(shared.err).toBe('');
     expect(shared.out).toMatch(/Invited claude to "Team" and its lists/);
     const box = cli('unused');
@@ -1255,18 +1255,18 @@ describe('cli agents', () => {
     await box.json<Task>('add', 'From Claude', '--list', 'Agents');
     expect((await ann.json<Task[]>('ls', 'Agents')).map((t) => t.title)).toContain('From Claude');
 
-    // The agent invites nobody; Chris invites a person and withdraws it, but removes nobody else.
+    // The agent invites nobody; Carol invites a person and withdraws it, but removes nobody else.
     expect((await box.ensydo('share', 'Agents', dana.email)).err).toMatch(/Agents can't invite/);
-    expect((await chris.ensydo('share', 'Agents', dana.email)).code).toBe(0);
-    expect((await chris.ensydo('unshare', 'Agents', dana.email)).out).toBe(
+    expect((await carol.ensydo('share', 'Agents', dana.email)).code).toBe(0);
+    expect((await carol.ensydo('unshare', 'Agents', dana.email)).out).toBe(
       `Withdrew the invitation to ${dana.email}.`,
     );
     expect((await dana.ensydo('invites')).out).toBe('No invitations.');
-    expect((await chris.ensydo('unshare', 'Agents', ann.email)).err).toMatch(
+    expect((await carol.ensydo('unshare', 'Agents', ann.email)).err).toMatch(
       /Only the owner can remove people/,
     );
     // He takes his agent out again (from the area's lists too).
-    expect((await chris.ensydo('unshare', 'Team', 'claude')).out).toBe(
+    expect((await carol.ensydo('unshare', 'Team', 'claude')).out).toBe(
       'Removed claude from "Team".',
     );
     expect(await box.json<{ name: string }[]>('lists')).toEqual([]);
@@ -1275,12 +1275,12 @@ describe('cli agents', () => {
 
 describe('cli API keys', () => {
   it('logs in as the person with a key, sees all their lists, and stops working once revoked', async () => {
-    const chris = cli(`chris-${randomUUID()}@example.com`);
-    expect((await chris.ensydo('signup', TEST_APP_URL, chris.email)).code).toBe(0);
-    expect((await chris.ensydo('list', 'add', 'Private')).code).toBe(0);
-    expect((await chris.ensydo('add', 'Secret plan', '--list', 'Private')).code).toBe(0);
-    expect((await chris.ensydo('keys')).out).toBe('No API keys yet: ensydo key add <name>');
-    const made = await chris.ensydo('key', 'add', 'Backup', 'script');
+    const carol = cli(`carol-${randomUUID()}@example.com`);
+    expect((await carol.ensydo('signup', TEST_APP_URL, carol.email)).code).toBe(0);
+    expect((await carol.ensydo('list', 'add', 'Private')).code).toBe(0);
+    expect((await carol.ensydo('add', 'Secret plan', '--list', 'Private')).code).toBe(0);
+    expect((await carol.ensydo('keys')).out).toBe('No API keys yet: ensydo key add <name>');
+    const made = await carol.ensydo('key', 'add', 'Backup', 'script');
     expect(made.out).toMatch(/shown only now/);
     // The key on its own line, the command with `--key -`: pasted, it stays out of ps and history.
     const key = made.out.match(/^ {2}(ensydo_key_[\w-]{43})$/m)![1]!;
@@ -1293,8 +1293,8 @@ describe('cli API keys', () => {
     );
     const login = await box.ensydo('login', TEST_APP_URL, '--key', key);
     expect(login.err).toBe('');
-    expect(login.out).toMatch(`Logged in as ${chris.email} with an API key`);
-    expect((await box.ensydo('whoami')).out).toMatch(`${chris.email} on ${TEST_APP_URL} (API key)`);
+    expect(login.out).toMatch(`Logged in as ${carol.email} with an API key`);
+    expect((await box.ensydo('whoami')).out).toMatch(`${carol.email} on ${TEST_APP_URL} (API key)`);
     // Everything of the person's, and it writes as them.
     expect((await box.json<{ name: string }[]>('lists')).map((l) => l.name).sort()).toEqual([
       'Inbox',
@@ -1302,7 +1302,7 @@ describe('cli API keys', () => {
     ]);
     expect((await box.json<Task[]>('ls', 'Private')).map((t) => t.title)).toEqual(['Secret plan']);
     expect((await box.ensydo('add', 'From the script', '--list', 'Private')).code).toBe(0);
-    expect((await chris.json<Task[]>('ls', 'Private')).map((t) => t.title).sort()).toEqual([
+    expect((await carol.json<Task[]>('ls', 'Private')).map((t) => t.title).sort()).toEqual([
       'From the script',
       'Secret plan',
     ]);
@@ -1317,12 +1317,12 @@ describe('cli API keys', () => {
     piped.given.apiKey = key + '\n';
     const fromStdin = await piped.ensydo('login', TEST_APP_URL, '--key', '-');
     expect(fromStdin.err).toBe('');
-    expect(fromStdin.out).toMatch(`Logged in as ${chris.email} with an API key`);
+    expect(fromStdin.out).toMatch(`Logged in as ${carol.email} with an API key`);
 
-    const listed = (await chris.ensydo('keys')).out;
+    const listed = (await carol.ensydo('keys')).out;
     expect(listed).toMatch(/Backup script {2}last used \d{4}-\d\d-\d\d \d\d:\d\d/);
-    expect((await chris.ensydo('key', 'revoke', 'nope')).err).toBe('ensydo: No API key "nope"');
-    expect((await chris.ensydo('key', 'revoke', 'backup script')).out).toBe(
+    expect((await carol.ensydo('key', 'revoke', 'nope')).err).toBe('ensydo: No API key "nope"');
+    expect((await carol.ensydo('key', 'revoke', 'backup script')).out).toBe(
       'Revoked Backup script.',
     );
     expect((await box.ensydo('sync')).err).toMatch(/Logged out/);

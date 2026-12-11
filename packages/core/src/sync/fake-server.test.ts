@@ -14,7 +14,7 @@ const write = (space: string, base_seq: number, byte: number, create_only?: true
   ...(create_only ? { create_only } : {}),
 });
 
-describe('FakeServer create_only, as the server (crypto review V-B)', () => {
+describe('FakeServer create_only, as the server', () => {
   it('keeps a record pushed create_only in the personal space for good', async () => {
     const t = new FakeServer().transport();
     const first = await t.push({ records: [write(FAKE_USER_ID, 0, 1, true)] });

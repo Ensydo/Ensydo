@@ -298,8 +298,20 @@ describe('the release', () => {
     expect(rel.body).toMatch(/https:\/\/github\.com\/o\/r\/tree\/main\/apps\/extension/);
     expect(rel.body).toMatch(/## Changes since v0.1.0\n\n[\s\S]*the new thing/);
     expect(rel.body.split('\n').at(-1)).toBe('ensydo-build: 2');
+    // Not GitHub's "latest" before its files are there (S13 of the review before going public).
+    expect(rel.make_latest).toBe('false');
     await r.release(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
     expect(f.state.releases).toHaveLength(1);
+  });
+
+  it('latest: the release becomes the latest once its files are attached', async () => {
+    const { f, rp, ctx, logs } = setup();
+    const b = rp.commit('feat: one');
+    await r.release(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
+    await r.latest(ctx, 'v0.1.0');
+    expect(f.state.releases[0]!.make_latest).toBe('true');
+    expect(logs).toContain('v0.1.0 is the latest release');
+    await expect(r.latest(ctx, 'v9.9.9')).rejects.toThrow(/no release v9.9.9/);
   });
 
   it('attach: new files go up, one of the same name is replaced', async () => {
@@ -350,8 +362,10 @@ describe('the release', () => {
     await r.tag(ctx, b, 'v0.1.0');
     await r.release(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
     await r.attach(ctx, 'v0.1.0', ['/x/a.apk']);
+    await r.latest(ctx, 'v0.1.0');
     expect(f.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
     expect(logs.join('\n')).toMatch(/DRY: no release v0.1.0/);
+    expect(logs.join('\n')).toMatch(/would make it the latest/);
   });
 
   it('extension: the rolling pre-release, made once then updated; a newer one stays', async () => {
@@ -379,26 +393,6 @@ describe('the release', () => {
     build('1.2.5');
     await r.extension(ctx, 'c'.repeat(40), dir);
     expect(logs.at(-1)).toMatch(/1.3.0\) is newer than 1.2.5, keeping it/);
-  });
-
-  it('prune: all but the newest version releases go', async () => {
-    const { f, ctx } = setup();
-    for (const t of ['v1.0.0', 'v1.10.0', 'v1.2.0', 'extension'])
-      f.state.releases.push({
-        id: f.state.releases.length + 1,
-        tag_name: t,
-        name: '',
-        body: '',
-        prerelease: false,
-        draft: false,
-        assets: [],
-      });
-    await r.prune(ctx, 2);
-    expect(f.state.releases.map((x) => x.tag_name).sort()).toEqual([
-      'extension',
-      'v1.10.0',
-      'v1.2.0',
-    ]);
   });
 
   it("wear: no module, no watch build; the code is the phone's plus the offset", async () => {
@@ -432,130 +426,11 @@ describe('the release', () => {
   });
 });
 
-describe('infraBump', () => {
-  const tfvars = `environment = "prod"
-image_source = "gitea.example/o/ensydo"
-image_tag    = "0.688.0"
-image_digest = "sha256:${'1'.repeat(64)}"
-site_image_tag    = "0.688.0"
-site_image_digest = "sha256:${'2'.repeat(64)}"
-`;
-  const setupInfra = (o: { dry?: boolean } = {}) => {
-    const f = fakeGitHub('Ensydo/infra');
-    f.state.files.main!['envs/prod.tfvars'] = tfvars;
-    f.state.refs['refs/heads/main'] = 'f'.repeat(40);
-    const logs: string[] = [];
-    const infra = new GitHub('Ensydo/infra', 't', {
-      fetch: f.fetch,
-      sleep: async () => {},
-      log: (l) => logs.push(l),
-      dry: o.dry,
-    });
-    const opts = {
-      version: '0.689.0',
-      digest: `sha256:${'3'.repeat(64)}`,
-      siteDigest: `sha256:${'4'.repeat(64)}`,
-      source: 'ghcr.io/ensydo/ensydo',
-      log: (l: string) => logs.push(l),
-    };
-    return { f, infra, logs, opts };
-  };
-
-  it('opens the PR that pins the version, the website and the registry; main stays', async () => {
-    const { f, infra, opts } = setupInfra();
-    const url = await r.infraBump(infra, {
-      ...opts,
-      assignee: 'chrschorn',
-      run: 'https://github.com/o/r/actions/runs/9',
-    });
-    expect(url).toBe('https://github.com/Ensydo/infra/pull/1');
-    const pinned = f.state.files['release/v0.689.0']!['envs/prod.tfvars']!;
-    expect(pinned).toMatch(/^image_source = "ghcr\.io\/ensydo\/ensydo"$/m);
-    expect(pinned).toMatch(/^image_tag {4}= "0\.689\.0"$/m);
-    expect(pinned).toContain(`image_digest = "sha256:${'3'.repeat(64)}"`);
-    expect(pinned).toMatch(/^site_image_tag {4}= "0\.689\.0"$/m);
-    expect(pinned).toContain(`site_image_digest = "sha256:${'4'.repeat(64)}"`);
-    expect(pinned).toMatch(/^environment = "prod"$/m);
-    expect(f.state.files.main!['envs/prod.tfvars']).toBe(tfvars);
-    expect(f.state.pulls[0]).toMatchObject({
-      title: 'chore(prod): ensydo 0.689.0',
-      base: 'main',
-      assignees: ['chrschorn'],
-    });
-    expect(f.state.pulls[0]!.body).toMatch(/Merging it deploys/);
-    expect(f.state.automerge).toEqual([]);
-  });
-
-  it('auto-merge refused (the PR is mergeable already): a warning, the PR stays', async () => {
-    const { f, infra, opts, logs } = setupInfra();
-    f.state.automergeError = 'Pull request is in clean status';
-    expect(await r.infraBump(infra, { ...opts, automerge: true })).toBe(
-      'https://github.com/Ensydo/infra/pull/1',
-    );
-    expect(logs.join('\n')).toMatch(
-      /WARNING: couldn't turn on auto-merge .*merge .*pull\/1 by hand/,
-    );
-  });
-
-  it('auto-merge when asked', async () => {
-    const { f, infra, opts } = setupInfra();
-    await r.infraBump(infra, { ...opts, automerge: true });
-    expect(f.state.automerge).toEqual(['PR_1']);
-    expect(f.state.pulls[0]!.body).toMatch(/Merges by itself/);
-  });
-
-  it('a rerun finds its open PR; a version prod pins already opens none', async () => {
-    const { f, infra, opts } = setupInfra();
-    await r.infraBump(infra, opts);
-    expect(await r.infraBump(infra, opts)).toBe('https://github.com/Ensydo/infra/pull/1');
-    expect(f.state.pulls).toHaveLength(1);
-    f.state.files.main!['envs/prod.tfvars'] =
-      f.state.files['release/v0.689.0']!['envs/prod.tfvars']!;
-    expect(await r.infraBump(infra, { ...opts, version: '0.689.0' })).toBeNull();
-  });
-
-  it('a branch left by a failed run is reused', async () => {
-    const { f, infra, opts } = setupInfra();
-    f.state.refs['refs/heads/release/v0.689.0'] = 'f'.repeat(40);
-    f.state.files['release/v0.689.0'] = { ...f.state.files.main };
-    await r.infraBump(infra, opts);
-    expect(f.state.pulls).toHaveLength(1);
-  });
-
-  it('refuses a website pin without its digest, and tfvars without an image_source', async () => {
-    const { infra, opts, f } = setupInfra();
-    await expect(r.infraBump(infra, { ...opts, siteDigest: undefined })).rejects.toThrow(
-      /no site digest/,
-    );
-    f.state.files.main!['envs/prod.tfvars'] = tfvars.replace(/^image_source.*\n/m, '');
-    await expect(r.infraBump(infra, opts)).rejects.toThrow(/no image_source/);
-  });
-
-  it('never a downgrade (CGmZ02xs)', async () => {
-    const { f, infra, opts } = setupInfra();
-    await expect(r.infraBump(infra, { ...opts, version: '0.687.0' })).rejects.toThrow(
-      /prod runs 0.688.0, newer than 0.687.0/,
-    );
-    expect(f.state.pulls).toEqual([]);
-  });
-
-  it('dry: reads, writes nothing', async () => {
-    const { f, infra, opts, logs } = setupInfra({ dry: true });
-    await r.infraBump(infra, opts);
-    expect(f.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
-    expect(logs.join('\n')).toMatch(/DRY: PUT \/contents\/envs\/prod\.tfvars/);
-  });
-});
-
 describe('main', () => {
   it('prints the help on an unknown command', async () => {
     expect(await r.main(['nope'], {})).toBe(2);
   });
   it('refuses without its env', async () => {
     await expect(r.main(['tag', 'a', 'b'], {})).rejects.toThrow(/TOKEN and GITHUB_REPOSITORY/);
-    await expect(r.main(['infra-bump', '1.0.0'], {})).rejects.toThrow(/INFRA_REPO/);
-    await expect(
-      r.main(['infra-bump', '1.0.0'], { INFRA_REPO: 'o/i', INFRA_TOKEN: 't' }),
-    ).rejects.toThrow(/APP_DIGEST/);
   });
 });

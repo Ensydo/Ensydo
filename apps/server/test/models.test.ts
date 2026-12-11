@@ -105,20 +105,20 @@ describe('S3 presigned links', () => {
     vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
     try {
       const store = new S3Store({
-        endpoint: new URL('https://s3.nl-ams.scw.cloud'),
-        bucket: 'ensydo-downloads-stg',
-        region: 'nl-ams',
-        accessKeyId: 'SCWEXAMPLE',
+        endpoint: new URL('https://s3.storage.example'),
+        bucket: 'downloads-test',
+        region: 'eu-1',
+        accessKeyId: 'AKIDEXAMPLE',
         secretAccessKey: 'secret',
       });
       const url = new URL(await store.presign(`models/${FILE}`, 120));
       expect(url.origin + url.pathname).toBe(
-        `https://s3.nl-ams.scw.cloud/ensydo-downloads-stg/models/${FILE}`,
+        `https://s3.storage.example/downloads-test/models/${FILE}`,
       );
       const q = Object.fromEntries(url.searchParams);
       expect(q).toMatchObject({
         'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-        'X-Amz-Credential': 'SCWEXAMPLE/20261203/nl-ams/s3/aws4_request',
+        'X-Amz-Credential': 'AKIDEXAMPLE/20261203/eu-1/s3/aws4_request',
         'X-Amz-Date': '20261203T100000Z',
         'X-Amz-Expires': '120',
         'X-Amz-SignedHeaders': 'host',
@@ -139,10 +139,10 @@ describe('downloads bucket config (bbktIlSx)', () => {
     ENSYDO_APP_URL: 'https://ensydo.example',
   };
   const files = {
-    ENSYDO_FILES_S3_ENDPOINT: 'https://s3.nl-ams.scw.cloud',
-    ENSYDO_FILES_S3_REGION: 'nl-ams',
-    ENSYDO_FILES_S3_BUCKET: 'ensydo-files-stg',
-    ENSYDO_FILES_S3_ACCESS_KEY_ID: 'SCWFILES',
+    ENSYDO_FILES_S3_ENDPOINT: 'https://s3.storage.example',
+    ENSYDO_FILES_S3_REGION: 'eu-1',
+    ENSYDO_FILES_S3_BUCKET: 'files-test',
+    ENSYDO_FILES_S3_ACCESS_KEY_ID: 'FILESKEYID',
     ENSYDO_FILES_S3_SECRET_ACCESS_KEY: 'files-secret',
   };
 
@@ -150,13 +150,13 @@ describe('downloads bucket config (bbktIlSx)', () => {
     const { downloads } = loadConfig({
       ...base,
       ...files,
-      ENSYDO_DOWNLOADS_S3_BUCKET: 'ensydo-downloads-stg',
+      ENSYDO_DOWNLOADS_S3_BUCKET: 'downloads-test',
     });
     expect(downloads).toEqual({
-      endpoint: new URL('https://s3.nl-ams.scw.cloud'),
-      bucket: 'ensydo-downloads-stg',
-      region: 'nl-ams',
-      accessKeyId: 'SCWFILES',
+      endpoint: new URL('https://s3.storage.example'),
+      bucket: 'downloads-test',
+      region: 'eu-1',
+      accessKeyId: 'FILESKEYID',
       secretAccessKey: 'files-secret',
       sessionToken: undefined,
     });
@@ -164,10 +164,10 @@ describe('downloads bucket config (bbktIlSx)', () => {
       ...base,
       ...files,
       ENSYDO_DOWNLOADS_S3_BUCKET: 'd',
-      ENSYDO_DOWNLOADS_S3_ACCESS_KEY_ID: 'SCWDOWN',
+      ENSYDO_DOWNLOADS_S3_ACCESS_KEY_ID: 'DOWNKEYID',
       ENSYDO_DOWNLOADS_S3_SECRET_ACCESS_KEY: 'down-secret',
     }).downloads;
-    expect(own).toMatchObject({ accessKeyId: 'SCWDOWN', secretAccessKey: 'down-secret' });
+    expect(own).toMatchObject({ accessKeyId: 'DOWNKEYID', secretAccessKey: 'down-secret' });
   });
 
   it('refuses a bucket without endpoint or key; none without the bucket', () => {

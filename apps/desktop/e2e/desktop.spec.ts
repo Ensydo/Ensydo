@@ -161,8 +161,8 @@ test('signs in through the system browser, which comes back to the app on 127.0.
   const port = Number(hash.get('p'));
   expect(port).toBeGreaterThan(1023);
 
-  // An ensydo:// link, which any program can claim, no longer signs in (deep review
-  // 01#1): the code there could be anyone's.
+  // An ensydo:// link, which any program can claim, no longer signs in: the
+  // code there could be anyone's.
   await startAgain(dir, [`ensydo://auth?code=other&state=${hash.get('s')}`]);
   await page.waitForTimeout(1000);
   expect(server.traded).toHaveLength(0);
@@ -354,9 +354,22 @@ test('the window takes the page’s colour, so a restored or resized window does
   await expect.poll(() => background(app)).toBe(dark);
   await app.close();
 
-  // Dark from the first frame of the next start, before the page has loaded.
+  // Dark from the first frame of the next start, before the page has loaded. launch() resolves
+  // before the app has made its window, and an evaluate can run in the middle of
+  // `new BrowserWindow` (the inspector interrupts running JS): no window yet, or one without its
+  // colour yet (#000000), on slow machines (8NpxvUIR, GitHub's 2-CPU runners). So it waits for
+  // the window and reads it once the task that made it is over: as made, before any page colour.
   app = await launch(dir);
-  expect(await background(app)).toBe(dark);
+  const made = await app.evaluate(
+    ({ app: electron, BrowserWindow }) =>
+      new Promise<string>((done) => {
+        const read = () =>
+          setImmediate(() => done(BrowserWindow.getAllWindows()[0]!.getBackgroundColor()));
+        if (BrowserWindow.getAllWindows().length) read();
+        else electron.once('browser-window-created', read);
+      }),
+  );
+  expect(made).toBe(dark);
   await app.close();
 });
 

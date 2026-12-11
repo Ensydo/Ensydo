@@ -1,6 +1,6 @@
 /**
  * The /dev labs Settings › Developer links to (DeveloperPage.svelte). Its own file so that adding a
- * lab changes nothing the app's tests see (packages/release steps.ts LABS, 1ur0Fwd4): plain data,
+ * lab changes nothing the app's tests see (1ur0Fwd4): plain data,
  * no imports but `$app/paths` (packages/release unseen.test.ts checks it).
  */
 import { resolve } from '$app/paths';

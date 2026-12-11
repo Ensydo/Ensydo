@@ -4,7 +4,7 @@
  * and for the map of which spec runs which source lines (dev/coverage-map.ts, read by
  * dev/affected-specs; xjH8XCEM).
  * Opt-in only, never in the release gates: it needs a build with source maps (Dockerfile
- * `--build-arg SOURCEMAP=1`, dev-check's `e2e-coverage` check) and slows the pages a little.
+ * `--build-arg SOURCEMAP=1`, ci.yml's `coverage-map` job) and slows the pages a little.
  *
  * Every page of a context the helpers' `test` makes records block coverage until it or its context
  * closes; each worker ORs the covered bytes per script (by path, so both app origins count) and

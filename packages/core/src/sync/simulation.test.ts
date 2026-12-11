@@ -13,7 +13,7 @@
  * - every list's records are under the newest version of its key, after rotations and
  *   re-encryption (YVQr8X52) mid-run, with devices offline or syncing at the time.
  *
- * CI runs SEEDS, and SKEWED_SEEDS with clocks off; .gitea/workflows/sync-sim.yaml 500 random
+ * CI runs SEEDS, and SKEWED_SEEDS with clocks off; .github/workflows/nightly.yml 500 random
  * ones nightly, with and without skew.
  * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/core exec vitest run
  * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:

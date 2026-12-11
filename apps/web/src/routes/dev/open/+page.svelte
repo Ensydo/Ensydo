@@ -11,14 +11,14 @@
   import type { FloatDecider } from '#lib/float-swipe.js';
 
   /**
-   * Tuning the card a task opens in (2c, lib/float-card.ts; https://app.ensydo.com/t/XojOEfcW,
+   * Tuning the card a task opens in (2c, lib/float-card.ts; XojOEfcW,
    * trt0NprP) on the real app and demo data, phones and desktops: its swipes (live), pace, a
    * board's size and the desktop's look. Only the stage changes.
    */
 
   /** Each list on a phone and on a desktop */
   const LISTS = [
-    ['Agents', 'path-agents-middle', 'path-agents-desktop'],
+    ['Renovation', 'path-long-middle', 'path-long-desktop'],
     ['Groceries', 'phone-list', 'long'],
     ['Sections', 'phone-sections', 'sections'],
     ['Board', 'phone-board', 'board'],

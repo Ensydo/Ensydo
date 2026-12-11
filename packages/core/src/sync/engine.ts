@@ -839,8 +839,8 @@ export class SyncEngine {
    * The generation of identity keys the server holds, the newest its pulls said
    * (PullResponse.identity): 1 from servers before the identity reset, never above this
    * build's IDENTITY_EPOCH, and never lower than before: this build's on a device that hasn't
-   * pulled yet, so a fresh device never takes a server's word for an older one (crypto review
-   * Y-E). Contacts and member records pinned in an older one give way to the server's key once.
+   * pulled yet, so a fresh device never takes a server's word for an older one.
+   * Contacts and member records pinned in an older one give way to the server's key once.
    */
   async identityEpoch(): Promise<number> {
     const saved = await this.storage.getMeta(META_IDENTITY);
@@ -2015,7 +2015,7 @@ export class SyncEngine {
       if (page.restart && !startedOver) {
         // Same epoch, but the server is behind this device: start over, this device only.
         startedOver = true;
-        known = page.mirror ? await this.discard() : await this.restart(page.spaces);
+        known = await this.restart(page.spaces);
         cursors = {};
         continue;
       }
@@ -2024,8 +2024,7 @@ export class SyncEngine {
         // along, they just didn't say). A new one: the database went back in time.
         const restarted = epoch !== undefined;
         if (restarted) {
-          // A mirror's database was replaced by a fresh copy: take it as it is.
-          known = page.mirror ? await this.discard() : await this.restart(page.spaces, true);
+          known = await this.restart(page.spaces, true);
           cursors = {};
         }
         epoch = page.epoch;
@@ -2060,7 +2059,7 @@ export class SyncEngine {
       await this.storage.setMeta(META_SPACES, JSON.stringify(page.spaces));
       // A server without the tag (rolled back) must not leave an old one behind.
       await this.storage.setMeta(META_SHARES, JSON.stringify(page.shares ?? null));
-      // Never back down (crypto review Y-E): a server that says an older generation would keep a
+      // Never back down: a server that says an older generation would keep a
       // silent key swap in reserve for every pin made meanwhile.
       const identity = Math.max(page.identity ?? 1, await this.identityEpoch());
       await this.storage.setMeta(META_IDENTITY, String(identity));
@@ -2077,37 +2076,6 @@ export class SyncEngine {
   }
 
   /**
-   * The server is a mirror (PullResponse.mirror) and its database was replaced by a new copy of
-   * another server's: everything here goes, unsynced changes and the deletion logs too, and the
-   * pull that follows brings the copy. Pushing them back, as `restart` does, would bring back
-   * what the other server deleted since the last copy. Returns the spaces a pull may drop as gone
-   * (none: nothing is left here).
-   */
-  private async discard(): Promise<string[]> {
-    // History still being written for changes made here goes too.
-    await this.logging;
-    this.openChunks.clear();
-    await this.storage.remove((await this.storage.all()).map((r) => r.id));
-    await this.storage.setMeta(META_CURSORS, '{}');
-    await this.storage.setMeta(META_SPACES, '[]');
-    await this.storage.setMeta(META_PULLED, '');
-    for (const key of [
-      META_PURGES,
-      META_SPACE_DELETES,
-      META_PURGE_LOG,
-      META_SPACE_DELETE_LOG,
-      META_MOVE_BASES,
-      META_FORGETS,
-      META_FILES_AFTER_RESTART,
-      META_FILES_TO_CHECK,
-      // The copy has no reminder schedule: upload it again.
-      META_REMINDERS_UPLOADED,
-    ])
-      await this.storage.setMeta(key, '');
-    return [];
-  }
-
-  /**
    * The server's database went back in time (a restored dump, docs/architecture.md "Sync
    * epoch"): its seqs and the cursors here no longer match. Every record here starts over at seq
    * 0 and dirty, so the next pull merges the server's version in (by the fields' HLC times, not
@@ -2120,7 +2088,7 @@ export class SyncEngine {
     const before = await this.spaces();
     const now = new Set(listed.map((s) => s.id));
     // What was changed in them here and never synced is kept (Rescued), as with any drop the
-    // server's word makes (crypto review Y-G).
+    // server's word makes.
     for (const s of before)
       if (!now.has(s.id) && s.role !== 'owner') await this.dropSpace(s.id, true);
     // Seen (and looked) marks hold seqs of the old history, above the new one's (zDck8KMp): deleted for good,
@@ -2662,7 +2630,7 @@ export class SyncEngine {
    * Drops the spaces a push says were deleted. `asked`: the deletions this push sent; any other
    * was deleted elsewhere (records pushed into it), on the server's word: what was changed in it
    * here is kept (see dropSpace), and its key and owner records stay while the last pull still
-   * listed it (crypto review Y-G: purged, they'd be gone on every device of the user's).
+   * listed it (purged, they'd be gone on every device of the user's).
    */
   private async dropDeleted(res: PushResponse, asked: string[] = []): Promise<void> {
     await this.logPurges(await this.dropPurged(res.purged));
@@ -2958,7 +2926,7 @@ export class SyncEngine {
 
   /**
    * Record versions (`id:seq`) that failed to decrypt or unpack, with the key they were tried
-   * with: tried again only once that key ID holds another key (crypto review Y-C).
+   * with: tried again only once that key ID holds another key.
    */
   private unopenable = new Map<string, Uint8Array>();
 
@@ -3032,7 +3000,7 @@ export class SyncEngine {
     // (docs/decisions.md, "A key on the server never changes"). One that already reached the
     // server stays: the server's copy then replaced it, which an honest server never does
     // (create_only, `fixed`), and taking it would re-encrypt everything under a key from
-    // elsewhere (crypto review Y-A).
+    // elsewhere.
     if (payload.type === 'key' && cur?.payload?.type === 'key' && cur.payload.key !== payload.key) {
       if (cur.seq > 0 && !cur.dirty) {
         console.warn(`key record ${r.id} differs from the server's, keeping the one synced here`);
@@ -3187,7 +3155,7 @@ export class SyncEngine {
     }
     const key = await fromBase64(p.key);
     // A key of another length (one a sender made up) would throw in every push: none instead,
-    // so only that list's records wait (audit 01-03).
+    // so only that list's records wait.
     return key.length === KEY_BYTES ? key : undefined;
   }
 

@@ -79,7 +79,7 @@
    */
   /**
    * Alt (⌥) held while it's open: every entry shows its key in its corner (
-   * shown all the time it was "way overloaded"). Otherwise the keys are in the tooltips, and at
+   * shown all the time, the menu was too busy). Otherwise the keys are in the tooltips, and at
    * the end of the plain rows as in any menu.
    */
   let altHeld = $state(false);
@@ -159,7 +159,7 @@
     ),
   );
   /**
-   * The When sheet's buttons (the user's pick A1, 2026-12-04): what's pressed has the quiet fill,
+   * The When sheet's buttons (option A1, 2026-12-04): what's pressed has the quiet fill,
    * a tint under the pointer or the focus, and what's on a ring as well. Plain items take the
    * menu's own look; these reset its row shape.
    */

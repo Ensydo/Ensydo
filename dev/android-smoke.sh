@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# dev/android-smoke.sh: the release gate's Android part (hQdxapnr), run by
-# .gitea/workflows/visual.yaml in the `android` container of dev/compose.e2e.yaml (the emulator,
+# dev/android-smoke.sh: the Android emulator check (hQdxapnr), run by
+# .github/workflows/ci.yml (job `android`) in the `android` container of dev/compose.e2e.yaml (the emulator,
 # /dev/kvm, the commit's image on localhost:8080). Plays e2e-motion/card-frames.spec.ts (every
 # phone open/close/new-task path: no card layer dropped as its motion ends, no blank frame, the
 # closed sidebar stays out) and e2e-motion/keyboard-card.spec.ts (the floating new task's card
@@ -20,22 +20,22 @@
 # stopped on a quarantined test red alone here). Prints `FLAKY n` and `QUARANTINED n` and exits
 # non-zero on red.
 #
-# Every pass (a shard, its rerun) first sets up the phone's way to the app afresh (reach): in run 3814
+# Every pass (a shard, its rerun) first sets up the phone's way to the app afresh (reach): once
 # a shard's emulator had no working `adb reverse` (set once at boot, its error thrown away), so
 # the shard and its rerun both got ERR_CONNECTION_REFUSED on every test and the rerun proved
 # nothing (FsskEVRo). GATE_DROP_REVERSE=1 removes the reverse before shard 1's first pass, to
 # prove the rerun sets it up again.
 #
-# An emulator that crashes mid-pass (run 4037: qemu segfaulted 3 min into shard 2, no memory
+# An emulator that crashes mid-pass (once qemu segfaulted 3 min into shard 2, no memory
 # limit near) is the phone breaking, not the app: the watcher stops adb at once, so the test it
 # took with it fails then instead of hanging for its 6 min timeout, and the pass goes on with
 # what's left on a fresh emulator. Only what failed before the crash counts as flaky; before,
-# such a crash made the shard's test and every one after it "flaky" (4 in run 4037, AfTj7wka).
+# such a crash made the shard's test and every one after it "flaky" (4 in one run, AfTj7wka).
 # GATE_CRASH_AFTER=<s> segfaults the emulator that long into shard 1's first pass, to prove it.
 #
 # Outside its container (e.g. where rootless Docker can't hand /dev/kvm on), with the app on
 # localhost:8080: GATE_AVD, GATE_SERIAL (emulator-<even port>), GATE_APK, and an adb server of its
-# own (ANDROID_ADB_SERVER_PORT=5038), so the crash watcher's kill-server leaves the box's alone.
+# own (ANDROID_ADB_SERVER_PORT=5038), so the crash watcher's kill-server leaves the machine's own alone.
 set -uo pipefail
 SERIAL=${GATE_SERIAL:-emulator-5554}
 AVD=${GATE_AVD:-gate}
@@ -47,7 +47,7 @@ cd "$REPO/apps/web"
 
 # Stops the emulator, its data written out first (the next boot keeps it), and waits until it has
 # exited: a boot while the last one still shut down failed with "A snapshot operation for 'gate'
-# is pending" (run 3911), and its retry wiped the phone.
+# is pending", and its retry wiped the phone.
 EMU_PID=
 stop() {
   local i
@@ -93,7 +93,7 @@ boot_once() {
   done
   echo "the emulator didn't boot in 3 min"; kill $pid 2>/dev/null; return 1
 }
-# Boots, once more (wiped) after a failed boot (run 3785: a segfault at boot on the fastest
+# Boots, once more (wiped) after a failed boot (once a segfault at boot on the fastest
 # runner, hHRhBkUq), then sets the browser up: installed if the phone hasn't got it, its data
 # cleared, so every shard starts from a fresh browser as it did with a wiped phone. The phone as it
 # is then is saved as the snapshot the later boots (shards, reruns, after a crash) start from.
@@ -138,7 +138,7 @@ boot() {
 # The app on the phone's localhost:8080: adb reverse to this container's localhost:8080, which
 # dev/e2e-entry.sh forwards to ensydo:8080. Sets the reverse up afresh before every pass (adbd can
 # restart after boot and drop it) and checks that it's listed and that the app answers here. (An
-# HTTP request from the phone through its nc got no answer while Chrome's did, run 3815/3816.)
+# HTTP request from the phone through its nc got no answer while Chrome's did, twice.)
 reach() {
   local i health
   for i in $(seq 10); do
@@ -182,12 +182,12 @@ verdict() {
   VFLAKY=${f:-0}
   QUARANTINED=$((QUARANTINED + ${q:-0}))
 }
-# What the phone's link did during a pass, a line whenever it changes (watch-*.log): in run 3909
+# What the phone's link did during a pass, a line whenever it changes (watch-*.log): once
 # shard 2's first test lost its browser 10 s in and the rest found no adb reverse, and the log
 # didn't say whether the emulator, adbd or memory went. When the emulator's process goes, it
 # writes crash.txt (the time, then the tests failed before it, from the pass's log $1) and stops
 # this container's adb server: Playwright's link to the phone dies with it, so the running test
-# fails now, not at its timeout (run 4037: 6 min, then the next three failed at once anyway).
+# fails now, not at its timeout (once 6 min, then the next three failed at once anyway).
 watch() {
   local last= now oom0 oom up=
   oom0=$(sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events 2>/dev/null)
@@ -285,7 +285,7 @@ for shard in $(seq "$SHARDS"); do
     echo "--- shard $shard: failed in the first pass:"
     failures "run-$shard.log"
     SUMMARY="$SUMMARY"$'\n'"shard $shard, first pass:"$'\n'"$(failures "run-$shard.log")"
-    # Again on a fresh emulator: the shard's has grown while it played, and in run 3906 the 7 GB
+    # Again on a fresh emulator: the shard's has grown while it played, and once the 7 GB
     # limit killed it a few seconds into the rerun (6SDshiW2). If it dies in the rerun anyway,
     # that was no second chance: boot once more and run them again.
     for _ in 1 2; do

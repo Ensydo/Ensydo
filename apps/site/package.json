@@ -4,9 +4,9 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "astro dev --host 0.0.0.0 --port 58003",
+    "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview --host 0.0.0.0 --port 58003",
+    "preview": "astro preview",
     "test:layout": "playwright test"
   },
   "devDependencies": {

@@ -1,11 +1,12 @@
-# Serves the built site (Dockerfile). TLS is the front's (Scaleway's container domain; the
-# dogfood's reverse proxy). Tested by dev/serve.test.sh on the built image.
+# Serves the built site (Dockerfile). TLS is the front's (the hosting platform's
+# or a reverse proxy's). Tested by dev/serve.test.sh on the built image.
 {
 	admin off
 	auto_https off
 	persist_config off
 	servers {
-		# Scaleway's front: {client_ip} (the stats' visitor address) is the address it saw.
+		# A reverse proxy or platform front on a private or shared address range: {client_ip} (the
+		# stats' visitor address) is the address it saw.
 		trusted_proxies static private_ranges 100.64.0.0/10
 	}
 }
@@ -23,31 +24,17 @@
 		-Server
 	}
 
-	# Shared by key until the launch (Christoph, 2026-11-01): with ENSYDO_SITE_KEY set, ?key=<key>
-	# sets a cookie for 30 days, everything else answers the key gate's page (key-gate.html, 401).
-	# Empty or unset: no gate (the dogfood, the e2e stacks). A new key stops old links and cookies.
-	# The key goes into a URL and a cookie as it is: only [A-Za-z0-9_-].
-	@gated expression `{env.ENSYDO_SITE_KEY} != ""`
-	header @gated X-Robots-Tag "noindex, nofollow"
-
 	route {
 		# www.<domain> → <domain>, path and query kept.
 		@www header_regexp www Host ^www\.(.+)$
 		redir @www https://{re.www.1}{uri} 301
 
-		# Not for //host paths: the redirect to {path} would leave the site.
-		# (path_regexp sees the cleaned path, so the raw one is checked here.)
-		@key expression `{env.ENSYDO_SITE_KEY} != "" && {query.key} == {env.ENSYDO_SITE_KEY} && !{path}.startsWith("//")`
-		handle @key {
-			header Set-Cookie "key_gate={env.ENSYDO_SITE_KEY}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
-			redir {path} 302
-		}
-
-		# Anonymous visit counts (Aq2zw1u5): Umami on our own server, reached through the WireGuard
-		# tunnel wireproxy keeps (launcher/), so browsers only ever talk to this site. Every page loads
-		# /stats/script.js (layouts/Base.astro), which loads Umami's tracker with this site's ID.
-		# Off unless ENSYDO_STATS_WEBSITE_ID is set (the dogfood, e2e and self-hosters send nothing):
-		# then the script is empty and the rest is 404. Tunnel or Umami down: only /stats fails.
+		# Optional anonymous visit counts (Aq2zw1u5): the site can proxy an Umami instance, reached
+		# through a WireGuard tunnel that wireproxy keeps (launcher/), so browsers only ever talk to
+		# this site. Every page loads /stats/script.js (layouts/Base.astro), which loads
+		# Umami's tracker with this site's ID. Off unless ENSYDO_STATS_WEBSITE_ID is set (e2e and
+		# builds without it send nothing): then the script is empty and the rest is 404. Tunnel or
+		# Umami down: only /stats fails.
 		handle /stats/* {
 			@off expression `{env.ENSYDO_STATS_WEBSITE_ID} == ""`
 			handle @off {
@@ -77,24 +64,6 @@
 				}
 			}
 			respond 404
-		}
-
-		# The privacy policy and the account deletion page stay public: Google Play and the extension
-		# stores link them and check them from outside (2026-11-16, https://app.ensydo.com/t/ySnjDHzo).
-		# With the files those pages load. And /version.json, which pages and which release's facts are
-		# live (a commit and a version of the public repo), for the site deploy's check (PcP4FokL).
-		@locked {
-			not path /privacy /privacy/ /de/privacy /de/privacy/ /delete-account /delete-account/ /de/delete-account /de/delete-account/ /_astro/* /fonts/* /favicon.svg /favicon-32.png /apple-touch-icon.png /version.json
-			expression `{env.ENSYDO_SITE_KEY} != "" && {cookie.key_gate} != {env.ENSYDO_SITE_KEY}`
-		}
-		handle @locked {
-			header Cache-Control no-store
-			root * /etc/caddy
-			rewrite * /key-gate.html
-			templates
-			file_server {
-				status 401
-			}
 		}
 
 		# The build wrote .zst and .gz next to every compressible file (Dockerfile): no compressing per

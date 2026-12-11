@@ -34,7 +34,7 @@
 
   // The pretend server's state.
   const server = {
-    email: 'christoph@example.com',
+    email: 'carol@example.com',
     verified: true,
     twoStep: { on: false, since: null as string | null, backupCodes: 0 },
     codes: [] as string[],

@@ -9,10 +9,10 @@ import { layoutShifts, setUp, test, withMotion } from './helpers';
 // does), and the list doesn't move after. Before, that frame showed the list at its top
 // with its open sections empty (the folded ones above had taken the first rows), then the page
 // shaded while the card grew out of sight below, the list jumped ~2,600 px and glided twice
-// (VJUoJGYW: a subtask's link in the Agents list).
+// (VJUoJGYW: a subtask's link in a long list).
 
 /** After each title: long enough to wrap onto two lines on a phone */
-const LONG = 'with a longer title, as agents write them, that wraps onto a second line';
+const LONG = 'with a longer title, as people write them, that wraps onto a second line';
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
 /** What the screen shows on each frame, from the page's start (window.frames_) */
@@ -50,8 +50,8 @@ type Frame = {
 type Look = { phone: boolean; details: 'inline' | 'sheet' | 'panel' };
 const phoneInline: Look = { phone: true, details: 'inline' };
 
-/** The Agents list's shape: folded sections first, the target a subtask far down. */
-async function agentsList(browser: Browser, user: string, look: Look = phoneInline) {
+/** A long real-world list's shape: folded sections first, the target a subtask far down. */
+async function longList(browser: Browser, user: string, look: Look = phoneInline) {
   const ctx = await browser.newContext({
     ...withMotion,
     ...(look.phone
@@ -63,41 +63,41 @@ async function agentsList(browser: Browser, user: string, look: Look = phoneInli
   await setUp(a, `${user}-${Date.now()}`, async (s) => {
     const n = (count: number, title: string, more: object) =>
       Array.from({ length: count }, (_, i) => ({ title: `${title} ${i + 1} ${LONG}`, ...more }));
-    const list = await s.list('Agents', {
-      sections: ['Before release', 'Longterm', 'Backlog', 'Todo', 'Doing'],
+    const list = await s.list('Projects', {
+      sections: ['Before moving', 'Longterm', 'Backlog', 'Todo', 'Doing'],
       tasks: [
-        { title: 'Review and merge', completedAt: daysAgo(2) },
-        { title: 'turn off telemetry', section: 'Before release', completedAt: daysAgo(3) },
+        { title: 'Review the lease', completedAt: daysAgo(2) },
+        { title: 'turn off the water', section: 'Before moving', completedAt: daysAgo(3) },
         ...n(28, 'Longterm', { section: 'Longterm' }),
         ...n(50, 'Backlog', { section: 'Backlog' }),
         ...n(19, 'Todo', { section: 'Todo' }),
-        ...n(30, 'Done Ensydo', { section: 'Todo', completedAt: daysAgo(4) }),
-        { title: 'Gate: release red', section: 'Doing' },
+        ...n(30, 'Done house', { section: 'Todo', completedAt: daysAgo(4) }),
+        { title: 'Gate: paint it red', section: 'Doing' },
         { title: 'Short one', section: 'Doing' },
-        { title: 'Deep review fixes', section: 'Doing' },
+        { title: 'Small house fixes', section: 'Doing' },
       ],
     });
-    const parent = list.tasks['Deep review fixes']!;
+    const parent = list.tasks['Small house fixes']!;
     await s.tasks(list, [
       ...n(4, 'Open sub', { section: 'Doing', parent }),
       {
-        title: 'Moving a task loses edits',
+        title: 'The bathroom tap drips again',
         section: 'Doing',
         parent,
-        body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a long finding.`).join('\n\n'),
+        body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a long note.`).join('\n\n'),
       },
       ...n(11, 'Done sub', { section: 'Doing', parent, completedAt: daysAgo(1) }),
     ]);
     seeded = {
       list: list.id,
       folded: [list.sections['Longterm']!, list.sections['Backlog']!],
-      tall: list.tasks['Moving a task loses edits']!,
+      tall: list.tasks['The bathroom tap drips again']!,
       short: list.tasks['Short one']!,
       path: list.path,
     };
     s.open(list);
   });
-  // As on the user's phone: tasks open in place, two sections folded, Completed shown among the
+  // As on a real phone: tasks open in place, two sections folded, Completed shown among the
   // open tasks.
   await a.evaluate(
     ({ list, folded, look }) => {
@@ -241,7 +241,7 @@ test('phone: a link to a subtask far down a long list opens on the first frame w
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { ctx, tall, short } = await agentsList(browser, 'link-start');
+  const { ctx, tall, short } = await longList(browser, 'link-start');
   const { b, frames } = await start(ctx, `/t/${linkCode(tall)}`, tall);
   const end = arrived(frames);
   // A long one: PHONE_MAX_SHARE of the screen high at most (2c, qBxNA89g), all of it on the screen, over its row.
@@ -261,7 +261,7 @@ test('phone: a list whose first sections are folded shows the open ones on its f
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { ctx, path } = await agentsList(browser, 'folded-start');
+  const { ctx, path } = await longList(browser, 'folded-start');
   const { b, frames } = await start(ctx, path, '');
   // The folded sections' rows aren't drawn: they took no first rows from those below.
   expect(frames[0]?.todo, JSON.stringify(frames[0])).toBe(true);
@@ -292,7 +292,7 @@ test('phone, details in the sheet: a link opens with the sheet up and the list a
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { ctx, short } = await agentsList(browser, 'link-sheet', {
+  const { ctx, short } = await longList(browser, 'link-sheet', {
     phone: true,
     details: 'sheet',
   });
@@ -312,7 +312,7 @@ test('desktop, details in the side panel: a link opens with the list at the task
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { ctx, short } = await agentsList(browser, 'link-panel', {
+  const { ctx, short } = await longList(browser, 'link-panel', {
     phone: false,
     details: 'panel',
   });
@@ -329,7 +329,7 @@ test('desktop, details in place: a link opens its card over its row, and it stay
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { ctx, short } = await agentsList(browser, 'link-inline', {
+  const { ctx, short } = await longList(browser, 'link-inline', {
     phone: false,
     details: 'inline',
   });

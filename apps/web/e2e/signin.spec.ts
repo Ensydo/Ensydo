@@ -332,7 +332,7 @@ test('local mode: Log out keeps the data, and Continue opens it again', async ({
   await ctx.close();
 });
 
-test('logging in again in the same tab, after a logout or the session ending: subscribed to push again (07#5)', async ({
+test('logging in again in the same tab, after a logout or the session ending: subscribed to push again', async ({
   browser,
 }) => {
   test.slow();

@@ -1,6 +1,6 @@
 /**
- * Where rows put their details (lib/details-place.ts), on the /dev/row-wrap stage's rows, like the
- * Agents list's (eWoQgqwy): (after the last line, half a section, cut titles keep
+ * Where rows put their details (lib/details-place.ts), on the /dev/row-wrap stage's rows, like a long
+ * list's (eWoQgqwy): (after the last line, half a section, cut titles keep
  * their details after their …, narrow details after a full last line cut a title of two lines to
  * stay beside it). A one-line title is never cut for them (A21, 17Oj2x7D): it keeps its text whole and its details go on the line below.
  *
@@ -77,7 +77,7 @@ const rowWidth = (page: Page) =>
 /**
  * The titles below were picked for a 712 px paragraph (the full layout's row at 1280 px, the
  * centred layout's at 1090 px with a 264 px sidebar; BOuZt1bm): the dark desktop case sizes its
- * window until its rows are that wide, whatever the sidebar's width (313a2d62 made it wider).
+ * window until its rows are that wide, whatever the sidebar's width (it was made wider once).
  */
 const PICKED = 712;
 
@@ -113,7 +113,7 @@ for (const [viewport, scenario, theme, width] of [
     const beside = all.find((r) => !r.cut && !r.below && r.titleLines === 1 && r.line === 0);
     expect(beside, 'a one-line row with its details beside it').toBeTruthy();
     const gap = beside!.after;
-    // His Todo section: no row of two or more lines puts its details on a line of their own (a
+    // A real Todo section: no row of two or more lines puts its details on a line of their own (a
     // third of them used to send the whole section below); only a one-line title, whole, may.
     for (const r of all.slice(0, 7))
       if (r.below) {

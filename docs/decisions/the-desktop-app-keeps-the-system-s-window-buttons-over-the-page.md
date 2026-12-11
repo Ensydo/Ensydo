@@ -6,10 +6,9 @@ colour (Electron's `titleBarOverlay`, the web's Window Controls Overlay). The de
 sidebar head sits in the band beside them, the sheet starts under it, and the band moves the
 window. Windows and Linux alike (X11, Wayland, the Flatpak); macOS, once built, would keep its
 traffic lights the same way (`hiddenInset`). How: [architecture/desktop.md](../architecture/desktop.md),
-"Title bar". Task: https://app.ensydo.com/t/pFNrQfIP (the options as a mockup there).
+"Title bar".
 
-**Why:** the user picked this option ("A everywhere for now", 2026-11-30) over our own buttons in
-the sheet (B) and GNOME-style round buttons (C). The system's own buttons keep what users of each
+**Why:** chosen over our own buttons in the sheet and GNOME-style round buttons. The system's own buttons keep what users of each
 system expect for free: Snap layouts on maximize (Windows 11), the system menu, double-click to
 maximize, accessibility, the desktop's button layout on Linux; our own would lose Snap layouts on
 Windows (Electron has no hook to make a custom button the maximize button) and make us own every

@@ -94,7 +94,7 @@ test('switchers: the chosen part stands out in dark at least as in light, on any
   await expect(a.getByTestId('import-list')).toHaveCount(1);
   await a.evaluate(() => document.fonts.ready);
   // The account menu Settings came from gone (its theme switcher counted while it faded out,
-  // then not in dark; run 8878), and nothing moving.
+  // then not in dark, in one run), and nothing moving.
   await expect(a.getByTestId('account-theme')).toHaveCount(0);
   await settled(a);
 

@@ -21,10 +21,10 @@
   /**
    * The card for unexpected errors (lib/crash.svelte.ts): says nothing was lost, and offers Reload
    * only when a part of the app couldn't come back. In the root layout, outside every guarded part,
-   * so it shows whatever failed. It takes the Undo card's shape and place (the user's pick A in
+   * so it shows whatever failed. It takes the Undo card's shape and place (option A in
    * /dev/report-prompt, 8hkzzCvi): a round card, a red disc with the warning sign, the words on two
-   * lines. On phones at the top of the screen, where the activity card shows (the user's pick,
-   * 2026-12-04: above + at the bottom it was "super duper ugly", and the bottom's room is +'s, the
+   * lines. On phones at the top of the screen, where the activity card shows (2026-12-04:
+   * above + at the bottom it looked out of place, and the bottom's room is +'s, the
    * scroll button's and Undo's); swiped away up or sideways. On desktops the round pill at the
    * bottom of the main pane (UndoDock), above an Undo pill that shows; swiped away down or
    * sideways (lib/swipe-away.ts). Escape too.

@@ -17,7 +17,7 @@ import android.os.Build
  * child still alerts by itself.
  *
  * The summary is on the reminders channel (HIGH), so the stack ranks above the quick-add bar,
- * as reminders did before (ea8e7be0). Its text is the newest notice's title, "+N" with more
+ * as reminders did before. Its text is the newest notice's title, "+N" with more
  * (Samsung's One UI shows it on the collapsed stack and the lock screen; "2 notifications" said
  * nothing; pdCvJv0l). Tapping it opens Updates › For you,
  * where the app shows missed reminders and others' activity, the stack's usual notices.

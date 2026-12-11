@@ -1,7 +1,7 @@
 # Quick add reads a bare hour as the next one, keeps half-read rules as text
 
 - **An hour 1–11 without am/pm ("call mom at 5", "um 5 Uhr") is whichever of 5:00 and 17:00
-  comes next**, as Todoist reads it; a named day other than today ("tomorrow at 5"), a leading
+  comes next**; a named day other than today ("tomorrow at 5"), a leading
   zero ("05:00") and the time of a weekday rule ("every monday at 9") keep chrono's reading.
   **Why:** chrono takes 5 a.m., tomorrow once it's past, so the reminder fired at 5 in the morning.
 - **A repeat phrase read only in part stays text, with no rule and no date.** **Why:** a wrong rule

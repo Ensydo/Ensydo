@@ -1,7 +1,7 @@
 import type { ReportSource } from './asked-report';
 
 /**
- * Where errors are offered for a report (https://app.ensydo.com/t/8hkzzCvi): the crash toast,
+ * Where errors are offered for a report (8hkzzCvi): the crash toast,
  * uncaught errors and problem banners call `offerReport`; ./asked-report.svelte sets the handler
  * when it loads (the root layout imports it). Its own module, so crash.svelte.ts and
  * feedback.svelte.ts stay free of the report's imports.

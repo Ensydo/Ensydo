@@ -1,5 +1,5 @@
 /**
- * The open task's card over its row (2c, https://app.ensydo.com/t/XojOEfcW, FloatTaskCard.svelte):
+ * The open task's card over its row (2c, XojOEfcW, FloatTaskCard.svelte):
  * as wide as the list and not edge to edge, the same on phones and desktops. The list steps back
  * (scales down a little) around it on phones; the keyboard coming moves the card onto it.
  *
@@ -78,7 +78,7 @@ export type FloatTune = {
   scrollFirst: boolean;
   /** A tick under the finger as a drag crosses where it would go somewhere else */
   buzz: boolean;
-  /** Every one of its animations takes this many times the app's duration (the user found 1×
+  /** Every one of its animations takes this many times the app's duration (1× felt
    * too quick) */
   pace: number;
   /** Boards: the card fits its task up to MAX_SHARE (PHONE_MAX_SHARE), but is at least this share of the screen

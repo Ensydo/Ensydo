@@ -15,7 +15,7 @@ const many = (section: string, n: number) =>
 /** A board wider than the window, with a long column (Todo), a short one and an empty one */
 const seed = async (s: Seeder) =>
   s.open(
-    await s.list('Agents', {
+    await s.list('Projects', {
       layout: 'board',
       sections: ['Todo', 'Doing', 'Empty', 'Review', 'Later', 'Someday'],
       tasks: [...many('Todo', 30), ...many('Doing', 3), ...many('Review', 4), 'Loose'],

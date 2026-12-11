@@ -10,7 +10,7 @@
    section headings run a hairline after their name and count, on the text's baseline; search
    sits in the sidebar on the app icon's line. */
 
-/* The mockups' greys (fresh-looks artifact, round 2): a hairline, the sheets, the fold's back */
+/* The mockups' greys (fresh-looks mockup, round 2): a hairline, the sheets, the fold's back */
 html[data-tune-layout] {
   --tune-line: color-mix(in oklab, var(--foreground) 9%, var(--background));
   --tune-sheet: oklch(1 0 0);
@@ -438,7 +438,7 @@ html[data-islands][data-tune-layout='flush']:not([data-glass-phone])
   background: var(--tune-sheet) !important;
 }
 
-/* The fold in the brand's gradient (blue into mint, as on the app icon), every layout */
+/* The fold in the brand's gradient (orange into coral, as on the app icon), every layout */
 html[data-islands][data-tune-layout]:not([data-glass-phone])
   [data-float-card][data-state='full']::after,
 html[data-islands][data-tune-layout]:not([data-glass-phone]) [data-testid='detail-panel']::after {

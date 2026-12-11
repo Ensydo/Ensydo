@@ -93,13 +93,13 @@ describe('Profiles', () => {
     await t.profiles.sync({});
     const space = t.profiles.space!;
     const { updateProfile } = await import('@ensydo/core');
-    await updateProfile(t.engine, space, { name: 'Chris' });
+    await updateProfile(t.engine, space, { name: 'Carol' });
     // A new start: nothing synced yet, the local data read.
     const fresh = new Profiles(t.host);
     fresh.people = project(await t.engine.storage.all());
     expect(fresh.space).toBeNull();
-    expect(fresh.of(me)?.name).toBe('Chris');
-    expect(fresh.nameOf(me, 'me@example.test')).toBe('Chris');
+    expect(fresh.of(me)?.name).toBe('Carol');
+    expect(fresh.nameOf(me, 'me@example.test')).toBe('Carol');
   });
 
   it('local mode: makes the space here and shares nothing', async () => {
@@ -133,7 +133,7 @@ describe('Profiles', () => {
     expect(server.shared).toEqual([]);
   });
 
-  it('shares it only with people a shared list names, not whoever the server says (audit 02-05)', async () => {
+  it('shares it only with people a shared list names, not whoever the server says', async () => {
     const t = await setUp();
     const l1 = await createList(t.engine, { name: 'One', order: 'a' });
     // A user the server made up, with a key it holds, in one of this user's lists (and in a list

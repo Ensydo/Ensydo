@@ -151,7 +151,7 @@ describe('API keys', () => {
       expect(res.status).toBe(403);
   });
 
-  it("can't check the owner's password or lock the owner's password checks (audit 05-04)", async () => {
+  it("can't check the owner's password or lock the owner's password checks", async () => {
     const ann = new Client(app);
     const mail = `key-${randomUUID()}@example.test`;
     await ann.json('/api/auth/password/signup', 'POST', { email: mail, password: 'hunter22' });
@@ -167,7 +167,7 @@ describe('API keys', () => {
     expect(own.status).toBe(204);
   });
 
-  it("can't do an admin's work: invitations, accounts (01#3)", async () => {
+  it("can't do an admin's work: invitations, accounts", async () => {
     const ann = await person();
     await sql`update users set role = 'admin' where id = ${ann.id}`;
     expect((await ann.request('/api/admin/users')).status).toBe(200);

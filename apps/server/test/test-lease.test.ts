@@ -1,6 +1,6 @@
 // The TEST_INSTANCE lease (dev/test-lease.ts, GY6USuFI): two runs on one instance can't happen,
 // `auto` hands parallel runs distinct instances. Each run here is its own process, as the lease
-// is per process; they lock in a folder of their own, not the box's.
+// is per process; they lock in a folder of their own, not the machine's.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -115,14 +115,14 @@ describe('TEST_INSTANCE lease', () => {
     expect(await leased(run('42'))).toBe(42);
   });
 
-  it('hands parallel auto runs distinct free instances from 11, past dev/land’s 20–29', async () => {
+  it('hands parallel auto runs distinct free instances from 11', async () => {
     const taken = run('11');
     expect(await leased(taken)).toBe(11);
     const autos = Array.from({ length: 10 }, () => run('auto'));
     const got = await Promise.all(autos.map((r) => leased(r)));
     expect(new Set(got).size).toBe(10);
-    expect(got.every((n) => n !== null && n >= 12 && !(n >= 20 && n <= 29))).toBe(true);
-    expect([...got].sort((a, b) => a! - b!)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 30, 31]);
+    expect(got.every((n) => n !== null && n >= 12)).toBe(true);
+    expect([...got].sort((a, b) => a! - b!)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   });
 
   it("lets the holder's children use its instance", async () => {

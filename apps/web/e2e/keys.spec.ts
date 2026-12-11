@@ -25,7 +25,7 @@ import {
  * For what waits on Argon2id: every step here that checks the password or wraps the key again
  * (unlock, new recovery key, a password login) runs it in the browser, and a password login on
  * the server too. On a busy runner (8 workers, each with its own Argon2id at once) such a step took
- * more than the default 5 s (knP33Y53, release run 7074; c19UX5B9 for passwords, auth.spec).
+ * more than the default 5 s (knP33Y53; c19UX5B9 for passwords, auth.spec).
  */
 const afterKdf = { timeout: 15_000 };
 

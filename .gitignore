@@ -8,7 +8,7 @@ playwright-report/
 .env
 *.local
 apps/web/src/lib/paraglide/
-# inlang's plugin cache (pnpm i18n, vite); dev/land refuses untracked files (ux3UFuM2)
+# inlang's plugin cache (pnpm i18n, vite); dev/pr refuses untracked files (ux3UFuM2)
 apps/web/project.inlang/cache/
 
 # Core dumps from crashed processes (files only: packages/core is a directory)
@@ -25,4 +25,12 @@ apps/web/motion-results/
 apps/android/store/pictures/
 # Output of the Android reliability test (apps/android/test)
 apps/android/test/out/
+# Output of apps/android/build.sh
+apps/android/out/
 coverage/
+
+# Local agent tooling stays out of the repo
+.claude/
+.mcp.json
+# The maintainers' public-check patterns (packages/release/src/public-check.ts), never committed
+dev/public-check.local

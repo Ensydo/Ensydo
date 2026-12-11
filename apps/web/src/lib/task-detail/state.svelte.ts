@@ -160,7 +160,7 @@ export function detailState(p: DetailProps) {
   /**
    * Phones, in place: where it is ("List › Section" above the title) only when that's not where
    * the card is on screen: another view (Today, a search), or a new task going to another list or
-   * section (TcqLlDZh; added always in qqQIPupP, the user didn't want it there).
+   * section (TcqLlDZh; added always in qqQIPupP, not wanted there).
    */
   const placeLine = $derived(
     ws.nav.list?.id !== p.task.listId ||

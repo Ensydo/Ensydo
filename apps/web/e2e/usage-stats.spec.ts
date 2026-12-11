@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, account, setUp, settingsTab } from './helpers';
 
-// Anonymous usage statistics (https://app.ensydo.com/t/pYYOGHqD). The e2e server takes them
+// Anonymous usage statistics (pYYOGHqD). The e2e server takes them
 // (dev/e2e-server.ts `usageStats`).
 test('usage statistics: asked once after the first day, sent without a session, a switch in Settings', async ({
   page,

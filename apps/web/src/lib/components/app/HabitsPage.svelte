@@ -477,8 +477,8 @@
     if (!grid) return;
     let width = grid.offsetWidth;
     // Only for the details panel coming or going: the page's own first layout (coming here from
-    // another view, the column put in its place) shows as it is, still (
-    // switching to Routines "plays a settling animation. it needs to be static")
+    // another view, the column put in its place) shows as it is, still
+    // (switching to Routines played a settling animation; it must be static)
     const born = performance.now();
     const ro = new ResizeObserver(() => {
       if (grid.offsetWidth === width) return;

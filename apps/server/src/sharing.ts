@@ -21,7 +21,7 @@ export class ShareError extends Error {
 }
 
 /**
- * Open key shares kept per list, sender and member (audit 04-05): an app takes them all at its
+ * Open key shares kept per list, sender and member: an app takes them all at its
  * next sync, and each holds every key version that fits, so older ones beyond these add nothing.
  * Per sender, so the old owner's last one (naming the new owner) stays after a hand-over.
  */
@@ -205,8 +205,7 @@ export async function share(
     // One share at a time per space: two devices sending the same profile key at once would
     // both delete, then both insert, and the second insert hit the unique index. Who may send
     // what is read under it, so a removal (removeMember takes the same lock) can't commit between
-    // the check and the insert and leave an invitation from someone no longer in the list
-    // (audit 02-07).
+    // the check and the insert and leave an invitation from someone no longer in the list.
     await tx`select 1 from spaces where id = ${spaceId} for update`;
     const space = await membership(tx, spaceId, from);
     // Editors invite too (docs/decisions.md, "Editors invite"); new key versions are the owner's.
@@ -230,7 +229,7 @@ export async function share(
       throw new ShareError('agent_cannot_invite', 403);
     if (req.kind !== 'key' && target.member) throw new ShareError('already_member', 409);
     if (req.kind === 'key' && !target.member) throw new ShareError('not_member', 409);
-    // A profile goes only to the people its owner shares a list with (audit 04-01): anyone else
+    // A profile goes only to the people its owner shares a list with: anyone else
     // would become a viewer of whatever the space holds, without being asked.
     if (req.kind === 'profile' && !(await shareAList(tx, from, req.to)))
       throw new ShareError('no_shared_list', 403);
@@ -262,7 +261,7 @@ export async function share(
 
 /**
  * Whether two users are members of a live list together. An open invitation isn't enough: the
- * invitee never agreed to anything, and a profile share is accepted without asking (audit 04-01).
+ * invitee never agreed to anything, and a profile share is accepted without asking.
  */
 async function shareAList(sql: Sql, a: string, b: string) {
   const rows = await sql`
@@ -416,7 +415,7 @@ export async function removeMember(
     const tx = tx_ as unknown as Sql;
     // One change of members at a time, and the roles are read under it: a hand-over (makeOwner)
     // or an account deletion that picked this member as the new owner can't lose them halfway,
-    // which left lists with no owner (02#1 of the deep review).
+    // which left lists with no owner.
     await tx`select 1 from spaces where id = ${spaceId} for update`;
     const role = (await membership(tx, spaceId, by))?.role;
     if (!role) throw new ShareError('not_found', 404);

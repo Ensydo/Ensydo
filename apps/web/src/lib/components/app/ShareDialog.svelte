@@ -107,7 +107,7 @@
   const confirmFirst = $derived(mustConfirm || unconfirmed(app.me));
   /** The member the owner is about to make the owner, waiting for the confirm */
   let handingTo = $state<Person | null>(null);
-  /** A member about to be removed: asked first, it's undone only by a new invitation (08#4) */
+  /** A member about to be removed: asked first, it's undone only by a new invitation */
   let removing = $state<Person | null>(null);
   /** An area: sharing it shares its lists; a member removed loses them (core removeFromList) */
   const area = $derived(list?.kind === 'area');
@@ -833,7 +833,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
-      <!-- Solid, as in the mockup the user approved (eCzIJd9X). -->
+      <!-- Solid, as in the approved mockup (eCzIJd9X). -->
       <AlertDialog.Action
         class="bg-destructive hover:bg-destructive/90 text-white"
         onclick={() => {

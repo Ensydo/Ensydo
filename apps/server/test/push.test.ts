@@ -395,7 +395,7 @@ describe('push and reminders', () => {
     ).toEqual({ available: true, on: true });
   });
 
-  it('emails only a confirmed address (01#6)', async () => {
+  it('emails only a confirmed address', async () => {
     const c = await loggedIn();
     await sql`update users set email_verified = false where id = ${c.userId}`;
     const on = await c.json('/api/me/reminder-emails', 'PUT', { on: true, locale: 'en' });
@@ -416,7 +416,7 @@ describe('push and reminders', () => {
     ).toBe(204);
   });
 
-  it(`sends a user at most ${REMINDER_EMAILS_PER_HOUR} reminder emails an hour (01#6)`, async () => {
+  it(`sends a user at most ${REMINDER_EMAILS_PER_HOUR} reminder emails an hour`, async () => {
     const c = await loggedIn();
     await c.json('/api/me/reminder-emails', 'PUT', { on: true, locale: 'en' });
     const counter = new MemoryCounter();

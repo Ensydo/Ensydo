@@ -179,7 +179,7 @@ describe('long frame spans (a0A0osC8)', () => {
     const stop = traceFrames(t);
     const now = performance.now();
     p.longFrames({ startTime: now - 400, duration: 168 });
-    // A laptop waking: one "frame" of 12.8 h (HyperDX)
+    // A laptop waking: one "frame" of 12.8 h (seen in the frame spans)
     p.longFrames({ startTime: now - 46_090_706, duration: 46_090_706 });
     await p.idle();
     expect(spans.map((s) => [s.name, Math.round(s.end! - s.start)])).toEqual([['long frame', 168]]);

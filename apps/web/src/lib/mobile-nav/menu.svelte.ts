@@ -270,7 +270,7 @@ export function navMenu(p: {
   /**
    * The item picked, lit at once (no fade) while its view is built: picked in a menu, another view
    * shows a frame after the tap, so the tap answers in its own frame. Built within the tap, it held
-   * that frame up until the new view was there (on his phone ~150 ms for a list, ~300 ms for a
+   * that frame up until the new view was there (on a phone ~150 ms for a list, ~300 ms for a
    * board; rSjV8LNi). The menu closes after that, as before: its morph is a clip, which the main
    * thread draws, and the build in the middle of it would stop it there (docs/motion.md).
    */
@@ -288,7 +288,7 @@ export function navMenu(p: {
    * `pressed`: the press that picks it buzzed already (a button tapped again), so no second one.
    * A pick is felt as the bar's own buttons are (`press`, the phone's virtual-key effect): with the
    * lighter `tick` (the keyboard's effect), Inbox and Today tapped in Browse often weren't felt
-   * at all on the user's phone, though the emulator played every one (5xveSMrt).
+   * at all on a real phone, though the emulator played every one (5xveSMrt).
    */
   function pick(id: string, pressed = false) {
     actionLabel('menu-pick');
@@ -463,7 +463,7 @@ export function navMenu(p: {
    * the items riding with it) follows the finger; let go, it closes or springs back on the sheets'
    * rule (lib/sheet's settleSheet: a flick, or 30% of the way down). Its grip at the top says so.
    *
-   * Browse (Cf39MnzJ, the user's pick A in /dev/browse-sheet): the finger owns its card between
+   * Browse (Cf39MnzJ, option A in /dev/browse-sheet): the finger owns its card between
    * half and tall too. Pushed up, the card rises under the thumb (the row touched stays under it)
    * and, once tall, the same swipe scrolls its lists; pulled down, the lists scroll back first,
    * then the card comes down. Let go, it rests tall, at half or closes (settleSheet, half being

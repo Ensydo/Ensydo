@@ -1,3 +1,5 @@
+import { releaseFile } from '@ensydo/core/forge';
+
 /**
  * Where the browser extension comes from (apps/extension/README.md, "Build and install"). Until
  * it's in the Chrome Web Store and on addons.mozilla.org (B4Wph02B; listing
@@ -5,11 +7,10 @@
  * each build: a zip to load unpacked in Chromium browsers, and Firefox's build. Once listed, the
  * store links go in `STORE` and the page leads with them.
  */
-const RELEASE = 'https://gitea.schorn.me/chrschorn/ensydo/releases/download/extension';
 export const EXTENSION_FILES = {
-  chromium: `${RELEASE}/ensydo-extension.zip`,
+  chromium: releaseFile('extension', 'ensydo-extension.zip'),
   /** Unsigned (Mozilla's signature waits on the AMO key, bh6p3Jpn): a temporary add-on only */
-  firefox: `${RELEASE}/ensydo-extension-firefox.zip`,
+  firefox: releaseFile('extension', 'ensydo-extension-firefox.zip'),
 };
 
 /** The store listings, once they exist */

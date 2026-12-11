@@ -7,11 +7,11 @@ import { test, setUp, tasks } from './helpers';
 // dark list (Etv81Hjz). It now takes its colour from the stylesheet.
 
 const LONG =
-  'the inline task card should have the exact same material and style as both sidebars and the list header island';
+  'the inline garden bench should have the exact same wood and finish as both planters and the old table on the deck';
 
 /** The cut line's colour, the title's, and the brightest/darkest of the cut line's pixels */
 async function ink(a: Page) {
-  const p = tasks(a).filter({ hasText: 'the inline task card' }).locator('[data-cut-text]');
+  const p = tasks(a).filter({ hasText: 'the inline garden bench' }).locator('[data-cut-text]');
   await expect(p).toHaveCount(1);
   // Two frames: the theme's styles applied and drawn.
   await a.evaluate(

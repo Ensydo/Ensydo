@@ -27,12 +27,12 @@ describe('comment links', () => {
   it('puts the comment code after the task link and reads it back', () => {
     const hash = commentHash(COMMENTS[1]!.id);
     expect(hash).toBe(`#c-${linkCode(COMMENTS[1]!.id)}`);
-    expect(commentCodeIn(`https://app.ensydo.com/t/${taskCode}${hash}`)).toBe(
+    expect(commentCodeIn(`https://ensydo.example/t/${taskCode}${hash}`)).toBe(
       linkCode(COMMENTS[1]!.id),
     );
-    expect(commentCodeIn(`https://app.ensydo.com/t/${taskCode}`)).toBeNull();
-    expect(commentCodeIn(`https://app.ensydo.com/t/${taskCode}#top`)).toBeNull();
-    expect(commentCodeIn(`https://app.ensydo.com/t/${taskCode}#c-a/b`)).toBeNull();
+    expect(commentCodeIn(`https://ensydo.example/t/${taskCode}`)).toBeNull();
+    expect(commentCodeIn(`https://ensydo.example/t/${taskCode}#top`)).toBeNull();
+    expect(commentCodeIn(`https://ensydo.example/t/${taskCode}#c-a/b`)).toBeNull();
   });
 
   it("gives the aimed-at comment to its own task's comments until it was shown", () => {
@@ -67,7 +67,7 @@ describe('comment links', () => {
   });
 
   it('opening a comment link in the app opens its task and aims at the comment', () => {
-    vi.stubGlobal('location', { origin: 'https://app.ensydo.com' });
+    vi.stubGlobal('location', { origin: 'https://ensydo.example' });
     const open = vi.fn();
     const stop = provideTaskLinks({
       find: (code) => (code === taskCode ? ({ id: TASK } as never) : undefined),
@@ -75,7 +75,7 @@ describe('comment links', () => {
       go: vi.fn(),
       version: () => 0,
     });
-    expect(openInApp(`https://app.ensydo.com/t/${taskCode}${commentHash(COMMENTS[0]!.id)}`)).toBe(
+    expect(openInApp(`https://ensydo.example/t/${taskCode}${commentHash(COMMENTS[0]!.id)}`)).toBe(
       true,
     );
     expect(open).toHaveBeenCalledWith({ id: TASK }, false);
@@ -85,7 +85,7 @@ describe('comment links', () => {
 
   it('aims at the comment of the address the app started at', async () => {
     vi.stubGlobal('location', {
-      origin: 'https://app.ensydo.com',
+      origin: 'https://ensydo.example',
       pathname: `/t/${taskCode}`,
       hash: commentHash(COMMENTS[1]!.id),
     });

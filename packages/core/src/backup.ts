@@ -109,7 +109,7 @@ const RECORDS = 'records.msgpack';
 const FILES = 'files/';
 
 /**
- * The most an entry may hold, read as it comes (crypto review Y-I): the manifest is a few KiB;
+ * The most an entry may hold, read as it comes: the manifest is a few KiB;
  * records go by the server's record quota (1 GiB of ciphertext, `records.recordBytes`) with room
  * for lists others own; an attachment by the largest one an instance may take, encrypted.
  */
@@ -196,7 +196,7 @@ export async function readBackup(
   const done: { name: string; data: Uint8Array }[] = [];
   let failed: Error | null = null;
   // The writer only stores (writeBackup): a compressed entry isn't one of ours, and inflating it
-  // could make gigabytes of a small file (crypto review Y-I). Each entry is capped as it's read.
+  // could make gigabytes of a small file. Each entry is capped as it's read.
   const unzip = new Unzip((entry) => {
     if (entry.compression !== 0) return void (failed = new BackupFormatError());
     const cap =

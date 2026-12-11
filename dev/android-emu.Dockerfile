@@ -1,4 +1,4 @@
-# The release gate's Android part (.gitea/workflows/visual.yaml, dev/android-smoke.sh): the
+# The Android emulator check (ci.yml's `android` job, dev/android-smoke.sh): the
 # Playwright image (Node, browsers) plus the Android emulator, an android-36 system image and a
 # pinned Brave APK (the browser the tests play in, below). It doesn't change per commit, so the runner's Docker keeps it cached; the test image
 # (dev/e2e.Dockerfile) is built on top of it with BASE=ensydo-android-emu. Runs with /dev/kvm
@@ -9,7 +9,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV ANDROID_HOME=/opt/android-sdk
 ENV PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-# Same command-line tools as release.yaml. The downloads (~1.5 GB, most of it the system image)
+# Same command-line tools as release.yml. The downloads (~1.5 GB, most of it the system image)
 # get three tries with a pause between them, and a failure shows sdkmanager's output (its last
 # lines) and the free disk (iHWdecBA: a runner too small for this job must not die here with
 # nothing in the log).

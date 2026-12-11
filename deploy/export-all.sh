@@ -1,10 +1,9 @@
 #!/bin/sh
-# The whole server, for moving it to another host (app.ensydo.com to Scaleway, chrschorn/ensydo-infra
-# `move`): in the backup image as `ensydo-export-all` (Dockerfile, target `backup`), run there by a
-# forced SSH command, so it writes a tar to stdout:
+# The whole server, for moving it to another host: in the backup image as `ensydo-export-all`
+# (Dockerfile, target `backup`), run there by a forced SSH command, so it writes a tar to stdout:
 #
 #   dump.sql.gz  the database: pg_dump --no-owner --no-privileges, plain SQL (restores into an
-#                older PostgreSQL with a newer psql, e.g. 18 into Scaleway's 17), everything,
+#                older PostgreSQL with a newer psql, e.g. 18 into a managed 17), everything,
 #                sessions and sync epoch too, so devices carry on as they are
 #   counts       rows per table, from the same snapshot as the dump, to check the restore
 #   files/       the attachments (<space>/<file>, from /files, without uploads in progress)

@@ -264,7 +264,7 @@ export function writePrefs(file: string, prefs: DesktopPrefs) {
 /**
  * Saves `change` over the saved settings, if it changes anything. False when the file can't be
  * written (a full disk, a folder that can't be written): for writes at the start and the like,
- * which must not keep the window from opening (audit 09-05).
+ * which must not keep the window from opening.
  */
 export function updatePrefs(file: string, change: DesktopPrefs): boolean {
   const prefs = readPrefs(file);

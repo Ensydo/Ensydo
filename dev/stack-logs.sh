@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prints why a gate stack didn't come up: every container's state and the output of the ones that
-# aren't running or healthy (the job log shows only "container …-ensydo-1 exited (1)", run 4274).
+# aren't running or healthy (the job log shows only "container …-ensydo-1 exited (1)").
 #   dev/stack-logs.sh docker compose -p <project> -f dev/compose.e2e.yaml [-f …]
 # Never fails: it runs in the error path of a step that fails anyway.
 echo "::group::stack: containers"

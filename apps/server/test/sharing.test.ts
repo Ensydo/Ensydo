@@ -432,7 +432,7 @@ describe('sharing lists', () => {
         })
       ).status,
     ).toBe(400);
-    // Bob is in Ann's list (a profile goes only to them, audit 04-01).
+    // Bob is in Ann's list (a profile goes only to them).
     await ann.json(`/api/spaces/${list}/shares`, 'POST', { to: bob.id, kind: 'invite', sealed });
     const [inv] = await sql<
       { id: string }[]
@@ -479,7 +479,7 @@ describe('sharing lists', () => {
     expect((await pull(bob)).spaces.some((s) => s.id === profile)).toBe(false);
   });
 
-  it('a profile goes only to someone in a list with its owner (audit 04-01)', async () => {
+  it('a profile goes only to someone in a list with its owner', async () => {
     const [ann, bob, cy] = [await user(), await user(), await user()];
     for (const u of [ann, bob, cy])
       await u.json('/api/identity', 'PUT', { publicKey: u.publicKey });
@@ -527,7 +527,7 @@ describe('sharing lists', () => {
     expect(await send(ann, annProfile, bob)).toEqual([403, 'no_shared_list']);
   });
 
-  it('keeps a few open key shares per member, not every one sent (audit 04-05)', async () => {
+  it('keeps a few open key shares per member, not every one sent', async () => {
     const [ann, bob] = [await user(), await user()];
     for (const u of [ann, bob]) await u.json('/api/identity', 'PUT', { publicKey: u.publicKey });
     const list = randomUUID();
@@ -558,7 +558,7 @@ describe('sharing lists', () => {
     );
   });
 
-  it("an editor's invitation sent while the owner removes them doesn't stay (audit 02-07)", async () => {
+  it("an editor's invitation sent while the owner removes them doesn't stay", async () => {
     const [ann, eve, carl] = [await user(), await user(), await user()];
     for (const u of [ann, eve, carl])
       await u.json('/api/identity', 'PUT', { publicKey: u.publicKey });
@@ -598,7 +598,7 @@ describe('sharing lists', () => {
     expect(await sql`select 1 from space_shares where to_user = ${carl.id}`).toHaveLength(0);
   });
 
-  it('profile shares have a daily limit per sender (audit 04-01)', async () => {
+  it('profile shares have a daily limit per sender', async () => {
     const limited = createApp({ config: { ...testConfig, limits: { profileShares: 2 } }, sql });
     const ann = await user(limited);
     const people = [await user(limited), await user(limited), await user(limited)];

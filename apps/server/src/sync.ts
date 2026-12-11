@@ -195,13 +195,11 @@ export async function pull(
     epoch: known,
     limit = PULL_PAGE_SIZE,
     maxBytes = MAX_PULL_BYTES,
-    mirror = false,
     discovery = true,
   }: {
     epoch?: string;
     limit?: number;
     maxBytes?: number;
-    mirror?: boolean;
     /** Config USER_DISCOVERY (config.ts discoveryOn) */
     discovery?: boolean;
   } = {},
@@ -210,8 +208,6 @@ export async function pull(
     spacesOf(sql, userId, discovery),
     sharesTag(sql, userId, discovery),
   ]);
-  // Config.mirror: a new epoch means "drop what you have", not "push it back" (PullResponse.mirror).
-  const copy = mirror ? ({ mirror: true } as const) : {};
   const cursors: Record<string, number> = {};
   for (const s of spaces) cursors[s.id] = since[s.id] ?? 0;
   const epoch = await syncEpoch(sql);
@@ -250,11 +246,10 @@ export async function pull(
       epoch,
       restart: true,
       shares,
-      ...copy,
     };
   }
   if (spaces.length === 0)
-    return { spaces, records: [], purged: [], cursors, more: false, epoch, shares, ...copy };
+    return { spaces, records: [], purged: [], cursors, more: false, epoch, shares };
   atMarks(cursors, counted);
   const ids = spaces.map((s) => s.id);
   // The page's keys come first (a few rows per space off the (space_id, seq) index), then only
@@ -297,7 +292,7 @@ export async function pull(
   const more =
     cut || rows.length > limit || (page.length === limit && page.at(-1)!.ord < spaces.length);
   atMarks(cursors, counted);
-  return { spaces, records, purged, cursors, more, epoch, shares, ...copy };
+  return { spaces, records, purged, cursors, more, epoch, shares };
 }
 
 /** The master key only encrypts the personal space; a space key only its own space. */
@@ -638,7 +633,7 @@ export async function forget(
  * owner past the record quota (shared lists count for their owner, whoever writes). Their records
  * are left out of the push (`full`) and stay on the device; the rest goes through. Refusing the
  * push whole (413 storage_full) would let a member who filled a shared list stop its owner's every
- * push and their own lists too (01#4 of the deep review).
+ * push and their own lists too.
  * Space by space, the personal space first (keys and settings), each counted in when it fits. A
  * conflict or a second copy in the same push counts too, which only matters right at the limit.
  */

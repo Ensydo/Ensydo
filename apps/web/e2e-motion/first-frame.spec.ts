@@ -1,6 +1,6 @@
 /**
  * Part of `pnpm motion:check` (y8zXnYox): what an interaction costs before its motion's first
- * frame, held to a budget. The user's phone did all of a tap's work before its card moved (300–1500
+ * frame, held to a budget. A real phone did all of a tap's work before its card moved (300–1500
  * ms at 4× CPU on long tasks and big lists, EgLKdD4K): every element restyled or built there is a
  * frame it waits for.
  *
@@ -75,8 +75,8 @@ interface Budget {
 /**
  * Measured on a production build at 4× CPU (y8zXnYox; the same in every run, 3 workers),
  * about a tenth on top. Main before y8zXnYox, opening: 408, 672, 815, 769, 361,
- * 403 restyled. path-agents-*: 21 more in every action since 2026-12-02's phone changes
- * (nightly on a830f332: 346 open, 242 beside it, 241 Back; d4c78dd1: 368, 263, 262), what the
+ * 403 restyled. path-long-*: 21 more in every action since 2026-12-02's phone changes
+ * (two nightlies: 346 open, 242 beside it, 241 Back; then 368, 263, 262), what the
  * page holds, not a motion's: their budgets moved by as much (ytho9ybm). 2026-12-04 (ABX7CmlI):
  * phone-board-open's open builds 80 → 86 (the title's twins for the ride's ends, card-title-jump),
  * phone-rich-open's Escape restyles 268 → 283 (each comment's link button, SK0cHicE; the twins).
@@ -86,11 +86,11 @@ interface Budget {
 const BUDGETS: Budget[] = [
   // Opening a task on a phone: its card rises from its row (2c).
   {
-    scenario: 'path-agents-middle',
+    scenario: 'path-long-middle',
     action: 'open',
     restyled: 400,
     built: 105,
-    why: 'a list like Agents',
+    why: 'a long list',
   },
   {
     scenario: 'phone-rich-open',
@@ -109,7 +109,7 @@ const BUDGETS: Budget[] = [
   { scenario: 'phone-rich-board', action: 'open', restyled: 600, built: 195, why: 'on a board' },
   { scenario: 'phone-board-open', action: 'open', restyled: 365, built: 95, why: 'a board card' },
   {
-    scenario: 'path-agents-low-cold',
+    scenario: 'path-long-low-cold',
     action: 'open',
     restyled: 395,
     built: 105,
@@ -118,17 +118,17 @@ const BUDGETS: Budget[] = [
   // Closing it, every way.
   { scenario: 'phone-rich-open', action: 'close-escape', restyled: 310, built: 30, why: 'Escape' },
   {
-    scenario: 'path-agents-middle',
+    scenario: 'path-long-middle',
     action: 'close-outside',
     restyled: 285,
     built: 25,
     why: 'a tap beside it',
   },
   // (Back: the card starts closing a few frames after the popstate, once the route has changed:
-  // frame 1 to 4 on the runners for the same code; nightlies 10247 and 10253 began at 4, then 2 on
-  // retry, release run 10325 at 4 twice, c4lRGimY.)
+  // frame 1 to 4 on the runners for the same code; two nightlies began at 4, then 2 on retry, a
+  // release run at 4 twice, c4lRGimY.)
   {
-    scenario: 'path-agents-middle',
+    scenario: 'path-long-middle',
     action: 'close-back',
     restyled: 280,
     built: 25,
@@ -202,7 +202,7 @@ const BUDGETS: Budget[] = [
  * sidebar's rows, isn't measured here.)
  */
 const SCALE: { scenario: string; action: MotionAction; why: string }[] = [
-  { scenario: 'path-agents-middle', action: 'open', why: 'opening a task on a phone' },
+  { scenario: 'path-long-middle', action: 'open', why: 'opening a task on a phone' },
   { scenario: 'phone-check', action: 'check', why: 'checking one off on a phone' },
   { scenario: 'check', action: 'check', why: 'checking one off on a desktop' },
   { scenario: 'phone-new', action: 'add-enter', why: 'adding one on a phone' },
@@ -225,7 +225,7 @@ const FN_SLACK = 5;
  * are slow.
  */
 const TAP_FIRST: { scenario: string; actions: MotionAction[] }[] = [
-  { scenario: 'path-agents-middle', actions: ['open', 'close-back', 'close-outside'] },
+  { scenario: 'path-long-middle', actions: ['open', 'close-back', 'close-outside'] },
   { scenario: 'phone-rich-open', actions: ['open', 'close-escape'] },
   { scenario: 'phone-board-open', actions: ['open'] },
   { scenario: 'phone-check', actions: ['check'] },
@@ -236,7 +236,7 @@ const TAP_FIRST: { scenario: string; actions: MotionAction[] }[] = [
   { scenario: 'phone-move', actions: ['move-open'] },
   { scenario: 'phone-list-habit', actions: ['list-habit-open', 'close-back'] },
   { scenario: 'phone-fab-hold', actions: ['fab-hold'] },
-  { scenario: 'path-agents-desktop', actions: ['open', 'close-escape'] },
+  { scenario: 'path-long-desktop', actions: ['open', 'close-escape'] },
   { scenario: 'list-switch', actions: ['sidebar-list', 'list-back'] },
   { scenario: 'check', actions: ['check'] },
   { scenario: 'new', actions: ['new'] },

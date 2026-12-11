@@ -33,7 +33,7 @@ import { FAKE_USER_ID, FakeServer } from './sync/fake-server';
 import { MemoryStorage } from './sync/storage';
 import { project } from './view';
 
-const kathi = '00000000-0000-4000-8000-0000000000a2';
+const sam = '00000000-0000-4000-8000-0000000000a2';
 
 async function world() {
   const server = new FakeServer();
@@ -83,14 +83,14 @@ describe('routines on two devices', () => {
         startDate: '2026-11-01',
         kind: 'chore',
         often: { type: 'every', n: 1, unit: 'week', from: 'done' },
-        who: { mode: 'turns', members: [FAKE_USER_ID, kathi] },
+        who: { mode: 'turns', members: [FAKE_USER_ID, sam] },
       },
       list,
     );
     // Older clients get a goal they know.
     expect((await recordOf(a, id)).fields.goal).toEqual({ per: 'week', count: 1 });
-    // I tick it off for Kathi: in my log, credited to her.
-    await setCheckin(a, id, '2026-11-20', { count: 1, for: kathi });
+    // I tick it off for Sam: in my log, credited to her.
+    await setCheckin(a, id, '2026-11-20', { count: 1, for: sam });
     await a.sync();
     const b = await device();
     await b.sync();
@@ -99,14 +99,14 @@ describe('routines on two devices', () => {
       kind: 'chore',
       often: { type: 'every', n: 1, unit: 'week', from: 'done' },
       amount: { target: 1, unit: 'times', step: 1 },
-      who: { mode: 'turns', members: [FAKE_USER_ID, kathi] },
+      who: { mode: 'turns', members: [FAKE_USER_ID, sam] },
     });
     expect(h.byPerson[FAKE_USER_ID]?.['2026-11-20']).toEqual({
       count: 1,
       skipped: false,
-      for: kathi,
+      for: sam,
     });
-    // Kathi was credited, so it's my turn (I never did it for myself).
+    // Sam was credited, so it's my turn (I never did it for myself).
     expect(turnOf(h)).toBe(FAKE_USER_ID);
     // B changes it back to done by me ("Done by you · Change"), A edits the name meanwhile.
     await setCheckin(b, id, '2026-11-20', { for: null });
@@ -118,7 +118,7 @@ describe('routines on two devices', () => {
       const x = (await habitIn(e, id))!;
       expect(x.name).toBe('Hoover the flat');
       expect(x.byPerson[FAKE_USER_ID]?.['2026-11-20']).toEqual({ count: 1, skipped: false });
-      expect(turnOf(x)).toBe(kathi);
+      expect(turnOf(x)).toBe(sam);
     }
   });
 
@@ -206,20 +206,20 @@ describe('routines on two devices', () => {
         kind: 'chore',
         often: { type: 'every', n: 2, unit: 'week', from: 'done' },
         amount: { target: 2, unit: 'bags', step: 1 },
-        who: { mode: 'one', person: kathi },
+        who: { mode: 'one', person: sam },
       },
       list,
     );
-    await setCheckin(a, id, '2026-11-20', { count: 2, for: kathi });
+    await setCheckin(a, id, '2026-11-20', { count: 2, for: sam });
     const moved = await moveHabit(a, id, other);
     const h = (await habitOf(a, moved))!;
     expect(h.routine).toMatchObject({
       kind: 'chore',
       often: { n: 2, unit: 'week' },
       amount: { unit: 'bags' },
-      who: { mode: 'one', person: kathi },
+      who: { mode: 'one', person: sam },
     });
-    expect(h.byPerson[FAKE_USER_ID]?.['2026-11-20']).toMatchObject({ count: 2, for: kathi });
+    expect(h.byPerson[FAKE_USER_ID]?.['2026-11-20']).toMatchObject({ count: 2, for: sam });
     // Into the personal space: no Who, nobody to credit.
     const mine = (await habitOf(a, await moveHabit(a, moved, null)))!;
     expect(mine.routine.who).toBeNull();
@@ -322,7 +322,7 @@ describe('a client from before routine kinds', () => {
           startDate: '2026-11-01',
           kind: 'chore',
           often: { type: 'every', n: 1, unit: 'month', from: 'done' },
-          who: { mode: 'turns', members: [FAKE_USER_ID, kathi] },
+          who: { mode: 'turns', members: [FAKE_USER_ID, sam] },
         },
         list,
       ),
@@ -333,7 +333,7 @@ describe('a client from before routine kinds', () => {
         often: { type: 'every', n: 3, unit: 'day', from: 'done' },
       }),
     ];
-    await setCheckin(a, ids[1]!, '2026-11-20', { count: 1, for: kathi });
+    await setCheckin(a, ids[1]!, '2026-11-20', { count: 1, for: sam });
     for (const id of ids) {
       const habit = await recordOf(a, id);
       // What it validates against still takes it, so it reads the record…

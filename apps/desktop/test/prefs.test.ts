@@ -47,7 +47,7 @@ describe('the desktop settings file', () => {
     expect(readPrefs(file)).toEqual({ autostart: false, backupDir: null });
   });
 
-  it("doesn't stop the start when the settings can't be written (audit 09-05)", () => {
+  it("doesn't stop the start when the settings can't be written", () => {
     const file = prefsFile();
     writePrefs(file, { autostart: false, dbVersion: 3 });
     // The same database format as last time: nothing to write, so a full disk doesn't matter.

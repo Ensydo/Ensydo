@@ -489,7 +489,7 @@
   <!-- (After the sidebar, so Tab reaches the account first. Kept while folded, hidden: it gives
        the width back after folding by a drag.) -->
   {#if shell.mdUp}<SidebarHandle bind:width={sidebarW} />{/if}
-  <!-- The list pane: a white card on the rail and column's grey (Things-like). It runs off the
+  <!-- The list pane: a white card on the rail and column's grey. It runs off the
        window's top, right and bottom, its line with it (data-clips: e2e's clippedEdges lets it be).
        (--detail-w set on its own: a style="" attribute is written whole, and the details card's
        width follows the pane's, which wiped other properties set on it a frame in: WyIEcUxi.) -->

@@ -655,7 +655,7 @@ export class ListActions {
   removeTag = async (name: string) => {
     const engine = this.#engine;
     const key = tagKey(name);
-    // Tasks completed long ago too: the view hasn't read them (10#3).
+    // Tasks completed long ago too: the view hasn't read them.
     await this.#ws.data.loadCold();
     const had = [...this.#view.tasks.values()].filter(
       (t) => !t.deletedAt && t.tags.some((x) => tagKey(x) === key),
@@ -693,7 +693,7 @@ export class ListActions {
     const to = cleanTagName(name);
     if (!to || to === from) return;
     const engine = this.#engine;
-    // Tasks completed long ago too: the view hasn't read them, and they kept the old name (10#3).
+    // Tasks completed long ago too: the view hasn't read them, and they kept the old name.
     await this.#ws.data.loadCold();
     const updates: { id: string; changes: { tags: string[] } }[] = [];
     const before: { id: string; changes: { tags: string[] } }[] = [];

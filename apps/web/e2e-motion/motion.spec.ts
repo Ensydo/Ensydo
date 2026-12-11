@@ -1,5 +1,5 @@
 /**
- * The motion check (`pnpm motion:check`, see .claude/skills/motion/SKILL.md): every scenario of the
+ * The motion check (`pnpm motion:check`, see docs/motion.md): every scenario of the
  * motion lab (src/lib/motion-lab/scenarios.ts) on the stage, each action done with real input
  * (mouse, touch, keys, Back) and recorded frame by frame by the probe (probe.ts). Each scenario is
  * played up to MOTION_RUNS times (2); a finding (jump, handoff, pop, flash) that every run has fails
@@ -13,7 +13,7 @@
  * stage, also those motion:check doesn't play, `LAB_SCENARIOS`).
  * MOTION_REDUCED=1: as with reduced motion asked for. MOTION_THROTTLE=4: the CPU 4× slower (CDP).
  * MOTION_SURFACES=habit,calendar: only the scenarios of those surfaces, the word in their id or
- * view, or habits in a list for `habit` (a push's affected-only run, motion.yaml; which surfaces a
+ * view, or habits in a list for `habit` (a pull request's affected-only run, ci.yml's `motion` job; which surfaces a
  * change reaches: packages/release src/motion-gating.ts).
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,7 +65,7 @@ for (const scenario of PLAYED) {
 /**
  * These again in full Chromium with scrollbars that take room, as on a laptop with a mouse: the
  * headless shell's are 0 px overlays, so a scroller getting (or losing) a scrollbar mid-motion,
- * 10 px off every row's width, never showed (2glhgme7; the user's Windows laptop sees it). A card
+ * 10 px off every row's width, never showed (2glhgme7; a Windows laptop shows it). A card
  * opening in a list with such scrollbars: scrollbar-room.spec.ts.
  */
 const CLASSIC = ['checklist'];

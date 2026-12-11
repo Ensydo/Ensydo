@@ -1,5 +1,7 @@
 # What the app tells is on the islands' material
 
+> **Superseded in part** by [Crashes and failures share one card](crashes-and-failures-share-one-card.md): the crash note shares one card with failures that need the user (no banner for those), at the top of the screen on phones.
+
 Undo, the "show where it went" follow, the activity card, the banners and the crash note share one
 design across the app: the islands' material.
 

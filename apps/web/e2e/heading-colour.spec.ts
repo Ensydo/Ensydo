@@ -23,12 +23,12 @@ async function open(
     a,
     `e2e-heading-colour-${device}-${theme}-${layout}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     async (s) => {
-      const list = await s.list('Outrider', {
+      const list = await s.list('Holiday', {
         layout,
         sections: ['Current', 'Good to know'],
         tasks: [
-          { title: 'Terraform state', section: 'Current' },
-          { title: 'Site studio', section: 'Good to know' },
+          { title: 'Book the ferry', section: 'Current' },
+          { title: 'Museum hours', section: 'Good to know' },
         ],
       });
       await s.set(list, { color: 'yellow' });

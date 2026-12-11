@@ -4,7 +4,7 @@
  * restyled and the elements the app built, and whether a motion has begun by then.
  *
  * Counted, not timed: a loaded runner's milliseconds say little, but a tap that restyles 1500
- * elements and builds 400 is slow on every phone (the user's S23 spent ~15–25 ms per 50 ms of it
+ * elements and builds 400 is slow on every phone (a Galaxy S23 spent ~15–25 ms per 50 ms of it
  * at 4× here). `first-frame.spec.ts` holds each interaction to a budget of these counts.
  *
  * ```ts

@@ -206,7 +206,7 @@ export const LAYOUTS: { id: Layout; name: string; note: string }[] = [
 ];
 
 /**
- * What picking a layout sets, so it looks like its mockup (fresh-looks artifact, ApGiMySv: round 2's
+ * What picking a layout sets, so it looks like its mockup (fresh-looks mockup, ApGiMySv: round 2's
  * "Air with a Rail" and "Sheets with a Rail"): their page colours, 14 px corners, the grey
  * selection, navy ink. Everything stays tunable after.
  */

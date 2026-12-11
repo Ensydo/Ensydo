@@ -7,7 +7,7 @@ import { makeOwner, removeMember, ShareError } from '../src/sharing';
 import { setupApp } from './helpers';
 
 /*
- * A list that isn't deleted has exactly one owner (02#1 of the deep review): without one,
+ * A list that isn't deleted has exactly one owner: without one,
  * nobody can delete it, remove anyone or rotate its key, and its records count against no quota
  * and ignore the billing pause.
  */

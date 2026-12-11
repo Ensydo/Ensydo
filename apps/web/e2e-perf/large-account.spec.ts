@@ -1,6 +1,6 @@
 /**
- * Performance budgets on a large account (u6vvre0Z), every night (perf-nightly.yaml), never in a
- * landing: one list of 10,000 tasks (a third done, some with a date or a description, as a
+ * Performance budgets on a large account (u6vvre0Z), every night (ci.yml's `perf` job), never in a
+ * pull request: one list of 10,000 tasks (a third done, some with a date or a description, as a
  * long-used account's) against a reference of 100 such tasks, in the same run, on the same
  * server and browser. On a desktop at full speed and on a phone at 4× CPU, each round times, in
  * both accounts:

@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Conventional commits (AGENTS.md, Workflow); CI checks the same (ci.yaml). Turned on by
+# Conventional commits (AGENTS.md, Workflow); CI checks the same (ci.yml). Turned on by
 # `pnpm install` (package.json `prepare`: core.hooksPath = .githooks).
 exec node "$(git rev-parse --show-toplevel)/packages/release/src/cli.ts" check-msg "$1"

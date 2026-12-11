@@ -277,7 +277,7 @@ export async function missingFiles(
  * Null when there was nothing to do. Throws when the server can't be reached (the mark and the
  * list stay, so the next call tries again); files it refuses (no longer allowed, over the quota)
  * or fails to store are counted in `failed`, and when it failed (5xx) the mark or the file's
- * entry stays too: one error of its disk or bucket lost the file for good (review 02#2). A refusal is final: sent again with every sync, it would only cost the upload; but a
+ * entry stays too: one error of its disk or bucket lost the file for good. A refusal is final: sent again with every sync, it would only cost the upload; but a
  * list that doesn't sync now (402) stops the round and keeps everything to do. Run it
  * after a sync, so their lists and records are on the server.
  */

@@ -997,8 +997,8 @@ export interface Preset {
 export const PRESETS: Preset[] = [
   {
     id: 'yours-2',
-    name: 'Yours: New look 2',
-    desc: 'Your second look, to tune further.',
+    name: 'Look 2',
+    desc: 'A second look, to tune further.',
     why: 'A thin smooth box line with no fill, priority as a coloured line, one grey tag icon instead of the tags, a file for attachments, a grey checklist ring and grey avatars, larger section names with a hairline after them.',
     look: {
       boxBorder: 1.5,

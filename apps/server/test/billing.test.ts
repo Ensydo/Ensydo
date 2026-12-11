@@ -114,7 +114,7 @@ describe('plans', () => {
     const pastDue = (since: number) => sub({ status: 'past_due', past_due_since: new Date(since) });
     expect(syncs(pastDue(now - 13 * day), now)).toBe(true);
     expect(syncs(pastDue(now - 15 * day), now)).toBe(false);
-    // A renewal that failed when the period ended: still the 14 days, not the 3 (audit 06-05).
+    // A renewal that failed when the period ended: still the 14 days, not the 3.
     const failedRenewal = { status: 'past_due' as const, period_end: new Date(now - 5 * day) };
     expect(syncs(sub({ ...failedRenewal, past_due_since: new Date(now - 5 * day) }), now)).toBe(
       true,

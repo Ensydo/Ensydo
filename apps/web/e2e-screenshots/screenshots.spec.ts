@@ -969,7 +969,7 @@ async function phone(browser: Browser, user: string) {
   });
 
   await part(b, 'search', async () => {
-    // (The floating search since 677007459: it takes the Search card's place, no sheet.)
+    // (The floating search: it takes the Search card's place, no sheet.)
     await phoneTool(b, 'search');
     const search = b.getByTestId('fs-float');
     await expect(search).toBeVisible();

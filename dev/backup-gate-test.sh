@@ -1,8 +1,8 @@
 #!/bin/sh
-# The app's dependency on `backup` in a compose file (default deploy/compose.yaml; also
-# compose.example.yaml and the deployment's compose file): the app waits while the backup dumps at its
-# start, but a backup whose healthcheck fails or that exits must not keep the app from starting
-# (7KwMIUzq: a failed backup healthcheck left ensydo-dev's app Created, 502).
+# The app's dependency on `backup` in a compose file (default compose.example.yaml; also the
+# deployment's compose file): the app waits while the backup dumps at its start, but a backup whose
+# healthcheck fails or that exits must not keep the app from starting (7KwMIUzq: a failed backup
+# healthcheck left an app Created, 502).
 #
 #   dev/backup-gate-test.sh [compose file] [app service]
 #
@@ -16,7 +16,7 @@
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-file=$(realpath "${1:-$repo/deploy/compose.yaml}")
+file=$(realpath "${1:-$repo/compose.example.yaml}")
 app=${2:-app}
 dir=$(mktemp -d)
 project=ensydo-test-backup-gate-$(basename "$dir" | tr -cd 'a-z0-9')
@@ -40,7 +40,7 @@ docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/n
 done=$(grep -B1 'condition: service_completed_successfully' "$file" | sed -n 's/^ *\([a-z0-9_-]*\): *$/\1/p' | sort -u)
 # Services besides app and backup (db, volume-owner in the deployment's stack): stubs that are healthy
 # or done at once.
-others=$(docker compose -p "$project" -f "$file" config --services 2>/dev/null | grep -vx -e "$app" -e backup -e deployer -e site || true)
+others=$(docker compose -p "$project" -f "$file" config --services 2>/dev/null | grep -vx -e "$app" -e backup -e site || true)
 
 # Writes the override for a backup that runs $1 (sh) before sleeping, with the healthcheck's
 # start period $2 (failures in it don't count, as in the image's 1 h).
@@ -102,8 +102,8 @@ EOF
       retries: 1
 EOF
     done
-    # The file's own networks, as the project's (deploy/compose.yaml's is external: the dev
-    # database is on it).
+    # The file's own networks, as the project's (an external one, e.g. a database's, becomes
+    # the test project's own).
     networks=$(sed -n '/^networks:/,/^[^ #]/p' "$file" | sed -n 's/^  \([a-z0-9_-]*\):.*/\1/p')
     [ -z "$networks" ] || echo 'networks:'
     for network in $networks; do

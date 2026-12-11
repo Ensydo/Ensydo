@@ -10,7 +10,7 @@ import { Client } from './helpers';
 
 /**
  * Nothing a user typed leaves through telemetry (task details are always excluded,
- * https://app.ensydo.com/t/5QemksMo). The real pipeline, sending to a collector in this test: a
+ * 5QemksMo). The real pipeline, sending to a collector in this test: a
  * canary typed into a task's title and a member's email goes everywhere the server can see it (a
  * query, client errors, a log line), and must not come out. (Only /api has spans: the web app's
  * pages, `/tag/<name>` among them, are served without.) Nor does a list's ID in a path, next to
@@ -50,7 +50,7 @@ beforeAll(async () => {
   const { port } = collector.address() as AddressInfo;
   telemetry = startTelemetry(
     {
-      // One URL per signal, used as it is (as Scaleway Cockpit's, a host per signal: QGrWAibG).
+      // One URL per signal, used as it is (as some backends have, a host per signal: QGrWAibG).
       endpoints: Object.fromEntries(
         SIGNALS.map((s) => [s, `http://127.0.0.1:${port}/${s}-push/otlp/v1/${s}`]),
       ),

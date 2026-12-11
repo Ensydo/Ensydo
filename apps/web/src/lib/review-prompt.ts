@@ -1,6 +1,6 @@
 /**
- * The store review prompt (Play build only, https://app.ensydo.com/t/BSEQ5pHl; design 3 of
- * https://app.ensydo.com/t/yXgpLgmS): at the all-done moment, once the tick has played, the app
+ * The store review prompt (Play build only, BSEQ5pHl; design 3 of
+ * yXgpLgmS): at the all-done moment, once the tick has played, the app
  * asks Google Play for its review card (Review.kt) when every rule below holds. **Never our own
  * "Do you like Ensydo?" question first**: Google forbids review gating. Play decides whether its
  * card shows (its own quota) and never says whether it did.
@@ -166,7 +166,7 @@ export function noteAsked(now = Date.now(), s?: Store | null) {
 let feedbackWaiting: () => boolean = () => false;
 
 /**
- * The in-app feedback (https://app.ensydo.com/t/ouzTWmji) tells here whether one of the user's
+ * The in-app feedback (ouzTWmji) tells here whether one of the user's
  * threads waits for our answer: no review prompt then. Until it's wired, nothing waits.
  */
 export function setFeedbackWaiting(fn: () => boolean) {

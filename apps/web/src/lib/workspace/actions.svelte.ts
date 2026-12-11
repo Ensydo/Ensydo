@@ -461,7 +461,7 @@ export class TaskActions {
     const reminder = note ? null : app.synced.defaultReminder.current;
     const id = await this.#edit(async () => {
       // From the view: the list's open tasks are always in it. Read from storage, the whole
-      // list was opened (its comments and history too; Agents' 12k records were a 0.5 s frame
+      // list was opened (its comments and history too; a busy 12k-record space was a 0.5 s frame
       // before the card could close, c4PmPug6). Only a list the view doesn't have yet is read.
       const target =
         this.#view.lists.find((l) => l.id === listId) ??
@@ -818,7 +818,7 @@ export class TaskActions {
     for (const t of all) markLeaving(t.id);
     // Closed once it's gone, not before: closed first, its row came back under the card for the
     // moment until the trash landed, everything below jumped down by a row and up again, and the
-    // card shrank into that row before it went (https://app.ensydo.com/t/1z9VTC32).
+    // card shrank into that row before it went (1z9VTC32).
     await this.#edit(() => trashTree(engine(), task.id));
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
     undoable(

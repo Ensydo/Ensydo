@@ -34,7 +34,7 @@ export interface MorphGeometry {
    * stand-in of two boxes that do the same for its top and its bottom edge (`surface`, `inner`),
    * and its shadow by a box of the card's size moved and stretched to the card's box (`shade`).
    * Every frame is then a move the compositor plays from layers drawn once: a clip-path's mask is
-   * drawn again on every frame of a full screen, and the user's S23 dropped a third to half of
+   * drawn again on every frame of a full screen, and a Galaxy S23 dropped a third to half of
    * the frames of 120 Hz.
    */
   moves?: boolean;
@@ -82,7 +82,7 @@ export type MorphPart = (typeof MORPH_PARTS)[number];
  * The card itself never moves: `t` is in its clip (and its content's move). Moved by a `translate`
  * and cut by a clip, two animations on one element, Chrome drew the clip a frame behind the move:
  * shrinking from a full screen pulled down, the card's surface showed a frame or two up to ~35 px
- * above where it was going, over the rows there (the user's recording, hBvJP1vi).
+ * above where it was going, over the rows there (a recording, hBvJP1vi).
  */
 export function morphAt(g: MorphGeometry, p: number, t: number): Record<MorphPart, Frame> {
   const q = 1 - p;

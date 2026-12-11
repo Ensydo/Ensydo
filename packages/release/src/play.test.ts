@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Release } from './gitea.ts';
+import type { Release } from './common.ts';
 import * as play from './play.ts';
 
 const BODY = `ensydo 0.653.0, built from f4c5e38: the server image \`forge.example/owner/ensydo:0.653.0\`, the Android app, the browser extensions and the CLI.
@@ -20,7 +20,7 @@ Android: install the APK (outside Google Play the app offers new ones in its acc
 
 ### Performance
 
-- **release:** the land queue checks one landing at a time, two tiny ones together
+- **release:** the release tool uploads the bundles one at a time
 
 And 3 internal change(s): tests, refactoring, tooling, docs.
 
@@ -29,7 +29,7 @@ ensydo-build: 2324`;
 const asset = (name: string, id = 1) => ({
   id,
   name,
-  browser_download_url: `https://gitea.example/releases/download/v0.653.0/${name}`,
+  browser_download_url: `https://github.com/o/ensydo/releases/download/v0.653.0/${name}`,
 });
 const PHONE = 'ensydo-0.653.0-f4c5e38-play.aab';
 const WEAR = 'ensydo-0.653.0-f4c5e38-wear.aab';
@@ -126,7 +126,7 @@ function fakePlay(o: { has?: number[]; tracks?: string[]; code?: number; fail?: 
   return { edits, calls };
 }
 
-/** The step against a fake Gitea and Play; the "downloaded" files hold their versionCode */
+/** The step against a fake GitHub and Play; the "downloaded" files hold their versionCode */
 async function run(
   release: Release | null,
   play_: ReturnType<typeof fakePlay>,
@@ -157,7 +157,7 @@ const NOTES =
   '"releaseNotes":[{"language":"en-US","text":"• A subtask moved to another section shows there, still its subtask\\n• Save the recovery key as a PDF made on the device\\n• Snooze reminders for 15 min\\n• See the docs for ensydo now (Settings)"}]';
 
 describe('upload', () => {
-  it('skips without the key, and touches neither Gitea nor Play', async () => {
+  it('skips without the key, and touches neither GitHub nor Play', async () => {
     const p = fakePlay();
     for (const key of [undefined, '']) {
       const r = await run(null, p, { key });

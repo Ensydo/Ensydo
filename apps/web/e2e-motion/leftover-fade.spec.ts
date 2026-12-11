@@ -2,7 +2,7 @@
  * Part of `pnpm motion:check`: a card dragged across a short board column, and on into the next
  * one, leaves no scroll fade at that column's bottom. With the card over it the column was too
  * long for its room for a moment and faded out at its end; the fade stayed after the card had
- * moved on (https://app.ensydo.com/t/pF6NgnzD).
+ * moved on (pF6NgnzD).
  */
 import { expect, test } from './fixtures';
 import { DESKTOP, openStage } from './stage';

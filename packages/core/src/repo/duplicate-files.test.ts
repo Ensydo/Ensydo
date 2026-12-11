@@ -1,4 +1,4 @@
-// Audit 06-01 / 07-01: a duplicated task shared its files with the original (same space, same
+// A duplicated task shared its files with the original (same space, same
 // file ID, one server row), so removing the attachment from one deleted the other's file.
 import { describe, expect, it } from 'vitest';
 import { generateKey } from '../keys';

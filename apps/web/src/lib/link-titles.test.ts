@@ -27,7 +27,7 @@ describe('link titles', () => {
     expect(
       linksToTitle('[docs](https://example.com/a) `https://x.org` mailto:a@b.c ftp://x.org'),
     ).toEqual([]);
-    expect(linksToTitle('see https://app.ensydo.com/t/abc', (u) => u.includes('/t/'))).toEqual([]);
+    expect(linksToTitle('see https://ensydo.example/t/abc', (u) => u.includes('/t/'))).toEqual([]);
   });
 
   it('writes bare links with a title as Markdown links, nothing else', () => {

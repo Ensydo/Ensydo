@@ -4,7 +4,7 @@
  *
  *   node dev/coverage-report.ts <e2e dir> <unit coverage-final.json> [out dir]
  *
- * <e2e dir>: an E2E_COVERAGE run's worker files (e2e/coverage.ts; dev-check's `e2e-coverage`
+ * <e2e dir>: an E2E_COVERAGE run's worker files (e2e/coverage.ts; ci.yml's `coverage-map`
  * check puts them in its artifact as e2e-coverage-raw/). The unit report:
  * `pnpm test:coverage --coverage.reporter=json` (coverage/coverage-final.json). Writes
  * coverage-report.md and coverage-report.json to [out dir] (default .).

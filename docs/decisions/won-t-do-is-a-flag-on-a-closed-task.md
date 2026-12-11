@@ -23,4 +23,4 @@ A task can be closed as **Won't do**: neither done nor deleted, just not relevan
   the repeat's end, and reopening means "I want it back".
 - Subtasks stay as they are, as when the parent is completed. Someone else's won't do on a task
   you follow is a notification ("Anna won't do a task"). CLI: `ensydo cancel <id> [--series]`,
-  `ls --wontdo`, `[-]` in `ls --done`. TickTick's status -1 (Won't Do) imports as won't do.
+  `ls --wontdo`, `[-]` in `ls --done`. An imported backup's status -1 (Won't Do) imports as won't do.

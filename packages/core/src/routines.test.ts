@@ -594,7 +594,7 @@ describe('chores', () => {
 
 describe('Who: turns and credits', () => {
   const me = 'me';
-  const kathi = 'kathi';
+  const sam = 'sam';
   const tom = 'tom';
   const chore = (who: Routine['who'], byPerson: Record<string, HabitDays>) => ({
     byPerson,
@@ -607,57 +607,57 @@ describe('Who: turns and credits', () => {
   });
 
   it('the turn goes to whoever of those in did it longest ago; never is longest ago', () => {
-    const turns = { mode: 'turns' as const, members: [me, kathi, tom] };
+    const turns = { mode: 'turns' as const, members: [me, sam, tom] };
     expect(turnOf(chore(turns, {}))).toBe(me); // nobody yet: the first shown
     const h = chore(turns, {
       [me]: days({ '2026-10-10': 1 }),
-      [kathi]: days({ '2026-10-05': 1 }),
+      [sam]: days({ '2026-10-05': 1 }),
     });
     // Tom never did it.
     expect(turnOf(h)).toBe(tom);
     h.byPerson[tom] = days({ '2026-10-12': 1 });
-    expect(turnOf(h)).toBe(kathi);
+    expect(turnOf(h)).toBe(sam);
     // Tom isn't in any more: only those in count.
     expect(turnOf(chore({ mode: 'turns', members: [me, tom] }, h.byPerson))).toBe(me);
-    // Kathi left the list: no turn for her.
+    // Sam left the list: no turn for her.
     expect(turnOf(h, [me, tom])).toBe(me);
   });
 
   it('ties go to the first in the order shown', () => {
-    const byPerson = { [me]: days({ '2026-10-10': 1 }), [kathi]: days({ '2026-10-10': 1 }) };
-    expect(turnOf(chore({ mode: 'turns', members: [kathi, me] }, byPerson))).toBe(kathi);
-    expect(turnOf(chore({ mode: 'turns', members: [me, kathi] }, byPerson))).toBe(me);
+    const byPerson = { [me]: days({ '2026-10-10': 1 }), [sam]: days({ '2026-10-10': 1 }) };
+    expect(turnOf(chore({ mode: 'turns', members: [sam, me] }, byPerson))).toBe(sam);
+    expect(turnOf(chore({ mode: 'turns', members: [me, sam] }, byPerson))).toBe(me);
   });
 
   it('done for someone credits them; doing it yourself on their turn keeps it theirs', () => {
-    const turns = { mode: 'turns' as const, members: [me, kathi] };
-    const base = { [me]: days({ '2026-10-10': 1 }), [kathi]: days({ '2026-10-03': 1 }) };
-    expect(turnOf(chore(turns, base))).toBe(kathi);
-    // I do it on Kathi's turn, for me ("You did it for her. It stays her turn.").
+    const turns = { mode: 'turns' as const, members: [me, sam] };
+    const base = { [me]: days({ '2026-10-10': 1 }), [sam]: days({ '2026-10-03': 1 }) };
+    expect(turnOf(chore(turns, base))).toBe(sam);
+    // I do it on Sam's turn, for me ("You did it for her. It stays her turn.").
     const mine = { ...base, [me]: days({ '2026-10-10': 1, '2026-10-17': 1 }) };
-    expect(turnOf(chore(turns, mine))).toBe(kathi);
+    expect(turnOf(chore(turns, mine))).toBe(sam);
     // I tick it off for her ("Ticked off for her. The next turn is yours."): in my log, for her.
     const forHer = {
       ...base,
       [me]: {
         ...days({ '2026-10-10': 1 }),
-        '2026-10-17': { count: 1, skipped: false, for: kathi },
+        '2026-10-17': { count: 1, skipped: false, for: sam },
       },
     };
     expect(turnOf(chore(turns, forHer))).toBe(me);
-    expect(credits(forHer).at(-1)).toEqual({ date: '2026-10-17', member: kathi, by: me });
-    expect(lastBy(chore(turns, forHer))).toEqual({ date: '2026-10-17', member: kathi, by: me });
+    expect(credits(forHer).at(-1)).toEqual({ date: '2026-10-17', member: sam, by: me });
+    expect(lastBy(chore(turns, forHer))).toEqual({ date: '2026-10-17', member: sam, by: me });
     // Undone (count back to 0): no credit.
     const undone = {
       ...forHer,
-      [me]: { ...forHer[me], '2026-10-17': { count: 0, skipped: false, for: kathi } },
+      [me]: { ...forHer[me], '2026-10-17': { count: 0, skipped: false, for: sam } },
     };
-    expect(turnOf(chore(turns, undone))).toBe(kathi);
+    expect(turnOf(chore(turns, undone))).toBe(sam);
   });
 
   it('always one person, anyone, nobody in', () => {
     const byPerson = { [me]: days({ '2026-10-10': 1 }) };
-    expect(turnOf(chore({ mode: 'one', person: kathi }, byPerson))).toBe(kathi);
+    expect(turnOf(chore({ mode: 'one', person: sam }, byPerson))).toBe(sam);
     expect(turnOf(chore({ mode: 'anyone' }, byPerson))).toBeNull();
     expect(turnOf(chore(null, byPerson))).toBeNull();
     expect(turnOf(chore({ mode: 'turns', members: [] }, byPerson))).toBeNull();
@@ -671,12 +671,12 @@ describe('Who: turns and credits', () => {
 
   it('a day’s `for` merges like its count, and null takes it back', () => {
     const merged = mergeDays([
-      { '2026-10-17': { t: '1', fields: { count: 1, for: kathi } } },
+      { '2026-10-17': { t: '1', fields: { count: 1, for: sam } } },
       { '2026-10-17': { t: '1', ts: { for: '2' }, fields: { count: 1, for: null } } },
     ]);
     expect(merged).toEqual({ '2026-10-17': { count: 1, skipped: false } });
-    expect(mergeDays([{ '2026-10-17': { t: '1', fields: { count: 1, for: kathi } } }])).toEqual({
-      '2026-10-17': { count: 1, skipped: false, for: kathi },
+    expect(mergeDays([{ '2026-10-17': { t: '1', fields: { count: 1, for: sam } } }])).toEqual({
+      '2026-10-17': { count: 1, skipped: false, for: sam },
     });
   });
 });

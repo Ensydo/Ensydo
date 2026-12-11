@@ -3,7 +3,7 @@ import { setUp, test, withMotion } from './helpers';
 
 /**
  * Reduced motion: the UI kit's dialogs and menus only fade (docs/motion.md), no zoom or slide
- * (review 12#4, eCzIJd9X). They come in through the motion runtime (`motionIn`, the `pop`
+ * (eCzIJd9X). They come in through the motion runtime (`motionIn`, the `pop`
  * preset), which plays only a fade with reduced motion: what each enter animates is recorded as
  * it starts (it may have ended by the time the menu is visible).
  */

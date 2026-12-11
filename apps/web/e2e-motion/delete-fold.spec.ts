@@ -1,10 +1,10 @@
 /**
  * Part of `pnpm motion:check`: Delete in the open task's ⋯ makes the card go where it is; it never
- * shrinks down into its row first (https://app.ensydo.com/t/1z9VTC32). The card over its row
+ * shrinks down into its row first (1z9VTC32). The card over its row
  * (2c) closed into the row it rose from whatever closed it, a trashed task's too: down to the
  * row's strip at full opacity while that row was being covered away, and gone from there; on a
  * busy runner the row was gone a frame before it (motion:check `delete`, a pop;
- * https://app.ensydo.com/t/vImLf9sY).
+ * vImLf9sY).
  */
 import { expect, test } from './fixtures';
 import { DESKTOP, openStage } from './stage';

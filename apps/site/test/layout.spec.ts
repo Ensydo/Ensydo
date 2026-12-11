@@ -1,6 +1,6 @@
 // Layout promises of the marketing pages, checked on the built site at desktop
 // and phone widths (playwright.config.ts): the download page puts this device first, the two privacy
-// cards on the home page share one height (b6364a25), and no page scrolls sideways.
+// cards on the home page share one height, and no page scrolls sideways.
 import { expect, test, type Page } from '@playwright/test';
 
 /** Heights of the elements matching `selector`, in page order. */

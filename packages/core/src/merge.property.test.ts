@@ -107,7 +107,7 @@ describe('merging records of every type', () => {
   });
 
   // (Not contacts yet: their verified mark goes with the key that won each merge, so three
-  // versions can end up verified or not by the order they merge in. https://app.ensydo.com/t/7bZlxrWC)
+  // versions can end up verified or not by the order they merge in. 7bZlxrWC)
   it('is associative', () => {
     fc.assert(
       fc.property(threeOf(TYPES.filter((t) => t !== 'contact')), ([a, b, c]) => {

@@ -14,8 +14,8 @@ import {
 import type { MemoryServer } from './memory-server';
 
 /**
- * About a real account's size (the user's: ~1,500 local records, 25–55 rows on screen; frame
- * telemetry): lists of tasks besides the demo's, and more tasks below the shown
+ * About a real account's size (one in long use: over a thousand local records, a few dozen rows
+ * on screen): lists of tasks besides the demo's, and more tasks below the shown
  * list's own.
  */
 const FILLER_LISTS = 12;

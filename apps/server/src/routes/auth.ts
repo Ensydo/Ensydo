@@ -123,7 +123,7 @@ export const APP_DONE = '/api/auth/app-done';
  * The desktop app's login redirect: a loopback address at the port the app listens on for this
  * login (RFC 8252 §7.3; apps/desktop/src/loopback.ts), which no other program can hold while it
  * does. A private-use scheme such as `ensydo://auth` is no option: any program (and on Android any
- * app) can claim it, getting the code and, with the hand-off, the master key (deep review 01#1).
+ * app) can claim it, getting the code and, with the hand-off, the master key.
  */
 export const desktopCallback = (port: number) => `http://127.0.0.1:${port}/auth`;
 
@@ -1100,7 +1100,7 @@ export function authRoutes({
 
       // Confirms the account's address with the code mailed to it (QTz8rUC7). The code is the
       // account's own (email_codes.user_id): the address's owner can't confirm it for someone who
-      // signed up with it by clicking something (audit 04-02), they'd have to hand them the code.
+      // signed up with it by clicking something, they'd have to hand them the code.
       .post(
         '/auth/email/confirm',
         requireUser,

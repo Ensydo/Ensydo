@@ -1,5 +1,7 @@
 # The Habits page shows what its sidebar switches on
 
+> **Superseded in part** by [2026-12-04: Routines are filed in your own categories](2026-12-04-routines-filed-by-your-categories.md): the page groups every routine, shared ones too, by the user's categories (grouping by list is a view option), and the sidebar filters categories and lists.
+
 The Habits page works like the rest of the app, not as a world of its own (always full width, its
 own panel, a Sections block in the sidebar, a list click that left for Tasks).
 

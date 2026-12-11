@@ -164,7 +164,7 @@ export const FAINT = 2;
 
 /** Text on a solid fill: WCAG AA for small text (a calendar event's title) */
 export const SOLID_NEED = 4.5;
-/** How much of the most chroma a solid has (user 2026-12-03: "a biiit less vibrant") */
+/** How much of the most chroma a solid has (2026-12-03: a little less vibrant) */
 export const SOLID_CHROMA = 0.8;
 /** How much deeper than its fill a solid may get for white text; past that it takes near black
  *  (dark: more, so greens stay deep on the dark page rather than glare) */

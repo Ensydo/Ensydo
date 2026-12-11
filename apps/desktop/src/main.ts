@@ -47,7 +47,6 @@ import {
 import { fetchCalendar } from './calendar';
 import { findLink, isAppUrl, isWebUrl } from './links';
 import { listenForLogin, type LoginListener } from './loopback';
-import { dropOldDataFolder } from './old-data';
 import { APP_ID, APP_ORIGIN, DATA_DIR, HOST, LINK_SCHEME, SCHEME } from './origin';
 import { contentSecurityPolicy, resolveAsset, serveFile } from './serve';
 import { startUpdates, updatesEnabled } from './updates';
@@ -171,12 +170,6 @@ function show() {
 }
 
 function start() {
-  // The data folder from before the rename (src/old-data.ts): only the packaged app's, never in
-  // tests or development (they'd delete a developer's own).
-  if (app.isPackaged && !process.env.ENSYDO_DESKTOP_USER_DATA)
-    dropOldDataFolder(app.getPath('appData'), app.getPath('userData'), (message, err) =>
-      err ? console.warn(message, err) : console.log(message),
-    );
   if (!backupBeforeUpdate()) return;
   // Windows and macOS learn the link scheme here; on Linux the .desktop file declares it
   // (com.ensydo.app.desktop), and a development build would point it at the bare Electron binary.
@@ -257,7 +250,7 @@ function start() {
     return login.port;
   });
   // The account logged out (the web app's native.loggedOut): the copies before updates hold its
-  // data, so they go too (crypto review D-B).
+  // data, so they go too.
   ipcMain.handle('logged-out', (event) => {
     if (isAppUrl(event.senderFrame?.url)) dropBeforeUpdate(app.getPath('userData'));
   });
@@ -319,8 +312,8 @@ function backupBeforeUpdate(): boolean {
   const current = bundledDbVersion(WEB);
   if (current === null) return true;
   const prefs = readPrefs(prefsFile());
-  // Copies of a database from before encryption at rest hold its records in plain text (crypto
-  // review D-B). Before this start's copy, so an update from such a version keeps its own until
+  // Copies of a database from before encryption at rest hold its records in plain text.
+  // Before this start's copy, so an update from such a version keeps its own until
   // the next start.
   try {
     dropPlainCopies(app.getPath('userData'));
@@ -350,7 +343,7 @@ function backupBeforeUpdate(): boolean {
     }
   }
   // Not saved (a full disk, a folder that can't be written): the copy is made again next time,
-  // and the window still opens (audit 09-05).
+  // and the window still opens.
   updatePrefs(prefsFile(), { dbVersion: current });
   return true;
 }

@@ -141,9 +141,13 @@ async function main() {
   // (Also the web build the e2e server serves.)
   if (!args['skip-build'] || !existsSync(APK)) {
     log('building the debug APK (a few minutes)');
-    execFileSync('heavy', [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK], {
-      stdio: 'inherit',
-    });
+    execFileSync(
+      join(import.meta.dirname, '../../../dev/heavy'),
+      [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK],
+      {
+        stdio: 'inherit',
+      },
+    );
   }
   await startServer();
   adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 // While the postgres image initialises a new database, its entrypoint runs a temporary server on
 // the Unix socket only (listen_addresses=''), then restarts it. A `pg_isready` over the socket
 // passes in that window, the app starts, connects over TCP, is refused and exits (1): the gate
-// stacks' "ensydo-1 exited (1)" in release run 4181 and motion run 4274 (task 9lfFNjCd). So every
+// stacks' "ensydo-1 exited (1)" in a release run and a motion run (task 9lfFNjCd). So every
 // readiness check asks over TCP, as the app connects.
 const FILES = ['compose.example.yaml', 'dev/compose.e2e.yaml', 'dev/db.sh'];
 

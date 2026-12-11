@@ -241,7 +241,7 @@ describe('re-authentication', () => {
   });
 });
 
-describe('API keys and agents (01#2)', () => {
+describe('API keys and agents', () => {
   it('are made only right after a sign-in, and the person hears about each', async () => {
     const { c, id, email } = await signedIn('ra-keys');
     await stale(id);
@@ -341,7 +341,7 @@ describe('sign-in notice', () => {
     expect(sent[0]!.text).toContain('Your account signs in with: your password, 1 passkey.');
   });
 
-  it('goes only to a confirmed address (01#6)', async () => {
+  it('goes only to a confirmed address', async () => {
     const c = new Client(app);
     const email = `${name('ra-unconfirmed')}@example.test`;
     await signUp(c, { email, password: 'hunter22' });

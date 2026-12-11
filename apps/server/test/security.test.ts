@@ -268,7 +268,7 @@ describe('verified emails', () => {
     expect(await again.json()).toEqual({ error: 'already_verified' });
   });
 
-  it('confirms only the account that asked for the code (audit 04-02)', async () => {
+  it('confirms only the account that asked for the code', async () => {
     // Mallory signs up with Bob's address and asks for a code, which reaches Bob: typed into his
     // own (unconfirmed) account, it confirms nothing.
     const mail = email();
@@ -319,7 +319,7 @@ describe('verified emails', () => {
     expect(await verified({ email: mail })).toBe(false);
   });
 
-  it("doesn't let a code confirm an address it wasn't sent to (audit 04-03)", async () => {
+  it("doesn't let a code confirm an address it wasn't sent to", async () => {
     // A code asked for the old address must not confirm the address the account has since (it
     // came from single sign-on then; any change of the address now).
     const [mine, theirs] = [email(), email()];
@@ -343,7 +343,7 @@ describe('profile spaces', () => {
     const profile = (
       (await (await ann.json('/api/profile/space', 'POST', {})).json()) as { id: string }
     ).id;
-    // People Ann shares a list with (a profile goes only to them, audit 04-01).
+    // People Ann shares a list with (a profile goes only to them).
     const list = randomUUID();
     await sql`insert into spaces (id, kind) values (${list}, 'list')`;
     await sql`insert into space_members (space_id, user_id, role) values
@@ -370,7 +370,7 @@ describe('profile spaces', () => {
   });
 });
 
-// A page on another subdomain (a lab, another app of the same site) is same-site, so the Lax session
+// A page on another subdomain (a preview, another app of the same site) is same-site, so the Lax session
 // cookie goes along with its requests.
 describe('writes with the session cookie from other pages', () => {
   const pull = encodeWire({ protocol: SYNC_PROTOCOL, cursors: {} });

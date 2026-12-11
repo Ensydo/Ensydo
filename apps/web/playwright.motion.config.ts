@@ -5,8 +5,8 @@ import { leaseTestInstance } from '../server/dev/test-lease';
  * `pnpm motion:check`: plays every motion lab scenario (src/lib/motion-lab) slowed down with real
  * input and fails on what a person would see as a jump (probe.ts). Needs no API server: the stage
  * runs on demo data, so a plain `vite dev` serves it. MOTION_BASE_URL uses one that's running
- * already (e.g. http://127.0.0.1:58005); otherwise one is started on 8797 + 10·TEST_INSTANCE.
- * See .claude/skills/motion/SKILL.md.
+ * already (e.g. http://127.0.0.1:5173); otherwise one is started on 8797 + 10·TEST_INSTANCE.
+ * See docs/motion.md.
  */
 const external = process.env.MOTION_BASE_URL;
 // TEST_INSTANCE leased for this run, `auto` picks one (apps/server/dev/test-lease.ts).

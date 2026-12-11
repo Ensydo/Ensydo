@@ -887,7 +887,7 @@ function parseDates(
   const rest = rep ? cut(m, rep.start, rep.end, ' ') : m;
   const found = parseDate(masked(rest, off), now, locale);
   // A repeat phrase read only in part stays text, with the date in it: better no rule than a
-  // wrong one (review 06#4).
+  // wrong one.
   const half = halfRead(masked(rest, off), rep ? rep.start : null, found);
   if (half) return parseDates(m, now, locale, [...off, typed(rest, half[0], half[1])]);
   const dated = found && {
@@ -1016,7 +1016,7 @@ function dayPartAlone(text: string, now: Date, whole = false): Found | null {
   const time = DAY_PARTS[part]!;
   const today = localDate(now);
   const nowAt = clockAt(now);
-  // "in the evening" typed at 19:00 is this evening, not tomorrow's, until it's late (review 06#10)
+  // "in the evening" typed at 19:00 is this evening, not tomorrow's, until it's late
   const thisEvening = time <= nowAt && nowAt < LATE && (part === 'evening' || part === 'abends');
   const date = time > nowAt || thisEvening ? today : addDays(today, 1);
   const start = found.index!;
@@ -1044,7 +1044,7 @@ const EVENING_WORDS = /(?<![\p{L}])(?:tonight|this evening|heute abends?)(?![\p{
 
 /**
  * "tonight" and the like mean Today's "This Evening" part: today, whatever time it is, without a
- * time unless one is written next to it ("tonight 8pm", "heute Abend 20 Uhr"; review 06#10).
+ * time unless one is written next to it ("tonight 8pm", "heute Abend 20 Uhr").
  */
 function parseDate(
   text: string,
@@ -1238,7 +1238,7 @@ const NOW_WORDS = /^(right\s+)?now$|^jetzt$/i;
 
 /**
  * A short day name ("Do", "So", "sun") alone as the first word with more after it is text: "Do
- * the dishes", "So ein Mist", "Sat prep" (review 06#3). Elsewhere, or
+ * the dishes", "So ein Mist", "Sat prep". Elsewhere, or
  * with more date words ("Do 15 Uhr"), it's still the day.
  */
 const SHORT_DAY = /^(?:mo|di|mi|do|fr|sa|so|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?$/i;
@@ -1435,8 +1435,8 @@ function parseDateWords(text: string, now: Date, locale: Reading, whole = false)
   const minute = start.get('minute') ?? 0;
   let time = clock ? `${pad(hour)}:${pad(minute)}` : null;
   let morning: string | undefined;
-  // "call mom at 5" without am/pm: whichever of 5:00 and 17:00 comes next, as Todoist reads it
-  // (chrono takes 5 a.m., tomorrow once it's past; review 06#2). A day named keeps chrono's.
+  // "call mom at 5" without am/pm: whichever of 5:00 and 17:00 comes next
+  // (chrono takes 5 a.m., tomorrow once it's past). A day named keeps chrono's.
   if (
     time &&
     hour >= 1 &&

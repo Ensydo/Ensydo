@@ -38,7 +38,7 @@ so the next round starts from it.
   `tints.ts`, the tokens mirror). If a generated colour looks wrong or fails contrast, propose a
   change to the configurator's settings; never hand-pick an override.
 - **"Brand gradient" means the full gradient as the fill** (`brand-mark`, Button's `brand`), not
-  a faint tint of it (user, 2026-12-07, Support Ensydo).
+  a faint tint of it (2026-12-07, Support Ensydo).
 - **Contrast for brand shapes is judged by eye.** Bright, saturated colours on white are fine for
   bold shapes; flag a low ratio only when it breaks the read at its real size.
 
@@ -48,8 +48,8 @@ so the next round starts from it.
   shared primitive there. No hand-rolled classes, sizes or raw `<button>`s at the call site.
 - **Areas always show their icon in their colour** (`AreaIcon`, `ListIcon`) wherever an area is
   named: pickers, selects, menus, move-to lists, chips. A bare area name is a bug.
-- **The phone header's pill always shows the list's title**, never the section scrolled to (user,
-  gJnCcgLc): sections are jumped to from the bar's quick switcher.
+- **The phone header's pill always shows the list's title**, never the section scrolled to
+  (gJnCcgLc): sections are jumped to from the bar's quick switcher.
 - **The app icon keeps a readable tick** in every variant.
 - **Prices are flat** in every currency (no .99).
 - **The phone's bar (the pill and +) is app chrome, not part of a screen**: a transition between

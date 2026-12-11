@@ -29,10 +29,6 @@ Where UI pieces come from. Check versions when adding something.
 | Quick add with dates                 | [chrono-node](https://github.com/wanasit/chrono) (en, de partly; TypeScript) or extras NLPDateInput (`yeezy-dates`) | chrono-node is in use (`packages/core`). It returns the matched text span, so the date can be cut out of the title                                                                                                         |
 | Recurring tasks                      | [rrule](https://github.com/jkbrzt/rrule) (RFC 5545)                                                                 | Floating times fit our due dates; time zones need care                                                                                                                                                                     |
 
-## Svelte MCP
-
-The official [Svelte MCP server](https://svelte.dev/docs/ai/overview) is configured in `.mcp.json` (remote, `https://mcp.svelte.dev/mcp`). See AGENTS.md for how to use it.
-
 ## In use
 
 - **Emoji picker:** our own (`components/app/EmojiPicker.svelte`, logic in `lib/emoji.ts`), with data from `@emoji-mart/data` (bundled, no CDN). It replaced shadcn-svelte-extras' Emoji Picker, which re-rendered every emoji on each switch (about a second), lacked a scrollbar and ignored the skin tone for the chosen emoji. Category bar, sticky headings, skin tone, recents.

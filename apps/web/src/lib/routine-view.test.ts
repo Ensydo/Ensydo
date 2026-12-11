@@ -278,50 +278,50 @@ describe('chores', () => {
   });
 
   it('says who did it last, credited to whom it was for', () => {
-    const names = (id: string) => ({ kathi: 'Kathi', chris: 'Christoph' })[id] ?? id;
+    const names = (id: string) => ({ sam: 'Sam', robin: 'Robin' })[id] ?? id;
     const h = habit(
       { kind: 'chore', often: chore(1, 'day') },
       {},
       {
         listId: 'l',
         byPerson: {
-          chris: { '2026-10-04': { count: 1, for: 'kathi' } },
-          kathi: { '2026-10-01': { count: 1 } },
+          robin: { '2026-10-04': { count: 1, for: 'sam' } },
+          sam: { '2026-10-01': { count: 1 } },
         },
       },
     );
-    expect(lastText(h, TODAY, 'chris', names)).toBe('Last: Kathi, 25 days ago');
+    expect(lastText(h, TODAY, 'robin', names)).toBe('Last: Sam, 25 days ago');
     const mine = habit(
       { kind: 'chore', often: chore() },
       {},
-      { listId: 'l', byPerson: { chris: { [TODAY]: { count: 1 } } } },
+      { listId: 'l', byPerson: { robin: { [TODAY]: { count: 1 } } } },
     );
-    expect(lastText(mine, TODAY, 'chris', names)).toBe('Last: you, today');
-    expect(lastText(habit({ kind: 'chore', often: chore() }), TODAY, 'chris', names)).toBeNull();
+    expect(lastText(mine, TODAY, 'robin', names)).toBe('Last: you, today');
+    expect(lastText(habit({ kind: 'chore', often: chore() }), TODAY, 'robin', names)).toBeNull();
     expect(daysAgo('2026-10-28', TODAY)).toBe('yesterday');
   });
 
   it('says whose turn it is, and what a check-in does to it', () => {
-    const names = (id: string) => ({ kathi: 'Kathi', chris: 'Christoph' })[id] ?? id;
-    const who: HabitWho = { mode: 'turns', members: ['kathi', 'chris'] };
-    // Christoph did it last: Kathi's turn.
+    const names = (id: string) => ({ sam: 'Sam', robin: 'Robin' })[id] ?? id;
+    const who: HabitWho = { mode: 'turns', members: ['sam', 'robin'] };
+    // Robin did it last: Sam's turn.
     const h = habit(
       { kind: 'chore', often: chore(), who },
       {},
       {
         listId: 'l',
-        byPerson: { chris: { '2026-10-25': { count: 1 } }, kathi: { '2026-10-18': { count: 1 } } },
+        byPerson: { robin: { '2026-10-25': { count: 1 } }, sam: { '2026-10-18': { count: 1 } } },
       },
     );
-    const people = ['chris', 'kathi'];
-    expect(turnFor(h, people)).toBe('kathi');
-    expect(turnText('kathi', 'chris', names)).toBe("Kathi's turn");
-    expect(turnText('chris', 'chris', names)).toBe('Your turn');
+    const people = ['robin', 'sam'];
+    expect(turnFor(h, people)).toBe('sam');
+    expect(turnText('sam', 'robin', names)).toBe("Sam's turn");
+    expect(turnText('robin', 'robin', names)).toBe('Your turn');
     // Members not loaded yet: no name to say
-    expect(turnText('kathi', 'chris', () => '')).toBeNull();
-    // Ticked off for her: the next turn is Christoph's. He did it for her: it stays hers.
-    expect(turnAfter(h, TODAY, 'kathi', 'chris', people)).toBe('chris');
-    expect(turnAfter(h, TODAY, 'chris', 'chris', people)).toBe('kathi');
+    expect(turnText('sam', 'robin', () => '')).toBeNull();
+    // Ticked off for her: the next turn is Robin's. He did it for her: it stays hers.
+    expect(turnAfter(h, TODAY, 'sam', 'robin', people)).toBe('robin');
+    expect(turnAfter(h, TODAY, 'robin', 'robin', people)).toBe('sam');
     expect(turnFor(habit({ kind: 'chore', often: chore(), who }), people)).toBeNull();
   });
 });
@@ -436,96 +436,96 @@ describe('todayRoutines', () => {
   });
 
   it('shows a shared chore to whoever’s it is', () => {
-    const people = () => ['chris', 'kathi'];
+    const people = () => ['robin', 'sam'];
     const one = habit(
-      { kind: 'chore', often: chore(), who: { mode: 'one', person: 'kathi' } },
+      { kind: 'chore', often: chore(), who: { mode: 'one', person: 'sam' } },
       {},
       { name: 'one', listId: 'l', byPerson: {} },
     );
-    // Christoph did it longest ago: his turn.
+    // Robin did it longest ago: his turn.
     const turns = habit(
       {
         kind: 'chore',
         often: chore(),
-        who: { mode: 'turns', members: ['kathi', 'chris'] } as HabitWho,
+        who: { mode: 'turns', members: ['sam', 'robin'] } as HabitWho,
       },
       {},
       {
         name: 'turns',
         listId: 'l',
-        byPerson: { chris: { '2026-10-10': { count: 1 } }, kathi: { '2026-10-15': { count: 1 } } },
+        byPerson: { robin: { '2026-10-10': { count: 1 } }, sam: { '2026-10-15': { count: 1 } } },
       },
     );
-    expect(todayRoutines([one, turns], TODAY, 'chris', people).map((x) => x.habit.id)).toEqual([
+    expect(todayRoutines([one, turns], TODAY, 'robin', people).map((x) => x.habit.id)).toEqual([
       'turns',
     ]);
-    expect(todayRoutines([one, turns], TODAY, 'kathi', people).map((x) => x.habit.id)).toEqual([
+    expect(todayRoutines([one, turns], TODAY, 'sam', people).map((x) => x.habit.id)).toEqual([
       'one',
     ]);
   });
 });
 
 describe('tapPlan', () => {
-  const who = { mode: 'turns', members: ['kathi', 'chris'] } as HabitWho;
-  const people = ['chris', 'kathi'];
+  const who = { mode: 'turns', members: ['sam', 'robin'] } as HabitWho;
+  const people = ['robin', 'sam'];
   const shared = (byPerson: Record<string, Record<string, Day>>, w: HabitWho = who) =>
     habit({ kind: 'chore', often: chore(), who: w }, {}, { listId: 'l', byPerson });
 
   it('asks before a slip, and writes a Do routine’s tap', () => {
-    expect(tapPlan(habit({ kind: 'avoid' }), TODAY, 'chris', undefined)).toEqual({ ask: 'slip' });
-    expect(tapPlan(habit({}), TODAY, 'chris', undefined)).toEqual({
+    expect(tapPlan(habit({ kind: 'avoid' }), TODAY, 'robin', undefined)).toEqual({ ask: 'slip' });
+    expect(tapPlan(habit({}), TODAY, 'robin', undefined)).toEqual({
       write: { count: 1, skipped: false },
       toast: false,
     });
   });
 
   it('asks who did a chore on someone else’s turn, says "Done by you" on the user’s own', () => {
-    // Christoph did it last: Kathi's turn.
-    const hers = shared({ chris: { '2026-10-25': { count: 1 } } });
-    expect(tapPlan(hers, TODAY, 'chris', people)).toEqual({ ask: 'who', turn: 'kathi' });
-    expect(tapPlan(hers, TODAY, 'kathi', people)).toEqual({
+    // Robin did it last: Sam's turn.
+    const hers = shared({ robin: { '2026-10-25': { count: 1 } } });
+    expect(tapPlan(hers, TODAY, 'robin', people)).toEqual({ ask: 'who', turn: 'sam' });
+    expect(tapPlan(hers, TODAY, 'sam', people)).toEqual({
       write: { count: 1, skipped: false, for: null },
       toast: true,
     });
     // Always one person: someone else's, so asked too; Anyone: never asked.
-    const one = shared({}, { mode: 'one', person: 'kathi' });
-    expect(tapPlan(one, TODAY, 'chris', people)).toEqual({ ask: 'who', turn: 'kathi' });
+    const one = shared({}, { mode: 'one', person: 'sam' });
+    expect(tapPlan(one, TODAY, 'robin', people)).toEqual({ ask: 'who', turn: 'sam' });
     const anyone = shared({}, { mode: 'anyone' });
-    expect(tapPlan(anyone, TODAY, 'chris', people)).toMatchObject({ toast: true });
+    expect(tapPlan(anyone, TODAY, 'robin', people)).toMatchObject({ toast: true });
   });
 
   it('writes without asking outside shared lists, once done, and while members load', () => {
     const own = habit({ kind: 'chore', often: chore(), who }, {});
-    expect(tapPlan(own, TODAY, 'chris', undefined)).toMatchObject({ toast: false });
-    // Done today by Kathi: the tap takes the user's own share back, nothing asked.
-    const done = shared({ kathi: { [TODAY]: { count: 1 } } });
-    expect(tapPlan(done, TODAY, 'chris', people)).toEqual({
+    expect(tapPlan(own, TODAY, 'robin', undefined)).toMatchObject({ toast: false });
+    // Done today by Sam: the tap takes the user's own share back, nothing asked.
+    const done = shared({ sam: { [TODAY]: { count: 1 } } });
+    expect(tapPlan(done, TODAY, 'robin', people)).toEqual({
       write: { count: 0, skipped: false, for: null },
       toast: false,
     });
     // Members not fetched yet: only the user is known, so nobody else's turn to ask about.
-    const hers = shared({ chris: { '2026-10-25': { count: 1 } } });
-    expect(tapPlan(hers, TODAY, 'chris', ['chris'])).toMatchObject({ toast: false });
+    const hers = shared({ robin: { '2026-10-25': { count: 1 } } });
+    expect(tapPlan(hers, TODAY, 'robin', ['robin'])).toMatchObject({ toast: false });
   });
 
   it('lists a list’s people without agents, the user first, none while loading', () => {
-    expect(listPeople([], 'chris')).toBeUndefined();
+    expect(listPeople([], 'robin')).toBeUndefined();
     expect(
       listPeople(
-        [{ id: 'kathi' }, { id: 'bot', agentOf: 'kathi' }, { id: 'chris', agentOf: null }],
-        'chris',
+        [{ id: 'sam' }, { id: 'bot', agentOf: 'sam' }, { id: 'robin', agentOf: null }],
+        'robin',
       ),
-    ).toEqual(['chris', 'kathi']);
+    ).toEqual(['robin', 'sam']);
     // Who only watches takes no turns (6p0xZrPZ); with only them, the user alone.
-    expect(listPeople([{ id: 'kathi' }, { id: 'jonas', role: 'viewer' }], 'chris')).toEqual([
-      'chris',
-      'kathi',
+    expect(listPeople([{ id: 'sam' }, { id: 'jonas', role: 'viewer' }], 'robin')).toEqual([
+      'robin',
+      'sam',
     ]);
-    expect(listPeople([{ id: 'jonas', role: 'viewer' }], 'chris')).toEqual(['chris']);
+    expect(listPeople([{ id: 'jonas', role: 'viewer' }], 'robin')).toEqual(['robin']);
   });
 });
 
-describe('part done as a pie (the user, 2026-11-27)', () => {
+describe('part done as a pie', () => {
   it('fills a partial day by its share done, and leaves the other days to their fill', () => {
     const h = habit({ goal: { per: 'day', count: 3 } }, { [TODAY]: { count: 2 } });
     expect(dayPie(h, TODAY, 'partial').style).toContain('conic-gradient(currentColor 240deg');

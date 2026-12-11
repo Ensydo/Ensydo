@@ -40,7 +40,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Quick add over whatever is on screen (like TickTick's): a card at the bottom with the keyboard
+ * Quick add over whatever is on screen: a card at the bottom with the keyboard
  * up, the app doesn't open. A title, always the Inbox: dates, "~list", #tags and !priorities are
  * typed (the app's quick-add parser saves it), everything else is "Open in app". Shared or selected
  * text also shows its link and description.
@@ -109,7 +109,7 @@ class QuickAddActivity : Activity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val speak = speakAtStart(intent)
-        // Only from the app's own notification: any app can start this activity (13#6).
+        // Only from the app's own notification: any app can start this activity.
         handsFree = speak && intent.getBooleanExtra(EXTRA_HANDS_FREE, false) &&
             componentName.className == HANDS_FREE
         window.setSoftInputMode(

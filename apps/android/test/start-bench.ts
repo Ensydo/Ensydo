@@ -10,7 +10,7 @@
  * http://localhost:<8790 + 10 × TEST_INSTANCE>`). Per APK: installed fresh, logged in as a user
  * with 25 tasks (made with the CLI), then force-stopped and started again `--runs` times; the
  * APKs take turns, so drift (the emulator warming up, other sessions' load) hits all alike.
- * The emulator's Keystore is software and its CPU the box's: compare builds, not with phones.
+ * The emulator's Keystore is software and its CPU the host's: compare builds, not with phones.
  * Needs Postgres for the e2e server (`pnpm db:up`).
  *
  * The Keystore calls before the first screen (`ensydo:vault` measures: count, round trips, queued,

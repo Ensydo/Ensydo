@@ -80,7 +80,7 @@
      Page colours are written as exact 8-bit sRGB: a value between two steps is drawn rounded in
      GPU-painted layers (rows, the title) and unrounded where Chromium fills empty page, and a
      desktop colour pipeline (HDR, ICC profile, 10-bit) shows the two as faint boxes (seen on
-     Fedora with an RTX 3070). */
+     Linux with a desktop GPU). */
   --background: rgb(255 255 255);
   --foreground: oklch(0.145 0 0);
   --card: var(--background);
@@ -649,7 +649,7 @@ html[data-density='roomy'] {
   --task-row-pt: round(0.625rem, 1px);
   --task-row-pb: round(0.625rem, 1px);
 }
-/* Desktop rows sit closer (34px at 17px text, Things-like); phones keep room for the thumb. The
+/* Desktop rows sit closer (34px at 17px text); phones keep room for the thumb. The
    padding is 2.5 px above and below (/dev/type-tune): as 3 above and 2 below, so
    what's in a row rests on whole pixels too and a title gliding out of it (an opening card)
    starts and ends on one; drawn at rest, the two are the same pixels. */
@@ -1854,7 +1854,7 @@ html[data-scroll-edge='fade'] .scroll-edge {
     translate var(--motion-move) var(--ease-out);
 }
 /* (brA9mCfX) + New Task · Note: the list's own row too only while the pointer is over
-   the list, not always (the user, 2026-12-02); its keys show in their tooltips. */
+   the list, not always (2026-12-02); its keys show in their tooltips. */
 :root[data-pointer='mouse']
   [data-add-row][data-kinds][data-fallback]:not(
     :has(
@@ -2104,7 +2104,7 @@ html[data-scroll-edge='fade'] .scroll-edge {
 }
 
 /* …and the UI kit's dialogs, menus, popovers, sheets and tooltips (tw-animate-css's enter and exit)
-   only fade too, as docs/motion.md asks: no zoom, slide or turn (review 12#4, eCzIJd9X). */
+   only fade too, as docs/motion.md asks: no zoom, slide or turn (eCzIJd9X). */
 :where(html[data-motion='reduced']) :is([class*='animate-in'], [class*='animate-out']) {
   --tw-enter-scale: 1;
   --tw-exit-scale: 1;

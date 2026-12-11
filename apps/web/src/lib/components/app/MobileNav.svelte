@@ -1770,7 +1770,7 @@
   .pill-side.pill-here {
     color: var(--foreground);
   }
-  /* The 5-tab bar (eL4NR16K, the user's pick in /dev/bar5): the four places and Browse in the
+  /* The 5-tab bar (eL4NR16K, the pick in /dev/bar5): the four places and Browse in the
      pill, 22 px from the screen's sides and bottom; + a round button floating above the pill's
      right end, its right edge on the pill's (22 px from the screen's), --plus-lift above it.
      (Before, qmIbds9u: + the pill's height to its right.) */
@@ -1870,7 +1870,7 @@
         );
   }
   /* Dark: the pill a shade lighter than the islands' material, 3 % of the ink in it (light keeps
-     the page's white pill, user 2026-12-01). --bar-pop: the material outside it, so the pill's
+     the page's white pill, 2026-12-01). --bar-pop: the material outside it, so the pill's
      own can be mixed from it. */
   nav[data-pill-plus] {
     --bar-pop: var(--island-bg, var(--popover));
@@ -2033,7 +2033,7 @@
   }
   /* What a card's grow and shrink moves stays on its own compositor layer for good, not only
      while it moves: when those layers ended with the motion, Chrome folded them back into the
-     bar's and drew it anew, and the user's phone showed that frame half drawn, the card's fill
+     bar's and drew it anew, and a real phone showed that frame half drawn, the card's fill
      gone above a line with the list through it (Iy2s83ov; docs/motion.md, "Layers that end with
      the motion…"). */
   .pill-shape,

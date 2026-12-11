@@ -72,7 +72,7 @@ export function sharingRoutes({ config, sql, mail, feed, counter, requireUser }:
     DAY_MS,
   );
   /**
-   * Profile shares per sender and day (audit 04-01): one per person in the sender's shared lists,
+   * Profile shares per sender and day: one per person in the sender's shared lists,
    * sent again only after the identity reset or after leaving and sharing again.
    */
   const profileShares = new SharedLimiter(
@@ -132,7 +132,7 @@ export function sharingRoutes({ config, sql, mail, feed, counter, requireUser }:
         from: from.email,
         what,
       });
-    // No confirmation link (audit 04-02): it would confirm the address for whoever signed up
+    // No confirmation link: it would confirm the address for whoever signed up
     // with it. The account confirms with a code it asks for itself (QTz8rUC7).
     return emailShareNotice(mail, config.appUrl, {
       to: account.email,

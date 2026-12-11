@@ -47,7 +47,7 @@ describe('sealing a link', () => {
     expect(await openViewLink(key, sealed, { space: L, link: K })).toEqual(content(L, K));
   });
 
-  it("opens a blob sealed with todo's label before (todo-dev's links), still bound to its link", async () => {
+  it("opens a blob sealed with todo's label before (an unreleased build's links), still bound to its link", async () => {
     const { secret } = await newViewLink();
     const key = (await viewLinkSecret(secret))!;
     const s = await sodium();
@@ -322,7 +322,7 @@ describe('a list’s link', () => {
 
   it('gone from the server without this device turning it off: noted, and the key rotated', async () => {
     // Turned off on another device (which rotates too; one more version does no harm), or a
-    // turn-off here that stopped right after the server deleted it (audit 02-08).
+    // turn-off here that stopped right after the server deleted it.
     const { s, links, engine, list, version } = await setUp();
     await createViewLink(s, list, null);
     links.delete(list);

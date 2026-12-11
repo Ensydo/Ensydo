@@ -68,12 +68,6 @@ describe('cli', () => {
     expect(printed).toEqual(['0.1.1', '### Fixes\n\n- two\n']);
   });
 
-  it('the release steps need TOKEN and API', async () => {
-    vi.stubEnv('TOKEN', '');
-    await expect(main(['prune'])).rejects.toThrow(/needs the env TOKEN and API/);
-    vi.unstubAllEnvs();
-  });
-
   it('gate prints the verdict of a Playwright run and its rerun alone', async () => {
     const t = '[chromium] › e2e/a.spec.ts:3:1 › a';
     const full = join(dir, 'full.log');

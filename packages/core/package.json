@@ -16,7 +16,8 @@
     "./uuid": "./src/uuid.ts",
     "./wire": "./src/wire.ts",
     "./storage-cases": "./src/sync/storage-cases.ts",
-    "./fuzz": "./src/fuzz.ts"
+    "./fuzz": "./src/fuzz.ts",
+    "./forge": "./src/forge.ts"
   },
   "scripts": {
     "check": "tsgo -p .",

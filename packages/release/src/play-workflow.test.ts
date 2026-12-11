@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// release.yaml's `play` job and play.yaml (RDNowZFa), cut like apps/android/scripts
-// release-workflow.test.ts does: jobs at their `  <name>:` line without comment lines, steps at
-// `- name:`. Here, not there: a change in apps/android makes the next release an APK update.
-const read = (f: string) =>
-  readFileSync(new URL(`../../../.gitea/workflows/${f}`, import.meta.url), 'utf8');
-const workflow = read('release.yaml');
+// release.yml's `play` job (RDNowZFa), cut like apps/android/scripts release-workflow.test.ts
+// does: jobs at their `  <name>:` line without comment lines, steps at `- name:`. Here, not
+// there: a change in apps/android makes the next release an APK update.
+const workflow = readFileSync(
+  new URL('../../../.github/workflows/release.yml', import.meta.url),
+  'utf8',
+);
 const jobs = new Map(
   workflow
     .slice(workflow.indexOf('\njobs:\n'))
@@ -23,10 +24,6 @@ const stepsOf = (job: string) =>
 const runOf = (text: string) => text.slice(text.indexOf('run:'));
 
 describe('the Google Play upload (RDNowZFa)', () => {
-  const byHand = readFileSync(
-    new URL('../../../.gitea/workflows/play.yaml', import.meta.url),
-    'utf8',
-  );
   const steps = stepsOf('play');
   const step = (name: string) => steps.find((s) => s.name === name)!.text;
 
@@ -56,24 +53,8 @@ describe('the Google Play upload (RDNowZFa)', () => {
     for (const name of ['Install', 'Upload to Google Play'])
       expect(step(name)).toMatch(/if: steps\.key\.outputs\.set == 'true'/);
     expect(runOf(step('Upload to Google Play'))).toMatch(
-      /^run: node packages\/release\/src\/cli\.ts play-upload "\$TAG"\n/,
+      /^run: node packages\/release\/src\/gh-release\.ts play-upload "\$TAG"\n/,
     );
-  });
-
-  it('is the same job in play.yaml, for any release by hand', () => {
-    const code = (text: string) =>
-      text
-        .split('\n')
-        .filter((l) => l.trim() && !/^\s*#/.test(l))
-        .join('\n')
-        .trimEnd();
-    const own = code(byHand.slice(byHand.indexOf('\n  play:\n') + 1));
-    const fromRelease = jobs
-      .get('play')!
-      .replace(/ {4}needs: .*\n {4}if: .*\n/, '')
-      .replace('${{ needs.version.outputs.tag }}', '${{ inputs.tag }}')
-      .replace('${{ needs.version.outputs.sha }}', '${{ github.sha }}');
-    expect(own).toBe(code(fromRelease));
   });
 });
 
@@ -92,9 +73,9 @@ describe('the release tool without an install', () => {
           .map((m) => m[1]!)
           .some((p) => !p.startsWith('node:') && !p.startsWith('.')),
       );
-    // notes, prune and the gates run the tool with no node_modules.
+    // notes, latest and the gates run the tool with no node_modules.
     expect(withPackages).toEqual(['play-google.ts']);
-    expect(readFileSync(new URL('cli.ts', dir), 'utf8')).toContain(
+    expect(readFileSync(new URL('gh-release.ts', dir), 'utf8')).toContain(
       "await import('./play-google.ts')",
     );
   });

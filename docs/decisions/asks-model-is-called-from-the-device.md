@@ -1,13 +1,13 @@
 # Ask's model is called from the device
 
-- **Ask (the AI plan, https://app.ensydo.com/t/RDDu4kBq) sends its requests straight from the
+- **Ask (the AI assistant) sends its requests straight from the
   device to the model the person set up** (`apps/web/src/lib/ai/`): a home computer's Ollama or LM
   Studio, or a cloud API with their own key (Anthropic, OpenAI, Mistral; "Other", any
   OpenAI-compatible server, only in the apps). No Ensydo server runs a model or relays a request.
   **Why:** the server must never see content; a relay would see every question and task.
 - **The key and what was sent stay on the device**, sealed with its storage key in a database of
   their own (`<account db>-ai`), deleted at logout; "What was sent" keeps each request 30 days.
-  Not synced. **Why:** decided with the plan (per-device setup, Ask history not synced); a key
+  Not synced. **Why:** Ask is set up per device and its history isn't synced; a key
   that syncs would reach devices where it was never typed.
 - **The first request to a place asks first**, naming the provider and the shared lists whose
   tasks go too, and asks again when a shared list it didn't name would go. A home computer gets

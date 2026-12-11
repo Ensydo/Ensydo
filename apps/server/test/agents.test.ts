@@ -268,14 +268,14 @@ describe('agents', () => {
   });
 
   it("join someone else's list through their person, an editor; they invite nobody", async () => {
-    // As with agents@: Ann owns the list, Chris edits it and adds his agent.
-    const [ann, chris, bob, dana] = [
+    // As with agents@: Ann owns the list, Carol edits it and adds his agent.
+    const [ann, carol, bob, dana] = [
       await person(),
       await person(),
       await person(),
       await person(),
     ];
-    const agent = await paired(chris);
+    const agent = await paired(carol);
     const list = randomUUID();
     await push(ann, [rec(list, list)]);
     const sharesUrl = `/api/spaces/${list}/shares`;
@@ -290,26 +290,26 @@ describe('agents', () => {
       );
       return share;
     };
-    for (const c of [chris, bob]) {
+    for (const c of [carol, bob]) {
       expect((await ann.json(sharesUrl, 'POST', invite(c.id))).status).toBe(204);
       await accept(c);
     }
     const members = async () =>
       (await (await ann.request(`/api/spaces/${list}/members`)).json()) as MembersResponse;
 
-    // Chris, an editor, invites a person and his own agent; Bob can't add Chris's agent.
-    expect((await chris.json(sharesUrl, 'POST', invite(dana.id))).status).toBe(204);
+    // Carol, an editor, invites a person and his own agent; Bob can't add Carol's agent.
+    expect((await carol.json(sharesUrl, 'POST', invite(dana.id))).status).toBe(204);
     expect((await members()).invited).toEqual([
-      expect.objectContaining({ id: dana.id, invitedBy: chris.id }),
+      expect.objectContaining({ id: dana.id, invitedBy: carol.id }),
     ]);
     const bobs = await bob.json(sharesUrl, 'POST', invite(agent.id));
     expect(await bobs.json()).toEqual({ error: 'not_your_agent' });
-    expect((await chris.json(sharesUrl, 'POST', invite(agent.id))).status).toBe(204);
+    expect((await carol.json(sharesUrl, 'POST', invite(agent.id))).status).toBe(204);
     const joined = await accept(agent.client);
-    expect(joined.from.id).toBe(chris.id);
+    expect(joined.from.id).toBe(carol.id);
     expect((await members()).members.map((m) => [m.id, m.role])).toEqual([
       [ann.id, 'owner'],
-      [chris.id, 'editor'],
+      [carol.id, 'editor'],
       [bob.id, 'editor'],
       [agent.id, 'editor'],
     ]);
@@ -322,19 +322,19 @@ describe('agents', () => {
     await sql`update space_members set role = 'viewer' where space_id = ${list} and user_id = ${bob.id}`;
     expect((await bob.json(sharesUrl, 'POST', invite(randomUUID()))).status).toBe(403);
     const key = { to: bob.id, kind: 'key', sealed: 'AnNlYWxlZA==' };
-    expect((await chris.json(sharesUrl, 'POST', key)).status).toBe(403);
+    expect((await carol.json(sharesUrl, 'POST', key)).status).toBe(403);
 
-    // Chris withdraws his own invitation, not the owner's, and removes nobody else...
+    // Carol withdraws his own invitation, not the owner's, and removes nobody else...
     const remove = (c: Pick<Bearer, 'request'>, who: string) =>
       c.request(`/api/spaces/${list}/members/${who}`, { method: 'DELETE' });
-    expect((await remove(chris, dana.id)).status).toBe(204);
+    expect((await remove(carol, dana.id)).status).toBe(204);
     expect((await members()).invited).toEqual([]);
     await ann.json(sharesUrl, 'POST', invite(dana.id));
-    expect((await remove(chris, dana.id)).status).toBe(403);
-    expect((await remove(chris, bob.id)).status).toBe(403);
+    expect((await remove(carol, dana.id)).status).toBe(403);
+    expect((await remove(carol, bob.id)).status).toBe(403);
     expect((await remove(bob, agent.id)).status).toBe(403);
     // ...but takes his agent out.
-    expect((await remove(chris, agent.id)).status).toBe(204);
+    expect((await remove(carol, agent.id)).status).toBe(204);
     expect((await members()).members.map((m) => m.id)).not.toContain(agent.id);
   });
 

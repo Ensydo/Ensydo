@@ -1,4 +1,4 @@
-# The Flatpak (Desktop 4, https://app.ensydo.com/t/u4ugjFWj). build.sh builds it in a container
+# The Flatpak (Desktop 4, u4ugjFWj). build.sh builds it in a container
 # from the built app (pnpm --filter @ensydo/desktop build): `dist/` and Electron's own Linux build,
 # pinned by checksum in electron.json (build.sh writes it from package.json's electron version).
 # All sources are declared, so the build itself runs offline. README.md says why.

@@ -61,7 +61,7 @@
     tonight ? eveningReminders() : [...(timed ? TIMED_REMINDERS : ALL_DAY_REMINDERS)],
   );
   const full = $derived(reminders.length >= MAX_REMINDERS);
-  /** The chips say only what differs; the label above them says the rest (the user, 2026-12-03) */
+  /** The chips say only what differs; the label above them says the rest (2026-12-03) */
   const chipsLabel = $derived(
     tonight
       ? m.action_add()
@@ -267,7 +267,7 @@
         >
       {/each}
     </div>
-    <!-- Any other: a row of its own, an action rather than one more choice (the user, 2026-12-03) -->
+    <!-- Any other: a row of its own, an action rather than one more choice (2026-12-03) -->
     <button
       type="button"
       class={cn(

@@ -81,7 +81,7 @@ describe('markdownLite', () => {
     );
   });
 
-  // Audit 07-05: one recursion per '>' overflowed the stack on a line of a few thousand.
+  // One recursion per '>' overflowed the stack on a line of a few thousand.
   it('renders a line of 19,000 ">" without overflowing the stack', () => {
     const html = markdownLite('>'.repeat(19_000) + ' x');
     expect(html).toContain('x');

@@ -17,7 +17,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
  * The screens checked (`<area>/<name>` of the screenshot tool), at each size they're taken at: the
  * main ones (sign-in, Today, a list, the board, the calendar, task details, search, habits,
  * settings, the phone's menus). axe takes 1-3 s a screen, so all ~110 would add ~9 min to the
- * release's `visual` gate; `AXE=all` checks every screen (the nightly run, a11y-nightly.yaml).
+ * screenshots job; `AXE=all` checks every screen (ci.yml's nightly run).
  */
 const MAIN = new Set([
   'Account/start',

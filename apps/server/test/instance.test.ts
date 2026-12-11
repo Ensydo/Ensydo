@@ -44,9 +44,9 @@ describe('GET /api/instance', () => {
     });
     // DOWNLOADS_S3_*: this server's signed links (routes/models.ts), before MODEL_DIR
     const s3 = {
-      endpoint: new URL('https://s3.nl-ams.scw.cloud'),
+      endpoint: new URL('https://s3.storage.example'),
       bucket: 'm',
-      region: 'nl-ams',
+      region: 'eu-1',
       accessKeyId: 'k',
       secretAccessKey: 's',
     };

@@ -35,8 +35,6 @@ export class FakeServer {
   seq = 0;
   /** The sync epoch it tells (none: a server from before epochs) */
   epoch: string | undefined;
-  /** It tells it's a mirror (PullResponse.mirror) */
-  mirror = false;
   /** It keeps trash marks (PullResponse.trash); off: a server from before them */
   trashMarks = true;
   constructor(
@@ -87,7 +85,6 @@ export class FakeServer {
           cursors: next,
           more,
           ...(this.epoch ? { epoch: this.epoch } : {}),
-          ...(this.mirror ? { mirror: true as const } : {}),
           ...(this.trashMarks ? { trash: true } : {}),
         };
       },
@@ -173,7 +170,7 @@ export class FakeServer {
             res.purged.push({ space_id: cur.space_id, id: cur.id, seq: cur.seq });
             continue;
           }
-          // As the server (crypto review V-B): create_only counts only in the personal space,
+          // As the server: create_only counts only in the personal space,
           // where key records live; elsewhere it's a plain write.
           const personal = r.space_id === this.userId;
           const fixed = personal && !!r.create_only;

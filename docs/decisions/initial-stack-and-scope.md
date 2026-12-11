@@ -24,5 +24,5 @@
   **Why:** the same primitives exist on Android (lazysodium), and it doesn't depend on WebCrypto, which only works over HTTPS.
 - **Android: a Capacitor app next to the PWA,** for exact local alarms, widgets, quick add and the share intent.
   **Why:** the PWA's share target and Web Push only work reliably in Chrome; in other browsers (Brave, for one) they don't.
-- **Repeating tasks move on when completed, and leave a completed copy behind** (like TickTick). The next date counts from the start date (or from the completion, see [Repeat after completion](repeat-after-completion.md)), but is never in the past.
+- **Repeating tasks move on when completed, and leave a completed copy behind**. The next date counts from the start date (or from the completion, see [Repeat after completion](repeat-after-completion.md)), but is never in the past.
   **Why:** one task keeps its identity, list position and reminders; the copy keeps the history in "Completed". A rule stored on the task (instead of pre-created occurrences) needs no server work and merges like any other field.

@@ -1,23 +1,25 @@
 /**
  * The Android app's releases, served from this server (routes/releases.ts): they live on a
- * Gitea/Forgejo repo (ANDROID_RELEASES, .gitea/workflows/release.yaml) that needn't be reachable from
- * the internet, so phones ask the server they use instead. The server reads the repo's release
+ * GitHub repo (ANDROID_RELEASES; the official one is `REPO` in packages/core/src/forge.ts), which
+ * may be private, so phones ask the server they use instead. The server reads the repo's release
  * list, keeps the Android ones and points their assets at itself: a version's release (`v1.2.3`,
- * made by .gitea/workflows/release.yaml; its text names its build, `ensydo-build: <n>`), and the
+ * made by .github/workflows/release.yml; its text names its build, `ensydo-build: <n>`), and the
  * older per-commit `android-<build>` ones (dev builds). Both reach the app as
  * `android-<build>`, the name its update check goes by. It only ever fetches assets that list
  * names, so it can't be used to reach anything else on the repo's host. Nothing here needs
  * trusting the server: APKs are signed with the release key (apps/android/README.md).
  */
 
+import { repoApi } from '@ensydo/core/forge';
+
 export interface ReleasesConfig {
-  /** The repo's web URL, e.g. https://gitea.schorn.me/chrschorn/ensydo */
+  /** The repo's web URL, e.g. https://github.com/Ensydo/Ensydo */
   repo: URL;
   /** An API token for a private repo (ANDROID_RELEASES_TOKEN) */
   token?: string;
 }
 
-/** A release as Gitea's API has it, cut to what the app reads (native/update.ts). */
+/** A release as GitHub's API has it, cut to what the app reads (native/update.ts). */
 export interface AppRelease {
   tag_name: string;
   html_url: string;
@@ -62,7 +64,7 @@ export interface PlatformFile {
 }
 
 /**
- * Their files (release.yaml: jobs `desktop` and `windows`; the watch APK from the `android` job,
+ * Their files (release.yml: jobs `desktop` and `windows`; the watch APK from the `android` job,
  * attached only when the watch's code changed, packages/release/src/wear.ts)
  */
 const PLATFORM_NAME: Record<Platform, RegExp> = {
@@ -74,11 +76,16 @@ const PLATFORM_NAME: Record<Platform, RegExp> = {
 interface Upstream {
   tag: string;
   published: string;
-  assets: { name: string; size: number; url: string }[];
+  /** `api`: GitHub's API URL of the asset, which a private repo's files are read through */
+  assets: { name: string; size: number; url: string; api?: string }[];
 }
 
-/** How long a read release list is used before asking again */
+/**
+ * How long a read release list is used before asking again; longer without a token, as GitHub's
+ * API then allows 60 calls an hour per address (and a server's address may be shared).
+ */
 const FRESH_MS = 60_000;
+const FRESH_ANONYMOUS_MS = 5 * 60_000;
 /** After a failure, the old list is served for this long at most */
 const STALE_MS = 24 * 60 * 60_000;
 const MAX_RELEASES = 50;
@@ -96,16 +103,10 @@ export function releaseBuild(tag: string, body: unknown): number {
 }
 
 /**
- * The phone's APK: `ensydo-<version>-<commit>-<variant>.apk` (release.yaml); older ones were
+ * The phone's APK: `ensydo-<version>-<commit>-<variant>.apk` (release.yml); older ones were
  * `ensydo-<build>.apk`. Never the watch's `…-wear.apk` (see `isApk`).
  */
 const APK_NAME = /^ensydo-(\d+\.\d+\.\d+(?:\+\d+)?)-([0-9a-f]{7,40})-[a-z]+\.apk$/;
-
-/** The repo's API base: https://host/api/v1/repos/owner/repo */
-export function apiBase(repo: URL): string {
-  const path = repo.pathname.replace(/\/+$/, '').replace(/\.git$/, '');
-  return `${repo.origin}/api/v1/repos${path}`;
-}
 
 export class Releases {
   private list: { at: number; releases: Upstream[] } | null = null;
@@ -119,17 +120,15 @@ export class Releases {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private headers(): Record<string, string> {
-    return {
-      accept: 'application/json',
-      ...(this.config.token ? { authorization: `token ${this.config.token}` } : {}),
-    };
+  private auth(): Record<string, string> {
+    return this.config.token ? { authorization: `token ${this.config.token}` } : {};
   }
 
   /** The Android releases as `android-<build>`, newest first; throws when they can't be read at all. */
   private async upstream(): Promise<Upstream[]> {
     const now = this.now();
-    if (this.list && now - this.list.at < FRESH_MS) return this.list.releases;
+    const fresh = this.config.token ? FRESH_MS : FRESH_ANONYMOUS_MS;
+    if (this.list && now - this.list.at < fresh) return this.list.releases;
     this.pending ??= this.read().finally(() => (this.pending = null));
     try {
       const releases = await this.pending;
@@ -142,10 +141,13 @@ export class Releases {
   }
 
   private async read(): Promise<Upstream[]> {
-    const res = await this.fetchFn(`${apiBase(this.config.repo)}/releases?limit=${MAX_RELEASES}`, {
-      headers: this.headers(),
-      signal: AbortSignal.timeout(10_000),
-    });
+    const res = await this.fetchFn(
+      `${repoApi(this.config.repo)}/releases?per_page=${MAX_RELEASES}`,
+      {
+        headers: { accept: 'application/vnd.github+json', ...this.auth() },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
     if (!res.ok) throw new Error(`releases: ${res.status}`);
     const body = (await res.json()) as {
       tag_name?: unknown;
@@ -153,7 +155,7 @@ export class Releases {
       draft?: unknown;
       prerelease?: unknown;
       published_at?: unknown;
-      assets?: { name?: unknown; size?: unknown; browser_download_url?: unknown }[];
+      assets?: { name?: unknown; size?: unknown; browser_download_url?: unknown; url?: unknown }[];
     }[];
     if (!Array.isArray(body)) throw new Error('releases: not a list');
     const releases = body
@@ -164,7 +166,14 @@ export class Releases {
         const version = r.tag_name.startsWith('v');
         const assets = (r.assets ?? []).flatMap((a) =>
           typeof a.name === 'string' && typeof a.browser_download_url === 'string'
-            ? [{ name: a.name, size: Number(a.size) || 0, url: a.browser_download_url }]
+            ? [
+                {
+                  name: a.name,
+                  size: Number(a.size) || 0,
+                  url: a.browser_download_url,
+                  ...(typeof a.url === 'string' ? { api: a.url } : {}),
+                },
+              ]
             : [],
         );
         // A version's release gets its APK a while after it's made (and none if that build failed).
@@ -240,8 +249,11 @@ export class Releases {
       .find((r) => r.tag === tag)
       ?.assets.find((a) => a.name === name);
     if (!asset) return null;
-    const res = await this.fetchFn(asset.url, {
-      headers: this.config.token ? { authorization: `token ${this.config.token}` } : {},
+    // A private repo's files come only through the API (which redirects to the file, and fetch
+    // drops the token on that other host); a public one's from their links.
+    const api = this.config.token && asset.api;
+    const res = await this.fetchFn(api || asset.url, {
+      headers: { ...this.auth(), ...(api ? { accept: 'application/octet-stream' } : {}) },
       signal: AbortSignal.timeout(5 * 60_000),
     });
     if (!res.ok || !res.body) throw new Error(`asset ${tag}/${name}: ${res.status}`);

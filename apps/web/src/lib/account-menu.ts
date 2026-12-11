@@ -14,8 +14,8 @@ import type { SettingsSection } from '#lib/components/app/settings/section-ids.j
 
 /**
  * The account menu's rows, one list for the desktop's dropdown (NavUser) and the phone's sheet
- * (AccountSheet), so both always show the same things in the same order (
- * "phone should 100% match, ideally even use the same code"). Each draws them its own way.
+ * (AccountSheet), so both always show the same things in the same order (the phone
+ * matching the desktop exactly, from the same code). Each draws them its own way.
  *
  *   This device / you            (AccountCard)
  *   Start syncing                `start`: under the card, in local mode in the accent; with an

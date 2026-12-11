@@ -114,7 +114,7 @@ describe('record encryption', () => {
     expect(await decryptJson(address, key, ok)).toEqual(big);
   });
 
-  it('gives up on a big bomb after about as much work as an honest record (crypto review Y-C)', async () => {
+  it('gives up on a big bomb after about as much work as an honest record', async () => {
     const { key, address } = await setup();
     // ~256 MiB of zeros in ~256 KiB: within what a record may hold on the server.
     const packed = zeroBomb(Math.floor((256 << 20) / 258));

@@ -22,7 +22,7 @@
   ];
 </script>
 
-<!-- Grouped by the user's categories (the default) or by list (2026-12-04 decision) -->
+<!-- Grouped by your categories (the default) or by list (2026-12-04 decision) -->
 <div class="flex flex-col gap-1">
   <h3 class="text-muted-foreground px-0.5 text-xs font-medium" id="routines-view-group">
     {m.routines_group_by()}

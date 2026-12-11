@@ -54,7 +54,7 @@ class QuickAddTest : AppTest() {
 
     @Test
     fun aBackupLeavesTheQuickAddNotificationAlone() {
-        // Audit 08-02: the backup's progress notice had quick add's ID and took it away.
+        // The backup's progress notice had quick add's ID and took it away.
         snapshot("lists" to JSONArray())
         QuickAdd.refreshNotification(c)
         BackupNotice.update(c, 1, 10)

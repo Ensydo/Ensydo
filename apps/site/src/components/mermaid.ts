@@ -1,7 +1,7 @@
 // Draws the page's Mermaid diagrams in the site's colours, and again when the theme changes
 // (Starlight sets <html data-theme>). Mermaid is loaded only on pages that have one.
 //
-// The sources stay plain Mermaid (docs/crypto.md, which Gitea draws too). Here each labelled node
+// The sources stay plain Mermaid (docs/crypto.md, which GitHub draws too). Here each labelled node
 // gets an icon for its kind (:::key, :::cipher, :::way) and a bold first line, before Mermaid
 // measures the labels, so the boxes are sized with them. The icons are CSS masks
 // (MarkdownContent.astro).

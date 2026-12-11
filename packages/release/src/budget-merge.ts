@@ -1,8 +1,7 @@
 /**
- * dev/land resolves a conflict in apps/web/start-budget.json by itself (Mq6LglPt): two branches
- * that each raise the start budget always conflict there (both change `kb` and append to `why`),
- * and every such conflict cost a worker round-trip and a queue slot (four landings on
- * 2026-12-01/02). Any other conflicted file is a real conflict: then nothing is resolved.
+ * dev/pr's rebase resolves a conflict in apps/web/start-budget.json by itself (Mq6LglPt): two
+ * branches that each raise the start budget always conflict there (both change `kb` and append to
+ * `why`). Any other conflicted file is a real conflict: then nothing is resolved.
  *
  * The merge: main's `kb` plus this branch's own growth (its `kb` minus the one it started from),
  * and main's `why` plus the text the branch appended to it. The budget measures gzipped bytes of
@@ -61,8 +60,8 @@ export function mergeBudget(
   const text = `${JSON.stringify({ ...m, kb, why: m.why + added }, null, 2)}\n`;
   const note =
     grew > 0
-      ? `${BUDGET_FILE}: main's ${m.kb} KB + this branch's ${grew} KB = ${kb} KB (merged by dev/land; main's image build checks it)`
-      : `${BUDGET_FILE}: kept main's ${m.kb} KB, the branch didn't raise it (merged by dev/land)`;
+      ? `${BUDGET_FILE}: main's ${m.kb} KB + this branch's ${grew} KB = ${kb} KB (merged by dev/pr; main's image build checks it)`
+      : `${BUDGET_FILE}: kept main's ${m.kb} KB, the branch didn't raise it (merged by dev/pr)`;
   return { text, note };
 }
 
@@ -71,7 +70,7 @@ export function mergeBudget(
  * the merge, stages it and returns what it did; otherwise (another file, or a budget it can't
  * merge) changes nothing and returns null.
  */
-export function resolveBudget(git: Git): string | null {
+function resolveBudget(git: Git): string | null {
   let unmerged: string[];
   try {
     unmerged = [

@@ -3,9 +3,9 @@ import { test, setUp, syncNow, tasks, newList, addTask, syncStatus } from './hel
 
 // The owner has the shared list open while the invitee accepts and writes the first task: it
 // shows up live, without a reload or a manual sync. In the walkthrough (770coNuj)
-// ensydo-dev restarted for a deploy just before: the owner's stream reconnected into a 502, after
+// the server restarted for a deploy just before: one stream reconnected into a 502, after
 // which EventSource gives up for good, and the app only polled (every 30 s, then 60, 120) until
-// a reload. Here her stream drops and its reconnect is refused the same way.
+// a reload. Here the owner's stream drops and its reconnect is refused the same way.
 test("the invitee's first change after accepting reaches the owner live (770coNuj)", async ({
   browser,
 }) => {

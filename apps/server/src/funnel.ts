@@ -73,7 +73,7 @@ export async function funnel(sql: Sql): Promise<Funnel> {
 
 /**
  * Once a day, the funnel and the last week's usage statistics as one line in the server's log
- * (`stats report: {…}`): agents read it there (Cockpit on app.ensydo.com), no per-person view
+ * (`stats report: {…}`): read there, no per-person view
  * exists. Each instance writes its own line. Returns a stop function.
  */
 export function startStatsReport(sql: Sql, usage: boolean): () => void {

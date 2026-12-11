@@ -15,7 +15,7 @@ import type { WorkerReport } from './worker-report';
 /**
  * Sends client errors and console warnings to the server's log (POST /api/client-errors), so
  * failures on a phone can be read without a debugger, but only from users who turned on Send
- * diagnostics (`setErrorReports`): by default the app sends nothing (https://app.ensydo.com/t/vMkj6Kku). Errors that can't be sent wait in localStorage for the
+ * diagnostics (`setErrorReports`): by default the app sends nothing (vMkj6Kku). Errors that can't be sent wait in localStorage for the
  * next try. Anonymous (the server doesn't tie them to the user) and redacted (`redact`): only
  * messages and stacks, never task content or keys.
  */
@@ -236,9 +236,9 @@ function diagnosticsOn(): boolean {
 
 /**
  * Development diagnostics: to the server's log like errors, at level info, with the user. Only
- * from devices with Developer unlocked and Send diagnostics on (https://app.ensydo.com/t/bPGhJFzZ),
+ * from devices with Developer unlocked and Send diagnostics on (bPGhJFzZ),
  * so other people's devices never send them. Like everything sent, never task details (titles,
- * texts, names, https://app.ensydo.com/t/5QemksMo), only IDs, counts and
+ * texts, names, 5QemksMo), only IDs, counts and
  * states; redacted on the way like errors. Never throws.
  */
 export function reportDev(where: string, message: string) {

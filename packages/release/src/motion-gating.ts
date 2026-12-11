@@ -1,28 +1,22 @@
 /**
- * How motion:check and the Android emulator are gated since the motion runtime (docs/decisions/
- * one-motion-runtime.md, phase 6: "motion:check on push runs only the scenarios affected
- * by the change; the full set runs nightly"; "the emulator: only the layer-survival check, run when
- * the primitive or the WebView version changes and weekly; off the per-release gate").
+ * How a pull request gates motion:check and the Android emulator (pr-gates.ts; docs/decisions/
+ * one-motion-runtime.md, phase 6: "motion:check on push runs only the scenarios affected by the
+ * change; the full set runs nightly").
  *
- * - **On a push** (motion.yaml with `newest`, steps.ts `needed`): only the smoke scenarios
- *   (motion.spec.ts, scenarios.ts `SMOKE`) and the runtime's conformance specs (`PUSH_SPECS`); the
- *   bug guards (every other e2e-motion spec) run in the nightly full run (motion-nightly.yaml) and
- *   in a release's own run (the push-time check is down to the smoke). What
- *   changed since the last real pass of `motion` that the check sees (steps.ts UNSEEN) narrows it
+ * - **motion:check**: only the smoke scenarios (motion.spec.ts, scenarios.ts `SMOKE`) and the
+ *   runtime's conformance specs (`PUSH_SPECS`); the bug guards (every other e2e-motion spec) run in
+ *   a release's own run. What the change touches that the check sees (unseen.ts UNSEEN) narrows it
  *   further (`pickMotion`): a file of one surface (its path under apps/web/src/lib says habit,
  *   calendar or activity) that only that surface's files import (or MainPane, which mounts the
  *   view) runs that surface's scenarios (motion.spec.ts MOTION_SURFACES); a changed e2e-motion
  *   spec runs itself; anything else (the runtime, shared components, build setup, a file the import
  *   scan can't place) runs all of the push set (`forPush`). Static imports only, by module name, so
  *   a same-named file elsewhere counts as an importer too (more runs, not fewer).
- * - **A release** (visual.yaml's motion, `needed` without `--affected`) counts only a full pass:
- *   one of a push's set (`PUSH_ONLY` in its status) runs everything again, guards and all.
- * - **The emulator** (visual.yaml's `android`, `androidNeeded`): only when what it sees changed
- *   since its last pass (ANDROID_SEES: the runtime, the Android app and the gate's own harness),
- *   or by force (the weekly android-weekly.yaml).
+ * - **The emulator**: only when the change touches what it sees (ANDROID_SEES: the runtime, the
+ *   Android app and the gate's own harness).
  */
 import { posix } from 'node:path';
-import type { Ctx } from './steps.ts';
+import type { Git } from './git.ts';
 
 /** What runs: everything (and why), or these surfaces' scenarios and these spec files. */
 export type MotionPick = { all: string } | { surfaces: string[]; specs: string[] };
@@ -45,8 +39,6 @@ const SPEC = /^apps\/web\/e2e-motion\/[^/]+\.spec\.ts$/;
 const RUNNER = 'apps/web/e2e-motion/motion.spec.ts';
 /** What a push plays when its change reaches everything: the smoke scenarios and the conformance specs */
 export const PUSH_SPECS = ['apps/web/e2e-motion/conform.spec.ts', RUNNER] as const;
-/** In the status of a run that played less than everything (motion.yaml): not a release's pass */
-export const PUSH_ONLY = 'only what the push can reach';
 /** A runaway import walk means the file is shared after all. */
 const MAX_WALK = 200;
 
@@ -117,9 +109,9 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The commit's tree through `git grep` on it (no checkout needed; motion.yaml's `needed` job has
- * its blobs). `seen`: whether a check sees a path (tests and labs that import a file don't count).
+ * the blobs). `seen`: whether a check sees a path (tests and labs that import a file don't count).
  */
-export function gitTree(ctx: Pick<Ctx, 'git'>, sha: string, seen: (p: string) => boolean): Tree {
+export function gitTree(ctx: { git: Git }, sha: string, seen: (p: string) => boolean): Tree {
   const grep = (args: string[]): string[] => {
     try {
       return ctx.git
@@ -153,7 +145,7 @@ export function gitTree(ctx: Pick<Ctx, 'git'>, sha: string, seen: (p: string) =>
  */
 /**
  * The Android app's WebView-facing part: its native project but the watch, its Capacitor setup.
- * Visual sees it (steps.ts UNSEEN: a release of such a change runs visual's android), not the
+ * Visual sees it (unseen.ts UNSEEN), not the
  * rest of apps/android (ANDROID_NOT_WEBVIEW: the watch, scripts, tests, docs).
  */
 export const ANDROID_WEBVIEW =
@@ -165,86 +157,4 @@ export const ANDROID_SEES = [
   ANDROID_WEBVIEW,
   /^apps\/web\/e2e-motion\/(card-frames\.spec|keyboard-card\.spec|card-layers|perform|stage)\.ts$/,
   /^dev\/(android-smoke\.sh|android-emu\.Dockerfile|compose\.e2e\.yaml)$/,
-  /^\.gitea\/workflows\/visual\.yaml$/,
 ];
-/** How far back a pass of the emulator is looked for (weekly runs and releases: a week or two). */
-export const ANDROID_BACK = 400;
-
-/**
- * Whether visual.yaml's `android` runs for the commit: outputs `run=true|false` and `why`. It runs
- * when forced (`always`: the weekly run), when the newest `android` result in the ANDROID_BACK
- * first-parent commits up to it is red or there is none (or the checkout lacks them), or when a
- * file ANDROID_SEES changed since that pass. Otherwise the release's visual counts it as
- * passed (that pass's run).
- */
-export async function androidNeeded(
-  ctx: Ctx,
-  sha: string,
-  { always = false }: { always?: boolean } = {},
-): Promise<boolean> {
-  const { git, gitea, log } = ctx;
-  const short = sha.slice(0, 7);
-  const decide = async (): Promise<{ run: boolean; why: string }> => {
-    if (always) return { run: true, why: 'the weekly run (always)' };
-    let back: string[];
-    try {
-      back = git
-        .run('rev-list', '--first-parent', `--max-count=${ANDROID_BACK}`, sha)
-        .split('\n')
-        .filter((c) => c);
-    } catch {
-      return { run: true, why: 'no history here to find its last pass' };
-    }
-    for (let i = 0; i < back.length; i += 10) {
-      const batch = back.slice(i, i + 10);
-      const st = await Promise.all(batch.map((c) => gitea.status(c, 'android')));
-      const at = st.findIndex((s) => s?.status === 'success' || s?.status === 'failure');
-      if (at < 0) continue;
-      // A red run (the weekly's) since the last pass: the release runs it, and gates on it.
-      if (st[at]!.status === 'failure')
-        return { run: true, why: `red on ${batch[at]!.slice(0, 7)} (${st[at]!.target_url})` };
-      const prev = batch[at]!;
-      if (prev === sha) return { run: false, why: `passed already (${st[at]!.target_url})` };
-      let changed: string[];
-      try {
-        changed = git.run('diff', '--name-only', '--no-renames', prev, sha).split('\n');
-      } catch {
-        return { run: true, why: `can't diff against its last pass ${prev.slice(0, 7)}` };
-      }
-      const seen = changed.filter((f) => f && ANDROID_SEES.some((re) => re.test(f)));
-      if (seen.length)
-        return {
-          run: true,
-          why: `changed since ${prev.slice(0, 7)}, which passed: ${seen.slice(0, 5).join(', ')}${seen.length > 5 ? ` and ${seen.length - 5} more` : ''}`,
-        };
-      return {
-        run: false,
-        why: `nothing it sees changed since ${prev.slice(0, 7)}, which passed (${st[at]!.target_url})`,
-      };
-    }
-    return { run: true, why: `no pass in the ${back.length} commits up to it` };
-  };
-  const d = await decide();
-  log(`android on ${short}: ${d.why}`);
-  ctx.output('run', String(d.run));
-  ctx.output('why', d.why.replace(/\n/g, ' '));
-  return d.run;
-}
-
-/**
- * main's newest commit that has its image (`CI / image (…)` green), of its last 30, for the
- * scheduled runs (motion-nightly.yaml, android-weekly.yaml): outputs `sha`, or fails without one.
- */
-export async function newestImage(ctx: Ctx): Promise<string> {
-  const { gitea, log } = ctx;
-  const commits = await gitea.get<{ sha: string }[]>('/commits?sha=main&limit=30&stat=false');
-  for (const { sha } of commits) {
-    const st = await gitea.statuses(sha);
-    if (st.some((s) => s.context.startsWith('CI / image (') && s.status === 'success')) {
-      log(`main's newest commit with an image: ${sha.slice(0, 7)}`);
-      ctx.output('sha', sha);
-      return sha;
-    }
-  }
-  throw new Error("none of main's last 30 commits has an image");
-}

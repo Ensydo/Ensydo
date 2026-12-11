@@ -148,60 +148,60 @@ test("an editor adds their agent to someone else's list, and takes it out", asyn
   browser,
   baseURL,
 }) => {
-  // As with an agents' account: Ann owns the list, Chris edits it.
+  // As with an agents' account: Ann owns the list, Carol edits it.
   const stamp = Date.now();
-  const [annName, chrisName] = [`e2e-ann-agents-${stamp}`, `e2e-chris-agents-${stamp}`];
+  const [annName, chrisName] = [`e2e-ann-agents-${stamp}`, `e2e-carol-agents-${stamp}`];
   const device = async (name: string, seed?: Parameters<typeof setUp>[2]) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await setUp(page, name, seed);
     return { ctx, page };
   };
-  const { ctx: ctxC, page: chris } = await device(chrisName);
-  // Ann's list, shared with Chris, who accepted (seed.ts; the first test shares in the app).
+  const { ctx: ctxC, page: carol } = await device(chrisName);
+  // Ann's list, shared with Carol, who accepted (seed.ts; the first test shares in the app).
   const { ctx: ctxA } = await device(annName, async (s) => {
     const list = await s.list('Agents', { tasks: ['Old task'] });
-    await s.share(list, chris);
+    await s.share(list, carol);
     s.open(list);
   });
   const box = agentMachine();
   try {
-    await syncNow(chris);
-    await chris.getByTestId('list').filter({ hasText: 'Agents' }).click();
-    await expect(tasks(chris).filter({ hasText: 'Old task' })).toBeVisible();
+    await syncNow(carol);
+    await carol.getByTestId('list').filter({ hasText: 'Agents' }).click();
+    await expect(tasks(carol).filter({ hasText: 'Old task' })).toBeVisible();
 
-    // Chris makes an agent and pairs it.
-    await account(chris, 'Settings');
-    await settingsTab(chris, 'External access');
-    await chris.getByRole('button', { name: 'Add an agent', exact: true }).click();
-    await chris.getByLabel('Agent name').fill('Claude');
-    await chris.getByLabel('Agent name').press('Enter');
-    const command = (await chris.getByTestId('agent-command').textContent())!.trim();
+    // Carol makes an agent and pairs it.
+    await account(carol, 'Settings');
+    await settingsTab(carol, 'External access');
+    await carol.getByRole('button', { name: 'Add an agent', exact: true }).click();
+    await carol.getByLabel('Agent name').fill('Claude');
+    await carol.getByLabel('Agent name').press('Enter');
+    const command = (await carol.getByTestId('agent-command').textContent())!.trim();
     expect((await box.ensydo('login', baseURL!, '--agent', command.split(' ').at(-1)!)).code).toBe(
       0,
     );
-    await chris.keyboard.press('Escape');
+    await carol.keyboard.press('Escape');
 
     // An editor's share dialog: invite by email and the editor's agents; they remove nobody else.
-    await openShare(chris);
-    await expect(chris.getByLabel('Email of the person to share with')).toBeVisible();
-    await chris.getByTestId('share-agents').getByRole('button', { name: 'Add Claude' }).click();
-    await expect(chris.getByTestId('invited')).toContainText('Claude');
-    const owner = chris.getByTestId('member').filter({ hasText: annName });
+    await openShare(carol);
+    await expect(carol.getByLabel('Email of the person to share with')).toBeVisible();
+    await carol.getByTestId('share-agents').getByRole('button', { name: 'Add Claude' }).click();
+    await expect(carol.getByTestId('invited')).toContainText('Claude');
+    const owner = carol.getByTestId('member').filter({ hasText: annName });
     await expect(owner.getByTestId('member-role')).toHaveCount(0);
-    await chris.keyboard.press('Escape');
+    await carol.keyboard.press('Escape');
 
     // The agent joins by itself and reads what was there.
     expect((await box.ensydo('lists')).out).toMatch(/Agents {2}1 open {2}shared \(3\), editor/);
     expect((await box.ensydo('ls', 'Agents')).out).toContain('Old task');
 
-    // Chris takes it out again.
-    await openShare(chris);
-    const agentRow = chris.getByTestId('member').filter({ hasText: 'Claude' });
-    await memberAction(chris, 'Claude', /^Remove/);
-    await chris.getByTestId('remove-member-confirm').click();
+    // Carol takes it out again.
+    await openShare(carol);
+    const agentRow = carol.getByTestId('member').filter({ hasText: 'Claude' });
+    await memberAction(carol, 'Claude', /^Remove/);
+    await carol.getByTestId('remove-member-confirm').click();
     await expect(agentRow).toHaveCount(0);
-    await chris.keyboard.press('Escape');
+    await carol.keyboard.press('Escape');
     expect((await box.ensydo('lists')).out).not.toMatch(/Agents/);
   } finally {
     box.done();

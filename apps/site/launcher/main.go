@@ -1,6 +1,7 @@
 // The site image's entrypoint (apps/site/Dockerfile; Aq2zw1u5): the image has no shell, so this
 // starts what runs in it. Caddy always; wireproxy (userspace WireGuard) only with
-// ENSYDO_STATS_WIREGUARD set, the tunnel to Umami that Caddy's /stats/* goes through
+// ENSYDO_STATS_WIREGUARD and ENSYDO_STATS_TARGET (Umami's host:port at the tunnel's other end)
+// set, the tunnel to Umami that Caddy's /stats/* goes through
 // (Caddyfile). The site depends on Caddy alone: when Caddy ends, so does the container; when
 // wireproxy ends (a bad config, a crash), it starts again after a pause and the site keeps
 // serving, only /stats fails meanwhile.
@@ -20,9 +21,8 @@ import (
 const (
 	caddyBin     = "/usr/bin/caddy"
 	wireproxyBin = "/usr/bin/wireproxy"
-	// Where wireproxy listens for Caddy, and Umami's address at the tunnel's other end
-	localStats    = "127.0.0.1:3001"
-	defaultTarget = "10.13.40.1:3000"
+	// Where wireproxy listens for Caddy
+	localStats = "127.0.0.1:3001"
 )
 
 func main() {
@@ -70,7 +70,7 @@ func wireproxyConfig(encoded, target string) (string, error) {
 		return "", fmt.Errorf("ENSYDO_STATS_WIREGUARD is not base64: %w", err)
 	}
 	if target == "" {
-		target = defaultTarget
+		return "", fmt.Errorf("ENSYDO_STATS_TARGET (Umami's host:port through the tunnel) is not set")
 	}
 	if err := os.WriteFile("/tmp/stats-wg.conf", wg, 0o600); err != nil {
 		return "", err

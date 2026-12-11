@@ -1,13 +1,12 @@
 # Browser extension (web clipper)
 
-Saves the page you're on as a task, and shows what's due today. Modelled on
-[One-Click TickTick](https://github.com/chrschorn/one-click-ticktick): instant feedback, the
-work happens in the background.
+Saves the page you're on as a task, and shows what's due today. Instant feedback, the work
+happens in the background.
 
 - **Click the icon** (or Alt+Shift+S): the popup opens with a big "Save this page" button at the
   top (focused, so Enter saves). Saving takes the page's title linking to it, the default date and
   list, and the selected text as a quote in the description, or without a selection the page's
-  article (its main text, as Markdown, like One-Click TickTick's page content). Then the popup
+  article (its main text, as Markdown). Then the popup
   offers other dates (Today, Tomorrow, Next week, No date), Open and Undo. On a page that's saved
   already it says so instead.
 - **One-click** (a switch in the settings, off by default): opening the popup saves the page at
@@ -63,14 +62,14 @@ The extension is the web app's build plus a thin shell, like the Android app
 ## Build and install
 
 The latest release, for https://app.ensydo.com (the `extension` release, rebuilt for every
-version by `.gitea/workflows/release.yaml`, job `extension`; each `vX.Y.Z` release carries
+version by the release workflow, job `extension`; each `vX.Y.Z` release carries
 the same files of its version):
 
-- Chromium: [ensydo-extension.zip](https://gitea.schorn.me/chrschorn/ensydo/releases/download/extension/ensydo-extension.zip)
-- Firefox: [ensydo-extension.xpi](https://gitea.schorn.me/chrschorn/ensydo/releases/download/extension/ensydo-extension.xpi),
+- Chromium: [ensydo-extension.zip](https://github.com/Ensydo/Ensydo/releases/download/extension/ensydo-extension.zip)
+- Firefox: [ensydo-extension.xpi](https://github.com/Ensydo/Ensydo/releases/download/extension/ensydo-extension.xpi),
   signed by Mozilla (unlisted), once the repo has an AMO API key (secrets `AMO_JWT_ISSUER`,
   `AMO_JWT_SECRET`); release Firefox installs only signed add-ons for good.
-  [ensydo-extension-firefox.zip](https://gitea.schorn.me/chrschorn/ensydo/releases/download/extension/ensydo-extension-firefox.zip)
+  [ensydo-extension-firefox.zip](https://github.com/Ensydo/Ensydo/releases/download/extension/ensydo-extension-firefox.zip)
   is the same unsigned, for `about:debugging` → This Firefox → Load Temporary Add-on (gone after
   a restart), or Firefox Developer Edition/Nightly with `xpinstall.signatures.required` off.
 

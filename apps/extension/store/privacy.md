@@ -105,7 +105,7 @@ Upload a zip of the commit's source with the build steps (the "Notes to reviewer
 ```text
 The extension is the Ensydo web app's build (SvelteKit + Vite) plus a background script (sw.js) and a
 page reader (clip.js, esbuild bundle of Mozilla Readability and Turndown). Source is uploaded; it is
-also public at https://gitea.schorn.me/chrschorn/ensydo (apps/extension, apps/web).
+also public at https://github.com/Ensydo/Ensydo (apps/extension, apps/web).
 
 Build (Node 24 or later, pnpm 12.11.2 as in package.json's packageManager):
   pnpm install --frozen-lockfile
@@ -128,16 +128,16 @@ Reviewer account: <email> / <password>, passphrase <passphrase>
 Both stores' reviewers need to log in. Make a throwaway account on app.ensydo.com (password
 login), set it up with a passphrase, add a couple of tasks due today, and put the three values in
 Chrome's Test instructions and AMO's Notes to reviewer. Delete it after the review, or keep it for
-later versions (each version is reviewed again). Never the user's own account.
+later versions (each version is reviewed again). Never a real account.
 
 ## Follow-ups
 
-Done (https://app.ensydo.com/t/kTRFycMy): the Firefox manifest above with
+Done (kTRFycMy): the Firefox manifest above with
 telemetry off in the extension, the icons (`icons/`, written by `pnpm assets`), the screenshots
 (`dev/store-shots.ts`, see [listing.md](listing.md#screenshots-the-plan)) and the privacy page's
 Browser extension section (`PrivacyNote.svelte`).
 
 1. **Releasing to the stores** after the first listing exists: AMO with `web-ext sign --channel
-listed --upload-source-code` in release.yaml's `extension` job (each version is reviewed, so the
+listed --upload-source-code` in release.yml's `extension` job (each version is reviewed, so the
    rolling unlisted .xpi stays for self-hosters); Chrome through the Chrome Web Store API (an OAuth
    client and refresh token as repo secrets), or uploading the zip by hand per release.

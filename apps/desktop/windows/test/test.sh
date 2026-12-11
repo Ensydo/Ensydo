@@ -8,6 +8,7 @@ old=$(realpath "${1:?the old build dir}")
 new=$(realpath "${2:?the new build dir}")
 here=$(cd "$(dirname "$0")" && pwd)
 desktop=$(cd "$here/../.." && pwd)
+root=$(git -C "$here" rev-parse --show-toplevel)
 docker build -q -t ensydo-windows-test "$here" > /dev/null
-docker run --rm -v /workspace:/workspace -e DESKTOP="$desktop" -e OLD="$old" -e NEW="$new" -e HOLD \
+docker run --rm -v "$root:$root" -v "$old:$old:ro" -v "$new:$new:ro" -e DESKTOP="$desktop" -e OLD="$old" -e NEW="$new" -e HOLD \
   ensydo-windows-test bash "$here/inside.sh"

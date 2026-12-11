@@ -1,8 +1,8 @@
 # Windows installer
 
 The desktop app for Windows: an NSIS installer from electron-builder (`scripts/windows.ts`),
-cross-built on Linux. CI attaches `ensydo-X.Y.Z-x64-setup.exe` to every release (release.yaml,
-job `windows`). The plan and its data rules: https://app.ensydo.com/t/JbFUG8Wm.
+cross-built on Linux. CI attaches `ensydo-X.Y.Z-x64-setup.exe` to every release (release.yml,
+job `windows`). The plan and its data rules: JbFUG8Wm.
 
 ```sh
 pnpm --filter @ensydo/desktop build                     # the app (heavy)
@@ -32,8 +32,8 @@ apps/desktop/windows/test/test.sh <old dir> <new dir> # install, update, uninsta
 electron-updater (src/updates.ts), only if the build has an update URL: `ENSYDO_DESKTOP_UPDATE_URL`
 puts `resources\app-update.yml` into the app (electron-updater's generic provider: a folder with
 `latest.yml`, the installer and its `.blockmap`, all three from `windows/out`). **Unset for now**:
-where updates are hosted is undecided (the Gitea instance is private), so released apps never
-check. Wiring it up: https://app.ensydo.com/t/Qoksx6dy (the same question for the Flatpak remote).
+where updates are hosted is undecided, so released apps never
+check. Wiring it up is still open (Qoksx6dy; the same question for the Flatpak remote).
 
 With a URL the app checks at start and every 4 hours, downloads in the background, and installs
 once no window of it shows (closed to the background, or quitting): silently, then it starts again
@@ -82,4 +82,4 @@ that case needs a real Windows.
 **Only a real Windows can show:** SmartScreen and Defender on the unsigned installer; the
 installer's "Ensydo is running, close it" check (PowerShell/tasklist); `ensydo://` links from a real
 browser; the global shortcut Alt+Shift+A, the tray and notifications; start at login; what it
-looks like (DPI, the title bar). Task: https://app.ensydo.com/t/WIkEE9D0.
+looks like (DPI, the title bar). Checking these on a real Windows: WIkEE9D0.

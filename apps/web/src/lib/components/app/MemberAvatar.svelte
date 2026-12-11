@@ -41,8 +41,8 @@
 </script>
 
 <!-- A picture is always a local `data:` URL: a plain <img> paints as soon as it's decoded. bits-ui's
-     Avatar starts every mount in "loading" and shows the letters until `onload` + a timeout (the
-     user saw them flash, lM92ouf6). Letters only without a picture or when it can't be shown.
+     Avatar starts every mount in "loading" and shows the letters until `onload` + a timeout (they
+     flashed, lM92ouf6). Letters only without a picture or when it can't be shown.
      Keyed by the picture, so a new one starts over (bits-ui kept a removed picture's 'loaded'
      state). -->
 {#key profile?.avatar ?? ''}

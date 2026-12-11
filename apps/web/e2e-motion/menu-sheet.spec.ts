@@ -52,7 +52,7 @@ const CASES: {
     scenario: 'phone-search',
     menu: 'menu-go',
     item: 'go-search',
-    // (The floating search since 677007459, no sheet: it takes the card's place, its shade the
+    // (The floating search, no sheet: it takes the card's place, its shade the
     // card's in one frame.)
     sheet: 'fs-float',
   },

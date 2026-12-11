@@ -95,7 +95,7 @@ describe('calendar layout', () => {
 
   it('places instants by the wall clock on the days the clocks change, as tasks are', () => {
     // A 23- or 25-hour day was scaled onto the grid's 24 hours: a 10:00 meeting drawn at 9:23
-    // in Berlin on 2026-03-29, beside a 10:00 task at 10:00 (lXyyRhvb, 11#1 and 06#7).
+    // in Berlin on 2026-03-29, beside a 10:00 task at 10:00 (lXyyRhvb).
     const cases: [zone: string, day: string, instant: string, minutes: number][] = [
       // Spring: 2:00 to 2:59 never happens, 3:00 comes right after 1:59.
       ['Europe/Berlin', '2026-03-29', '2026-03-29T08:00Z', 600],

@@ -22,7 +22,7 @@
    * What a routine's tap asks before it writes, and its Add sheet (HabitUi.ask, 4hmBGNL8): a
    * bottom sheet on phones, a dialog on desktop.
    * - Log a slip (Avoid): "Ends the 9-day run. You can undo it.", then an undo toast.
-   * - Kathi's turn. Who did it? (a chore on someone else's turn): Kathi (ticked off for her, the
+   * - Sam's turn. Who did it? (a chore on someone else's turn): Sam (ticked off for her, the
    *   turn moves on) or Me (it stays her turn); each says what happens to the turn.
    * - Who did it? (the toast's Change): the list's people; the user's check-in is logged for one.
    * - Add: any amount for the day (RoutineAmount).

@@ -1,7 +1,7 @@
 /**
  * Desktop: the sidebar's width, dragged by its edge (Z4RkW8M7):
  * per device (`prefs`), double-click on the edge goes back to the default. Dragged well past the
- * narrowest, it folds away, as in VS Code or Notion.
+ * narrowest, it folds away.
  *
  * Since the tool rail went into the sidebar the width is the whole sidebar's: its
  * head (the account, search, Updates and Tasks · Habits · Calendar) and the lists. The narrowest

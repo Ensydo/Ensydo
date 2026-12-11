@@ -511,7 +511,7 @@ test('in place: a card closing lights its own row only, not the rows below that 
 
   // A new task written between Beta and Alpha (N over Beta): only it is lit, not Alpha, which
   // the card pushed far down and which slides back up as it shrinks into its row
-  // (https://app.ensydo.com/t/YLUHeiCU).
+  // (YLUHeiCU).
   await tasks(a).filter({ hasText: 'Beta' }).hover();
   await a.keyboard.press('t');
   const card = a.getByTestId('new-task-card');
@@ -977,7 +977,7 @@ test('Settings › Help adds the showcase project: a list with lists inside, sec
 test('list progress pies: off by default; switched on, they sit on whole pixels in one column, lists under an area heading too', async ({
   browser,
 }) => {
-  // Loads the showcase: past 60 s on a loaded runner (full e2e runs 5684 and 5693).
+  // Loads the showcase: past 60 s on a loaded runner (twice in full e2e runs).
   test.slow();
   /** Each pie's box beside its row's, and whether all lie on whole pixels in one column. */
   const check = async (pies: Locator, row: string) => {
@@ -1292,7 +1292,7 @@ test("a sectioned list opened afresh holds still: the sections below don't move 
   });
   let url = '';
   await setUp(a, `e2e-sections-shift-${Date.now()}`, async (s) => {
-    const list = await s.list('Agents', {
+    const list = await s.list('Projects', {
       sections: ['Backlog', 'Todo'],
       tasks: (
         [

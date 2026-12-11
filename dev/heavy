@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs a memory-hungry step (build, type check, browser tests) through the box's job queue (a
-# `heavy` command on PATH, if installed), which limits how many run at once on a shared dev box
-# and waits while memory is short. Without it (CI, a laptop) it just runs the command.
+# dev/heavy <command> [args…]: runs a memory-hungry step (a build, a type check, browser tests).
+# Optional hook: when a `heavy` command is on PATH (a local job queue that limits how many such
+# steps run at once on a shared machine), the step goes through it; otherwise (CI, a laptop) the
+# command just runs.
 if command -v heavy > /dev/null 2>&1; then exec heavy "$@"; fi
 exec "$@"

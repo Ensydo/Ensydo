@@ -4,7 +4,7 @@ The rule (CRP634ZP): **`apps/web/src/lib/components/ui` owns how controls look**
 colours, states, type). App components and pages compose them and lay them out: flex, grid, gap,
 margin, width, position. A look that's missing becomes a **variant or a new ui component**, never
 classes at the call site. Every component and variant, by pointer and theme:
-**[/dev/components](https://dev.ensydo.com/dev/components)**. Tokens behind them: [style.md](style.md)
+**`/dev/components`** on any dev server (`pnpm dev`). Tokens behind them: [style.md](style.md)
 and `src/routes/kit.css`; where a component comes from: [ui-libraries.md](ui-libraries.md).
 
 ## Need X → use Y

@@ -50,7 +50,7 @@ import type { ChangeFeed } from './events';
  * collector's token never reaches a browser. Users who opted out (`identify`) leave no spans, logs
  * or metrics, not even of what their requests cause later (wakes). URLs are sent without their
  * query (one-time login codes), tag names or IDs, logs without emails or IDs: never anything a user
- * typed (https://app.ensydo.com/t/5QemksMo), and nothing that says who is in which list, or was
+ * typed (5QemksMo), and nothing that says who is in which list, or was
  * (HS7FANsw: spans carry `user.id`).
  */
 export interface Telemetry {
@@ -91,7 +91,7 @@ const traces = new Map<string, TraceState>();
 /**
  * Opted-out requests' spans and every span started under one, however late it starts: a trailing
  * wake goes out 30 s after the request that caused it (wake.ts) and must not be sent either
- * (lGVHyj6d, user: "users without diagnostics never send spans or data, period").
+ * (lGVHyj6d: users without diagnostics never send spans or data, none at all).
  */
 const optedOutSpans = new WeakSet<object>();
 

@@ -6,7 +6,7 @@ import type { Seeder } from './seed';
 // saved. What's written into a new task must never be lost: these pin down the + drop on a phone,
 // end to end, and what happens when the drop's touch goes astray or the save fails.
 
-/** A list like the user's Agents: a long first section, then a short one, and one after it */
+/** A long list of projects: a long first section, then a short one, and one after it */
 async function sectionedList(s: Seeder) {
   const sections = [
     ['Backlog', 12],
@@ -14,7 +14,7 @@ async function sectionedList(s: Seeder) {
     ['Doing', 12],
   ] as const;
   s.open(
-    await s.list('Agents', {
+    await s.list('Projects', {
       sections: sections.map(([name]) => name),
       tasks: sections.flatMap(([name, n]) =>
         Array.from({ length: n }, (_, i) => ({ title: `${name} ${i + 1}`, section: name })),
@@ -132,7 +132,7 @@ async function phone(browser: import('@playwright/test').Browser, user: string) 
     sessionStorage.setItem('e2e-set', '1');
     localStorage.setItem('ensydo:phone-details', '"inline"');
   });
-  // The user's phone.
+  // A large phone.
   await a.setViewportSize({ width: 432, height: 936 });
   await setUp(a, `${user}-${Date.now()}`, sectionedList);
   await expect(tasks(a)).toHaveCount(27);
@@ -246,7 +246,7 @@ test('a new task that fails to save is not lost: a warning, and the next new tas
     return { x: r.x + r.width / 2, y: r.y + r.height / 4 };
   });
   await expect(title).toBeFocused();
-  // What's reported to the server's log (HyperDX): where it got lost and how, never the text.
+  // What's reported to the server's log (its telemetry): where it got lost and how, never the text.
   // Only with Send diagnostics on (this server collects none, so set it as the switch would).
   await a.evaluate(() => localStorage.setItem('ensydo:error-reports', 'true'));
   const reports: { where: string; level: string; message: string; stack?: string }[] = [];
@@ -354,7 +354,7 @@ test('phone: + dropped under a section the filter emptied adds the task there, a
   await a.setViewportSize({ width: 432, height: 936 });
   await setUp(a, `e2e-drop-filter-${Date.now()}`, async (s) =>
     s.open(
-      await s.list('Agents', {
+      await s.list('Projects', {
         sections: ['First', 'Middle', 'Last'],
         tasks: [
           { title: 'First a', tags: ['home'], section: 'First' },

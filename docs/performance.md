@@ -12,8 +12,8 @@ or element counts, not single runs).
 ## Budgets on a large account
 
 `apps/web/e2e-perf/large-account.spec.ts` holds a list of 10,000 tasks (a third done, a quarter
-dated, a third with a description) to budgets every night (`.gitea/workflows/perf-nightly.yaml`,
-on main's newest image; never in a landing), against a reference list of 100 such tasks measured
+dated, a third with a description) to budgets every night (ci.yml's `perf` job,
+on main's newest image; never in a pull request), against a reference list of 100 such tasks measured
 in the same run, on the same server and browser. Five rounds, alternating which account goes
 first; a budget holds the 10k median to `ratio` × the reference's median + `slack` ms, so a slow
 or busy runner moves both. No retries: a budget that fails only some nights is a cost users pay
@@ -222,7 +222,7 @@ motions) and the page's attributes (`ensydo.page.*`, `url.path`):
   at the start of its handler; the names are the motion e2e's action ids where there is one
   (`MotionAction` in `src/lib/motion-lab/scenarios.ts`: `open`, `switch`, `close-escape`,
   `close-outside`, `check`, `complete-key`, `new`, `add-enter`, `fold-section`, `menu-go`, …; the
-  others are listed in `ActionName`), so prod's times line up with the first-frame budgets' cases
+  others are listed in `ActionName`), so real users' times line up with the first-frame budgets' cases
   (`e2e-motion/first-frame.spec.ts`). Back (a `popstate`) isn't an input Event Timing sees. A label
   belongs to the interaction whose handlers ran as it was set (the first: what a handler calls may
   label too); the span is its slowest entry, from input to the frame that showed it. Unlabelled: the event's type (`click`,
@@ -255,7 +255,7 @@ FROM otel_traces WHERE ServiceName = 'ensydo-web' AND SpanName LIKE 'interaction
 GROUP BY action, platform, phone ORDER BY n DESC LIMIT 50
 ```
 
-In Cockpit Tempo: `{ resource.service.name = "ensydo-web" && name =~ "interaction .*" }`, or
+In a TraceQL search (Grafana Tempo): `{ resource.service.name = "ensydo-web" && name =~ "interaction .*" }`, or
 `{ span.ensydo.gesture.frames_over_50ms > 0 }` for janky scrolls and drags.
 
 ## App start

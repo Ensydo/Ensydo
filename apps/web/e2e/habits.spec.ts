@@ -185,7 +185,7 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
   await ctx.close();
 });
 
-// Release run 3906: on Saturday the 31st today's day sat in the month's last column, at the
+// A release run once: on Saturday the 31st today's day sat in the month's last column, at the
 // sheet scroller's edge, and the scroller cut its ring. Any day in that column (weeks from Sunday)
 // will do; the week strip always ends with today.
 test("habits on a phone: today's ring in the last column of the sheet isn't cut", async ({
@@ -216,7 +216,7 @@ test("habits on a phone: today's ring in the last column of the sheet isn't cut"
   await ctx.close();
 });
 
-// Release run 4080: yesterday was in last month, and the month calendar kept the
+// A release run once: yesterday was in last month, and the month calendar kept the
 // month the previous habit's details showed, so 'Previous month' went one month too far.
 test("habits on the 1st: yesterday is a month back, for each habit's details", async ({
   browser,
@@ -771,7 +771,7 @@ test('a key just after the habit editor closes is a shortcut: / opens search whi
   await editor.getByRole('button', { name: 'Create routine' }).click();
   await expect(a.getByTestId('habit-panel')).toBeVisible();
   await expect(editor).toHaveAttribute('data-state', 'closed');
-  // There the focus stayed on its button until it was gone (runs 5247, 5353, 5414). Its button
+  // There the focus stayed on its button until it was gone (in several runs). Its button
   // tries to take it again (Svelte keeps a leaving element as it was: its label, its focus); with
   // the focus there or not, the key is a shortcut while it fades out.
   await editor
@@ -991,7 +991,7 @@ test("quick taps on a counted habit's check each count, before the first is stor
     .filter({ hasText: 'Drink water' });
   await expect(row).toContainText('0/3');
   // Three taps in one go, as a quick finger does: none waits for the one before to be stored
-  // (release 0.630.0's run 6341 lost the second of two taps on a busy runner).
+  // (a release run lost the second of two taps on a busy runner).
   await row.getByTestId('habit-check').evaluate((b: HTMLElement) => {
     b.click();
     b.click();

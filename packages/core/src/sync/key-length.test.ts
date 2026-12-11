@@ -1,4 +1,4 @@
-// Audit 01-03: a list key that isn't 32 bytes is taken from a share message unchecked,
+// A list key that isn't 32 bytes is taken from a share message unchecked,
 // and once stored it makes every push throw (libsodium "invalid key length") before any batch
 // is sent, so nothing of the user's goes out any more, in any list.
 import { describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ async function device() {
   return { server, storage, engine };
 }
 
-describe('audit 01-03: a list key of the wrong length', () => {
+describe('a list key of the wrong length', () => {
   it('is refused when a share message is opened', async () => {
     const { engine: bob } = await device();
     const { engine: ann } = await device();

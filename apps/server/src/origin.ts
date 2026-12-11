@@ -61,8 +61,8 @@ const hostOf = (value: string) => {
  * 127.0.0.1 / [::1] on any port (the apps' `https://localhost` and `app://local` talk to the
  * server's own host, not their origin; the container's health check calls 127.0.0.1).
  * `/api/health` answers on any host: the platform's health check calls it by the raw address.
- * Reads Host only, never X-Forwarded-Host (a client could set it); Caddy and Scaleway pass the
- * original Host on. Without `appUrl` nothing is checked.
+ * Reads Host only, never X-Forwarded-Host (a client could set it); reverse proxies and the
+ * hosting platform's front pass the original Host on. Without `appUrl` nothing is checked.
  */
 export const knownHosts = (appUrl: URL | undefined, others: string[] = []) => {
   const allowed = new Set(

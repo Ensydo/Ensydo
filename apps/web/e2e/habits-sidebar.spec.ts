@@ -162,7 +162,7 @@ test('the Routines sidebar filters by kind, by today and solos rows', async ({ p
 });
 
 /**
- * Routines filed by the user's categories (2026-12-04): the page groups them by category, its
+ * Routines filed by your categories (2026-12-04): the page groups them by category, its
  * sidebar has a row per category, and a list made for a routine is no list: not in the sidebar's
  * lists, its routines under Shared with people.
  */

@@ -103,7 +103,7 @@ export class Keyring {
    * The loaded key as stored, when it was plain where the vault is and a copy sealed with the
    * master key exists: the files alone can't tell a planted one from ours, so it's used for now
    * (the app opens offline, a quick-add window, the background page) and the master key's copy
-   * decides at the next unlock (keepWith; crypto review D-C).
+   * decides at the next unlock (keepWith).
    */
   private unconfirmed: string | null = null;
 
@@ -155,7 +155,7 @@ export class Keyring {
         if (vault && !vault.isWrapped(stored)) {
           // A plain key where the vault is (kept before the vault existed, a wrap that failed, or
           // one planted in the files) and a copy sealed with the master key: used for now, never
-          // wrapped or sealed again before that copy says it's ours (keepWith; crypto review D-C).
+          // wrapped or sealed again before that copy says it's ours (keepWith).
           if ((await meta.get(LOCAL_KEY_MK))?.value) this.unconfirmed = plain;
           else void this.rewrap(plain).catch(() => {});
         }
@@ -233,7 +233,7 @@ export class Keyring {
     const unconfirmed = this.unconfirmed;
     // The master key's copy holds another key. A plain key the vault didn't confirm gives way to
     // it (planted in the files: the real one is put back, wrapped); any other is never put over
-    // it (a planted plain key in a browser; crypto review D-C).
+    // it (a planted plain key in a browser).
     if (sealed && !sameBytes(sealed, ready.k.key)) {
       if (unconfirmed === null)
         throw new Error("The device's local key doesn't match its copy sealed with the master key");

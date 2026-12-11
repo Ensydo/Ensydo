@@ -1,5 +1,7 @@
 # One motion system
 
+> **Superseded in part** by [Motion is built with FLIP, transforms and clips](motion-is-built-with-flip-transforms-and-clips-docs-motion.md): a layout change is FLIP (transforms and clips), no longer an animated height.
+
 The standard is [motion.md](../motion.md); see also [One motion runtime](one-motion-runtime.md).
 
 - **Seven rules:** a layout change never jumps (whatever appears, goes, folds or changes height and moves other content animates its height); what the user does animates, navigation (another view, tab, calendar week, task in the panel) stays instant, with the two exceptions below; one curve per kind of motion; floating things leave quicker than they came, folds take as long both ways; things that belong together share one duration (a chevron turns as long as its fold); a row that lands where the eye must find it is lit (`flashTask`) once it's there; reduced motion keeps only fades. Nothing bounces.

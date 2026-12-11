@@ -8,8 +8,9 @@ git pull
 docker compose -f compose.example.yaml up -d --build
 ```
 
-The app migrates its database when it starts. Migrations only go forward, so take a database dump
-first if you want to be able to go back. Apps load the new web app on their next start; the Android
+The app migrates its database when it starts. Migrations only go forward; with
+`compose.example.yaml` the backup service dumps the database before the new version starts
+([Backups](/docs/self-hosting/backups/)). Apps load the new web app on their next start; the Android
 app updates itself.
 
 Read the [changelog](/docs/changelog/) before you upgrade: until

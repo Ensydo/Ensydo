@@ -104,8 +104,8 @@ for (const phone of [false, true])
     let board = '';
     await setUp(a, `e2e-glass-top-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
       await s.tasks(s.inbox, [{ title: 'Call mum' }]);
-      const l = await s.list('Agents', {
-        description: 'Collaboration with agents',
+      const l = await s.list('Projects', {
+        description: 'Work around the house',
         sections: ['Doing'],
         tasks: [{ title: 'First' }, { title: 'Second', section: 'Doing' }],
       });

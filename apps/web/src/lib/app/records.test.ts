@@ -27,7 +27,7 @@ describe('knownMe', () => {
     expect(knownMe()).toBeNull();
   });
 
-  it('is null when what is kept is no user (an error body a lab without a server gave)', () => {
+  it('is null when what is kept is no user (an error body a static host without a server gave)', () => {
     store.set('ensydo:me', JSON.stringify({ error: 'not_found' }));
     expect(knownMe()).toBeNull();
   });

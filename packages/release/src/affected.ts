@@ -1,11 +1,11 @@
 /**
  * dev/affected-specs: the e2e spec files a diff can break (xjH8XCEM), so a change runs those
- * instead of the whole suite (dev/land runs them on the runners). Rules, in order:
+ * instead of the whole suite (a pull request's CI runs them, pr-gates.ts). Rules, in order:
  *
  * - **Changed specs** run.
  * - **Coverage map:** the web app's source lines each spec's pages ran (apps/web/e2e/coverage.ts,
- *   built from a whole-suite run by apps/web/dev/coverage-map.ts, published nightly as the
- *   pre-release `e2e-coverage`). A changed line selects the specs that ran it inside a function;
+ *   built from a whole-suite run by apps/web/dev/coverage-map.ts, nightly in ci.yml's
+ *   `coverage-map` job). A changed line selects the specs that ran it inside a function;
  *   a module's top-level code, and in a .svelte file markup and style without code of their own,
  *   select every spec that loaded the file. The diff's lines are first moved to the map's commit
  *   (`git diff <map> <base>`); a line written since then counts as its nearest older neighbours.
@@ -36,8 +36,7 @@
  *   suite when a rule can't be placed: a selector on html, :root, body, `*` or a bare element
  *   with more than custom properties, @font-face, @theme, @import, @custom-variant and Tailwind's
  *   other directives, a sheet that doesn't parse, or rules reaching over 80 % of the specs.
- *   Safety net: e2e-main.yaml runs the whole suite after each push to main (a red one files a
- *   main-red task) and every release runs it too.
+ *   Safety net: ci.yml runs the whole suite every night on main, and every release runs it too.
  * - **The whole suite** for what the map can't place: dependencies and build or test setup
  *   (lockfile, package.json, vite/tsconfig, the page shell app.html, i18n setup, the e2e stack,
  *   the server's migrations and dev setup), server code no route module imports, service-worker
@@ -252,7 +251,7 @@ const TITLE = /\b(?:test|describe|it)(?:\.\w+)*\(\s*$/;
 /**
  * An event's name: the first argument of x.on(…), waitForEvent(…), addEventListener(…), … Not
  * text: `ctx.on('close')` in helpers' `test` fixture matched the search dialog's "close" key hint
- * and picked every spec (run 6099, DmdsSQ29).
+ * and picked every spec (DmdsSQ29).
  */
 const EVENT =
   /\.(?:on|once|off|waitForEvent|addEventListener|removeEventListener|removeListener|addListener)\(\s*$|\bnew\s+\w*Event\(\s*$/;
@@ -1479,13 +1478,12 @@ export function declarationAt(src: string, line: number): string | null {
 
 // --- The map's file and the CLI's git work ------------------------------------------------------
 
-export const MAP_RELEASE = 'e2e-coverage';
 export const MAP_ASSET = 'e2e-coverage-map.json.gz';
 
 export const readMap = (gz: Buffer): CoverageMap =>
   JSON.parse(gunzipSync(gz).toString('utf8')) as CoverageMap;
 
-/** A cached copy of the published map, by asset ID (a new upload is a new asset). */
+/** A cached copy of the published map, by the ID of the run that made it. */
 export function cachedMap(id: number, fetchIt: () => Promise<Buffer>): Promise<CoverageMap> {
   const dir = join(homedir(), '.cache/affected-specs');
   const file = join(dir, `map-${id}.json.gz`);
@@ -1497,7 +1495,7 @@ export function cachedMap(id: number, fetchIt: () => Promise<Buffer>): Promise<C
   });
 }
 
-/** remote-check's argument: `e2e` for the whole suite, `e2e:<spec>,…`, or '' for none. */
+/** The selection on one line: `e2e` for the whole suite, `e2e:<spec>,…`, or '' for none. */
 export function checkArg(sel: Selection): string {
   if (sel.all.length) return 'e2e';
   const specs = [...sel.specs.keys()].sort().map((s) => s.replace(/^apps\/web\//, ''));

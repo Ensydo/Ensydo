@@ -241,7 +241,7 @@ describe('shares gone meanwhile', () => {
   });
 });
 
-describe('a verified contact stays verified when their invitation is accepted (audit 02-09)', () => {
+describe('a verified contact stays verified when their invitation is accepted', () => {
   async function setup() {
     const owner = await engineFor(OWNER);
     const { masterKey, publicKey, kemPublicKey } = await newAgentKeys();

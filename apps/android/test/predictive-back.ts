@@ -264,9 +264,13 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   if (!args['skip-build'] || !existsSync(APK)) {
     log('building the debug APK (a few minutes)');
-    execFileSync('heavy', [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK], {
-      stdio: 'inherit',
-    });
+    execFileSync(
+      join(import.meta.dirname, '../../../dev/heavy'),
+      [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK],
+      {
+        stdio: 'inherit',
+      },
+    );
   }
   await startServer();
   adb('reverse', `tcp:${APP_PORT}`, `tcp:${PORT}`);
@@ -355,7 +359,7 @@ async function main() {
   await sleep(1000);
   await stop();
   // A still picture mid-gesture, for the task. The phone's bar (pill and +) isn't part of the
-  // list: it stays where it is, as it was (user, 2026-12-05).
+  // list: it stays where it is, as it was (2026-12-05).
   await openList(page, 'Work');
   const pins = await page.evaluate(() => ({
     dpr: devicePixelRatio,

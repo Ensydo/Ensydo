@@ -15,14 +15,14 @@ typescript-eslint don't support 7 yet.
 - `pnpm db:up`: start the dev Postgres container (`dev/db.sh`).
 - `pnpm dev`: Postgres, the API server (tsx watch, env from `apps/server/.env.development`,
   overridden by `apps/server/.env`) and Vite together. Sign up with any email and password (no
-  code needed: dev has no SMTP). Dev uses the `ensydo_dev` database at http://localhost:58001 (set `ENSYDO_APP_URL` in your
+  code needed: dev has no SMTP). Dev uses the `ensydo_dev` database at http://localhost:5173 (set `ENSYDO_APP_URL` in your
   environment to the address you open it at, e.g. a LAN address for a phone).
-- `pnpm preview`: like `pnpm dev`, but port 58001 serves the production build (`vite preview`), so
+- `pnpm preview`: like `pnpm dev`, but port 5173 serves the production build (`vite preview`), so
   the service worker, offline mode and PWA install can be tested.
 - `pnpm build`: SPA into `apps/web/build`, server bundle into `apps/server/dist`.
 - The API runs migrations at startup: `pnpm dev` (`tsx watch`) applies a new migration file to
-  `ensydo_dev` as soon as it's saved, and pushing it to `main` applies it to the dev instance's
-  database a minute later.
+  `ensydo_dev` as soon as it's saved; a release applies it to a server's database when the new
+  version starts.
 
 SvelteKit 3 notes: the Kit config lives in `apps/web/vite.config.ts` (no `svelte.config.js`), and
 `$lib` is replaced by the `#lib` subpath import. shadcn-svelte components are added with
@@ -30,10 +30,12 @@ SvelteKit 3 notes: the Kit config lives in `apps/web/vite.config.ts` (no `svelte
 
 ### Dev ports
 
-- **58000:** the deployed dev instance (`deploy/`)
-- **58001:** web dev server (`pnpm dev`/`pnpm preview`; `WEB_PORT` moves it)
+- **5173:** web dev server (`pnpm dev`/`pnpm preview`; `WEB_PORT` moves it; the API's
+  `ENSYDO_APP_URL` must name the same address)
 - **127.0.0.1:8787:** API dev server
 - **127.0.0.1:55432:** Postgres (Docker container `ensydo-pg`)
+- **4321:** the website (`pnpm --filter @ensydo/site dev`/`preview`; `ENSYDO_SITE_PORT` moves it)
+- **127.0.0.1:4322:** the website's layout checks (`test:layout`; `SITE_TEST_PORT` moves it)
 
 ## pnpm check
 
@@ -72,7 +74,7 @@ Types (tsgo, svelte-check), ESLint, Prettier. `pnpm format` fixes formatting.
   reading (`packages/core/src/quickadd.property.test.ts`), the merge laws of every record type and
   the text merge (`merge.property.test.ts`), markdown-lite, the editor's Markdown read back and the
   importers (`apps/web/src/lib/*.property.test.ts`). `fuzz()` from `@ensydo/core/fuzz` sets the
-  runs: CI tries ~100 cases each on a fixed seed (milliseconds), `fuzz-nightly.yaml` thousands on
+  runs: CI tries ~100 cases each on a fixed seed (milliseconds), `nightly.yml` thousands on
   a fresh seed every night (`FUZZ_RUNS=20000`). A red names its seed and path: replay it with
   `FUZZ_SEED=<seed> FUZZ_PATH=<path>`, fix, and add the case as an example to the file's own
   tests. Shapes a property leaves out for now say why and link their task. Whole sync runs have
@@ -97,7 +99,7 @@ since `build/` was made: `dev/build-cached.sh`, `BUILD_FORCE=1` builds anyway) a
 `apps/server/dev/e2e-server.ts` (fresh `ensydo_e2e` database, server on 8790).
 Use the `pnpm` scripts, not `npx playwright test`.
 
-- 2 workers by default (`E2E_WORKERS`; e2e.yaml picks what the runner's memory and the job's CPU share allow). The whole
+- 2 workers by default (`E2E_WORKERS`; CI picks what the runner's memory and CPUs allow, `dev/runner-cpus.sh`). The whole
   suite takes ~7 min at 6 workers and ~2.5 GB.
 - The app runs **without motion** (`reducedMotion: 'reduce'`): animations are `motion:check`'s. A
   test of an animation opts in with `browser.newContext(withMotion)` (e2e/helpers.ts).
@@ -113,7 +115,7 @@ Use the `pnpm` scripts, not `npx playwright test`.
   moved by 10·n (`apps/server/dev/test-instance.ts`). The run's first process (the vitest or
   Playwright config, or `dev/e2e-server.ts` on its own) leases the instance with a `flock` on
   `~/.cache/ensydo-test-instances/<n>.lock` until it exits; a second run on a leased n stops at
-  once, naming the holder. `auto` takes the first free n from 11 (20–29 are `dev/land`'s) and
+  once, naming the holder. `auto` takes the first free n from 11 and
   prints it (`apps/server/dev/test-lease.ts`).
 - Builds, `svelte-check`, ESLint and the Playwright scripts go through `dev/heavy`: on a machine
   with a `heavy` job queue on PATH it queues them by memory, elsewhere it just runs the command.
@@ -145,17 +147,17 @@ Use the `pnpm` scripts, not `npx playwright test`.
 runs the suite on it (`ENSYDO_IMAGE=<registry>/ensydo:sha-<commit>` tests CI's
 image instead; Playwright arguments after `e2e`, e.g. `pnpm exec playwright test auth.spec.ts`),
 then `docker compose -f dev/compose.e2e.yaml down -v`. Everything runs in containers on one
-network over plain HTTP, nothing bind-mounted (the Gitea runner's Docker can't see the checkout):
+network over plain HTTP, nothing bind-mounted (a CI runner's Docker may not see the checkout):
 the tests in `dev/e2e.Dockerfile`, emails in Mailpit (`mailTo` in `e2e/helpers.ts`), the admin CLI
-on the stack's database (`E2E_DATABASE_URL`). That's what `e2e.yaml` runs for a release.
+on the stack's database (`E2E_DATABASE_URL`). That's what CI and the release run.
 
 ## Motion check and screenshots
 
 - `pnpm motion:check`: plays the motion lab's scenarios (`apps/web/src/lib/motion-lab/`) with real
   input and fails on jumps (a scenario plays a second time only when its first run found something
-  that fails). It needs no API server (the specs answer `/api/**` themselves); motion.yaml runs it
-  in 2 shards on the runners; the report is in `apps/web/motion-results/`. The playground is
-  `/dev/motion` on any dev server. See the `motion` skill.
+  that fails). It needs no API server (the specs answer `/api/**` themselves); CI runs it
+  in shards; the report is in `apps/web/motion-results/`. The playground is
+  `/dev/motion` on any dev server. See [the workflow](motion.md#the-workflow).
 - `pnpm screenshots` (in `apps/web`, same server and `TEST_INSTANCE` as `pnpm test:e2e`): signs up
   a demo user and photographs every main screen on a desktop and a phone, light and dark, into
   `apps/web/screenshots/` (gitignored, or `SCREENSHOTS_DIR`) with an `index.html` contact sheet
@@ -180,7 +182,7 @@ isn't needed for the next frame goes:
 - anything that can wait while an animation plays after it (`holdForMotion` in `lib/calm.ts`,
   [motion.md](motion.md), "What can wait waits for the motion").
 
-Check with a CPU-throttled trace or the `long frame` / `motion` spans in HyperDX, not by feel on a
+Check with a CPU-throttled trace or the `long frame` / `motion` spans in the telemetry backend, not by feel on a
 fast desktop.
 
 ### A tap does only its first frame
@@ -219,7 +221,7 @@ interaction's own script time from the input to its first frame, and the functio
 account of 300 and of 20,000 tasks (the stage's `bulk` option, `lib/motion-lab/bulk.ts`), at 4× CPU:
 
     cd apps/web && MINIFY=0 pnpm build
-    AGENTBOX_KEEP=1 pnpm exec vite preview --port <p> &
+    pnpm exec vite preview --port <p> &
     MOTION_BASE_URL=http://127.0.0.1:<p> MOTION_TAP_FIRST=1 pnpm motion:check first-frame --workers 2
 
 `MINIFY=0` keeps our functions' names in the profile; `MOTION_ONLY=<scenarios>` and
@@ -235,20 +237,12 @@ Add one line to `apps/web/src/lib/dev-flags.svelte.ts`
 `fooFlag.on()` where the UI branches. It shows as a switch in Settings › Developer, device-only,
 stored as `ensydo:foo`; e2e turn it on with `localStorage.setItem('ensydo:foo', 'true')`.
 
-## pnpm lab
-
-`pnpm lab <name>` builds this worktree and publishes it with the `lab` command on PATH (a static
-HTTPS host for previews; not part of this repo). Without `--api` there's no server, so the lab
-runs on its own data; `--api <port>` forwards `/api/*` (e.g. to an e2e-server).
-Open lab pages pick up a new publish within seconds and reload (the build has `VITE_LAB` set:
-`lib/update.ts`); with `--no-build`, build with `VITE_LAB=<name>` yourself.
-
 ## Dependency CVEs
 
 CI runs `pnpm audit --prod --audit-level high`, and the same without `--prod` for `@ensydo/web`
 and `@ensydo/desktop` (their builds ship devDependencies: svelte, kit, bits-ui, electron)
-(`.gitea/workflows/ci.yaml`). A high or critical advisory in a shipped dependency turns the push
-red and `ensydo-ship` won't release it.
+(`.github/workflows/ci.yml`, job `check`). A high or critical advisory in a shipped dependency turns the push
+red, and a release won't go out with it.
 
 - Fix it by upgrading: `pnpm up <pkg>`, or an `overrides` entry in `pnpm-workspace.yaml` for a
   transitive one.

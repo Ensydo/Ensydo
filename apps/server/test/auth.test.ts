@@ -288,7 +288,7 @@ describe('Android app login', () => {
     expect(row!.user_agent).toMatch(/extension/);
   });
 
-  it('never sends a desktop sign-in to a scheme any app can claim, nor from a phone (01#1)', async () => {
+  it('never sends a desktop sign-in to a scheme any app can claim, nor from a phone', async () => {
     const PHONE =
       'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36';
     const browser = new Client(app);

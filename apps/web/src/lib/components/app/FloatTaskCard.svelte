@@ -247,7 +247,7 @@
   }
   /**
    * How much the list `el` is in is drawn scaled now: only ever by an inline scale (the phones'
-   * list no longer steps back, 8c5804c3). Not its computed style: asked in the tap that closes a
+   * list no longer steps back). Not its computed style: asked in the tap that closes a
    * card, that restyled the page there (~30 ms of it at 1.4× CPU, VRJNLnt6).
    */
   function drawnScale(el: Element) {
@@ -1125,8 +1125,8 @@
     s.maxHeight = `${space}px`;
     s.minHeight = '';
     // A board's: as high as its task, up to `maxShare`, but no less than the lab's `boardMin` of
-    // the screen (its bottom row at its bottom). A new task's only as high as what it holds (the
-    // user, ASjd9HR9: "way less vertical height").
+    // the screen (its bottom row at its bottom). A new task's only as high as what it holds
+    // (ASjd9HR9: it was far taller than needed).
     if (onBoard && !draft) {
       s.minHeight = `${Math.min(space, least)}px`;
     }
@@ -1865,7 +1865,7 @@
     if (grows && tapped) {
       // What it holds keeps the layers it gets while it grows (as unfold's parts do), and so does
       // its ✓: Chrome gave the ✓ one of its own mid-grow (overlap) and took it back before the
-      // end, a blank frame on a phone (card-frames.spec's path-agents-new, card-layers.ts).
+      // end, a blank frame on a phone (card-frames.spec's path-long-new, card-layers.ts).
       keepLayers(
         el,
         [
@@ -2481,7 +2481,7 @@
     copies = [...copies, ...twins.map((t) => t.el)];
     if (!closing) glowOff(el);
     const R = el.getBoundingClientRect();
-    // (The card's own colour all the way, solid since 03e19554: the stand-in under it casts its
+    // (The card's own colour all the way, solid now: the stand-in under it casts its
     // shadow, which a clip on the card would cut.)
     const stand = standIn(
       el,

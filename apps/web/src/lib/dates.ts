@@ -212,7 +212,7 @@ export function reminderLabel(offset: number, timed: boolean): string {
 /**
  * A common reminder said short, for the chips under a label that says the rest ("How long
  * before", "How many days before, at 9:00"): "On time", "15 min", "2 h", "1 day", "1 week"
- * (the user, 2026-12-03: "minutes before" on every chip repeated too much)
+ * (2026-12-03: "minutes before" on every chip repeated too much)
  */
 export function reminderChipLabel(offset: number, timed: boolean): string {
   if (timed) {

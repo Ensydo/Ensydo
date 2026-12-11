@@ -248,17 +248,8 @@ describe('GitHub', () => {
     await gh.write('POST', '/releases', { tag_name: 'v1', body: 'long text' });
     await gh.createTag('v1', 'a'.repeat(40));
     await gh.upload(1, '/x/y.apk');
-    await gh.graphql('mutation { x }', { id: 1 });
     expect(f.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
     expect(logs.join('\n')).toMatch(/DRY: POST \/releases \{"tag_name":"v1","body":"…"\}/);
-    expect(logs).toHaveLength(4);
-  });
-
-  it('graphql: errors throw', async () => {
-    const gh = new GitHub('o/r', 't', {
-      fetch: (async () =>
-        new Response(JSON.stringify({ errors: [{ message: 'nope' }] }))) as unknown as typeof fetch,
-    });
-    await expect(gh.graphql('mutation { x }', {})).rejects.toThrow(/nope/);
+    expect(logs).toHaveLength(3);
   });
 });

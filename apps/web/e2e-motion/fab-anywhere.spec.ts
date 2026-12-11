@@ -75,7 +75,7 @@ for (const scenario of lists)
 
 test('phone: + let go over the middle of a tall row adds a task next to it', async ({ page }) => {
   // Its description's line under the title: three lines. (Since the rows' details went beside a
-  // cut title (fa55e036), its two-line title alone is a 60 px row like a short one with details.)
+  // cut title, its two-line title alone is a 60 px row like a short one with details.)
   const stage = await openStage(page, 'phone-fab-drag', { listView: { notes: true } });
   const row = page.locator('main [data-testid=task]').filter({ hasText: 'Weekend market' });
   // In the screen's middle: right above the bar the + floats there since the five-tab bar

@@ -13,9 +13,9 @@ const at = (members = 2, fetched: string[] | null = [ME, 'ann']): WhoIsIn => ({
 
 describe('people', () => {
   it('names someone by their email', () => {
-    expect(displayName('christoph.schorn@example.org')).toBe('christoph.schorn');
+    expect(displayName('carol.miller@example.org')).toBe('carol.miller');
     expect(displayName(null)).toBe('');
-    expect(initials('christoph.schorn@example.org')).toBe('CS');
+    expect(initials('carol.miller@example.org')).toBe('CM');
     expect(initials(undefined)).toBe('?');
   });
 

@@ -42,7 +42,7 @@ const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 /**
  * Marks a reminder as shown on this device; false if it was already (by the service worker or
  * another tab). One IndexedDB transaction, so two at once can't both win. Kept sealed with the
- * local key like the other meta values (storage.updateMeta): it names tasks (crypto review D-D).
+ * local key like the other meta values (storage.updateMeta): it names tasks.
  */
 export async function claimReminder(
   storage: DexieStorage,

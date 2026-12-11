@@ -46,7 +46,7 @@ const CARD_MARGIN = 2;
  * (screenRows). A card is a list row's height at the least, but with a description, tags or a
  * date under its title it's twice that or more, and the cards start below the board's and the
  * column's headings: a window of list rows per column built ~3× the cards that fit, the biggest
- * long frames on prod (80TYXFAJ). Below a column's cards is nothing that moves when the rest come
+ * long frames in the field (80TYXFAJ). Below a column's cards is nothing that moves when the rest come
  * in (ColumnBelow is empty), so cards shorter than reckoned leave a gap for a frame, no shift.
  */
 export function cardRows(): number {

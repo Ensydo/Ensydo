@@ -2,8 +2,8 @@ import { expect, type Browser, type BrowserContextOptions, type Locator } from '
 import { test, setUp, tasks } from './helpers';
 
 // A quick scroll (a fling, a dragged scrollbar) through a long list with sections showed next to
-// no rows for 200–400 ms: the list's title and empty space, then the rows (iUmzdQDR, an
-// Agents list in Brave on a laptop). Rows past a section's first screen are empty boxes
+// no rows for 200–400 ms: the list's title and empty space, then the rows (iUmzdQDR, a
+// long list in Brave on a laptop). Rows past a section's first screen are empty boxes
 // (WindowedRows) until they come near; a fling lands farther than the observer's margin, and the
 // chunks in sight then waited behind every other section's queued ones, a chunk every ~2 frames.
 

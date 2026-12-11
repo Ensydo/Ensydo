@@ -33,7 +33,7 @@ const fresh = (ctx: BrowserContext) =>
 const bubble = (page: Page) => page.getByTestId('guide');
 
 /**
- * Every bubble that shows from now on, by its `data-guide` (a frame's flash too: round 8's video
+ * Every bubble that shows from now on, by its `data-guide` (a frame's flash too: a recording
  * showed "Tick the circle" over the ⋯ menu as it opened).
  */
 const watchBubbles = (page: Page) =>
@@ -80,7 +80,7 @@ test('desktop: their own task without a date is walked from Save to done, with a
   await expect(bubble(a)).toHaveAttribute('data-guide', 'add');
   await expect(bubble(a)).toContainText("Welcome! What's on your mind?");
   await expect(a.getByTestId('start-card')).toHaveCount(0);
-  // The first bubble dims the screen too, all but the add button (the user, 2026-12-01).
+  // The first bubble dims the screen too, all but the add button (2026-12-01).
   const spot = a.getByTestId('guide-spot');
   await expect(() => around(spot, a.getByTestId('sidebar-add'))).toPass();
 
@@ -102,7 +102,7 @@ test('desktop: their own task without a date is walked from Save to done, with a
   // 2: open it. Get started waits until the guide is over.
   await expect(bubble(a)).toHaveAttribute('data-guide', 'open');
   await expect(a.getByTestId('start-card')).toHaveCount(0);
-  // The whole row is lit, not only its title (the user, 2026-12-01).
+  // The whole row is lit, not only its title (2026-12-01).
   await expect(() => around(spot, row)).toPass();
   await row.getByTestId('task-title').click();
 
@@ -123,7 +123,7 @@ test('desktop: their own task without a date is walked from Save to done, with a
   await a.reload();
   await expect(bubble(a)).toHaveAttribute('data-guide', 'when');
   await expect(bubble(a).getByTestId('guide-count')).toHaveText('3 of 7');
-  // A click on the date button it points at answers it: its picker opens instead (the user, round 6).
+  // A click on the date button it points at answers it: its picker opens instead (round 6).
   await calendar.click();
   await expect(bubble(a)).toHaveCount(0);
   await a.keyboard.press('Escape');
@@ -302,7 +302,7 @@ test('phone: ⋯ shows nothing over its menu; after the tick Routines in the bar
   });
   await fresh(ctx);
   const a = await ctx.newPage();
-  // Tasks open in place, as on the user's phone in round 8's video.
+  // Tasks open in place, as on the phone in round 8's recording.
   await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
   await setUp(a, `e2e-guide-browse-${stamp()}`);
 
@@ -363,7 +363,7 @@ test('phone: ⋯ shows nothing over its menu; after the tick Routines in the bar
   await expect(bubble(a)).toHaveAttribute('data-guide', 'finish');
   await watchBubbles(a);
   await row.getByRole('checkbox').tap();
-  // It doesn't wait for the tick's Done note to go (the user, 2026-12-01): it comes beside it,
+  // It doesn't wait for the tick's Done note to go (2026-12-01): it comes beside it,
   // and the note with its Undo stays over the dim.
   const note = a.getByTestId('undo-dock').filter({ visible: true });
   await expect(note).toBeVisible();
@@ -405,7 +405,7 @@ test('phone: ⋯ shows nothing over its menu; after the tick Routines in the bar
   await expect(browse).toBeHidden();
   await expect.poll(() => a.evaluate(() => localStorage.getItem('ensydo:guide-beat'))).toBeNull();
   // Calendar has no Get started: the end note says where it is, stays to be read, and takes
-  // them there (the user, 2026-12-01).
+  // them there (2026-12-01).
   const end = toast(a, 'Get started, in your Inbox, has the rest.');
   await expect(end).toBeVisible();
   // (Past an Undo's 6 s: it has the time to read it.)
@@ -428,7 +428,7 @@ test('phone: a task dated tomorrow, added from Today, leaves the view: the bubbl
   const a = await ctx.newPage();
   await setUp(a, `e2e-guide-dated-${stamp()}`);
   await expect(bubble(a)).toHaveAttribute('data-guide', 'add');
-  // The first bubble dims all but + (the user, 2026-12-01).
+  // The first bubble dims all but + (2026-12-01).
   await expect(() => around(a.getByTestId('guide-spot'), a.getByTestId('fab-add'))).toPass();
 
   const today = a.getByTestId('fab-slot-1');

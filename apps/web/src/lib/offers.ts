@@ -2,7 +2,7 @@ import { feedback, type Notice } from './feedback.svelte';
 import { m } from './i18n';
 
 /**
- * Offer banners (the Android app, a passkey; https://app.ensydo.com/t/DLYdT0wW):
+ * Offer banners (the Android app, a passkey; DLYdT0wW):
  * at most one a start, so they don't land together; one counts as answered only once its action
  * is taken, not once it's shown (a reload before reading it brings it back); ✕ means "not now",
  * and after `CLOSES` of those it no longer shows as a banner. What it offers stays in Get started

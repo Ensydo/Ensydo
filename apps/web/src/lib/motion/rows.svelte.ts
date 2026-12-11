@@ -151,7 +151,7 @@ const movedRecently = (ms = 600) => performance.now() - movedAt < ms && movedIn 
  * The rows and cards of a view that's being left (ListColumn marks them before the DOM changes):
  * they go at once, no outro (a list switch just brings the new one in, lib/list-switch.ts; Back has
  * its View Transition), and Svelte keeps all of the old list's sections until the last outro in them
- * has ended: one that never did left them under the new list (https://app.ensydo.com/t/z4Rz12VF).
+ * has ended: one that never did left them under the new list (z4Rz12VF).
  * (Marked, not timed: on Back the old rows' outros start an update later than the view changes.)
  */
 let leftView = new WeakSet<Element>();
@@ -319,7 +319,7 @@ const hides: HTMLElement[] = [];
  * Puts back an element lifted out (`liftOut`) that stays after all. Svelte ends no outro it
  * interrupts: a row that comes back while it goes (a section folded and unfolded at once, a task
  * gone and back in two syncs) gets no `outroend`, and stayed lifted, laid over what followed it
- * and taking no room (https://app.ensydo.com/t/VKG1C5sL).
+ * and taking no room (VKG1C5sL).
  */
 export function unlift(el: Element) {
   covers.delete(el);

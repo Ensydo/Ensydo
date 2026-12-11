@@ -1,19 +1,19 @@
 // The website: the marketing pages (src/pages: what the app is, downloads), the features page and
 // the user guide under /guide/ (src/content/guide, in the site's design) and, under /docs/, the docs (Starlight: self-hosting, the CLI and MCP server (its command and tool lists from apps/cli), the changelog (src/pages/docs/changelog.astro, from git), the encryption pages from the repo's docs/crypto.md and docs/crypto-details.md). `pnpm
-// --filter @ensydo/site dev` on 58003, `build` into dist/. Screenshots come from apps/web's
+// --filter @ensydo/site dev` (and `preview`) on Astro's usual port 4321 (ENSYDO_SITE_PORT moves it),
+// `build` into dist/. Screenshots come from apps/web's
 // `pnpm marketing:shots`.
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import remarkCryptoLinks from './src/plugins/remark-crypto-links.mjs';
 import remarkMermaid from './src/plugins/remark-mermaid.mjs';
 import remarkTableCode from './src/plugins/remark-table-code.mjs';
-
-/** The repo's web page (source links; becomes the public repo's with the cut-over) */
-const SOURCE = 'https://gitea.schorn.me/chrschorn/ensydo';
+import { repoFile } from '../../packages/core/src/forge.ts';
 
 export default defineConfig({
   site: 'https://app.ensydo.com',
   telemetry: false,
+  server: { host: '0.0.0.0', port: Number(process.env.ENSYDO_SITE_PORT ?? 4321) },
   // The user guide moved out of the docs; old links keep working.
   redirects: {
     '/docs/guide/import-ticktick': '/guide/import-ticktick/',
@@ -22,7 +22,11 @@ export default defineConfig({
     '/de/guide/habits': '/de/guide/routines/',
   },
   markdown: {
-    remarkPlugins: [remarkMermaid, [remarkCryptoLinks, { source: SOURCE }], remarkTableCode],
+    remarkPlugins: [
+      remarkMermaid,
+      [remarkCryptoLinks, { docs: repoFile('docs/') }],
+      remarkTableCode,
+    ],
   },
   integrations: [
     starlight({
@@ -42,7 +46,7 @@ export default defineConfig({
         // Anonymous visit counts, as on the other pages (layouts/Base.astro; Aq2zw1u5)
         { tag: 'script', attrs: { src: '/stats/script.js', defer: true } },
       ],
-      editLink: { baseUrl: `${SOURCE}/_edit/main/apps/site/` },
+      editLink: { baseUrl: repoFile('apps/site/', { edit: true }) },
       lastUpdated: true,
       components: {
         MarkdownContent: './src/components/MarkdownContent.astro',
@@ -57,6 +61,7 @@ export default defineConfig({
             'docs/self-hosting/reverse-proxy',
             'docs/self-hosting/sign-in',
             'docs/self-hosting/users',
+            'docs/self-hosting/backups',
             'docs/self-hosting/upgrading',
             'docs/self-hosting/apps',
           ],

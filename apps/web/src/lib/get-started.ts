@@ -1,11 +1,11 @@
 import { deviceOf } from '@ensydo/core';
 
 /**
- * The Get started checklist (https://app.ensydo.com/t/B4Wph02B; reworked as
- * a calmer first start, https://app.ensydo.com/t/NDThBpTl): every first-run offer in
+ * The Get started checklist (B4Wph02B; reworked as
+ * a calmer first start, NDThBpTl): every first-run offer in
  * one place that outlives the first task. Steps tick themselves once what they ask for is there
  * (`doneNow`), are kept as done once seen so (synced setting `started`), and a skipped one stays
- * in the list. The order (https://app.ensydo.com/t/7PC9CFC9):
+ * in the list. The order (7PC9CFC9):
  * the tour first, then the phone, reminders (and a date for them to remind of), the extension,
  * backups and import last. In local mode on a server that sells sync, "Other devices" asks after
  * the date whether the tasks should sync (gFiOFrVt). The state lives in get-started.svelte.ts.
@@ -143,7 +143,7 @@ export function shownSteps(
 }
 
 /**
- * How many steps are ticked off: done ones and skipped ones (skipping a step checks it off, https://app.ensydo.com/t/sxUbcBqy)
+ * How many steps are ticked off: done ones and skipped ones (skipping a step checks it off, sxUbcBqy)
  */
 export function checkedCount(states: { state: StepState }[]): number {
   return states.filter((s) => s.state !== 'open').length;

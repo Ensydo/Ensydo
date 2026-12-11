@@ -8,8 +8,8 @@ import type { PlayNotification, PlaySubscription } from '../src/billing-play';
  * (cBaeTcdB): once one does, replace these with recorded ones.
  */
 
-export const CREEM_MONTH = 'prod_6tW66i0oZM7w1qXReHJrwg';
-export const CREEM_YEAR = 'prod_1Ylb2mBvfDz8cSsfUuJ9Tr';
+export const CREEM_MONTH = 'prod_TestMonthExample000000';
+export const CREEM_YEAR = 'prod_TestYearExample0000000';
 
 /** GET /v1/subscriptions?subscription_id=… */
 export function creemSubscription(
@@ -83,7 +83,7 @@ export function playSubscription(
         expiryTime: new Date(Date.now() + 30 * 86_400_000).toISOString(),
         autoRenewingPlan: { autoRenewEnabled: renews },
         offerDetails: { basePlanId: basePlan, offerTags: [] },
-        latestSuccessfulOrderId: 'GPA.3313-5503-3858-32549',
+        latestSuccessfulOrderId: 'GPA.1234-5678-9012-34567',
       },
     ],
     testPurchase: {},
@@ -109,6 +109,6 @@ export function playPush(
       messageId,
       publishTime: new Date().toISOString(),
     },
-    subscription: 'projects/ensydo/subscriptions/play-rtdn',
+    subscription: 'projects/example-project/subscriptions/play-rtdn',
   };
 }

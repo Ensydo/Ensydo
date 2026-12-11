@@ -76,8 +76,8 @@ describe('record quota', () => {
     await bob.request(`/api/shares/${shares[0]!.id}/accept`, { method: 'POST' });
     expect((await push(bob, [rec(list), rec(list)])).status).toBe(200);
     expect(await pushed(bob, [rec(list)])).toEqual({ full: [list], wrote: [] });
-    // Bob's own lists are his: they go through in the same push (01#4 of the deep review:
-    // a full list's owner refused the whole push, the member's own lists and everyone else's).
+    // Bob's own lists are his: they go through in the same push (a full
+    // list's owner refused the whole push, the member's own lists and everyone else's).
     const own = randomUUID();
     expect(await pushed(bob, [rec(list), rec(own, own)])).toEqual({ full: [list], wrote: [own] });
     // Ann can still tidy up her full list (edits get headroom); only new records wait.

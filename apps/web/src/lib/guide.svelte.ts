@@ -150,7 +150,7 @@ class Guide {
 
   /**
    * The end's note. Get started is in the Inbox and Today: from anywhere else (Routines, Calendar,
-   * the user 2026-12-01: "the routines page does not have it") the note takes them there. Time
+   * 2026-12-01: the Routines page didn't have it) the note takes them there. Time
    * to read it (round 8: the plain note's 2.5 s was gone before it was read), held while touched.
    */
   #doneNote(away: boolean) {

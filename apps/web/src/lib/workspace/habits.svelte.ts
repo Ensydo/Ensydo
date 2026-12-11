@@ -63,7 +63,7 @@ export const sharingChanges = (from: string | null, to: string | null): boolean 
 
 /**
  * A question a routine's tap asks before it writes (4hmBGNL8), or its Add sheet: `slip` (Avoid:
- * "Log a slip", so a stray tap never breaks a run), `who` (a chore on someone else's turn: "Kathi's
+ * "Log a slip", so a stray tap never breaks a run), `who` (a chore on someone else's turn: "Sam's
  * turn. Who did it?"), `change` (the undo toast's Change: who did it, logged for them) and `add`
  * (any amount for a day: step buttons, All, a number).
  */
@@ -598,7 +598,7 @@ export class HabitUi {
 
   /**
    * Credits the user's check-in of a day to `member` (null or the user: their own): "logged for
-   * Kathi". Only `for` changes; the count stays.
+   * Sam". Only `for` changes; the count stays.
    */
   credit = (id: string, date: string, member: string | null) => {
     const me = app.personalSpace;

@@ -1,5 +1,5 @@
 /**
- * The user's recording (https://app.ensydo.com/t/hBvJP1vi), on a phone, in pixels (a CDP screencast:
+ * A recording (hBvJP1vi), on a phone, in pixels (a CDP screencast:
  * what the compositor drew, not what the DOM says):
  *
  * - A long task's card scrolled until its title folds into the line at its top: the line comes
@@ -102,7 +102,7 @@ test('the title’s folded line comes in inside the card, never over the rows ab
   browser,
 }) => {
   // Slowed down 5× (its fade with it): at 1× on a fast desktop the line is past the card's edge
-  // within a frame or two; on the user's phone it was drawn over the row above for several.
+  // within a frame or two; on a real phone it was drawn over the row above for several.
   const stage = await openStage(page, 'phone-full-fold', { theme: 'dark', speed: 0.2 });
   const cdp = await stage.cdp();
   await stage.act('open');
@@ -303,7 +303,7 @@ test('grown from its text’s end, the folded line covers the text under it', as
   expect(differs, `pixels changed above the card's top (${start})`).toBe(0);
   // And nothing of the text between the line and the card's top: the morph moves the text up and
   // the line back down by what full screen pulled its scroll back, and a strip of it showed there
-  // (the user's screenshot, hBvJP1vi 2026-11-30 21:51).
+  // (a screenshot, hBvJP1vi 2026-11-30 21:51).
   const strip = await grey({
     data: held.data,
     box: { x: held.box.x, y: held.box.y - 13, w: held.box.w, h: 13 },
@@ -363,7 +363,7 @@ test('back from full screen, its text stays where it was scrolled to', async ({ 
 test('the folded line comes in with the scroll, as the title’s last line goes under it', async ({
   page,
 }) => {
-  // The user's pick C (hBvJP1vi): no title in sight for ~28 px of scrolling before the line came,
+  // Option C (hBvJP1vi): no title in sight for ~28 px of scrolling before the line came,
   // on a timer of its own. Now it comes in over the 24 px the title's last line takes to go out
   // of sight, and stays where the scroll left it.
   const stage = await openStage(page, 'phone-full-fold', { theme: 'dark' });

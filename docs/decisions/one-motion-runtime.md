@@ -49,8 +49,6 @@ runner time and often red after its retry.
   tests prove the planners, not compositor and handoff bugs.
 - **Gating** (`packages/release/src/motion-gating.ts`): a push plays at most the smoke scenarios
   and the conformance specs (`PUSH_SPECS`), limited to what the change can reach; the bug-guard
-  specs run in the nightly full run (`motion-nightly.yaml`, a red nightly holds back releases from
-  that commit on) and in every release's own run, and `dev/motion-bisect` names the commit that
-  broke one. The emulator runs when the WebView-facing code changed since its last pass, and
-  weekly (`android-weekly.yaml`). **Why:** a guard broken by a push still shows before a release,
+  specs run in the nightly full run (ci.yml) and in every release's own run. The emulator runs
+  when the WebView-facing code changed, and every night. **Why:** a guard broken by a push still shows before a release,
   at a fraction of the runner time.

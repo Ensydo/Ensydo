@@ -73,7 +73,7 @@ describe('nested tags', () => {
   it('keeps the rest of a nested name when its key is longer or shorter than its spelling', () => {
     // "Café" typed decomposed (NFD: e + U+0301, as macOS file names) is one character longer
     // than its key; "İ" lower-cases to two (i + U+0307). Cut at the key's length, the first got a
-    // stray accent and the second lost its slash, out of its parent (06#15).
+    // stray accent and the second lost its slash, out of its parent.
     const nfd = 'Cafe\u0301';
     const nfc = 'caf\u00e9';
     expect(renameTags([`${nfd}/menu`], nfc, 'bistro')).toEqual(['bistro/menu']);

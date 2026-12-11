@@ -350,11 +350,11 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
     beforeEach(() => {
       members['l1'] = [
         { id: 'me' },
-        { id: 'kathi', email: 'kathi@x', publicKey: 'pk-kathi', kemPublicKey: 'kem-pk-kathi' },
+        { id: 'sam', email: 'sam@x', publicKey: 'pk-sam', kemPublicKey: 'kem-pk-sam' },
       ];
       members['l2'] = [
         { id: 'me' },
-        { id: 'max', email: 'max@x', publicKey: 'pk-max', kemPublicKey: 'kem-pk-max' },
+        { id: 'kim', email: 'kim@x', publicKey: 'pk-kim', kemPublicKey: 'kem-pk-kim' },
       ];
       inviteToList.mockClear();
       removeFromList.mockClear();
@@ -373,18 +373,18 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
       (t.ws.data.view.lists as { id: string }[]).push({ id: 'l2' } as never);
       await t.ui.shareWith(
         t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi', 'max'] },
+        { kind: 'new', people: ['sam', 'kim'] },
         'together',
       );
       expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'list-new', 'together');
       expect(inviteToList.mock.calls.map((c) => [listCalled(c), c[2]])).toEqual([
         [
           'list-new',
-          { id: 'kathi', email: 'kathi@x', publicKey: 'pk-kathi', kemPublicKey: 'kem-pk-kathi' },
+          { id: 'sam', email: 'sam@x', publicKey: 'pk-sam', kemPublicKey: 'kem-pk-sam' },
         ],
         [
           'list-new',
-          { id: 'max', email: 'max@x', publicKey: 'pk-max', kemPublicKey: 'kem-pk-max' },
+          { id: 'kim', email: 'kim@x', publicKey: 'pk-kim', kemPublicKey: 'kem-pk-kim' },
         ],
       ]);
       expect(trustContact).not.toHaveBeenCalled();
@@ -393,38 +393,26 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
 
     it('trusts a key seen for the first time, as Share does', async () => {
       const t = withList();
-      keys['kathi'] = 'new';
-      await t.ui.shareWith(
-        t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi'] },
-        'together',
-      );
+      keys['sam'] = 'new';
+      await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
       expect(trustContact).toHaveBeenCalledOnce();
       expect(inviteToList).toHaveBeenCalledOnce();
     });
 
     it("a key that changed isn't trusted here: the list's Share opens to add them", async () => {
       const t = withList();
-      keys['kathi'] = 'changed';
-      await t.ui.shareWith(
-        t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi'] },
-        'together',
-      );
+      keys['sam'] = 'changed';
+      await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
       expect(inviteToList).not.toHaveBeenCalled();
       expect((t.sharing.current as { id: string }).id).toBe('list-new');
     });
 
     it("seals with the server's key now, checked against the one this device knows", async () => {
       const t = withList();
-      serverKeys['kathi@x'] = 'pk-kathi-reset';
-      keys['kathi'] = 'changed';
-      await t.ui.shareWith(
-        t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi'] },
-        'together',
-      );
-      expect(checkKey.mock.calls.at(-1)![1]).toMatchObject({ publicKey: 'pk-kathi-reset' });
+      serverKeys['sam@x'] = 'pk-sam-reset';
+      keys['sam'] = 'changed';
+      await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
+      expect(checkKey.mock.calls.at(-1)![1]).toMatchObject({ publicKey: 'pk-sam-reset' });
       expect(inviteToList).not.toHaveBeenCalled();
       expect((t.sharing.current as { id: string }).id).toBe('list-new');
     });
@@ -432,11 +420,7 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
     it('offline: the list is made and moved into, its Share opens to invite them later', async () => {
       const t = withList();
       app.syncNow.mockRejectedValueOnce(new Error('offline'));
-      await t.ui.shareWith(
-        t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi'] },
-        'together',
-      );
+      await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
       expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'list-new', 'together');
       expect(inviteToList).not.toHaveBeenCalled();
       expect((t.sharing.current as { id: string }).id).toBe('list-new');
@@ -445,14 +429,12 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
     it("its own list's people change: those taken off are removed, the others invited", async () => {
       const t = withList();
       (t.ws.data.view.lists as { id: string }[]).push({ id: 'l2' } as never);
-      const plan: SharePlan = { kind: 'members', listId: 'l1', add: ['max'], remove: ['kathi'] };
+      const plan: SharePlan = { kind: 'members', listId: 'l1', add: ['kim'], remove: ['sam'] };
       await t.ui.shareWith(t.ws.data.view.habits[0]!, plan, 'together');
-      expect(removeFromList.mock.calls.map((c) => [listCalled(c), c[2]])).toEqual([
-        ['l1', 'kathi'],
-      ]);
+      expect(removeFromList.mock.calls.map((c) => [listCalled(c), c[2]])).toEqual([['l1', 'sam']]);
       expect(
         inviteToList.mock.calls.map((c) => [listCalled(c), (c[2] as { id: string }).id]),
-      ).toEqual([['l1', 'max']]);
+      ).toEqual([['l1', 'kim']]);
     });
 
     it('Add … to all of the list instead: it goes into that list, they join all of it', async () => {
@@ -465,17 +447,17 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
       createList.mockClear();
       await t.ui.shareWith(
         t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['max', 'kathi'] },
+        { kind: 'new', people: ['kim', 'sam'] },
         'each',
         {
-          widen: { listId: 'l2', add: ['kathi'] },
+          widen: { listId: 'l2', add: ['sam'] },
         },
       );
       expect(createList).not.toHaveBeenCalled();
       expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'l2', 'each');
       expect(
         inviteToList.mock.calls.map((c) => [listCalled(c), (c[2] as { id: string }).id]),
-      ).toEqual([['l2', 'kathi']]);
+      ).toEqual([['l2', 'sam']]);
     });
   });
 
@@ -484,11 +466,7 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
     app.local = true;
     createList.mockClear();
     try {
-      await t.ui.shareWith(
-        t.ws.data.view.habits[0]!,
-        { kind: 'new', people: ['kathi'] },
-        'together',
-      );
+      await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
       expect(syncFlow.needed).toEqual({ kind: 'share', name: 'Water the plants' });
       expect(createList).not.toHaveBeenCalled();
       expect(t.sharing.current).toBeNull();
@@ -658,7 +636,7 @@ describe('HabitUi: lists made for a routine (2026-12-04)', () => {
   });
 });
 
-describe('HabitUi: the Routines filters (the user, 2026-11-27)', () => {
+describe('HabitUi: the Routines filters', () => {
   /** Three routines, one of each kind: a Do of the user's own, an Avoid and a chore in a list */
   function withKinds() {
     const t = setUp();

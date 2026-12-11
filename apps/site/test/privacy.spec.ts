@@ -1,4 +1,4 @@
-// The privacy policy (https://app.ensydo.com/t/ySnjDHzo): Google Play and the extension stores link
+// The privacy policy (ySnjDHzo): Google Play and the extension stores link
 // to https://ensydo.com/privacy, and their reviewers may read it without JavaScript, so it must be
 // all there in the static HTML, in English and German, and the footer must reach it.
 import { expect, test } from '@playwright/test';

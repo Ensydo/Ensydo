@@ -2,7 +2,7 @@ import { m } from './i18n';
 import { TIPS, type TipId } from './tips.svelte';
 
 /**
- * The cards of Settings › Help › Tips (https://app.ensydo.com/t/xcpgh7AY):
+ * The cards of Settings › Help › Tips (xcpgh7AY):
  * one per fast way, each with a looping demo (HelpDemo.svelte) and a Try it that closes Settings
  * and points the tip bubble at the real button. They cover the same ground as the one-time tips
  * (lib/tips.svelte.ts); a card with `tip` counts that tip as learned once tried.

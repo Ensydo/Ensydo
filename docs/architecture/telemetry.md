@@ -71,12 +71,12 @@ in it (`lib/asked-report.svelte.ts`, `AskedReportBody.svelte`), or sends it at o
 **Always send crash reports** (`alwaysReports`, `ensydo:always-reports`, off by default; Settings →
 Privacy & security) is on, with the same limits as asking (each kind once a session). Both post to
 `POST /api/problem-reports` without a session or cookie (`credentials: 'omit'`), so a report is never
-tied to anyone and works without an account; the server logs it like a client error (Cockpit on
-app.ensydo.com). Never from the browser extension.
+tied to anyone and works without an account; the server logs it like a client error (in the
+server's logs). Never from the browser extension.
 
 ## Usage statistics (opt-in)
 
-Anonymous, per device, Tuta's model ([pYYOGHqD](https://app.ensydo.com/t/pYYOGHqD)). Off unless the
+Anonymous, per device, Tuta's model (pYYOGHqD). Off unless the
 server has `ENSYDO_USAGE_STATS` (`config.usageStats`; `/api/me` says `usageStats`). The app asks once
 per device, after its first day (`ensydo:usage-since`; `usage-stats.svelte.ts`, one offer a start
 through offers.ts); Settings → Privacy & security has the switch. A yes makes a random device ID
@@ -94,7 +94,7 @@ Nothing new is collected for it: once a day each server instance logs one line
 `stats report: {…}` (`funnel.ts`): sign-ups per week and `?ref` campaign (`users.signup_ref`) →
 trials → a second device → paid, weekly active accounts, how many of those who signed up 4–8 weeks
 ago are still active, and (with usage statistics on) the last week's usage counts per day, event and
-platform. Counts only; no per-person view exists. Agents read it in Cockpit on app.ensydo.com.
+platform. Counts only; no per-person view exists. It's read in the server's logs.
 
 The privacy policy (`apps/site/src/views/Privacy.astro`, EN and DE), the in-app privacy note
 (`privacy_*` messages) and the Play data-safety answers (`apps/android/store/data-safety.md`) say the

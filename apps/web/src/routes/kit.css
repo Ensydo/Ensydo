@@ -130,7 +130,7 @@ html[data-font-scale] {
      the brand lab; other variants keep font-medium) */
   --primary-label-weight: 600;
   /* Links in titles, notes and comments: a familiar blue, lighter than the accent's brand text
-     beside a task's own words (Christoph, 2026-11-17: the accent read too heavy) */
+     beside a task's own words (2026-11-17: the accent read too heavy) */
   --link: oklch(0.53 0.19 258);
   /* A search hit in text */
   --highlight: color-mix(in oklab, var(--warning) 28%, transparent);
@@ -215,7 +215,7 @@ html[data-font-scale] {
   color: color-mix(in oklab, var(--primary-text) 80%, var(--foreground));
 }
 
-/* The keyboard focus mark, one for the whole app (user, 2026-12-03): a 1.5 px line at half
+/* The keyboard focus mark, one for the whole app (2026-12-03): a 1.5 px line at half
    strength. focus-ring sits just outside; focus-ring-inset inside, for rows of the sidebar, menus
    and cards that clip or sit edge to edge; focus-ring-within(-inset) marks the element while a child
    with data-focus-in has it (a calendar block's title, an input group's field). After a click or a tap

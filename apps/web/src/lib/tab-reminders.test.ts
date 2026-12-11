@@ -54,7 +54,7 @@ describe('claimReminder', () => {
     expect(await claimReminder(s, 'b', at)).toBe(true);
   });
 
-  it('keeps what was shown sealed with the local key, and reads a plain list from before (crypto review D-D)', async () => {
+  it('keeps what was shown sealed with the local key, and reads a plain list from before', async () => {
     const s = storage();
     const id = '0190c3a1-7b2e-7c00-8000-00000000abcd';
     const at = '2026-10-19T09:00:00.000Z';

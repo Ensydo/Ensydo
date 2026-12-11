@@ -61,7 +61,7 @@ describe('drawings (XHNK3oSe)', () => {
     expect(isPendingKey('comment:task1')).toBe(false);
   });
 
-  // Audit 07-03: Excalidraw shows a file's dataURL as an <img> src unchecked, so a crafted
+  // Excalidraw shows a file's dataURL as an <img> src unchecked, so a crafted
   // drawing made the apps without the web CSP (Android, desktop, extension) fetch any address.
   it('keep only pictures held in the drawing itself, never an address elsewhere', () => {
     const png = { id: 'png', mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA' };
@@ -82,7 +82,7 @@ describe('drawings (XHNK3oSe)', () => {
     expect(safeFiles(undefined)).toEqual({});
   });
 
-  // Audit 07-03, second path: Excalidraw renders an iframe element's stored HTML as a frame on
+  // Second path: Excalidraw renders an iframe element's stored HTML as a frame on
   // open, whatever validateEmbeddable says, so a crafted drawing could run a page of its own.
   it('drop web frames and embeds, keep every other shape', () => {
     const rect = { id: 'r', type: 'rectangle' };
@@ -105,7 +105,7 @@ describe('drawings (XHNK3oSe)', () => {
     ]);
   });
 
-  // Audit 10-04: V8's SyntaxError quotes the input, and an error opening a drawing is reported.
+  // V8's SyntaxError quotes the input, and an error opening a drawing is reported.
   it('says nothing of a file’s content when it isn’t JSON', () => {
     for (const json of [
       'PIN 4321 Anna',

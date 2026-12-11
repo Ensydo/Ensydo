@@ -67,7 +67,7 @@ async function setUp() {
 }
 
 describe('removing someone from an area', () => {
-  it('says so when the server could not take them out of a list inside (audit 02-06)', async () => {
+  it('says so when the server could not take them out of a list inside', async () => {
     const { at, people, area, sub, remove, inSub } = await setUp();
     // The connection drops after the area itself is done.
     at.fail = () => {

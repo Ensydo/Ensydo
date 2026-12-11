@@ -31,7 +31,7 @@
     {
       id: 'c',
       name: 'C · The caret decides',
-      note: 'No control at all: tap the diagram and its code opens (diagram below, live); tap elsewhere and it closes. Like Obsidian. Cleanest, but nothing says it can be edited.',
+      note: 'No control at all: tap the diagram and its code opens (diagram below, live); tap elsewhere and it closes. Cleanest, but nothing says it can be edited.',
     },
   ] as const;
   const WIDE = [

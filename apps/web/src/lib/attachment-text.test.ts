@@ -61,7 +61,7 @@ describe('attachment text', () => {
     expect(() => drawingText('{"type":"excalidraw"}')).toThrow();
   });
 
-  // Audit 10-04: V8's SyntaxError quotes the input, and the error is logged (error reports).
+  // V8's SyntaxError quotes the input, and the error is logged (error reports).
   it('says nothing of a drawing file’s content when it isn’t JSON', () => {
     for (const json of [
       'PIN 4321 Anna',

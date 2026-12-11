@@ -36,7 +36,7 @@ async function sheetBox(a: Page) {
 async function board(a: Page) {
   await setUp(a, `e2e-board-key-add-${Date.now()}`, async (s) =>
     s.open(
-      await s.list('Agents', {
+      await s.list('Projects', {
         layout: 'board',
         sections: ['Polish', 'Planning', 'Manual', 'Todo', 'Doing', 'Review'],
         tasks: [

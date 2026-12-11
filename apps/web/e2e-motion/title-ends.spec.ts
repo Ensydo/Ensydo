@@ -2,7 +2,7 @@
  * A card in place opens out of its row and closes back into it with its title scaled between the
  * row's size and its own: on the ride's first and last frames that title must look like the one
  * it takes over from, or hands over to (the row's at rest, the card's at rest), not only stand
- * where it does. The user saw the title "make a small size jump at both ends" (card-title-jump):
+ * where it does. The title made a small size jump at both ends (card-title-jump):
  * what a scale can't carry from one size to the other (letter spacing set in em, a font's optical
  * size cut per size, features) is drawn by a twin of the title at rest at each end (ride.ts
  * `handover`).

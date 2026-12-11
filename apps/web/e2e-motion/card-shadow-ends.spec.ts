@@ -2,7 +2,7 @@
  * A card's shadow while it rides is a stand-in's (a drop-shadow under a surface cut as the card
  * is, grow-shadow.ts): a clip takes the card's own box-shadow. Where the ride ends opening, the
  * card's own shadow and top highlight take over; where it starts closing, the stand-in takes over
- * from them. The user saw "a pop in the shadow behind the card's top" at the end of opening: in
+ * from them. The shadow behind the card's top popped at the end of opening: in
  * the dark theme at 1x the card's top row was 6/255 brighter on the ride's last frame than at rest,
  * and a faint band showed ~12 px above it (main too).
  *

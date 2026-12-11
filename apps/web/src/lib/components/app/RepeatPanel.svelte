@@ -26,7 +26,7 @@
   import { cn } from '#lib/utils.js';
 
   /**
-   * The date menu's repeat page (2vuEaFFg, the user's variant A): the rule in words with its next
+   * The date menu's repeat page (2vuEaFFg, variant A): the rule in words with its next
    * dates, a unit to pick (Never · Day · Week · Month · Year), then only that unit's details and
    * every how many; below, how it counts, when it ends and the pause. `large` (the phone sheet)
    * only scales it.
@@ -296,7 +296,7 @@
       </div>
     {/if}
 
-    <!-- Rows apart by a gap of the sheet's own colour, no lines (the mockup the user picked) -->
+    <!-- Rows apart by a gap of the sheet's own colour, no lines (the mockup picked) -->
     <div class="flex flex-col gap-px overflow-hidden rounded-control">
       <label class={cn(row, 'bg-fill-quiet')}>
         <span class="flex min-w-0 flex-1 flex-col leading-tight">

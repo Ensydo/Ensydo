@@ -392,7 +392,7 @@ function psql(query: string) {
 let server: ChildProcess | null = null;
 let stopping = false;
 /**
- * The e2e server. When the box runs out of memory the kernel may kill it mid-run: it's started
+ * The e2e server. When the machine runs out of memory the kernel may kill it mid-run: it's started
  * again, on the same database, so the run goes on (the phone's offline steps don't need it).
  */
 async function startServer(keepDb = false) {
@@ -435,9 +435,13 @@ function stopServer() {
 async function installAndLogin(): Promise<AndroidDevice> {
   if (!args['skip-build'] || !existsSync(APK)) {
     log('building the debug APK (a few minutes)');
-    execFileSync('heavy', [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK], {
-      stdio: 'inherit',
-    });
+    execFileSync(
+      join(import.meta.dirname, '../../../dev/heavy'),
+      [join(import.meta.dirname, 'build-debug.sh'), SERVER, APK],
+      {
+        stdio: 'inherit',
+      },
+    );
   }
   sh(`pm uninstall ${PKG} >/dev/null 2>&1 || true`);
   adb('install', '-r', '-g', APK);

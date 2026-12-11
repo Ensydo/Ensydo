@@ -1,6 +1,6 @@
 // A device with no local data, syncing against an account whose key records are still under
 // earlier-generation IDs (todo's labels, or the unkeyed ones before), must read the lists in that
-// first sync; else the app's housekeeping right after makes a second Inbox (audit 01-02).
+// first sync; else the app's housekeeping right after makes a second Inbox.
 import { describe, expect, it } from 'vitest';
 import { derivedId, generateKey, hashId } from '../keys';
 import { deriveOldIdKey } from '../legacy-labels';

@@ -2,7 +2,7 @@
  * Part of `pnpm motion:check`: a habit card dragged into another category, the cards making room
  * by HabitsPage's own FLIP (`habit-flip`) and nothing else. dnd-kit's sortable played its own
  * glide over it, from its droppable shapes, which are stale while the cards move: under load a
- * card restarted from a column away, a 369 px jump (https://app.ensydo.com/t/rJNXoPhD). Here no
+ * card restarted from a column away, a 369 px jump (rJNXoPhD). Here no
  * other glide may move a card, every glide starts where its card was drawn on the frame before,
  * none starts anew toward the place it's already going to (it stood still for a frame), and
  * nothing but Svelte moves the cards in the DOM. CPU 4× slower (HABIT_ROOM_THROTTLE).

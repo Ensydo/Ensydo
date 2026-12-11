@@ -1,5 +1,5 @@
 {
-  "name": "Ensydo",
+  "name": "ensydo",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -23,8 +23,7 @@
     "motion:check": "pnpm --filter @ensydo/web motion:check",
     "db:up": "dev/db.sh",
     "preview": "dev/db.sh && pnpm --filter @ensydo/web build && pnpm --parallel --filter @ensydo/server --filter @ensydo/web run \"/^(dev:api|preview)$/\"",
-    "assets": "pnpm --filter @ensydo/assets assets",
-    "lab": "pnpm --filter @ensydo/server exec tsx ../web/dev/lab.ts"
+    "assets": "pnpm --filter @ensydo/assets assets"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

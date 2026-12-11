@@ -11,7 +11,7 @@ import { TEST_APP_URL } from './env';
 import { Client, setupApp } from './helpers';
 
 /*
- * Every request body is capped (deep review 01#5): unauthenticated routes buffered
+ * Every request body is capped: unauthenticated routes buffered
  * whatever they were sent before their schema ran. Walks every route that takes a body, so a new
  * one is covered without anyone remembering it.
  */

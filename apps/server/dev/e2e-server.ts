@@ -103,8 +103,8 @@ const config = {
 
 const api = createApp({
   sql,
-  // The passkey test's localhost, and E2E_ORIGINS: pages that use this server from elsewhere,
-  // e.g. a lab's origin (`pnpm lab --api`), comma-separated.
+  // The passkey test's localhost, and E2E_ORIGINS: pages that use this server from elsewhere
+  // (another origin that forwards /api/* here), comma-separated.
   extraOrigins: [
     `http://localhost:${PORT}`,
     ...(process.env.E2E_ORIGINS?.split(',').filter(Boolean) ?? []),

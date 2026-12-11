@@ -6,7 +6,8 @@ description: Inviting people, admin rights, and the server’s admin commands.
 The first account on a new server is its admin; with `ENSYDO_SETUP_TOKEN` set, only the account
 made with the link `/join#token=<token>` can be, and until then nobody else can sign up
 ([Configuration](/docs/self-hosting/configuration/)). Admins find **Admin** in the app: they
-invite people, see every account (email, sign-in methods, last activity, storage; never content),
+invite people (the link is emailed, with SMTP, and shown once to copy; it works once, for 14 days,
+with any email address), see every account (email, sign-in methods, last activity, storage; never content),
 make other admins, and block or delete accounts.
 
 ## Sharing with people who aren't here yet

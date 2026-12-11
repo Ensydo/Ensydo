@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * A task's box sits on the middle of its title's first line (fc4GRmG7: the user saw it sit below
+ * A task's box sits on the middle of its title's first line (fc4GRmG7: it used to sit below
  * the text), in the rows, in a task's details and for its checklist items, at the watch's normal
  * and large text sizes. Relations only: box middle against text middle, no picked numbers.
  */

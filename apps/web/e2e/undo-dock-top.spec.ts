@@ -13,7 +13,7 @@ test('desktop: Undo shows whole and on top with a task panel open', async ({ bro
     const home = await s.list('Home', { tasks: ['Open me', 'Move me'] });
     s.open(home);
   });
-  // The sidebar dragged wide, the list left narrow between it and the panel (as the user had it)
+  // The sidebar dragged wide, the list left narrow between it and the panel (a real layout)
   const edge = (await a.getByTestId('sidebar-resize').boundingBox())!;
   await a.mouse.move(edge.x + edge.width / 2, 400);
   await a.mouse.down();

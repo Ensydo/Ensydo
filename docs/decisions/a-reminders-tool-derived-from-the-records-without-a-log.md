@@ -1,5 +1,7 @@
 # A Reminders tool, derived from the records, without a log
 
+> **Superseded in part** by [A simpler When menu](a-simpler-when-menu-type-four-quick-starts-one-calendar.md): the When menu's reminders are no longer grouped "Before it starts" / "Before the deadline"; the start's are on the Reminder chip's page, the deadline's on the Deadline page.
+
 Updates › Reminders shows the reminders of tasks and habits: the missed ones (fired in the last 7 days and the task still open; habits only today, until done) and the ones coming up. Its layout is in [Updates is one feed of task cards; Reminders is an agenda](updates-one-feed-of-task-cards-reminders-as-an-agenda.md), what the bell counts in [For you is New, then Earlier; the bell counts only unseen missed reminders](for-you-is-new-then-earlier-the-bell-counts-only-unseen.md). Everything comes from core's `reminderTimeline`, which `scheduledReminders` wraps, so the server, Android and the tool can't disagree.
 
 **Why:** a log of what fired would be per device (each fires its own), needs storage and a dismiss state, and Android's native alarms would have to write into it. Derived, every device shows the same, offline too, and a reminder dealt with anywhere (done, checked in, snoozed) leaves Missed by itself, so there's no read state to sync. What it can't show (a reminder removed or a task deleted after it fired) no longer needs anyone.

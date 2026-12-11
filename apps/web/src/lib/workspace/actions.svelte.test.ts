@@ -43,7 +43,7 @@ import type { Task } from '@ensydo/core';
 /**
  * A busy device: the write and the read after it take 2 s each, then the read is shown. `seen`:
  * whether the rows were still marked when it was shown (their fold and slide go by the marks;
- * release run 5353 and a dev/land run on a loaded runner, yWoCS3eQ).
+ * a release run and a landing check on a loaded runner, yWoCS3eQ).
  */
 function slowEdit(id: string) {
   write.ms = 2000;

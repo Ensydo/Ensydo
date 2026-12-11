@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test';
 import { createHabit } from '@ensydo/core';
 import { test, setUp, localDay } from './helpers';
 
-// EZxWvPi1 (reported again and again: the Routines page's Year · Week · Month · Table showed the
+// EZxWvPi1 (reported more than once: the Routines page's Year · Week · Month · Table showed the
 // picked view as a pill, not the rounded rectangle the shared switchers have). The page header's
 // rule rounding its tool buttons to pills caught the switcher's choices too. A header's view
 // switcher (ViewSwitch) keeps rounded rectangles: each choice's corners well under half its height,

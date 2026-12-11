@@ -505,7 +505,7 @@ export function analyze(
               );
         // (As far as the one taking over goes on the next frame anyway: it's moving there. Or as
         // the one handing over went on the frame before: both glide with the list, the row out
-        // of sight a frame on, path-agents-top › close-switch, 8VaLVKxs.)
+        // of sight a frame on, 8VaLVKxs.)
         const going =
           1.5 *
           Math.max(speed(came ? key : partnerKey!, i + 1), speed(came ? partnerKey! : key, i - 1)) *
@@ -625,7 +625,7 @@ export function analyze(
 /**
  * The title of a task opening or closing in place, as it's seen: the card's first line while the
  * card is shown, else the row's. It has to move as one smooth path from where the row has it to
- * where the card has it (and back), whatever the title's length or the row's place (https://app.ensydo.com/t/CpuTJZ63):
+ * where the card has it (and back), whatever the title's length or the row's place (CpuTJZ63):
  * - where the card takes over from the row (or hands back), its first line is where the row's
  *   was, give or take the step of the frames around it;
  * - no step is far bigger than the steps before and after it (`STEP_PX`, `STEP_RATIO`), and the
@@ -1010,7 +1010,7 @@ export function navItemKey(item: string, el: Element) {
 
 export function sample(titleOf: (id: string) => string): Record<string, Box> {
   const boxes: Record<string, Box> = {};
-  /** Keys found in a view's cross-fading copy (`data-motion-ghost`; none since 5abf2cf8a) */
+  /** Keys found in a view's cross-fading copy (`data-motion-ghost`; none any more) */
   const ghosted = new Set<string>();
   const vw = innerWidth;
   const vh = innerHeight;
@@ -1028,7 +1028,7 @@ export function sample(titleOf: (id: string) => string): Record<string, Box> {
     if (pointer && el.closest('.drag-lift, [data-pulled]')) b.p = pointer;
     if (b.w <= 0 || b.h <= 0 || b.y > vh || b.y + b.h < 0 || b.x > vw || b.x + b.w < 0) return;
     // Two of a kind (a row being replaced by itself): the one shown most. But a view's copy
-    // cross-fading with it (`data-motion-ghost`; the calendar's days did before 5abf2cf8a) sits a few px apart: there it's
+    // cross-fading with it (`data-motion-ghost`; the calendar's days once did) sits a few px apart: there it's
     // where the eye sees it, the two weighed by how much each is shown (taking the more shown one
     // made a jump on the frame they cross).
     const had = boxes[key];
@@ -1235,7 +1235,7 @@ export class Probe {
   /**
    * A clip animated together with what the compositor can't play next to it (a background colour)
    * waits for the page's main thread, the clip with it: on a busy frame it stands still while the
-   * transforms and fades go on (https://app.ensydo.com/t/0s9XKDiv). The samples, read on the main
+   * transforms and fades go on (0s9XKDiv). The samples, read on the main
    * thread, can't see that; the keyframes can.
    */
   /**

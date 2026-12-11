@@ -1,5 +1,5 @@
 /**
- * Switching lists only fades the new list in: nothing slides, on any platform (https://app.ensydo.com/t/8izG2YQm). Fakes just enough DOM for lib/list-switch.ts.
+ * Switching lists only fades the new list in: nothing slides, on any platform (8izG2YQm). Fakes just enough DOM for lib/list-switch.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

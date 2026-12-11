@@ -1,23 +1,50 @@
 /**
  * The public tree's guard (AGENTS.md, Workflow): no line of a tracked file may name the private
- * setup the app is built on (internal hosts, LAN addresses, build-box and runner names), unless
- * `dev/public-check.allow` justifies it. Secrets are gitleaks' part (dev/public-check runs both).
+ * setup the app is built on, unless `dev/public-check.allow` justifies it. Secrets are gitleaks'
+ * part (dev/public-check runs both).
+ *
+ * The patterns: the generic ones below (LAN addresses), plus the maintainers' own, which name the
+ * private setup and so never live in the tree: the environment variable `PUBLIC_CHECK_PATTERNS`
+ * (CI's secret of that name) and the gitignored file `dev/public-check.local`, one regex per line
+ * (case-insensitive; blank lines and `#` comments skipped). With neither, only the generic ones run.
  *
  *   node packages/release/src/public-check.ts [<rev>]   # the working tree's tracked files, or a commit's
+ *   node packages/release/src/public-check.ts --commits <git log args…>   # those commits' metadata
  *
- * Exit 0 clean, 1 hits (each as path:line: text), 2 a bad allow file.
+ * The commits' part checks what a tree check can't see and a push can't take back: author and
+ * committer (names and emails) and the whole message, against the same patterns, with no
+ * exceptions (reword the commit). The pre-push hook passes the pushed range, CI the PR's.
+ *
+ * Exit 0 clean, 1 hits (each as path:line: text, or commit field: text), 2 a bad allow file or range.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
-/** What may not appear (case-insensitive). */
-export const PATTERNS: { name: string; re: RegExp }[] = [
-  { name: 'private host', re: /\bschorn\.me\b/i },
-  { name: 'LAN address', re: /\b192\.168\.\d{1,3}\.\d{1,3}\b/ },
-  { name: 'build box', re: /\bagentbox\b/i },
-  { name: 'home infrastructure', re: /\b(homelab|komodo)\b/i },
-  { name: 'runner name', re: /\b(rocinante|canterbury)\b/i },
-];
+export interface Pattern {
+  name: string;
+  re: RegExp;
+}
+
+/** What may never appear, in anyone's checkout. */
+export const GENERIC: Pattern[] = [{ name: 'LAN address', re: /\b192\.168\.\d{1,3}\.\d{1,3}\b/ }];
+
+/** The maintainers' patterns in `src`: one regex per line, `#` comments and blank lines skipped. */
+export function parsePatterns(src: string): Pattern[] {
+  return src
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => ({ name: 'private name', re: new RegExp(l, 'i') }));
+}
+
+/** The generic patterns plus `PUBLIC_CHECK_PATTERNS` and the local file's, if there are any. */
+export function loadPatterns(env: NodeJS.ProcessEnv, localFile: string): Pattern[] {
+  return [
+    ...GENERIC,
+    ...parsePatterns(env.PUBLIC_CHECK_PATTERNS ?? ''),
+    ...(existsSync(localFile) ? parsePatterns(readFileSync(localFile, 'utf8')) : []),
+  ];
+}
 
 export interface Allow {
   /** A path glob (`*` within a segment, `**` across them) */
@@ -74,6 +101,7 @@ export function check(
   grepLines: string[],
   allow: Allow[],
   rev = '',
+  patterns: Pattern[] = GENERIC,
 ): { hits: Hit[]; unused: Allow[] } {
   const res = allow.map((a) => ({ a, re: globRe(a.glob), used: false }));
   const hits: Hit[] = [];
@@ -83,7 +111,7 @@ export function check(
     const m = /^(.+?):(\d+):(.*)$/.exec(g);
     if (!m) continue;
     const [, path, n, text] = m as unknown as [string, string, string, string];
-    const p = PATTERNS.find((x) => x.re.test(text));
+    const p = patterns.find((x) => x.re.test(text));
     if (!p) continue;
     const ok = res.find((r) => r.re.test(path) && (!r.a.text || text.includes(r.a.text)));
     if (ok) ok.used = true;
@@ -92,11 +120,73 @@ export function check(
   return { hits, unused: res.filter((r) => !r.used).map((r) => r.a) };
 }
 
-function main(argv: string[]): number {
-  const rev = argv[0];
-  const root = spawnSync('git', ['rev-parse', '--show-toplevel'], {
+/** `git log` format for checkCommits: fields split by US, commits ended by RS. */
+export const COMMIT_FORMAT = '%H%x1f%an <%ae>%x1f%cn <%ce>%x1f%B%x1e';
+
+export interface CommitHit {
+  sha: string;
+  /** `author`, `committer` or `message` */
+  field: string;
+  text: string;
+  pattern: string;
+}
+
+/** The hits in `git log --format=COMMIT_FORMAT` output: every field and message line. */
+export function checkCommits(log: string, patterns: Pattern[] = GENERIC): CommitHit[] {
+  const hits: CommitHit[] = [];
+  for (const rec of log.split('\x1e')) {
+    const [sha = '', author = '', committer = '', message = ''] = rec
+      .replace(/^\n/, '')
+      .split('\x1f');
+    if (!sha) continue;
+    const fields: [string, string][] = [
+      ['author', author],
+      ['committer', committer],
+      ...message.split('\n').map((l) => ['message', l] as [string, string]),
+    ];
+    for (const [field, text] of fields) {
+      const p = patterns.find((x) => x.re.test(text));
+      if (p) hits.push({ sha, field, text: text.trim(), pattern: p.name });
+    }
+  }
+  return hits;
+}
+
+const repoRoot = () =>
+  spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim();
+const patternsHere = () => loadPatterns(process.env, `${repoRoot()}/dev/public-check.local`);
+
+function commitsMain(args: string[]): number {
+  if (!args.length) {
+    console.error('public-check --commits: which commits? (git log arguments, e.g. A..B)');
+    return 2;
+  }
+  const r = spawnSync('git', ['log', `--format=${COMMIT_FORMAT}`, ...args, '--'], {
     encoding: 'utf8',
-  }).stdout.trim();
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (r.status !== 0) {
+    console.error(r.stderr);
+    return 2;
+  }
+  const hits = checkCommits(r.stdout, patternsHere());
+  for (const h of hits)
+    console.log(`${h.sha.slice(0, 9)} ${h.field}: ${h.pattern}: ${h.text.slice(0, 160)}`);
+  if (hits.length) {
+    console.log(
+      `\n${hits.length} commit field(s) name the private setup. Reword the commit or set its author (git commit --amend --reset-author, or a rebase).`,
+    );
+    return 1;
+  }
+  console.log(`public-check: commit metadata clean (${r.stdout.split('\x1e').length - 1} commits)`);
+  return 0;
+}
+
+function main(argv: string[]): number {
+  if (argv[0] === '--commits') return commitsMain(argv.slice(1));
+  const rev = argv[0];
+  const root = repoRoot();
+  const patterns = patternsHere();
   let allow: Allow[];
   try {
     allow = parseAllow(readFileSync(`${root}/dev/public-check.allow`, 'utf8'));
@@ -104,7 +194,7 @@ function main(argv: string[]): number {
     console.error(`dev/public-check.allow: ${(e as Error).message}`);
     return 2;
   }
-  const any = PATTERNS.map((p) => p.re.source).join('|');
+  const any = patterns.map((p) => p.re.source).join('|');
   const r = spawnSync('git', ['grep', '-nIiP', any, ...(rev ? [rev] : []), '--', '.'], {
     cwd: root,
     encoding: 'utf8',
@@ -114,7 +204,7 @@ function main(argv: string[]): number {
     console.error(r.stderr);
     return 2;
   }
-  const { hits, unused } = check(r.stdout.split('\n'), allow, rev);
+  const { hits, unused } = check(r.stdout.split('\n'), allow, rev, patterns);
   for (const u of unused)
     console.log(`note: dev/public-check.allow:${u.line} (${u.glob}) matches nothing any more`);
   for (const h of hits) console.log(`${h.path}:${h.line}: ${h.pattern}: ${h.text.slice(0, 160)}`);

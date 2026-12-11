@@ -1289,7 +1289,7 @@ test('rows: a task without details has no empty line under its title, whatever t
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
   await setUp(a, `e2e-meta-empty-${Date.now()}`, (s) =>
-    s.tasks(s.inbox, ['i think the relatively new list change animation is wayyy to fast']),
+    s.tasks(s.inbox, ['i think the new shelf in the hallway is wayyy too high for the kids']),
   );
   const row = tasks(a).filter({ hasText: 'wayyy' });
   await expect(row).toBeVisible();
@@ -1348,7 +1348,7 @@ test('copy link: the details menu copies a link that opens the task', async ({ b
   await expect(a.getByTestId('task-detail').getByLabel('Title')).toHaveValue('Share me');
   // The address bar moves on to its new link.
   // (It does so once the task is found under its new ID: a check right away still saw the old
-  // link, release run 4037.)
+  // link in a release run.)
   await expect.poll(() => a.url()).not.toBe(link);
   await expect(a).toHaveURL(/\/t\/[0-9A-Za-z]{8}$/);
   await ctx.close();

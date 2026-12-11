@@ -28,7 +28,7 @@ export function createEditBuffer(
   // field isn't focused.
   // The task's own from the first render: filled in by the effect below, the card was drawn
   // empty for a frame as it opened, then grew, and a title with links swapped its field for the
-  // links' element, after the card's motion had measured them (https://app.ensydo.com/t/CpuTJZ63).
+  // links' element, after the card's motion had measured them (CpuTJZ63).
   // (A title is one paragraph: typing turns a line break into a space. One that came with line
   // breaks (written elsewhere: the CLI, an import) is shown so in the field too, as its links'
   // element shows it: it read differently once clicked. Saved so only once typed in.)

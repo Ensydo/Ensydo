@@ -1,7 +1,7 @@
 /**
  * How many cases a property test (`*.property.test.ts`, fast-check) tries (u6vvre0Z): every CI run
  * a few on a fixed seed (the same cases each time, milliseconds), every night thousands on a fresh
- * seed (.gitea/workflows/fuzz-nightly.yaml, FUZZ_RUNS). A red prints its seed and path; replay
+ * seed (.github/workflows/nightly.yml, FUZZ_RUNS). A red prints its seed and path; replay
  * that one case with `FUZZ_SEED=<seed> FUZZ_PATH=<path>`, then add it as an example test.
  *
  *   FUZZ_RUNS=5000 pnpm --filter @ensydo/core exec vitest run property

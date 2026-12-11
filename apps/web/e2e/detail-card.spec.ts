@@ -118,7 +118,7 @@ test('side panel: a wrapped title sits on tight lines, its first line on the che
   const a = await ctx.newPage();
   await setUp(a, `e2e-detail-title-${Date.now()}`);
   const long =
-    'Review backlog in Agents board: cancel tasks that are now irrelevant, then apply priorities and put longterm tasks in their own section';
+    'Sort the garage shelves by season: give away tools that are now unused, then label the boxes and put winter things on their own shelf';
   await addTask(a, long);
   await viewOptions(a);
   await a

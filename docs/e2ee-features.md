@@ -60,5 +60,5 @@ Three groups:
 
 - Everything ranked high in feature-gap.md (repeat after completion, start/deadline, Someday, Upcoming, saved filters, export, widget, focus, command palette, MCP) is **A**. Nothing near the top needs a compromise.
 - **Email-in** moves from "probably skip" to "doable as B": public-key sealing on arrival fits what we have (`user_keys`, sealed boxes). Cost: SMTP receiving (MX, spam filtering, size limits), a drop record type, and an honest settings text. Effort L, mostly infrastructure.
-- **Calendar**: reading ICS in the apps directly, in browsers through our server's pass-through (B, built) gets Things' "meetings in Today"; accounts with editing go the same way.
-- **Sharing beyond members**: link shares with the secret in the fragment (B, built for read-only links) are the privacy-friendly version of TickTick's share link.
+- **Calendar**: reading ICS in the apps directly, in browsers through our server's pass-through (B, built) gets "meetings in Today"; accounts with editing go the same way.
+- **Sharing beyond members**: link shares with the secret in the fragment (B, built for read-only links) are the privacy-friendly version of a public share link.

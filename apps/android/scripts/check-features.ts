@@ -14,7 +14,7 @@
  * It asks Android's own tool rather than reading the manifest itself: the bundle's base module is
  * repacked as a proto APK (its manifest at the top, resources.pb, res/) and `aapt2 dump badging`
  * lists the features the platform (and Play) derives from it, with the reason for implied ones.
- * Run in release.yaml's AAB step, before the bundle reaches Play. Needs `unzip`, `zip` and the
+ * Run in release.yml's AAB step, before the bundle reaches Play. Needs `unzip`, `zip` and the
  * SDK's build-tools (ANDROID_HOME); exits 1 and names each restricting feature.
  */
 import { execFileSync } from 'node:child_process';

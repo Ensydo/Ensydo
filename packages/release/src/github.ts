@@ -1,8 +1,7 @@
 /**
  * GitHub's REST API for one repo, for the release workflow on GitHub Actions (P0eiKjae,
- * .github/workflows/release.yml; gh-release.ts drives it). The Gitea client (gitea.ts) stays as
- * it is for Gitea's release.yaml until the cut-over (K4NDI4II); this one speaks GitHub's dialect:
- * Bearer tokens, tags as git refs, assets on uploads.github.com, check state from workflow runs.
+ * .github/workflows/release.yml; gh-release.ts drives it): Bearer tokens, tags as git refs, assets
+ * on uploads.github.com, check state from workflow runs.
  * With `dry`, writes are only logged (the rehearsal's dry release, a try by hand).
  */
 import { openAsBlob, createWriteStream } from 'node:fs';
@@ -11,7 +10,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebStream } from 'node:stream/web';
 import { setTimeout as delay } from 'node:timers/promises';
-import { backoff } from './gitea.ts';
+import { backoff } from './common.ts';
 
 export interface GhAsset {
   id: number;
@@ -52,7 +51,7 @@ export interface GhRun {
 
 /**
  * Answers worth another try: 5xx, 429, and 403 when the rate limit ran out (GitHub answers that
- * with 403 and `x-ratelimit-remaining: 0`). A 401 is a real refusal here, unlike Gitea's.
+ * with 403 and `x-ratelimit-remaining: 0`). A 401 is a real refusal.
  */
 export const transientGh = (status: number, headers?: Headers) =>
   status === 408 ||
@@ -303,21 +302,5 @@ export class GitHub {
     // (A typo would otherwise switch the hold off without a word.)
     if (!r) throw new Error(`no workflow ${file} in ${this.repo} (a file name like nightly.yml)`);
     return r.workflow_runs;
-  }
-
-  /** A GraphQL query or mutation (auto-merge has no REST endpoint). */
-  async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    if (this.dry) {
-      this.log(`DRY: graphql ${query.trim().split('\n')[0]} ${JSON.stringify(variables)}`);
-      return {} as T;
-    }
-    const res = await this.call('POST', `${this.api}/graphql`, {
-      body: JSON.stringify({ query, variables }),
-      type: 'application/json',
-    });
-    const out = (await res.json()) as { data?: T; errors?: { message: string }[] };
-    if (out.errors?.length)
-      throw new Error(`graphql: ${out.errors.map((e) => e.message).join('; ')}`);
-    return out.data as T;
   }
 }

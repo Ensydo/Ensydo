@@ -63,14 +63,14 @@ test('History with a long timeline, and search over it, stay a few composited la
 }) => {
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
-    // A high-DPI screen (the user's Mac: 2): Chromium scrolls the view on the compositor there, and
+    // A high-DPI screen (a Mac's: 2): Chromium scrolls the view on the compositor there, and
     // a scroller of its own is where the rows' layers split up (at 1, 10 layers before too).
     deviceScaleFactor: 2,
     colorScheme: 'dark',
   });
   const a = await ctx.newPage();
   await setUp(a, `e2e-history-layers-${Date.now()}`, async (s) => {
-    const list = await s.list('Agents', {
+    const list = await s.list('Projects', {
       tasks: Array.from({ length: 40 }, (_, i) => `Task ${i + 1}`),
     });
     // Comments on the newest too: search's recent tasks then say who commented, with an avatar.

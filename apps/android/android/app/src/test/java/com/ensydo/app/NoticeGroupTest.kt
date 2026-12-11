@@ -43,7 +43,7 @@ class NoticeGroupTest : AppTest() {
         assertTrue(children().all { it.group == NoticeGroup.GROUP })
         val summary = summaries().single()
         assertEquals(NoticeGroup.GROUP, summary.group)
-        // The newest notice's title, "+1" for the other (pdCvJv0l, the user's 1A 2A): no count.
+        // The newest notice's title, "+1" for the other (pdCvJv0l, options 1A 2A): no count.
         assertEquals("Anna commented +1", summaryText())
         // On the reminders channel, so the stack ranks above the quick-add bar.
         assertEquals(Reminders.CHANNEL, summary.channelId)

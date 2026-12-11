@@ -256,7 +256,7 @@ class RemindersTest : AppTest() {
 
     @Test
     fun aSnoozeKeepsNoTaskTextInPlainPrefs() {
-        // Audit 08-01: a copy of the app's files shows no titles (Store.kt, docs/crypto-details.md).
+        // A copy of the app's files shows no titles (Store.kt, docs/crypto-details.md).
         Reminders.snooze(c, "a", "", "Secret title", "Secret body")
         val raw = Store.prefs(c).getString("local", "")!!
         assertFalse("stored plain: $raw", raw.contains("Secret"))

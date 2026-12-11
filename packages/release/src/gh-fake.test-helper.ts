@@ -6,28 +6,13 @@
 import type { GhAsset, GhRelease, GhRun } from './github.ts';
 
 export interface FakeRepo {
-  default_branch: string;
-  releases: GhRelease[];
+  /** `make_latest` as the last write set it (GitHub keeps it, its API shows it only as the `latest` release) */
+  releases: (GhRelease & { make_latest?: string })[];
   /** refs/tags/x, refs/heads/y → sha */
   refs: Record<string, string>;
   runs: GhRun[];
-  /** branch → path → content */
-  files: Record<string, Record<string, string>>;
-  pulls: {
-    number: number;
-    node_id: string;
-    html_url: string;
-    head: string;
-    base: string;
-    title: string;
-    body: string;
-    assignees: string[];
-  }[];
-  automerge: string[];
   /** Workflow files the repo has (`nightly.yml`) */
   workflows: string[];
-  /** Fail the auto-merge mutation with this message */
-  automergeError?: string;
 }
 
 /** A request's JSON, as the endpoints here read it. */
@@ -37,27 +22,17 @@ interface Body {
   body: string;
   target_commitish: string;
   prerelease?: boolean;
+  /** 'true', 'false' or 'legacy' (GitHub's own default) */
+  make_latest?: string;
   ref: string;
   sha: string;
-  branch: string;
-  content: string;
-  message: string;
-  head: string;
-  base: string;
-  title: string;
-  assignees: string[];
-  variables: { id: string };
 }
 
 export function fakeGitHub(repo = 'o/r') {
   const state: FakeRepo = {
-    default_branch: 'main',
     releases: [],
     refs: {},
     runs: [],
-    files: { main: {} },
-    pulls: [],
-    automerge: [],
     workflows: ['ci.yml', 'nightly.yml'],
   };
   const calls: string[] = [];
@@ -70,7 +45,6 @@ export function fakeGitHub(repo = 'o/r') {
       headers: { 'content-type': 'application/json', ...headers },
     });
   const base = `/repos/${repo}`;
-  const sha = (n: number) => n.toString(16).padStart(40, '0');
 
   const fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -83,16 +57,10 @@ export function fakeGitHub(repo = 'o/r') {
     if (f) return json(f, { message: 'boom' });
     const body = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Body;
     let p = url.pathname;
-    if (url.host === 'api.github.com' && p === '/graphql') {
-      if (state.automergeError) return json(200, { errors: [{ message: state.automergeError }] });
-      state.automerge.push(body.variables.id);
-      return json(200, { data: { enablePullRequestAutoMerge: { clientMutationId: null } } });
-    }
     if (!p.startsWith(base)) return json(404, { message: 'Not Found' });
     p = p.slice(base.length);
     const q = url.searchParams;
     let m: RegExpExecArray | null;
-    if (p === '' && method === 'GET') return json(200, { default_branch: state.default_branch });
     if (p === '/releases' && method === 'GET') {
       const page = Number(q.get('page') ?? 1);
       const per = Number(q.get('per_page') ?? 30);
@@ -105,7 +73,7 @@ export function fakeGitHub(repo = 'o/r') {
     if (p === '/releases' && method === 'POST') {
       if (state.releases.some((r) => r.tag_name === body.tag_name))
         return json(422, { message: 'Validation Failed', errors: [{ code: 'already_exists' }] });
-      const r: GhRelease = {
+      const r: GhRelease & { make_latest?: string } = {
         id: nextId++,
         tag_name: body.tag_name,
         name: body.name,
@@ -113,6 +81,7 @@ export function fakeGitHub(repo = 'o/r') {
         prerelease: !!body.prerelease,
         draft: false,
         assets: [],
+        ...(body.make_latest ? { make_latest: body.make_latest } : {}),
       };
       state.releases.unshift(r);
       const t = `refs/tags/${body.tag_name}`;
@@ -176,51 +145,7 @@ export function fakeGitHub(repo = 'o/r') {
     if (p === '/git/refs' && method === 'POST') {
       if (state.refs[body.ref]) return json(422, { message: 'Reference already exists' });
       state.refs[body.ref] = body.sha;
-      if (body.ref.startsWith('refs/heads/'))
-        state.files[body.ref.slice(11)] = { ...state.files[state.default_branch] };
       return json(201, { ref: body.ref, object: { sha: body.sha, type: 'commit' } });
-    }
-    if ((m = /^\/contents\/(.+)$/.exec(p))) {
-      const path = decodeURIComponent(m[1]!);
-      const branch = method === 'GET' ? (q.get('ref') ?? state.default_branch) : body.branch;
-      const files = state.files[branch];
-      if (!files) return json(404, { message: 'No commit found for the ref' });
-      const blob = (c: string) => sha(c.length * 7919 + c.charCodeAt(c.length - 1));
-      if (method === 'GET') {
-        const c = files[path];
-        return c === undefined
-          ? json(404, { message: 'Not Found' })
-          : json(200, { content: Buffer.from(c).toString('base64'), sha: blob(c) });
-      }
-      if (body.sha !== blob(files[path] ?? '')) return json(409, { message: 'sha mismatch' });
-      files[path] = Buffer.from(body.content, 'base64').toString('utf8');
-      return json(200, { commit: { message: body.message } });
-    }
-    if (p === '/pulls' && method === 'GET') {
-      const head = q.get('head')!.split(':')[1];
-      return json(
-        200,
-        state.pulls.filter((x) => x.head === head),
-      );
-    }
-    if (p === '/pulls' && method === 'POST') {
-      const n = state.pulls.length + 1;
-      const pr = {
-        number: n,
-        node_id: `PR_${n}`,
-        html_url: `https://github.com/${repo}/pull/${n}`,
-        head: body.head,
-        base: body.base,
-        title: body.title,
-        body: body.body,
-        assignees: [],
-      };
-      state.pulls.push(pr);
-      return json(201, pr);
-    }
-    if ((m = /^\/issues\/(\d+)\/assignees$/.exec(p))) {
-      state.pulls[Number(m[1]) - 1]!.assignees.push(...body.assignees);
-      return json(201, {});
     }
     if (p === '/actions/runs') {
       const h = q.get('head_sha');

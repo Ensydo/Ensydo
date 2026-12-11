@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 
 const root = join(import.meta.dirname, '../dist');
-const port = Number(process.argv[2] ?? 58004);
+const port = Number(process.argv[2] ?? 4322);
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',

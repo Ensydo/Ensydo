@@ -7,7 +7,7 @@ import { m } from './i18n';
 export const displayName = (email: string | null | undefined): string =>
   (email ?? '').split('@')[0] || (email ?? '');
 
-/** Up to two letters for an avatar: "christoph.schorn@…" → "CS". */
+/** Up to two letters for an avatar: "carol.miller@…" → "CM". */
 export function initials(email: string | null | undefined): string {
   return (
     displayName(email)

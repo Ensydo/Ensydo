@@ -2,16 +2,16 @@ import { expect, type Page } from '@playwright/test';
 import { test, setUp, tasks, account, settingsTab, phoneView, reload } from './helpers';
 
 // "Show in …" (Undo's button) after a task was moved to another section of the same list, on a
-// phone, in a long list: an Agents list, its Completed section shown at the end (the
+// phone, in a long list of projects, its Completed section shown at the end (the
 // filter bar's chip), a completed task moved from its sheet (nmwSkLTq). The list scrolled there in
 // steps and stopped short of the task.
 
 /** Long enough to wrap onto two or three lines on a phone, as the user's titles do */
-const LONG = 'with a longer title, as agents write them, that wraps onto a second and a third line';
+const LONG = 'with a longer title, as people write them, that wraps onto a second and a third line';
 const OPEN = 60;
 const DONE = 400;
 
-/** A TickTick backup of one list "Agents": open tasks in three sections, many completed ones */
+/** A TickTick backup of one list "Projects": open tasks in three sections, many completed ones */
 function backup() {
   const head =
     '"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"';
@@ -22,13 +22,13 @@ function backup() {
   for (let i = 0; i < OPEN; i++) {
     const s = sections[i % 3]!;
     rows.push(
-      `"","Agents","Open ${i} ${LONG}","TEXT","","","N","","","","","0","0","","","${i}","UTC","false","false","${s}","","list","o${i}",""`,
+      `"","Projects","Open ${i} ${LONG}","TEXT","","","N","","","","","0","0","","","${i}","UTC","false","false","${s}","","list","o${i}",""`,
     );
   }
   for (let i = 0; i < DONE; i++) {
     const s = i % 5 === 0 ? 'Backlog' : 'Doing';
     rows.push(
-      `"","Agents","Done ${i} ${LONG}","TEXT","","","N","","","","","0","2","","${at(now - i * 60_000)}","${i}","UTC","false","false","${s}","","list","d${i}",""`,
+      `"","Projects","Done ${i} ${LONG}","TEXT","","","N","","","","","0","2","","${at(now - i * 60_000)}","${i}","UTC","false","false","${s}","","list","d${i}",""`,
     );
   }
   return ['"Date: 2026-10-29+0000"', head, ...rows].join('\n');
@@ -64,8 +64,8 @@ test('phone: Show after moving a completed task to another section glides to it 
 
   await a.setViewportSize({ width: 412, height: 860 });
   await reload(a);
-  await phoneView(a, 'Agents');
-  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Agents');
+  await phoneView(a, 'Projects');
+  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Projects');
   // Completed as a section at the end: the chip goes off → in place → section.
   const chip = a.getByTestId('done-filter-chip');
   await chip.tap();
@@ -103,7 +103,7 @@ test('phone: Show after moving a completed task to another section glides to it 
   // entry further, out of the list (Dm4ryXtT).
   await expect(sheet).toBeHidden();
   await a.waitForTimeout(500);
-  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Agents');
+  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Projects');
 
   // Back where the list was left (bkr2gTKW): the next completed row has taken the moved
   // row's place. Show scrolls far only because the task now lives up in Todo.

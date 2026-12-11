@@ -138,14 +138,14 @@ test('a chore in a list shared by two: whose turn, who did it, logged for the ot
   browser,
 }) => {
   const stamp = Date.now();
-  const kathi = await (await browser.newContext()).newPage();
-  await setUp(kathi, `e2e-chorek-${stamp}`);
-  const kathiId = ((await (await kathi.request.get('/api/me')).json()) as { id: string }).id;
-  const chris = await (await browser.newContext()).newPage();
-  await setUp(chris, `e2e-chorec-${stamp}`, async (s) => {
+  const sam = await (await browser.newContext()).newPage();
+  await setUp(sam, `e2e-chore-sam-${stamp}`);
+  const samId = ((await (await sam.request.get('/api/me')).json()) as { id: string }).id;
+  const robin = await (await browser.newContext()).newPage();
+  await setUp(robin, `e2e-chore-robin-${stamp}`, async (s) => {
     const list = await s.list('Home');
-    await s.share(list, kathi);
-    // Taking turns, Christoph did it last (3 days ago): Kathi's turn.
+    await s.share(list, sam);
+    // Taking turns, Robin did it last (3 days ago): Sam's turn.
     const bath = await createHabit(
       s.engine,
       {
@@ -154,7 +154,7 @@ test('a chore in a list shared by two: whose turn, who did it, logged for the ot
         startDate: localDay(-30),
         kind: 'chore',
         often: { type: 'every', n: 1, unit: 'week', from: 'done' },
-        who: { mode: 'turns', members: [kathiId, s.userId] },
+        who: { mode: 'turns', members: [samId, s.userId] },
       },
       list.id,
     );
@@ -174,44 +174,44 @@ test('a chore in a list shared by two: whose turn, who did it, logged for the ot
     s.open('/routines');
   });
 
-  const bath = card(chris, 'Clean the bathroom');
-  await expect(bath.getByTestId('habit-turn')).toHaveText(/^e2e-chorek-.*'s turn$/);
+  const bath = card(robin, 'Clean the bathroom');
+  await expect(bath.getByTestId('habit-turn')).toHaveText(/^e2e-chore-sam-.*'s turn$/);
   // On her turn, the tap asks who did it; each choice says what happens to the turn.
   await bath.getByTestId('habit-check').click();
-  const who = ask(chris);
+  const who = ask(robin);
   await expect(who).toContainText(/'s turn\. Who did it\?/);
   await expect(who.getByTestId('routine-who-them')).toContainText('The next turn is yours.');
   await expect(who.getByTestId('routine-who-me')).toContainText(/It stays .*'s turn\./);
   await who.getByTestId('routine-who-them').click();
   await expect(bath.getByTestId('habit-turn')).toHaveText('Your turn');
-  await expect(bath.getByTestId('habit-last')).toHaveText(/^Last: e2e-chorek-.*, today$/);
+  await expect(bath.getByTestId('habit-last')).toHaveText(/^Last: e2e-chore-sam-.*, today$/);
   // The month grid has her face on today.
   await bath.getByTestId('habit-name').click();
-  const month = chris.getByTestId('habit-detail').getByTestId('habit-month');
+  const month = robin.getByTestId('habit-detail').getByTestId('habit-month');
   await expect(
     month.locator(`[data-date="${localDay(0)}"]`).getByTestId('habit-day-face'),
-  ).toHaveAttribute('data-member', kathiId);
+  ).toHaveAttribute('data-member', samId);
 
   // Anyone: done by the user; the undo toast's Change logs it for someone else.
-  const bins = card(chris, 'Take out the bins');
+  const bins = card(robin, 'Take out the bins');
   await bins.getByTestId('habit-check').click();
   await expect(bins.getByTestId('habit-last')).toHaveText('Last: you, today');
-  await chris.getByRole('button', { name: 'Change' }).click();
-  await ask(chris).locator(`[data-member="${kathiId}"]`).click();
-  await expect(bins.getByTestId('habit-last')).toHaveText(/^Last: e2e-chorek-.*, today$/);
+  await robin.getByRole('button', { name: 'Change' }).click();
+  await ask(robin).locator(`[data-member="${samId}"]`).click();
+  await expect(bins.getByTestId('habit-last')).toHaveText(/^Last: e2e-chore-sam-.*, today$/);
 
-  // Kathi sees it the same way: done by her today, Christoph's turn next.
-  await saved(chris);
-  await syncNow(chris);
-  await kathi.goto('/routines');
-  const hers = card(kathi, 'Clean the bathroom');
+  // Sam sees it the same way: done by her today, Robin's turn next.
+  await saved(robin);
+  await syncNow(robin);
+  await sam.goto('/routines');
+  const hers = card(sam, 'Clean the bathroom');
   await expect(hers.getByTestId('habit-last')).toHaveText('Last: you, today');
-  await expect(hers.getByTestId('habit-turn')).toHaveText(/^e2e-chorec-.*'s turn$/);
-  await expect(card(kathi, 'Take out the bins').getByTestId('habit-last')).toHaveText(
+  await expect(hers.getByTestId('habit-turn')).toHaveText(/^e2e-chore-robin-.*'s turn$/);
+  await expect(card(sam, 'Take out the bins').getByTestId('habit-last')).toHaveText(
     'Last: you, today',
   );
-  await kathi.context().close();
-  await chris.context().close();
+  await sam.context().close();
+  await robin.context().close();
 });
 
 test('phone: a long press on the ring opens Add; a slip asks in a sheet', async ({ browser }) => {
