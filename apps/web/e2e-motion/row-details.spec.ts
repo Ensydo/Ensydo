@@ -63,10 +63,10 @@ function rows(page: Page) {
   );
 }
 
-const CUT = 'create a configurable artifact';
-const NARROW = 'Motion: + drag across sections';
-const FULL = 'Test cost:';
-const RESEARCH = 'research: how much work';
+const CUT = 'make a mood board';
+const NARROW = 'Bike: the gears skip';
+const FULL = 'Energy bill:';
+const RESEARCH = 'research: how much would';
 
 /** The rows' paragraphs' width (they're all as wide) */
 const rowWidth = (page: Page) =>
