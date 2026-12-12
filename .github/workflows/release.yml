@@ -8,7 +8,7 @@
 #   affected e2e, visual and motion gates, desktop e2e) all passed and that no red nightly in
 #   NIGHTLY_HOLDS holds back; none: the run ends there. With a commit: that one, once its CI is
 #   green. The version comes from the conventional commits since the last tag.
-# - `image`: the server and backup images, built once from the commit; `e2e` runs the WHOLE suite
+# - `image`: the server image, built once from the commit; `e2e` runs the WHOLE suite
 #   on that image (PRs run only the affected specs), `site` takes the website's pictures with it
 #   and builds the website image. The images that passed are the ones published, with only
 #   ENSYDO_VERSION added to the app's config.
@@ -37,7 +37,7 @@
 #                                                             (workflows write)
 #   variables: RELEASE_SCHEDULE=on, ENSYDO_BOT_APP_ID, NIGHTLY_HOLDS (nightly workflow files
 #     whose red holds releases back, e.g. `nightly.yml`)
-#   packages ensydo, ensydo-backup, ensydo-site on ghcr.io: public after the first release.
+#   packages ensydo, ensydo-site on ghcr.io: public after the first release.
 name: Release
 
 on:
@@ -101,8 +101,8 @@ jobs:
           NIGHTLY_HOLDS: ${{ vars.NIGHTLY_HOLDS }}
         run: node packages/release/src/gh-release.ts version "$COMMIT"
 
-  # The app and backup images, built once from the commit (as ci.yml's `image`); the gates test
-  # them and `images` publishes them.
+  # The app image, built once from the commit (as ci.yml's `image`); the gates test it and
+  # `images` publishes it.
   image:
     needs: version
     if: needs.version.outputs.release == 'true'
@@ -138,17 +138,8 @@ jobs:
             COMMIT=${{ needs.version.outputs.sha }}
             BUILD=${{ needs.version.outputs.build }}
 
-      - name: Build the backup image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          target: backup
-          load: true
-          tags: ensydo-backup:ci
-          cache-from: type=gha,scope=app
-
       - name: Save the images
-        run: docker save ensydo:ci ensydo-backup:ci | gzip -1 > images.tar.gz
+        run: docker save ensydo:ci | gzip -1 > images.tar.gz
 
       - name: Upload the images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -376,7 +367,7 @@ jobs:
         run: node packages/release/src/gh-release.ts tag "$SHA" "$TAG"
 
   # ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest: the image the gates tested with only
-  # ENSYDO_VERSION added (shown by /api/health and in Settings); -backup and -site the same.
+  # ENSYDO_VERSION added (shown by /api/health and in Settings); -site the same.
   images:
     needs: [version, tag]
     if: ${{ !cancelled() && needs.tag.result == 'success' }}
@@ -430,7 +421,6 @@ jobs:
             docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//'
           }
           app=$(push ensydo:release "$image")
-          push ensydo-backup:ci "$image-backup" >/dev/null
           site=$(push ensydo-site:release "$image-site")
           echo "$image:$v@$app, $image-site:$v@$site"
 

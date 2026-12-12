@@ -127,7 +127,7 @@ export async function sharesTag(sql: Sql, userId: string, discovery = true): Pro
 
 /**
  * The database's sync epoch (docs/architecture.md, "Sync epoch"), created on first use: the
- * server's dumps leave it out, so a restored dump starts a new one.
+ * documented dumps leave it out (`--exclude-table-data=sync_epoch`), so a restored one starts a new one.
  */
 export async function syncEpoch(sql: Sql): Promise<string> {
   for (let attempt = 1; ; attempt++) {

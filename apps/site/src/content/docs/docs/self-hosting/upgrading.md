@@ -8,13 +8,19 @@ git pull
 docker compose -f compose.example.yaml up -d --build
 ```
 
-The app migrates its database when it starts. Migrations only go forward; with
-`compose.example.yaml` the backup service dumps the database before the new version starts
-([Backups](/docs/self-hosting/backups/)). Apps load the new web app on their next start; the Android
+The app migrates its database when it starts. Migrations only go forward: take a dump before you
+upgrade ([Backups](/docs/self-hosting/backups/)). Apps load the new web app on their next start; the Android
 app updates itself.
 
 Read the [changelog](/docs/changelog/) before you upgrade: until
 1.0, a release marked **BREAKING** may need the apps updated on every device.
+
+**The backup service is gone** (`compose.example.yaml` used to run an `ensydo-backup` container
+that dumped the database): copy the dumps you want to keep out of it first
+(`docker compose -f compose.example.yaml cp backup:/backups .`), then upgrade with
+`docker compose -f compose.example.yaml up -d --build --remove-orphans`, set up your own dumps
+([Backups](/docs/self-hosting/backups/)) and remove the old volume (`docker volume ls`, the one
+ending in `_backups`).
 
 **The data key** (the release that brings it is marked BREAKING in the changelog): from then on the
 server needs `ENSYDO_DATA_KEY` and doesn't start without it. Before you upgrade, make one with

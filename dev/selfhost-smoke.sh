@@ -3,16 +3,15 @@
 # written from .env.example, on the given images instead of a local build. CI runs it on every
 # push's images (.github/workflows/ci.yml, job `selfhost`); by hand:
 #
-#   dev/selfhost-smoke.sh <forge>/<owner>/ensydo:sha-<commit> <forge>/<owner>/ensydo-backup:sha-<commit>
+#   dev/selfhost-smoke.sh <forge>/<owner>/ensydo:sha-<commit>
 #
-# Checks that the stack comes up healthy, the backup service dumped before the app started, the
-# app answers /api/health with its database and serves the web app, the admin CLI works and a
-# manual dump can be taken. Runs in a temporary directory with its own compose project and no
+# Checks that the stack comes up healthy, the app answers /api/health with its database and serves
+# the web app, the admin CLI works and the docs' dump command (self-hosting, "Backups") writes a
+# dump pg_restore can read and its attachments copy works. Runs in a temporary directory with its own compose project and no
 # published ports, so it touches neither this checkout's .env nor anything else on the host.
 set -eu
 
-app_image=${1:?usage: dev/selfhost-smoke.sh <ensydo image> <ensydo-backup image>}
-backup_image=${2:?usage: dev/selfhost-smoke.sh <ensydo image> <ensydo-backup image>}
+app_image=${1:?usage: dev/selfhost-smoke.sh <ensydo image>}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d)
 project=ensydo-selfhost-$(basename "$dir" | tr -cd 'a-z0-9')
@@ -43,16 +42,10 @@ services:
     image: $app_image
     build: !reset null
     ports: !reset []
-  backup:
-    image: $backup_image
-    build: !reset null
 EOF
 
 echo "--- starting the stack ($project)"
 compose up -d --no-build --quiet-pull --wait --wait-timeout 300
-
-echo "--- the backup service dumped before the app started"
-compose exec -T backup sh -c 'ls /backups/*-before-start.dump'
 
 echo "--- /api/health"
 compose exec -T app node -e '
@@ -76,8 +69,14 @@ compose exec -T app node dist/cli.js invite smoke@example.com | grep -q 'http' |
 }
 echo "invite: ok"
 
-echo "--- a dump by hand"
-compose exec -T backup ensydo-backup now
-compose exec -T backup sh -c 'ls /backups/*-manual.dump'
+echo "--- a dump, as the docs take it"
+compose exec -T db pg_dump -U ensydo --format=custom --exclude-table-data=sync_epoch ensydo >"$dir/ensydo.dump"
+compose exec -T db pg_restore --list <"$dir/ensydo.dump" | grep -q 'TABLE DATA public users' || {
+  echo "the dump has no users table"
+  exit 1
+}
+echo "dump: $(wc -c <"$dir/ensydo.dump") bytes"
+compose cp app:/data/files "$dir/files"
+echo "attachments copied"
 
 echo "--- self-hosting smoke test passed"

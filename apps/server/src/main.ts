@@ -58,7 +58,7 @@ const telemetry =
 
 const sql = connect(config.databaseUrl);
 // Two migrations with one number (parallel branches): refuse to start rather than skip one. The
-// dump before migrating is the deployment's (the `backup` service, which `app` waits for).
+// dump before migrating is the deployment's (self-hosting docs, "Backups").
 if (config.migrateOnStart) {
   try {
     const applied = await migrate(sql);
