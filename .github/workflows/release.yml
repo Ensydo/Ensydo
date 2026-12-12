@@ -417,8 +417,25 @@ jobs:
           push() { # <local> <name>: the three tags; the version's digest (dry: the local image's id)
             for t in "$v" "${v%.*}" latest; do docker tag "$1" "$2:$t"; done
             if [ -n "$DRY" ]; then echo "DRY: would push $2:$v, :${v%.*}, :latest" >&2; docker image inspect -f '{{.Id}}' "$1"; return; fi
-            for t in "$v" "${v%.*}" latest; do docker push -q "$2:$t" >&2; done
-            docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//'
+            # Every tag must land: v0.690.0's first push was "denied" (a new package's first push)
+            # and the step went on, so the release had :0.690 and :latest but no :0.690.0. A
+            # command substitution doesn't inherit -e: each failure returns by hand.
+            local t try
+            for t in "$v" "${v%.*}" latest; do
+              for try in 1 2 3; do
+                docker push -q "$2:$t" >&2 && continue 2
+                echo "::warning::push $2:$t failed (try $try of 3)" >&2; sleep $((try * 10))
+              done
+              echo "::error::push $2:$t failed 3 times" >&2; return 1
+            done
+            local digest
+            digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//') || return 1
+            # And the registry has them: each tag resolves to the version's digest.
+            for t in "$v" "${v%.*}" latest; do
+              [ "$(docker buildx imagetools inspect "$2:$t" --format '{{json .Manifest.Digest}}' | tr -d '"')" = "$digest" ] ||
+                { echo "::error::$2:$t isn't $digest on the registry" >&2; return 1; }
+            done
+            echo "$digest"
           }
           app=$(push ensydo:release "$image")
           site=$(push ensydo-site:release "$image-site")
