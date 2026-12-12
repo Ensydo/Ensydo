@@ -922,6 +922,24 @@ describe('cli', () => {
     expect((await a.ensydo('section', 'rm', 'Board', 'Doing')).code).toBe(0);
     const busy = (await a.json<Task[]>('ls', 'Board')).find((t) => t.title === 'Busy')!;
     expect(busy.sectionName).toBeNull();
+    // A subtask: in its parent's section, unless --section names another (k7G9AppH).
+    const someday = (await a.json<Task[]>('ls', 'Board')).find((t) => t.title === 'Someday')!;
+    const sub = async (...flags: string[]) =>
+      a.json<Task>(
+        'add',
+        'Step',
+        '--list',
+        'Board',
+        '--parent',
+        someday.code.slice(0, 8),
+        ...flags,
+      );
+    expect(await sub()).toMatchObject({ parent: someday.id, sectionName: 'Backlog' });
+    expect(await sub('--section', 'Todo')).toMatchObject({
+      parent: someday.id,
+      sectionName: 'Todo',
+    });
+    expect(await sub('--section', 'Later on')).toMatchObject({ sectionName: 'Later on' });
   });
 
   it('asks for shares and members only when a pull says they changed', async () => {

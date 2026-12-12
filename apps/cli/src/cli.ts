@@ -787,7 +787,11 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           title: args.join(' '),
           order: edgeOrder(view, target.id, flags.top ? 'top' : 'bottom'),
           parent: parent?.id ?? null,
-          section: parent ? parent.section : await sectionId(o, view, target, flags.section),
+          // An explicit --section wins; a subtask goes into its parent's section otherwise.
+          section:
+            parent && flags.section === undefined
+              ? parent.section
+              : await sectionId(o, view, target, flags.section),
           ...checked,
         };
         const id = await createItem(
