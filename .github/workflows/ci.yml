@@ -712,9 +712,7 @@ jobs:
           retention-days: 7
 
   # The one check main's ruleset requires: red when any part it waits for failed or was
-  # cancelled; parts the plan skipped count as passed. Not desktop-mac: it's off (above). Not
-  # android (the emulator) yet: it timed out on 2-CPU runners. Add it back once a full run (Run
-  # workflow, full) on 4-CPU runners is green.
+  # cancelled; parts the plan skipped count as passed. Not desktop-mac: it's off (above).
   gate:
     needs:
       - plan
@@ -726,6 +724,7 @@ jobs:
       - desktop-e2e
       - screenshots
       - motion
+      - android
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
