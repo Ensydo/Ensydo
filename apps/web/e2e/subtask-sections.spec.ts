@@ -259,14 +259,14 @@ test('board: a subtask card in another column is a card there, its parent card s
   const review = column(a, list, 'Review');
   await moveToSection(a, 'Kitchen', 'Review');
   const inReview = async () => (await titles(review).allTextContents()).sort();
-  await expect.poll(inReview).toEqual(['Kitchen', 'Cabinets', 'Notes']);
+  await expect.poll(inReview).toEqual(['Cabinets', 'Kitchen', 'Notes']);
   await expect(review.getByTestId('subtasks').getByTestId('task-title')).toHaveText(['Cabinets']);
   await expect(titles(todo)).toHaveCount(0);
   await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await expect(review.getByTestId('subtasks-away')).toHaveText('1 in Doing');
   await saved(a);
   await reload(a);
-  await expect.poll(inReview).toEqual(['Kitchen', 'Cabinets', 'Notes']);
+  await expect.poll(inReview).toEqual(['Cabinets', 'Kitchen', 'Notes']);
   await expect(titles(doing)).toHaveText(['Idea', 'Worktop']);
   await ctx.close();
 });
