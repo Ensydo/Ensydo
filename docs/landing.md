@@ -29,6 +29,12 @@ checks count as red where main requires some; a PR that shows no checks yet isn'
   App's Workflows permission.
 - **A rebased branch** replaces its own earlier push with `--force-with-lease` on that branch only;
   main is protected by the ruleset.
+- **Into the queue:** GitHub's auto-merge doesn't always take a green PR into the merge queue
+  (checks green, auto-merge on, no queue entry for hours). `--wait` notices that state, says
+  "checks green, auto-merge on, not in the merge queue", and after one more poll adds it with
+  `enqueuePullRequest` (again after 20 polls if it still isn't in; never with `--no-auto`). A PR
+  the queue took out stays red even while auto-merge is still on, so it isn't sent in again and
+  again.
 - **A hold stays a hold:** when someone turned auto-merge off, running dev/pr again updates the PR
   but leaves auto-merge off (`PR HELD`); `--resume` turns it on again. `--no-auto` opens the PR
   without auto-merge, and `--wait` then only watches.

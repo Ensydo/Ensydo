@@ -19,7 +19,8 @@
  *     repo on GitHub Free) --wait merges it itself once green.
  *  7. With --wait: watch it until it merges (`PR MERGED`), a check goes red or it leaves the merge
  *     queue (`PR RED`), someone turns auto-merge off (`PR HELD`) or --wait-max runs out
- *     (`PR WAITING`).
+ *     (`PR WAITING`). A PR that sits green with auto-merge on but outside the merge queue goes
+ *     in by enqueuePullRequest: GitHub's auto-merge doesn't always take it (1m0zJYEA).
  *
  * Options: --repo owner/name (default: the remote's GitHub repo), --remote <name> (origin),
  * --base <branch> (main), --method merge|squash|rebase (rebase: main keeps the branch's commits;
@@ -78,16 +79,17 @@ const step = (s: string) => console.log(`\n== ${s}`);
 const PR_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      url state merged mergeable
+      url state merged mergeable mergeStateStatus
       mergeCommit { oid }
       autoMergeRequest { enabledAt }
       mergeQueueEntry { state position }
-      timelineItems(last: 10, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT, AUTO_MERGE_ENABLED_EVENT]) {
+      timelineItems(last: 10, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT, AUTO_MERGE_ENABLED_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {
         nodes {
           __typename
           ... on RemovedFromMergeQueueEvent { createdAt reason }
           ... on AutoMergeDisabledEvent { createdAt reason actor { login } }
           ... on AutoMergeEnabledEvent { createdAt }
+          ... on AddedToMergeQueueEvent { createdAt }
         }
       }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { nodes {
@@ -107,6 +109,11 @@ interface RestPr {
 
 /** Auto-merge: on, mergeable right now, the repo has none, or --no-auto. */
 type Auto = 'on' | 'now' | 'none' | 'off';
+
+/** Polls in a row a PR may sit green with auto-merge on before dev/pr enqueues it itself. */
+const READY_GRACE = 2;
+/** Polls after an enqueue that didn't show before dev/pr tries it again. */
+const REENQUEUE = 20;
 
 /** Mint a new token this long before the old one runs out. */
 const TOKEN_MARGIN = 5 * 60_000;
@@ -357,13 +364,17 @@ export class Pr {
         say(`GitHub won't merge it now: ${e.message}`);
         return false;
       }
-      await this.gq(
-        `mutation($id: ID!) { enqueuePullRequest(input: { pullRequestId: $id }) { clientMutationId } }`,
-        { id: pr.node_id },
-      );
+      await this.enqueue(pr);
       say('in the merge queue');
       return true;
     }
+  }
+
+  async enqueue(pr: RestPr): Promise<void> {
+    await this.gq(
+      `mutation($id: ID!) { enqueuePullRequest(input: { pullRequestId: $id }) { clientMutationId } }`,
+      { id: pr.node_id },
+    );
   }
 
   async state(pr: RestPr): Promise<PrNode> {
@@ -382,6 +393,9 @@ export class Pr {
     let last = '';
     let merging = false;
     let doubt = false;
+    /** polls in a row that found it ready (auto-merge on, green) but not in the queue */
+    let ready = 0;
+    let enqueueErr = '';
     for (;;) {
       const node = await this.state(pr);
       const v = verdict(node, seen);
@@ -392,9 +406,11 @@ export class Pr {
           ? v.queued
             ? 'in the merge queue'
             : 'checks running'
-          : v.kind === 'green' && auto === 'off'
-            ? 'green, waiting for someone to merge it (--no-auto)'
-            : v.kind;
+          : v.kind === 'ready'
+            ? `checks green, auto-merge on, not in the merge queue (GitHub: ${node.mergeStateStatus ?? '?'})`
+            : v.kind === 'green' && auto === 'off'
+              ? 'green, waiting for someone to merge it (--no-auto)'
+              : v.kind;
       if (line !== last) say(`${new Date().toISOString().slice(11, 19)} ${line}`);
       last = line;
       let next = pollMs;
@@ -423,7 +439,27 @@ export class Pr {
         case 'green':
           if (auto !== 'off' && !merging) merging = await this.mergeNow(pr);
           break;
+        case 'ready':
+          // give GitHub's auto-merge a poll to take it, then put it in the queue ourselves
+          // (again only if it still sits outside after REENQUEUE more polls; not with --no-auto,
+          // where --wait only watches)
+          if (auto !== 'off' && ++ready >= READY_GRACE && (ready - READY_GRACE) % REENQUEUE === 0) {
+            try {
+              await this.enqueue(pr);
+              say(
+                "GitHub's auto-merge left it out of the merge queue: added it (enqueuePullRequest)",
+              );
+            } catch (e) {
+              const msg = (e as Error).message;
+              if (msg !== enqueueErr)
+                say(`couldn't add it to the merge queue (trying again): ${msg}`);
+              enqueueErr = msg;
+              ready = 0; // try again after another grace
+            }
+          }
+          break;
       }
+      if (v.kind !== 'ready') ready = 0;
       if (v.kind !== 'red') doubt = false;
       if (Date.now() + next > end)
         throw new Stop(

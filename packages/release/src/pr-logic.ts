@@ -137,7 +137,8 @@ export type MergeEvent =
       reason: string | null;
       actor: { login: string } | null;
     }
-  | { __typename: 'AutoMergeEnabledEvent'; createdAt: string };
+  | { __typename: 'AutoMergeEnabledEvent'; createdAt: string }
+  | { __typename: 'AddedToMergeQueueEvent'; createdAt: string };
 
 /** A PR as the GraphQL query in pr.ts reads it. */
 export interface PrNode {
@@ -148,6 +149,8 @@ export interface PrNode {
   autoMergeRequest: { enabledAt: string } | null;
   mergeQueueEntry: { state: string; position: number | null } | null;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  /** GitHub's own reading (CLEAN, BLOCKED, …); only shown, nothing decides on it */
+  mergeStateStatus?: string;
   timelineItems: { nodes: MergeEvent[] };
   commits: {
     nodes: {
@@ -168,6 +171,11 @@ export type Verdict =
   | { kind: 'conflict' }
   /** checks green and nothing merges it by itself (no auto-merge here) */
   | { kind: 'green' }
+  /**
+   * auto-merge on, checks green, it merges cleanly, yet not in the merge queue: GitHub's
+   * auto-merge sometimes never takes a PR into the queue (1m0zJYEA), so dev/pr enqueues it
+   */
+  | { kind: 'ready' }
   | { kind: 'pending'; queued: boolean };
 
 const RED_RUN = new Set([
@@ -196,6 +204,27 @@ export function redChecks(pr: PrNode): string[] {
       : RED_STATUS.has(c.state)
         ? [`${c.context}${c.targetUrl ? ` (${c.targetUrl})` : ''}`]
         : [],
+  );
+}
+
+const GREEN_RUN = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+
+/**
+ * Whether the PR's head is green: every check passed, or, where main requires checks, every
+ * required one did (an optional job may still run or fail). A head with no checks isn't green.
+ * A required check not reported yet (one that waits for the others) is missing here, not
+ * pending: --wait's grace poll covers that, and the merge queue runs the checks again anyway.
+ */
+export function checksGreen(pr: PrNode): boolean {
+  const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup;
+  if (!rollup) return false;
+  if (rollup.state === 'SUCCESS') return true;
+  const required = rollup.contexts.nodes.filter((c) => c.isRequired);
+  return (
+    required.length > 0 &&
+    required.every((c) =>
+      c.__typename === 'CheckRun' ? GREEN_RUN.has(c.conclusion ?? '') : c.state === 'SUCCESS',
+    )
   );
 }
 
@@ -230,17 +259,29 @@ export function verdict(pr: PrNode, seen: { auto: boolean; polls: number }): Ver
   if (red.length) return { kind: 'red', why: `red: ${red.join(', ')}` };
   if (pr.mergeQueueEntry) return { kind: 'pending', queued: true };
   if (pr.mergeable === 'CONFLICTING') return { kind: 'conflict' };
-  if (pr.autoMergeRequest) return { kind: 'pending', queued: false };
-  if (seen.auto) {
+  if (pr.autoMergeRequest || seen.auto) {
+    // taken out of the queue since it last went in or auto-merge last went on: red (checked
+    // with auto-merge still on too, or dev/pr would enqueue it again and again)
     const ev = pr.timelineItems.nodes;
+    const last = (t: MergeEvent['__typename']) =>
+      [...ev].reverse().find((e) => e.__typename === t)?.createdAt ?? '';
     const removed = [...ev].reverse().find((e) => e.__typename === 'RemovedFromMergeQueueEvent');
-    const enabled = [...ev].reverse().find((e) => e.__typename === 'AutoMergeEnabledEvent');
-    if (removed && (!enabled || removed.createdAt >= enabled.createdAt))
+    if (
+      removed &&
+      removed.createdAt >= last('AutoMergeEnabledEvent') &&
+      removed.createdAt >= last('AddedToMergeQueueEvent')
+    )
       return {
         kind: 'red',
         why: `it left the merge queue unmerged${removed.__typename === 'RemovedFromMergeQueueEvent' && removed.reason ? ` (${removed.reason})` : ''}: its merge-group checks went red, or it conflicts with main now`,
         confirm: true,
       };
+  }
+  if (pr.autoMergeRequest)
+    return checksGreen(pr) && pr.mergeable === 'MERGEABLE'
+      ? { kind: 'ready' }
+      : { kind: 'pending', queued: false };
+  if (seen.auto) {
     const by = heldBy(pr);
     if (by) return { kind: 'held', by };
     return { kind: 'pending', queued: false }; // the events aren't there yet
