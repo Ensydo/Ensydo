@@ -18,8 +18,10 @@ permissions:
   contents: read
 
 on:
+  # GitHub runs a schedule as whoever last changed its cron line: a person's commit, not only the
+  # bot's push that created main.
   schedule:
-    - cron: '11 2 * * *'
+    - cron: '13 2 * * *'
   workflow_dispatch:
     inputs:
       runs:

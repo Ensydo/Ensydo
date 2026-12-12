@@ -8,15 +8,27 @@
 # 3fbVewqM); the rest counts as flaky. LIMIT (min) bounds both runs together: a hung run ends as rc
 # 124. Logs: <name>.log, <name>-rerun.log. Writes rc, flaky and quarantined to $GITHUB_OUTPUT and
 # exits with rc.
+# SHARD_TIMINGS=<file> (ci.yml): a --shard=n/m runs shard n of the tests packed by their measured
+# durations (packages/release src/shards.ts) instead of Playwright's split by count; the file
+# missing, by count.
 set -u
 c=$1 name=$2
 shift 2
 envs=()
 while [ "$1" != -- ]; do envs+=("$1"); shift; done
 shift
-args=("$@") again=()
-for a in "$@"; do case $a in --shard=*) ;; *) again+=("$a") ;; esac; done
+args=("$@") again=() shard=
+for a in "$@"; do case $a in --shard=*) shard=${a#--shard=} ;; *) again+=("$a") ;; esac; done
 left() { echo $((LIMIT * 60 - SECONDS > 60 ? LIMIT * 60 - SECONDS : 60))s; }
+
+if [ -n "$shard" ] && [ -f "${SHARD_TIMINGS:-}" ]; then
+  docker cp "$SHARD_TIMINGS" "$c:/tmp/shard-timings.json" >/dev/null
+  # Every shard packs the same list the same way; one that can't is red, not a gap in the suite.
+  docker exec "${envs[@]}" "$c" node /repo/packages/release/src/cli.ts shard-list "${shard%/*}" "${shard#*/}" \
+    /tmp/shard-timings.json "/tmp/$name-tests.txt" -- "${again[@]}" || exit 1
+  again+=(--test-list "/tmp/$name-tests.txt")
+  args=("${again[@]}" --pass-with-no-tests)
+fi
 
 timeout "$(left)" docker exec "${envs[@]}" "$c" pnpm exec playwright test "${args[@]}" 2>&1 | tee "$name.log"
 rc=${PIPESTATUS[0]}

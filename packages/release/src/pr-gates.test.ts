@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Selection } from './affected.ts';
 import type { Tree } from './motion-gating.ts';
-import { outputs, parseArgs, plan, shardsFor, verdict } from './pr-gates.ts';
+import { outputs, parseArgs, plan, shardsFor, verdict, verdictMain } from './pr-gates.ts';
 
 const none: Tree = { importers: () => [] };
 const sel = (specs: string[], all: string[] = []): Selection => ({
@@ -145,5 +145,54 @@ describe('pr-gates (bCYc3fwG)', () => {
       'motion: cancelled',
     ]);
     expect(verdict({ plan: skip, check: ok, image: ok })).toEqual(['plan: skipped']);
+  });
+
+  it("gate's verdict in a merge group its pull request's run already passed (krdx8s1t)", () => {
+    const ok = { result: 'success' };
+    const skip = { result: 'skipped' };
+    const same = { result: 'success', outputs: { pr_run: '123' } };
+    // Everything skipped on purpose: green.
+    expect(verdict({ reuse: same, plan: skip, check: skip, image: skip, e2e: skip })).toEqual([]);
+    // Something that ran anyway and failed is still red.
+    expect(verdict({ reuse: same, plan: skip, check: { result: 'failure' } })).toEqual([
+      'check: failure',
+    ]);
+    // No such run (a mismatched tree): plan, check and image must run, as without it.
+    const none = { result: 'success', outputs: { pr_run: '' } };
+    expect(verdict({ reuse: none, plan: skip, check: ok, image: ok })).toEqual(['plan: skipped']);
+    expect(verdict({ reuse: none, plan: ok, check: ok, image: ok })).toEqual([]);
+    // reuse failed or skipped: every job below plan, check and image skipped with it, so red.
+    expect(verdict({ reuse: { result: 'failure' }, plan: ok, check: ok, image: ok })).toEqual([
+      'reuse: failure',
+    ]);
+    expect(verdict({ reuse: skip, plan: ok, check: ok, image: ok })).toEqual(['reuse: skipped']);
+  });
+});
+
+describe('gate-verdict', () => {
+  const ok = { result: 'success' };
+  const run = (needs: unknown) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const code = verdictMain({ RESULTS: JSON.stringify(needs) });
+    const lines = log.mock.calls.flat().join('\n');
+    log.mockRestore();
+    return { code, lines };
+  };
+
+  it('green, and says which pull request run it trusted', () => {
+    const reused = run({
+      reuse: { result: 'success', outputs: { pr_run: '42' } },
+      plan: { result: 'skipped' },
+    });
+    expect(reused.code).toBe(0);
+    expect(reused.lines).toMatch(/pull request run 42 passed these files/);
+    expect(run({ reuse: ok, plan: ok, check: ok, image: ok }).lines).toMatch(/all green$/);
+  });
+
+  it('red on a red part, and on no parts at all', () => {
+    const red = run({ reuse: ok, plan: ok, check: { result: 'failure' }, image: ok });
+    expect(red.code).toBe(1);
+    expect(red.lines).toMatch(/::error::red or not run: check: failure/);
+    expect(run({}).lines).toMatch(/no jobs given/);
   });
 });

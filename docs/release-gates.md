@@ -28,6 +28,19 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   that list counts, so a new folder is checked until it's added there.
 - **main's pushes** run only the always-on part: the merge queue already ran the rest on the same
   commit.
+- **The merge queue skips what the pull request already tested.** A green pull-request run ends its
+  `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge
+  group's `reuse` job (`packages/release/src/same-tree.ts`) looks for it: when the group's tree is
+  the same and that marker's run is this pull request's latest head, from this repo, completed and
+  green, every other job skips and `gate` passes on it. A different tree (main moved on), a fork,
+  an older head or a run that went red afterwards runs the full plan.
+- **The e2e test image** (`dev/e2e.Dockerfile`) is built once per run by the `test-image` job and
+  handed to the e2e, screenshots, motion, perf and coverage jobs as an artifact.
+- **Shards split by measured time.** Every full run (`full`, the nightly) writes `e2e-timings.json`
+  from its e2e and motion logs (the `timings` job, `packages/release/src/shards.ts`); later runs
+  find it in main's cache or main's newest run and `dev/gate.sh` gives each shard an equal share
+  of test time (`--test-list`) instead of Playwright's split by count. Tests without a timing
+  count as the median; without a file the split is Playwright's own.
 
 The emulator's checks run in 4 shards, a runner each. To chase one of them on a branch, Run
 workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, ~15 min), and
@@ -41,7 +54,11 @@ workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, 
 
 - `ci.yml`'s schedule runs everything on main's newest commit: the whole e2e suite, all of
   motion:check (the bug guards too), the screenshots with axe on every screen, the emulator, the
-  perf budgets and the e2e coverage map that pull requests select their specs with.
+  perf budgets, the e2e coverage map that pull requests select their specs with and the shard
+  timings. Pull requests take both from main's Actions cache, or else from the newest run on main
+  that made them (a nightly started by hand counts too, `dev/ci-main-artifact.sh`).
+- GitHub runs a schedule as whoever last changed its cron line, and none had run since main was
+  created by an app's push: change a workflow's `cron:` in a person's commit.
 - `nightly.yml`: the fuzz (property) tests with thousands of cases, the sync simulation with many
   seeds, and the Flatpak's check in GNOME and KDE
   ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run opens an issue

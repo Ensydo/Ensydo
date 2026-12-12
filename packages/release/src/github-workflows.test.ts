@@ -161,7 +161,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       .../^ {2}gate:\n {4}needs:\n((?: {6}- [\w-]+\n)+)/m.exec(ci)![1]!.matchAll(/- ([\w-]+)/g),
     ].map((m) => m[1]!);
     // The nightly's own parts gate nothing (a red one is a task to file).
-    const nightly = ['perf', 'coverage-image', 'coverage', 'coverage-map'];
+    const nightly = ['perf', 'coverage-image', 'coverage', 'coverage-map', 'timings'];
     expect(jobs).toEqual(expect.arrayContaining([...nightly, 'gate', 'e2e', 'check']));
     // desktop-mac is off until the maintainer turns it on.
     const notYet = ['desktop-mac'];
@@ -172,6 +172,48 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(ci).toMatch(
       /^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) && inputs\.only != 'android' \}\}$/m,
     );
+  });
+
+  // krdx8s1t: a merge group whose tree its pull request's run passed runs nothing else; every job
+  // that would otherwise start right away waits for `reuse` and skips on its run.
+  it('a merge group skips when its pull request already passed the same files', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    // reuse itself never skips (a skipped job skips every job below it without a status check in
+    // its `if:`): only its steps are for merge groups.
+    expect(job('reuse')).not.toMatch(/^ {4}if:/m);
+    const steps = job('reuse')
+      .split(/^ {6}- /m)
+      .slice(1);
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps)
+      expect(step).toMatch(/^ {8}if: github\.event_name == 'merge_group'$/m);
+    for (const j of jobsOf(code)) {
+      const name = j.trim().split(':')[0]!;
+      if (/^ {4}needs:/m.test(j) || name === 'reuse') continue;
+      throw new Error(`job ${name} starts without waiting for reuse`);
+    }
+    for (const name of ['plan', 'check', 'site', 'image', 'desktop-e2e'])
+      expect(job(name), name).toMatch(
+        /^ {4}needs: reuse\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
+      );
+    // Only a green pull request run leaves its tree's marker, as gate's last steps.
+    const gate = job('gate');
+    expect(gate.trimEnd()).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}\n.*\n.*$/);
+    expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
+  });
+
+  // IScRDWQD: the test image is built once per run, not in every job that starts the stack.
+  it('builds the test image once and passes it to the stack', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    expect(code.match(/file: dev\/e2e\.Dockerfile/g)).toHaveLength(1);
+    for (const j of jobsOf(code).filter((x) => x.includes('./.github/actions/stack')))
+      expect(j, j.trim().split(':')[0]).toMatch(/^ {4}needs: \[.*\btest-image\b.*\]$/m);
+    const stack = readFileSync(
+      new URL('../../../.github/actions/stack/action.yml', import.meta.url),
+      'utf8',
+    );
+    expect(stack).not.toMatch(/build-push-action/);
   });
 });
 
