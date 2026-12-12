@@ -163,14 +163,15 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The nightly's own parts gate nothing (a red one is a task to file).
     const nightly = ['perf', 'coverage-image', 'coverage', 'coverage-map'];
     expect(jobs).toEqual(expect.arrayContaining([...nightly, 'gate', 'e2e', 'check']));
-    // desktop-mac is off until the maintainer turns it on; android (the emulator) gates once a
-    // full run on the public repo's runners is green (ci.yml, above gate).
-    const notYet = ['desktop-mac', 'android'];
+    // desktop-mac is off until the maintainer turns it on.
+    const notYet = ['desktop-mac'];
     expect(jobs).toEqual(expect.arrayContaining(notYet));
     expect(needs.sort()).toEqual(
       jobs.filter((j) => j !== 'gate' && !nightly.includes(j) && !notYet.includes(j)).sort(),
     );
-    expect(ci).toMatch(/^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) \}\}$/m);
+    expect(ci).toMatch(
+      /^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) && inputs\.only != 'android' \}\}$/m,
+    );
   });
 });
 

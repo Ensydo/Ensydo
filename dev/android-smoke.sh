@@ -40,6 +40,11 @@ set -uo pipefail
 SERIAL=${GATE_SERIAL:-emulator-5554}
 AVD=${GATE_AVD:-gate}
 SHARDS=${GATE_SHARDS:-3}
+# Only this one of the shards (ci.yml runs each on a runner of its own); all of them by default.
+SHARD=${GATE_SHARD:-}
+# Only the tests matching this, each this many times (ci.yml's dispatch inputs, to chase a flake).
+GREP=${GATE_GREP:-}
+REPEAT=${GATE_REPEAT:-1}
 BROWSER=${GATE_BROWSER:-com.brave.browser}
 APK=${GATE_APK:-/opt/brave.apk}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -231,7 +236,7 @@ run() {
   fi
   MOTION_ANDROID=$SERIAL MOTION_ANDROID_PKG=$BROWSER MOTION_ANDROID_REVERSE=8080 MOTION_WORKERS=1 \
     pnpm exec playwright test -c playwright.motion.config.ts e2e-motion/card-frames.spec.ts \
-    e2e-motion/keyboard-card.spec.ts "$@"
+    e2e-motion/keyboard-card.spec.ts ${GREP:+--grep "$GREP" --pass-with-no-tests} --repeat-each "$REPEAT" "$@"
   local rc=$?
   [ -n "$crasher" ] && kill $crasher 2>/dev/null
   kill $w 2>/dev/null
@@ -274,7 +279,7 @@ QUARANTINED=0
 CRASHES=0
 CRASHED_FLAKY=0
 SUMMARY=""
-for shard in $(seq "$SHARDS"); do
+for shard in ${SHARD:-$(seq "$SHARDS")}; do
   boot && reach || exit 1
   [ "$shard" = 1 ] && [ "${GATE_DROP_REVERSE:-}" = 1 ] &&
     { echo "--- GATE_DROP_REVERSE: no adb reverse for shard 1's first pass"; adb -s $SERIAL reverse --remove-all; }
