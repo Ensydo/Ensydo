@@ -8,6 +8,8 @@
 		# A reverse proxy or platform front on a private or shared address range: {client_ip} (the
 		# stats' visitor address) is the address it saw.
 		trusted_proxies static private_ranges 100.64.0.0/10
+		# The right-most untrusted X-Forwarded-For entry (what the front saw), not one the visitor wrote.
+		trusted_proxies_strict
 	}
 }
 
@@ -29,14 +31,15 @@
 		@www header_regexp www Host ^www\.(.+)$
 		redir @www https://{re.www.1}{uri} 301
 
-		# Optional anonymous visit counts (Aq2zw1u5): the site can proxy an Umami instance, reached
-		# through a WireGuard tunnel that wireproxy keeps (launcher/), so browsers only ever talk to
-		# this site. Every page loads /stats/script.js (layouts/Base.astro), which loads
-		# Umami's tracker with this site's ID. Off unless ENSYDO_STATS_WEBSITE_ID is set (e2e and
-		# builds without it send nothing): then the script is empty and the rest is 404. Tunnel or
-		# Umami down: only /stats fails.
+		# Optional anonymous visit counts (Aq2zw1u5): the site can proxy an Umami instance reached over
+		# HTTPS at ENSYDO_STATS_URL, sending ENSYDO_STATS_KEY in X-Stats-Key (for a proxy in front of
+		# Umami that lets in only /api/send and /script.js with it). Browsers only ever talk to this
+		# site. Every page loads /stats/script.js (layouts/Base.astro), which loads Umami's tracker
+		# with this site's ID. Off unless ENSYDO_STATS_WEBSITE_ID, ENSYDO_STATS_URL and ENSYDO_STATS_KEY
+		# are all set (e2e and builds without them send nothing): then the script is empty and the
+		# rest is 404. Umami unreachable: only /stats fails, after 5 s; the site keeps serving.
 		handle /stats/* {
-			@off expression `{env.ENSYDO_STATS_WEBSITE_ID} == ""`
+			@off expression `{env.ENSYDO_STATS_WEBSITE_ID} == "" || {env.ENSYDO_STATS_URL} == "" || {env.ENSYDO_STATS_KEY} == ""`
 			handle @off {
 				header /stats/script.js Content-Type "text/javascript; charset=utf-8"
 				header Cache-Control no-store
@@ -49,16 +52,25 @@
 				header Cache-Control no-store
 				respond `(()=>{const s=document.createElement('script');s.defer=true;s.src='/stats/umami.js';s.dataset.websiteId='{env.ENSYDO_STATS_WEBSITE_ID}';s.dataset.hostUrl='/stats';s.dataset.doNotTrack='true';document.head.append(s)})()` 200
 			}
-			@umami path /stats/umami.js /stats/api/send
+			@umami expression `{method} == "POST" && {path} == "/stats/api/send" || {method} == "GET" && {path} == "/stats/umami.js"`
 			handle @umami {
+				request_body {
+					max_size 64KB
+				}
 				uri replace /stats/umami.js /script.js
 				uri strip_prefix /stats
-				reverse_proxy 127.0.0.1:3001 {
-					# The visitor's address, for the country only: Umami stores no addresses.
-					header_up X-Forwarded-For {client_ip}
+				# Read when the config loads: the scheme picks TLS. Only scheme://host[:port]: a path (even a
+				# trailing /) stops Caddy from starting. (Unset, the @off handle above answers.)
+				reverse_proxy {$ENSYDO_STATS_URL:http://127.0.0.1:9} {
+					header_up Host {upstream_hostport}
+					header_up X-Stats-Key {env.ENSYDO_STATS_KEY}
+					# The visitor's address, for the country only: Umami stores no addresses. What the
+					# browser sent in these headers is replaced.
+					header_up X-Stats-Client-IP {client_ip}
+					header_up -X-Forwarded-For
 					header_up -Cookie
-					# wireproxy takes the connection even with the tunnel down: give up soon.
 					transport http {
+						dial_timeout 5s
 						response_header_timeout 5s
 					}
 				}
