@@ -239,6 +239,57 @@ describe('verdict while waiting', () => {
       queued: false,
     });
   });
+  it('auto-merge on, checks green, mergeable, not queued: ready (dev/pr enqueues it)', () => {
+    const on = { autoMergeRequest: { enabledAt: 't' } };
+    expect(verdict(node(on, rollup('SUCCESS')), auto)).toEqual({ kind: 'ready' });
+    // an optional check still running or red doesn't hold it when the required ones are green
+    expect(
+      verdict(
+        node(on, rollup('FAILURE', run('gate', 'SUCCESS', true), run('lint', 'FAILURE'))),
+        auto,
+      ),
+    ).toEqual({ kind: 'ready' });
+    expect(
+      verdict(node(on, rollup('PENDING', run('gate', null, true), run('lint', 'SUCCESS'))), auto),
+    ).toEqual({ kind: 'pending', queued: false });
+    expect(verdict(node({ ...on, mergeable: 'UNKNOWN' }, rollup('SUCCESS')), auto)).toEqual({
+      kind: 'pending',
+      queued: false,
+    });
+    expect(verdict(node(on, null), auto)).toEqual({ kind: 'pending', queued: false });
+    expect(
+      verdict(
+        node(
+          { ...on, mergeQueueEntry: { state: 'AWAITING_CHECKS', position: 1 } },
+          rollup('SUCCESS'),
+        ),
+        auto,
+      ),
+    ).toEqual({ kind: 'pending', queued: true });
+  });
+  it('auto-merge still on after the queue took it out: red, not ready again', () => {
+    const t0 = '2026-12-09T10:00:00Z';
+    const t1 = '2026-12-09T10:20:00Z';
+    const on = { autoMergeRequest: { enabledAt: t0 } };
+    const added: MergeEvent = { __typename: 'AddedToMergeQueueEvent', createdAt: t0 };
+    expect(
+      verdict(node({ ...on, ...events(enabled(t0), removed(t1)) }, rollup('SUCCESS')), fresh),
+    ).toMatchObject({
+      kind: 'red',
+      confirm: true,
+    });
+    // our own enqueue after an earlier exit makes that exit old news
+    const again: MergeEvent = {
+      __typename: 'AddedToMergeQueueEvent',
+      createdAt: t1.replace('20', '30'),
+    };
+    expect(
+      verdict(
+        node({ ...on, ...events(enabled(t0), added, removed(t1), again) }, rollup('SUCCESS')),
+        auto,
+      ),
+    ).toEqual({ kind: 'ready' });
+  });
   it('no auto-merge: green once the checks pass and it merges cleanly', () => {
     expect(verdict(node({}, rollup('SUCCESS')), fresh)).toEqual({ kind: 'green' });
     expect(verdict(node({}, rollup('PENDING')), later)).toEqual({ kind: 'pending', queued: false });
@@ -585,6 +636,80 @@ describe('the pull request', () => {
       code: EXIT.ok,
       line: 'PR MERGED: https://github.com/o/r/pull/7 (abcdef123456)',
     });
+  });
+
+  it('green with auto-merge on but left out of the queue: enqueues it after a grace poll, once', async () => {
+    const on = { autoMergeRequest: { enabledAt: 't' } };
+    let n = 0;
+    const seq = [
+      node(on, rollup('PENDING')),
+      node(on, rollup('SUCCESS')),
+      node(on, rollup('SUCCESS')),
+      node(
+        { ...on, mergeQueueEntry: { state: 'AWAITING_CHECKS', position: 1 } },
+        rollup('SUCCESS'),
+      ),
+      node({ merged: true, state: 'MERGED', mergeCommit: { oid: 'abcdef1234567890' } }),
+    ];
+    const { p, calls } = make(
+      {
+        'POST /graphql': (b) =>
+          /enqueuePullRequest/.test(String((b as { query: string }).query))
+            ? [200, { data: {} }]
+            : [200, { data: { repository: { pullRequest: seq[Math.min(n++, seq.length - 1)] } } }],
+      },
+      ['--wait'],
+    );
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (s: string) => lines.push(s);
+    try {
+      expect(await stopOf(p.wait(pr, 'on', 0))).toMatchObject({ code: EXIT.ok });
+    } finally {
+      console.log = log;
+    }
+    const kinds = calls.map((c) =>
+      /enqueuePullRequest/.test(String((c.body as { query: string }).query)) ? 'enqueue' : 'state',
+    );
+    expect(kinds).toEqual(['state', 'state', 'state', 'enqueue', 'state', 'state']);
+    expect(lines.join('\n')).toMatch(/checks green, auto-merge on, not in the merge queue/);
+    expect(lines.join('\n')).not.toMatch(/checks running[\s\S]*checks green[\s\S]*checks running/);
+  });
+
+  it('green and left out with --no-auto: only watches; a failed enqueue is said once and retried', async () => {
+    const on = { autoMergeRequest: { enabledAt: 't' } };
+    const green = node(on, rollup('SUCCESS'));
+    const merged = node({ merged: true, state: 'MERGED', mergeCommit: { oid: 'ff' } });
+    const isEnq = (b: unknown) => /enqueuePullRequest/.test(String((b as { query: string }).query));
+    let n = 0;
+    const seq = [green, green, green, merged];
+    const watch = make({
+      'POST /graphql': () => [
+        200,
+        { data: { repository: { pullRequest: seq[Math.min(n++, 3)] } } },
+      ],
+    });
+    expect(await stopOf(watch.p.wait(pr, 'off', 0))).toMatchObject({ code: EXIT.ok });
+    expect(watch.calls.some((c) => isEnq(c.body))).toBe(false);
+
+    n = 0;
+    const seq2 = [green, green, green, green, green, merged];
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (s: string) => lines.push(s);
+    const failing = make({
+      'POST /graphql': (b) =>
+        isEnq(b)
+          ? [200, { errors: [{ message: 'Pull request is not mergeable yet' }] }]
+          : [200, { data: { repository: { pullRequest: seq2[Math.min(n++, 5)] } } }],
+    });
+    try {
+      expect(await stopOf(failing.p.wait(pr, 'on', 0))).toMatchObject({ code: EXIT.ok });
+    } finally {
+      console.log = log;
+    }
+    expect(failing.calls.filter((c) => isEnq(c.body))).toHaveLength(2);
+    expect(lines.filter((l) => /couldn't add it/.test(l))).toHaveLength(1);
   });
 
   it('a queue exit that turns out to be the merge is not red', async () => {
