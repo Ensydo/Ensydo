@@ -30,6 +30,11 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 - **main's pushes** run only the always-on part: the merge queue already ran the rest on the same
   commit.
 
+The emulator's checks run in 4 shards, a runner each. To chase one of them on a branch, Run
+workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, ~15 min), and
+`android_grep` / `android_repeat` for one scenario several times; a red shard keeps its
+`motion-results` as the run's artifact.
+
 `android-unit.yml` runs the Android app's Robolectric tests when `apps/android` changed
 ([apps/android/README.md](../apps/android/README.md)).
 

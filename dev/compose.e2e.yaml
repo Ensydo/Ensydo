@@ -194,6 +194,11 @@ services:
       E2E_FORWARD: ensydo:8080
       MOTION_BASE_URL: http://localhost:8080
       CI: '1'
+      # dev/android-smoke.sh: one shard of how many, and which tests how often (ci.yml's inputs).
+      GATE_SHARDS: ${GATE_SHARDS:-3}
+      GATE_SHARD: ${GATE_SHARD:-}
+      GATE_GREP: ${GATE_GREP:-}
+      GATE_REPEAT: ${GATE_REPEAT:-1}
     command: ['/repo/dev/android-smoke.sh']
     depends_on:
       ensydo:

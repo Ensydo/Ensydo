@@ -48,6 +48,18 @@ on:
         description: The nightly parts too (a11y on every screen, perf budgets, the coverage map)
         type: boolean
         default: false
+      only:
+        description: Only this part, nothing else ('android' = the image and the emulator's checks)
+        type: string
+        default: ''
+      android_grep:
+        description: The emulator's checks, only the tests matching this (Playwright --grep)
+        type: string
+        default: ''
+      android_repeat:
+        description: The emulator's checks, each test this many times (Playwright --repeat-each)
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -164,6 +176,7 @@ jobs:
   # Commit messages, the public-tree guard, pnpm check, the unit and server tests with coverage
   # (their floors) and the dependency audit.
   check:
+    if: inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -270,6 +283,7 @@ jobs:
 
   # The website's layout promises (apps/site/test/layout.spec.ts) on its built pages.
   site:
+    if: inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -391,6 +405,7 @@ jobs:
   # dependency and moving the server to another host (dev/move-test.sh).
   selfhost:
     needs: image
+    if: inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -420,7 +435,7 @@ jobs:
   # a test asks for it; a full run keeps it, as a release's.
   e2e:
     needs: [plan, image]
-    if: needs.plan.outputs.e2e != 'none'
+    if: needs.plan.outputs.e2e != 'none' && inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -470,6 +485,7 @@ jobs:
 
   # The desktop app's e2e (apps/desktop/e2e, Playwright's Electron support on its build).
   desktop-e2e:
+    if: inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -544,7 +560,7 @@ jobs:
   # clippedEdges and axe-core on the main screens; the nightly run has axe check every screen.
   screenshots:
     needs: [plan, image]
-    if: needs.plan.outputs.screenshots == 'true'
+    if: needs.plan.outputs.screenshots == 'true' && inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -570,7 +586,7 @@ jobs:
   # all of it (bug guards too) in a full run.
   motion:
     needs: [plan, image]
-    if: needs.plan.outputs.motion == 'true'
+    if: needs.plan.outputs.motion == 'true' && inputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -622,14 +638,17 @@ jobs:
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
   # the emulator takes ~7 GB of the 16. Its images are built with the plain Docker builder: the
   # test image builds FROM the local emulator image, which buildx's container driver can't see.
+  # In 4 shards, a runner each: in one job the three shards took ~27 min after ~7 of setup, past
+  # the step's limit once.
   android:
     needs: [plan, image]
-    if: needs.plan.outputs.android == 'true'
+    if: needs.plan.outputs.android == 'true' || inputs.only == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Not in `gate` yet (below): until it's green on GitHub's runners, a red emulator must not
-    # turn the run red either, or every release would wait for it (gh-release.ts notPassed).
-    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-android -f dev/compose.e2e.yaml
@@ -667,6 +686,10 @@ jobs:
       - name: Android
         env:
           LIMIT: 30
+          GATE_SHARDS: 4
+          GATE_SHARD: ${{ matrix.shard }}
+          GATE_GREP: ${{ inputs.android_grep }}
+          GATE_REPEAT: ${{ inputs.android_repeat }}
         run: |
           read -ra dc <<< "$COMPOSE"
           "${dc[@]}" --profile android run -d --name android android
@@ -675,10 +698,23 @@ jobs:
           echo "android: exit $rc, $(docker logs android 2>&1 | sed -n 's/^FLAKY //p') flaky"
           [ "$rc" = 0 ]
 
+      - name: Collect the test results
+        if: ${{ failure() }}
+        run: docker cp android:/repo/apps/web/motion-results motion-results || true
+
+      - name: Upload the test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-results-${{ matrix.shard }}
+          path: motion-results
+          # (Playwright's error context, the page as it was, is in .playwright)
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The one check main's ruleset requires: red when any part it waits for failed or was
-  # cancelled; parts the plan skipped count as passed. Not desktop-mac: it's off (above). Not
-  # android (the emulator) yet: it timed out on 2-CPU runners. Add it back once a full run (Run
-  # workflow, full) on 4-CPU runners is green.
+  # cancelled; parts the plan skipped count as passed. Not desktop-mac: it's off (above).
   gate:
     needs:
       - plan
@@ -690,6 +726,7 @@ jobs:
       - desktop-e2e
       - screenshots
       - motion
+      - android
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
