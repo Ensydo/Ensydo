@@ -113,7 +113,27 @@ export async function writeNew(page: Page, text: string) {
       [field, force] as const,
       { polling: 'raf', timeout: force ? 10_000 : 2_000 },
     );
-  await focused(false).catch(() => focused(true));
+  await focused(false)
+    .catch(() => focused(true))
+    // What the page had then: no card (the tap went nowhere), or one whose title won't take it.
+    .catch(async (e: Error) => {
+      const seen = await page
+        .evaluate((sel) => {
+          const card = document.querySelector<HTMLElement>('[data-testid=new-task-card]');
+          const f = document.querySelector<HTMLElement>(sel);
+          const a = document.activeElement;
+          return JSON.stringify({
+            cards: document.querySelectorAll('[data-testid=new-task-card]').length,
+            floating: card?.hasAttribute('data-floating') ?? null,
+            field: f ? { shown: f.checkVisibility(), inert: !!f.closest('[inert]') } : null,
+            focus: a
+              ? `${a.tagName} ${a.getAttribute('data-testid') ?? a.className}`.slice(0, 80)
+              : null,
+          });
+        }, field)
+        .catch((x: Error) => x.message);
+      throw new Error(`the new card's title didn't take the focus: ${seen}\n${e.message}`);
+    });
   // In one go: typed key by key while its card opens, a long title's every new line pushed
   // what's below by a line at once (text wrapping, not the motion: path-long-new).
   await page.keyboard.insertText(text);

@@ -708,6 +708,8 @@ jobs:
         with:
           name: android-results-${{ matrix.shard }}
           path: motion-results
+          # (Playwright's error context, the page as it was, is in .playwright)
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 

@@ -197,6 +197,9 @@ async function tapUntilKeyboard(
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
+    // (The card's close and the page's resize played out first: + tapped while they still
+    // played opened no card twice, its title never had the focus.)
+    await stage.settled();
   }
 }
 
