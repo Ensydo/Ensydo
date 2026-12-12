@@ -37,35 +37,28 @@ RUN cd apps/site/dist && \
   while read -r f; do zstd -q -19 -k "$f" && gzip -9 -c "$f" > "$f.gz" || exit 1; done && \
   echo "precompressed $(find . -name '*.zst' | wc -l) files"
 
-# The launcher (launcher/: starts Caddy, and wireproxy for the stats tunnel) and wireproxy, both
-# static, for an image without a shell or a package manager (Aq2zw1u5).
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
-ENV CGO_ENABLED=0 GOFLAGS=-trimpath
-COPY apps/site/launcher /src/launcher
-RUN cd /src/launcher && go build -ldflags='-s -w' -o /out/launcher . && \
-  GOBIN=/out go install -ldflags='-s -w' github.com/windtf/wireproxy/cmd/wireproxy@v1.1.3 && \
-  mkdir -p /out/root && mkdir -m 1777 /out/root/tmp
-
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
 # The binary may bind low ports (a file capability), so it won't start with every capability
-# dropped (compose.yaml); it serves on 8080 and needs none.
-RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap
+# dropped (compose.yaml); it serves on 8080 and needs none. And an empty /tmp for the final image.
+RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap && \
+  mkdir -p /out/root/tmp && chmod 1777 /out/root/tmp
 
-# Nothing but the three static binaries, Caddy's config and the site: no shell, no apk.
+# Nothing but Caddy (static), its config and the site: no shell, no apk (Aq2zw1u5).
 FROM scratch
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 # The content types Caddy serves by (Go's own table lacks .woff2, .ico, .webmanifest, …).
 COPY --from=caddy /etc/mime.types /etc/mime.types
-COPY --from=go /out/launcher /out/wireproxy /usr/bin/
-# Caddy's state and the tunnel's config go to /tmp (a tmpfs on a read-only root, or this),
-# writable by anyone like any /tmp (copied as a subdirectory, so it keeps its mode).
-COPY --from=go /out/root/ /
+# The CAs, for the visit counts' HTTPS to Umami (Caddyfile, /stats).
+COPY --from=caddy /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# Caddy's state goes to /tmp (a tmpfs on a read-only root, or this), writable by anyone like any
+# /tmp (copied as a subdirectory, so it keeps its mode).
+COPY --from=caddy /out/root/ /
 ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp
 COPY apps/site/Caddyfile /etc/caddy/
 COPY --from=build /app/apps/site/dist /srv
 USER 65532:65532
 EXPOSE 8080
-ENTRYPOINT ["/usr/bin/launcher"]
+ENTRYPOINT ["/usr/bin/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 # The same as labels, readable from the registry without pulling the image.
 ARG SITE_COMMIT=
 ARG SITE_RELEASE=

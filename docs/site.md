@@ -64,16 +64,18 @@ CI's `image` job builds the site as `ensydo-site:sha-<commit>` (`apps/site/Docke
 8080). A release builds its own as `ensydo-site:<version>`, meant to run beside the app's image of the
 same version.
 
-The image has no shell or package manager (`FROM scratch`): Caddy, wireproxy and `launcher/` (a
-small Go program that starts them) are static binaries. `dev/serve.test.sh` checks the built image.
+The image has no shell or package manager (`FROM scratch`): only Caddy, a static binary, with its
+config, the CAs and the site. `dev/serve.test.sh` checks the built image.
 
 **Visit counts** (optional, Aq2zw1u5): every page loads `/stats/script.js`. The site can proxy an
-Umami instance through a WireGuard tunnel: with `ENSYDO_STATS_WEBSITE_ID`, `ENSYDO_STATS_WIREGUARD`
-(base64 of a WireGuard config) and `ENSYDO_STATS_TARGET` (Umami's `host:port` at the tunnel's other
-end) set, the launcher starts wireproxy, a userspace WireGuard tunnel, and Caddy serves Umami's
-tracker and its `/api/send` through it under `/stats/`; browsers only talk to the site. Unset
-(e2e, any build without them), the script is empty and nothing is counted. A down
-tunnel only fails `/stats` (after 5 s); the site keeps serving. The links that open the app carry
+Umami instance over HTTPS: with `ENSYDO_STATS_WEBSITE_ID`, `ENSYDO_STATS_URL` (Umami's `https://host[:port]`, no path, not even a trailing slash:
+Caddy refuses a proxy upstream with a path and wouldn't start)
+and `ENSYDO_STATS_KEY` set, Caddy serves Umami's tracker and its `/api/send` under `/stats/`,
+proxied with the key in `X-Stats-Key` (for a proxy in front of Umami that lets in nothing else) and
+the visitor's address in `X-Stats-Client-IP` (for the country: set Umami's `CLIENT_IP_HEADER` to
+it; Umami keeps no addresses). Browsers only talk to the site. Any of the three unset (e2e, any
+build without them): the script is empty and nothing is counted. Umami unreachable only fails
+`/stats` (after 5 s); the site keeps serving. The links that open the app carry
 `?ref=<campaign>` (stored with a new account: `users.signup_ref`) and `data-umami-event` names.
 
 ## Releases
