@@ -86,10 +86,43 @@ export async function perform(page: Page, g: Gesture, phone: boolean): Promise<M
   } else if (offScreen(page, g)) {
     // (A tap there does nothing: the scenario's open/close steps recorded nothing, GW6ANDQl.)
     throw new Error(`a tap at ${Math.round(g.x)}, ${Math.round(g.y)} is off the screen`);
-  } else if (phone) await page.touchscreen.tap(g.x, g.y);
-  else await page.mouse.click(g.x, g.y);
+  } else if (phone) {
+    // + for a new task: where it is once it's the one there to tap (below).
+    const at = g.type === 'tap' && g.text ? await fabAt(page) : g;
+    await page.touchscreen.tap(at.x, at.y);
+  } else await page.mouse.click(g.x, g.y);
   if ((g.type === 'tap' || g.type === 'key') && g.text) await writeNew(page, g.text);
   return [];
+}
+
+/**
+ * The middle of the phone's + (fab-add), once a finger there would land on it: on the emulator a
+ * tap at where it was a moment before went to the task row under it, which took the focus, and
+ * no new card opened (its title never had the focus, keyboard-card and phone-new-*).
+ */
+export async function fabAt(page: Page) {
+  const at = await page
+    .waitForFunction(
+      () => {
+        const r = document.querySelector('[data-testid=fab-add]')?.getBoundingClientRect();
+        if (!r?.width) return null;
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        return document.elementFromPoint(x, y)?.closest('[data-testid=fab-add]') ? { x, y } : null;
+      },
+      null,
+      { polling: 'raf', timeout: 5_000 },
+    )
+    .then((h) => h.jsonValue())
+    .catch(() => null);
+  if (at) return at;
+  const there = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid=fab-add]')?.getBoundingClientRect();
+    if (!r) return 'no +';
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return `+ at ${Math.round(r.left)}, ${Math.round(r.top)} under ${el?.tagName} ${el?.getAttribute('data-testid') ?? el?.className}`;
+  });
+  throw new Error(`no + to tap for 5 s: ${there}`);
 }
 
 /**
