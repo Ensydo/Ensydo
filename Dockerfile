@@ -44,8 +44,8 @@ RUN mkdir /native && cd /native \
     && find /native/node_modules/argon2/prebuilds -name '*.node' ! -name '*.musl.node' -delete
 
 # The runtime's files, gathered on Alpine: Node and the libraries it loads (musl, libstdc++,
-# libgcc); argon2's prebuilt module needs no others. No pg_dump: database dumps run in a container
-# of their own (deploy/backup.sh). /lib is a link to /usr/lib in the final image (merged /usr), so
+# libgcc); argon2's prebuilt module needs no others. No pg_dump: dumps are the deployment's, taken
+# with the database's own tools. /lib is a link to /usr/lib in the final image (merged /usr), so
 # what Alpine has in /lib (the musl loader) goes to /usr/lib.
 FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
 RUN set -eu; mkdir -p /rootfs/usr/local/bin /rootfs/usr/lib /owned/data/files; \
@@ -55,21 +55,6 @@ RUN set -eu; mkdir -p /rootfs/usr/local/bin /rootfs/usr/lib /owned/data/files; \
       | while read -r lib; do cp -L "$lib" "/rootfs/usr/lib/${lib##*/}"; done; \
     # libc is the loader itself: a link, as on Alpine (a copy would be loaded a second time).
     ln -s "$(basename /lib/ld-musl-*.so.1)" "/rootfs/usr/lib/$(basename /lib/libc.musl-*.so.1)"
-
-# The backup image (`--target backup`, released as ensydo-backup with the same version): pg_dump of
-# the database's major version (postgres:18), rsync for the attachments and deploy/backup.sh, as
-# the postgres user (70). It dumps when it starts and is healthy from then on, so the server can
-# wait for it (depends_on service_healthy: a new version migrates only after a dump), then dumps
-# daily.
-FROM postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5 AS backup
-RUN apk add --no-cache rsync
-COPY --chmod=755 deploy/backup.sh /usr/local/bin/ensydo-backup
-# The whole server, for moving it to another host (deploy/export-all.sh), run here by SSH.
-COPY --chmod=755 deploy/export-all.sh /usr/local/bin/ensydo-export-all
-RUN install -d -o postgres -g postgres /backups
-USER postgres
-HEALTHCHECK --interval=1m --start-period=1h --start-interval=2s CMD ["test", "-f", "/tmp/backup-ok"]
-ENTRYPOINT ["ensydo-backup"]
 
 # Distroless: no shell, no package manager, not even npm; just what the server runs. The base has
 # CA certificates, time zones, /tmp and the user nonroot (65532), which the server runs as.

@@ -32,7 +32,6 @@
       "description": "Built locally or by CI, not pulled",
       "matchPackageNames": [
         "ensydo",
-        "ensydo-backup",
         "ensydo-e2e-runner",
         "ensydo-e2e-android",
         "ensydo-android-emu"

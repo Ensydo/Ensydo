@@ -1,8 +1,9 @@
-# Self-hosting Ensydo: the app, Postgres and the database backups. Settings go in .env:
+# Self-hosting Ensydo: the app and Postgres. Settings go in .env:
 #   cp .env.example .env                                   # then fill it in
 #   docker compose -f compose.example.yaml up -d --build
 # Put a reverse proxy with HTTPS in front (installing the app, offline mode and "stay unlocked"
 # need it). All settings: https://ensydo.com/docs/self-hosting/configuration/
+# Back up the database (pg_dump) and the `files` volume: https://ensydo.com/docs/self-hosting/backups/
 services:
   app:
     image: ensydo:latest
@@ -29,29 +30,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      # Dumps the database before the app starts (and migrates a new version), then daily. If
-      # that dump keeps failing, the app starts anyway (Docker Compose >= 2.20).
-      backup:
-        condition: service_healthy
-        required: false
-
-  # Dumps in the `backups` volume (pg_dump --format=custom, deploy/backup.sh): one at every start,
-  # the newest 10 kept, and one a day, the newest 30 kept. Copy them out with
-  # `docker compose -f compose.example.yaml cp backup:/backups .`; restoring: deploy/README.md.
-  backup:
-    image: ensydo-backup:latest
-    build:
-      context: .
-      target: backup
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgres://ensydo:${POSTGRES_PASSWORD:?set it in .env}@db:5432/ensydo
-    volumes:
-      - backups:/backups
-    depends_on:
-      db:
-        condition: service_healthy
 
   db:
     image: postgres:18-alpine
@@ -72,4 +50,3 @@ services:
 volumes:
   db:
   files:
-  backups:

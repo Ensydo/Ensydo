@@ -1,5 +1,7 @@
 # One prefix for our variables, trusted proxies, a simpler self-hosted stack
 
+> **Superseded in part** by [Self-hosters dump the database themselves](2026-12-12-self-hosters-dump-the-database-themselves.md): the backup image; the stack is the app and db.
+
 - **The app's own environment variables start with `ENSYDO_`** (`ENSYDO_APP_URL`,
   `ENSYDO_SMTP_*`, `ENSYDO_FILES_*`, ...); the usual ones keep their names (`DATABASE_URL`, `PORT`,
   `HOST`, `TZ`, `NODE_ENV`, `OTEL_*`, `PG*`, `VITE_*`). The prefix is one constant, `ENV_PREFIX`

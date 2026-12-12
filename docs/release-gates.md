@@ -15,9 +15,8 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 (`pr-gates.ts`, which writes its reasons into the run's summary):
 
 - **Always:** the commit messages, the public-tree guard (`dev/public-check`), `pnpm check`, the
-  unit and server tests with coverage, `pnpm audit`, the site, the images, the self-hosting checks
-  (`dev/selfhost-smoke.sh`, `dev/move-test.sh`, `dev/backup-gate-test.sh`) and the desktop app's
-  e2e.
+  unit and server tests with coverage, `pnpm audit`, the site, the images, the self-hosting check
+  (`dev/selfhost-smoke.sh`) and the desktop app's e2e.
 - **The e2e specs the diff can break** ([which](landing.md#which-e2e-specs-a-pull-request-runs)),
   in 1, 2 or 4 shards; the whole suite when the diff reaches everything (dependencies, build
   setup, ci.yml itself).

@@ -94,7 +94,7 @@ async function twoDevices(clockA?: () => number, clockB?: () => number) {
 /**
  * Dumps these users' spaces (records, members, the record seq), like pg_dump; the function it
  * returns puts them back like pg_restore, dropping what was written since. `epoch: false`: the
- * dump leaves the sync epoch out (the server's own dumps do), so the restore starts a new one.
+ * dump leaves the sync epoch out (the documented dump command does), so the restore starts a new one.
  */
 async function dump(userIds: string[]) {
   const spacesOf = async () =>

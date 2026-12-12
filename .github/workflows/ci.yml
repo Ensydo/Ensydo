@@ -306,8 +306,8 @@ jobs:
       - name: Layout checks
         run: pnpm --filter @ensydo/site test:layout
 
-  # The app, backup and site images, built once: the app and backup images go to the jobs that
-  # test them as an artifact (ensydo:ci, ensydo-backup:ci), the site image is checked here.
+  # The app and site images, built once: the app image goes to the jobs that test it as an
+  # artifact (ensydo:ci), the site image is checked here.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -344,15 +344,6 @@ jobs:
             COMMIT=${{ github.sha }}
             BUILD=${{ steps.vars.outputs.build }}
 
-      - name: Build the backup image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          target: backup
-          load: true
-          tags: ensydo-backup:ci
-          cache-from: type=gha,scope=app
-
       # The changelog's history (apps/site/src/lib/changelog.ts): the image's build has no .git.
       # Up to the last release; without a release tag yet (a fresh public history), all of it.
       - name: History for the site's changelog
@@ -377,7 +368,7 @@ jobs:
         run: apps/site/dev/serve.test.sh ensydo-site:ci
 
       - name: Save the images
-        run: docker save ensydo:ci ensydo-backup:ci | gzip -1 > images.tar.gz
+        run: docker save ensydo:ci | gzip -1 > images.tar.gz
 
       - name: Upload the images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -387,8 +378,7 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # The docs' quick start on this push's images (dev/selfhost-smoke.sh), the backup's start
-  # dependency and moving the server to another host (dev/move-test.sh).
+  # The docs' quick start on this push's image (dev/selfhost-smoke.sh).
   selfhost:
     needs: image
     runs-on: ubuntu-latest
@@ -405,14 +395,8 @@ jobs:
       - name: Load the images
         run: gunzip -c images.tar.gz | docker load
 
-      - name: Backup dependency
-        run: dev/backup-gate-test.sh compose.example.yaml
-
       - name: Self-hosting smoke test
-        run: dev/selfhost-smoke.sh ensydo:ci ensydo-backup:ci
-
-      - name: Move export
-        run: dev/move-test.sh ensydo:ci ensydo-backup:ci
+        run: dev/selfhost-smoke.sh ensydo:ci
 
   # The e2e specs the diff can break, or the whole suite (plan), on the image (dev/compose.e2e.yaml)
   # in shards: GitHub's runners have 4 CPUs and 16 GB each. The verdict is dev/gate.sh's (failed

@@ -13,12 +13,12 @@
  *   node dist/cli.js formats                 records per record format and space owner
  *   node dist/cli.js legacy-ids              records still under unkeyed derived IDs
  *   node dist/cli.js old-labels              accounts still holding data under todo's crypto labels
- *   node dist/cli.js new-epoch               after restoring a dump the server didn't make
+ *   node dist/cli.js new-epoch               after restoring a dump that kept sync_epoch
  *   node dist/cli.js migrate                 migrate, as a deploy step (after a dump)
  *
  * They migrate only a fresh database; with migrations pending they ask to start the server first
  * (or to run `migrate`). `migrate` is for MIGRATE_ON_START=false, where several server instances
- * leave migrations to the deploy, which dumps the database first (`ensydo-backup now`).
+ * leave migrations to the deploy, which dumps the database first.
  *
  * set-password resets a forgotten password or creates the account (the admin vouches for the
  * email) and ends the user's sessions, API keys and agents' sessions (like a reset by email);
@@ -32,7 +32,7 @@
  * set-plan gives family and friends free sync on a server with billing (BILLING; without it
  * everything syncs anyway); `none` takes a free plan away, a paid one stays the provider's.
  * new-epoch starts a new sync epoch: every device pulls everything again and pushes what the
- * restored database lacks (docs/architecture.md, "Sync epoch"; dumps by deploy/backup.sh don't need it).
+ * restored database lacks (docs/architecture.md, "Sync epoch"; dumps without `sync_epoch`'s data don't need it).
  */
 import { deriveLoginKeys, LOGIN_KDF } from '@ensydo/core';
 import { deleteAccount } from './accounts';
@@ -74,7 +74,7 @@ function fail(message: string): never {
 
 /**
  * Migrates only a fresh database: an existing one with pending migrations waits for the server,
- * which a deployment starts only after a dump (the `backup` service, deploy/backup.sh).
+ * which a deployment starts only after a dump.
  */
 async function ready(sql: Sql): Promise<void> {
   const pending = await pendingMigrations(sql);

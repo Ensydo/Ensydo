@@ -1,35 +1,44 @@
 ---
 title: Backups
-description: The database dumps compose.example.yaml makes, attachments, and restoring.
+description: Backing up the database and the attachments, and restoring.
 ---
 
-`compose.example.yaml` runs a `backup` service next to the app (the `ensydo-backup` image, the
-Dockerfile's `backup` target). It writes `pg_dump` files to the `backups` volume:
+Back up two things: the database and the attachments. `compose.example.yaml` takes no backups by
+itself; run these from the folder with your `compose.example.yaml`, e.g. daily from cron, and copy
+the results off the machine.
 
-- **At every start**, before the app starts, so before a new version migrates the database. The
-  newest 10 are kept.
-- **Once a day**, from `ENSYDO_BACKUP_HOUR` (default `2`) in `TZ` on. The newest
-  `ENSYDO_BACKUP_KEEP` (default `30`) are kept.
-- **By hand**, e.g. before a risky change:
-  `docker compose -f compose.example.yaml exec backup ensydo-backup now`. These are never pruned.
+## The database
 
-Copy them off the machine:
+A dump with `pg_dump` from the `db` service:
 
 ```sh
-docker compose -f compose.example.yaml cp backup:/backups .
+f=ensydo-$(date +%Y%m%d-%H%M%S).dump
+docker compose -f compose.example.yaml exec -T db \
+  pg_dump -U ensydo --format=custom --exclude-table-data=sync_epoch ensydo \
+  > "$f.partial" && mv "$f.partial" "$f"
 ```
 
+A failed dump leaves only a `.partial` file, never a `.dump` that looks good.
+
+`--exclude-table-data=sync_epoch` leaves the sync epoch out, so a restore from it makes devices
+sync everything again by themselves (see Restoring). Take one before every upgrade too: the new
+version migrates the database when it starts.
+
 A dump holds what the server has: encrypted content, accounts and sessions. The email addresses
-and logins in it are sealed with `ENSYDO_DATA_KEY`, which isn't in the backups: keep the key
-apart from them.
+and logins in it are sealed with `ENSYDO_DATA_KEY`, which isn't in the dump: keep the key apart
+from it.
 
 ## Attachments
 
-Attachments (encrypted on the devices) live in the `files` volume, not in the database: back it up
-too. Or mount it into the backup service (`- files:/files:ro` under `backup`'s `volumes`): each
-dump then gets a copy of the attachments beside it, in a directory of the same name ending in
-`.files`, where files the previous copy already has are hard links. With attachments in S3, back
-up the bucket.
+Attachments (encrypted on the devices) live in the `files` volume, not in the database. Copy it
+after the dump, so the copy has every file the dump refers to:
+
+```sh
+docker compose -f compose.example.yaml cp app:/data/files ./ensydo-files-$(date +%Y%m%d-%H%M%S)
+```
+
+Or point your usual backup tool at the volume's folder. With attachments in S3, back up the
+bucket.
 
 ## Restoring
 
