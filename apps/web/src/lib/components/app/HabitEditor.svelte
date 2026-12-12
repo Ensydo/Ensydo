@@ -716,12 +716,16 @@
           <span class="text-muted-foreground text-sm font-semibold" data-glide>{title}</span>
           {@render fields()}
         </div>
-        <!-- Like New list: one big button at the foot; swiping down or Back cancels -->
+        <!-- Like New list: one big button at the foot; swiping down or Back cancels. On a layer
+             for good: while the rows above glide (resizeSheet) Chrome gave it one of its own,
+             which went as their motion ended, a blank frame on phones (card-frames
+             phone-routine-resize on the emulator). -->
         <Button
           size="lg"
           type="submit"
-          class="mx-4 mb-3 shrink-0 rounded-xl text-base"
+          class="mx-4 mb-3 shrink-0 rounded-xl text-base will-change-transform"
           disabled={!name.trim()}
+          data-testid="habit-editor-save"
         >
           {creating ? m.habit_create() : m.action_save()}
         </Button>
