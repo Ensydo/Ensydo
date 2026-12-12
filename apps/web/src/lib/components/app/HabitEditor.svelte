@@ -722,6 +722,7 @@
           type="submit"
           class="mx-4 mb-3 shrink-0 rounded-xl text-base"
           disabled={!name.trim()}
+          data-testid="habit-editor-save"
         >
           {creating ? m.habit_create() : m.action_save()}
         </Button>
