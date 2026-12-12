@@ -244,7 +244,11 @@ export function createMcpServer(env: McpEnv): McpServer {
           .optional()
           .describe("The list's area, where names repeat; without a list: the area's first list"),
         section: z.string().optional().describe('The section, by name (created if missing)'),
-        parent: id.optional().describe('Make it a subtask of this task (in its list and section)'),
+        parent: id
+          .optional()
+          .describe(
+            'Make it a subtask of this task (in its list; in its section unless section is given)',
+          ),
         note: z.boolean().optional().describe('A note: no checkbox, no dates'),
         ...taskFields,
         deadline_remind: remind('deadline').optional(),

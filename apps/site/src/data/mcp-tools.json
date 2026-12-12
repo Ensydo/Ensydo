@@ -180,7 +180,7 @@
           "type": "string"
         },
         "parent": {
-          "description": "Make it a subtask of this task (in its list and section)",
+          "description": "Make it a subtask of this task (in its list; in its section unless section is given)",
           "type": "string",
           "minLength": 4
         },
