@@ -997,7 +997,7 @@ export const ROW_LISTS: DemoList[] = [
           },
           {
             title:
-              'Bike: the gears skip across the middle cogs, the chain sometimes jumps once (uphill) After the service in May: on the long climb home it slips in about 1 of 2 rides, the shop says new cassette',
+              'Bike: the gears skip across the middle cogs, the chain sometimes jumps once (uphill) After the service in May: on the long climb home it slips in about 1 of 2 rides, so the shop says a new cassette',
             note: true,
             comments: 1,
           },
@@ -1007,7 +1007,7 @@ export const ROW_LISTS: DemoList[] = [
           },
           {
             title:
-              'make a mood board that explores the look of the living room and the hall, i.e. wall colours, curtain styles, sofa placement (where it sits relative to the window and the door), and lighting',
+              'make a mood board that explores the look of the living room and the hall, i.e. wall colours, curtain and rug styles, lamp shades, sofa placement (where it sits relative to the window and the door), and lighting',
             tags: ['design'],
           },
         ],
@@ -2526,7 +2526,7 @@ const STAGED: Scenario[] = [
       id: `${viewport}-rich-${layout === 'list' ? 'open' : layout}`,
       title: `${viewport === 'phone' ? 'Phone' : 'Desktop'}: a task with a formatted description${layout === 'board' ? ', on a board' : layout === 'below' ? ', its row’s details on a line of their own' : ''}`,
       note: 'A long moving task (3BNAaCJW, oXynJnwB): a link to a task as a chip, code, a list. As its card rises from its row, the description’s lines stay as they are, the checkbox grows from its row’s size, and the row’s icons fade out (and back in as it closes). What else the card holds fades out as it closes (qK4fVKDW).',
-      list: 'Desktop',
+      list: 'Moving',
       lists: [
         layout === 'board'
           ? { name: 'Moving', layout, sections: [{ name: 'Todo', tasks: RICH_TASKS }] }

@@ -279,7 +279,7 @@
         <p class="text-muted-foreground text-xs">
           When a title fills its last line, details this narrow (one or two marks) don’t take a row
           of their own: they go after it without the spare room if they fit, else the title is cut
-          (…) just enough to make room. Like “Motion: + drag across sections…”.
+          (…) just enough to make room. Like “Bike: the gears skip…”.
         </p>
         <input
           id="row-wrap-narrow"
