@@ -2557,14 +2557,95 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
     transition: opacity var(--motion-fade);
   }
 }
-/* A board's tasks as cards (View options › Cards, CjQ89f1j): a very slight tint and an extremely
-   faint edge, just enough to set each card apart from the column.
+/* A board's tasks as cards (View options › Cards, CjQ89f1j): white cards on grey columns, no
+   line round them: the white on the grey sets each card apart. A column's grey runs to its last
+   card and its New task under it, one rounded box; no line after the column's name. (Not the
+   Routines column: its rows aren't cards.)
    Subtasks go inside their task's card, so only the board's own cards get one. */
+[data-cards] {
+  --cards-card: rgb(255 255 255);
+  --cards-column: color-mix(in oklab, var(--foreground) 4%, var(--background));
+  --cards-pad: 9px;
+  --cards-radius: 0.75rem;
+  /* (The columns' scrollers keep their scrollbar's room on the right, scrollbar-gutter: stable:
+     the styled 10 px bar with a mouse, none on touch screens. Firefox's thin bars vary, often
+     overlays: left at 0 there, as --sb, which the board's sheet sets back to 0.) */
+  --cards-gutter: 0px;
+}
+@supports selector(::-webkit-scrollbar) {
+  :root[data-pointer='mouse'] [data-cards] {
+    --cards-gutter: 10px;
+  }
+}
+.dark [data-cards] {
+  --cards-card: color-mix(in oklab, white 8%, var(--background));
+  --cards-column: color-mix(in oklab, var(--foreground) 3%, var(--background));
+}
+[data-cards] [data-board-column]:not([data-testid$='-habits']) {
+  /* As much room right of the cards as left: the column leaves its right side to its scroller,
+     which reaches past the column's edge by its scrollbar's room. BoardColumn's reach (a new card
+     over the columns beside it) adds to these: the column's own padding (--column-pad-*) and the
+     cards' room from its edges, less the scrollbar's on the right (--column-in-*). */
+  --column-pad-l: var(--cards-pad);
+  --column-pad-r: 0px;
+  --column-in-l: var(--cards-pad);
+  --column-in-r: calc(var(--cards-pad) - var(--cards-gutter));
+  padding: var(--cards-pad) 0 var(--cards-pad) var(--cards-pad);
+  border-radius: var(--cards-radius);
+  /* (Completed's highlight while a card is over it, CompleteDrop, stays.) */
+  &:not(.bg-selection) {
+    background-color: var(--cards-column);
+  }
+  /* The heading keeps the room on the right the column leaves to its scroller */
+  & > :not([data-column-scroll]) {
+    margin-right: var(--cards-pad);
+  }
+  & > [data-column-scroll] {
+    margin-right: calc(var(--cards-pad) - 4px - var(--cards-gutter));
+  }
+  /* (Completed's list keeps no room for a scrollbar.) */
+  &[data-testid='completed-column'] {
+    --column-in-r: var(--cards-pad);
+    & > [data-column-scroll] {
+      margin-right: calc(var(--cards-pad) - 4px);
+    }
+  }
+  /* No line after the column's name (SectionHeader's hairline) */
+  & [data-section-heading] h2::after {
+    display: none;
+  }
+}
+/* A section's column and its New task under it (desktop): one grey box. The grey under New task
+   is drawn behind it, so the room below stays the column's drop target (ColumnBelow) and New task
+   can fade in and out on its own. */
+[data-cards] [data-board-column]:has(+ [data-testid='column-below'] > [data-column-add]) {
+  padding-bottom: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-cards] [data-board-column] + [data-testid='column-below']:has(> [data-column-add]) {
+  position: relative;
+  isolation: isolate;
+  padding-inline: calc(var(--cards-pad) - 4px);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: calc(2.125rem + var(--cards-pad));
+    border-radius: 0 0 var(--cards-radius) var(--cards-radius);
+    background-color: var(--cards-column);
+  }
+  & > [data-column-add] {
+    margin-top: 0;
+    /* (The grey's room under it is part of the layout: else a full column's board scrolled.) */
+    margin-bottom: var(--cards-pad);
+  }
+}
 [data-cards] [data-board-card]:not([data-testid='subtasks'] *) {
   margin-bottom: 0.375rem;
   border-radius: 0.5rem;
-  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 2%, transparent);
+  background-color: var(--cards-card);
 }
 /* With its subtasks open below it: the card runs on around them (SubtaskRows' item). */
 [data-cards]
@@ -2572,25 +2653,15 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
   margin-bottom: 0;
   border-end-start-radius: 0;
   border-end-end-radius: 0;
-  box-shadow:
-    inset 1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
-    inset -1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
-    inset 0 1px 0 0 color-mix(in oklab, var(--foreground) 2%, transparent);
 }
 [data-cards] li:has(> [data-testid='subtasks']):not([data-testid='subtasks'] *) {
   margin-bottom: 0.375rem;
   padding-bottom: 0.125rem;
   border-radius: 0 0 0.5rem 0.5rem;
-  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
-  box-shadow:
-    inset 1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
-    inset -1px 0 0 0 color-mix(in oklab, var(--foreground) 2%, transparent),
-    inset 0 -1px 0 0 color-mix(in oklab, var(--foreground) 2%, transparent);
+  background-color: var(--cards-card);
 }
-/* The copy a dragged card leaves behind it (DragPreview): solid, lifted off the board. */
+/* The copy a dragged card leaves behind it (DragPreview): lifted off the board. */
 [data-cards] .drag-lift [data-board-card]:not([data-testid='subtasks'] *) {
-  background-color: color-mix(in oklab, var(--foreground) 3%, var(--background));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 2%, transparent),
-    var(--shadow-float);
+  background-color: var(--cards-card);
+  box-shadow: var(--shadow-float);
 }

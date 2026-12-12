@@ -162,6 +162,7 @@
       />
     </div>
   {/if}
+  <!-- (A board with Cards on pads its columns its own way: layout.css's --column-pad-*/--column-in-*.) -->
   <!-- No scrollbar flashing in while cards move about (dragging, and closing the gap
      after a drop); dnd-kit still scrolls it while dragging. -->
   <!-- Room around the cards inside the scroller, so their focus outline and the open one's
@@ -181,10 +182,12 @@
     ]}
     data-column-scroll
     data-bar-hidden={spread && !shell.phone ? '' : undefined}
-    style:margin-left={spread ? `${-4 - reach.left}px` : undefined}
-    style:margin-right={spread ? `${-4 - reach.right}px` : undefined}
-    style:padding-left={spread ? `${4 + reach.left}px` : undefined}
-    style:padding-right={spread ? `${4 + reach.right}px` : undefined}
+    style:margin-left={spread ? `calc(${-reach.left}px - var(--column-pad-l, 4px))` : undefined}
+    style:margin-right={spread ? `calc(${-reach.right}px - var(--column-pad-r, 4px))` : undefined}
+    style:padding-left={spread ? `calc(${reach.left}px + var(--column-in-l, 4px))` : undefined}
+    style:padding-right={spread
+      ? `max(0px, calc(${reach.right}px + var(--column-in-r, 4px)))`
+      : undefined}
     {@attach columnFade}
     {@attach drawnUntilAway}
     {@attach spread ? reachOut : undefined}
