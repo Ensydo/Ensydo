@@ -251,6 +251,11 @@
     border-radius: 9999px;
     background-color: var(--scrollbar-thumb);
     transition: background-color var(--motion-morph) var(--ease-out);
+    /* Its own layer for good too: the scroll timeline below gives it one while it scrolls, and a
+       sheet that scrolls itself as it opens (Browse to the place you're in) had it fold back
+       after the opening's motion, a blank frame on phones (card-frames.spec on the emulator,
+       phone-menus). */
+    will-change: translate;
   }
   /* Scrolling: a little stronger, and moved by the scroll itself. */
   .sheet-scroll-indicator:global([data-shown][data-scrolling]) .sheet-scroll-indicator-thumb {
