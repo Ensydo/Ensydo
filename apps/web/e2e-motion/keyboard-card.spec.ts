@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { _android, expect, test, type AndroidDevice, type Page } from './fixtures';
 import { openStage, type Stage } from './stage';
-import { writeNew } from './perform';
+import { fabAt, writeNew } from './perform';
 
 const ANDROID = process.env.MOTION_ANDROID;
 const WEBVIEW = process.env.MOTION_ANDROID_WEBVIEW;
@@ -152,7 +152,7 @@ async function tapNew(page: Page, stage: Stage) {
   const g = await stage.gesture('new');
   if (g?.type !== 'tap') throw new Error(`no + to tap: ${JSON.stringify(g)}`);
   const cdp = await stage.cdp();
-  const point = { x: g.x, y: g.y };
+  const point = await fabAt(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await writeNew(page, g.text!);
@@ -197,6 +197,9 @@ async function tapUntilKeyboard(
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
+    // (The card's close and the page's resize played out first: + tapped while they still
+    // played opened no card twice, its title never had the focus.)
+    await stage.settled();
   }
 }
 
