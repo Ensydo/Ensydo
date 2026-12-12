@@ -8,6 +8,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import Link2 from '@lucide/svelte/icons/link-2';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -672,9 +673,9 @@
     </Button>
   {/if}
   {#if phone}
-    <!-- Phones: ⋯ is everything about the list itself, as a sheet with each
-         row's state (ListSheet): Add, then the list's (tag's, saved filter's) own items. How it's
-         shown is the bar's View. -->
+    <!-- Phones: ⋮ (vertical dots, as phones draw "more") is everything about the list itself, as
+         a sheet with each row's state (ListSheet): Add, then the list's (tag's, saved filter's)
+         own items. How it's shown is the bar's View. -->
     {#if adds || tag || saved || list}
       <Button
         variant="ghost"
@@ -687,7 +688,7 @@
         data-header-more
         onclick={() => (listSheetOpen = true)}
       >
-        <Ellipsis />
+        <EllipsisVertical />
       </Button>
       <ListSheet bind:open={listSheetOpen} title={title || moreLabel} {adds} />
     {/if}

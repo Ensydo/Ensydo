@@ -318,7 +318,7 @@ export const ACTION_LABELS: Record<MotionAction, string> = {
   'fab-drag': 'Drag + into the list',
   'fab-hold': 'Hold +',
   'fab-note': 'Note, from +',
-  'header-more': 'The header’s ⋯',
+  'header-more': 'The header’s more button',
   'header-page': 'Move to, in ⋯',
   'sidebar-fold': 'Fold the sidebar',
   'panel-widen': 'Widen the task panel',
