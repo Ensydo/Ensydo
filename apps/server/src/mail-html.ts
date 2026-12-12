@@ -44,7 +44,7 @@ const FONT =
  * `BRAND.solid`). White text reads on it (WCAG AA) and it stands out on the light and the dark
  * card (3:1; the brand text, darker, doesn't on the dark one). Change it with the brand.
  */
-export const MAIL_BRAND = '#007ac0';
+export const MAIL_BRAND = '#0275e2';
 
 /**
  * The app's colours (routes/layout.css), as 8-bit hex: light is the default white theme (the

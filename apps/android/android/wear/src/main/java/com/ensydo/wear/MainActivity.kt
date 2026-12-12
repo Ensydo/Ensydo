@@ -162,9 +162,9 @@ class MainActivity : ComponentActivity() {
 }
 
 /** The brand, dark theme (apps/web/src/lib/brand.ts, `brand('dark')`): its solid, for the + */
-private val Brand = Color(0xFF006BA9)
+private val Brand = Color(0xFF0067C9)
 /** Its text colour: page titles, Undo's arrow and ring */
-private val BrandText = Color(0xFF45A6EF)
+private val BrandText = Color(0xFF53A0FF)
 private val OnBrand = Color.White
 /** Overdue dates are red everywhere (docs/decisions/overdue-dates-are-red-everywhere.md): the app's dark `--destructive` */
 private val Late = Color(0xFFFF6467)

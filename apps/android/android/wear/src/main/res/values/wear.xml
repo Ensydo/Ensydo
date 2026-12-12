@@ -3,5 +3,5 @@
     <string-array name="android_wear_capabilities" translatable="false">
         <item>ensydo_watch</item>
     </string-array>
-    <color name="accent">#FF006BA9</color>
+    <color name="accent">#FF0067C9</color>
 </resources>

@@ -12,9 +12,9 @@
 /** The source: light theme */
 export const BRAND = {
   /** The gradient's first colour, at the top left corner */
-  from: '#007ac0',
+  from: '#0275e2',
   /** Its last colour, at the bottom right corner */
-  to: '#41cd9a',
+  to: '#14f5c6',
   /**
    * Corner to corner on any box, whatever its shape: the first colour in
    * the top left corner, the last in the bottom right. (A fixed 135deg meets the corners only on
@@ -26,7 +26,7 @@ export const BRAND = {
   /** Mixed in oklch, so the middle doesn't go grey or muddy */
   interp: 'oklch',
   /** The solid: primary buttons */
-  solid: '#007ac0',
+  solid: '#0275e2',
   /** Labels and icons on the solid and on the gradient */
   on: '#ffffff',
   /**

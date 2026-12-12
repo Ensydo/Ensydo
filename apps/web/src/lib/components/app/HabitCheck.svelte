@@ -2,7 +2,6 @@
   import { m } from '#lib/i18n.js';
   import { withTaps } from '#lib/habit-taps.svelte.js';
   import Check from '@lucide/svelte/icons/check';
-  import { TICK, TICK_VIEWBOX } from '#lib/ensydo-tick.js';
   import { dayProgress } from '@ensydo/core';
   import { colorText } from '#lib/lists.js';
   import { tapChange } from '#lib/routine-view.js';
@@ -131,16 +130,13 @@
   onanimationend={() => (popping = false)}
 >
   {#if done}
-    <svg
-      viewBox={TICK_VIEWBOX}
+    <Check
       class={cn(
         'text-tint-on',
         size === 'sm' ? 'size-3 max-md:size-3.5' : size === 'md' ? 'size-4.5' : 'size-8',
       )}
       aria-hidden="true"
-    >
-      <path d={TICK} fill="currentColor" />
-    </svg>
+    />
   {:else if counting && size === 'lg'}
     <span class={cn('text-foreground text-sm font-semibold tabular-nums')}
       >{avoid ? p.count || '' : `${p.count}/${p.target}`}</span

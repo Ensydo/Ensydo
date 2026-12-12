@@ -19,8 +19,9 @@
     <color name="widget_muted">#FF6B6B76</color>
     <color name="widget_late">#FFD93036</color>
     <color name="widget_check">#FF8A8A94</color>
-    <!-- The launcher shortcuts' circles (drawable/shortcut_*), behind their white glyphs: the cube's
-         darker blue from the app icon. Not ic_launcher_background, which is white since the
-         Ensydo icon (KM7wwr8N: every shortcut showed a blank white circle). -->
-    <color name="shortcut_background">#FF06659E</color>
+    <!-- The launcher shortcuts' circles (drawable/shortcut_*), behind their white glyphs: the
+         brand's solid of the dark theme (apps/web/src/lib/brand.ts). Not ic_launcher_background,
+         which is white since the Ensydo icon (KM7wwr8N: every shortcut showed a blank white
+         circle). -->
+    <color name="shortcut_background">#FF0067C9</color>
 </resources>

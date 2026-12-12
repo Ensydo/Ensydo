@@ -3,12 +3,15 @@
 The sources of the files every app shares: the Ensydo icon and the text font. `pnpm assets` writes
 them into the apps. The apps keep their copies committed and never read this folder at build time.
 
-- `icon/`: the icon's two master SVGs, exported from the colour tool (its **Export for repo**), and `settings.json`, the tool settings they came from (paste it
-  into the tool's Import to get back to this icon).
-  - `mark.svg`: the bare cube, no tile, in a square tight around it.
-  - `mono.svg`: the cube in one colour with the tick cut out (its own drawing, not a framing).
-  - `settings.json`: also where the framings' zooms come from (`iosZ`, `andZ`).
-- `frame.ts`: makes the framings from `mark.svg` the way the tool exports them: the tile (white,
+- `icon/`: the icon's two master SVGs and `settings.json`.
+  - `mark.svg`: the bare cube, no tile, in a square tight around it (view box `1.507 5.507 28.486
+28.486`, the size the framings' zooms are set for). Ids start with `eh` (frame.ts renames them
+    per framing); the cube's outline is the first `<clipPath>` and the tick the path in
+    `<g clip-path="…">`, both of M, L, small circular A and Z only (assets.test.ts reads them).
+  - `mono.svg`: the cube in one colour with the tick cut out: one path, outline and tick, even-odd.
+  - `settings.json`: the design settings the mark was drawn from, and the framings' zooms
+    (`iosZ`, `andZ`; offsets must stay 0).
+- `frame.ts`: makes the framings from `mark.svg` the way the old colour tool framed them: the tile (white,
   framed for iOS, zoom `iosZ`), Android's adaptive-icon foreground (108 dp, transparent, `andZ`),
   the maskable icon (that foreground on white) and the watch's (the tile's size, transparent).
   `targets.ts` lists them (`FRAMES`).
@@ -26,12 +29,12 @@ them into the apps. The apps keep their copies committed and never read this fol
 
 ## A new icon
 
-1. In the colour tool, **Export for repo** saves `ensydo-icon.tar`. Unpack `mark.svg`, `mono.svg`
-   and `settings.json` from it into `assets/icon/`
-   (`tar -xf ensydo-icon.tar -C assets/icon mark.svg mono.svg settings.json`; build.ts makes the
-   other framings itself).
-2. `pnpm assets`.
-3. Look at the result in a few places (tab, Android launcher, installed web app) and land it.
+1. Replace `mark.svg` and `mono.svg` in `assets/icon/` (same view box and form as above; keep the
+   cube as tall as the view box so the zooms still fit) and its settings in `settings.json`.
+2. `pnpm assets`, then `pnpm --filter @ensydo/assets test` (it fails if a framing's zoom would let
+   a launcher mask crop the cube or its tick).
+3. Update the mark inside `docs/readme/wordmark.{light,dark}.svg` (the README's lockup, by hand).
+4. Look at the result in a few places (tab, Android launcher, installed web app) and land it.
 
 What stays by hand: the colours around the icon (the Android tile behind the foreground,
 `apps/android/.../res/values*/ic_launcher_background.xml`, the shortcut circles in
