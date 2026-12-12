@@ -29,8 +29,8 @@
      fold (the logo's folded corner), --brand-text (links, focus, small text) and --brand-ink.
      They mirror the app's brand, apps/web/src/lib/brand.ts (`brand('light')`, `brand('dark')`):
      change it there and copy the values here (apps/web's tints.test.ts fails until they match). ── */
-  --brand-from: #007ac0;
-  --brand-to: #41cd9a;
+  --brand-from: #0275e2;
+  --brand-to: #14f5c6;
   --brand-angle: to bottom right; /* corner to corner on any box */
   --brand-gradient: linear-gradient(
     var(--brand-angle) in oklch,
@@ -40,9 +40,9 @@
   /* The folded corner on anything filled with the gradient (sheet, main buttons): the gradient's
      end, paler, like a lighter back of the page (same formula in dark) */
   --brand-fold: color-mix(in oklch, var(--brand-to), white 32%);
-  /* Links, focus rings, small brand text: the app's brand text (brand.ts: the solid #007ac0 at
+  /* Links, focus rings, small brand text: the app's brand text (brand.ts: the solid #0275e2 at
      oklch L 0.52, 4.5:1 or more on every page colour) */
-  --brand-text: #006eae;
+  --brand-text: #0066c8;
   --brand-ink: #ffffff;
   /* "Productivity" light (ensydo-site-tool lab): a neutral, barely cool white page,
      navy text, the brand colour only for the logo, the main button and links. */
@@ -82,9 +82,9 @@
   color-scheme: dark;
   /* Brand colours, dark: the gradient 0.05 darker (oklch L); links in the light theme's solid,
      as in the app (brand.ts) */
-  --brand-from: #006ba9;
-  --brand-to: #29bd8b;
-  --brand-text: #45a6ef;
+  --brand-from: #0067c9;
+  --brand-to: #00e3b7;
+  --brand-text: #53a0ff;
   --brand-ink: #ffffff;
   --bg: oklch(0.18 0.006 286); /* = the theme-color in layouts/Base.astro, #111114 */
   --app-bg: oklch(0.23 0.006 286); /* the app's dark --background (apps/web layout.css) */

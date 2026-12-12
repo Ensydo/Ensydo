@@ -65,8 +65,8 @@ const at = (s: Shot, x: number, y: number) => {
 };
 /** The splash's light background (#FFFFFF, the page's #ffffff) */
 const light = (c: readonly number[]) => c.every((v) => v >= 235);
-/** The cube's colours (its faces' rose-to-coral, lib/brand.ts), not their soft edges */
-const brand = (c: readonly number[]) => c[0]! > 180 && c[1]! < 170 && c[2]! < 170;
+/** The cube's colours (its blue-to-mint faces, assets/icon/mark.svg), not their soft edges */
+const brand = (c: readonly number[]) => c[2]! > 180 && c[0]! < 150;
 
 /** Where the cube's middle is, from its top, in its widths (mark.svg: as tall as wide, near enough) */
 const CUBE_MIDDLE = 0.5;

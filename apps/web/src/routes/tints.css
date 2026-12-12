@@ -418,11 +418,11 @@ html:not(.dark) :is(.tint-h-75, .tint-h-80, .tint-h-85, .tint-h-90, .tint-h-95, 
 .dark[data-accent='orange'], .dark [data-accent='orange'] { --primary: oklch(0.58 0.173 41); --primary-text: oklch(0.68 0.203 41); --primary-foreground: oklch(0.99 0 0); --sidebar-primary: oklch(0.58 0.173 41); }
 .dark[data-accent='rose'], .dark [data-accent='rose'] { --primary: oklch(0.59 0.229 17); --primary-text: oklch(0.64 0.241 17); --primary-foreground: oklch(0.99 0 0); --sidebar-primary: oklch(0.59 0.229 17); }
 .dark[data-accent='violet'], .dark [data-accent='violet'] { --primary: oklch(0.59 0.241 293); --primary-text: oklch(0.64 0.207 293); --primary-foreground: oklch(0.99 0 0); --sidebar-primary: oklch(0.59 0.241 293); }
-:root[data-accent='ensydo'], [data-accent='ensydo'] { --primary: #007ac0; --primary-hover: #006eae; --primary-text: #006eae; --primary-foreground: #ffffff; --sidebar-primary: #007ac0; --sidebar-primary-foreground: #ffffff; }
-.dark[data-accent='ensydo'], .dark [data-accent='ensydo'] { --primary: #006ba9; --primary-hover: #006199; --primary-text: #45a6ef; --primary-foreground: #ffffff; --sidebar-primary: #006ba9; --sidebar-primary-foreground: #ffffff; }
+:root[data-accent='ensydo'], [data-accent='ensydo'] { --primary: #0275e2; --primary-hover: #006ace; --primary-text: #0066c8; --primary-foreground: #ffffff; --sidebar-primary: #0275e2; --sidebar-primary-foreground: #ffffff; }
+.dark[data-accent='ensydo'], .dark [data-accent='ensydo'] { --primary: #0067c9; --primary-hover: #005db7; --primary-text: #53a0ff; --primary-foreground: #ffffff; --sidebar-primary: #0067c9; --sidebar-primary-foreground: #ffffff; }
 
 /* The brand (src/lib/brand.ts), the same in every accent: the mark’s gradient (the phone’s +,
    the sidebar’s New task, the first-sync spinner), what is drawn on it, and the gradient as a
    label's colour on the page (Support Ensydo). */
-:root { --brand-from: #007ac0; --brand-to: #41cd9a; --brand-solid: #007ac0; --brand-on: #ffffff; --brand-gradient: linear-gradient(to bottom right in oklch, #007ac0 10%, #41cd9a); --brand-label: linear-gradient(to right in oklch, #006baa, #009e71); --brand-label-from: #006baa; --brand-label-to: #009e71; }
-.dark { --brand-from: #006ba9; --brand-to: #29bd8b; --brand-solid: #006ba9; --brand-on: #ffffff; --brand-gradient: linear-gradient(to bottom right in oklch, #006ba9 10%, #29bd8b); --brand-label: linear-gradient(to right in oklch, #53b3fd, #59e1ac); --brand-label-from: #53b3fd; --brand-label-to: #59e1ac; }
+:root { --brand-from: #0275e2; --brand-to: #14f5c6; --brand-solid: #0275e2; --brand-on: #ffffff; --brand-gradient: linear-gradient(to bottom right in oklch, #0275e2 10%, #14f5c6); --brand-label: linear-gradient(to right in oklch, #0064c3, #009d7e); --brand-label-from: #0064c3; --brand-label-to: #009d7e; }
+.dark { --brand-from: #0067c9; --brand-to: #00e3b7; --brand-solid: #0067c9; --brand-on: #ffffff; --brand-gradient: linear-gradient(to bottom right in oklch, #0067c9 10%, #00e3b7); --brand-label: linear-gradient(to right in oklch, #6dadff, #00e5b8); --brand-label-from: #6dadff; --brand-label-to: #00e5b8; }

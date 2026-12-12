@@ -101,10 +101,10 @@ const tile = `data:image/svg+xml;base64,${b64(join(repo, 'apps/web/static/icons/
 
 /**
  * The brand's colours (apps/site src/styles/tokens.css). The gradient is the dark theme's pair,
- * a step deeper than the light one, so white captions on it read (≥ 3:1, large text).
+ * a step deeper than the light one, for the white captions.
  */
 const LOOK = {
-  bg: 'linear-gradient(to bottom right, #e67534 10%, #bb4476)',
+  bg: 'linear-gradient(to bottom right, #0067c9 10%, #00e3b7)',
   ink: '#ffffff',
   sub: 'rgb(255 255 255 / 0.88)',
 };

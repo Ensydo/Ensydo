@@ -1,7 +1,6 @@
 <script lang="ts">
   import SlashIcon from '@lucide/svelte/icons/slash';
   import { cn } from '#lib/utils.js';
-  import { TICK, TICK_MID, TICK_VIEWBOX } from '#lib/ensydo-tick.js';
 
   /**
    * The checkbox of a task row: looks and acts like ui/checkbox (bits-ui) but is a plain button,
@@ -35,8 +34,6 @@
   const cancelledLook =
     'text-muted-foreground inset-ring-muted-foreground/35! dark:inset-ring-muted-foreground/40!';
 
-  const uid = $props.id();
-
   const HOLD_MS = 450;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let start: { x: number; y: number } | null = null;
@@ -54,23 +51,18 @@
     class="grid place-content-center text-current transition-none [&>svg]:size-3.5"
   >
     {#if cancelled}<SlashIcon />{:else if checked}
-      <!-- The Ensydo tick; layout.css draws it while the row is being checked off
-           ([data-checking]), else it's just there. -->
-      <svg viewBox={TICK_VIEWBOX} class="overflow-visible" aria-hidden="true">
-        <defs>
-          <mask id="{uid}-tick" maskUnits="userSpaceOnUse" x="0" y="5" width="40" height="40">
-            <path
-              class="tick-draw"
-              d={TICK_MID}
-              pathLength="1"
-              fill="none"
-              stroke="#fff"
-              stroke-width="5.6"
-              stroke-linejoin="round"
-            />
-          </mask>
-        </defs>
-        <path d={TICK} fill="currentColor" mask="url(#{uid}-tick)" />
+      <!-- The standard check (lucide's, as every other checkbox), drawn left to right by layout.css
+           while the row is being checked off ([data-checking]), else it's just there. -->
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path class="tick-draw" d="M4 12l5 5L20 6" pathLength="1" />
       </svg>
     {/if}
   </div>

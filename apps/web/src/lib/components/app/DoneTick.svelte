@@ -3,7 +3,7 @@
   import { TICK, TICK_MID, TICK_VIEWBOX } from '#lib/ensydo-tick.js';
 
   /**
-   * The app icon's tick, alone and filled: the white tick of static/icons/icon.svg, revealed by
+   * The app icon's tick, alone and filled: the white tick of static/favicon.svg, revealed by
    * a stroke along its middle line (a mask), so `play` draws it once, left to right. Without
    * `play` it's just there. Each instance has its own mask id.
    */

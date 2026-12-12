@@ -34,8 +34,8 @@ class TodayTile : TileService() {
     companion object {
         private const val RESOURCES = "1"
         /** The brand, dark theme (apps/web/src/lib/brand.ts): its solid for the +, its text colour */
-        private const val BRAND = 0xFF006BA9.toInt()
-        private const val BRAND_TEXT = 0xFF45A6EF.toInt()
+        private const val BRAND = 0xFF0067C9.toInt()
+        private const val BRAND_TEXT = 0xFF53A0FF.toInt()
         private const val ON_BRAND = 0xFFFFFFFF.toInt()
         private const val MUTED = 0xFFC9C5C2.toInt()
 
