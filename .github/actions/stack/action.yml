@@ -4,15 +4,15 @@
 # Same rules as the workflows (packages/release src/github-workflows.test.ts): actions pinned to a
 # commit, no expression in a run block (values go through env).
 name: E2E stack
-description: Loads CI's images, builds the test image and starts the stack with its test container `e2e`.
+description: Loads CI's images and the test image and starts the stack with its test container `e2e`.
 
 inputs:
   images:
     description: The artifact with the images (docker save), from ci.yml's image job
     default: images
-  save-cache:
-    description: "'true' in the one job that writes the test image's cache (ci.yml: main's first e2e shard)"
-    default: 'false'
+  test-image:
+    description: The artifact with the test container's image (dev/e2e.Dockerfile), from ci.yml's test-image job
+    default: test-image
 
 runs:
   using: composite
@@ -32,26 +32,18 @@ runs:
       with:
         name: ${{ inputs.images }}
 
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-    # The test container's image (dev/e2e.Dockerfile, a full pnpm install): from the cache the
-    # jobs share, so it's installed once per lockfile. Compose then finds it (`mock` and `e2e` are
-    # ensydo-e2e-runner) and builds nothing. One job writes the cache (save-cache): up to 8 writing
-    # the same scope at once only fill the repo's 10 GB.
-    - name: Build the test image
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+    # Built once per run (ci.yml test-image) rather than in every job: compose then finds it
+    # (`mock` and `e2e` are ensydo-e2e-runner) and builds nothing.
+    - name: Download the test image
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        context: .
-        file: dev/e2e.Dockerfile
-        load: true
-        tags: ensydo-e2e-runner
-        cache-from: type=gha,scope=e2e
-        cache-to: ${{ inputs.save-cache == 'true' && 'type=gha,scope=e2e,mode=max' || '' }}
+        name: ${{ inputs.test-image }}
 
     - name: Start the stack
       shell: bash
       run: |
+        docker load -i test-image.tar
+        rm test-image.tar
         gunzip -c images.tar.gz | docker load
         rm images.tar.gz
         # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose

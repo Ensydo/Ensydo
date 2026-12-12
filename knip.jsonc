@@ -20,6 +20,8 @@
     // `pnpm -C <app> exec` / from the app's folder, which knip reads as the root's.
     "cap",
     "web-ext",
+    // apps/web's, run by packages/release/src/shards.ts from the e2e container's apps/web.
+    "playwright",
   ],
   // apps/android/store/pictures.ts runs Gradle by its path.
   "ignoreUnresolved": ["./gradlew"],

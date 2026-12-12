@@ -13,6 +13,8 @@
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed.
 # - main's pushes: only the always-on part. The merge queue already ran the rest on the same
 #   commit; these runs keep main's build caches warm for pull requests.
+# - A merge group whose files its pull request's run already passed (main didn't move since): none
+#   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
 #   emulator.
 # - Nightly only (the schedule): the screenshots with axe on every screen (a11y), the perf budgets,
@@ -20,6 +22,10 @@
 #   saved to the Actions cache, where the next pull requests' `plan` restores it (and as an artifact,
 #   its fallback when the cache was evicted). The fuzz tests,
 #   the sync simulation and the Flatpak checks are in nightly.yml.
+# - Every full run on main (the nightly, Run workflow) also writes what each e2e and motion test
+#   took (`timings`): the next runs split their shards by it (packages/release src/shards.ts).
+# - The test container's image (dev/e2e.Dockerfile) is built once per run (`test-image`) and
+#   passed to every job that starts the stack.
 #
 # Public-repo rules (packages/release/src/github-workflows.test.ts checks them):
 # - GitHub-hosted runners only, never self-hosted: a fork's pull request could run its code there.
@@ -36,8 +42,10 @@ on:
     branches:
       - main
   merge_group:
+  # GitHub runs a schedule as whoever last changed its cron line: a person's commit, not only the
+  # bot's push that created main.
   schedule:
-    - cron: '17 2 * * *'
+    - cron: '23 2 * * *'
   workflow_dispatch:
     inputs:
       full:
@@ -72,9 +80,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A merge group whose files (its tree) its pull request's run already passed: main hasn't moved
+  # since, so nothing can turn out differently. Its output `pr_run` (that run's ID) makes every other
+  # job skip and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups but
+  # runs on every event, its steps skipped: a skipped job would skip every job below it that has no
+  # status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate` needs
+  # it green.
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      pr_run: ${{ steps.same.outputs.pr_run }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'merge_group'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        if: github.event_name == 'merge_group'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Same files as a passed pull request run?
+        id: same
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: node packages/release/src/cli.ts same-tree
+
   # What this run checks: outputs of packages/release src/pr-gates.ts (see the header), and its
   # reasons in the run's summary.
   plan:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # actions: read for the coverage map's artifact (below).
@@ -94,6 +138,7 @@ jobs:
       motion_surfaces: ${{ steps.p.outputs.motion_surfaces }}
       motion_specs: ${{ steps.p.outputs.motion_specs }}
       android: ${{ steps.p.outputs.android }}
+      timings: ${{ steps.timings.outputs.found }}
     steps:
       # The whole history: the diff's base and the coverage map's commit.
       - name: Checkout code
@@ -145,21 +190,45 @@ jobs:
           restore-keys: e2e-coverage-map-
 
       # The cache evicts what wasn't used for a while (or first, when the repo is over its 10 GB):
-      # then the newest nightly's artifact. Without either, the plan runs the whole suite.
+      # then the newest map main's runs uploaded (the nightly's, or a Run workflow's with nightly).
+      # Without either, the plan runs the whole suite.
       - name: Coverage map from the last nightly
         if: steps.mode.outputs.full != 'true' && steps.map.outputs.cache-matched-key == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=schedule&status=completed&per_page=5" \
-            --jq '.workflow_runs[].id' || true)
-          for id in $runs; do
-            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n e2e-coverage-map; then
-              echo "the map of nightly run $id"
-              break
-            fi
-          done
-          [ -f e2e-coverage-map.json.gz ] || echo "::warning::no e2e coverage map: the whole suite runs"
+          dev/ci-main-artifact.sh e2e-coverage-map || echo "::warning::no e2e coverage map, the whole suite runs"
+
+      # What each e2e and motion test took in the last full run on main (the `timings` job), for
+      # splitting the shards by duration; the same file goes to every shard (as an artifact), so
+      # they split the suite the same way. Without it, Playwright's --shard (by count).
+      - name: Shard timings
+        id: timings-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: e2e-timings.json
+          key: e2e-timings-${{ github.run_id }}
+          restore-keys: e2e-timings-
+
+      - name: Shard timings from the last full run
+        if: steps.timings-cache.outputs.cache-matched-key == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dev/ci-main-artifact.sh e2e-timings || echo "no shard timings, the shards split by count"
+
+      - name: Shard timings for the shards
+        id: timings
+        run: |
+          if [ -f e2e-timings.json ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload the shard timings
+        if: steps.timings.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-timings
+          path: e2e-timings.json
+          retention-days: 1
 
       - name: What to check
         id: p
@@ -177,7 +246,8 @@ jobs:
   # Commit messages, the public-tree guard, pnpm check, the unit and server tests with coverage
   # (their floors) and the dependency audit.
   check:
-    if: inputs.only != 'android'
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -284,7 +354,8 @@ jobs:
 
   # The website's layout promises (apps/site/test/layout.spec.ts) on its built pages.
   site:
-    if: inputs.only != 'android'
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -324,6 +395,8 @@ jobs:
   # The app and site images, built once: the app image goes to the jobs that test it as an
   # artifact (ensydo:ci), the site image is checked here.
   image:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -393,6 +466,41 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # The test container's image (dev/e2e.Dockerfile: Playwright's image and a full pnpm install),
+  # built once for every job that starts the stack (.github/actions/stack) instead of in each of
+  # them, and passed on as an artifact. Its build cache is written on main only (as the image's).
+  test-image:
+    needs: plan
+    if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true') && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Straight into a `docker load` tarball (its layers compressed): no load into this runner's
+      # Docker, which nothing here needs.
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/e2e.Dockerfile
+          tags: ensydo-e2e-runner
+          outputs: type=docker,dest=test-image.tar
+          cache-from: type=gha,scope=e2e
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=e2e,mode=max' || '' }}
+
+      - name: Upload the test image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-image
+          path: test-image.tar
+          retention-days: 1
+          compression-level: 0
+
   # The docs' quick start on this push's image (dev/selfhost-smoke.sh).
   selfhost:
     needs: image
@@ -419,7 +527,7 @@ jobs:
   # tests again alone, the quarantine). Without the service worker unless
   # a test asks for it; a full run keeps it, as a release's.
   e2e:
-    needs: [plan, image]
+    needs: [plan, image, test-image]
     if: needs.plan.outputs.e2e != 'none' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -434,11 +542,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The first shard on main writes the test image's cache; every other job only reads it.
       - name: Start the stack
         uses: ./.github/actions/stack
+
+      # The plan's shard timings: the shards split by duration (dev/gate.sh, SHARD_TIMINGS).
+      - name: Download the shard timings
+        if: needs.plan.outputs.timings == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          save-cache: ${{ github.ref == 'refs/heads/main' && strategy.job-index == 0 }}
+          name: shard-timings
 
       - name: Run the specs
         env:
@@ -447,6 +559,7 @@ jobs:
           SHARDS: ${{ needs.plan.outputs.e2e_shard_count }}
           SPECS: ${{ needs.plan.outputs.e2e_specs }}
           FULL: ${{ needs.plan.outputs.full }}
+          SHARD_TIMINGS: e2e-timings.json
         run: |
           sw=() files=()
           [ "$FULL" = true ] || sw=(-e E2E_SERVICE_WORKERS=block)
@@ -454,6 +567,16 @@ jobs:
           # shellcheck disable=SC2206 # spec paths, split on spaces on purpose
           [ -n "$SPECS" ] && files=($SPECS --pass-with-no-tests)
           dev/gate.sh e2e "e2e-$SHARD" "${sw[@]}" -- "${files[@]}" --shard="$SHARD/$SHARDS"
+
+      # A full run's log, for the next runs' shard timings (`timings`).
+      - name: Upload the log for the timings
+        if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timings-e2e-${{ matrix.shard }}
+          path: e2e-${{ matrix.shard }}.log
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Collect the test results
         if: ${{ failure() }}
@@ -470,7 +593,8 @@ jobs:
 
   # The desktop app's e2e (apps/desktop/e2e, Playwright's Electron support on its build).
   desktop-e2e:
-    if: inputs.only != 'android'
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -544,7 +668,7 @@ jobs:
   # `pnpm screenshots` on the image: every main screen, desktop and phone, light and dark, with
   # clippedEdges and axe-core on the main screens; the nightly run has axe check every screen.
   screenshots:
-    needs: [plan, image]
+    needs: [plan, image, test-image]
     if: needs.plan.outputs.screenshots == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -570,7 +694,7 @@ jobs:
   # motion:check on the image in 2 shards: the push set the plan picked, or
   # all of it (bug guards too) in a full run.
   motion:
-    needs: [plan, image]
+    needs: [plan, image, test-image]
     if: needs.plan.outputs.motion == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -588,9 +712,16 @@ jobs:
       - name: Start the stack
         uses: ./.github/actions/stack
 
+      - name: Download the shard timings
+        if: needs.plan.outputs.timings == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shard-timings
+
       - name: motion:check
         env:
           LIMIT: 35
+          SHARD_TIMINGS: e2e-timings.json
           SHARD: ${{ matrix.shard }}
           SCOPE: ${{ needs.plan.outputs.motion_scope }}
           SURFACES: ${{ needs.plan.outputs.motion_surfaces }}
@@ -605,6 +736,15 @@ jobs:
           fi
           dev/gate.sh e2e motion -e MOTION_BASE_URL=http://localhost:8080 -e MOTION_WORKERS="$E2E_WORKERS" "${envs[@]}" -- \
             -c playwright.motion.config.ts "${files[@]}" --shard="$SHARD/2"
+
+      - name: Upload the log for the timings
+        if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timings-motion-${{ matrix.shard }}
+          path: motion.log
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Collect the test results
         if: ${{ failure() }}
@@ -702,11 +842,13 @@ jobs:
   # cancelled; parts the plan skipped count as passed. Not desktop-mac: it's off (above).
   gate:
     needs:
+      - reuse
       - plan
       - check
       - site
       - image
       - selfhost
+      - test-image
       - e2e
       - desktop-e2e
       - screenshots
@@ -732,11 +874,28 @@ jobs:
         run: |
           node packages/release/src/cli.ts gate-verdict
 
+      # A pull request's pass, by the tree it tested: its merge group skips when it has the same
+      # files (`reuse`). The last step, so only a green gate leaves it.
+      - name: This tree passed
+        if: github.event_name == 'pull_request'
+        id: tree
+        run: |
+          git rev-parse 'HEAD^{tree}' > ci-pass.txt
+          echo "tree=$(cat ci-pass.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Mark this tree as passed
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-pass-${{ steps.tree.outputs.tree }}
+          path: ci-pass.txt
+          retention-days: 7
+
   # ── Nightly only ──────────────────────────────────────────────────────────────────────────────
 
   # The perf budgets: one test at a time on the image.
   perf:
-    needs: [plan, image]
+    needs: [plan, image, test-image]
     if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -792,7 +951,7 @@ jobs:
   # The whole suite with Chromium's coverage (apps/web/e2e/coverage.ts), in 4 shards; red tests
   # don't matter here, only what each spec ran.
   coverage:
-    needs: [plan, coverage-image]
+    needs: [plan, coverage-image, test-image]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
@@ -832,7 +991,7 @@ jobs:
   # The map from all shards (apps/web/dev/coverage-map.ts, in the test image: it needs the
   # compiler), saved to the Actions cache for the next runs' `plan`, and as an artifact.
   coverage-map:
-    needs: coverage
+    needs: [coverage, test-image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -846,20 +1005,14 @@ jobs:
           path: raw
           merge-multiple: true
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build the test image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Download the test image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          context: .
-          file: dev/e2e.Dockerfile
-          load: true
-          tags: ensydo-e2e-runner
-          cache-from: type=gha,scope=e2e
+          name: test-image
 
       - name: Build the map
         run: |
+          docker load -i test-image.tar
           echo "$(find raw -type f | wc -l) files of raw coverage"
           mkdir -p out
           docker run --rm --entrypoint node -w /repo/apps/web -v "$PWD/raw:/tmp/raw:ro" -v "$PWD/out:/tmp/out" \
@@ -878,5 +1031,45 @@ jobs:
         with:
           name: e2e-coverage-map
           path: e2e-coverage-map.json.gz
+          retention-days: 30
+          compression-level: 0
+
+  # What each e2e and motion test took in a full run (the gate logs of e2e and motion), for the
+  # next runs' shards (packages/release src/shards.ts): saved to the Actions cache, where `plan`
+  # restores it, and as an artifact, its fallback. Red tests count too: they took their time.
+  timings:
+    needs: [plan, e2e, motion]
+    if: ${{ !cancelled() && needs.plan.outputs.full == 'true' && inputs.only != 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the logs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: timings-*
+          path: logs
+
+      - name: The timings
+        run: node packages/release/src/cli.ts shard-timings e2e-timings.json logs/*/*.log
+
+      - name: Save the timings for the next runs
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: e2e-timings.json
+          key: e2e-timings-${{ github.run_id }}
+
+      - name: Upload the timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-timings
+          path: e2e-timings.json
           retention-days: 30
           compression-level: 0

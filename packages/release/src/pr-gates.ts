@@ -183,9 +183,17 @@ export function parseArgs(argv: string[]): {
 /**
  * ci.yml's `gate`: the jobs it waits for (`toJSON(needs)`) are green when each passed or was
  * skipped by the plan; plan, check and image never skip, so skipped there means they didn't run.
+ * Except in a merge group whose files its pull request's run already passed (`reuse` names that
+ * run, same-tree.ts): then everything else may skip, but nothing may fail. `reuse` runs on every
+ * event and must pass: had it failed, every job below plan, check and image would have skipped.
  */
-export function verdict(needs: Record<string, { result: string }>): string[] {
-  const always = new Set(['plan', 'check', 'image']);
+export function verdict(
+  needs: Record<string, { result: string; outputs?: Record<string, string> }>,
+): string[] {
+  const always = new Set([
+    'reuse',
+    ...(needs.reuse?.outputs?.pr_run ? [] : ['plan', 'check', 'image']),
+  ]);
   return Object.entries(needs)
     .filter(([job, { result }]) =>
       always.has(job) ? result !== 'success' : result !== 'success' && result !== 'skipped',
@@ -195,11 +203,13 @@ export function verdict(needs: Record<string, { result: string }>): string[] {
 
 /** cli.ts `gate-verdict`: reads RESULTS (`toJSON(needs)`), exit 1 when a part isn't green. */
 export function verdictMain(env: NodeJS.ProcessEnv = process.env): number {
-  const needs = JSON.parse(env.RESULTS || '{}') as Record<string, { result: string }>;
+  const needs = JSON.parse(env.RESULTS || '{}') as Parameters<typeof verdict>[0];
   for (const [job, { result }] of Object.entries(needs)) console.log(`${job}: ${result}`);
   const bad = verdict(needs);
   if (!Object.keys(needs).length) bad.push('no jobs given (RESULTS)');
   if (bad.length) console.log(`::error::red or not run: ${bad.join(', ')}`);
+  else if (needs.reuse?.outputs?.pr_run)
+    console.log(`all green: pull request run ${needs.reuse.outputs.pr_run} passed these files`);
   else console.log('all green');
   return bad.length ? 1 : 0;
 }
