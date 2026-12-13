@@ -17,6 +17,10 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   `fixtures/`. Randomness comes in through `random::Random`.
 - `ensydo-wasm/`: the WASM shim, the kernel under the TS core's API (below), with its runner in
   `shim/`.
+- `ensydo-trial/`, `ensydo-trial-wasm/`, `ensydo-trial-uniffi/`: the core-pattern trial and its
+  web and Kotlin shells ([ADR 001](docs/adr-001-core-pattern.md)); tests only, removed once
+  gate 1 decides. `dev/trial-wasm.sh` and `dev/trial-kotlin.sh` run their shell tests.
+- `docs/`: the Rust core's design records (`adr-NNN-*.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
 
