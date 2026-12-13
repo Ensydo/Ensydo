@@ -4,6 +4,7 @@
 mod cold_path;
 mod encoding;
 mod file_types;
+mod habits;
 mod history;
 mod ids;
 mod keys;
@@ -15,6 +16,7 @@ mod quickadd;
 mod record_crypto;
 mod rekey;
 mod repeat;
+mod routines;
 mod schema;
 mod sync;
 mod task_tree;

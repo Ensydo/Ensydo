@@ -335,3 +335,23 @@ pub fn truthy(v: Option<&Value>) -> bool {
         Some(_) => true,
     }
 }
+
+/// JS `Number(x)` of a JSON value (`None`: `undefined`, NaN), as `<` and `>` coerce a side that
+/// isn't a string.
+#[must_use]
+pub fn to_number(v: Option<&Value>) -> f64 {
+    match v {
+        None | Some(Value::Array(_) | Value::Object(_)) => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => number(s),
+    }
+}
+
+/// A JS number as JSON (NaN and the infinities as `null`, as `JSON.stringify` writes them);
+/// [`stringify`] prints it as JS does (`3`, not `3.0`).
+#[must_use]
+pub fn num_value(n: f64) -> Value {
+    serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
+}
