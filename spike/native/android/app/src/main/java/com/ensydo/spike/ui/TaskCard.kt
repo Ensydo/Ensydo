@@ -466,8 +466,8 @@ fun TaskCardOverlay(
             val m = geo.m
             val ride = geo.ride
 
-            var content = if (m <= 0f) ms[1].measure(Constraints(minWidth = cw, maxWidth = cw, maxHeight = maxCard)) else null
-            if (content != null) geo.restH = content.height.toFloat()
+            val measured = if (m <= 0f) ms[1].measure(Constraints(minWidth = cw, maxWidth = cw, maxHeight = maxCard)) else null
+            if (measured != null) geo.restH = measured.height.toFloat()
             val restH = geo.restH
 
             val desiredTop = when (val o = req.origin) {
@@ -481,10 +481,9 @@ fun TaskCardOverlay(
             geo.cardTop = top
             val fullBottom = if (imeB > 0f) h - imeB else h
             val contentTop = if (m > 0f) lerpF(top, st + 4f * px, m) else top
-            if (content == null) {
-                val ch = lerpF(restH, fullBottom - contentTop, m).roundToInt().coerceAtLeast(1)
-                content = ms[1].measure(Constraints.fixed(cw, ch))
-            }
+            val content = measured ?: ms[1].measure(
+                Constraints.fixed(cw, lerpF(restH, fullBottom - contentTop, m).roundToInt().coerceAtLeast(1)),
+            )
 
             val cardRect = Rect(edge, top, w - edge, top + restH)
             val fullRect = Rect(0f, 0f, w, fullBottom)
