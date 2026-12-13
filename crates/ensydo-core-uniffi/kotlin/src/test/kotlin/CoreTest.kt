@@ -83,7 +83,9 @@ private class Store(records: List<JSONObject>) {
             // One transaction: check every row, write all or none.
             val conflicts = put.filter { r ->
                 val cur = rows[r.getJSONObject("record").getString("id")]
-                (cur?.getLong("rev") ?: 0L) != r.getLong("baseRev") || (cur?.getLong("seq") ?: 0L) != r.getLong("baseSeq")
+                val pending = cur?.optJSONObject("pending")?.getLong("seq")
+                (cur?.getLong("rev") ?: 0L) != r.getLong("baseRev") || (cur?.getLong("seq") ?: 0L) != r.getLong("baseSeq") ||
+                    pending != (if (r.has("basePendingSeq")) r.getLong("basePendingSeq") else null)
             }.map { it.getJSONObject("record").getString("id") }
             if (conflicts.isEmpty()) put.forEach { r -> r.getJSONObject("record").let { rows[it.getString("id")] = it } }
             JSONObject().put("answer", "put").put("conflicts", JSONArray(conflicts))

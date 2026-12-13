@@ -4,3 +4,4 @@
 pub mod complete;
 pub mod list;
 pub mod records;
+pub mod sync;

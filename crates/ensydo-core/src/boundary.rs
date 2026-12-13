@@ -3,6 +3,9 @@
 //! serde derives; the binding crates choose the encoding.
 
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::protocol::{
+    ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+};
 use serde::{Deserialize, Serialize};
 
 /// The id the shell answers a request with ([`crate::Core::resolve`]).
@@ -25,6 +28,8 @@ pub enum Effect {
     Storage(StorageOp),
     /// Tell the sync loop; a notification.
     Sync(SyncOp),
+    /// Call the server; answered with the [`Answer`] its op names. Only the sync engine asks.
+    Server(ServerOp),
     /// The view changed: read [`crate::Core::view`]. A notification, at most one per call and
     /// always the last request.
     Render,
@@ -46,14 +51,98 @@ pub enum StorageOp {
         /// The record ids.
         ids: Vec<String>,
     },
-    /// Writes every row whose stored `rev` and `seq` (0 when missing) are still its `base_rev` and
-    /// `base_seq`, all rows or none, in one transaction: `modify` as a compare-and-set. Both,
-    /// because the sync engine changes a record without bumping `rev` (a push acknowledged, a
-    /// server version merged into a clean record), but then always changes `seq`. Answer:
-    /// [`Answer::Put`].
+    /// Writes every row whose stored `rev`, `seq` (0 when missing) and pending copy's `seq` (none
+    /// when missing) are still its `base_rev`, `base_seq` and `base_pending_seq`, all rows or
+    /// none, in one transaction: `modify` as a compare-and-set. All three, because the sync engine
+    /// changes a record without bumping `rev` (a push acknowledged, a server version merged into a
+    /// clean record: `seq` moves) and keeps a server version it can't read yet as `pending`
+    /// without touching either (only the pending copy moves). Answer: [`Answer::Put`].
     PutIfUnchanged {
         /// The rows.
         rows: Vec<PutRow>,
+    },
+    // The rest are the sync engine's (`features::sync`), one per `StorageAdapter` method.
+    /// Every record (`all`). Answer: [`Answer::Records`].
+    All,
+    /// Every list's own record (`listRecords`). Answer: [`Answer::Records`].
+    ListRecords,
+    /// Items whose parent, and comments whose task, is one of `parents` (`childrenOf`). Answer:
+    /// [`Answer::Records`].
+    ChildrenOf {
+        /// The parents' ids.
+        parents: Vec<String>,
+    },
+    /// Records with local changes and a payload (`dirty`). Answer: [`Answer::Records`].
+    Dirty,
+    /// Records with a server version waiting (`pending`). Answer: [`Answer::Records`].
+    Pending,
+    /// Deletes records; missing ids are ignored (`remove`). Answer: [`Answer::Done`].
+    Remove {
+        /// The record ids.
+        ids: Vec<String>,
+    },
+    /// Deletes each record whose `rev` is still the one given, in one transaction
+    /// (`removeUnchanged`); a missing one counts as deleted. Answer: [`Answer::Ids`], the ids
+    /// that had changed and stay.
+    RemoveUnchanged {
+        /// The records and the `rev` each must still have.
+        revs: Vec<RevOf>,
+    },
+    /// A meta value (`getMeta`). Answer: [`Answer::Meta`].
+    GetMeta {
+        /// Its key.
+        key: String,
+    },
+    /// Writes a meta value (`setMeta`). Answer: [`Answer::Done`].
+    SetMeta {
+        /// Its key.
+        key: String,
+        /// The value.
+        value: String,
+    },
+    /// Writes a meta value only while it's still `expected` (`None`: missing): `updateMeta` as a
+    /// compare-and-set. Answer: [`Answer::Put`], with the key as the conflict when it had moved.
+    SetMetaIf {
+        /// Its key.
+        key: String,
+        /// The value the core read.
+        expected: Option<String>,
+        /// The value to write.
+        value: String,
+    },
+    /// Deletes every record and meta value (`clear`). Answer: [`Answer::Done`].
+    Clear,
+}
+
+/// One row of [`StorageOp::RemoveUnchanged`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevOf {
+    /// The record id.
+    pub id: String,
+    /// The `rev` it must still have.
+    pub rev: u64,
+}
+
+/// The server calls of `packages/core/src/sync/transport.ts` `Transport`, as requests.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum ServerOp {
+    /// `pull`, from these cursors. Answer: [`Answer::Pulled`] (or [`Answer::Http`]).
+    Pull {
+        /// How far each space was pulled.
+        cursors: Vec<(String, u64)>,
+        /// The sync epoch this device knows.
+        epoch: Option<String>,
+    },
+    /// `push`. Answer: [`Answer::Pushed`] (or [`Answer::Http`]).
+    Push {
+        /// The request body.
+        request: PushRequest,
+    },
+    /// `forget`. Answer: [`Answer::Forgot`] (or [`Answer::Http`]).
+    Forget {
+        /// The request body.
+        request: ForgetRequest,
     },
 }
 
@@ -65,16 +154,54 @@ pub struct PutRow {
     pub base_rev: u64,
     /// The `seq` the core read; likewise.
     pub base_seq: u64,
+    /// The `seq` of the pending copy the core read (none without one, and left out then);
+    /// likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_pending_seq: Option<u64>,
     /// What to write.
     pub record: LocalRecord,
 }
 
 /// Sync-loop notifications.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SyncOp {
     /// Records are dirty: push soon (the web's debounced `sync-triggers.svelte.ts`).
     PushSoon,
+    /// The engine's `onStatus`: `"idle"`, `"syncing"` or `"error"`, with the error's message.
+    Status {
+        /// The status.
+        status: String,
+        /// The error, for `"error"`.
+        error: Option<String>,
+    },
+    /// The engine's `onReceived`: the records a sync brought in (ids only).
+    Received {
+        /// Their ids.
+        ids: Vec<String>,
+    },
+    /// The engine's `onPaused`: lists whose owner's plan doesn't sync.
+    Paused {
+        /// The spaces.
+        spaces: Vec<String>,
+    },
+    /// The engine's `onFull`: lists past their owner's record quota.
+    Full {
+        /// The spaces.
+        spaces: Vec<String>,
+    },
+    /// The engine's `console.warn` (never content or keys).
+    Warn {
+        /// The message.
+        message: String,
+    },
+    /// A call into the engine ([`crate::features::sync::Event`]) finished.
+    Done {
+        /// Which.
+        call: crate::features::sync::Call,
+        /// Its error's message, if it failed.
+        error: Option<String>,
+    },
 }
 
 /// The shell's answer to a [`Request`] with an id: what its effect gave, or that it failed.
@@ -100,6 +227,40 @@ pub enum Answer {
     Put {
         /// The ids that conflicted.
         conflicts: Vec<String>,
+    },
+    /// To [`StorageOp::GetMeta`]: the value, `None` when missing.
+    Meta {
+        /// The value.
+        value: Option<String>,
+    },
+    /// To a write that returns nothing ([`StorageOp::SetMeta`], `Remove`, `Clear`).
+    Done,
+    /// To [`StorageOp::RemoveUnchanged`]: the ids that had changed and stay.
+    Ids {
+        /// The ids.
+        ids: Vec<String>,
+    },
+    /// To [`ServerOp::Pull`]: the server's page.
+    Pulled {
+        /// The response.
+        response: PullResponse,
+    },
+    /// To [`ServerOp::Push`]: the server's answer.
+    Pushed {
+        /// The response.
+        response: PushResponse,
+    },
+    /// To [`ServerOp::Forget`]: the server's answer, `None` when it has no `forget`.
+    Forgot {
+        /// The response.
+        response: Option<ForgetResponse>,
+    },
+    /// To a [`ServerOp`]: the server answered with an HTTP error (`HttpError`).
+    Http {
+        /// The status.
+        status: u16,
+        /// The server's `error`, e.g. `storage_full`.
+        code: Option<String>,
     },
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].

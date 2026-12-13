@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
+use crate::features::sync::{self, Secrets};
 use crate::features::{complete, list, records};
 
 /// What the shell tells the core: one variant per feature, holding that feature's events.
@@ -18,6 +19,8 @@ pub enum Event {
     List(list::Event),
     /// [`complete`]: complete a task.
     Complete(complete::Event),
+    /// [`sync`]: the sync engine.
+    Sync(sync::Event),
 }
 
 /// What an open request waits for: one variant per feature, holding that feature's waiting
@@ -29,6 +32,8 @@ pub enum Waiting {
     List(list::Waiting),
     /// [`complete`]'s.
     Complete(complete::Waiting),
+    /// [`sync`]'s: which engine task waits for the answer.
+    Sync(sync::Waiting),
 }
 
 /// What the features share. Each field says which feature writes it.
@@ -60,6 +65,8 @@ pub struct Core {
     model: Model,
     waiting: BTreeMap<RequestId, Waiting>,
     next_id: RequestId,
+    /// The sync engine and its tasks ([`sync`]): futures, so not in the model.
+    sync: sync::Host,
 }
 
 impl Default for Core {
@@ -76,6 +83,17 @@ impl Core {
             model: Model::default(),
             waiting: BTreeMap::new(),
             next_id: 1,
+            sync: sync::Host::default(),
+        }
+    }
+
+    /// A core with what the sync engine needs besides its inputs, kept out of traces: a fresh
+    /// random seed and the master key ([`Secrets`]).
+    #[must_use]
+    pub fn with_secrets(secrets: Secrets) -> Self {
+        Self {
+            sync: sync::Host::new(Some(secrets)),
+            ..Self::new()
         }
     }
 
@@ -85,6 +103,7 @@ impl Core {
         match event {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
+            Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
         }
         let out = fx.finish();
         self.commit(out)
@@ -106,6 +125,7 @@ impl Core {
         let done = match waiting {
             Waiting::List(w) => list::resolve(m, w, answer, &mut fx),
             Waiting::Complete(w) => complete::resolve(m, w, answer, &mut fx),
+            Waiting::Sync(w) => sync::resolve(&mut self.sync, w, answer, &mut fx),
         };
         match done {
             Ok(()) => {
@@ -114,6 +134,24 @@ impl Core {
             }
             Err(WrongAnswer) => Err(CoreError::WrongAnswer { id }),
         }
+    }
+
+    /// [`Core::resolve`] with the time the answer came at (ms): the sync engine's clock until
+    /// the next answer or event. Every answer to the engine's requests should carry it.
+    ///
+    /// # Errors
+    /// As [`Core::resolve`].
+    pub fn resolve_at(
+        &mut self,
+        id: RequestId,
+        now: i64,
+        answer: Answer,
+    ) -> Result<Vec<Request>, CoreError> {
+        if !self.waiting.contains_key(&id) {
+            return Err(CoreError::UnknownRequest { id });
+        }
+        self.sync.set_now(now);
+        self.resolve(id, answer)
     }
 
     /// What the shell draws.
