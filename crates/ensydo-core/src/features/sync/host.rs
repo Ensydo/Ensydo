@@ -1,0 +1,549 @@
+//! The sync engine's three traits, implemented by the core (`crates/docs/core-pattern.md`,
+//! "Hosting the sync engine", option (b)): every storage and server call becomes a request, and
+//! its future waits for the answer the shell sends back.
+//!
+//! The futures and the core meet in a [`Bridge`]: a call files its request in the outbox under a
+//! ticket, the core hands it to the shell with an id (its waiting state names the ticket), and
+//! the answer comes back into the bridge under the same ticket, where the call picks it up the
+//! next time the executor polls it.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll};
+
+use ensydo_kernel::sync::open::{OpenJob, OpenResult};
+use ensydo_kernel::sync::shell::{Received, Shell, SyncStatus};
+use ensydo_kernel::sync::storage::{
+    Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
+};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_types::protocol::{
+    ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+};
+use serde::{Deserialize, Serialize};
+
+use super::random::Stream;
+use crate::boundary::{Answer, Effect, PutRow, RevOf, ServerOp, StorageOp, SyncOp};
+use crate::exec::{TaskId, yield_now};
+
+/// A request's number inside the bridge, in the order the futures asked.
+pub type Ticket = u64;
+
+/// `MODIFY_PART`: records per transaction of `modifyInSteps` (the web's `storage.ts`).
+pub const MODIFY_PART: usize = 100;
+
+/// Tries of one compare-and-set (`modify`, `updateMeta`) before it gives up: each conflict means
+/// something else wrote those rows in between, which a store settles within a try or two.
+pub const MAX_TRIES: usize = 10;
+
+/// What kind of answer a request takes. Kept in its waiting state, so a wrong kind is refused
+/// before the engine sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Expects {
+    /// [`Answer::Records`]
+    Records,
+    /// [`Answer::Many`]
+    Many,
+    /// [`Answer::Put`]
+    Put,
+    /// [`Answer::Meta`]
+    Meta,
+    /// [`Answer::Done`]
+    Done,
+    /// [`Answer::Ids`]
+    Ids,
+    /// [`Answer::Pulled`] or [`Answer::Http`]
+    Pulled,
+    /// [`Answer::Pushed`] or [`Answer::Http`]
+    Pushed,
+    /// [`Answer::Forgot`] or [`Answer::Http`]
+    Forgot,
+}
+
+impl Expects {
+    /// Whether `answer` is one this request takes ([`Answer::Failed`] always is).
+    #[must_use]
+    pub fn fits(self, answer: &Answer) -> bool {
+        matches!(
+            (self, answer),
+            (_, Answer::Failed { .. })
+                | (Self::Records, Answer::Records { .. })
+                | (Self::Many, Answer::Many { .. })
+                | (Self::Put, Answer::Put { .. })
+                | (Self::Meta, Answer::Meta { .. })
+                | (Self::Done, Answer::Done)
+                | (Self::Ids, Answer::Ids { .. })
+                | (Self::Pulled, Answer::Pulled { .. })
+                | (Self::Pushed, Answer::Pushed { .. })
+                | (Self::Forgot, Answer::Forgot { .. })
+                | (
+                    Self::Pulled | Self::Pushed | Self::Forgot,
+                    Answer::Http { .. }
+                )
+        )
+    }
+}
+
+/// What the futures leave for the core.
+#[derive(Debug)]
+pub enum Out {
+    /// A request to send with an id.
+    Ask {
+        /// Its ticket.
+        ticket: Ticket,
+        /// The task that asked.
+        task: TaskId,
+        /// What to do.
+        effect: Effect,
+        /// The answer it takes.
+        expects: Expects,
+    },
+    /// A notification.
+    Tell(Effect),
+}
+
+/// Where the engine's futures and the core meet. Shared (`Rc`) by the three trait impls.
+///
+/// `Debug` shows counts only: the answers and requests hold decrypted records and meta values.
+#[derive(Default)]
+pub struct Bridge {
+    /// The time the last event or answer carried (ms): the engine's `wall()`.
+    pub now: Cell<i64>,
+    /// The task being polled: what it asks is filed under it.
+    pub task: Cell<TaskId>,
+    next_ticket: Cell<Ticket>,
+    /// Requests and notifications not handed to the core yet.
+    pub outbox: RefCell<Vec<Out>>,
+    /// Answers not picked up yet.
+    answers: RefCell<BTreeMap<Ticket, Answer>>,
+    /// Tickets whose future went away: their answers are dropped.
+    dropped: RefCell<BTreeSet<Ticket>>,
+}
+
+impl fmt::Debug for Bridge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Bridge")
+            .field("now", &self.now.get())
+            .field("task", &self.task.get())
+            .field("outbox", &self.outbox.borrow().len())
+            .field("answers", &self.answers.borrow().len())
+            .field("dropped", &self.dropped.borrow().len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Bridge {
+    /// Files an answer for its future.
+    pub fn answer(&self, ticket: Ticket, answer: Answer) {
+        if !self.dropped.borrow_mut().remove(&ticket) {
+            self.answers.borrow_mut().insert(ticket, answer);
+        }
+    }
+
+    /// A notification.
+    pub fn tell(&self, effect: Effect) {
+        self.outbox.borrow_mut().push(Out::Tell(effect));
+    }
+
+    /// Asks the shell for `effect`; resolves to its answer.
+    fn ask(self: &Rc<Self>, effect: Effect, expects: Expects) -> Ask {
+        Ask {
+            bridge: Rc::clone(self),
+            asking: Some((effect, expects)),
+            ticket: None,
+        }
+    }
+}
+
+/// A request on its way: filed on the first poll, done once its answer is in.
+struct Ask {
+    bridge: Rc<Bridge>,
+    asking: Option<(Effect, Expects)>,
+    ticket: Option<Ticket>,
+}
+
+impl Future for Ask {
+    type Output = Answer;
+    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Answer> {
+        if let Some((effect, expects)) = self.asking.take() {
+            let ticket = self.bridge.next_ticket.get() + 1;
+            self.bridge.next_ticket.set(ticket);
+            self.ticket = Some(ticket);
+            self.bridge.outbox.borrow_mut().push(Out::Ask {
+                ticket,
+                task: self.bridge.task.get(),
+                effect,
+                expects,
+            });
+            // No waker kept: the core wakes the task that asked when the answer comes in.
+            return Poll::Pending;
+        }
+        let answer = self
+            .ticket
+            .and_then(|t| self.bridge.answers.borrow_mut().remove(&t));
+        match answer {
+            Some(answer) => {
+                self.ticket = None;
+                Poll::Ready(answer)
+            }
+            None => Poll::Pending,
+        }
+    }
+}
+
+impl Drop for Ask {
+    fn drop(&mut self) {
+        if let Some(t) = self.ticket
+            && self.bridge.answers.borrow_mut().remove(&t).is_none()
+        {
+            self.bridge.dropped.borrow_mut().insert(t);
+        }
+    }
+}
+
+/// What a storage call got instead of the answer it takes.
+fn storage_error(answer: Answer) -> StorageError {
+    match answer {
+        Answer::Failed { message } => StorageError(message),
+        _ => StorageError("the wrong kind of answer".to_owned()),
+    }
+}
+
+/// What a server call got instead of the answer it takes.
+fn transport_error(answer: Answer) -> TransportError {
+    match answer {
+        Answer::Http { status, code } => TransportError::Http { status, code },
+        Answer::Failed { message } => TransportError::Other(message),
+        _ => TransportError::Other("the wrong kind of answer".to_owned()),
+    }
+}
+
+/// `StorageAdapter` as requests ([`StorageOp`]): the shell's store answers each in one
+/// transaction. Reads go through `withStart`, as every adapter's do.
+#[derive(Debug)]
+pub struct HostStorage(pub Rc<Bridge>);
+
+impl HostStorage {
+    async fn records(&self, op: StorageOp) -> Result<Vec<LocalRecord>, StorageError> {
+        match self.0.ask(Effect::Storage(op), Expects::Records).await {
+            Answer::Records { records } => records
+                .into_iter()
+                .map(|r| with_start(r).map_err(|e| StorageError(e.to_string())))
+                .collect(),
+            other => Err(storage_error(other)),
+        }
+    }
+
+    async fn done(&self, op: StorageOp) -> Result<(), StorageError> {
+        match self.0.ask(Effect::Storage(op), Expects::Done).await {
+            Answer::Done => Ok(()),
+            other => Err(storage_error(other)),
+        }
+    }
+
+    /// `modify` as read, `f`, compare-and-set ([`StorageOp::PutIfUnchanged`]); on a conflict
+    /// read again and call `f` again (the last call counts, as when a store retries a
+    /// transaction). All rows or none.
+    async fn modify_once(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+        for _ in 0..MAX_TRIES {
+            let read = self.get_many(ids).await?;
+            let mut rows = Vec::new();
+            for (id, cur) in ids.iter().zip(read) {
+                let (base_rev, base_seq) = cur.as_ref().map_or((0, 0), |c| (c.rev, c.seq));
+                let base_pending_seq = pending_seq(cur.as_ref());
+                match f(cur, id) {
+                    Ok(Some(record)) => rows.push(PutRow {
+                        base_rev,
+                        base_seq,
+                        base_pending_seq,
+                        record,
+                    }),
+                    Ok(None) => {}
+                    Err(Abort) => return Err(StorageError::aborted()),
+                }
+            }
+            if rows.is_empty() {
+                return Ok(());
+            }
+            let put = Effect::Storage(StorageOp::PutIfUnchanged { rows });
+            match self.0.ask(put, Expects::Put).await {
+                Answer::Put { conflicts } if conflicts.is_empty() => return Ok(()),
+                Answer::Put { .. } => {}
+                other => return Err(storage_error(other)),
+            }
+        }
+        Err(StorageError("records kept changing".to_owned()))
+    }
+}
+
+/// The `seq` of a stored record's pending copy, for [`PutRow::base_pending_seq`].
+fn pending_seq(cur: Option<&LocalRecord>) -> Option<u64> {
+    cur.and_then(|c| c.pending.as_ref()).map(|p| p.seq)
+}
+
+impl StorageAdapter for HostStorage {
+    async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError> {
+        Ok(self
+            .get_many(&[id.to_owned()])
+            .await?
+            .into_iter()
+            .next()
+            .flatten())
+    }
+    async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
+        let op = StorageOp::GetMany { ids: ids.to_vec() };
+        match self.0.ask(Effect::Storage(op), Expects::Many).await {
+            Answer::Many { records } if records.len() == ids.len() => records
+                .into_iter()
+                .map(|r| {
+                    r.map(with_start)
+                        .transpose()
+                        .map_err(|e| StorageError(e.to_string()))
+                })
+                .collect(),
+            Answer::Many { .. } => Err(StorageError("one record per id asked".to_owned())),
+            other => Err(storage_error(other)),
+        }
+    }
+    async fn all(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::All).await
+    }
+    async fn by_space(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::BySpace {
+            space_id: space_id.to_owned(),
+        })
+        .await
+    }
+    async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::ListRecords).await
+    }
+    async fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::ChildrenOf {
+            parents: parents.to_vec(),
+        })
+        .await
+    }
+    async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::Dirty).await
+    }
+    async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::Pending).await
+    }
+    async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+        self.modify_once(ids, f).await
+    }
+    /// The web's `modifyInSteps`: parts of [`MODIFY_PART`], each its own compare-and-set, with
+    /// `pause` between them. A part that fails ends it; the parts before stay written.
+    async fn modify_in_steps(
+        &self,
+        ids: &[String],
+        f: Modify<'_>,
+        steps: &mut impl Steps,
+    ) -> Option<Result<(), StorageError>> {
+        for (n, part) in ids.chunks(MODIFY_PART).enumerate() {
+            if n > 0 {
+                steps.pause().await;
+            }
+            if let Err(e) = self.modify_once(part, &mut *f).await {
+                return Some(Err(e));
+            }
+        }
+        Some(Ok(()))
+    }
+    async fn remove(&self, ids: &[String]) -> Result<(), StorageError> {
+        self.done(StorageOp::Remove { ids: ids.to_vec() }).await
+    }
+    async fn remove_unchanged(&self, revs: &[(String, u64)]) -> Result<Vec<String>, StorageError> {
+        let revs = revs
+            .iter()
+            .map(|(id, rev)| RevOf {
+                id: id.clone(),
+                rev: *rev,
+            })
+            .collect();
+        let op = StorageOp::RemoveUnchanged { revs };
+        match self.0.ask(Effect::Storage(op), Expects::Ids).await {
+            Answer::Ids { ids } => Ok(ids),
+            other => Err(storage_error(other)),
+        }
+    }
+    async fn get_meta(&self, key: &str) -> Result<Option<String>, StorageError> {
+        let op = StorageOp::GetMeta {
+            key: key.to_owned(),
+        };
+        match self.0.ask(Effect::Storage(op), Expects::Meta).await {
+            Answer::Meta { value } => Ok(value),
+            other => Err(storage_error(other)),
+        }
+    }
+    async fn set_meta(&self, key: &str, value: &str) -> Result<(), StorageError> {
+        self.done(StorageOp::SetMeta {
+            key: key.to_owned(),
+            value: value.to_owned(),
+        })
+        .await
+    }
+    /// Read, `f`, compare-and-set ([`StorageOp::SetMetaIf`]), again on a conflict.
+    async fn update_meta(
+        &self,
+        key: &str,
+        f: &mut dyn FnMut(Option<String>) -> Option<String>,
+    ) -> Result<(), StorageError> {
+        for _ in 0..MAX_TRIES {
+            let expected = self.get_meta(key).await?;
+            let Some(value) = f(expected.clone()) else {
+                return Ok(());
+            };
+            let op = StorageOp::SetMetaIf {
+                key: key.to_owned(),
+                expected,
+                value,
+            };
+            match self.0.ask(Effect::Storage(op), Expects::Put).await {
+                Answer::Put { conflicts } if conflicts.is_empty() => return Ok(()),
+                Answer::Put { .. } => {}
+                other => return Err(storage_error(other)),
+            }
+        }
+        Err(StorageError("the value kept changing".to_owned()))
+    }
+    async fn clear(&self) -> Result<(), StorageError> {
+        self.done(StorageOp::Clear).await
+    }
+}
+
+/// `Transport` as requests ([`ServerOp`]). No file storage yet.
+#[derive(Debug)]
+pub struct HostTransport(pub Rc<Bridge>);
+
+/// No file storage: a type with no values.
+#[derive(Debug)]
+pub enum NoFiles {}
+
+impl FileTransport for NoFiles {
+    async fn copy(
+        &self,
+        _: &FileRef,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<(), TransportError> {
+        match *self {}
+    }
+    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        match *self {}
+    }
+}
+
+impl Transport for HostTransport {
+    async fn pull(
+        &self,
+        cursors: &[(String, u64)],
+        epoch: Option<&str>,
+    ) -> Result<PullResponse, TransportError> {
+        let op = ServerOp::Pull {
+            cursors: cursors.to_vec(),
+            epoch: epoch.map(str::to_owned),
+        };
+        match self.0.ask(Effect::Server(op), Expects::Pulled).await {
+            Answer::Pulled { response } => Ok(response),
+            other => Err(transport_error(other)),
+        }
+    }
+    async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError> {
+        let op = ServerOp::Push {
+            request: request.clone(),
+        };
+        match self.0.ask(Effect::Server(op), Expects::Pushed).await {
+            Answer::Pushed { response } => Ok(response),
+            other => Err(transport_error(other)),
+        }
+    }
+    async fn forget(
+        &self,
+        request: &ForgetRequest,
+    ) -> Option<Result<ForgetResponse, TransportError>> {
+        let op = ServerOp::Forget {
+            request: request.clone(),
+        };
+        match self.0.ask(Effect::Server(op), Expects::Forgot).await {
+            Answer::Forgot { response } => response.map(Ok),
+            other => Some(Err(transport_error(other))),
+        }
+    }
+    type Files = NoFiles;
+    fn files(&self) -> Option<&NoFiles> {
+        None
+    }
+}
+
+/// `Shell`: the time from the last answer, random bytes from the core's stream, the callbacks as
+/// notifications ([`SyncOp`]).
+#[derive(Debug)]
+pub struct HostShell {
+    /// The bridge.
+    pub bridge: Rc<Bridge>,
+    /// The core's random stream.
+    pub random: RefCell<Stream>,
+}
+
+impl Shell for HostShell {
+    fn wall(&self) -> i64 {
+        self.bridge.now.get()
+    }
+    fn fill_random(&self, dest: &mut [u8]) {
+        self.random.borrow_mut().fill(dest);
+    }
+    fn on_status(&self, status: SyncStatus, error: Option<&str>) {
+        let status = match status {
+            SyncStatus::Idle => "idle",
+            SyncStatus::Syncing => "syncing",
+            SyncStatus::Error => "error",
+        };
+        self.bridge.tell(Effect::Sync(SyncOp::Status {
+            status: status.to_owned(),
+            error: error.map(str::to_owned),
+        }));
+    }
+    fn on_received(&self, records: &[Received]) {
+        let ids = records.iter().map(|r| r.id.clone()).collect();
+        self.bridge.tell(Effect::Sync(SyncOp::Received { ids }));
+    }
+    fn on_paused(&self, space_ids: &[String]) {
+        self.bridge.tell(Effect::Sync(SyncOp::Paused {
+            spaces: space_ids.to_vec(),
+        }));
+    }
+    fn on_full(&self, space_ids: &[String]) {
+        self.bridge.tell(Effect::Sync(SyncOp::Full {
+            spaces: space_ids.to_vec(),
+        }));
+    }
+    fn warn(&self, message: &str) {
+        self.bridge.tell(Effect::Sync(SyncOp::Warn {
+            message: message.to_owned(),
+        }));
+    }
+    /// Here, as the default: the jobs hold keys, which mustn't reach a request.
+    async fn open_records(&self, jobs: Vec<OpenJob>) -> Vec<OpenResult> {
+        ensydo_kernel::sync::open::open_records(&jobs, self.wall())
+    }
+    /// Nothing to wait for yet: the shell's `beforeMerge` (the app busy drawing) becomes a
+    /// request once a shell needs it.
+    async fn before_merge(&self, _: i64) {}
+    /// The other tasks get a turn.
+    async fn pause_for_page(&self) {
+        yield_now().await;
+    }
+    /// Not in the core yet (`repo/moved.ts`): what a move left behind waits for it. `Ok`, not an
+    /// error: the engine would keep the ids and go round again in the same sync.
+    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
+        self.warn("rejoinMoved isn't in the core yet");
+        Ok(())
+    }
+}

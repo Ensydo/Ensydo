@@ -33,7 +33,10 @@ interface Binding {
 type Op =
   | { op: 'bySpace'; spaceId: string }
   | { op: 'getMany'; ids: string[] }
-  | { op: 'putIfUnchanged'; rows: { baseRev: number; baseSeq: number; record: LocalRecord }[] };
+  | {
+      op: 'putIfUnchanged';
+      rows: { baseRev: number; baseSeq: number; basePendingSeq?: number; record: LocalRecord }[];
+    };
 type Effect =
   ({ effect: 'storage' } & Op) | { effect: 'render' } | { effect: 'sync'; op: 'pushSoon' };
 type Request = { id: number | null; effect: Effect };
@@ -122,7 +125,11 @@ async function answer(storage: StorageAdapter, op: Op): Promise<Answer> {
         try {
           await storage.modify(ids, (cur, id) => {
             const row = rows.get(id)!;
-            if ((cur?.rev ?? 0) !== row.baseRev || (cur?.seq ?? 0) !== row.baseSeq)
+            if (
+              (cur?.rev ?? 0) !== row.baseRev ||
+              (cur?.seq ?? 0) !== row.baseSeq ||
+              cur?.pending?.seq !== row.basePendingSeq
+            )
               conflicts.push(id);
             if (id === ids.at(-1) && conflicts.length) throw new Conflict();
             return row.record;

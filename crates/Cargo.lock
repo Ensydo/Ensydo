@@ -226,11 +226,13 @@ dependencies = [
 name = "ensydo-core"
 version = "0.0.0"
 dependencies = [
+ "chacha20",
  "ensydo-kernel",
  "ensydo-types",
  "serde",
  "serde_json",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

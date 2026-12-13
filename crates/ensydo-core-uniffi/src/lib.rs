@@ -5,6 +5,7 @@
 //! Driven by a Kotlin JVM test in `kotlin/`.
 
 use std::sync::Mutex;
+use std::sync::mpsc;
 
 use ensydo_types::parts::{from_parts, to_parts};
 
@@ -80,18 +81,50 @@ impl From<(String, Vec<u8>)> for Message {
     }
 }
 
-/// The core, as a Kotlin class. UniFFI objects are shared (`Arc`), so it sits behind a lock.
+/// A call into the core, run on its thread.
+type Job = Box<dyn FnOnce(&mut ensydo_core::Core) + Send>;
+
+/// The core, as a Kotlin class. UniFFI objects are shared across threads (`Send + Sync`), but the
+/// core isn't `Send`: the sync engine it hosts keeps `Rc`s and futures that aren't
+/// (`crates/docs/core-pattern.md`, "Hosting the sync engine"). So the core lives on a thread of
+/// its own and every call is sent there and waited for; only JSON and bytes cross. The lock keeps
+/// one call at a time (the driver contract's rule 4). The thread ends with the object.
 #[derive(uniffi::Object)]
-pub struct Core(Mutex<ensydo_core::Core>);
+pub struct Core(Mutex<mpsc::Sender<Job>>);
+
+impl Core {
+    /// Runs `f` on the core's thread and waits for what it returns. A core whose thread is gone
+    /// (a call panicked) is poisoned.
+    fn call<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut ensydo_core::Core) -> T + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let jobs = self.0.lock().map_err(|_| CoreError::Poisoned)?;
+        let (done, result) = mpsc::sync_channel(1);
+        let job: Job = Box::new(move |core| {
+            // The caller waits for it; if it's gone, there's no one to tell.
+            let _sent = done.send(f(core));
+        });
+        jobs.send(job).map_err(|_| CoreError::Poisoned)?;
+        result.recv().map_err(|_| CoreError::Poisoned)
+    }
+}
 
 #[uniffi::export]
 impl Core {
-    /// A core with nothing open.
+    /// A core with nothing open, on a thread of its own.
     #[uniffi::constructor]
     #[expect(clippy::new_without_default, reason = "a Kotlin class has no Default")]
     #[must_use]
     pub fn new() -> Self {
-        Self(Mutex::new(ensydo_core::Core::new()))
+        let (jobs, inbox) = mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            let mut core = ensydo_core::Core::new();
+            for job in inbox {
+                job(&mut core);
+            }
+        });
+        Self(Mutex::new(jobs))
     }
 
     /// An event in (JSON and bytes), the requests out.
@@ -104,11 +137,7 @@ impl Core {
     )]
     pub fn update(&self, json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
         let event = from_parts(json, &bytes).map_err(|e| decode(&e))?;
-        let requests = self
-            .0
-            .lock()
-            .map_err(|_| CoreError::Poisoned)?
-            .update(event);
+        let requests = self.call(move |core| core.update(event))?;
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
     }
 
@@ -122,11 +151,7 @@ impl Core {
     )]
     pub fn resolve(&self, id: u32, json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
         let answer = from_parts(json, &bytes).map_err(|e| decode(&e))?;
-        let requests = self
-            .0
-            .lock()
-            .map_err(|_| CoreError::Poisoned)?
-            .resolve(id, answer)?;
+        let requests = self.call(move |core| core.resolve(id, answer))??;
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
     }
 
@@ -135,7 +160,7 @@ impl Core {
     /// # Errors
     /// When the core is poisoned.
     pub fn view(&self) -> Result<String, CoreError> {
-        let view = self.0.lock().map_err(|_| CoreError::Poisoned)?.view();
+        let view = self.call(|core| core.view())?;
         Ok(to_parts(&view).map_err(|e| encode(&e))?.0)
     }
 }

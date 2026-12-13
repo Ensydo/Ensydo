@@ -30,6 +30,9 @@ blake2 = { version = "0.11.0", features = ["zeroize"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 # Argon2id v1.3 (crypto_pwhash), passphrase and login password stretching.
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+# The core's random stream (ensydo-core `features::sync`): ChaCha20's keystream from a seed the
+# shell hands each core, so a replay gives the same bytes. Already here under chacha20poly1305.
+chacha20 = { version = "0.10.2", default-features = false, features = ["cipher", "zeroize"] }
 # X25519 (crypto_box_seed_keypair): RustCrypto has no X25519 of its own and points to dalek.
 x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 # SHA-512 of crypto_box_seed_keypair's seed.

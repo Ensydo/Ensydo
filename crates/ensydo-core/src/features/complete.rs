@@ -120,6 +120,7 @@ pub fn resolve(
             let rows = vec![PutRow {
                 base_rev: current.rev,
                 base_seq: current.seq,
+                base_pending_seq: current.pending.as_ref().map(|p| p.seq),
                 record: record.clone(),
             }];
             let then = Waiting::Write {
