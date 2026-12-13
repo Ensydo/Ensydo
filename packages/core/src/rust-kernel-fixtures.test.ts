@@ -64,7 +64,7 @@ import { sodium } from './sodium';
  * they are; sealed ones (random nonces) are checked by opening them here and there.
  * After changing keys.ts or legacy-labels.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-kernel`.
  */
-const file = `${cwd()}/../../crates/ensydo-kernel/fixtures/keys.json`;
+const file = `${cwd()}/../../crates/ensydo-kernel/fixtures/keys.fixture.json`;
 const update = !!env.UPDATE_RUST_FIXTURES;
 
 const hex = async (b: Uint8Array) => (await sodium()).to_hex(b);
@@ -317,7 +317,7 @@ async function checkSealed(x: Awaited<ReturnType<typeof sealed>>) {
 }
 
 describe('the Rust kernel’s fixtures', () => {
-  it('keys.json holds what TS computes, and its sealed values open in TS', async () => {
+  it('keys.fixture.json holds what TS computes, and its sealed values open in TS', async () => {
     if (update) {
       const out = { ...(await deterministic()), sealed: await sealed() };
       writeFileSync(file, utf8(`${JSON.stringify(out, null, 2)}\n`));
