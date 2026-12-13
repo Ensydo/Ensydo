@@ -76,9 +76,11 @@ variable `RELEASE_SCHEDULE` is `on`) or by hand:
   all passed and that no red nightly in `NIGHTLY_HOLDS` holds back. When none qualifies, the run
   ends there and releases nothing; main's tip is never released as a fallback. Run workflow with a
   commit releases that one once its CI is green.
-- **Its own gates:** the whole e2e suite on the commit's image, in 4 shards, and the website's
-  pictures (`pnpm marketing:shots`) on the same image. The screenshots, motion, the emulator and
-  the desktop e2e come from the commit's pull-request and merge-queue runs and from the nightly.
+- **Its own gates:** the whole e2e suite on the commit's image except the tests tagged `@visual`,
+  in 4 shards split by measured time, and the website's pictures (`pnpm marketing:shots`) on the
+  same image; the test container's image is built once for all of them (`test-image`). The
+  `@visual` tests, the screenshots, motion, the emulator and the desktop e2e come from the commit's
+  pull-request and merge-queue runs and from the nightly.
 - **Then** the tag `vX.Y.Z` (only once every gate is green, so a red run leaves no tag), the images
   on ghcr.io, the GitHub release with its notes, the APK and App Bundles, the CLI, the extensions,
   the Flatpak and the Windows installer, and Google Play's internal tracks
