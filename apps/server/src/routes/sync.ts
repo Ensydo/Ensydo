@@ -75,6 +75,11 @@ export function syncRoutes(
   /** Records and bytes pushed per account: a runaway client or script can't churn the disk. */
   const writes = new RateLimiter(limits.writes, WRITE_WINDOW_MS);
   const writeBytes = new RateLimiter(limits.writeBytes, WRITE_WINDOW_MS);
+  /**
+   * Purges and list deletions per account, apart from `writes` so an account paused for writing
+   * can still tidy up: each leaves a row (a tombstone, a deleted list's row) that no quota counts.
+   */
+  const deletions = new RateLimiter(limits.writes, WRITE_WINDOW_MS);
   return (
     new Hono()
       .post('/sync/pull', requireUser, wireBody, largeBody(1024 * 1024), async (c) => {
@@ -166,6 +171,10 @@ export function syncRoutes(
         // An app from before the current record format (record-crypto.ts): update it.
         if (req.records.some((r) => r.ciphertext[0] !== RECORD_FORMAT_VERSION))
           return c.json({ error: 'old record format' }, 400);
+        // Deletions first: a push they refuse doesn't spend the account's write budget.
+        const deleting = (req.purges?.length ?? 0) + (req.delete_spaces?.length ?? 0);
+        if (deleting && !deletions.take(c.var.user.id, Date.now(), deleting))
+          return c.json({ error: 'too_many_writes' }, 429);
         if (req.records.length) {
           const now = Date.now();
           const bytes = req.records.reduce((n, r) => n + r.ciphertext.length, 0);
@@ -188,10 +197,10 @@ export function syncRoutes(
           const pushed = await push(sql, c.var.user.id, kept, { quota, lists: limits.lists });
           const res = paused.size ? { ...pushed, paused: [...paused] } : pushed;
           if (res.accepted.length || res.purged.length || res.deleted_spaces.length) {
-            // Everyone in the touched spaces (deleted spaces have no members left).
-            const spaces = [
-              ...new Set([...kept.records, ...(req.purges ?? [])].map((r) => r.space_id)),
-            ];
+            // Everyone in the spaces this push changed (deleted spaces have no members left):
+            // what push() wrote, never what it skipped or refused, so a push can't wake the
+            // members of spaces the user may not write.
+            const spaces = [...new Set([...res.accepted, ...res.purged].map((r) => r.space_id))];
             const members = spaces.length
               ? await sql<{ user_id: string }[]>`
                   select distinct user_id from space_members where space_id in ${sql(spaces)}`

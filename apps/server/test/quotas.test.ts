@@ -163,6 +163,28 @@ describe('write limits', () => {
     expect((await push(bob, [rec(own, own, 10)])).status).toBe(200);
     // Pulls and purges go on.
     expect((await ann.json('/api/sync/pull', 'POST', { cursors: {} })).status).toBe(200);
+    const purge = { space_id: list, id: records[0]!.id };
+    expect(
+      (await ann.json('/api/sync/push', 'POST', { records: [], purges: [purge] })).status,
+    ).toBe(200);
+  });
+
+  it('pauses an account that sends too many purges and list deletions, apart from its writes', async () => {
+    const ann = await user();
+    const list = randomUUID();
+    const deletions = (purges: number, lists: number) =>
+      ann.json('/api/sync/push', 'POST', {
+        records: [],
+        purges: Array.from({ length: purges }, () => ({ space_id: list, id: randomUUID() })),
+        delete_spaces: Array.from({ length: lists }, () => randomUUID()),
+      });
+    // 20 per window, both counted, done or not (each one done leaves a row no quota counts).
+    expect((await deletions(10, 5)).status).toBe(200);
+    const res = await deletions(4, 2);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'too_many_writes' });
+    // Writing goes on.
+    expect((await push(ann, [rec(list, list, 10)])).status).toBe(200);
   });
 });
 
