@@ -477,6 +477,16 @@ const SEED: [table: string, rows: Row[]][] = [
         trashed_at: at,
         _since: 56,
       },
+      // Under an ID another list's record had (064, jMXPnj9q)
+      {
+        space_id: L1,
+        id: R(7),
+        key_id: 'k2',
+        seq: 7,
+        ciphertext: bytes('ct-7'),
+        shadowed: true,
+        _since: 64,
+      },
     ],
   ],
   ['server_keys', [{ name: 'vapid', value: '{"publicKey":"pub","privateKey":"priv"}' }]],

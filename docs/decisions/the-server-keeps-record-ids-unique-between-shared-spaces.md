@@ -14,8 +14,16 @@ copy dirty and sends it again with every sync; honest clients never get there (r
 copy under a new ID).
 
 - **Only a member's push is dropped:** a push from someone outside every space that has the ID is
-  kept. **Why:** the threat needs M in L (a random ID is only known to L's members), while a
-  backup restored into a new account on the same server brings the old account's IDs along, and
-  dropping those would keep the restored tasks on the restoring device only.
+  kept, **shadowed** (`records.shadowed`): pull never sends it to a member of a space that has
+  the ID unshadowed, and sends it as usual to everyone else; changes to it stay shadowed. **Why:**
+  outsiders can know a list's IDs too (a former member, anyone with its read-only link) and share
+  another list with its members, while a backup restored into a new account on the same server
+  brings the old account's IDs along: dropping those would keep the restored tasks on the
+  restoring device only. Shadowing hides the copy only from those who have the original. A copy
+  whose original is gone (only a tombstone left) isn't shadowed.
+- **Limits:** the check runs at pull time, against the lists the user is in then. Devices that
+  already have the copy when their user joins the original's list keep it (the client keeps the
+  copy it got first); and a copy hidden from someone whose original goes later reaches them only
+  once it changes.
 - **Why on the server:** the alternative, keying every client's rows, view and URLs by
   `(space, id)`, would be days of work across sync and every device's data.
