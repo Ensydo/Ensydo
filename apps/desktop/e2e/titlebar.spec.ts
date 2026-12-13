@@ -133,10 +133,10 @@ test('the window buttons sit in a band on the desk, the sidebar head beside them
   const account = await page.getByTestId('sidebar-account').boundingBox();
   expect(account!.y).toBeGreaterThanOrEqual(0);
   expect(account!.y + account!.height).toBeLessThanOrEqual(40);
-  // ...and clickable: not the window's handle (the account, Search)
+  // ...and clickable: not the window's handle (the account, the bell)
   const clickable = await clickableInBand(page, 40);
   expect(clickable.map((c) => c.what)).toEqual(
-    expect.arrayContaining(['sidebar-account', 'sidebar-search']),
+    expect.arrayContaining(['sidebar-account', 'sidebar-updates']),
   );
   expect(clickable.filter((c) => c.region !== 'no-drag')).toEqual([]);
   // ...and none is under the buttons
