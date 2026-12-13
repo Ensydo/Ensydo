@@ -367,6 +367,27 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('images')).not.toMatch(/build-push-action|docker buildx build/);
     expect(job('images')).toMatch(/FROM ensydo:ci\\nENV ENSYDO_VERSION/);
   });
+  // XKrr5gi5: builds run beside the gates; signing waits for the tag, so a commit the gates turn
+  // down gets no signed app and uses up no AMO version.
+  it('signs only after the tag', () => {
+    for (const name of ['android-sign', 'extension-sign']) {
+      expect(job(name), name).toMatch(/^ {4}needs: \[[^\]]*\btag\b[^\]]*\]$/m);
+      expect(job(name), name).toMatch(
+        /^ {4}if: \$\{\{ !cancelled\(\) && needs\.tag\.result == 'success' && /m,
+      );
+    }
+  });
+  it("builds the extension as this release's version, before the tag exists", () => {
+    const build = job('extension');
+    const tag = build.indexOf('git tag -f "$TAG" "$SHA"');
+    expect(tag).toBeGreaterThan(-1);
+    expect(tag).toBeLessThan(build.indexOf('pnpm --filter @ensydo/extension build'));
+  });
+  it('a dry run keeps the signed Android app to itself', () => {
+    expect(job('android-sign')).toMatch(
+      /- name: Upload the signed files\n {8}if: \$\{\{ env\.DRY == '' \}\}\n/,
+    );
+  });
   it('a dry run writes nothing: every write goes through DRY or is skipped', () => {
     expect(code).toMatch(/^ {2}DRY: \$\{\{ inputs\.dry == 'true' && '1' \|\| '' \}\}$/m);
     expect(job('images')).toMatch(/if \[ -n "\$DRY" \]/);
