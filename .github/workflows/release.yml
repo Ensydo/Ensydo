@@ -14,11 +14,16 @@
 #   ENSYDO_VERSION added to the app's config.
 # - `tag` once all of that is green, so a red run leaves no tag; then `images` (ghcr.io, public,
 #   for self-hosters), `notes` (the GitHub release and its text, `ensydo-build: <n>` last:
-#   the server offers its APK to phones by it), `android` (signed APK, AAB, the watch app when it
-#   changed), `cli`, `extension` (also the rolling pre-release `extension`), `desktop` (Flatpak),
-#   `windows` (installer), `play` (Google Play's internal tracks), and `latest` once every file is attached: the release is made with
-#   make_latest false, so `releases/latest/download/…` never points at a release without its files.
-#   **A partial release** (an attach job red after the tag) is repaired with "Re-run failed jobs"
+#   the server offers its APK to phones by it), `attach` (the files below onto the release, and
+#   the rolling pre-release `extension`), `play` (Google Play's internal tracks), and `latest` once
+#   every file is attached: the release is made with make_latest false, so
+#   `releases/latest/download/…` never points at a release without its files.
+# - The files, built while the gates run: `android` (APK, AAB, the watch app when it changed),
+#   `cli`, `extension`, `desktop` (Flatpak), `windows` (installer). Builds run every dependency's
+#   code (pnpm install, Gradle), so none of them gets a secret or a write permission: the Android
+#   keys only reach `android-sign`, which installs and builds nothing, the AMO key `extension-sign`,
+#   which installs only the extension's own tools; only `attach` writes (github-workflows.test.ts).
+#   **A partial release** (`attach` red after the tag) is repaired with "Re-run failed jobs"
 #   on that run within the artifacts' 3 days; a new run would find nothing to release.
 #
 # Run workflow with dry=true builds and tests everything and writes nothing (no tag, release or
@@ -537,18 +542,24 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: node packages/release/src/gh-release.ts release "$SHA" "$TAG"
 
-  # The Android app: the signed APK (Play flavor), the AAB for Play with the upload key, and the
-  # Wear OS app and its AAB when the watch's code changed since the last release that has them
-  # (wear.ts). versionCode is the build number (dev/build-number), versionName the version. The
-  # keys only ever reach this job's temp dir.
+  # The builds of what the release carries: they run every dependency's code (pnpm install,
+  # Gradle), so they get no key and no write permission. They start with the gates, not after the
+  # tag; `android-sign` and `extension-sign` sign apart from them, `attach` puts the files on the
+  # release.
+  #
+  # The Android app, unsigned: the Play flavor's APK and AAB, and the Wear OS app's when the
+  # watch's code changed since the last release that has it (wear.ts). versionCode is the build
+  # number (dev/build-number), versionName the version. No caches (a poisoned SDK or ~/.gradle
+  # would change what gets signed): the SDK and Gradle's dependencies are fetched fresh, the
+  # tools zip pinned by checksum (its SHA-1 as Google's repository2-3.xml lists it:
+  # 5fdcc763663eefb86a5b8879697aa6088b041e70).
   android:
-    needs: [version, notes]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: release
     permissions:
-      contents: write
+      contents: read
     container:
       image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
     env:
@@ -557,11 +568,13 @@ jobs:
       BUILD: ${{ needs.version.outputs.build }}
       ANDROID_HOME: /opt/android-sdk
       SERVER: https://app.ensydo.com
+      # Release builds without the keys (app/build.gradle stops them otherwise).
+      ENSYDO_ALLOW_UNSIGNED: '1'
     steps:
       - name: Tools
         run: |
           apt-get update -qq && apt-get install -qq -y --no-install-recommends git unzip zip jq curl xz-utils >/dev/null
-          # Pinned by checksum: this job signs (nodejs.org's SHASUMS256.txt for v24.21.0).
+          # Pinned by checksum (nodejs.org's SHASUMS256.txt for v24.21.0).
           curl -fsSL -o /tmp/node.tar.xz https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz
           echo "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6  /tmp/node.tar.xz" | sha256sum -c -
           tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components 1
@@ -575,9 +588,6 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
 
-      # No caches in the job that signs (a poisoned SDK or ~/.gradle would run next to the keys):
-      # the SDK and Gradle's dependencies are fetched fresh, the tools zip pinned by checksum (its
-      # SHA-1 as Google's repository2-3.xml lists it: 5fdcc763663eefb86a5b8879697aa6088b041e70).
       - name: Android SDK
         run: |
           tools="$ANDROID_HOME/cmdline-tools"
@@ -593,7 +603,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           { echo "VERSION_NAME=${TAG#v}"; echo "STEM=ensydo-${TAG#v}-${SHA::7}"; } >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/out"
+          mkdir -p release-files
 
       - name: Install
         run: |
@@ -610,22 +620,13 @@ jobs:
           pnpm -C apps/android exec cap sync android
 
       - name: APK
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no Android signing secrets"; exit 1; fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ensydo\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
-          export ENSYDO_SIGNING="$RUNNER_TEMP/signing.properties" ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
           (cd apps/android/android && ./gradlew --no-daemon -q assemblePlayRelease)
-          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties"
-          pnpm -C apps/android exec tsx scripts/check-assets.ts \
-            "$PWD/apps/android/android/app/build/outputs/apk/play/release/app-play-release.apk" "$PWD/apps/web/build"
-          cp apps/android/android/app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/out/$STEM-play.apk"
-          gzip -9c apps/android/android/app/build/outputs/mapping/playRelease/mapping.txt > "$RUNNER_TEMP/out/$STEM-play-mapping.txt.gz"
+          apk=apps/android/android/app/build/outputs/apk/play/release/app-play-release-unsigned.apk
+          pnpm -C apps/android exec tsx scripts/check-assets.ts "$PWD/$apk" "$PWD/apps/web/build"
+          cp "$apk" "release-files/$STEM-play.apk"
+          gzip -9c apps/android/android/app/build/outputs/mapping/playRelease/mapping.txt > "release-files/$STEM-play-mapping.txt.gz"
 
       - name: Watch app needed
         id: wear
@@ -636,70 +637,107 @@ jobs:
       - name: Watch APK
         if: steps.wear.outputs.build == 'true'
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           WEAR_CODE: ${{ steps.wear.outputs.code }}
         run: |
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ensydo\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
-          export ENSYDO_SIGNING="$RUNNER_TEMP/signing.properties" ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          export ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
           (cd apps/android/android && ./gradlew --no-daemon -q :wear:assembleRelease)
-          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties"
-          cp apps/android/android/wear/build/outputs/apk/release/wear-release.apk "$RUNNER_TEMP/out/$STEM-wear.apk"
-          gzip -9c apps/android/android/wear/build/outputs/mapping/release/mapping.txt > "$RUNNER_TEMP/out/$STEM-wear-mapping.txt.gz"
+          cp apps/android/android/wear/build/outputs/apk/release/wear-release-unsigned.apk "release-files/$STEM-wear.apk"
+          gzip -9c apps/android/android/wear/build/outputs/mapping/release/mapping.txt > "release-files/$STEM-wear-mapping.txt.gz"
 
       - name: AAB
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no upload key secrets: no AAB"; exit 0; fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/upload.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/upload.properties"
-          export ENSYDO_SIGNING="$RUNNER_TEMP/upload.properties" ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
           (cd apps/android/android && ./gradlew --no-daemon -q bundlePlayRelease)
-          rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/upload.properties"
-          pnpm -C apps/android exec tsx scripts/check-features.ts \
-            "$PWD/apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab"
-          cp apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab "$RUNNER_TEMP/out/$STEM-play.aab"
+          aab=apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab
+          pnpm -C apps/android exec tsx scripts/check-features.ts "$PWD/$aab"
+          cp "$aab" "release-files/$STEM-play.aab"
 
       - name: Watch AAB
         if: steps.wear.outputs.build == 'true'
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
           WEAR_CODE: ${{ steps.wear.outputs.code }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "no upload key secrets: no watch AAB"; exit 0; fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/upload.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/upload.properties"
-          export ENSYDO_SIGNING="$RUNNER_TEMP/upload.properties" ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
+          export ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
           (cd apps/android/android && ./gradlew --no-daemon -q :wear:bundleRelease)
-          rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/upload.properties"
-          cp apps/android/android/wear/build/outputs/bundle/release/wear-release.aab "$RUNNER_TEMP/out/$STEM-wear.aab"
+          cp apps/android/android/wear/build/outputs/bundle/release/wear-release.aab "release-files/$STEM-wear.aab"
 
-      - name: Attach
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          ls -l "$RUNNER_TEMP/out"
-          node packages/release/src/gh-release.ts attach "$TAG" "$RUNNER_TEMP"/out/*
+      - name: Upload the unsigned files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: release-files
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
 
-  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24.
-  cli:
-    needs: [version, notes]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+  # Signs what `android` built (apps/android/scripts/sign.sh): the app signing key for the APKs,
+  # the upload key for the bundles (without it, no AAB). The keys only ever reach this job, which
+  # installs and builds nothing: the JDK's jarsigner, and apksigner and zipalign from Google's
+  # build-tools, fetched fresh (the tools zip pinned by checksum, as in `android`).
+  android-sign:
+    needs: [version, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
     permissions:
-      contents: write
+      contents: read
+    container:
+      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+    env:
+      ANDROID_HOME: /opt/android-sdk
+    steps:
+      - name: Tools
+        run: apt-get update -qq && apt-get install -qq -y --no-install-recommends git unzip curl >/dev/null
+
+      - name: Checkout the signing script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+          sparse-checkout: apps/android/scripts/sign.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Build tools
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools"
+          mkdir -p "$tools"
+          curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  /tmp/tools.zip" | sha256sum -c -
+          unzip -q /tmp/tools.zip -d "$tools" && mv "$tools/cmdline-tools" "$tools/latest"
+          "$tools/latest/bin/sdkmanager" --licenses < <(yes) >/dev/null
+          "$tools/latest/bin/sdkmanager" "build-tools;35.0.0" >/dev/null
+
+      - name: Download the unsigned files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: unsigned
+
+      - name: Sign
+        env:
+          APK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" bash apps/android/scripts/sign.sh unsigned signed
+
+      - name: Upload the signed files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: signed
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24.
+  cli:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     container:
       image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
@@ -716,28 +754,25 @@ jobs:
           pnpm --filter @ensydo/cli build
           node apps/cli/dist/ensydo.mjs help >/dev/null
 
-      - name: Attach
-        env:
-          TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" apps/cli/dist/ensydo.mjs
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: apps/cli/dist/ensydo.mjs
+          if-no-files-found: error
+          retention-days: 3
 
-  # The browser extensions: into vX.Y.Z and into the rolling pre-release `extension`, whose links
-  # stay the same (…/releases/download/extension/ensydo-extension.zip, -firefox.zip, .xpi). The
-  # .xpi is the Firefox build signed by Mozilla (unlisted), only with the AMO secrets.
+  # The browser extensions (attached to vX.Y.Z and to the rolling pre-release `extension`, whose
+  # links stay the same: …/releases/download/extension/ensydo-extension.zip, -firefox.zip, .xpi).
   extension:
-    needs: [version, notes]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: release
     permissions:
-      contents: write
+      contents: read
     container:
       image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    env:
-      SHA: ${{ needs.version.outputs.sha }}
-      TAG: ${{ needs.version.outputs.tag }}
     steps:
       # The tags: the extension's version is the release it's built from (git describe).
       - name: Checkout code
@@ -754,40 +789,96 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @ensydo/extension build
 
-      - name: Sign for Firefox
+      # dist/manifest.json: the version `gh-release.ts extension` publishes.
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension
+          path: |
+            apps/extension/dist/manifest.json
+            apps/extension/dist-firefox
+            apps/extension/ensydo-extension.zip
+            apps/extension/ensydo-extension-firefox.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  # The .xpi: the Firefox build signed by Mozilla (unlisted), only with the AMO secrets. Apart from
+  # the build, with only the extension's own tools installed (web-ext), not the workspace's.
+  extension-sign:
+    needs: [version, extension]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: AMO key
+        id: key
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
-          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then echo "No AMO API key: no signed .xpi"; exit 0; fi
+          if [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else echo "No AMO API key: no signed .xpi"; fi
+
+      - name: Install
+        if: steps.key.outputs.set == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @ensydo/extension
+
+      - name: Download the build
+        if: steps.key.outputs.set == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: apps/extension
+
+      - name: Sign for Firefox
+        id: sign
+        if: steps.key.outputs.set == 'true'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
           if [ -n "$DRY" ]; then echo "DRY: would sign the Firefox build"; exit 0; fi
           cd apps/extension
           if pnpm exec web-ext sign --channel unlisted --source-dir dist-firefox \
             --artifacts-dir signed --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"; then
             mv signed/*.xpi ensydo-extension.xpi
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "Signing failed: the release keeps its previous .xpi"
           fi
 
-      - name: Attach, and publish as `extension`
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          files=(apps/extension/ensydo-extension.zip apps/extension/ensydo-extension-firefox.zip)
-          [ ! -f apps/extension/ensydo-extension.xpi ] || files+=(apps/extension/ensydo-extension.xpi)
-          node packages/release/src/gh-release.ts attach "$TAG" "${files[@]}"
-          node packages/release/src/gh-release.ts extension "$SHA"
+      - name: Upload the .xpi
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-xpi
+          path: apps/extension/ensydo-extension.xpi
+          if-no-files-found: error
+          retention-days: 3
 
   # The Linux desktop app, a Flatpak bundle (apps/desktop/flatpak/README.md); flatpak-builder runs
   # in a privileged container of the runner's Docker.
   desktop:
-    needs: [version, notes]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    environment: release
     permissions:
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.version.outputs.tag }}
     steps:
@@ -817,24 +908,27 @@ jobs:
       - name: Flatpak
         run: apps/desktop/flatpak/build.sh "${TAG#v}"
 
-      - name: Attach
-        env:
-          TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" apps/desktop/flatpak/out/ensydo-*.flatpak
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop
+          path: apps/desktop/flatpak/out/ensydo-*.flatpak
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
 
   # The Windows app, an NSIS installer (apps/desktop/windows/README.md), cross-built with Wine.
   windows:
-    needs: [version, notes]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    needs: version
+    if: needs.version.outputs.release == 'true'
     # Not ubuntu-latest (26.04): there wine in this image fails ("wine: socket : Function not
     # implemented", release run 48453342937) or hangs (probe run 48462596529, Docker 29.4.2), while
     # on ubuntu-24.04 (Docker 28.0.4) it runs 64- and 32-bit programs (the NSIS installer is one).
     # Both have the same kernel with 32-bit support. lSFYxBRg's rehearsal.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    environment: release
     permissions:
-      contents: write
+      contents: read
     container:
       image: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
     env:
@@ -861,16 +955,131 @@ jobs:
       - name: Installer
         run: pnpm --filter @ensydo/desktop windows "${TAG#v}"
 
-      - name: Attach
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: apps/desktop/windows/out/ensydo-*-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  # The files onto the release once its text is there (`notes`): the one job after the tag that
+  # writes to the repo, and it installs and builds nothing. A build that failed is left out and
+  # the job goes red after attaching the others; "Re-run failed jobs" builds and attaches it again.
+  attach:
+    needs: [version, notes, android-sign, cli, extension, extension-sign, desktop, windows]
+    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    env:
+      SHA: ${{ needs.version.outputs.sha }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      # First: the server offers the release to phones once it has an APK.
+      - name: Download the Android app
+        if: ${{ !cancelled() && needs.android-sign.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: release-files/android
+      - name: Attach the Android app
+        if: ${{ !cancelled() && needs.android-sign.result == 'success' }}
         env:
           TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" apps/desktop/windows/out/ensydo-*-x64-setup.exe
+        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/android/*
 
-  # Google Play's internal testing: the App Bundles the android job attached (play.ts). Skipped
-  # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files).
+      - name: Download the CLI
+        if: ${{ !cancelled() && needs.cli.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: release-files/cli
+      - name: Attach the CLI
+        if: ${{ !cancelled() && needs.cli.result == 'success' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/cli/ensydo.mjs
+
+      - name: Download the extensions
+        if: ${{ !cancelled() && needs.extension.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: apps/extension
+      - name: Download the signed Firefox extension
+        if: ${{ !cancelled() && needs.extension.result == 'success' && needs.extension-sign.outputs.signed == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension-xpi
+          path: apps/extension
+      - name: Attach the extensions, and publish them as `extension`
+        if: ${{ !cancelled() && needs.extension.result == 'success' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          files=(apps/extension/ensydo-extension.zip apps/extension/ensydo-extension-firefox.zip)
+          [ ! -f apps/extension/ensydo-extension.xpi ] || files+=(apps/extension/ensydo-extension.xpi)
+          node packages/release/src/gh-release.ts attach "$TAG" "${files[@]}"
+          node packages/release/src/gh-release.ts extension "$SHA"
+
+      - name: Download the Flatpak
+        if: ${{ !cancelled() && needs.desktop.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop
+          path: release-files/desktop
+      - name: Attach the Flatpak
+        if: ${{ !cancelled() && needs.desktop.result == 'success' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/desktop/ensydo-*.flatpak
+
+      - name: Download the Windows installer
+        if: ${{ !cancelled() && needs.windows.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: release-files/windows
+      - name: Attach the Windows installer
+        if: ${{ !cancelled() && needs.windows.result == 'success' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/windows/ensydo-*-x64-setup.exe
+
+      - name: Every build attached
+        if: ${{ !cancelled() }}
+        env:
+          ANDROID: ${{ needs.android-sign.result }}
+          CLI: ${{ needs.cli.result }}
+          EXTENSION: ${{ needs.extension.result }}
+          EXTENSION_SIGN: ${{ needs.extension-sign.result }}
+          DESKTOP: ${{ needs.desktop.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          red=
+          for job in ANDROID CLI EXTENSION EXTENSION_SIGN DESKTOP WINDOWS; do
+            [ "${!job}" = success ] || { echo "::error::${job,,}: ${!job}"; red=1; }
+          done
+          [ -z "$red" ]
+
+  # Google Play's internal testing: the App Bundles `attach` put on the release (play.ts). Skipped
+  # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files). After the
+  # Android app's attach, whatever else `attach` had to leave out.
   play:
-    needs: [version, android]
-    if: ${{ !cancelled() && needs.android.result == 'success' && inputs.dry != 'true' }}
+    needs: [version, android-sign, attach]
+    if: ${{ !cancelled() && needs.android-sign.result == 'success' && (needs.attach.result == 'success' || needs.attach.result == 'failure') && inputs.dry != 'true' }}
     concurrency:
       group: play
     runs-on: ubuntu-latest
@@ -912,7 +1121,7 @@ jobs:
   # GitHub's "latest" (the site's releases/latest/download/… links) only once every file is on the
   # release: until then the one before stays latest, complete.
   latest:
-    needs: [version, notes, android, cli, extension, desktop, windows]
+    needs: [version, notes, attach]
     if: ${{ !cancelled() && !failure() && needs.notes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
