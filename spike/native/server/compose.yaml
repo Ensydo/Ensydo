@@ -10,6 +10,8 @@ services:
       ENSYDO_DATA_KEY: ${ENSYDO_DATA_KEY:?set a random 32-byte base64 key, e.g. openssl rand -base64 32}
       ENSYDO_APP_URL: http://localhost:${SPIKE_PORT:-8080}
       ENSYDO_FILES_DIR: /tmp/files
+      # The server answers 404 on unknown host names; the Android emulator reaches the host as 10.0.2.2.
+      ENSYDO_PASSKEY_ORIGINS: http://10.0.2.2:${SPIKE_PORT:-8080}
     ports:
       - '0.0.0.0:${SPIKE_PORT:-8080}:8080'
     tmpfs:
