@@ -1,0 +1,328 @@
+# The core's pattern
+
+How the Rust core talks to the apps, and how a feature is written in it. It replaces the trial
+of [ADR 001](adr-001-core-pattern.md) (our own pattern over Crux, decided at gate 1). Task
+vXFa3XyD. A parallel draft of the same task and its review contributed the read generation,
+reviving bytes by field name, ids that are never 0 and the byte-marker encoding.
+
+## In one paragraph
+
+The shell (web, Android, later iOS) sends the core an **event**. The core changes its model and
+returns **requests**: effects it wants the shell to carry out. A request the core waits on has an
+**id**; the shell carries it out and sends back an **answer** under that id. Whatever the core
+waits for is stored under that id as a plain value, a **waiting state**, so a test can compare
+it and a trace can replay it. The shell draws the **view**, which the core builds from its
+model. There is no async runtime, no callback into the shell and no hidden state: four types go
+in and out, and everything the core knows came in through them.
+
+## Crates
+
+| Crate                | What it holds                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ensydo-core`        | `Core`, the boundary types, the features, the trace and replay. Pure: no IO, no encoding, no `unsafe`. |
+| `ensydo-core-wasm`   | The web binding (wasm-bindgen): `Core` as a JS class. Encodes with `ensydo_types::parts`.              |
+| `ensydo-core-uniffi` | The native binding (UniFFI): `Core` as a Kotlin (and later Swift) object. The same encoding.           |
+
+`ensydo-core` depends on `ensydo-kernel` (records, merge, keys); never the other way. The kernel
+is a port of `packages/core` that must match TS byte for byte and runs under the WASM shim. The
+core is new: it owns the app's flows (what used to be `await`s in the web app and in Kotlin), so
+it has no TS twin to match, only behaviour. Keeping them apart keeps the parity rules and the
+shim out of the core, and the flows out of the kernel.
+
+## The boundary
+
+```rust
+pub struct Core { /* model, waiting, next id */ }
+
+impl Core {
+    pub fn new() -> Core;
+    /// An event from the shell; returns the requests that follow.
+    pub fn update(&mut self, event: Event) -> Vec<Request>;
+    /// The answer to request `id`; returns the requests that follow.
+    pub fn resolve(&mut self, id: RequestId, answer: Answer) -> Result<Vec<Request>, CoreError>;
+    /// What the shell draws.
+    pub fn view(&self) -> View;
+    /// The open requests and what each waits for.
+    pub fn waiting(&self) -> &BTreeMap<RequestId, Waiting>;
+}
+
+pub type RequestId = u32; // never 0; an open id is never handed out again
+pub struct Request { pub id: Option<RequestId>, pub effect: Effect } // id None: a notification
+
+pub enum Effect {
+    Storage(StorageOp), // answered with the Answer its op names
+    Sync(SyncOp),       // notification: there's something to push
+    Render,             // notification: read view(); at most one per call, always last
+}
+pub enum Answer {
+    Records { records: Vec<LocalRecord> },      // to BySpace (later Query)
+    Many { records: Vec<Option<LocalRecord>> }, // to GetMany: one per id, None when missing
+    Put { conflicts: Vec<String> },             // to PutIfUnchanged: ids whose rev or seq moved; none written then
+    Failed { message: String }, // to anything: the shell couldn't carry it out (quota, offline, …)
+}
+
+/// One variant per feature, holding that feature's own type.
+pub enum Event   { List(list::Event),   Complete(complete::Event) }
+pub enum Waiting { List(list::Waiting), Complete(complete::Waiting) }
+
+pub enum CoreError {
+    UnknownRequest { id: RequestId }, // answered twice, or never asked; nothing changes
+    WrongAnswer { id: RequestId },    // e.g. a Put answer to a GetMany; the flow ends
+}
+
+pub struct View { space_id: Option<String>, items: Vec<ViewItem>, loading: bool, error: Option<ViewError> }
+/// Codes with their values, so the shell words them in the user's language.
+pub enum ViewError { NotStored { id }, KeptChanging { id }, Shell { message } }
+```
+
+All of them derive `serde`, which fixes one JSON shape (`tests/slice.rs`
+`the_json_shapes_shells_switch_on` pins it). Every enum is tagged with its own field name, so
+nested ones never collide, and a notification's `id` is written as `null`:
+
+```json
+{ "feature": "list", "event": "open", "spaceId": "s1" }
+{ "id": 3, "effect": { "effect": "storage", "op": "getMany", "ids": ["a"] } }
+{ "id": null, "effect": { "effect": "render" } }
+{ "answer": "put", "conflicts": ["a"] }
+{ "answer": "failed", "message": "QuotaExceededError" }
+{ "spaceId": "s1", "items": [{ "id": "a", "title": "A", "done": true }], "loading": false,
+  "error": { "code": "keptChanging", "id": "a" } }
+```
+
+The core itself never encodes or decodes anything ([Encoding](#encoding)).
+
+**Inputs, not reads.** The time, HLC stamps and every stored record arrive in events and answers.
+The core reads no clock, no random source and no global (the crates' guardrails ban them). That
+is what makes a trace replayable.
+
+## A feature
+
+A feature is one state machine: a module (`src/features/<name>.rs`) with its `Event` type, its
+`Waiting` type and two functions over the shared `Model`:
+
+```rust
+pub fn update(model: &mut Model, event: Event, fx: &mut Effects<'_>);
+pub fn resolve(model: &mut Model, waiting: Waiting, answer: Answer, fx: &mut Effects<'_>)
+    -> Result<(), WrongAnswer>;
+
+impl Effects<'_> {
+    /// Asks the shell for `effect`; its answer comes back to `resolve` with `then`.
+    pub fn ask(&mut self, effect: Effect, then: crate::Waiting);
+    /// A notification (no answer).
+    pub fn tell(&mut self, effect: Effect);
+    /// The view changed. Call it freely: the shell gets one Render, last.
+    pub fn render(&mut self);
+}
+pub struct WrongAnswer; // the answer doesn't fit what the flow waited for
+```
+
+`Effects` is one call's outbox: `ask` takes the next id no open request has (ids wrap after
+`u32::MAX` and skip the open ones), keeps `then` under it, and queues the request. When the call
+returns `Ok`, the core commits the new waiting states and sends the requests; on `Err` it sends
+nothing of them. A feature never sees an id.
+
+**Routing answers.** The core keeps one map, `RequestId → Waiting`. `resolve(id, answer)` takes
+the entry out and matches its variant to the feature that asked (one arm per feature in
+`core.rs`). An answer always reaches the flow that asked, and a second answer to the same id is
+refused.
+
+**Composing.** Features share the `Model`; each of its fields says which feature writes it.
+Completing a task writes the record back into the open list's records, which the list's view
+shows. A feature may also call another feature's public functions directly (`complete` uses the
+`list` module's error); there's no event bus inside the core. Adding a feature touches four
+lines outside its module: a variant in `Event`, a variant in `Waiting`, and its arms in
+`Core::update` and `Core::resolve`. No trait, no macros, no `dyn`, no generics.
+
+**Derived, not counted.** What can be read off the waiting map isn't stored twice: the view's
+`loading` is "a read of the open list is waiting". A dropped flow can't leave a counter behind.
+
+**Writes win over older reads.** Answers come in any order, so a list read that started before a
+completion can arrive after it, with the old record. The list keeps whichever version of a
+record has the higher `rev` (`records::newest`), and a completion written while the list is
+still loading is kept until the read arrives.
+
+### The slice's two features
+
+- `list`: `Open { space_id }` → `Storage(BySpace)`, waiting `Read { space_id }`. The answer
+  becomes the open list's tasks if it's for the current opening (`Read` carries a generation:
+  opening s1, s2, s1 drops the first read of s1); otherwise it's dropped, a
+  failure too.
+- `complete`: `Complete { id, now, stamp }` → `GetMany [id]`, waiting `Read { task, attempt }`;
+  then `PutIfUnchanged` over the rev and seq it read, waiting `Write { task, attempt, record }`; on a
+  conflict read again, at most 3 reads, then `KeptChanging` in the view. A written task goes
+  into the open list, then `Render` and `Sync(PushSoon)`.
+
+## The driver contract
+
+What every shell's loop must do (web: about 15 lines of TS; Kotlin the same):
+
+1. **Answer every request that has an id, exactly once,** even when the answer can't matter any
+   more (the user left the list). An unanswered request stays waiting, and so does what the view
+   derives from it (`loading`). An exception while carrying an effect out is answered as
+   `Answer::Failed`, never left unanswered. There is no cancelling: a list left while it's read
+   still costs its read.
+2. **Never answer a request without an id** (`Render`, `Sync`): they're notifications.
+3. **Any order, any time.** Answers may come back in any order and interleaved with new events.
+   Requests in one batch are independent; a flow that needs order waits for an answer before it
+   asks the next thing. So the shell may run a batch's effects concurrently.
+4. **Not re-entrant.** `update` and `resolve` take `&mut self`: one call at a time, never from
+   inside another. A shell whose store answers synchronously queues the answer and calls
+   `resolve` after the current call returned (the TS and Kotlin loops work through a queue).
+   UniFFI's objects are shared, so the native binding holds the core behind a `Mutex`.
+5. **An answer the binding can't decode** (bad JSON, a marker outside the buffer) leaves its
+   request open: answer the same id again, with `failed`.
+6. **One core, its own ids.** An answer goes to the core object that asked. After a reload (a
+   new WASM instance, Android restarting the process) the shell drops the answers it still had
+   for the old core.
+7. **Stale answers** are the core's business: an answer for a list that's no longer open is
+   accepted and dropped. Only a mistake of the shell's is a `CoreError`; the shell logs it and
+   reads the view, which may show the ended flow's error.
+8. **Render** comes last in a batch, at most once: read `view()` after handling the batch.
+
+## Errors without panics
+
+- The crates' lints deny `unwrap`, `expect`, `panic!`, indexing and the rest (`crates/AGENTS.md`).
+- Failures of the world (a missing record, a full disk, a task that keeps changing) are model
+  state: they end in the view as a `ViewError` code, never in `Err`. The shell translates them.
+- Mistakes of the shell's are `CoreError`. An unknown id changes nothing. For the wrong kind of
+  answer, the feature's fallback arm puts an error in the view and returns `WrongAnswer`
+  before asking for anything; the core drops the flow and returns the error. The fallback arm
+  changes nothing else in the model.
+- Messages never hold content: an error names a record by id, not by title.
+- A binding adds its own error for what it decodes (bad JSON) and turns `CoreError` into a JS
+  `Error` or a Kotlin exception.
+
+## Storage effects
+
+`StorageAdapter`'s async methods (`packages/core/src/sync/storage.ts`, ported as a trait in
+`ensydo-kernel/src/sync/storage.rs`) become effects, each with one answer, each run by the shell
+in one transaction of its store (Dexie on the web, SQLite on native). Records are the kernel's
+`LocalRecord`. `modify(ids, fn)` becomes read, compute in the core, then a compare-and-set
+(`PutIfUnchanged`): [ADR 001](adr-001-core-pattern.md#the-storage-boundary) explains why. It
+compares `rev` and `seq` both, because the engine's push acknowledgement and its merge into a
+clean record change `seq` without bumping `rev`; checking `rev` alone would write over them. A
+write that changes neither (only the pending queue) still slips through; the fix that closes it
+for good is a counter the store bumps on every put, compared instead of both.
+
+```rust
+pub enum StorageOp {
+    BySpace { space_id: String },        // → Records
+    GetMany { ids: Vec<String> },        // → Many (None for missing)
+    PutIfUnchanged { rows: Vec<PutRow> },      // → Put { conflicts }; all rows or none
+    // Not built yet; added by the feature that first needs it:
+    // Query { index: Index },            // → Records (all, listRecords, hot, cold, childrenOf, dirty, pending, …)
+    // Count { index: Index },            // → Count
+    // Remove { ids },                    // → Done
+    // RemoveIfRev { revs },              // → Removed { changed }
+    // GetMeta { key }, SetMeta { key, value }, SetMetaIf { key, expected, value }, // → Meta, Done, Put
+    // Clear,                             // → Done
+}
+pub struct PutRow { pub base_rev: u64, pub base_seq: u64, pub record: LocalRecord } // as read; 0 when missing
+```
+
+Answers are one flat enum (`Records`, `Many`, `Put`, `Failed`, more with new effects): a shell
+switches on one field.
+
+An op enters the enum with the first feature that uses it, so no shell implements an effect
+nothing asks for.
+
+## Encoding
+
+The core's API is typed Rust values and the core never encodes. Both bindings speak **JSON plus
+one byte buffer**, in both directions (decided after a benchmark: 1,000 records with 1–4 KB
+ciphertexts answer in 12 ms this way, against 50 ms as JSON with base64 and 25 ms as typed
+values, which cross the boundary one field at a time):
+
+```text
+web:    update(json: string, bytes: Uint8Array): Message       // Message { json, bytes }
+        resolve(id: number, json: string, bytes: Uint8Array): Message
+        view(): string
+native: fun update(json: String, bytes: ByteArray): Message
+        fun resolve(id: UInt, json: String, bytes: ByteArray): Message
+        fun view(): String
+```
+
+- **Bytes.** Every ciphertext (`ServerRecord.ciphertext`, so a `LocalRecord`'s `pending` too) is
+  written into the buffer and appears in the JSON as `{"$bytes":[offset,length]}`. A shell does
+  the same with a `JSON.stringify` replacer and a reviver (Kotlin likewise). It revives **by
+  field name** (`ciphertext`), never by shape, so a decrypted payload that happens to hold a
+  `$bytes` key stays text.
+- **How.** `ensydo_types::parts::{to_parts, from_parts}`. The byte fields say
+  `#[serde(with = "crate::parts::bytes")]`: inside a parts call they write and read markers
+  through a buffer the call keeps in a thread-local (serde has no other way to reach one field
+  deep inside derived types and internally tagged enums), set and cleared by a guard; outside
+  one they behave exactly as `serde_bytes`, so MessagePack (`wire`) and the fixtures don't
+  change. Rust checks every marker against the buffer: an error, never a panic. A nested parts
+  call is an error.
+- **Floats:** the workspace's `serde_json` has `float_roundtrip` (and `preserve_order`), so a
+  payload's floats come back unchanged after the core rewrote it.
+- **Numbers:** `rev` and `seq` are `u64`; JS reads them exactly up to 2^53.
+- **TS types** come from tsify (`json` feature) with the web shell's real integration, in a crate
+  of their own: tsify's `js` and `json` features would unify with the shim's into
+  `T | undefined` for nulls. **Native** moves to UniFFI records once the Kotlin and Swift shells
+  grow, for the generated types, not for speed. Either way only the binding changes.
+
+## Tests, traces and replays
+
+Every test of the logic is in Rust, and has one shape: inputs in, requests and views out.
+
+```rust
+pub enum Input { Event(Event), Answer { id: RequestId, answer: Answer } }
+pub struct Step { pub input: Input, pub output: Result<Vec<Request>, CoreError>, pub view: View }
+
+impl Core { pub fn step(&mut self, input: Input) -> Step; } // update or resolve, then view
+/// Runs inputs through a fresh core.
+pub fn run(inputs: impl IntoIterator<Item = Input>) -> Vec<Step>;
+/// Runs a trace's inputs again: Err(Divergence { index, expected, got }) at the first step
+/// whose output or view differs.
+pub fn replay(trace: &[Step]) -> Result<(), Divergence>;
+```
+
+- **Unit tests** script inputs and compare requests, views and the waiting map
+  (`ensydo-core/tests/slice.rs`).
+- **Traces** serialize. Every host input arrives as an `Input` (the same seam R2 cut into the TS
+  core for the shim: clock, zone and randomness are passed in), so a trace is a complete
+  recording, and `replay` reproduces it. Traces hold decrypted records, so they're for tests and
+  developer builds only, never a log; a redacted form for bug reports comes when one is needed.
+- **Shell tests** (vitest for `ensydo-core-wasm`, a JVM test for `ensydo-core-uniffi`) test only
+  the binding and the shell's half of storage: their stores answer the effects.
+
+## Hosting the sync engine
+
+R4 ported the sync engine (`ensydo-kernel/src/sync/engine/`, about 7,000 lines) as `async` code
+generic over three traits the shell implements: `StorageAdapter` (20 methods, `modify` with a
+closure), `Transport` (pull, push, forget, files) and `Shell` (the clock, random bytes,
+`onStatus`/`onReceived`, `beforeMerge`, `rejoinMoved`). It holds its state in `RefCell`s behind
+`&self`, so the web can call `write` while a sync runs, and it has about 380 `.await`s. It must
+join the core in phase 2, because the shells shouldn't each host it. Three ways:
+
+|                               | (a) The engine becomes feature state machines                                                                        | (b) The core hosts the async engine                                                                                                                                                                                                                                                                                                                                                   | (c) The engine stays beside the core, in the shell                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How                           | Every `.await` becomes a `Waiting` variant; sync, push, pull, receive, backup… become features                       | The core owns the engine (`Rc<SyncEngine>`) and implements its three traits: each call becomes a request, and its future waits for the answer. A small executor (no dependency, no `unsafe`) polls the engine's futures whenever an answer comes in, then re-polls the others until none makes progress, because the engine's own locks (`gate.rs`) wake futures that no answer would | Each shell runs the kernel's engine itself: on the web as the shim does today (WASM with JS promises), on native through UniFFI async with foreign traits; features tell it through `Sync` notifications |
+| R4's code kept                | The pure parts (merge, record crypto, keyring math); the flow, the bigger part, is rewritten (no measured share yet) | All of it                                                                                                                                                                                                                                                                                                                                                                             | All of it                                                                                                                                                                                                |
+| Waiting states                | Data, everywhere                                                                                                     | Data for features that don't write; the engine's, and so any feature that writes through `write_many` (HLC, history, size check), are futures: "waits for request N", not inspectable. That is the ADR's argument against Crux, coming back for this part                                                                                                                             | Outside the core                                                                                                                                                                                         |
+| Clock and randomness mid-flow | Inputs, as now                                                                                                       | Every answer carries the time, so `wall()` and the merge timings (`before_merge`, `PullStats`) stay real; random bytes from a ChaCha20 stream seeded fresh per core by the shell, never stored or traced (a stored seed re-derives every key made with it)                                                                                                                            | The shell's own                                                                                                                                                                                          |
+| Parity with TS                | Re-proven for every step                                                                                             | Kept: the shim's engine tests keep passing on the same code                                                                                                                                                                                                                                                                                                                           | Kept                                                                                                                                                                                                     |
+| What else moves               | Everything the engine calls                                                                                          | `repo/moved.ts` (`rejoin_moved` calls the engine back while it holds `sync_lock`), and `open_records` stays in the core (its jobs hold keys, which mustn't reach a request or a trace)                                                                                                                                                                                                | Nothing, but the flows that write (completing a task needs `write_many` and the HLC) end up run by the shell too: the core can't own them                                                                |
+| Cost                          | A second port of the engine's flow, and a second parity effort                                                       | The executor, three trait impls (`modify(ids, f)` becomes read, `f`, `PutIfUnchanged`, retry; `modify_in_steps` too, or its stepping is lost), the moved-records port                                                                                                                                                                                                                 | Every shell writes the trait glue (UniFFI async callbacks in Kotlin and Swift); two patterns side by side                                                                                                |
+
+**Recommendation: (b),** after a spike. It keeps R4's engine and its parity tests as they are,
+gives every shell the same boundary (requests and answers, nothing async), and leaves new
+features as data. It costs inspectable waiting states for the engine and for whatever writes
+through it; replays stay exact, because the inputs are still the trace's. (c) looks cheapest,
+but it leaves the writing flows in the shells, which is what the core is for. The spike takes
+one path (push) and must show: two `sync()`s at once finishing, a `write` during a sync going on
+without answers of its own, a compare-and-set against a push acknowledged meanwhile, and
+`modify_in_steps` keeping its steps. If the async code fights the executor, (a) per path
+remains possible, and the shells' boundary doesn't change.
+
+## What isn't decided here
+
+- **The sync engine:** (b), decided by the orchestrator 2026-12-13, spike pending (its own task).
+- **The HLC** moves into the core with the sync engine. Until then the shell passes the stamp,
+  and saving the clock (`saveClock`) stays with the shell's engine that made it.
+- **Starting up**: keys, device and lock state come in through an event of their own with the
+  first feature that needs them; key material stays out of `Debug` and traces.
+- **Where the core runs on the web** (a worker or the main thread) and **partial views** for big
+  lists: `view()` returns the whole view for now. The numbers are in the pull request.
+- **Dismissing errors**: a new `Open` clears the error; a dismiss event comes with the UI.
