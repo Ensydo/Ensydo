@@ -189,8 +189,11 @@ What every shell's loop must do (web: about 15 lines of TS; Kotlin the same):
   before asking for anything; the core drops the flow and returns the error. The fallback arm
   changes nothing else in the model.
 - Messages never hold content: an error names a record by id, not by title.
-- A binding adds its own error for what it decodes (bad JSON) and turns `CoreError` into a JS
-  `Error` or a Kotlin exception.
+- A binding adds its own errors for what it decodes and encodes and turns `CoreError` into a JS
+  `Error` or a Kotlin exception, with a code a shell switches on: `decode` (answer the same id
+  again with `failed`, rule 5), `unknownRequest` and `wrongAnswer` with the id (log it, read the
+  view), `encode` (never in practice). On the web the `Error`'s message is that JSON
+  (`{"error":"decode","message":…}`); in Kotlin each is a `CoreException` subclass.
 
 ## Storage effects
 
@@ -244,9 +247,10 @@ native: fun update(json: String, bytes: ByteArray): Message
 
 - **Bytes.** Every ciphertext (`ServerRecord.ciphertext`, so a `LocalRecord`'s `pending` too) is
   written into the buffer and appears in the JSON as `{"$bytes":[offset,length]}`. A shell does
-  the same with a `JSON.stringify` replacer and a reviver (Kotlin likewise). It revives **by
-  field name** (`ciphertext`), never by shape, so a decrypted payload that happens to hold a
-  `$bytes` key stays text.
+  the same with a `JSON.stringify` replacer and a walk over the parsed JSON (Kotlin likewise). It
+  revives **by field name** (`ciphertext`), never by shape, and never inside decrypted content
+  (`payload`, `synced`): a payload that happens to hold a `ciphertext` or `$bytes` key stays
+  text.
 - **How.** `ensydo_types::parts::{to_parts, from_parts}`. The byte fields say
   `#[serde(with = "crate::parts::bytes")]`: inside a parts call they write and read markers
   through a buffer the call keeps in a thread-local (serde has no other way to reach one field

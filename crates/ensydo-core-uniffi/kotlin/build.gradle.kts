@@ -14,7 +14,7 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
-// The bindings uniffi-bindgen wrote (trial-kotlin.sh), and where the Rust library is.
+// The bindings uniffi-bindgen wrote (core-kotlin.sh), and where the Rust library is.
 sourceSets["test"].kotlin.srcDir(layout.buildDirectory.dir("generated/uniffi"))
 
 tasks.test {

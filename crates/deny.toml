@@ -40,7 +40,7 @@ allow-wildcard-paths = true
 skip = [
   # curve25519-dalek's SIMD backend derives with syn 2 (curve25519-dalek-derive, a proc macro);
   # serde and thiserror are on syn 3. Nothing of either ships in a build.
-  # tsify's derive macro (ensydo-wasm, the test shim) and UniFFI's macros (ensydo-trial-uniffi)
+  # tsify's derive macro (ensydo-wasm, the test shim) and UniFFI's macros (ensydo-core-uniffi)
   # are on syn 2 as well.
   { crate = "syn@2.0.119", reason = "x25519-dalek's, tsify's and UniFFI's build-time macros; nothing ships" },
 ]
