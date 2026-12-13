@@ -45,7 +45,8 @@ class Conflict extends Error {}
 /**
  * The shell's half of the storage boundary: each operation against a `StorageAdapter`.
  * `putIfRev` is a compare-and-set on `rev` inside one `modify` (one transaction): every row is
- * checked, and a throw from the last `fn` call aborts it when one had moved, so nothing is written.
+ * checked, and a throw from the last `fn` call aborts it when one had moved, so nothing is written
+ * (`modify` calls `fn` once per ID, in order, before writing: MemoryStorage and DexieStorage).
  */
 async function answer(storage: StorageAdapter, op: Op): Promise<Output> {
   try {
@@ -63,7 +64,8 @@ async function answer(storage: StorageAdapter, op: Op): Promise<Output> {
             const row = rows.get(id)!;
             if ((cur?.rev ?? 0) !== row.baseRev) conflicts.push(id);
             if (id === ids.at(-1) && conflicts.length) throw new Conflict();
-            return row.record;
+            // `pending` holds bytes (its ciphertext), which JSON can't carry: the shell keeps its own.
+            return { ...row.record, pending: cur?.pending ?? null };
           });
         } catch (e) {
           if (!(e instanceof Conflict)) throw e;
@@ -200,6 +202,23 @@ describe.skipIf(!binding && !required)('the Rust trial cores from TS', () => {
 });
 
 describe('the shell side of putIfRev', () => {
+  it("keeps the stored record's pending version, bytes and all", async () => {
+    const storage = await seeded();
+    const ciphertext = new Uint8Array([1, 2, 255]);
+    const pending = { id: 'a', ciphertext } as unknown as LocalRecord['pending'];
+    await storage.modify(['a'], (cur) => cur && { ...cur, pending });
+    // What a record looks like after a trip through the core: bytes as a JSON object.
+    const back = JSON.parse(JSON.stringify({ ...item('a', 'First!', 'a0', 2), pending }));
+    expect(await answer(storage, { op: 'putIfRev', rows: [{ baseRev: 1, record: back }] })).toEqual(
+      { output: 'put', conflicts: [] },
+    );
+    const stored = await storage.get('a');
+    expect(stored!.rev).toBe(2);
+    expect((stored!.pending as unknown as { ciphertext: Uint8Array }).ciphertext).toEqual(
+      ciphertext,
+    );
+  });
+
   it('writes all rows or, when one rev moved, none', async () => {
     const storage = await seeded();
     const a = { ...item('a', 'First!', 'a0', 2), dirty: true };

@@ -14,14 +14,15 @@ Why, in plain words:
   JSON events, requests with ids, answers. The TS test and the Kotlin test drive both with the
   same code. The boundary is what costs the shells work, and Crux doesn't make it any easier.
 - **Ours is smaller and faster.** The web build is 26 % smaller gzipped (59 KB vs 80 KB), a call
-  takes 6 µs against 10.5 µs, and `crux_core` brings about 23 more crates.
+  takes about 6 µs against 10, and `crux_core` brings about 23 more crates.
 - **Crux doesn't fit our guardrails as it comes.** Its macros pull in a second `syn`, which
   `deny.toml` refuses, so the trial writes its effect type by hand: the part of Crux that saves
   the most typing. Its runtime holds locks and `expect()`s on them. Its bridge depends on
   `bincode` 1, which is unmaintained. It is at 0.20 and its API has changed shape twice.
 - **Our continuations are data.** In our pattern, the remaining steps of a feature are a value
-  (`Waiting::Write { record, attempt }`). That value can be printed, compared in a test, and
-  replayed (R2's replayable core). In Crux they are futures, which can't be inspected.
+  (`Waiting::Write { record, attempt }`, read with `OwnCore::waiting`). A test compares it
+  and serializes it (`the_own_cores_waiting_states_are_values`), and a replay can record it
+  (R2's replayable core). In Crux they are futures, which can't be inspected.
 
 What it costs: flows with many steps (the sync engine: pull pages, merge, push batches, retry)
 become explicit state machines rather than `async` code. If the sync port (R4, phase 2) shows
@@ -31,7 +32,8 @@ the boundary stays the same. So the decision can be revisited.
 **The storage boundary:** `StorageAdapter`'s 20 async methods become storage _effects_ that the
 shell fulfils (Dexie on the web, SQLite on native). `modify(ids, fn)` becomes read, compute in
 the core, then a **compare-and-set on `rev`** (`PutIfRev`). The full mapping is
-[below](#the-storage-boundary). Both test shells run it against the real TS `MemoryStorage`.
+[below](#the-storage-boundary). The web shell's test runs it against the real TS `MemoryStorage`;
+the Kotlin shell's test runs it against a map.
 
 ## What was built
 
@@ -42,14 +44,15 @@ push.
 
 |                                                       | Our pattern (`own.rs`) | Crux 0.20 (`crux.rs`)                                             |
 | ----------------------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
-| Code (lines, no comments)                             | 144                    | 212 (89 of them are the hand-written effect type and id registry) |
+| Code (lines, no comments)                             | 158                    | 223 (89 of them are the hand-written effect type and id registry) |
 | Shared logic and boundary                             | 74 + 99, used by both  |                                                                   |
-| WASM, gzipped (raw), `wasm-budget.txt` probes         | **59,319** (161,806)   | 80,436 (233,190)                                                  |
-| One call from JS (update or resolve, JSON in and out) | **6.2 µs**             | 10.5 µs                                                           |
+| WASM, gzipped (raw), `wasm-budget.txt` probes         | **59,265** (161,995)   | 80,424 (233,413)                                                  |
+| One call from JS (update or resolve, JSON in and out) | **5.6 µs**             | 10.0 µs                                                           |
 | Open a 1,000-item list and read the view              | 3.1 ms                 | 3.2 ms                                                            |
 | Crates it adds                                        | 0                      | ~23 (futures, crossbeam, facet, bincode 1, …)                     |
 
-The calls were measured in Node 22 on the CI-class VM.
+The timings come from `crates/dev/trial-bench.mjs` (Node 22, median of runs on one machine);
+they vary by machine, the ratio holds.
 
 - `crates/ensydo-trial/tests/slice.rs`: both cores through 11 scenarios, which must give
   identical requests and views. The JSON boundary is pinned there too.
@@ -77,15 +80,16 @@ The calls were measured in Node 22 on the CI-class VM.
 - **JSON at the boundary** is a choice the trial makes for both. The other options: typed
   UniFFI records or `tsify` types (no parsing, but two generated type layers to keep in step),
   or Crux's bincode with generated types (the dependency we'd rather drop). JSON is fast enough
-  (6 µs a call), readable in logs, and the shells already speak it.
+  (about 6 µs a call), readable in logs, and the shells already speak it.
 
 ## Testing story
 
 Both cores are pure: a test is "send event, look at the requests, answer them, look at the
 view", with no runtime and no mocks (`tests/slice.rs`). Crux adds nothing here that we need.
 `crux_core::testing` would need its `testing` feature and gives roughly the same driver loop.
-Ours has one extra: the waiting states are plain values, so a replay or fuzz test can also check
-what a core _waits for_. The shells' tests (vitest, JUnit) only test the binding and the
+Ours has one extra: the waiting states are plain values, so a test can also check what a core
+_waits for_ (`the_own_cores_waiting_states_are_values`), and `both_cores_answer_a_script_identically`
+runs one script through both cores and compares every request, id included, and every view. The shells' tests (vitest, JUnit) only test the binding and the
 storage half. The logic is tested once, in Rust.
 
 ## What each choice costs later
@@ -141,6 +145,19 @@ and what to write, including the merge (the kernel port).
 the core may not use it) can answer the storage effects for Android, iOS and desktop alike, so
 the SQLite code is written once. Kotlin and Swift then only pass on the effects they own (UI,
 notifications, network). That is a phase 2 decision; the effect shape above works either way.
+
+## Known gaps the kernel port has to close
+
+- **Bytes don't cross as JSON.** A record's `pending` holds a ciphertext (`Uint8Array`). The
+  trial treats it as opaque, and the shell keeps its own copy on write (`rust-trial.test.ts`
+  tests this). The kernel needs a real encoding for bytes at the boundary (base64, or typed
+  bindings).
+- **Floats:** `serde_json` without `float_roundtrip` may write a non-integer one ULP off after
+  the core rewrites a payload. The kernel's payload types (`ensydo-types`) decide this.
+- **Every request with an id must be answered,** even a stale one: an unanswered request stays
+  waiting, and the view keeps loading. The shells' driver loops do this.
+- **Superseded lists:** a late answer for a list that is no longer open is dropped, its error
+  too.
 
 ## Open questions for gate 1
 

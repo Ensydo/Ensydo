@@ -20,6 +20,7 @@ on:
       - 'crates/**'
       - '.github/workflows/rust.yml'
       - 'packages/core/src/rust-trial.test.ts'
+      - 'packages/core/src/sync/storage.ts'
   pull_request:
     branches:
       - main
@@ -27,6 +28,7 @@ on:
       - 'crates/**'
       - '.github/workflows/rust.yml'
       - 'packages/core/src/rust-trial.test.ts'
+      - 'packages/core/src/sync/storage.ts'
   workflow_dispatch:
 
 defaults:
