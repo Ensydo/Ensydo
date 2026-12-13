@@ -15,5 +15,11 @@ users until the switch. Its rules ([crates/AGENTS.md](../../crates/AGENTS.md)) a
   protocol, proven by fixtures TS writes and Rust must write back byte for byte. **Why:** every
   later crate builds on these types, and byte parity is what lets Rust and TS clients sync with
   each other during the switch.
+- **Crypto in Rust comes from RustCrypto,** byte-compatible with what libsodium writes today
+  (XChaCha20-Poly1305, X25519, Argon2id…), with `zeroize` and `subtle`; `deny.toml` bans the
+  libsodium bindings and the other stacks (openssl, ring). The TS apps keep libsodium (AGENTS.md's
+  crypto rule) until they move to the Rust core. **Why:** pure Rust builds for wasm32 and Android
+  without a C toolchain, and one well-reviewed family of crates keeps the ported crypto auditable;
+  the fixtures prove the bytes match libsodium's.
 - **Not a required check:** rust.yml runs only when `crates/` or the workflow changes. **Why:** a
   path-filtered required check would wait forever on other pull requests (as Android unit).

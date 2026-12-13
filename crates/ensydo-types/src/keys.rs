@@ -1,5 +1,7 @@
-//! Key blobs and their slots (`packages/core/src/protocol.ts`), JSON on the wire (GET and PUT
-//! /api/keys, the password login), in their valibot schema's field order.
+//! Key blobs and their slots (`packages/core/src/protocol.ts`), JSON, in their valibot schema's
+//! field order: as the client writes them (PUT /api/keys) and as they're sealed. GET /api/keys
+//! answers with the blob as Postgres' `jsonb` stored it, which reorders keys (shorter first):
+//! the same values, other bytes.
 
 use serde::de::{Error as _, Unexpected};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -96,7 +98,7 @@ pub struct KeyBlob {
     pub recovery: RecoverySlot,
 }
 
-/// `KeysResponse`: GET /api/keys.
+/// `KeysResponse`: GET /api/keys (its values; see the module doc for its key order).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeysResponse {
     /// The blob.
@@ -105,7 +107,8 @@ pub struct KeysResponse {
     pub rev: u64,
 }
 
-/// `PutKeysSchema`: PUT /api/keys. `rev` 0 creates the blob, otherwise it must match.
+/// `PutKeysSchema`: PUT /api/keys, byte for byte. `rev` 0 creates the blob, otherwise it must
+/// match.
 pub type PutKeys = KeysResponse;
 
 /// `LoginParamsSchema.labels`: `v.picklist([1, 2])`.

@@ -3,11 +3,12 @@
 
 use std::path::PathBuf;
 
-use ensydo_types::keys::{KeysResponse, LoginParams};
+use ensydo_types::keys::{LoginParams, PutKeys};
 use ensydo_types::payload::{PAYLOAD_TYPES, Payload, parse_payload};
 use ensydo_types::protocol::{
     ForgetRequest, ForgetResponse, PullRequest, PullResponse, PushRequest, PushResponse,
 };
+use ensydo_types::wire::{decode_wire, encode_wire};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -18,9 +19,7 @@ fn json<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Vec<u8>, Error>
 }
 
 fn msgpack<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    Ok(rmp_serde::to_vec_named(&rmp_serde::from_slice::<T>(
-        bytes,
-    )?)?)
+    Ok(encode_wire(&decode_wire::<T>(bytes)?)?)
 }
 
 /// Parses a fixture as its type and writes it again.
@@ -30,7 +29,7 @@ fn round_trip(name: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
         "payload" => Ok(serde_json::to_vec(&parse_payload(std::str::from_utf8(
             bytes,
         )?)?)?),
-        "KeysResponse" => json::<KeysResponse>(bytes),
+        "PutKeys" => json::<PutKeys>(bytes),
         "LoginParams" => json::<LoginParams>(bytes),
         "PullRequest" => msgpack::<PullRequest>(bytes),
         "PullResponse" => msgpack::<PullResponse>(bytes),
