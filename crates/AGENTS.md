@@ -159,8 +159,14 @@ there's none yet. That's the target for every port, from day one.
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
   a class). Tests that only need ported code then pass, without a change to them. The logic goes
-  in `ensydo-kernel`; `ensydo-wasm` only converts values (`tsify::Ts` for objects) and reads the
-  host (the clock).
+  in `ensydo-kernel`; `ensydo-wasm` only converts values and reads the host (the clock and random
+  bytes through `host.ts`, so a test's `setHost` reaches Rust: `host::HostRandom`).
+- **Bindings** live in `src/bind/<module>.rs`, one file per TS module, listed in `src/bind.rs`;
+  `src/convert.rs` has the conversions: bytes as `Uint8Array`, Promises for async TS functions
+  (`settled`, or `promise` for one that awaits a JS callback), payloads through `JSON.stringify`
+  and `JSON.parse` (`json_in`, `json_out`, so JS's numbers and dropped `undefined`s hold), and
+  `error(name, message)`, which throws the core's own error class (`runtime.ts` hands them over).
+  A TS function returning `null` returns `JsValue::NULL` (an `Option` would be `undefined`).
 - **What's swapped** (`shim/plugin.ts`): only what a test file or a test helper (`HELPERS`:
   `test-world.ts`, `fuzz.ts`, …) imports; the real TS a stand-in imports stays TS. Constants and
   schemas pass through as data, so a few tests pass with nothing ported; so do the core's
@@ -168,7 +174,7 @@ there's none yet. That's the target for every port, from day one.
   functions is swapped function by function (`<module>__<export>_<key>`). A WASM class that lacks
   some of the TS class's methods throws NotPorted for those, so a class can be ported in steps.
   `SHELL` lists what stays TS because the shell does it in the end (the fake server,
-  `MemoryStorage`, loading libsodium).
+  `MemoryStorage`, loading libsodium, `encoding.ts`'s UTF-8 and byte arrays).
 - `ensydo-wasm` is a binding crate, but `forbid(unsafe_code)` holds for it too: what wasm-bindgen
   generates passes the lint.
 

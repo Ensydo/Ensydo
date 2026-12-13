@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 import * as host from '../../../packages/core/src/host.ts';
+import * as keys from '../../../packages/core/src/keys.ts';
+import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
 import { portName } from './plugin.ts';
 
 wasm.initSync({
@@ -13,6 +15,15 @@ wasm.initSync({
 
 // The same module instance the tests import (plugin.ts SHELL), so their setHost reaches Rust.
 wasm.installHost(host);
+
+// The core's error classes, the same instances the tests import (the real modules: runtime.ts
+// isn't a test), so a port throws what `toThrow(X)` checks for.
+const errorClasses = Object.fromEntries(
+  [...Object.entries(keys), ...Object.entries(recordCrypto)].filter(
+    ([, v]) => typeof v === 'function' && v.prototype instanceof Error,
+  ),
+);
+wasm.installErrors(errorClasses);
 
 const ports = wasm as unknown as Record<string, unknown>;
 
