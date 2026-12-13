@@ -10,7 +10,7 @@ use ensydo_types::wire::{decode_wire, encode_wire};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let json = black_box(include_str!("../fixtures/json/payload.item-full.json"));
-    let payload: Payload = parse_payload(json)?;
+    let payload: Payload = parse_payload(json, black_box(0))?;
     black_box(serde_json::to_vec(&payload)?);
     let page =
         black_box(include_bytes!("../fixtures/msgpack/PullResponse.page.msgpack").as_slice());

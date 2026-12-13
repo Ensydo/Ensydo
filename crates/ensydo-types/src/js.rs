@@ -121,11 +121,81 @@ pub mod nullable {
     }
 }
 
-/// A hybrid logical clock timestamp (`packages/core/src/hlc.ts`), as text. Whether it's
-/// well-formed and not from the future (`isHlc`, which reads the clock) is the HLC port's check.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// A hybrid logical clock timestamp (`packages/core/src/hlc.ts`), as text. Reading one checks
+/// that it's well-formed, and inside [`crate::payload::parse_payload`] also that it isn't too far
+/// ahead of the time given there: schema.ts's `Hlc` (`isHlc`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
 pub struct Hlc(pub String);
+
+impl<'de> Deserialize<'de> for Hlc {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        let fits = hlc::well_formed(&s)
+            && hlc::LIMIT.with(|limit| limit.get().is_none_or(|max| hlc::wall(&s) <= max));
+        if fits {
+            Ok(Self(s))
+        } else {
+            Err(D::Error::invalid_value(
+                Unexpected::Str(&s),
+                &"an HLC timestamp (Invalid HLC timestamp)",
+            ))
+        }
+    }
+}
+
+/// `isHlc` (hlc.ts) for [`Hlc`]. Swap for `ensydo_hlc::is_hlc` once that crate is on main.
+pub(crate) mod hlc {
+    use std::cell::Cell;
+
+    /// Base-36 digits of the wall time, then of the counter.
+    const WALL_DIGITS: usize = 9;
+    const PREFIX: usize = WALL_DIGITS + 3;
+    /// Device IDs longer than this are refused.
+    const MAX_DEVICE_DIGITS: usize = 32;
+    /// `MAX_AHEAD_MS`: stamped further ahead of the clock than this is invalid.
+    const MAX_AHEAD_MS: i128 = 366 * 24 * 60 * 60 * 1000;
+
+    thread_local! {
+        /// The newest wall time (ms) a timestamp read now may have; `None`: no limit.
+        pub(crate) static LIMIT: Cell<Option<i128>> = const { Cell::new(None) };
+    }
+
+    /// Sets [`LIMIT`] from `now` (ms) until dropped.
+    pub(crate) struct Ahead(Option<i128>);
+
+    impl Ahead {
+        pub(crate) fn of(now: i64) -> Self {
+            Self(LIMIT.replace(Some(i128::from(now) + MAX_AHEAD_MS)))
+        }
+    }
+
+    impl Drop for Ahead {
+        fn drop(&mut self) {
+            LIMIT.set(self.0);
+        }
+    }
+
+    /// `PATTERN`: `^[0-9a-z]{13,44}$`.
+    pub(crate) fn well_formed(ts: &str) -> bool {
+        (PREFIX + 1..=PREFIX + MAX_DEVICE_DIGITS).contains(&ts.len())
+            && ts
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+    }
+
+    /// `parseInt(ts.slice(0, 9), 36)` of a well-formed `ts`.
+    pub(crate) fn wall(ts: &str) -> i128 {
+        ts.bytes().take(WALL_DIGITS).fold(0, |acc, b| {
+            let digit = if b.is_ascii_digit() {
+                b - b'0'
+            } else {
+                b - b'a' + 10
+            };
+            acc * 36 + i128::from(digit)
+        })
+    }
+}
 
 /// A JS object used as a map (valibot `v.record`, `Record<string, T>`): keys stay in the order
 /// they were written, as `JSON.stringify` and MessagePack's encoder keep them. A repeated key

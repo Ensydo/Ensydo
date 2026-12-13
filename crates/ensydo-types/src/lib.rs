@@ -7,8 +7,9 @@
 //! out), or after the server built it (responses: the server's order). The fixtures in
 //! `fixtures/` come from TS (`packages/core/src/rust-fixtures.test.ts`) and prove it.
 //!
-//! Only the shape is checked when parsing. The value checks of the schemas (lengths, regexes,
-//! ranges) come with the ports of the code that relies on them.
+//! Parsing checks the shape, HLC timestamps (`isHlc`) and the planning hours (merge.test.ts covers
+//! both). The other value checks of the schemas (lengths, regexes, ranges) come with the ports of
+//! the code that relies on them.
 #![forbid(unsafe_code)]
 
 pub mod js;

@@ -22,13 +22,22 @@ fn msgpack<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Vec<u8>, Err
     Ok(encode_wire(&decode_wire::<T>(bytes)?)?)
 }
 
+/// The time now, in ms, as `Date.now()`: the fixtures' timestamps are from when they were made.
+#[expect(clippy::disallowed_methods, reason = "a test reads the clock itself")]
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
 /// Parses a fixture as its type and writes it again.
 fn round_trip(name: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
     let kind = name.split('.').next().unwrap_or_default();
     match kind {
-        "payload" => Ok(serde_json::to_vec(&parse_payload(std::str::from_utf8(
-            bytes,
-        )?)?)?),
+        "payload" => Ok(serde_json::to_vec(&parse_payload(
+            std::str::from_utf8(bytes)?,
+            now(),
+        )?)?),
         "PutKeys" => json::<PutKeys>(bytes),
         "LoginParams" => json::<LoginParams>(bytes),
         "PullRequest" => msgpack::<PullRequest>(bytes),
@@ -111,12 +120,11 @@ fn every_payload_type_has_a_fixture() {
 /// schema's order, unknown keys last.
 #[test]
 fn key_order_counts() {
-    let swapped =
-        r#"{"type":"list","schema":4,"t":"x","fields":{"later":1,"order":"a","name":"n"}}"#;
-    let out = serde_json::to_string(&parse_payload(swapped).unwrap()).unwrap();
+    let swapped = r#"{"type":"list","schema":4,"t":"0mfxb1ib5000dev1","fields":{"later":1,"order":"a","name":"n"}}"#;
+    let out = serde_json::to_string(&parse_payload(swapped, now()).unwrap()).unwrap();
     assert_eq!(
         out,
-        r#"{"type":"list","schema":4,"t":"x","fields":{"name":"n","order":"a","later":1}}"#
+        r#"{"type":"list","schema":4,"t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a","later":1}}"#
     );
 }
 
