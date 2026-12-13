@@ -185,7 +185,7 @@ describe('gate-verdict', () => {
       plan: { result: 'skipped' },
     });
     expect(reused.code).toBe(0);
-    expect(reused.lines).toMatch(/pull request run 42 passed these files/);
+    expect(reused.lines).toMatch(/run 42 passed these files/);
     expect(run({ reuse: ok, plan: ok, check: ok, image: ok }).lines).toMatch(/all green$/);
   });
 

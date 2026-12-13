@@ -166,8 +166,15 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // desktop-mac is off until the maintainer turns it on.
     const notYet = ['desktop-mac'];
     expect(jobs).toEqual(expect.arrayContaining(notYet));
+    // main's cache warm-up checks nothing (A0PReBJ8).
+    const warm = ['warm', 'warm-pnpm', 'warm-pnpm-site'];
+    expect(jobs).toEqual(expect.arrayContaining(warm));
     expect(needs.sort()).toEqual(
-      jobs.filter((j) => j !== 'gate' && !nightly.includes(j) && !notYet.includes(j)).sort(),
+      jobs
+        .filter(
+          (j) => j !== 'gate' && !nightly.includes(j) && !notYet.includes(j) && !warm.includes(j),
+        )
+        .sort(),
     );
     expect(ci).toMatch(
       /^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) && inputs\.only != 'android' \}\}$/m,
@@ -176,18 +183,21 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
 
   // krdx8s1t: a merge group whose tree its pull request's run passed runs nothing else; every job
   // that would otherwise start right away waits for `reuse` and skips on its run.
+  // A0PReBJ8: main's push the same, when its merge group's run passed the commit.
   it('a merge group skips when its pull request already passed the same files', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
     // reuse itself never skips (a skipped job skips every job below it without a status check in
-    // its `if:`): only its steps are for merge groups.
+    // its `if:`): only its steps are for merge groups and main's pushes.
     expect(job('reuse')).not.toMatch(/^ {4}if:/m);
     const steps = job('reuse')
       .split(/^ {6}- /m)
       .slice(1);
     expect(steps.length).toBeGreaterThan(0);
     for (const step of steps)
-      expect(step).toMatch(/^ {8}if: github\.event_name == 'merge_group'$/m);
+      expect(step).toMatch(
+        /^ {8}if: github\.event_name == 'merge_group' \|\| github\.event_name == 'push'$/m,
+      );
     for (const j of jobsOf(code)) {
       const name = j.trim().split(':')[0]!;
       if (/^ {4}needs:/m.test(j) || name === 'reuse') continue;
@@ -201,6 +211,69 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const gate = job('gate');
     expect(gate.trimEnd()).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}\n.*\n.*$/);
     expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
+  });
+
+  // A0PReBJ8: a skipped push still writes the caches pull requests read from main, under the keys
+  // the jobs read them by, and only on a skipped push (other refs' caches nothing reads again).
+  it('main’s skipped push warms the caches pull requests read, under their keys', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    expect(job('warm')).toMatch(
+      /^ {4}needs: reuse\n {4}if: github\.event_name == 'push' && needs\.reuse\.outputs\.pr_run != ''$/m,
+    );
+    for (const [warm, of] of [
+      ['warm-pnpm', 'check'],
+      ['warm-pnpm-site', 'site'],
+    ] as const) {
+      const key = (j: string) => /^ {10}key: (pnpm-.*)$/m.exec(job(j))?.[1];
+      expect(key(warm), warm).toBeTruthy();
+      expect(key(warm), warm).toBe(key(of));
+      const container = (j: string) => /^ {6}image: (.*)$/m.exec(job(j))?.[1];
+      expect(container(warm), warm).toBe(container(of));
+      expect(job(warm)).toMatch(
+        /^ {4}needs: warm\n {4}if: needs\.warm\.outputs\.pnpm(?:_site)? == 'true'$/m,
+      );
+    }
+    // The keys `warm` looks up are those keys.
+    expect(job('warm')).toMatch(/echo "pnpm pnpm-\$LOCK"/);
+    expect(job('warm')).toMatch(/echo "pnpm_site pnpm-site-\$LOCK"/);
+    expect(job('warm')).toMatch(/LOCK: \$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/);
+    // The build caches it writes are image's scopes.
+    for (const scope of ['app', 'site']) {
+      expect(job('image')).toContain(`cache-from: type=gha,scope=${scope}\n`);
+      expect(job('warm')).toContain(`cache-to: type=gha,scope=${scope},mode=max\n`);
+    }
+    for (const name of ['warm', 'warm-pnpm', 'warm-pnpm-site'])
+      expect(job(name), name).toMatch(/^ {4}continue-on-error: true$/m);
+  });
+
+  // A0PReBJ8: Android unit's push skips the tests a pull request's run passed on the same files.
+  it('Android unit’s push skips when a pull request passed the same Android files', () => {
+    const code = read('android-unit.yml').replace(/^\s*#.*$/gm, '');
+    const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    expect(job('reuse')).not.toMatch(/^ {4}if:/m);
+    expect(job('test')).toMatch(/^ {4}needs: reuse\n {4}if: needs\.reuse\.outputs\.pr_run == ''$/m);
+    // The push looks up the very key the pull request's pass is marked with.
+    const keys = [...code.matchAll(/echo "key=\$\((git rev-parse [^)]*)\)"/g)].map((m) => m[1]);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[0]).toMatch(/HEAD:apps\/android HEAD:\.github\/workflows\/android-unit\.yml/);
+    expect(job('reuse')).toMatch(/SAME_MARK: android-unit-pass$/m);
+    expect(job('test').trimEnd()).toMatch(
+      /name: android-unit-pass-\$\{\{ steps\.key\.outputs\.key \}\}\n(?:.*\n)*.*$/,
+    );
+    // It skips only when main has test's caches, under test's keys.
+    const gradle = (j: string) => /^ {10}files=\$\(find .*$/m.exec(job(j))?.[0];
+    expect(gradle('reuse')).toBeTruthy();
+    expect(gradle('reuse')).toBe(gradle('test'));
+    expect(job('test')).toMatch(/key: pnpm-android-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}$/m);
+    expect(job('reuse')).toMatch(/echo "pnpm pnpm-android-\$LOCK"/);
+    expect(job('reuse')).toMatch(
+      /if: github\.event_name == 'push' && steps\.missing\.outputs\.gradle == 'false' && steps\.missing\.outputs\.pnpm == 'false'$/m,
+    );
+    expect(job('test').indexOf('unit-tests.sh')).toBeLessThan(
+      job('test').indexOf('android-unit-pass-'),
+    );
   });
 
   // IScRDWQD: the test image is built once per run, not in every job that starts the stack.

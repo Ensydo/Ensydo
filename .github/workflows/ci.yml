@@ -11,8 +11,9 @@
 # - The screenshots (every main screen, clippedEdges, axe-core) when something they see changed;
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed.
-# - main's pushes: only the always-on part. The merge queue already ran the rest on the same
-#   commit; these runs keep main's build caches warm for pull requests.
+# - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
+#   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
+#   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
 # - A merge group whose files its pull request's run already passed (main didn't move since): none
 #   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
@@ -81,11 +82,12 @@ concurrency:
 
 jobs:
   # A merge group whose files (its tree) its pull request's run already passed: main hasn't moved
-  # since, so nothing can turn out differently. Its output `pr_run` (that run's ID) makes every other
-  # job skip and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups but
-  # runs on every event, its steps skipped: a skipped job would skip every job below it that has no
-  # status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate` needs
-  # it green.
+  # since, so nothing can turn out differently. main's push whose commit its merge group's run
+  # passed: the same. Its output `pr_run` (that run's ID) makes every other job skip (but `warm`)
+  # and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups and pushes
+  # but runs on every event, its steps skipped: a skipped job would skip every job below it that has
+  # no status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate`
+  # needs it green.
   reuse:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -97,22 +99,199 @@ jobs:
       pr_run: ${{ steps.same.outputs.pr_run }}
     steps:
       - name: Checkout code
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
-      - name: Same files as a passed pull request run?
+      - name: Same files as a passed run?
         id: same
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: node packages/release/src/cli.ts same-tree
+
+  # main's push that `reuse` skipped: no checks, only the caches pull requests read from main, each
+  # only when main has no entry for it yet (packages/release src/cache-warm.ts). Pull requests' and
+  # merge groups' caches stay under their own refs, which nothing reads again, so these must come
+  # from main:
+  # - the pnpm stores of `check` and `site`, keyed by the lockfile (`warm-pnpm`, `warm-pnpm-site`);
+  # - `image`'s build caches (buildx, scopes app and site). The app's build layers are keyed by the
+  #   build's sources (dev/build-sources.sh, its VERSION): a pull request that changes none of them
+  #   takes the whole build from there. The site's build reads the history (its changelog), so only
+  #   its install layer carries over: warmed when the site's dependencies change.
+  # The e2e image's cache, the coverage map and the timings are the nightly's own. Best effort: a
+  # failure here leaves the run green, and a marker that outlived its build cache (two pushes
+  # warming at once, a revert) heals at night: the nightly's `image` writes both scopes again.
+  warm:
+    needs: reuse
+    if: github.event_name == 'push' && needs.reuse.outputs.pr_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pnpm: ${{ steps.missing.outputs.pnpm }}
+      pnpm_site: ${{ steps.missing.outputs.pnpm_site }}
+    steps:
+      # The whole history: the build's sources and the site's changelog.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # The keys as the jobs save them (`check`, `site`), and the build caches' markers.
+      - name: Keys
+        id: keys
+        env:
+          LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
+          APP: ${{ hashFiles('Dockerfile') }}
+          SITE: ${{ hashFiles('apps/site/Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'apps/site/package.json') }}
+        run: |
+          sources=$(dev/build-sources.sh)
+          {
+            echo "sources=$sources"
+            echo "app=warm-app-$sources-$APP"
+            echo "site=warm-site-$SITE"
+            echo 'list<<EOF'
+            echo "pnpm pnpm-$LOCK"
+            echo "pnpm_site pnpm-site-$LOCK"
+            echo "app warm-app-$sources-$APP"
+            echo "site warm-site-$SITE"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Missing on main
+        id: missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYS: ${{ steps.keys.outputs.list }}
+        run: node packages/release/src/cli.ts cache-missing
+
+      - name: Set up Docker Buildx
+        if: steps.missing.outputs.app == 'true' || steps.missing.outputs.site == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # As `image` builds it, without loading it: only its cache is wanted.
+      - name: Build the app image
+        if: steps.missing.outputs.app == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+          build-args: |
+            VERSION=${{ steps.keys.outputs.sources }}
+
+      - name: The app's build is cached
+        if: steps.missing.outputs.app == 'true'
+        run: echo ok > warm-app.txt
+
+      - name: Mark the app's build as cached
+        if: steps.missing.outputs.app == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: warm-app.txt
+          key: ${{ steps.keys.outputs.app }}
+
+      - name: History for the site's changelog
+        if: steps.missing.outputs.site == 'true'
+        run: |
+          mkdir -p apps/site/src/generated
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || echo HEAD)
+          apps/site/dev/git-log.sh "$last" > apps/site/src/generated/git-log.txt
+
+      - name: Build the site image
+        if: steps.missing.outputs.site == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/site/Dockerfile
+          cache-from: type=gha,scope=site
+          cache-to: type=gha,scope=site,mode=max
+
+      - name: The site's install is cached
+        if: steps.missing.outputs.site == 'true'
+        run: echo ok > warm-site.txt
+
+      - name: Mark the site's install as cached
+        if: steps.missing.outputs.site == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: warm-site.txt
+          key: ${{ steps.keys.outputs.site }}
+
+  # `check`'s pnpm store, in its container (the cache's version includes the store's path).
+  warm-pnpm:
+    needs: warm
+    if: needs.warm.outputs.pnpm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+  # `site`'s pnpm store, in its container.
+  warm-pnpm-site:
+    needs: warm
+    if: needs.warm.outputs.pnpm_site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          git config --global --add safe.directory "$PWD"
+          npm install -g --force corepack@0.36.0
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-site-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-site-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @ensydo/site
 
   # What this run checks: outputs of packages/release src/pr-gates.ts (see the header), and its
   # reasons in the run's summary.
