@@ -1,13 +1,13 @@
 # A throwaway Ensydo server for the spike's end-to-end runs (no mail: password sign-up is open).
-#   ENSYDO_IMAGE=ghcr.io/ensydo/ensydo:<version> SPIKE_PORT=8080 docker compose -p ensydo-native-spike up -d --wait
+#   ENSYDO_DATA_KEY=$(openssl rand -base64 32) ENSYDO_IMAGE=ghcr.io/ensydo/ensydo:<version> SPIKE_PORT=8080 docker compose -p ensydo-native-spike up -d --wait
 #   (then wait for /api/health)
-# Test data only: the data key below is public.
+# Test data only, on tmpfs: a fresh data key per run is fine.
 services:
   app:
     image: ${ENSYDO_IMAGE:-ghcr.io/ensydo/ensydo:latest}
     environment:
       DATABASE_URL: postgres://ensydo:spike@db:5432/ensydo
-      ENSYDO_DATA_KEY: c3Bpa2Ugb25seSBrZXksIG5vdCBhIHNlY3JldCEhISE=
+      ENSYDO_DATA_KEY: ${ENSYDO_DATA_KEY:?set a random 32-byte base64 key, e.g. openssl rand -base64 32}
       ENSYDO_APP_URL: http://localhost:${SPIKE_PORT:-8080}
       ENSYDO_FILES_DIR: /tmp/files
     ports:

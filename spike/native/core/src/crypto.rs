@@ -261,7 +261,7 @@ mod tests {
     use serde_json::Value;
 
     fn vectors() -> Value {
-        serde_json::from_str(include_str!("../tests/vectors.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/vectors.fixture.json")).unwrap()
     }
     fn s<'a>(v: &'a Value, k: &str) -> &'a str {
         v[k].as_str().unwrap()

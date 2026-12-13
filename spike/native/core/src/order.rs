@@ -161,7 +161,7 @@ mod tests {
     use super::*;
     #[test]
     fn matches_ts_vectors() {
-        let v: serde_json::Value = serde_json::from_str(include_str!("../tests/vectors.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(include_str!("../tests/vectors.fixture.json")).unwrap();
         for o in v["orders"].as_array().unwrap() {
             let (a, b, want) = (o[0].as_str(), o[1].as_str(), o[2].as_str().unwrap());
             assert_eq!(order_between(a, b), want, "between {a:?} and {b:?}");
