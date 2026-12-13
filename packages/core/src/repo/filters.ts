@@ -16,7 +16,7 @@ export async function createFilter(
 ): Promise<string> {
   const id = await newId();
   const t = engine.now();
-  const all: FilterValues = { icon: null, deletedAt: null, ...values };
+  const all: FilterValues = { icon: null, description: '', deletedAt: null, ...values };
   const payload: FilterPayload = {
     type: 'filter',
     schema: PAYLOAD_SCHEMA,

@@ -7,6 +7,7 @@ import {
   BOARD_GROUPINGS,
   arrange,
   arrangeNotes,
+  listView,
   arrangeToday,
   defaultConfig,
   lastActivity,
@@ -403,7 +404,9 @@ export class ViewModel {
     const sorted = () => m.drag_reason_sorted({ sort: lower(sortingLabel(sort)) });
     // Sorted, a drop sets the section (and takes the neighbour's date or priority).
     if (list && (this.#nav.board || group === 'section')) return undefined;
-    if (group === 'none' && (sort === 'title' || sort === 'changed')) return sorted();
+    // (By when changed, GiCPzQ4c: a drop changes neither its group nor its place.)
+    if (group === 'changed' || (group === 'none' && (sort === 'title' || sort === 'changed')))
+      return sorted();
     if (!list && group === 'none' && sort === 'manual') return m.drag_reason_mixed();
     return undefined;
   });
@@ -468,8 +471,13 @@ export class ViewModel {
   readonly smartGroups = $derived.by(() => {
     const groups =
       this.configurable && !this.#nav.list && this.#nav.current === 'notes'
-        ? // The Notes view: Pinned · This week · Earlier, whatever the options
-          arrangeNotes(this.smartShown, { held: this.heldActivity })
+        ? // The Notes view: Pinned · This week · Earlier unless the options group otherwise
+          arrangeNotes(this.smartShown, this.config, {
+            lists: this.#view.lists,
+            today: this.#nav.today,
+            held: this.heldActivity,
+            label: (l) => areaLabel(this.#view.lists, l),
+          })
         : this.configurable && !this.#nav.list
           ? (this.#nav.current === 'today' ? arrangeToday : arrange)(
               this.smartShown,
@@ -669,7 +677,7 @@ export class ViewModel {
     // (Its record's view, chosen before views were per device, would show again: the defaults
     // are written over it.)
     this.#nav.chooseLook(list.id, {
-      view: list.view ? { ...listDefault() } : undefined,
+      view: list.view ? listView(listDefault()) : undefined,
       width: undefined,
       align: undefined,
       columnWidth: undefined,
@@ -685,7 +693,7 @@ export class ViewModel {
   /** The shown list's choices become this device's defaults for lists */
   useForNewLists = () => {
     prefs.listDefaults.current = {
-      view: { ...this.config },
+      view: listView(this.config),
       width: this.width,
       align: this.align,
     };
@@ -694,7 +702,7 @@ export class ViewModel {
 
   setConfig = (changes: Partial<ViewConfig>) => {
     const list = this.#nav.list;
-    if (list) this.#nav.chooseLook(list.id, { view: { ...this.config, ...changes } });
+    if (list) this.#nav.chooseLook(list.id, { view: listView({ ...this.config, ...changes }) });
     else {
       // (From what's stored: a board's "a column per list" for an ungrouped view stays the
       // board's, its list layout still ungrouped; Sk7dTdLv.)

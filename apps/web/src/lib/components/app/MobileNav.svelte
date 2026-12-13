@@ -530,6 +530,9 @@
     get droppable() {
       return droppable;
     },
+    get notesOnly() {
+      return workspaceNav.notesOnly;
+    },
     onadd: () => onadd(),
     onaddat: (target, kind) => onaddat(target, kind),
     // Tasks only (in Habits + adds a habit anyway).
@@ -568,7 +571,15 @@
     !!add.target &&
       ('habits' in add.target || 'routine' in add.target || 'routineCategory' in add.target),
   );
-  const zones = $derived(habitDrop ? (['habit'] as const) : ZONES);
+  /** (A notebook and the Notes view make notes alone: New note is the one spot, GiCPzQ4c.) */
+  const zones = $derived(
+    habitDrop ? (['habit'] as const) : workspaceNav.notesOnly ? (['note'] as const) : ZONES,
+  );
+  /** + held's kinds left out: Task where only notes are made, Routine in the Notes view */
+  const holdOmits = $derived<('task' | 'habit')[]>([
+    ...(workspaceNav.notesOnly ? (['task'] as const) : []),
+    ...(workspaceNav.current === 'notes' ? (['habit'] as const) : []),
+  ]);
   /** + held: what else it adds, from the bottom (phones have no other +, iDxDy60T) */
   let kindsOpen = $state(false);
   function addKind(kind: 'note' | 'habit') {
@@ -1580,6 +1591,7 @@
         k === 'task' ? m.add_kind_task() : k === 'note' ? m.add_kind_note() : m.add_kind_habit()}
       hint={droppable && !tips.seen('add-drag') ? m.add_drag_hint() : null}
       section={listActions.addsSection ? m.add_kind_section() : null}
+      omit={holdOmits}
       onpick={(kind, at) => {
         if (kind === 'task') add.addTask(at);
         // (As the list's sheet and the header's Add add one: at the list's end, its name to type.)
@@ -1618,10 +1630,12 @@
     {#snippet icon()}<StickyNote />{/snippet}
     {m.add_kind_note()}
   </SheetMenuItem>
-  <SheetMenuItem testid="fab-add-habit" onclick={() => addKind('habit')}>
-    {#snippet icon()}<Repeat />{/snippet}
-    {m.add_kind_habit()}
-  </SheetMenuItem>
+  {#if !holdOmits.includes('habit')}
+    <SheetMenuItem testid="fab-add-habit" onclick={() => addKind('habit')}>
+      {#snippet icon()}<Repeat />{/snippet}
+      {m.add_kind_habit()}
+    </SheetMenuItem>
+  {/if}
 </SheetMenu>
 
 <SheetMenu bind:open={newOpen} title={m.sidebar_new()} testid="new-sheet">

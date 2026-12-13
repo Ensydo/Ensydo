@@ -538,12 +538,25 @@ describe('saved filters and calendars', () => {
       rules: { priorities: [3] },
     });
     expect(project(await engine.storage.all()).filters).toEqual([
-      { id, name: 'Urgent', icon: null, order: 'a0', rules: { priorities: [3] } },
+      {
+        id,
+        name: 'Urgent',
+        icon: null,
+        order: 'a0',
+        rules: { priorities: [3] },
+        description: '',
+      },
     ]);
     await updateFilter(engine, id, { name: 'Very urgent', icon: 'lucide:flame' });
     expect(project(await engine.storage.all()).filters[0]).toMatchObject({
       name: 'Very urgent',
       icon: 'lucide:flame',
+    });
+    // Its description, written under its title as a list's (GiCPzQ4c)
+    await updateFilter(engine, id, { description: 'The **fires** first' });
+    expect(project(await engine.storage.all()).filters[0]).toMatchObject({
+      name: 'Very urgent',
+      description: 'The **fires** first',
     });
     await updateFilter(engine, id, { deletedAt: '2026-10-29T10:00:00.000Z' });
     expect(project(await engine.storage.all()).filters).toEqual([]);

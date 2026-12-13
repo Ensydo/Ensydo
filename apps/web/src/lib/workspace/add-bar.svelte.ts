@@ -8,7 +8,7 @@ import type { Place } from '#lib/new-task.js';
 import type { DraftHandoff } from '#lib/kept-draft.svelte.js';
 import { keyboardComing, keyboardOverlaid, onIme, releaseKeyboard } from '#lib/keyboard.svelte.js';
 import type { Task } from '#lib/tasks.js';
-import { EVENING, OVERDUE, PINNED, type TaskGroup } from '#lib/arrange.js';
+import { EVENING, NOTES_WEEK, OVERDUE, PINNED, type TaskGroup } from '#lib/arrange.js';
 import { addDays } from '#lib/dates.js';
 import type { Due } from '@ensydo/core';
 import type { Workspace } from './workspace.svelte.js';
@@ -432,6 +432,8 @@ export class AddBar {
     if (g.key === PINNED) return true;
     if (g.key === OVERDUE || g.key === EVENING) return false;
     if (config.group === 'list') return this.#ws.data.view.lists.some((l) => l.id === g.key);
+    // The Notes view by when changed (GiCPzQ4c): a new note is this week's
+    if (config.group === 'changed') return g.key === NOTES_WEEK;
     return config.group === 'none' || config.group === 'due';
   }
 

@@ -269,6 +269,8 @@ export interface SavedFilter {
   icon: string | null;
   order: string;
   rules: FilterRules;
+  /** Its notes (Markdown), shown under its title; '' or absent: none */
+  description?: string;
 }
 
 export interface ListTemplate {
@@ -733,6 +735,7 @@ export class ViewBuilder {
           icon: f.icon ?? null,
           order: f.order,
           rules: f.rules,
+          description: f.description ?? '',
         });
         this.#dirty.filters = true;
         return;

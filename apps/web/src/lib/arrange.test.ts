@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { formatHlc } from '@ensydo/core';
-import { arrange, arrangeNotes, arrangeToday, groupings, newestNote, sortTasks } from './arrange';
+import {
+  arrange,
+  arrangeNotes,
+  arrangeToday,
+  defaultConfig,
+  groupings,
+  listView,
+  newestNote,
+  sortings,
+  sortTasks,
+} from './arrange';
 import type { List, Task } from './tasks';
 
 const task = (id: string, values: Partial<Task> = {}): Task => ({
@@ -236,6 +246,9 @@ describe('arrangeNotes (the Notes view)', () => {
     task(id, { kind: 'note', touched: at(now - ago * DAY), ...values });
   const keys = (groups: { key: string; tasks: Task[] }[]) =>
     groups.map((g) => [g.key, g.tasks.map((t) => t.id)]);
+  const lists = [{ id: 'a', name: 'A' } as List, { id: 'b', name: 'B' } as List];
+  const config = defaultConfig('notes');
+  const ctx = { lists, today: '2026-11-24', now };
 
   it('Pinned, This week, Earlier, each the last changed first', () => {
     const notes = [
@@ -245,7 +258,7 @@ describe('arrangeNotes (the Notes view)', () => {
       note('yesterday', 1),
       note('last-week', 8),
     ];
-    expect(keys(arrangeNotes(notes, { now }))).toEqual([
+    expect(keys(arrangeNotes(notes, config, ctx))).toEqual([
       ['pinned', ['pinned-old']],
       ['week', ['fresh', 'yesterday']],
       ['earlier', ['last-week', 'old']],
@@ -258,18 +271,65 @@ describe('arrangeNotes (the Notes view)', () => {
         { createdAt: new Date(now - DAY).toISOString() } as unknown as Task['comments'][number],
       ],
     });
-    expect(keys(arrangeNotes([note('a', 2), commented], { now }))).toEqual([
+    expect(keys(arrangeNotes([note('a', 2), commented], config, ctx))).toEqual([
       ['week', ['commented', 'a']],
     ]);
-    expect(arrangeNotes([], { now })).toEqual([]);
+    expect(arrangeNotes([], config, ctx)).toEqual([]);
   });
 
   it('the note being edited keeps its place', () => {
     const notes = [note('a', 1), note('b', 2)];
     const edited = { ...notes[1]!, touched: at(now) };
     expect(
-      keys(arrangeNotes([notes[0]!, edited], { now, held: { id: 'b', at: now - 2 * DAY } })),
+      keys(
+        arrangeNotes([notes[0]!, edited], config, { ...ctx, held: { id: 'b', at: now - 2 * DAY } }),
+      ),
     ).toEqual([['week', ['a', 'b']]]);
+  });
+
+  it('by when changed, sorted as chosen within This week and Earlier; Oldest first starts with Earlier (GiCPzQ4c)', () => {
+    const notes = [note('b-new', 1), note('a-new', 2), note('z-old', 20), note('c-old', 9)];
+    expect(keys(arrangeNotes(notes, { ...config, sort: 'title' }, ctx))).toEqual([
+      ['week', ['a-new', 'b-new']],
+      ['earlier', ['c-old', 'z-old']],
+    ]);
+    expect(keys(arrangeNotes(notes, { ...config, dir: 'desc' }, ctx))).toEqual([
+      ['earlier', ['z-old', 'c-old']],
+      ['week', ['a-new', 'b-new']],
+    ]);
+  });
+
+  it('other groupings group as other views do, pinned first (GiCPzQ4c)', () => {
+    const notes = [
+      note('a1', 1),
+      note('b1', 2, { listId: 'b', tags: ['x'] }),
+      note('a2', 30, { tags: ['x'] }),
+      note('pin', 3, { pinnedAt: '2026-01-01T00:00:00Z' }),
+    ];
+    expect(keys(arrangeNotes(notes, { ...config, group: 'list' }, ctx))).toEqual([
+      ['pinned', ['pin']],
+      ['a', ['a1', 'a2']],
+      ['b', ['b1']],
+    ]);
+    expect(keys(arrangeNotes(notes, { ...config, group: 'tag' }, ctx))).toEqual([
+      ['pinned', ['pin']],
+      ['#x', ['b1', 'a2']],
+      ['no-tag', ['a1']],
+    ]);
+    expect(keys(arrangeNotes(notes, { ...config, group: 'none', sort: 'title' }, ctx))).toEqual([
+      ['pinned', ['pin']],
+      ['all', ['a1', 'a2', 'b1']],
+    ]);
+  });
+
+  it('offers notes’ groupings and sortings; a list’s record never gets the app’s own (GiCPzQ4c)', () => {
+    expect(config.group).toBe('changed');
+    expect(groupings('notes')).toEqual(['changed', 'list', 'tag', 'none']);
+    expect(sortings('notes')).toEqual(['changed', 'title', 'priority']);
+    expect(groupings('list')).not.toContain('changed');
+    expect(groupings('today')).not.toContain('changed');
+    expect(listView(config).group).toBe('none');
+    expect(listView({ ...config, group: 'tag' }).group).toBe('tag');
   });
 });
 

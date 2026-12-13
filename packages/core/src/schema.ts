@@ -1220,6 +1220,8 @@ export const FilterFieldsSchema = v.object({
   /** Fractional index, for the order in the sidebar */
   order: v.string(),
   rules: FilterRulesSchema,
+  /** Its notes (Markdown), shown under its title as a list's are; absent means none */
+  description: v.optional(v.pipe(v.string(), v.maxLength(20_000))),
   /** ISO timestamp when removed; purged after 30 days */
   deletedAt: v.optional(v.nullable(v.string())),
 });
@@ -1687,7 +1689,7 @@ export const FIELD_DEFAULTS = {
   habitPrefs: { reminders: [], category: null, archivedAt: null },
   habitCategory: { deletedAt: null },
   calendar: { hidden: false, deletedAt: null, notify: 'off', viaServer: true },
-  filter: { icon: null, deletedAt: null },
+  filter: { icon: null, description: '', deletedAt: null },
   template: { icon: null, deletedAt: null },
   checklist: { text: '', done: null, deletedAt: null },
   attachments: { deletedAt: null },

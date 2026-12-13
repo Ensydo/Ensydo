@@ -15,6 +15,7 @@
   import NewTaskCard from './NewTaskCard.svelte';
   import ScheduleBlock from './ScheduleBlock.svelte';
   import TaskGroups from './TaskGroups.svelte';
+  import ListDescription from './ListDescription.svelte';
   import { reducedMotion } from '#lib/motion.svelte.js';
   import { localDate } from '@ensydo/core';
 
@@ -80,6 +81,10 @@
   data-testid="smart-view"
   data-add-rows
 >
+  <!-- A saved filter's description, as a list's (ListView; GiCPzQ4c) -->
+  {#if nav.savedFilter}<div class="mb-2 max-sm:ps-3 md:px-2">
+      <ListDescription filter={nav.savedFilter} />
+    </div>{/if}
   <!-- Get started atop Today (and the Inbox) while steps are open (7PC9CFC9); it scrolls away with
        the tasks (WgBVGppR). -->
   {#if getStarted.shown && current === 'today'}<GetStartedRow class="md:px-2" />{/if}

@@ -65,6 +65,24 @@ export const viewTitles = (): Record<string, string> => ({
   notes: m.view_notes(),
 });
 
+/** What a built-in view is, one line under its title (Today shows its date instead) */
+export const viewSubtitles = (): Record<string, string> => ({
+  upcoming: m.view_upcoming_subtitle(),
+  anytime: m.view_anytime_subtitle(),
+  someday: m.view_someday_subtitle(),
+  habits: m.habits_subtitle(),
+  assigned: m.view_assigned_subtitle(),
+  notes: m.view_notes_subtitle(),
+  updates: m.view_updates_subtitle(),
+  reminders: m.view_updates_subtitle(),
+  activity: m.view_updates_subtitle(),
+  drafts: m.view_history_subtitle(),
+  completed: m.view_history_subtitle(),
+  wontdo: m.view_history_subtitle(),
+  archive: m.view_history_subtitle(),
+  trash: m.view_history_subtitle(),
+});
+
 /**
  * The browser tab's title (Akd5Hdly): "Ensydo", plus the built-in view shown ("Ensydo - Today",
  * "Ensydo - Inbox", "Ensydo - Settings" while Settings are open). Lists, tags and saved filters

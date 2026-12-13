@@ -12,6 +12,7 @@
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import Link2 from '@lucide/svelte/icons/link-2';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import NotebookText from '@lucide/svelte/icons/notebook-text';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Plus from '@lucide/svelte/icons/plus';
   import SquareCheck from '@lucide/svelte/icons/square-check';
@@ -21,7 +22,7 @@
   import TagIcon from '@lucide/svelte/icons/tag';
   import X from '@lucide/svelte/icons/x';
   import { app } from '#lib/app.svelte.js';
-  import { groupings } from '#lib/arrange.js';
+  import { groupings, sortings } from '#lib/arrange.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import { viewSheet } from '#lib/mobile-nav/menu.svelte.js';
@@ -34,7 +35,7 @@
   import { shortName } from '#lib/section-outline.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { hasLink } from '#lib/view-link.js';
-  import { VIEW_ICONS, viewTitles } from '#lib/workspace/views.js';
+  import { VIEW_ICONS, viewSubtitles, viewTitles } from '#lib/workspace/views.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ColorSwatches from './ColorSwatches.svelte';
   import ListIcon from './ListIcon.svelte';
@@ -59,6 +60,7 @@
   const { data, nav, model, shell, lists, filter, addBar, habits, board: boardUi } = getWorkspace();
   const { setConfig } = model;
   const TITLES = viewTitles();
+  const SUBTITLES = viewSubtitles();
 
   const list = $derived(nav.list);
   const tag = $derived(nav.tag);
@@ -257,16 +259,17 @@
     <StickyNote />{m.add_kind_note()}
     <P.Shortcut>N</P.Shortcut>
   </P.Item>
-  <P.Item
-    data-testid="header-add-habit"
-    onSelect={() => {
-      added = true;
-      newHabit();
-    }}
-  >
-    <Repeat />{m.add_kind_habit()}
-    <P.Shortcut>H</P.Shortcut>
-  </P.Item>
+  <!-- (The Notes view adds notes alone, GiCPzQ4c; a notebook can still hold routines.) -->
+  {#if current !== 'notes'}<P.Item
+      data-testid="header-add-habit"
+      onSelect={() => {
+        added = true;
+        newHabit();
+      }}
+    >
+      <Repeat />{m.add_kind_habit()}
+      <P.Shortcut>H</P.Shortcut>
+    </P.Item>{/if}
   {#if lists.addsSection}
     <P.Separator />
     <P.Item
@@ -311,6 +314,14 @@
   <P.Item onSelect={() => (lists.editingFilter = saved)}>
     <Pencil />
     {m.action_edit()}
+  </P.Item>
+  <!-- Its description, as a list's menu has it (GiCPzQ4c) -->
+  <P.Item
+    onSelect={() => setTimeout(() => shell.focusListDescription?.(), slowed(200))}
+    data-testid="filter-description-item"
+  >
+    <NotebookText />
+    {saved?.description ? m.list_notes_edit() : m.list_notes_add()}
   </P.Item>
   <P.Item variant="destructive" onSelect={() => void lists.deleteFilter(saved!)}>
     <Trash2 />
@@ -608,14 +619,14 @@
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/if}
-  {#if configurable && !phone && current !== 'notes'}
-    <!-- (Phones: the bar's View, ViewCardOptions.) (The Notes view has its own order,
-         nothing to choose: 1Gbh2nbZ.) -->
+  {#if configurable && !phone}
+    <!-- (Phones: the bar's View, ViewCardOptions.) -->
     <ViewOptions
       config={model.boardGroup ? { ...config, group: model.boardGroup } : config}
       groups={areaBoard
         ? []
         : groupings(list ? (board ? 'board' : 'list') : board ? 'smart-board' : configKind)}
+      sorts={sortings(list ? 'list' : configKind)}
       onconfig={setConfig}
       layout={nav.preset ?? nav.layout}
       onlayout={(l) => (nav.preset ? nav.choosePreset(l) : l !== 'notebook' && nav.chooseLayout(l))}
@@ -635,7 +646,7 @@
       titleLines={config.lines ?? 2}
       ontitlelines={(lines) => setConfig({ lines })}
       description={!!config.notes}
-      ondescription={(notes) => setConfig({ notes })}
+      ondescription={current === 'notes' ? undefined : (notes) => setConfig({ notes })}
       overdue={current === 'today' && !board ? (config.overdue ?? 'default') : null}
       onoverdue={(o) => setConfig({ overdue: o === 'default' ? undefined : o })}
       taskDetails={!board && !nav.bookLayout ? prefs.taskDetails.current : null}
@@ -655,7 +666,7 @@
     />
   {/if}
   {#if phone && current === 'habits'}<RoutinesLegend phone /><HabitsLayers />{/if}
-  {#if phone && ((configurable && current !== 'notes') || current === 'habits')}
+  {#if phone && (configurable || current === 'habits')}
     <!-- View beside ⋯ as on the desktop; it opens the View sheet
          (ViewSheet): how the list is shown (ViewCardOptions), in Habits its
          views (Week, Month…). -->
@@ -715,7 +726,8 @@
       </DropdownMenu.Root>
     {/if}
     {#if saved}
-      <!-- A saved filter's menu (the sidebar's ⋯ has the same). -->
+      <!-- A saved filter's menu (the sidebar's ⋯ has the same, but for its description: that's
+         written here, in sight). -->
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
@@ -846,18 +858,21 @@
       })}
     </p>
   {/if}
-  {#if current === 'habits'}
+  {#if !list && !tag && !saved && SUBTITLES[current ?? '']}
     <!-- What the page is, as a list's description is for a list: under the title, like Today's date. -->
     <p
       class="text-muted-foreground -mt-2 basis-full ps-8 text-xs sm:max-md:ps-16 md:-mt-1"
-      data-testid="habits-subtitle"
+      data-testid="view-subtitle"
     >
-      {m.habits_subtitle()}
+      {SUBTITLES[current ?? '']}
     </p>
   {/if}
-  {#if list && board}
+  {#if (list || saved) && board}
     <!-- A board has no page scroll, so its description stays here under the title; other lists
-         scroll it away with their tasks (ListDescription at the top of ListView). -->
-    <div class="basis-full max-sm:ps-3"><ListDescription {list} /></div>
+         (and saved filters) scroll it away with their tasks (ListDescription at the top of
+         ListView, SmartView). -->
+    <div class="basis-full max-sm:ps-3">
+      <ListDescription list={list ?? undefined} filter={saved ?? undefined} />
+    </div>
   {/if}
 </header>

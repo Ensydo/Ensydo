@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { groupings } from '#lib/arrange.js';
+  import { groupings, sortings } from '#lib/arrange.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ViewOptions from './ViewOptions.svelte';
@@ -34,6 +34,7 @@
       groups={areaBoard
         ? []
         : groupings(list ? (board ? 'board' : 'list') : board ? 'smart-board' : model.configKind)}
+      sorts={sortings(list ? 'list' : model.configKind)}
       onconfig={model.setConfig}
       layout={nav.preset ?? nav.layout}
       onlayout={(l) => (nav.preset ? nav.choosePreset(l) : l !== 'notebook' && nav.chooseLayout(l))}
@@ -51,7 +52,7 @@
       titleLines={config.lines ?? 2}
       ontitlelines={(lines) => model.setConfig({ lines })}
       description={!!config.notes}
-      ondescription={(notes) => model.setConfig({ notes })}
+      ondescription={nav.current === 'notes' ? undefined : (notes) => model.setConfig({ notes })}
       overdue={nav.current === 'today' && !board ? (config.overdue ?? 'default') : null}
       onoverdue={(o) => model.setConfig({ overdue: o === 'default' ? undefined : o })}
       defaults={list
