@@ -27,7 +27,8 @@ export type CalendarFetchError =
   | 'timeout'
   | 'too_large'
   | 'too_many_redirects'
-  | 'upstream';
+  | 'upstream'
+  | 'not_calendar';
 
 export class CalendarError extends Error {
   constructor(
@@ -101,10 +102,18 @@ export async function fetchCalendar(
       throw new CalendarError('upstream', res.statusCode);
     }
     const body = await readBody(res, deadline);
+    // Only a calendar goes back: anything else would make this a proxy for any page on the web.
+    if (!isCalendar(body)) throw new CalendarError('not_calendar');
     return { status: 200, body, etag: header('etag'), lastModified: header('last-modified') };
   }
   throw new CalendarError('too_many_redirects');
 }
+
+/**
+ * Whether `body` is an iCalendar file, by the clients' own rule (@ensydo/core's calendar parser,
+ * parseText): a line that begins BEGIN:VCALENDAR, after a byte order mark if any.
+ */
+export const isCalendar = (body: string) => /^BEGIN:VCALENDAR/im.test(body.replace(/^\uFEFF/, ''));
 
 function request(url: URL, opts: CalendarFetchOptions, deadline: number): Promise<IncomingMessage> {
   const host = hostOf(url);
