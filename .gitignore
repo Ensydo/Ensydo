@@ -30,6 +30,9 @@ apps/android/out/
 coverage/
 # Cargo's builds (crates/)
 crates/target/
+# Gradle state of the trial's Kotlin shell test (crates/ensydo-trial-uniffi/kotlin)
+crates/ensydo-trial-uniffi/kotlin/.gradle/
+crates/ensydo-trial-uniffi/kotlin/.kotlin/
 
 # Local agent tooling stays out of the repo
 .claude/

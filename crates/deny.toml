@@ -40,8 +40,9 @@ allow-wildcard-paths = true
 skip = [
   # curve25519-dalek's SIMD backend derives with syn 2 (curve25519-dalek-derive, a proc macro);
   # serde and thiserror are on syn 3. Nothing of either ships in a build.
-  # tsify's derive macro (ensydo-wasm, the test shim) is on syn 2 as well.
-  { crate = "syn@2.0.119", reason = "x25519-dalek's and tsify's build-time derives; nothing ships" },
+  # tsify's derive macro (ensydo-wasm, the test shim) and UniFFI's macros (ensydo-trial-uniffi)
+  # are on syn 2 as well.
+  { crate = "syn@2.0.119", reason = "x25519-dalek's, tsify's and UniFFI's build-time macros; nothing ships" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason

@@ -1,0 +1,19 @@
+[package]
+name = "ensydo-trial-uniffi"
+description = "The core-pattern trial's native binding (UniFFI): both cores as Kotlin classes, for the JVM shell test"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ensydo-trial = { path = "../ensydo-trial" }
+uniffi.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
