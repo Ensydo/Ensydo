@@ -173,7 +173,9 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
   }
 
   /* In the strip only the icons: names, counts and headings fade. (Not the rows' ⋯: hidden at
-     rest anyway, and a fade there dimmed it as its menu opened.) */
+     rest anyway, and a fade there dimmed it as its menu opened.) The calendar's column fades
+     whole (X3qlusgg): its small month and what it shows have no strip form; folded, what it
+     shows is in a popover (L). */
   html:not([data-glass-phone])
     [data-slot='sidebar-container'][data-probe='sidebar']
     :is(
@@ -190,6 +192,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
       [data-testid='sidebar-support'],
+      [data-testid='calendar-sidebar'],
       [data-testid='tools-strip']
     ) {
     transition: opacity var(--motion-panel) var(--ease-in-out);
@@ -218,9 +221,28 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-updates'],
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
-      [data-testid='sidebar-support']
+      [data-testid='sidebar-support'],
+      [data-testid='calendar-sidebar']
     ) {
     opacity: 0 !important;
+  }
+  /* …and the calendar's column, with nothing of it left to see, can't be clicked or tabbed to
+     either (after its fade; back at once) */
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-testid='calendar-sidebar'] {
+    visibility: hidden;
+    transition:
+      opacity var(--motion-panel) var(--ease-in-out),
+      visibility 0s linear var(--motion-panel);
   }
   /* Support Ensydo at the sidebar's foot: its bottom on the sheet's (an inset from the window's),
      with the sheet's edge and shadow, so the two read as the same kind of thing side by side */

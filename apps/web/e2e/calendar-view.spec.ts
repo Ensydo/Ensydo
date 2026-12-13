@@ -617,6 +617,34 @@ test("the calendar's column: the sidebar's tree, each row the switch; only this,
   await ctx.close();
 });
 
+/** Texts in the folded sidebar that show but are cut at the icon strip's edge (X3qlusgg) */
+const cutAtStrip = (a: Page) =>
+  a.locator('[data-state=collapsed] [data-probe=sidebar]').evaluate((side) => {
+    const edge = side
+      .parentElement!.querySelector('[data-slot=sidebar-gap]')!
+      .getBoundingClientRect().right;
+    const shown = (el: Element | null) => {
+      for (let opacity = 1; el; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none') return false;
+        opacity *= parseFloat(cs.opacity);
+        if (opacity < 0.05) return false;
+      }
+      return true;
+    };
+    const cut: string[] = [];
+    for (const el of side.querySelectorAll('*')) {
+      const text = [...el.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent!.trim())
+        .join('');
+      if (!text) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.left < edge - 1 && r.right > edge + 1 && shown(el)) cut.push(text);
+    }
+    return cut;
+  });
+
 test("the calendar's column: New task on the day shown, no To the top, folded away in a narrow window (JzEIUm07)", async ({
   browser,
 }) => {
@@ -631,6 +659,11 @@ test("the calendar's column: New task on the day shown, no To the top, folded aw
   // short), to the sidebar's icon strip (the redesign's G2), and opens by hand.
   const collapsed = a.locator('[data-state=collapsed] [data-probe=sidebar]');
   await expect(collapsed).toHaveCount(1);
+  // Folded, the strip shows icons only: no text of the calendar's column (its small month, what
+  // it shows) cut off at the strip's edge (X3qlusgg: all of it showed, cut by the calendar)
+  await expect.poll(() => cutAtStrip(a)).toEqual([]);
+  // …and nothing of it to click or tab to there
+  await expect(a.getByTestId('calendar-sidebar')).toBeHidden();
   await a.keyboard.press('Control+\\');
   await expect(collapsed).toHaveCount(0);
   await expect(a.getByTestId('calendar-sidebar')).toBeInViewport();
