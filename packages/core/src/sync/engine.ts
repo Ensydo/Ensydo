@@ -78,6 +78,7 @@ import { changedSince, rejoinMoved, rescuedIds } from '../repo/moved';
 import { canonicalId, mayNeedRekey } from '../rekey';
 import { deriveOldIdKey, deriveOldReminderKey, oldPersonalAreaIds } from '../legacy-labels';
 import { HttpError, type FileRef, type FileTransport, type Transport } from './transport';
+import { currentTime } from '../host';
 
 /** A file to look for on the server, and the record it belongs to (filesToCheck) */
 export type FileCheck = FileRef & { item: string };
@@ -478,7 +479,7 @@ export class SyncEngine {
     this.onReceived = opts.onReceived;
     this.onPaused = opts.onPaused;
     this.onFull = opts.onFull;
-    this.wall = opts.clock ?? Date.now;
+    this.wall = opts.clock ?? currentTime;
     this.historyHoldMs = opts.historyHoldMs ?? HISTORY_HOLD_MS;
     this.via = opts.via;
     this.beforeMerge = opts.beforeMerge ?? (async () => {});

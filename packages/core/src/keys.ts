@@ -17,6 +17,7 @@ import { formatUuid, newId } from './ids';
 import { OLD_AAD, OLD_LABELS, openOldPasskeySlot } from './legacy-labels';
 import { sodium } from './sodium';
 import type * as Pq from './pq';
+import { randomBytes } from './host';
 
 /** The post-quantum parts (X-Wing), loaded on first use: never on the app's start path. */
 let pqReady: Promise<typeof Pq> | undefined;
@@ -122,8 +123,7 @@ export const oldSlot = (slot: { labels?: number }) => slot.labels !== SLOT_LABEL
 
 /** A random 32-byte key: the master key or a space key. */
 export async function generateKey(): Promise<Uint8Array> {
-  const s = await sodium();
-  return s.randombytes_buf(KEY_BYTES);
+  return randomBytes(KEY_BYTES);
 }
 
 export async function deriveKek(
@@ -152,7 +152,7 @@ export async function deriveKek(
 /** XChaCha20-Poly1305 with a random nonce (also legacy-labels.ts's). */
 export async function seal(key: Uint8Array, plaintext: Uint8Array, aad: Uint8Array) {
   const s = await sodium();
-  const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+  const nonce = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
   const ciphertext = s.crypto_aead_xchacha20poly1305_ietf_encrypt(plaintext, aad, null, nonce, key);
   return { nonce: await toBase64(nonce), ciphertext: await toBase64(ciphertext) };
 }
@@ -188,7 +188,7 @@ export async function wrapMasterKey(
   params: KdfParams = DEFAULT_KDF,
 ): Promise<PassphraseSlot> {
   const s = await sodium();
-  const salt = s.randombytes_buf(s.crypto_pwhash_SALTBYTES);
+  const salt = randomBytes(s.crypto_pwhash_SALTBYTES);
   let kek: Uint8Array | undefined;
   for (const tried of kdfFallbacks(params)) {
     try {
@@ -389,8 +389,7 @@ const RECOVERY_BYTES = 20;
 
 /** A new random recovery key, formatted for display: "ABCD-EFGH-…" (8 groups of 4). */
 export async function generateRecoveryKey(): Promise<string> {
-  const s = await sodium();
-  return formatRecoveryKey(base32crockford.encode(s.randombytes_buf(RECOVERY_BYTES)));
+  return formatRecoveryKey(base32crockford.encode(randomBytes(RECOVERY_BYTES)));
 }
 
 const formatRecoveryKey = (chars: string) => chars.match(/.{1,4}/g)!.join('-');
@@ -606,7 +605,7 @@ export async function newAgentPairing(
 ): Promise<{ code: string; auth: string; sealed: SealedKey }> {
   const s = await sodium();
   const code = s.to_base64(
-    s.randombytes_buf(s.crypto_kdf_KEYBYTES),
+    randomBytes(s.crypto_kdf_KEYBYTES),
     s.base64_variants.URLSAFE_NO_PADDING,
   );
   const { auth, key } = await agentCodeKeys(code);
@@ -701,7 +700,7 @@ export async function newApiKey(
   const id = await newId();
   const apiKey =
     API_KEY_PREFIX +
-    s.to_base64(s.randombytes_buf(s.crypto_kdf_KEYBYTES), s.base64_variants.URLSAFE_NO_PADDING);
+    s.to_base64(randomBytes(s.crypto_kdf_KEYBYTES), s.base64_variants.URLSAFE_NO_PADDING);
   const { auth, key } = await apiKeyKeys(apiKey);
   try {
     const sealed = await seal(key, masterKey, apiKeyAad(userId, id));

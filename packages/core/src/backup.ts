@@ -10,6 +10,7 @@ import {
   type SpaceInfo,
 } from './protocol';
 import { unwrapRecoverySlot } from './keys';
+import { currentDate } from './host';
 
 /**
  * The encrypted backup (docs/architecture.md, "Backups"): a zip of what the server would hold for
@@ -125,7 +126,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export async function writeBackup(
   contents: BackupContents,
   sink: (chunk: Uint8Array) => Promise<void> | void,
-  now = new Date(),
+  now = currentDate(),
 ): Promise<BackupWritten> {
   let out: Uint8Array[] = [];
   let failed: Error | null = null;

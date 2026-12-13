@@ -17,6 +17,7 @@ import {
 import { Picks } from './picks';
 import type { Due } from './schema';
 import type { List, Section, Task, View } from './view';
+import { currentTime } from './host';
 
 /**
  * What the clients show of the projected data: Today, Upcoming, search, tags, a list's order.
@@ -120,7 +121,7 @@ export function orderAtEnd(list: List, section: string | null = null): string {
 }
 
 /** Whole days until something deleted at `deletedAt` is purged. */
-export function daysLeft(deletedAt: string, trashDays: number, now = Date.now()): number {
+export function daysLeft(deletedAt: string, trashDays: number, now = currentTime()): number {
   const ms = Date.parse(deletedAt) + trashDays * 24 * 3600 * 1000 - now;
   return Math.max(0, Math.ceil(ms / (24 * 3600 * 1000)));
 }

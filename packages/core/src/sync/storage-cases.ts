@@ -2,6 +2,7 @@
 // the CLI's SQLite), run by each one's tests.
 import { expect } from 'vitest';
 import { coldCutoff, readHot, type LocalRecord, type StorageAdapter } from './storage';
+import { currentTime } from '../host';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -26,7 +27,7 @@ function record(id: string, spaceId: string, fields: Record<string, unknown> | n
 }
 
 /** Stores a small account with hot and cold records and checks every cold read on it. */
-export async function checkColdReads(storage: StorageAdapter, now = Date.now()) {
+export async function checkColdReads(storage: StorageAdapter, now = currentTime()) {
   const ago = (days: number) => new Date(now - days * DAY).toISOString();
   const cutoff = coldCutoff(now);
   const item = (f: Record<string, unknown>) => ({ title: 't', order: 'a0', ...f });
@@ -81,7 +82,7 @@ export async function checkColdReads(storage: StorageAdapter, now = Date.now()) 
  * Tasks completed on the cutoff's own day, a moment before and after it: cold and hot as the
  * exact times say (sealed storage indexes only the day and opens that day's records to tell).
  */
-export async function checkColdCutoffDay(storage: StorageAdapter, now = Date.now()) {
+export async function checkColdCutoffDay(storage: StorageAdapter, now = currentTime()) {
   const cutoff = coldCutoff(now);
   const at = (ms: number) => new Date(Date.parse(cutoff) + ms).toISOString();
   // The same day as the cutoff, unless the cutoff is within a second of midnight
@@ -170,7 +171,7 @@ export async function checkChildrenOf(storage: StorageAdapter) {
  * The narrow reads of adding a task from outside a list (quick add, the widget, the share
  * sheet; boJce3yp): the lists' own records, and a list's hot records without what's read later.
  */
-export async function checkQuickAddReads(storage: StorageAdapter, now = Date.now()) {
+export async function checkQuickAddReads(storage: StorageAdapter, now = currentTime()) {
   const ago = (days: number) => new Date(now - days * DAY).toISOString();
   const cutoff = coldCutoff(now);
   const item = (f: Record<string, unknown>) => ({ title: 't', order: 'a0', ...f });

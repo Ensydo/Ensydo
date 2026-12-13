@@ -17,6 +17,7 @@ import {
 import { spaceKeyId, type SyncEngine } from '../sync/engine';
 import type { LocalRecord } from '../sync/storage';
 import { fresh, keyIdFor, updateFields } from './write';
+import { currentDate } from '../host';
 
 /**
  * Creates a list: a new space with its own key (a record in the personal space); the list record's
@@ -90,7 +91,7 @@ export const updateSection = (engine: SyncEngine, id: string, changes: Partial<S
 
 /** Deletes a section; its tasks keep pointing at it (restoring brings them back), it is purged after TRASH_DAYS. */
 export const deleteSection = (engine: SyncEngine, id: string) =>
-  updateSection(engine, id, { deletedAt: new Date().toISOString() });
+  updateSection(engine, id, { deletedAt: currentDate().toISOString() });
 
 export const updateList = (
   engine: SyncEngine,
@@ -100,7 +101,7 @@ export const updateList = (
 
 /** Moves a list with its items to the trash. */
 export const deleteList = (engine: SyncEngine, id: string) =>
-  updateList(engine, id, { deletedAt: new Date().toISOString() });
+  updateList(engine, id, { deletedAt: currentDate().toISOString() });
 
 /**
  * Marks the lists Share made for a routine before the mark existed (`forRoutine`, 2026-12-04):

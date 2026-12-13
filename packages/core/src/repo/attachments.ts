@@ -12,6 +12,7 @@ import type { LocalRecord } from '../sync/storage';
 import { HttpError, type FileRef } from '../sync/transport';
 import { attachmentsOf } from '../view';
 import { PRUNED, updateEntries } from './write';
+import { currentTime } from '../host';
 
 export type AttachmentValues = Required<Omit<AttachmentEntry['fields'], 'text' | 'textV'>>;
 
@@ -33,7 +34,7 @@ export async function addAttachment(
     addedAt?: string;
     onProgress?: (fraction: number) => void;
   },
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<string> {
   const record = await engine.storage.get(itemId);
   if (!record || (record.payload?.type !== 'item' && record.payload?.type !== 'comment'))
@@ -63,7 +64,7 @@ export const setAttachmentDeleted = (
   itemId: string,
   id: string,
   deletedAt: string | null,
-  now = Date.now(),
+  now = currentTime(),
 ) => updateEntries(engine, itemId, 'attachments', { [id]: { deletedAt } }, () => null, now);
 
 /** What the current way of reading files' text tries (schema.ts `textV`): 1 their own text, 2 OCR */
@@ -112,7 +113,7 @@ export async function setAttachmentText(
   id: string,
   text: string,
   textV = ATTACHMENT_TEXT_VERSION,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<string> {
   const record = await engine.storage.get(recordId);
   const p = record?.payload;
@@ -188,7 +189,7 @@ function removedBefore(entry: Stamped<AttachmentEntry['fields']>, cutoff: number
 export function removedFileRefs(
   records: LocalRecord[],
   roles: Map<string, string | null>,
-  now = Date.now(),
+  now = currentTime(),
 ): FileRef[] {
   const cutoff = now - REMOVED_GRACE_MS;
   const live = new Set(attachmentRefs(records).map((r) => `${r.space}/${r.id}`));
@@ -215,7 +216,7 @@ export function removedFileRefs(
  * `missing` (an older server), nothing: every file would count as gone. Returns how many were
  * deleted; a failed delete is tried again on the next run. Throws when the server can't be asked.
  */
-export async function deleteRemovedFiles(engine: SyncEngine, now = Date.now()): Promise<number> {
+export async function deleteRemovedFiles(engine: SyncEngine, now = currentTime()): Promise<number> {
   const missing = engine.files.missing?.bind(engine.files);
   if (!missing) return 0;
   const roles = new Map<string, string | null>((await engine.spaces()).map((s) => [s.id, s.role]));

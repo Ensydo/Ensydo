@@ -129,6 +129,42 @@ export default defineConfig(
     },
   },
   {
+    // The core takes the time, the time zone and random bytes from its host (packages/core
+    // src/host.ts), so a test and the Rust kernel's shim can replay a run
+    // (docs/decisions/the-core-takes-time-and-randomness-from-its-host.md). A network call's
+    // timeout waits real time (calendar-fetch.ts, sync/transport.ts).
+    files: ['packages/core/src/**/*.ts'],
+    ignores: [
+      'packages/core/src/**/*.test.ts',
+      'packages/core/src/host.ts',
+      'packages/core/src/calendar-fetch.ts',
+      'packages/core/src/sync/transport.ts',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...[
+          ['Date', 'now', 'currentTime()'],
+          ['Math', 'random', 'randomBytes(n)'],
+          ['crypto', 'getRandomValues', 'randomBytes(n)'],
+          ['crypto', 'randomUUID', 'randomUuid() (uuid.ts)'],
+          [undefined, 'randombytes_buf', 'randomBytes(n)'],
+        ].map(([object, property, instead]) => ({
+          object,
+          property,
+          message: `Take it from the host: ${instead} from host.ts.`,
+        })),
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message: 'Take it from the host: currentDate() from host.ts.',
+        },
+      ],
+    },
+  },
+  {
     // Plain bookkeeping (timestamps, lookups) inside the app's state classes, not reactive state.
     files: ['apps/web/src/lib/app/*.svelte.ts'],
     rules: { 'svelte/prefer-svelte-reactivity': 'off' },

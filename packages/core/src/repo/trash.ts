@@ -8,6 +8,7 @@ import type { LocalRecord } from '../sync/storage';
 import { TRASH_DAYS } from './write';
 import { commentsOf } from './comments';
 import { habitRecordsOf } from './habits';
+import { currentTime } from '../host';
 
 /** Deletes items for good, with their comments. */
 export const purgeItems = async (engine: SyncEngine, ids: string[]) =>
@@ -31,7 +32,7 @@ const META_TRASH_SEEN = 'trashSeen';
  * TRASH_DAYS, by this device's clock: a device whose clock is a month ahead (purging) or behind
  * (deleting) can't empty everyone's trash at once. Records first seen now wait their days.
  */
-export async function purgeExpired(engine: SyncEngine, now = Date.now()): Promise<number> {
+export async function purgeExpired(engine: SyncEngine, now = currentTime()): Promise<number> {
   const cutoff = now - TRASH_DAYS * 24 * 60 * 60 * 1000;
   const roles = new Map((await engine.spaces()).map((s) => [s.id, s.role]));
   const seen = parseSeen(await engine.storage.getMeta(META_TRASH_SEEN));

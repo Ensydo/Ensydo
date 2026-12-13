@@ -1,5 +1,6 @@
 import { sodium, sodiumLoaded, type Sodium } from './sodium';
 import { formatUuid } from './uuid';
+import { randomBytes } from './host';
 
 export { formatUuid, randomUuid } from './uuid';
 
@@ -18,7 +19,7 @@ export function newIdNow(): string | null {
 }
 
 function uuidWith(s: Sodium): string {
-  const b = s.randombytes_buf(16);
+  const b = randomBytes(16);
   b[6] = (b[6]! & 0x0f) | 0x40;
   b[8] = (b[8]! & 0x3f) | 0x80;
   return formatUuid(s.to_hex(b));
@@ -33,7 +34,7 @@ export const DEVICE_ID_LENGTH = 10;
  */
 export async function newDeviceId(): Promise<string> {
   const s = await sodium();
-  const n = BigInt(`0x${s.to_hex(s.randombytes_buf(8))}`) % 36n ** BigInt(DEVICE_ID_LENGTH);
+  const n = BigInt(`0x${s.to_hex(randomBytes(8))}`) % 36n ** BigInt(DEVICE_ID_LENGTH);
   return n.toString(36).padStart(DEVICE_ID_LENGTH, '0');
 }
 
@@ -44,7 +45,7 @@ export async function newDeviceId(): Promise<string> {
 export async function appLoginSecret(): Promise<{ verifier: string; challenge: string }> {
   const s = await sodium();
   const b64 = (b: Uint8Array) => s.to_base64(b, s.base64_variants.URLSAFE_NO_PADDING);
-  const verifier = b64(s.randombytes_buf(32));
+  const verifier = b64(randomBytes(32));
   return { verifier, challenge: b64(s.crypto_hash_sha256(verifier)) };
 }
 

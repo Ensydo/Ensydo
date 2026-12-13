@@ -14,6 +14,7 @@ import { removeFromList, type Sharer } from './nesting';
 import type { AgentInfo } from './protocol';
 import { PAYLOAD_SCHEMA, type AgentPayload } from './schema';
 import type { SyncEngine } from './sync/engine';
+import { currentDate } from './host';
 
 /**
  * Agents (docs/decisions.md): identities owned by a person, with no login of their
@@ -79,7 +80,7 @@ export async function forgetAgent(engine: SyncEngine, agentId: string): Promise<
   const next = engine.editClock();
   await engine.write({ spaceId: engine.personalSpace, id, keyId: 'master' }, (cur) => {
     if (cur?.type !== 'agent') throw new Error('No agent');
-    return setFields(cur, { deletedAt: new Date().toISOString() }, next);
+    return setFields(cur, { deletedAt: currentDate().toISOString() }, next);
   });
 }
 
