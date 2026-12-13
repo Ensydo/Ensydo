@@ -52,6 +52,14 @@ const SECRETS = /\$\{\{[^}]*\bsecrets\b/;
 const PUBLIC_SECRET = /\$\{\{\s*secrets\.PUBLIC_CHECK_PATTERNS\s*\}\}/g;
 const WRITE = /:\s*write\b/;
 
+/** Runs dependencies' code: a whole install, Gradle, or a package fetched to run. */
+const BUILD =
+  /\bgradlew\b|\bpnpm (?:install|i)\b(?![^\n]*--filter)|\bpnpm dlx\b|\bnpm (?:ci|install|i|exec)\b|\bnpx\b/;
+/** An install of one workspace package and what it needs. */
+const FILTERED_INSTALL = /\bpnpm (?:install|i)\b[^\n]*--filter/;
+/** A signing key: the Android keystores, the Ensydo Bot's key. */
+const SIGNING_KEY = /secrets\.\w*(?:KEYSTORE|PRIVATE_KEY)/;
+
 /** The jobs of a workflow (without comments), each from its key on. */
 const jobsOf = (code: string) =>
   code
@@ -92,11 +100,20 @@ function problems(text: string, file = ''): string[] {
     const head = code.slice(0, code.search(/^jobs:\n/m));
     if (SECRETS.test(head) || WRITE.test(head))
       out.push('secrets or a write permission for the whole workflow');
-    for (const job of jobsOf(code))
+    for (const job of jobsOf(code)) {
+      const name = job.trim().split(':')[0];
       if ((SECRETS.test(job) || WRITE.test(job)) && !/^ {4}environment: release$/m.test(job))
-        out.push(
-          `job ${job.trim().split(':')[0]}: secrets or a write permission outside the release environment`,
-        );
+        out.push(`job ${name}: secrets or a write permission outside the release environment`);
+      // A build runs every dependency's code (an install, Gradle): no secret and no write
+      // permission next to it, so a bad package can't take a key or change the release. The keys
+      // are used apart (`android-sign`), the files attached apart (`attach`). An install of one
+      // package's own tools (`--filter`) may hold the secret that tool needs, never a signing key
+      // or a write permission.
+      if (BUILD.test(job) && (SECRETS.test(job) || WRITE.test(job)))
+        out.push(`job ${name}: secrets or a write permission next to a build`);
+      else if (FILTERED_INSTALL.test(job) && (SIGNING_KEY.test(job) || WRITE.test(job)))
+        out.push(`job ${name}: a signing key or a write permission next to an install`);
+    }
   }
   // These run a fork's pull request with the base repo's token and secrets. Any mention: `on:`
   // takes a key, a word or a list.
@@ -499,6 +516,56 @@ jobs:
     expect(
       problems(relGood.replace('    steps:', '    secrets: inherit\n    steps:'), 'release.yml'),
     ).toContain('uses secrets');
+  });
+  // XKrr5gi5: the release built and signed in one job, and every build could write to the repo.
+  it('a release workflow: no secret or write permission next to a build', () => {
+    const rel = (perm: string, secret: string, run: string) =>
+      problems(
+        good
+          .replace('on: push', 'on:\n  schedule:\n    - cron: "0 * * * *"\n  workflow_dispatch:')
+          .replace(
+            '    timeout-minutes: 5\n',
+            `    timeout-minutes: 5\n    environment: release\n    permissions:\n      contents: ${perm}\n`,
+          )
+          .replace('REF: ${{ github.head_ref }}', secret)
+          .replace('echo "$REF"', run),
+        'release.yml',
+      );
+    const key = 'KEY: ${{ secrets.ANDROID_KEYSTORE_B64 }}';
+    const none = 'REF: ${{ github.sha }}';
+    // Signing or attaching apart from the build: fine.
+    expect(rel('read', key, 'apksigner sign "$1"')).toEqual([]);
+    expect(rel('write', none, 'node attach.ts')).toEqual([]);
+    expect(rel('read', none, 'pnpm install --frozen-lockfile\n          ./gradlew build')).toEqual(
+      [],
+    );
+    for (const run of [
+      'pnpm install --frozen-lockfile',
+      'pnpm i',
+      '(cd android && ./gradlew --no-daemon assembleRelease)',
+      'npx web-ext sign',
+      'pnpm dlx web-ext sign',
+      'npm ci',
+    ]) {
+      expect(rel('read', key, run), run).toEqual([
+        'job a: secrets or a write permission next to a build',
+      ]);
+      expect(rel('write', none, run), run).toEqual([
+        'job a: secrets or a write permission next to a build',
+      ]);
+    }
+    // One package's tools for the secret they use (Play, AMO): not a signing key, no write.
+    const filtered = 'pnpm install --frozen-lockfile --filter @ensydo/release';
+    expect(rel('read', 'P: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}', filtered)).toEqual([]);
+    expect(rel('read', key, filtered)).toEqual([
+      'job a: a signing key or a write permission next to an install',
+    ]);
+    expect(rel('read', 'K: ${{ secrets.ENSYDO_BOT_PRIVATE_KEY }}', filtered)).toEqual([
+      'job a: a signing key or a write permission next to an install',
+    ]);
+    expect(rel('write', none, filtered)).toEqual([
+      'job a: a signing key or a write permission next to an install',
+    ]);
   });
   it('triggers in every form', () => {
     expect(triggers('on: push\n')).toEqual(['push']);
