@@ -16,7 +16,7 @@
  *                  it loses; exit 1 with any
  *   --old          without the map's elements (the rules before iycdHf3G)
  *
- * The map is the `e2e-coverage-map` artifact of ci.yml's newest scheduled (nightly) run on main,
+ * The map is the newest `e2e-coverage-map` artifact of a nightly ci.yml run on main,
  * fetched with the GitHub CLI (`gh`, logged in) and cached in ~/.cache/affected-specs. Without
  * one, app changes run the whole suite.
  */
@@ -46,23 +46,17 @@ const gh = (...args: string[]) =>
 
 /** The nightly's map (ci.yml `coverage-map`), or null when there's none (yet). */
 export async function publishedMap(): Promise<CoverageMap | null> {
+  // The artifact's runs rather than ci.yml's scheduled ones: a night can also be dispatched on
+  // main (a fallback from outside when GitHub's cron drops it, hBz906fJ).
   const runs = gh(
-    'run',
-    'list',
-    '--workflow',
-    'ci.yml',
-    '--branch',
-    'main',
-    '--event',
-    'schedule',
-    '--status',
-    'completed',
-    '--limit',
-    '5',
-    '--json',
-    'databaseId',
+    'api',
+    'repos/{owner}/{repo}/actions/artifacts?name=e2e-coverage-map&per_page=30',
     '--jq',
-    '.[].databaseId',
+    // As dev/ci-main-artifact.sh: a fork's pull request from a branch it calls main doesn't count.
+    `[.artifacts[]
+      | select((.expired | not) and .workflow_run.head_branch == "main"
+          and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+    | sort_by(.created_at) | reverse | .[].workflow_run.id`,
   )
     .split('\n')
     .filter(Boolean)

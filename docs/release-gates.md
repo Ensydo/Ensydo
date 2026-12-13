@@ -57,14 +57,19 @@ workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, 
   perf budgets, the e2e coverage map that pull requests select their specs with and the shard
   timings. Pull requests take both from main's Actions cache, or else from the newest run on main
   that made them (a nightly started by hand counts too, `dev/ci-main-artifact.sh`).
-- GitHub runs a schedule as whoever last changed its cron line, and none had run since main was
-  created by an app's push: change a workflow's `cron:` in a person's commit.
+- GitHub's cron is best effort: after the repo went public (2026-12-11) `ci.yml`'s and
+  `nightly.yml`'s schedules didn't fire at all and `release.yml`'s about once a day (hBz906fJ).
+  GitHub runs a schedule as whoever last changed its cron line; a person's commit that changes it
+  restarts it. As a fallback a maintainer's scheduler outside GitHub dispatches both on main each
+  morning when no night ran since the day before. A night dispatched on main counts like a
+  scheduled one: for the coverage map, `dev/affected-specs` and `NIGHTLY_HOLDS` (which therefore
+  names only workflows that run nothing but nights).
 - `nightly.yml`: the fuzz (property) tests with thousands of cases, the sync simulation with many
   seeds, and the Flatpak's check in GNOME and KDE
   ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run opens an issue
   labelled `nightly-red`.
-- A red nightly is a release blocker found early: fix it first. A red scheduled run of a workflow
-  named in the repo variable `NIGHTLY_HOLDS` holds back every commit it ran on.
+- A red nightly is a release blocker found early: fix it first. A red night (scheduled, or
+  dispatched on main) of a workflow named in the repo variable `NIGHTLY_HOLDS` holds back every commit it ran on.
 
 ## The release run
 

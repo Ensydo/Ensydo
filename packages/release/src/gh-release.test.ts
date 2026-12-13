@@ -236,6 +236,29 @@ describe('version', () => {
     expect(out.sha).toBe(b);
   });
 
+  it('a dispatched night counts like a scheduled one (the fallback trigger, hBz906fJ)', async () => {
+    const { f, rp, out, ctx } = setup();
+    rp.commit('feat: one');
+    rp.git('tag', 'v0.1.0');
+    const b = rp.commit('fix: two');
+    const c = rp.commit('fix: three');
+    const night = { name: 'Nightly', path: '.github/workflows/nightly.yml' };
+    f.state.runs.push(
+      run({ head_sha: b }),
+      run({ head_sha: c }),
+      run({ ...night, head_sha: b, event: 'schedule', created_at: '2026-12-12T02:13:00Z' }),
+      run({
+        ...night,
+        head_sha: c,
+        event: 'workflow_dispatch',
+        conclusion: 'failure',
+        created_at: '2026-12-13T04:30:00Z',
+      }),
+    );
+    await r.version(ctx, '', { nightlies: ['nightly.yml'] });
+    expect(out.sha).toBe(b);
+  });
+
   it('a given commit: on main, newer than the last release, once its CI is green', async () => {
     const { f, rp, out, ctx } = setup();
     rp.commit('feat: one');
