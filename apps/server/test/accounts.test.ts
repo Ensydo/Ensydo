@@ -263,6 +263,21 @@ describe('deleting an account', () => {
     expect(await sql`select 1 from users where id = ${pat.id}`).toEqual([]);
   });
 
+  it('needs a fresh sign-in of an account without a password', async () => {
+    const sam = await person();
+    await sql`update users set password_hash = null where id = ${sam.id}`;
+    // A session cookie alone, signed in longer ago than REAUTH_MS, doesn't delete it.
+    await sql`update sessions set authed_at = now() - interval '1 hour' where user_id = ${sam.id}`;
+    const stale = await deleteMe(sam, { password: undefined });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: 'reauth_required' });
+    expect(await sql`select 1 from users where id = ${sam.id}`).toHaveLength(1);
+
+    await sql`update sessions set authed_at = now() where user_id = ${sam.id}`;
+    expect((await deleteMe(sam, { password: undefined })).status).toBe(200);
+    expect(await sql`select 1 from users where id = ${sam.id}`).toEqual([]);
+  });
+
   it('is refused to agents', async () => {
     const ann = await person();
     const { id } = (await (await ann.json('/api/agents', 'POST', { publicKey: key() })).json()) as {

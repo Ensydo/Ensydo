@@ -48,6 +48,7 @@ import type { SharedFiles } from './share';
 import { forgetWake } from './native/wake';
 import { isBundled, reloadPage, setServerUrl } from './native/platform';
 import { storePending } from './unsaved';
+import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
 import { moveWaiting } from './move';
 import type { LocalTasks } from './local-tasks';
@@ -738,7 +739,7 @@ class App {
    * password account's password (the server checks it), else the passphrase or the recovery key
    * (checked here against the key blob). `lists`: who takes over each shared list this user owns
    * (null: delete it for everyone). Then everything on this device goes, as on logout. Throws
-   * WrongPassphraseError; returns the server's refusal, or null once deleted.
+   * WrongPassphraseError and ReauthCancelled; returns the server's refusal, or null once deleted.
    */
   async deleteAccount(
     secret: string,
@@ -749,7 +750,8 @@ class App {
     this.leaving = true;
     try {
       const email = this.me?.email;
-      const res = await api.deleteAccount({ ...proof, lists });
+      // An account without a password proves itself with a fresh sign-in instead (reauth.svelte.ts).
+      const res = await withReauth(() => api.deleteAccount({ ...proof, lists }));
       if (typeof res === 'string') return res;
       this.stop();
       localStorage.removeItem(LAST_EMAIL_KEY);

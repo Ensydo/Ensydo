@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import { deleteAccount } from '../accounts';
-import { getPasswordHash } from '../auth';
+import { getPasswordHash, recentlyAuthed } from '../auth';
 import { clearSessionCookie } from '../session-cookie';
 import { argon2Slots, LoginThrottle, verifyLogin } from '../passwords';
 import { profileSpace } from '../sharing';
@@ -99,7 +99,8 @@ export function meRoutes({
       )
 
       // Deletes the account and everything only it has (accounts.ts). Accounts with a password
-      // confirm with it.
+      // confirm with it; one without (from before single sign-on was removed) needs a sign-in
+      // within REAUTH_MS, as for adding a way in, so a session cookie alone can't delete it.
       .post(
         '/me/delete',
         requireUser,
@@ -121,7 +122,8 @@ export function meRoutes({
             }
             if (!ok) return c.json({ error: 'invalid_credentials' }, 401);
             await throttle.succeed(key);
-          }
+          } else if (!recentlyAuthed({ authedAt: c.var.authedAt }))
+            return c.json({ error: 'reauth_required' }, 403);
           const deleted = await deleteAccount(sql, config.files, me.id, lists, {
             chooseAll: true,
             providers,
