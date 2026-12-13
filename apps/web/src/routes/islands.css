@@ -759,31 +759,27 @@ html[data-islands] .island-surface {
 
 /* ================================================================== To the top, to the bottom */
 
-/* Where they go (lib/islands.ts writes them on the list's pane, their parent): not inherited, so
+/* Where they go (lib/islands.ts writes it on the list's pane, their parent): not inherited, so
    a change restyles them, not every row in the pane (jdiErjNs). */
 @property --islands-totop-r {
   syntax: '*';
   inherits: false;
 }
-@property --islands-mid {
-  syntax: '*';
-  inherits: false;
-}
-/* "To the top": a round button of the islands' material at the view's bottom right (phones: above
-   the nav pill), there once the view is scrolled past the threshold: all or nothing, like the
-   pills. "To the bottom" (EhHzs5GI): a smaller one on the same line, centred under the list's rows
-   (lib/islands.ts puts their middle on the pane), there while enough of the list lies below. */
+/* "To the top" and "to the bottom" (7V1oveiy): one stack at the view's bottom right, one size,
+   one look; "to the bottom" below, "to the top" above it. Each keeps its place whether the other
+   is there or not, so neither moves under the pointer. "To the top" is there once the view is
+   scrolled past the threshold (all or nothing, like the pills), "to the bottom" (EhHzs5GI) while
+   enough of the list lies below. */
 html :is([data-islands-to-top], [data-islands-to-bottom]) {
   display: none;
 }
 html[data-islands] :is([data-islands-to-top], [data-islands-to-bottom]) {
   --islands-totop-r: inherit;
-  --islands-mid: inherit;
   display: grid;
   place-items: center;
   position: absolute;
   right: calc(var(--islands-totop-r, 0px) + 1.25rem);
-  bottom: 1.25rem;
+  bottom: calc(1.25rem + 2.75rem + 0.5rem);
   z-index: 30;
   width: 2.75rem;
   height: 2.75rem;
@@ -801,20 +797,10 @@ html[data-islands] :is([data-islands-to-top], [data-islands-to-bottom]) {
   transition-duration: var(--island-dur);
   transition-timing-function: var(--island-ease);
 }
-html[data-islands] [data-islands-to-bottom] {
-  right: auto;
-  left: var(--islands-mid, 50%);
-  margin-left: -1.125rem;
-  bottom: 1.5rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  color: var(--muted-foreground);
-}
-/* (A finger's room round it: 2.75 rem, like "to the top") */
-html[data-islands] [data-islands-to-bottom]::after {
-  content: '';
-  position: absolute;
-  inset: -0.25rem;
+/* (A view without "to the bottom", a board: "to the top" takes the bottom place) */
+html[data-islands] [data-islands-to-bottom],
+html[data-islands] [data-islands-to-top]:not(:has(+ [data-islands-to-bottom])) {
+  bottom: 1.25rem;
 }
 html[data-islands][data-islands-scrolled] [data-islands-to-top],
 html[data-islands][data-islands-more] [data-islands-to-bottom] {

@@ -6,14 +6,13 @@
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 
   /**
-   * "To the top" (BOuZt1bm, the islands): a round button of the islands' material at the view's
-   * bottom right, there once the view is scrolled past the header pill's threshold
-   * (routes/islands.css, `html[data-islands-scrolled]`). Scrolls the view back to its top: a
-   * board's scrolled columns, else the view's scroller.
-   *
-   * "To the bottom" (EhHzs5GI): a smaller one centred under the list's rows, there while at least
+   * "To the top" (BOuZt1bm) and "to the bottom" (EhHzs5GI): one stack of two round buttons of the
+   * islands' material at the view's bottom right, one size and look, "to the bottom" below
+   * (7V1oveiy; routes/islands.css). "To the top" is there once the view is scrolled past the
+   * header pill's threshold (`html[data-islands-scrolled]`) and scrolls the view back to its top:
+   * a board's scrolled columns, else the view's scroller. "To the bottom" is there while at least
    * MORE_ROWS rows lie below the view (lib/islands.ts, `html[data-islands-more]`; with `bottom`,
-   * which a board's view leaves off). Glides the view's scroller to its end, measured again on
+   * which a board's view leaves off) and glides the view's scroller to its end, measured again on
    * every frame: rows far below are laid out at a placeholder's height and grow on the way
    * (scroll-motion's glideScroll).
    *
@@ -63,7 +62,7 @@
     aria-label={m.scroll_to_bottom()}
     onclick={(e) => toBottom(e.currentTarget)}
   >
-    <ArrowUp class="size-4 rotate-180" aria-hidden="true" />
+    <ArrowUp class="size-5 rotate-180" aria-hidden="true" />
   </button>
 {/if}
 {#if shell.phone}

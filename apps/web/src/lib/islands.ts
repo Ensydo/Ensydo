@@ -508,8 +508,8 @@ export function wearIslands(doc: Document): () => void {
       put(fade, name, v === undefined ? null : px(v));
     const panel = doc.querySelector<HTMLElement>('[data-testid=detail-panel]');
     const at = centred(pane, panel, phone);
-    // The "to the top" button: at the list's right end (centred and left), else clear of the task
-    // panel, where that lies over the pane (a board)
+    // The "to the top" and "to the bottom" stack: at the list's right end (centred and left), else
+    // clear of the task panel, where that lies over the pane (a board)
     if (pane && !at) {
       const over =
         panel && panel.offsetWidth > 0
@@ -518,22 +518,14 @@ export function wearIslands(doc: Document): () => void {
       put(pane, '--islands-totop-r', px(over));
     }
     // "To the bottom" (EhHzs5GI): where the view has it (not on a board, whose columns scroll, nor
-    // in the calendar), while enough lies below, under the middle of the list's rows (clear of a
-    // task panel over the pane), and not while Undo or the batch bar sits in that place
+    // in the calendar), while enough lies below, and not while Undo or the batch bar is up (wide,
+    // in a narrow pane they reach its corner)
     const scroller = pane?.querySelector<HTMLElement>('[data-glass-scroller]');
     let more = false;
-    let mid: string | null = null;
     if (scroller && pane!.querySelector('[data-islands-to-bottom]')) {
       const cs = win.getComputedStyle(scroller);
       const rem = parseFloat(win.getComputedStyle(root).fontSize) || 16;
-      const s = scroller.getBoundingClientRect();
-      // (The scrollbar's gutter, kept on both edges on the desktop)
-      const sb = (scroller.offsetWidth - scroller.clientWidth) / 2;
-      const l = s.left + sb + parseFloat(cs.paddingLeft);
-      let r = s.left + sb + scroller.clientWidth - parseFloat(cs.paddingRight);
-      if (panel && panel.offsetWidth > 0) r = Math.min(r, panel.getBoundingClientRect().left);
       more =
-        r - l > 4 * rem &&
         !doc.querySelector('[data-testid=undo-dock], [data-batch-bar]') &&
         moreBelow(
           scroller.scrollHeight -
@@ -543,10 +535,8 @@ export function wearIslands(doc: Document): () => void {
           rem,
           root.hasAttribute('data-islands-more'),
         );
-      if (more) mid = px((l + r) / 2 - pane!.getBoundingClientRect().left);
     }
     return () => {
-      if (mid !== null) put(pane!, '--islands-mid', mid);
       // (Last: a flag on the root dirties every style, read above while still clean)
       flag(root, 'data-islands-more', more);
     };
