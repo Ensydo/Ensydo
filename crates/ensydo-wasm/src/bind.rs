@@ -16,6 +16,7 @@ mod quickadd;
 mod record_crypto;
 mod rekey;
 mod repeat;
+mod repo;
 mod routines;
 mod schema;
 mod sync;
