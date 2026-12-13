@@ -164,7 +164,11 @@ test('phone: a sheet over a long task open in place leaves little composited are
     [
       'move',
       () =>
-        a.getByTestId('inline-detail').filter({ visible: true }).getByTestId('move-button').click(),
+        a
+          .getByTestId('inline-detail')
+          .filter({ visible: true })
+          .getByTestId('detail-place')
+          .click(),
     ],
     [
       'when',

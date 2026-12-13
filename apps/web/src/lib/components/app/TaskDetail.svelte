@@ -3,16 +3,15 @@
   import { tick, untrack } from 'svelte';
   import ProgressRing from './ProgressRing.svelte';
   import { scrollFade } from '#lib/scroll-fade.js';
+  import { readThenWrite } from '#lib/frame-batch.js';
   import { openTitle } from '#lib/task-title.js';
   import { tip } from '#lib/tip.js';
-  import { ROW_CHECKBOX, ROW_NOTE_MARK, TASK_CHECKBOX, WONTDO_TITLE } from '#lib/checkbox.js';
+  import { TASK_CHECKBOX, WONTDO_TITLE } from '#lib/checkbox.js';
   import { m } from '#lib/i18n.js';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import X from '@lucide/svelte/icons/x';
   import CornerLeftUp from '@lucide/svelte/icons/corner-left-up';
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ListIcon from './ListIcon.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import RichTitle from './RichTitle.svelte';
@@ -40,6 +39,7 @@
   import type { TaskKey } from '#lib/task-keys.js';
   import { detailMenu } from '#lib/task-detail/menu-model.js';
   import { offsetHeight } from '#lib/observed-size.js';
+  import { stickTitle } from '#lib/stick-title.js';
 
   let props: TaskDetailProps = $props();
   // The props object itself, read through (not a value taken once).
@@ -62,11 +62,198 @@
       );
     return shown('quick-tags') ?? shown('detail-more') ?? d.root ?? null;
   };
-  /** The folded title line's height (phones, in place): what scrolls is hidden under it */
-  let foldedHeight = $state(0);
+  /**
+   * The title sticks at the top of what scrolls once it's scrolled (a card in place, phones and
+   * desktop, the side panel, the phone's sheet), cut to its first line, the rest going under what
+   * scrolls up (stick-title.ts). Not in a new task's phone sheet, whose title is all it has.
+   */
+  const titleSticks = $derived(!(p.touch && p.draft));
+  const sticky = stickTitle();
   /** Phones: the bottom row's height, what scrolls running on under it (0 for a draft's) */
   let footHeight = $state(0);
   const underFoot = $derived(p.draft ? 0 : footHeight);
+  /**
+   * Where what scrolls fades out under the bottom row. Under a line of what's set on the task (it
+   * stands over the band): gone a bit into that line, fading in over the length above it, nothing
+   * of the text left where it's gone. Else at the band's top, a shorter fade, a quarter of the
+   * text left over the band, so it reads as going on under it (fIfRS3I6).
+   */
+  const FOOT_FADE = {
+    propsInto: 8,
+    propsLen: 40,
+    bandLen: 30,
+    /** What's left of the text over the band, % */
+    floor: 25,
+  };
+  /**
+   * Phones: where what scrolls fades out under the bottom row, px up from the scroller's end: clear
+   * below `clear`, fading over `fade` above it (FOOT_FADE); no band (a new task's): the buttons'
+   * middle.
+   */
+  let footFade = $state<{ clear: number; fade: number; props?: boolean } | null>(null);
+  /** …and hidden outright under the band, px up from the scroller's end: what's left of the text
+   * (the floor) is above it only, the band never see-through */
+  let footHide = $state(0);
+  const footClear = $derived(footFade?.clear ?? underFoot / 2);
+  const fadeFloor = $derived(footFade?.props ? undefined : `rgb(0 0 0 / ${FOOT_FADE.floor}%)`);
+  const footFadeSize = $derived(footFade ? `${footFade.fade}px` : `${underFoot / 2}px + 1.25rem`);
+  /** What's set on the task on its line over the bottom row (`foot`), and the band's top */
+  function footLines(foot: Element, buttonsTop: number) {
+    const above = [
+      ...foot.querySelectorAll('[data-testid="detail-chips"] > *, [data-testid="detail-place"]'),
+    ]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.height && r.bottom <= buttonsTop + 4);
+    const band = foot.querySelector('[data-place-band]');
+    return {
+      line: above.length ? Math.min(...above.map((r) => r.top)) : null,
+      band: band ? band.getBoundingClientRect().top : null,
+    };
+  }
+  /** The phone card's bottom row over what scrolls: where what scrolls fades and ends under it */
+  function footOver(el: HTMLElement) {
+    /** Reads where the row is, and returns what it writes from that */
+    const look = () => {
+      // (From where what scrolls ends, which is a gap above the row's own bottom.)
+      const cut = el.parentElement?.querySelector('[data-scroll-cut]');
+      const bottom = (cut ?? el).getBoundingClientRect().bottom;
+      const buttons = el.querySelector('[data-quick-actions], [data-testid="detail-save"]');
+      const top = buttons?.getBoundingClientRect().top ?? bottom;
+      const { line, band } = footLines(el, top);
+      const barEnd = scrollbarEnd(
+        el.parentElement?.querySelector('[data-testid="inline-scroll"]'),
+        [band ?? top, ...(line === null ? [] : [line])],
+      );
+      // (A local first: read back from its state, this would run itself again, on and on.)
+      let hide = band === null ? 0 : Math.max(0, bottom - band);
+      let fade: typeof footFade = null;
+      if (line !== null) {
+        // (That line is the bottom row's top: nothing of the text under it either, from a bit
+        // into it on.)
+        const clear = bottom - line - FOOT_FADE.propsInto;
+        hide = Math.max(hide, clear);
+        fade = { clear, fade: FOOT_FADE.propsLen, props: true };
+      } else if (band !== null) fade = { clear: bottom - band, fade: FOOT_FADE.bandLen };
+      return () => {
+        barEnd?.();
+        const was = untrack(() => footFade);
+        if (fade?.clear !== was?.clear || fade?.fade !== was?.fade || fade?.props !== was?.props)
+          footFade = fade;
+        footHide = hide;
+      };
+    };
+    // Read with the page's other measurers, then written (frame-batch.ts): each reading after
+    // another had written restyled what that write changed, a few times over in the frame a card
+    // opens in. (Not in the tap that builds it: its first callback, once it's laid out.)
+    let job: (() => void) | null = null;
+    const ro = new ResizeObserver(() => {
+      job ??= readThenWrite(() => {
+        job = null;
+        return look();
+      });
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      job?.();
+    };
+  }
+  /**
+   * The scrollbar of what scrolls ends above the bottom row (its band, the line over it), which
+   * what scrolls runs on under: `--scrollbar-end` on the scroller (layout.css for a mouse's bar,
+   * TouchScrollbar for a phone's thumb). Reads, and returns what writes it.
+   */
+  function scrollbarEnd(scroller: Element | null | undefined, tops: number[]) {
+    if (!(scroller instanceof HTMLElement)) return null;
+    const end = `${Math.round(Math.max(0, scroller.getBoundingClientRect().bottom - Math.min(...tops)))}px`;
+    return () => {
+      if (scroller.style.getPropertyValue('--scrollbar-end') === end) return;
+      scroller.style.setProperty('--scrollbar-end', end);
+      // (Not for the scrollers in it: layout.css)
+      scroller.toggleAttribute('data-scrollbar-end', true);
+    };
+  }
+  /**
+   * Where the bottom row is below what scrolls (desktop's card and side panel, the phone's sheet),
+   * what scrolls reaches down to its line (what's set on the task, else the band's top) and fades
+   * out there as the phone's card's does (FOOT_FADE): not a gap above the line.
+   */
+  function reachFoot(el: HTMLElement) {
+    // (Phones: the card has its own, under its bottom row; a new task's sheet sticks its row)
+    if (p.touch && (p.inline || p.draft)) return;
+    const look = () => {
+      const foot = el.nextElementSibling;
+      if (!foot) return;
+      const buttons = foot.querySelector('[data-quick-actions], [data-testid="detail-save"]');
+      const top = buttons?.getBoundingClientRect().top ?? Infinity;
+      const lines = footLines(foot, top);
+      const barEnd = scrollbarEnd(el, [
+        lines.band ?? foot.getBoundingClientRect().top,
+        ...(lines.line === null ? [] : [lines.line]),
+      ]);
+      barEnd?.();
+      const props = lines.line !== null;
+      const line = props ? lines.line! + FOOT_FADE.propsInto : lines.band;
+      if (line === null) return;
+      // (Its own bottom without what it was moved by: from the reach it had)
+      const was = parseFloat(el.style.getPropertyValue('--foot-reach')) || 0;
+      const own = el.getBoundingClientRect().bottom - was;
+      const reach = Math.max(0, line - own);
+      el.style.setProperty('--foot-reach', `${reach}px`);
+      el.style.marginBottom = `-${reach}px`;
+      el.style.paddingBottom = `${reach}px`;
+      // (A line above its own end: faded out there, from that line down, its box as it was.)
+      if (line < own) el.style.setProperty('--fade-bottom-clear', `${own - line}px`);
+      else el.style.removeProperty('--fade-bottom-clear');
+      el.style.setProperty('--fade-size', `${props ? FOOT_FADE.propsLen : FOOT_FADE.bandLen}px`);
+      el.style.setProperty(
+        '--fade-bottom-floor',
+        props ? 'transparent' : `rgb(0 0 0 / ${FOOT_FADE.floor}%)`,
+      );
+      // (Over what scrolls, so what reaches under it is under it, to see and to tap.)
+      if (getComputedStyle(foot).position === 'static') {
+        (foot as HTMLElement).style.position = 'relative';
+        (foot as HTMLElement).style.zIndex = '1';
+      }
+      // (The phone's sheet: its row is solid, as it stays over what scrolls half open; only
+      // from the line down, so the fade above it shows, not its own short one: islands.css.)
+      if (p.touch && foot instanceof HTMLElement) {
+        foot.style.removeProperty('background');
+        const solid = getComputedStyle(foot).backgroundColor;
+        const at = line - foot.getBoundingClientRect().top;
+        foot.style.setProperty(
+          'background',
+          `linear-gradient(to bottom, transparent ${at}px, ${solid} ${at}px)`,
+          'important',
+        );
+        foot.dataset.footReach = '';
+      }
+    };
+    look();
+    // (A frame on, once however many changes came; not after it's gone, which put back what the
+    // cleanup below took off.)
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        look();
+      });
+    });
+    ro.observe(el);
+    const foot = el.nextElementSibling;
+    if (foot) ro.observe(foot);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      for (const k of ['--foot-reach', '--fade-bottom-clear', '--fade-size', '--fade-bottom-floor'])
+        el.style.removeProperty(k);
+      el.style.marginBottom = el.style.paddingBottom = '';
+      if (foot instanceof HTMLElement) {
+        for (const k of ['position', 'z-index', 'background']) foot.style.removeProperty(k);
+        delete foot.dataset.footReach;
+      }
+    };
+  }
 
   // A row menu's Add tile opened it, or its key was pressed (xwLID0Cr): that entry runs once
   // it's here, as its ⋯ menu's.
@@ -170,6 +357,22 @@
   {/if}
 {/snippet}
 
+<!-- The title that sticks at the top of what scrolls, with its backdrop (the card's colour behind
+     what shows of it, cut where what scrolls comes under it: moved up, not resized, so nothing's
+     laid out as it scrolls) and, stuck, a tap on it writing in it where it is (stick-title.ts
+     `focus`). In what sticks. -->
+{#snippet stuckTitle(size: string)}
+  <div class="stick-back" aria-hidden="true" data-ride-stay></div>
+  {@render titleRow(size)}
+  <!-- (A tap's only: the title's field is what's focused, by keyboard too.) -->
+  <div
+    class="stick-tap"
+    aria-hidden="true"
+    data-testid="card-stuck-title"
+    onclick={sticky.focus}
+  ></div>
+{/snippet}
+
 {#snippet titleArea(cls: string)}
   <textarea
     bind:this={titleEdit.titleInput}
@@ -240,8 +443,8 @@
   {/if}
 {/snippet}
 
-<!-- ⤢: beside the title at the top right (a desktop card in place; none on phones, a swipe up
-     makes it full screen). -->
+<!-- ⤢: beside the title at the top right (desktops; a swipe up makes a phone's card full
+     screen). -->
 {#snippet expandButton(cls: string)}
   {@const expandLabel = p.expanded
     ? m.details_card()
@@ -250,9 +453,9 @@
       : m.details_expand()}
   {#if p.onexpand}
     <Button
-      variant="ghost"
+      variant="quiet"
       size="icon-sm"
-      class={cn('text-muted-foreground', cls)}
+      class={cls}
       aria-label={expandLabel}
       {...tip(expandLabel)}
       data-testid="detail-expand"
@@ -261,7 +464,45 @@
         p.onexpand!();
       }}
     >
-      {#if p.expanded}<Minimize2 />{:else}<Maximize2 />{/if}
+      <!-- A size under ×'s: reaching into its corners, it looked bigger -->
+      {#if p.expanded}<Minimize2 class="size-3.5" />{:else}<Maximize2 class="size-3.5" />{/if}
+    </Button>
+  {/if}
+{/snippet}
+
+<!-- ×: closes it (edits are saved as they're made; what's still being typed is saved first) -->
+{#snippet closeButton(cls: string)}
+  <Button
+    variant="quiet"
+    size="icon-sm"
+    class={cls}
+    aria-label={m.close_details()}
+    {...tip(m.close_details())}
+    data-testid="detail-close"
+    onclick={() => {
+      edit.flush();
+      p.onclose!();
+    }}
+  >
+    <X />
+  </Button>
+{/snippet}
+
+<!-- Minimize: back into the card in place (the side panel's) -->
+{#snippet inlineButton()}
+  {#if p.oninline}
+    <Button
+      variant="quiet"
+      size="icon-sm"
+      aria-label={p.backToCard ? m.details_card() : m.details_inline()}
+      {...tip(p.backToCard ? m.details_card() : m.details_inline())}
+      data-testid="detail-inline"
+      onclick={() => {
+        edit.flush();
+        p.oninline!();
+      }}
+    >
+      <Minimize2 class="size-3.5" />
     </Button>
   {/if}
 {/snippet}
@@ -272,26 +513,6 @@
   <!-- Above the title's first line: the box and the ring sit on it too -->
   {@const titlePad =
     p.rowTitle || !(p.touch || p.inline) ? (p.touch ? 'pt-[5px]' : 'pt-1') : 'pt-0.5'}
-  {#if p.onlocate}
-    {@const name = d.taskList?.inbox ? m.list_inbox() : d.taskList?.name || m.untitled()}
-    <button
-      type="button"
-      class="text-muted-foreground hover:text-foreground focus-ring group/locate flex min-w-0 items-center gap-1.5 self-start rounded-sm text-xs {p.touch
-        ? 'ps-8'
-        : 'ps-7'}"
-      data-testid="detail-locate"
-      onclick={() => {
-        edit.flush();
-        p.onlocate!();
-      }}
-    >
-      {#if d.taskList}<ListIcon list={d.taskList} class="size-3.5 shrink-0" />{/if}
-      <span class="truncate">{m.details_show_in({ list: name })}</span>
-      <ArrowRight
-        class="size-3.5 shrink-0 transition-transform group-hover/locate:translate-x-0.5"
-      />
-    </button>
-  {/if}
   {#if p.parentTask}
     <button
       type="button"
@@ -401,37 +622,9 @@
     {/if}
     <!-- (A desktop card in place: its title gives up the button's room, as it does the ring's) -->
     {#if p.onexpand && (!p.rowTitle || cardExpand)}{@render expandButton('-mt-0.5 -me-1')}{/if}
-    {#if p.oninline}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        class="text-muted-foreground -mt-0.5 -me-1"
-        aria-label={p.backToCard ? m.details_card() : m.details_inline()}
-        {...tip(p.backToCard ? m.details_card() : m.details_inline())}
-        data-testid="detail-inline"
-        onclick={() => {
-          edit.flush();
-          p.oninline!();
-        }}
-      >
-        <Minimize2 />
-      </Button>
-    {/if}
+    {@render inlineButton()}
     {#if p.onclose && !p.touch && (!p.inline || p.closeButton)}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        class="text-muted-foreground -mt-0.5 -me-1"
-        aria-label={m.close_details()}
-        {...tip(m.close_details())}
-        data-testid="detail-close"
-        onclick={() => {
-          edit.flush();
-          p.onclose!();
-        }}
-      >
-        <X />
-      </Button>
+      {@render closeButton('-mt-0.5 -me-1')}
     {/if}
   </div>
 {/snippet}
@@ -488,111 +681,64 @@
   {/if}
   {#if p.inline && p.touch}
     <!-- Phones (qqQIPupP): the card takes the screen (PlaceCard), and its title scrolls with what
-         it holds: once it's out of sight, a line of it stays at the top (`folded`; tap it: back up
-         to the title). Never while the title is being written in. Where it is (list › section) above
-         the title. Room on its left too (-ms-2 ps-2): the checkbox rides in from its row's, a
-         little further left, and the scroller cut its left edge as the card opened and closed
-         (NpyqZe4r), the title's focus ring with it. -->
-    <!-- The scroller with the title's folded line over its top, not in the scroller (its fade's
-         mask would cut it), on the card's colour (islands.css; no glass any more). What scrolls fades out before it reaches the line
-         (`--fade-top-clear`, layout.css [data-fade]). A drag on the line moves the card, as on
-         its top edge (it's not in the scroller). -->
-    <!-- Cut at its top (only there: the scroller reaches past its sides): the line comes in
-         from under the card's top edge, never over the padding or the rows above (hBvJP1vi). -->
+         it holds, sticking at the top cut to its first line (stuckTitle). Room on its left too
+         (-ms-2 ps-2): the checkbox rides in from its row's, a little further left, and the
+         scroller cut its left edge as the card opened and closed (NpyqZe4r), the title's focus
+         ring with it. -->
+    <!-- Cut at its top (only there: the scroller reaches past its sides): what scrolls never
+         shows over the padding or the rows above (hBvJP1vi). -->
     <div class="relative flex min-h-0 flex-col overflow-y-clip" data-inline-scroll-wrap>
-      <!-- No overscroll stretch (overscroll-none, not -contain): Android stretched what it holds
+      <!-- Cut at the bottom row's bottom edge: moved with the row as the card grows to full screen
+           or shrinks, or glides to a new height, the scroller in it moved back (FloatTaskCard,
+           morph.ts `scrollCut`), so what scrolls never shows below the row. Fills the wrapper (its
+           bottom the row's at rest) and reaches far up past the wrapper's top (which cuts there):
+           moved down, it doesn't cut the scroller's top.
+           As wide as the scroller reaches past its sides (-mx-2, its room for the checkbox's ring):
+           its mask cuts everything outside its own box, so as wide as the column it cut off the
+           checkbox's left edge as the close moved it onto its row's, a little left. -->
+      <div
+        class="-mx-2 -mt-[100svh] flex min-h-0 flex-auto flex-col overflow-y-clip px-2 pt-[100svh]"
+        style:--under-foot="{underFoot}px"
+        style:--foot-clear="{footClear}px"
+        style:--foot-fade={footFadeSize}
+        style:--fade-bottom-floor={fadeFloor}
+        style:--foot-hide="{footHide}px"
+        data-scroll-cut
+      >
+        <!-- No overscroll stretch (overscroll-none, not -contain): Android stretched what it holds
            past its ends, the comment field stuck to its bottom with it, over the bottom row and
            out of its fade (a fling up to the title in a recording, hBvJP1vi). A pull past
            its ends moves the card instead (FloatTaskCard). -->
-      <div
-        class="-ms-2 -me-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none ps-2 pe-2 pb-(--under-foot) scroll-pb-(--under-foot) [--fade-bottom-clear:calc(var(--under-foot)/2)] [--fade-size:calc(var(--under-foot)/2+1.25rem)]"
-        data-testid="inline-scroll"
-        data-gutter
-        style:--under-foot="{underFoot}px"
-        style:--fade-top-clear={d.folded.shown ? `${d.folded.progress * foldedHeight}px` : '0px'}
-        {@attach scrollFade}
-        {@attach d.folded.scroller}
-      >
-        {#if d.placeLine}
-          <div
-            class="text-muted-foreground flex min-w-0 items-center gap-1 ps-1 pb-1 text-xs"
-            data-testid="card-place"
-          >
-            {#if d.taskList}<ListIcon list={d.taskList} class="size-3.5 shrink-0" />{/if}
-            <span class="truncate"
-              >{d.taskList?.inbox
-                ? m.list_inbox()
-                : d.taskList?.name || m.untitled()}{#if d.taskSection}&nbsp;› {d.taskSection
-                  .name}{/if}</span
-            >
-          </div>
-        {/if}
-        <!-- Padding for the checkbox's focus ring, which the scroller cuts. -->
         <div
-          class="-mx-1 -my-1 shrink-0 px-1 py-1"
-          data-testid="inline-title"
-          {@attach d.folded.title}
+          class="-ms-2 -me-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none ps-2 pe-2 pb-(--under-foot) scroll-pb-(--under-foot) [--fade-bottom-clear:var(--foot-clear)] [--fade-size:calc(var(--foot-fade))]"
+          data-testid="inline-scroll"
+          data-gutter
+          style:--under-foot="{underFoot}px"
+          style:--foot-clear="{footClear}px"
+          style:--foot-fade={footFadeSize}
+          style:--fade-bottom-floor={fadeFloor}
+          {@attach scrollFade}
+          {@attach sticky.scroller}
         >
-          {@render titleRow(p.rowTitle ? openTitle(p.touch, true) : d.bigTitle)}
-        </div>
-        <!-- On phones the full width: 4 px in from the checkbox's edge, not under the title
-             (hILmi7XO, Tv8GwbVg). Goes with the title as the card opens and closes (motion's
-             openLayers). -->
-        <div class="mt-1 flex flex-col ps-1" data-follows-title data-inline-body>
-          <TaskDetailContent {p} {d} {edit} {checklist} />
+          <!-- Padding for the checkbox's focus ring, which the scroller cuts. It sticks where it
+               rests (its top 4 px up, in that padding: no move as it starts), over what scrolls
+               (stick-title.ts). -->
+          <div
+            class="sticky -top-1 z-10 -mx-1 -my-1 shrink-0 px-1 py-1"
+            data-testid="inline-title"
+            data-stick
+            {@attach sticky.title}
+          >
+            {@render stuckTitle(p.rowTitle ? openTitle(p.touch, true) : d.bigTitle)}
+          </div>
+          <!-- On phones the full width: 2 px in from the checkbox's edge, not under the title
+             (hILmi7XO, Tv8GwbVg; fIfRS3I6). Goes with the title as the card opens and closes
+             (motion's openLayers). -->
+          <div class="mt-1 flex flex-col ps-[2px]" data-follows-title data-inline-body>
+            <TaskDetailContent {p} {d} {edit} {checklist} />
+          </div>
         </div>
       </div>
-      <!-- After the scroller (over its top): the card's first checkbox stays the title's. -->
-      <button
-        type="button"
-        class={cn(
-          // A whole-pixel line (22 px): its box then rests on whole pixels, as the row's does
-          // (folded-title-box.spec). The row's sizes (16 px, its box and gap; phones only).
-          // In with the scroll (fold-title.svelte.ts `progress`: its place by `transform`, the
-          // card's morph moves it by `translate`). On the card's own colour (islands.css,
-          // --island-solid), and so is all above it up
-          // to its wrapper's top (before:, cut there): growing or shrinking from its text's end,
-          // the morph moves the text up and the line back down (FloatTaskCard `scrolled`), and
-          // the text showed between the line and the card's top (hBvJP1vi). 2 px into its top
-          // padding: meeting on a fractional pixel, each edge smoothed on its own, a dim row of
-          // the text showed through the seam.
-          'absolute inset-x-0 top-0 z-10 flex items-center gap-[0.6875rem] border-b py-2 ps-1.5 text-start text-base leading-[1.375rem] font-medium',
-          'before:pointer-events-none before:absolute before:inset-x-0 before:bottom-[calc(100%-2px)] before:h-screen before:bg-inherit',
-          !d.folded.shown && 'invisible -translate-y-full opacity-0',
-        )}
-        style:opacity={d.folded.shown ? d.folded.progress : undefined}
-        style:transform={d.folded.shown
-          ? `translateY(${((d.folded.progress - 1) * 100).toFixed(2)}%)`
-          : undefined}
-        aria-label={m.card_title_top()}
-        data-testid="card-folded-title"
-        {@attach offsetHeight((h) => (foldedHeight = h))}
-        onclick={d.folded.top}
-      >
-        <!-- The row's own box, done, won't-do and priority alike (it was a blue square when
-             done, Lfeebvja). -->
-        {#if d.note}
-          <!-- Up half a pixel, as the row's (ROW_CHECK_LINE): the 19 px box in the 22 px line
-               rests on whole pixels -->
-          <NoteMark priority={p.task.priority} class={cn(ROW_NOTE_MARK, '-translate-y-[0.5px]')} />
-        {:else}
-          <TaskCheckbox
-            mark
-            checked={!!p.task.completedAt}
-            data-priority={p.task.priority || undefined}
-            cancelled={p.task.cancelled}
-            class={cn(
-              TASK_CHECKBOX,
-              ROW_CHECKBOX,
-              '-translate-y-[0.5px]',
-              p.task.priority &&
-                !p.task.completedAt &&
-                `${d.currentPriority.border} ${d.currentPriority.fill}`,
-            )}
-          />
-        {/if}
-        <span class="min-w-0 flex-1 truncate">{p.task.title || m.untitled()}</span>
-      </button>
     </div>
     <!-- Over the scroller's end (not a draft's: it sticks): what scrolls runs on under it, its
          fade ending at its buttons' middle (the scroller's padding as tall lets its end come out
@@ -607,61 +753,38 @@
       data-detail-foot
       data-foot-over={p.draft ? undefined : ''}
       {@attach offsetHeight((h) => (footHeight = h))}
+      {@attach footOver}
     >
-      <div class="shrink-0 ps-1">
+      <!-- (An open task's chips line up with the card's edge, a new task's 4 px in, fIfRS3I6) -->
+      <div class={cn('shrink-0', p.draft && 'ps-1')}>
         <TaskDetailFooter {p} {d} {edit} {checklist} />
       </div>
     </div>
   {:else if p.inline}
-    <!-- No taller than the screen (InlineCard). -->
-    <!-- The title row stays at the top, the bottom row at the bottom; what's between scrolls. A
-         title taller than half the screen scrolls on its own: it ran past the card over the rows
-         below. (Not shrinking with what's under it: then a long card's title row
-         shrank under a short title, and its comments showed over it.) Only then a scroller: one
-         would cut the title moving in it as the card opens and closes. Padding for the
-         checkbox's focus ring, which a scroller cuts. -->
-    <div
-      class={cn(
-        // (Its padding always, so the layout doesn't change as it starts scrolling: by 8 px a
-        // frame after the card had started opening.)
-        '-mx-1 -my-1 max-h-[calc(50svh+0.5rem)] shrink-0 px-1 py-1',
-        d.titleScrolls &&
-          'overflow-x-hidden overflow-y-auto overscroll-contain [--fade-size:1.25rem]',
-      )}
-      data-testid="inline-title"
-      {@attach (el) => {
-        // From the layout, not `scrollHeight`: that counts the title's `translate` as it opens
-        // too. Opened from a row below a card that closes, it's 100 px down at the start, so
-        // this became a scroller and cut the title away for most of the opening (bgw3FSTF).
-        const check = () => {
-          const first = el.firstElementChild as HTMLElement | null;
-          const last = el.lastElementChild as HTMLElement | null;
-          if (!first || !last) return (d.titleScrolls = false);
-          const cs = getComputedStyle(el);
-          const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-          const content = last.offsetTop + last.offsetHeight - first.offsetTop;
-          d.titleScrolls = content + pad > el.clientHeight + 1;
-        };
-        const ro = new ResizeObserver(check);
-        ro.observe(el);
-        if (el.firstElementChild) ro.observe(el.firstElementChild);
-        return () => ro.disconnect();
-      }}
-      {@attach scrollFade}
-    >
-      {@render titleRow(p.rowTitle ? openTitle(p.touch, true) : d.bigTitle)}
-    </div>
+    <!-- The title in what scrolls, sticking at its top (as on phones), not above it: cut as what
+         scrolls comes under it, its layout as it is. What follows the title as the card opens and
+         closes is what's under it, not the scroller. Lined up with the title, past the checkbox (a
+         new task has one too); on phones 4 px in from the checkbox's edge: they have no room to
+         spare, but flush looked tight (hILmi7XO). A note's text starts where its mark does
+         (IBFfyGAR). -->
     <div
       class="-me-2 flex min-h-0 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain pe-2 [--fade-size:1.25rem]"
       data-testid="inline-scroll"
-      data-follows-title
       data-gutter
       {@attach scrollFade}
+      {@attach sticky.scroller}
+      {@attach reachFoot}
     >
-      <!-- Lined up with the title, past the checkbox (a new task has one too); on phones 4 px in
-           from the checkbox's edge: they have no room to spare, but flush looked tight
-           (hILmi7XO). A note's text starts where its mark does (IBFfyGAR). -->
-      <div class={cn('flex flex-col', !d.note && (p.touch ? 'ps-1' : 'ps-7'))}>
+      <div
+        class="sticky -top-1 z-10 -mx-1 -my-1 shrink-0 px-1 py-1"
+        data-testid="inline-title"
+        data-stick
+        data-stick-buttons
+        {@attach sticky.title}
+      >
+        {@render stuckTitle(p.rowTitle ? openTitle(p.touch, true) : d.bigTitle)}
+      </div>
+      <div class={cn('flex flex-col', !d.note && (p.touch ? 'ps-1' : 'ps-7'))} data-follows-title>
         <TaskDetailContent {p} {d} {edit} {checklist} />
       </div>
     </div>
@@ -691,11 +814,18 @@
         'flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain [--fade-size:1.25rem]',
         p.touch
           ? cn('-mx-4 px-4', !p.draft && "after:block after:h-4 after:shrink-0 after:content-['']")
-          : 'pointer-fine:-ml-5 pointer-fine:pl-5',
+          : // (Its scrollbar out at the panel's edge, not a padding's width in from it. Stuck, the
+            // title's row has room above it: its buttons' hover reaches past its top.)
+            cn(
+              'pointer-fine:-ml-5 pointer-fine:pl-5 pointer-fine:-mr-4 pointer-fine:pr-4',
+              titleSticks && '-mt-1 pt-1',
+            ),
         p.draft && p.touch && 'max-h-[45dvh] flex-none',
       )}
       data-sheet-scroll={p.touch || undefined}
       {@attach scrollFade}
+      {@attach titleSticks ? sticky.scroller : undefined}
+      {@attach reachFoot}
       onmousedown={(e) => {
         // In the sheet its content is only as high as it needs (below), so the empty room under
         // it is this scroller's own: a tap there writes on too. Only on itself or the bare
@@ -703,17 +833,28 @@
         if (p.touch && (e.target === e.currentTarget || e.target === d.sheetContent)) d.writeOn(e);
       }}
     >
-      <!-- The title row stays at the top while the details scroll under it (as wide as the
-           scroller, its background covering them). -->
+      <!-- The title row stays at the top while the details scroll under it: cut as what scrolls
+           comes under it, its own backdrop in place of a background, the fade under what shows
+           of it (stick-title.ts). A new task's phone sheet: all of it, on the sheet's colour
+           (`data-sticky-top`). -->
       <div
         class={cn(
           'sticky top-0 z-10 flex flex-col gap-1',
-          p.touch ? 'bg-popover -mx-4 px-4' : 'bg-background pointer-fine:-ml-5 pointer-fine:pl-5',
+          p.touch
+            ? cn(!titleSticks && 'bg-popover', '-mx-4 px-4')
+            : cn(
+                !titleSticks && 'bg-background',
+                'pointer-fine:-ml-5 pointer-fine:pl-5 pointer-fine:-mr-4 pointer-fine:pr-4',
+              ),
         )}
-        data-sticky-top
+        style:--stick-room={titleSticks && !p.touch ? '0.25rem' : undefined}
+        data-sticky-top={titleSticks ? undefined : ''}
+        data-stick={titleSticks ? '' : undefined}
+        data-stick-buttons={(titleSticks && !p.touch) || undefined}
         data-testid="detail-title-row"
+        {@attach titleSticks ? sticky.title : undefined}
       >
-        {@render titleRow(d.bigTitle)}
+        {#if titleSticks}{@render stuckTitle(d.bigTitle)}{:else}{@render titleRow(d.bigTitle)}{/if}
       </div>
       <!-- In the sheet only as high as it needs: the sheet rests that high (BottomSheet). Lined
            up with the title; on phones 4 px in from the checkbox (hILmi7XO, Tv8GwbVg). A note's
@@ -763,3 +904,83 @@
     />
   {/if}
 </div>
+
+<style>
+  /* The phone sheet's row with what scrolls reaching under it (reachFoot): that fade above it, not
+     its own short one */
+  :global([data-testid='task-sheet'] [data-sheet-footer][data-foot-reach]::before) {
+    display: none !important;
+  }
+  /* The title stuck at the card's top (stick-title.ts sets the --stick-* values, `data-scrolled`,
+     and `data-stuck` while it's not written in, as it scrolls). Shown down to --stick-vis from its
+     box's top, its backdrop ending there; its field cut at --stick-at (its own lines, a line's
+     end). Moved or masked only: its layout never changes while scrolling. (Global: Svelte left these classes unscoped next to a snippet, and the field is
+     RichTitle's at times.) */
+  :global(.stick-back) {
+    position: absolute;
+    inset-inline: -0.25rem;
+    top: calc(-1 * var(--stick-room, 0px));
+    /* (2 px past its cut, where the scroller's mask already hides what scrolls: no seam of the
+       text between the two at a fraction of a pixel) */
+    height: calc(100% + var(--stick-room, 0px) + 2px);
+    z-index: -1;
+    /* (The card's own, or the side panel's: its islands colour, else the page's) */
+    background: var(--card-solid, var(--island-solid, var(--background)));
+    transform: translateY(calc(-1 * var(--stick-cut, 0px)));
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* The phone's sheet: its own colour (bg-popover, or its islands colour). */
+  :global([data-testid='task-sheet'] .stick-back) {
+    background: var(--popover);
+  }
+  :global(html[data-islands] [data-testid='task-sheet'] .stick-back) {
+    background: var(--island-solid);
+  }
+  /* (Under what's in the title, which lets a tap through to it: desktop's buttons on its row
+     keep theirs, below.) */
+  :global(.stick-tap) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: translateY(calc(-1 * var(--stick-cut, 0px)));
+    visibility: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Stuck: only what shows of it takes a tap (that part, the scroller cutting what's moved above
+     its top); below it, what scrolls under it does. */
+  :global([data-stick][data-stuck]) {
+    pointer-events: none;
+  }
+  :global([data-scrolled] > .stick-back) {
+    visibility: visible;
+  }
+  :global([data-stuck] > .stick-tap) {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  /* Desktop: its buttons (✓, open in the panel, close) still work stuck, on its first line. */
+  :global([data-stick-buttons][data-stuck] :is(button, [role='checkbox'])) {
+    pointer-events: auto;
+  }
+  /* Its lines above the last one shown whole; that one's end fading out while there's more (an
+     ellipsis's hint); nothing below. */
+  /* Its field takes taps where it shows (the cursor where it's tapped), not below: the clip's for
+     taps, the mask above draws it. */
+  :global([data-stick][data-stuck] [data-detail-title]) {
+    pointer-events: auto;
+    clip-path: inset(0 0 calc(100% - var(--stick-at, 100%)) 0);
+  }
+  :global([data-stick][data-stuck] [data-detail-title]) {
+    mask-image:
+      linear-gradient(black, black),
+      linear-gradient(to right, black calc(100% - var(--stick-end)), transparent);
+    mask-size:
+      100% var(--stick-above),
+      100% var(--stick-line);
+    mask-position:
+      0 0,
+      0 var(--stick-above);
+    mask-repeat: no-repeat;
+  }
+</style>

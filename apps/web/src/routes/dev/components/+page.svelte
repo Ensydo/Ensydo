@@ -53,6 +53,7 @@
     'outline',
     'ghost',
     'quiet',
+    'muted',
     'destructive',
     'link',
   ] as const;

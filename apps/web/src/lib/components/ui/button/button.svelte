@@ -16,11 +16,16 @@
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
-        /** Ghost in the faintest text: a list section's ⋯ on phones, always there but quiet */
+        /** Ghost in the faintest text: a list section's ⋯ on phones, always there but quiet; an
+         * open task's ⤢ and × */
         quiet:
           'text-subtle-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
           'bg-destructive/10 hover:bg-destructive/20 focus-ring dark:bg-destructive/20 text-destructive dark:hover:bg-destructive/30',
+        /** Ghost in grey, the text's colour under the pointer: an open task's place in its bottom
+         * row and its "Show in <list> →" (fIfRS3I6) */
+        muted:
+          'text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         link: 'text-primary-text underline-offset-4 hover:underline',
         /** The accent's tint behind its word: a card's one quiet action (the crash card's Send report) */
         soft: 'text-primary-text bg-current/12 hover:bg-current/18 aria-expanded:bg-current/18',

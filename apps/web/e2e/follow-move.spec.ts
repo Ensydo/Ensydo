@@ -93,7 +93,7 @@ test('phone: Show after moving a completed task to another section glides to it 
   await row.getByTestId('task-title').tap();
   const sheet = a.getByTestId('task-sheet');
   await expect(sheet).toBeVisible();
-  await sheet.getByTestId('move-button').tap();
+  await sheet.getByTestId('detail-place').tap();
   const level = a.getByTestId('place-sheet').getByTestId('move-level');
   await level.getByTestId('move-near').filter({ hasText: 'Todo' }).tap();
   await expect(a.getByTestId('place-sheet')).toBeHidden();

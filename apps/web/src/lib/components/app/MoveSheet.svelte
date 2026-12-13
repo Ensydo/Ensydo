@@ -14,6 +14,7 @@
   import type { List } from '#lib/tasks.js';
   import { SHARED_WITH_YOU } from '@ensydo/core';
   import ListIcon from './ListIcon.svelte';
+  import AreaIcon from './AreaIcon.svelte';
   import SheetMenuItem from './SheetMenuItem.svelte';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { afterFirstFrame } from '#lib/calm.js';
@@ -217,15 +218,19 @@
         {#if inbox}{@render row(inbox, inbox.name)}{/if}
         {#each groups as g, i (g.key)}
           {#if headings && shown[i]}
+            <!-- With its icon in its colour, as wherever an area is named (docs/design.md) -->
             <h3
-              class="text-muted-foreground truncate px-3 pt-2 pb-1 text-xs font-medium"
+              class="text-muted-foreground flex min-w-0 items-center gap-2 px-3 pt-2 pb-1 text-xs font-medium"
               data-testid="move-area"
             >
-              {g.area
-                ? g.area.name || m.untitled()
-                : g.key === SHARED_WITH_YOU
-                  ? m.area_shared_with_you()
-                  : m.area_default()}
+              {#if g.area}<AreaIcon area={g.area} />{/if}
+              <span class="truncate"
+                >{g.area
+                  ? g.area.name || m.untitled()
+                  : g.key === SHARED_WITH_YOU
+                    ? m.area_shared_with_you()
+                    : m.area_default()}</span
+              >
             </h3>
           {/if}
           {#each shown[i] === g.lists.length ? g.lists : g.lists.slice(0, shown[i]) as x (x.list.id)}{@render row(

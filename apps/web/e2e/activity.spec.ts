@@ -150,7 +150,9 @@ test('activity history: what both people did, filtered, and per task', async ({ 
   await expect(activity.getByTestId('history-event')).toHaveCount(4);
   await expect(activity.getByTestId('history-event').first()).toContainText('Completed');
   await ann.keyboard.press('Escape');
-  // Its button leads on to its place in its list, still open.
+  // Its Move to (from its place in the bottom row, fIfRS3I6) leads on to its place in its list,
+  // still open.
+  await ann.getByTestId('task-detail').getByTestId('detail-place').click();
   await ann.getByTestId('detail-locate').filter({ hasText: 'Show in Groceries' }).click();
   await expect(ann).toHaveURL(/\/t\/\w+$/);
   await expect(ann).not.toHaveURL(/activity/);

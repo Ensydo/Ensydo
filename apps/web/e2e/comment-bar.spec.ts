@@ -65,8 +65,9 @@ const scrollUpWhenSent = (bar: Locator, text: string) =>
     }).observe(root, { childList: true, subtree: true, characterData: true });
   }, text);
 
-/** Stuck: the field's bottom is the bottom of what scrolls around it (on a phone's card, the top of
- * the bottom row its text runs on under: `--under-foot`), in full view. */
+/** Stuck: the field's bottom is the bottom of what scrolls around it (where it runs on under the
+ * bottom row, that row's line: a phone's card's `--under-foot`, elsewhere `--foot-reach`), in
+ * full view. */
 const atBottom = (bar: Locator) =>
   expect
     .poll(() =>
@@ -77,7 +78,10 @@ const atBottom = (bar: Locator) =>
           !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)
         )
           s = s.parentElement;
-        const under = parseFloat(getComputedStyle(s!).getPropertyValue('--under-foot')) || 0;
+        const cs = getComputedStyle(s!);
+        const under =
+          (parseFloat(cs.getPropertyValue('--under-foot')) || 0) +
+          (parseFloat(cs.getPropertyValue('--foot-reach')) || 0);
         const end = Math.min(s!.getBoundingClientRect().bottom - under, innerHeight);
         return Math.abs(end - el.getBoundingClientRect().bottom);
       }),
@@ -187,7 +191,8 @@ for (const mode of MODES) {
     if (!card) {
       await expect(bar).toHaveAttribute('data-stuck', 'true');
       await atBottom(bar);
-      await expect(input).toBeInViewport({ ratio: 1 });
+      // (Let go of empty: the "Add a comment" button in its place, fIfRS3I6.)
+      await expect(bar.getByTestId('comment-open')).toBeInViewport({ ratio: 1 });
     }
     // The bottom row is still there and works.
     await expect(detail.getByTestId('detail-more')).toBeInViewport();
@@ -229,11 +234,13 @@ for (const mode of MODES) {
       await expect(detail.getByLabel('Title', { exact: true })).toHaveValue(title);
     };
 
-    // One comment: the reply field is at the bottom as soon as the task opens, and after
-    // scrolling either way, nothing being written.
+    // One comment: the reply is at the bottom as soon as the task opens, and after scrolling
+    // either way, nothing being written: an "Add a comment" button until it's wanted (fIfRS3I6).
+    const reply = bar.getByTestId('comment-open');
     await open('Talked about');
     await expect(detail.getByTestId('comment')).toHaveCount(1);
-    await expect(input).not.toBeFocused();
+    await expect(reply).toBeVisible();
+    await expect(input).toHaveCount(0);
     if (mode.phone && mode.root === 'inline-detail') {
       // A phone's card (hBvJP1vi): the field waits at the end of the comments; the comment chip
       // (nothing new: dz8wcSxX) starts a reply, the field at the bottom, written in.
@@ -249,7 +256,7 @@ for (const mode of MODES) {
       await atBottom(bar);
       await scrollTo(bar, 'top');
       await expect(detail.getByText('Line 1', { exact: true })).toBeInViewport();
-      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect(reply).toBeInViewport({ ratio: 1 });
       await atBottom(bar);
       expect(await clippedEdges(a, `[data-testid=${mode.root}]`)).toEqual([]);
       // The newest comment's strip (where the details scroll by themselves) waits right above it,
@@ -428,9 +435,12 @@ for (const mode of MODES.filter((m) => ['desktop, in place', 'phone, sheet'].inc
     await close();
     await reload(a);
     await open('Drafted');
-    await expect(input).toHaveText('');
+    // (Nothing kept: the "Add a comment" button stands in for the field, fIfRS3I6.)
+    const reply = detail.getByTestId('comment-open');
+    await expect(reply).toBeVisible();
 
     // Emptied by hand: thrown away.
+    await reply.click();
     await input.click();
     await a.keyboard.type('Never mind');
     await expect(input).toHaveText('Never mind');
@@ -440,7 +450,7 @@ for (const mode of MODES.filter((m) => ['desktop, in place', 'phone, sheet'].inc
     await close();
     await reload(a);
     await open('Drafted');
-    await expect(input).toHaveText('');
+    await expect(reply).toBeVisible();
     await ctx.close();
   });
 }

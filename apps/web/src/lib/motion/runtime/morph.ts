@@ -62,7 +62,6 @@ function soon(q: number, by: number | undefined, ease = false) {
   return ease ? 1 - (1 - x) * (1 - x) : x;
 }
 
-/** `fold`: the title's folded line, over the scroller's top (it doesn't scroll with the text) */
 export const MORPH_PARTS = [
   'card',
   'shade',
@@ -72,7 +71,10 @@ export const MORPH_PARTS = [
   'body',
   'foot',
   'grip',
-  'fold',
+  'band',
+  'scrollCut',
+  'scrollIn',
+  'stick',
 ] as const;
 export type MorphPart = (typeof MORPH_PARTS)[number];
 
@@ -129,7 +131,19 @@ export function morphAt(g: MorphGeometry, p: number, t: number): Record<MorphPar
       body: { ...REST, ty: (a - d) * q + lift + t + clip.bottom + 0 },
       foot: { ...REST, ty: (footGap - a + d) * q - lift + 0 },
       grip: { ...REST, ty: g.gripFull * (1 - u) },
-      fold: { ...REST, ty: d * q + 0 },
+      // (A band drawn on the stand-in, under the bottom row: in `inner`, its top as far above
+      // inner's bottom edge as the row's above the card's, which goes from the card's padding to
+      // full screen's: FloatTaskCard `standInBand`.)
+      band: { ...REST, ty: -(1 - q) * (F.padBottom - g.padBottom) + 0 },
+      // What scrolls is cut at the bottom row's bottom edge, where that is (TaskDetail
+      // `data-scroll-cut`, moved with the row; the scroller in it moved back as much): nothing it
+      // holds shows below the row, without a cover there in the card.
+      scrollCut: { ...REST, ty: (footGap - a + d) * q - lift + 0 },
+      scrollIn: { ...REST, ty: -((footGap - a + d) * q - lift) + 0 },
+      // The title stuck at the top of what scrolls (stick-title.ts) stays at the card's content
+      // top: what scrolls moves up by its pulled-back scroll, it doesn't (it took it out of
+      // sight above the card's top mid-way).
+      stick: { ...REST, ty: d * q + 0 },
     };
   }
   const card: Frame = { ...REST, clip };
@@ -139,11 +153,14 @@ export function morphAt(g: MorphGeometry, p: number, t: number): Record<MorphPar
     card,
     surface: card,
     shade: { ...REST, opacity: g.phone ? q : 1 },
-    // (Its grip, bottom row and folded line are in it: they move with it.)
+    // (Its grip and bottom row are in it: they move with it.)
     body: { ...REST, ty: (a - d) * q + lift + t + 0 },
     foot: { ...REST, ty: (footGap - a + d) * q - lift + 0 },
     grip: { ...REST, ty: g.gripFull * (1 - u) },
-    fold: { ...REST, ty: d * q + 0 },
+    band: REST,
+    scrollCut: REST,
+    scrollIn: REST,
+    stick: { ...REST, ty: d * q + 0 },
   };
 }
 

@@ -152,6 +152,7 @@ counts each as a `layoutException` so a new one shows in review:
   on purpose; the self-check doesn't report it. Today: the phone bar's shadow following its card (a clip cuts
   no shadow, a scale stretches its blur), the list's margin making room for the side panel, the list's sheet's edges as the sidebar folds (`glideSheet`: a clip can't grow it past its box or keep its ring), the calendar's To schedule room (its width, as the
   sidebar's), and the
+  phone card's stand-in rounding its corners to full screen's as it grows (no frame has a radius), the
   sign-in card's height between screens (a centred card with a shadow: a clip can't grow it or cut its
   shadow; its content is held level against it by a second `animateLayout`, on the same thread and clock: a transform would run on the compositor and drift from the card while the main thread stalls).
 - **`// motion-exception: <why>`** on the line or the line before: for what isn't an `animateLayout` call (a

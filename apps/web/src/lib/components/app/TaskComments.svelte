@@ -120,7 +120,10 @@
     if (task.id === startedFor) return;
     startedFor = task.id;
     started = false;
+    opened = false;
   });
+  /** The field opened from its "Add a comment" button, or written in (fIfRS3I6) */
+  let opened = $state(false);
   let section = $state<HTMLElement | null>(null);
   /** The task whose first new comment `reveal` went to */
   let revealedFor = '';
@@ -246,6 +249,7 @@
   /** Shows the field and puts the cursor in it. */
   export async function start() {
     started = true;
+    opened = true;
     await loadMarkdownEditor();
     // The editor is made a moment after it shows.
     for (let i = 0; i < 20 && !fieldEditor; i++) await new Promise(requestAnimationFrame);
@@ -297,6 +301,8 @@
   const canSend = $derived(!sending && (!!draft.trim() || pending.length > 0));
   /** Being written in: the send button shows */
   const writing = $derived(focused || !!draft.trim() || pending.length > 0 || sending);
+  /** A small "Add a comment" button in place of the field until it's wanted (fIfRS3I6) */
+  const compact = $derived(!opened && !writing);
   /**
    * The field sticks to the bottom of what scrolls: while writing, and always once there's a
    * comment to reply to (zohMSSUC), unless only while writing (`stickAlways`: back from full
@@ -451,11 +457,17 @@
     for (let i = 0; i < 30 && task.comments.length <= before; i++)
       await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
-    // Scrolled to where the field sits below the comments.
+    // Scrolled to where the field sits below the comments. (Not by `stuck`: where what scrolls
+    // runs on under the bottom row, the field's end can be in the scroller's box, under the row,
+    // and not stuck; `delta` says it.)
     const box = fieldScroller();
-    if (!stuck || !fieldEnd || !box || (box === from && box.scrollTop < top - 1)) return;
-    // (A phone's card: its text runs on under the bottom row, `--under-foot`; the field sits above it.)
-    const under = parseFloat(getComputedStyle(box).getPropertyValue('--under-foot')) || 0;
+    if (!fieldEnd || !box || (box === from && box.scrollTop < top - 1)) return;
+    // (Its text runs on under the bottom row, the field sits above it: a phone's card's
+    // `--under-foot`, elsewhere what reaches down to the row's line, TaskDetail `--foot-reach`.)
+    const cs = getComputedStyle(box);
+    const under =
+      (parseFloat(cs.getPropertyValue('--under-foot')) || 0) +
+      (parseFloat(cs.getPropertyValue('--foot-reach')) || 0);
     const delta =
       fieldEnd.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - under);
     if (delta > 0) void glideScroll(box, { top: box.scrollTop + delta });
@@ -834,184 +846,211 @@
     >
       <!-- One box: the text (Markdown, like the description, its shortcuts work), the files, the
            paperclip and while writing the send button beside it. At rest one line. -->
-      <form
-        class="flex items-start gap-2.5 p-0.5"
-        data-comment-composer
-        onsubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-        ondragover={(e) => {
-          if (!filesOn || !e.dataTransfer?.types.includes('Files')) return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        ondrop={(e) => {
-          if (!filesOn || !e.dataTransfer?.files.length) return;
-          e.preventDefault();
-          e.stopPropagation();
-          addFiles([...e.dataTransfer.files]);
-        }}
-      >
-        <!-- On phones a messenger's field: no avatar, a pill as tall as its buttons (44 px), text
-           and placeholder centred in it, 16 px so the browser doesn't zoom in, growing to ~5
-           lines with the buttons staying at the bottom. -->
-        {#if !touch}
-          <MemberAvatar userId={me} email={app.me?.email ?? null} class="mt-2 size-6" />
-        {/if}
-        <div
-          class={cn(
-            '@container flex min-w-0 flex-1 flex-col border transition-[background-color,border-color,box-shadow]',
-            'rounded-surface',
-            writing
-              ? ['bg-background border-ring/60', !touch && 'ring-ring/20 ring-3']
-              : 'bg-muted/40 border-input',
-          )}
-          data-testid="comment-box"
-          onpastecapture={(e) => {
-            // Files go with the comment (before the editor takes the paste).
-            const files = [...(e.clipboardData?.files ?? [])];
-            if (!filesOn || !files.length) return;
+      {#if compact}
+        <Button
+          variant="muted"
+          size="sm"
+          class="-ms-2"
+          data-testid="comment-open"
+          onclick={() => void start()}
+        >
+          {m.comment_add()}
+        </Button>
+      {:else}
+        <form
+          class="flex items-start gap-2.5 p-0.5"
+          data-comment-composer
+          onsubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+          ondragover={(e) => {
+            if (!filesOn || !e.dataTransfer?.types.includes('Files')) return;
             e.preventDefault();
             e.stopPropagation();
-            addFiles(files);
+          }}
+          ondrop={(e) => {
+            if (!filesOn || !e.dataTransfer?.files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            addFiles([...e.dataTransfer.files]);
           }}
         >
-          <div class="flex items-end">
-            <MarkdownEditor
-              bind:editor={fieldEditor}
-              late={!started}
-              value={draft}
-              label={m.comment_add()}
-              placeholder={task.comments.length ? m.comment_reply() : m.comment_placeholder()}
-              class={cn(
-                'min-w-0 flex-1 overflow-y-auto',
-                touch ? 'comment-field-touch max-h-36 py-2.5 ps-4 pe-2' : 'max-h-60 px-3 py-2',
-              )}
-              onchange={typed}
-              onfocus={() => (focused = true)}
-              onblur={() =>
-                queueMicrotask(() => {
-                  // Another window took the focus (a file dragged in from the desktop): it comes
-                  // back to the field, which is still being written in.
-                  if (document.hasFocus()) focused = false;
-                })}
-              onsubmit={() => void send()}
-            />
-            <!-- Keeps the editor's focus (a press here would take it). A touch on Send too:
-               letting go of the field would drop the keyboard and move the card before the tap
-               ends, which then lands beside the button (it closed the card in place, unsent). -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class={cn('flex shrink-0 items-center', touch ? 'gap-1 p-1' : 'gap-0.5 p-0.5')}
-              onmousedown={(e) => {
-                if (writing && !(e.target as Element).closest('button[type=submit]'))
-                  e.preventDefault();
-              }}
-              onpointerdown={(e) => {
-                // (No mousedown follows, so the focus stays; the click still comes.)
-                if (writing && e.pointerType === 'touch') e.preventDefault();
-              }}
-            >
-              {#if filesOn}{@render attach()}{/if}
-              {#if writing}
-                <Button
-                  type="submit"
-                  size="icon"
-                  class={cn('shrink-0 rounded-full', touch && TAP)}
-                  disabled={!canSend}
-                  aria-label={m.comment_send()}
-                  {...tip(m.comment_send())}
-                >
-                  {#if sending}<LoaderCircle class="animate-spin" />{:else}<ArrowUp />{/if}
-                </Button>
-              {/if}
-            </div>
-          </div>
-          {#if pending.length}
-            <ul class="flex flex-wrap gap-1.5 px-2 pb-1.5" aria-label={m.attachments()}>
-              {#each pending as file (file)}
-                {@const preview = previews.get(file)}
-                <li
-                  class="bg-fill-quiet flex max-w-full items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2 text-xs"
-                  data-testid="comment-file"
-                >
-                  {#if preview}
-                    <button
-                      type="button"
-                      class="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-sm text-left"
-                      aria-label={m.attachment_open({ name: file.name })}
-                      {...tip(file.name)}
-                      onclick={() => viewPending(file)}
-                    >
-                      <img
-                        src={preview.src}
-                        alt=""
-                        class="size-5 shrink-0 rounded-sm object-cover"
-                      />
-                      <span class="min-w-0 truncate">{file.name}</span>
-                    </button>
-                  {:else}
-                    <span class="min-w-0 truncate">{file.name}</span>
-                  {/if}
-                  <!-- A chip's ×: as small as the chip (YizmQ0qO) -->
-                  <!-- eslint-disable ensydo-style/control-sizes -->
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    class="size-5"
-                    aria-label={m.attachment_remove()}
-                    disabled={sending}
-                    onclick={() => unpick(file)}
-                  >
-                    <X />
-                  </Button>
-                  <!-- eslint-enable ensydo-style/control-sizes -->
-                </li>
-              {/each}
-            </ul>
+          <!-- On phones a messenger's field: no avatar, a pill as tall as its buttons (44 px), text
+           and placeholder centred in it, 16 px so the browser doesn't zoom in, growing to ~5
+           lines with the buttons staying at the bottom. -->
+          {#if !touch}
+            <MemberAvatar userId={me} email={app.me?.email ?? null} class="mt-2 size-6" />
           {/if}
-          {#if uploaded !== null}
-            {@const percent = Math.round(uploaded * 100)}
-            <div class="flex items-center gap-2 px-2 pb-1.5">
-              <span
-                class="bg-muted h-1 flex-1 overflow-hidden rounded-full"
-                role="progressbar"
-                aria-label={m.attachments_uploading()}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-                data-testid="upload-progress"
-              >
-                <span
-                  class={[
-                    // motion-exception: a progress bar fills by its width; scaleX would squash the rounded end
-                    'bg-state block h-full rounded-full transition-[width] duration-(--motion-move)',
-                  ]}
-                  style:width="{percent}%"
-                ></span>
-              </span>
-              <span class="text-muted-foreground shrink-0 text-xs tabular-nums"
-                >{formatProgress(uploaded)}</span
-              >
-            </div>
-          {/if}
-        </div>
-        {#if filesOn}
-          <input
-            bind:this={fileInput}
-            type="file"
-            multiple
-            class="hidden"
-            data-testid="comment-attach-input"
-            onchange={(e) => {
-              const files = [...(e.currentTarget.files ?? [])];
-              e.currentTarget.value = '';
+          <div
+            class={cn(
+              '@container flex min-w-0 flex-1 flex-col border transition-[background-color,border-color,box-shadow]',
+              'rounded-surface',
+              writing
+                ? ['bg-background border-ring/60', !touch && 'ring-ring/20 ring-3']
+                : 'bg-muted/40 border-input',
+            )}
+            data-testid="comment-box"
+            onpastecapture={(e) => {
+              // Files go with the comment (before the editor takes the paste).
+              const files = [...(e.clipboardData?.files ?? [])];
+              if (!filesOn || !files.length) return;
+              e.preventDefault();
+              e.stopPropagation();
               addFiles(files);
             }}
-          />
-        {/if}
-      </form>
+          >
+            <div class="flex items-end">
+              <MarkdownEditor
+                bind:editor={fieldEditor}
+                late={!started}
+                value={draft}
+                label={m.comment_add()}
+                placeholder={task.comments.length ? m.comment_reply() : m.comment_placeholder()}
+                class={cn(
+                  'min-w-0 flex-1 overflow-y-auto',
+                  touch ? 'comment-field-touch max-h-36 py-2.5 ps-4 pe-2' : 'max-h-60 px-3 py-2',
+                )}
+                onchange={typed}
+                onfocus={() => (focused = true)}
+                onblur={() =>
+                  queueMicrotask(() => {
+                    // Another window took the focus (a file dragged in from the desktop): it comes
+                    // back to the field, which is still being written in.
+                    if (document.hasFocus()) focused = false;
+                    // Left empty for something else: the button again. Not for its own buttons
+                    // (the paperclip and its menu), once the focus has landed; not as Send takes
+                    // it (written in as it was left: it stays for the next).
+                    if (focused || draft.trim() || pending.length) return;
+                    setTimeout(() => {
+                      const at = document.activeElement;
+                      if (focused || draft.trim() || pending.length || !document.hasFocus()) return;
+                      if (
+                        at?.closest(
+                          '[data-testid="comment-bar"], [data-slot=dropdown-menu-content]',
+                        )
+                      )
+                        return;
+                      opened = false;
+                    });
+                  })}
+                onsubmit={() => void send()}
+              />
+              <!-- Keeps the editor's focus (a press here would take it). A touch on Send too:
+               letting go of the field would drop the keyboard and move the card before the tap
+               ends, which then lands beside the button (it closed the card in place, unsent). -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class={cn('flex shrink-0 items-center', touch ? 'gap-1 p-1' : 'gap-0.5 p-0.5')}
+                onmousedown={(e) => {
+                  if (writing && !(e.target as Element).closest('button[type=submit]'))
+                    e.preventDefault();
+                }}
+                onpointerdown={(e) => {
+                  // (No mousedown follows, so the focus stays; the click still comes.)
+                  if (writing && e.pointerType === 'touch') e.preventDefault();
+                }}
+              >
+                {#if filesOn}{@render attach()}{/if}
+                {#if writing}
+                  <Button
+                    type="submit"
+                    size="icon"
+                    class={cn('shrink-0 rounded-full', touch && TAP)}
+                    disabled={!canSend}
+                    aria-label={m.comment_send()}
+                    {...tip(m.comment_send())}
+                  >
+                    {#if sending}<LoaderCircle class="animate-spin" />{:else}<ArrowUp />{/if}
+                  </Button>
+                {/if}
+              </div>
+            </div>
+            {#if pending.length}
+              <ul class="flex flex-wrap gap-1.5 px-2 pb-1.5" aria-label={m.attachments()}>
+                {#each pending as file (file)}
+                  {@const preview = previews.get(file)}
+                  <li
+                    class="bg-fill-quiet flex max-w-full items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2 text-xs"
+                    data-testid="comment-file"
+                  >
+                    {#if preview}
+                      <button
+                        type="button"
+                        class="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-sm text-left"
+                        aria-label={m.attachment_open({ name: file.name })}
+                        {...tip(file.name)}
+                        onclick={() => viewPending(file)}
+                      >
+                        <img
+                          src={preview.src}
+                          alt=""
+                          class="size-5 shrink-0 rounded-sm object-cover"
+                        />
+                        <span class="min-w-0 truncate">{file.name}</span>
+                      </button>
+                    {:else}
+                      <span class="min-w-0 truncate">{file.name}</span>
+                    {/if}
+                    <!-- A chip's ×: as small as the chip (YizmQ0qO) -->
+                    <!-- eslint-disable ensydo-style/control-sizes -->
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      class="size-5"
+                      aria-label={m.attachment_remove()}
+                      disabled={sending}
+                      onclick={() => unpick(file)}
+                    >
+                      <X />
+                    </Button>
+                    <!-- eslint-enable ensydo-style/control-sizes -->
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if uploaded !== null}
+              {@const percent = Math.round(uploaded * 100)}
+              <div class="flex items-center gap-2 px-2 pb-1.5">
+                <span
+                  class="bg-muted h-1 flex-1 overflow-hidden rounded-full"
+                  role="progressbar"
+                  aria-label={m.attachments_uploading()}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                  data-testid="upload-progress"
+                >
+                  <span
+                    class={[
+                      // motion-exception: a progress bar fills by its width; scaleX would squash the rounded end
+                      'bg-state block h-full rounded-full transition-[width] duration-(--motion-move)',
+                    ]}
+                    style:width="{percent}%"
+                  ></span>
+                </span>
+                <span class="text-muted-foreground shrink-0 text-xs tabular-nums"
+                  >{formatProgress(uploaded)}</span
+                >
+              </div>
+            {/if}
+          </div>
+          {#if filesOn}
+            <input
+              bind:this={fileInput}
+              type="file"
+              multiple
+              class="hidden"
+              data-testid="comment-attach-input"
+              onchange={(e) => {
+                const files = [...(e.currentTarget.files ?? [])];
+                e.currentTarget.value = '';
+                addFiles(files);
+              }}
+            />
+          {/if}
+        </form>
+      {/if}
       {#if problem}
         <p class="text-destructive ps-10 text-sm" role="alert" data-testid="comment-error">
           {problem}

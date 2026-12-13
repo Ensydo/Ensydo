@@ -51,8 +51,10 @@ async function mouse(page: Page, screen: string) {
   await settled(page);
   const all = await controls(page);
   expect(all.length, screen).toBeGreaterThan(0);
-  // The biggest with a mouse is lg's 36 (a 40 would be a touch size picked by the width)
-  const big = all.filter((c) => c.height >= 40);
+  // The biggest with a mouse is lg's 36 (a 40 would be a touch size picked by the width). Not an
+  // open task's place: as tall as its list's icon tile and its two lines, not a control's size
+  // (fIfRS3I6).
+  const big = all.filter((c) => c.height >= 40 && !c.what.startsWith('button "Move to"'));
   expect(big, `${screen}: touch-sized controls with a mouse`).toEqual([]);
 }
 

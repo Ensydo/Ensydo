@@ -150,7 +150,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await a
       .getByTestId('inline-detail')
       .filter({ visible: true })
-      .getByTestId('move-button')
+      .getByTestId('detail-place')
       .click();
     await expectWhole(a, 'move', scheme);
     await close(a);

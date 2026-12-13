@@ -29,7 +29,7 @@ test('phone: Move to shows the lists under their areas, never an area, and opens
 
   await tasks(a).getByTestId('task-title').tap();
   const sheet = a.getByTestId('task-sheet');
-  await sheet.getByTestId('move-button').tap();
+  await sheet.getByTestId('detail-place').tap();
   const place = a.getByTestId('place-sheet');
   const level = place.getByTestId('move-level');
   // The Inbox, then each area's lists under its name; an area is a heading, not a place.
@@ -51,7 +51,7 @@ test('phone: Move to shows the lists under their areas, never an area, and opens
   await expect(place).toBeHidden();
   // Moved there: open again. Its list's sections come first, above a hairline, its own checked;
   // its list has a dot, and its section is checked there too.
-  await sheet.getByTestId('move-button').tap();
+  await sheet.getByTestId('detail-place').tap();
   await expect(level.getByRole('button')).toHaveText([
     /Weekly/,
     /Inbox/,

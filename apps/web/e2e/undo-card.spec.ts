@@ -123,7 +123,7 @@ test('phone: a move from the task sheet keeps its Undo and the way to the list u
   await tasks(a).filter({ hasText: 'Parcel' }).getByTestId('task-title').tap();
   const sheet = a.getByTestId('task-sheet');
   await expect(sheet).toBeVisible();
-  await sheet.getByTestId('move-button').tap();
+  await sheet.getByTestId('detail-place').tap();
   await a.getByTestId('move-target').filter({ hasText: 'Elsewhere' }).tap();
   await expect(tasks(a).filter({ hasText: 'Parcel' })).toHaveCount(0);
   // (Longer than an Undo's 6 s.)

@@ -3,7 +3,7 @@ import { setUp, tasks, test, touchAgain, withMotion } from './helpers';
 
 /**
  * The card open in place is one surface all through, as it opens too (8hhFLhlu: its colour
- * changed when the opening animation finished), and its title folded into a line at its top is
+ * changed when the opening animation finished), and its title stuck at its top, scrolled, is
  * the card's own surface, not a band of another colour on it (1zhq5Z4q). Solid
  * (Ir5myzEx: no blurs).
  *
@@ -106,7 +106,7 @@ for (const theme of ['light', 'dark'] as const) {
   const through = (got: number[], card: number[]) =>
     Math.abs(lum(got) - lum(card)) / Math.abs((theme === 'dark' ? 255 : 0) - lum(card));
 
-  test(`phone, ${theme}: the folded title line is the card's own surface (1zhq5Z4q)`, async ({
+  test(`phone, ${theme}: the stuck title's backdrop is the card's own surface (1zhq5Z4q)`, async ({
     browser,
   }) => {
     const ctx = await phone(browser, theme);
@@ -126,8 +126,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(card).toBeVisible();
     await expect(card.getByText('Line 30:')).toBeAttached();
     await card.getByTestId('inline-scroll').evaluate((e) => (e.scrollTop = 400));
-    const line = card.getByTestId('card-folded-title');
-    await expect(line).toBeVisible();
+    const line = card.getByTestId('inline-title');
+    await expect(line).toHaveAttribute('data-stuck', '');
     await expect
       .poll(() => line.evaluate((e) => e.getAnimations().length + getComputedStyle(e).opacity))
       .toBe('01');
@@ -149,7 +149,7 @@ for (const theme of ['light', 'dark'] as const) {
     // The same colour as the card above it (no band)
     expect(
       Math.abs(lum(inLine) - lum(above)),
-      `folded line ${inLine} against the card above it ${above}`,
+      `stuck title ${inLine} against the card above it ${above}`,
     ).toBeLessThanOrEqual(6);
     await ctx.close();
   });

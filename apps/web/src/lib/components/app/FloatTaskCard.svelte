@@ -308,6 +308,7 @@
   import {
     EASE,
     flashTask,
+    foldingEdge,
     isLeaving,
     MOTION,
     reducedMotion,
@@ -487,11 +488,6 @@
   const KB_DOWN = 220;
   /** The longest a new task's card waits for the + grow's motion to load (plusGrowPart), ms */
   const PLUS_WAIT_MS = 300;
-  /**
-   * Past its edges, where its shadow falls (the dark one's reaches ~34 px): a clip that reveals it
-   * keeps that, and stays at rest until it's laid out next (restAt), cutting nothing
-   */
-  const SHADOW_ROOM = 48;
 
   // Fixed for its life: where it was opened from and what it floats in.
   const id = untrack(() => task?.id ?? newTask!.id);
@@ -688,9 +684,30 @@
     );
     return Number.isNaN(v) ? null : v;
   }
-  const PAD = phone
-    ? { top: 12, right: 16, bottom: 12, left: 12 }
-    : { top: 13, right: 9 + bleed, bottom: 13, left: 9 + bleed };
+  /**
+   * With the band under its bottom row (TaskDetailFooter, fIfRS3I6): its bottom padding the band's
+   * room below it, its right padding the text's room (4 px phones, 8 desktop; the band keeps its
+   * own right of its ✓), in what the card and its morph lay out, so nothing jumps as a motion
+   * starts or ends.
+   */
+  const BAND_PAD = { right: phone ? 4 : 8, bottom: 8 };
+  const bandPad = <P extends { right: number; bottom: number }>(p: P): P => {
+    const banded = () => !!card?.querySelector('[data-place-band]');
+    return {
+      ...p,
+      get right() {
+        return banded() ? BAND_PAD.right : p.right;
+      },
+      get bottom() {
+        return banded() ? BAND_PAD.bottom : p.bottom;
+      },
+    };
+  };
+  const PAD = bandPad(
+    phone
+      ? { top: 12, right: 16, bottom: 12, left: 12 }
+      : { top: 13, right: 9 + bleed, bottom: 13, left: 9 + bleed },
+  );
   /** Where it lines up with its row (its top, viewport px, as it opened) */
   let aligned = 0;
   let kbLine: number | null = null;
@@ -772,14 +789,8 @@
   const body = () => col!;
   const foot = () => card?.querySelector<HTMLElement>('[data-detail-foot]') ?? null;
   const detail = () => card?.querySelector<HTMLElement>('[data-testid=task-detail]') ?? null;
-  /** Phones in place: its text's scroller, and the title's folded line over it */
+  /** Phones in place: its text's scroller */
   const textScroll = () => card?.querySelector<HTMLElement>('[data-testid=inline-scroll]') ?? null;
-  const fold = () => card?.querySelector<HTMLElement>('[data-testid=card-folded-title]') ?? null;
-  /** The folded line back in its place (the morph moved it) */
-  function foldBack() {
-    const fl = fold();
-    if (fl) fl.style.translate = '';
-  }
 
   /**
    * Phones: the top of the card it takes over from (a task opened from another one's card: its
@@ -926,7 +937,7 @@
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // (Whole pixels, as the app's spacing comes out: 21, 26, 13 at 17 px)
     const r = (n: number) => Math.round(n * rem);
-    return { top: r(1.25), right: r(1.5), bottom: r(0.75), left: r(1.5) };
+    return bandPad({ top: r(1.25), right: r(1.5), bottom: r(0.75), left: r(1.5) });
   };
 
   /**
@@ -1140,7 +1151,6 @@
     body().style.translate = '';
     const f = foot();
     if (f) f.style.translate = '';
-    foldBack();
     if (grab) grab.style.translate = '';
     el.dataset.state = 'card';
     full = false;
@@ -1224,7 +1234,11 @@
       s.paddingLeft = `${Math.max(PAD.left, x.left - F.left + PAD.left)}px`;
       s.paddingRight = `${Math.max(PAD.right, F.left + F.width - (x.left + x.width) + PAD.right)}px`;
       s.paddingTop = `${F.padTop}px`;
-      s.paddingBottom = phone ? 'max(10px, env(safe-area-inset-bottom))' : '12px';
+      // (With the band: its room below it, as the card's)
+      const below = el.querySelector('[data-place-band]') ? `${BAND_PAD.bottom}px` : null;
+      s.paddingBottom = phone
+        ? `max(${below ?? '10px'}, env(safe-area-inset-bottom))`
+        : (below ?? '12px');
     }
     s.borderRadius = `${F.radius}px`;
     s.boxShadow = phone ? 'none' : shadow;
@@ -1266,7 +1280,6 @@
       // (`d`: its text's scroll pulled back full screen, morph.ts `scrolled`.)
       body: { translate: `0 ${((a - d) * q).toFixed(2)}px` },
       foot: { translate: `0 ${((footGap - a + d) * q).toFixed(2)}px` },
-      fold: { translate: `0 ${(d * q).toFixed(2)}px` },
       grip: { translate: `0 ${(gripFull(F.padTop) * p).toFixed(2)}px` },
       // Its shadow fades as it nears full screen (a phone's has none there).
       shade: { opacity: (phone ? q : 1).toFixed(3) },
@@ -1307,10 +1320,40 @@
    * the stand-in meanwhile
    */
   let morphSurf: MorphSurface | null = null;
+  /** The band under the bottom row as the stand-in draws it (fIfRS3I6) */
+  let bandStand: HTMLElement | null = null;
+  /**
+   * The band under the bottom row drawn on the card's stand-in while it moves, as part of its
+   * surface: in `inner`, which has the card's bottom edge and round corners, its top as far above
+   * that edge as the band's above the card's bottom (`padBottom` below the row). In the card
+   * meanwhile it isn't drawn (`data-standin`). Every frame is then a move.
+   */
+  function standInBand(el: HTMLElement, S: MorphSurface, padBottom: number) {
+    const band = el.querySelector<HTMLElement>('[data-place-band]');
+    const row = band?.closest<HTMLElement>('[data-detail-foot]');
+    if (!band || !row) return null;
+    // (Both moved alike: the band's top above the row's bottom is what it is at rest.)
+    const k = row.getBoundingClientRect().bottom - band.getBoundingClientRect().top + padBottom;
+    const b = getComputedStyle(band, '::before');
+    const d = document.createElement('div');
+    // (Down past inner's bottom edge, which cuts it there, with its corners.)
+    d.style.cssText = `position:absolute;left:0;right:0;top:calc(100% - ${k}px);height:${k + 400}px;border-radius:${b.borderTopLeftRadius} ${b.borderTopRightRadius} 0 0`;
+    d.style.background = b.backgroundColor;
+    d.style.willChange = 'transform';
+    S.inner.append(d);
+    return d;
+  }
+  /** What scrolls in the card and the box that cuts it at the bottom row's bottom (TaskDetail) */
+  const scrollCut = () => card?.querySelector<HTMLElement>('[data-scroll-cut]') ?? null;
+  const scrollIn = () => card?.querySelector<HTMLElement>("[data-testid='inline-scroll']") ?? null;
+  /** The title stuck at the top of what scrolls: it stays at the card's top (morph.ts `stick`) */
+  const stick = () => card?.querySelector<HTMLElement>('[data-stick]') ?? null;
   function surf(m: Morph) {
     if (morphSurf) return morphSurf;
     const el = card!;
     morphSurf = morphSurface(el, m.C, m.F, { background: surfaceOf(el), radius: RADIUS });
+    el.dataset.standin = '';
+    bandStand = standInBand(el, morphSurf, morphGeometry(m).padBottom);
     // The box that cuts its bottom as tall as the card, the card's paddings its own: what it
     // holds laid out where it was.
     const cs = getComputedStyle(el);
@@ -1324,7 +1367,9 @@
   }
   /** What the morph moves in the card */
   const movers = () =>
-    [card, cutBox, body(), foot(), fold(), grab].filter((x): x is HTMLElement => !!x);
+    [card, cutBox, body(), foot(), grab, scrollCut(), scrollIn(), stick(), bandStand].filter(
+      (x): x is HTMLElement => !!x,
+    );
   /** Whether a drag put its parts in place by hand (`applyMoves`), inline */
   let movedByHand = false;
   /** Its colour and shadow are its layout's again */
@@ -1332,7 +1377,9 @@
     if (!morphSurf) return;
     morphSurf.remove();
     morphSurf = null;
+    bandStand = null;
     if (card) {
+      delete card.dataset.standin;
       // Its own colour back at once: the islands' colour transition (islands.css) faded it in from
       // the stand-in's transparent over 380 ms, the list showing through the card.
       card.style.transition = 'none';
@@ -1365,8 +1412,11 @@
     sh.shade.style.opacity = f.shade.opacity.toFixed(3);
     put(body(), f.body);
     put(foot(), f.foot);
-    put(fold(), f.fold);
     put(grab, f.grip);
+    put(bandStand, f.band);
+    put(scrollCut(), f.scrollCut);
+    put(scrollIn(), f.scrollIn);
+    put(stick(), f.stick);
     card!.dataset.morphing = '';
   }
   function apply(k: ReturnType<typeof between>) {
@@ -1378,8 +1428,6 @@
     body().style.translate = k.body.translate;
     const f = foot();
     if (f) f.style.translate = k.foot.translate;
-    const fl = fold();
-    if (fl) fl.style.translate = k.fold.translate;
     if (grab) grab.style.translate = k.grip.translate;
     card!.dataset.morphing = '';
   }
@@ -1496,7 +1544,10 @@
       ['body', body()],
       ['foot', foot()],
       ['grip', grab],
-      ['fold', fold()],
+      ['band', su ? bandStand : null],
+      ['scrollCut', su ? scrollCut() : null],
+      ['scrollIn', su ? scrollIn() : null],
+      ['stick', su ? stick() : null],
     ]);
     for (const el of els.values()) {
       if (!el) continue;
@@ -1563,7 +1614,6 @@
     body().style.translate = '';
     const f = foot();
     if (f) f.style.translate = '';
-    foldBack();
     if (grab) grab.style.translate = `0 ${gripFull(m.F.padTop)}px`;
     delete card!.dataset.morphing;
     morph = null;
@@ -2362,6 +2412,89 @@
     if (cs.overflowWrap === 'normal') twin.style.overflowWrap = 'break-word';
     return stillOver(el, twin);
   }
+  /**
+   * Where its row's title (`rowTitle`, drawn `scale` times its size where it lands)
+   * breaks its lines: how wide they run on the screen, how many it shows (its clamp, else all), how
+   * it breaks a word. Only where the card's title (`field`) or the row's takes more than a line:
+   * scaled to the row's size, the card's keeps its own breaks, at its own width (a fifth narrower
+   * on a desktop), and widened to the row's the frame the row showed (fIfRS3I6).
+   */
+  function rowWrap(field: HTMLElement, rowTitle: HTMLElement | null | undefined, scale: number) {
+    if (!(field instanceof HTMLTextAreaElement) || !field.value.trim() || !rowTitle?.isConnected)
+      return null;
+    const fs = getComputedStyle(field);
+    const flh = parseFloat(fs.lineHeight) || parseFloat(fs.fontSize) * 1.25;
+    const fpad = (parseFloat(fs.paddingTop) || 0) + (parseFloat(fs.paddingBottom) || 0);
+    const rs = getComputedStyle(rowTitle);
+    const rlh = parseFloat(rs.lineHeight) || parseFloat(rs.fontSize) * 1.25;
+    if (
+      field.scrollHeight <= flh * 1.5 + fpad &&
+      rowTitle.getBoundingClientRect().height / drawnScale(rowTitle) <= rlh * 1.5
+    )
+      return null;
+    // (Its lines' box: the title itself where it's clamped, else the block it's inline in)
+    let block: HTMLElement = rowTitle;
+    while (block.parentElement && getComputedStyle(block).display === 'inline')
+      block = block.parentElement;
+    const bs = block === rowTitle ? rs : getComputedStyle(block);
+    const inner =
+      block.clientWidth - (parseFloat(bs.paddingLeft) || 0) - (parseFloat(bs.paddingRight) || 0);
+    const lines = parseInt(rs.getPropertyValue('-webkit-line-clamp'));
+    // Its letters as wide in the card's type as in the row's: not by the sizes' ratio (the row's
+    // optical size and rounding: by that a desktop's copy put 7 more letters on its first line)
+    const text = (rowTitle.textContent ?? '').trim() || field.value.trim();
+    const [own, row] = [textWidth(text, fs), textWidth(text, rs)];
+    if (!(own > 0 && row > 0 && inner > 0)) return null;
+    return {
+      /** The copy's lines' width, in the card's type (`wrapTwin`) */
+      width: (inner * own) / row,
+      /** The scale across that lays the card's text on the row's as drawn where it lands */
+      across: (row * scale) / own,
+      lines: lines > 0 ? lines : null,
+      overflowWrap: rs.overflowWrap,
+      wordBreak: rs.wordBreak,
+    };
+  }
+  /**
+   * A copy of the card's title (`field`) laid out as its row lays its lines out
+   * (`wrap`, `rowWrap`): right over the field in the card, as tall, its lines as long as the row's
+   * hold as much of it. It rides as the title does and the two cross-fade
+   * (ride.ts `RideGeometry.wrap`), so the card lands with the row's lines. Made, not put in yet
+   * (put in right before its ride plays, which draws it from its first frame: no opacity of its
+   * own, the ride's end leaves it as it lands).
+   */
+  function wrapTwin(field: HTMLTextAreaElement, wrap: NonNullable<ReturnType<typeof rowWrap>>) {
+    const cs = getComputedStyle(field);
+    const px = (p: string) => parseFloat(cs.getPropertyValue(p)) || 0;
+    const sides =
+      px('padding-left') + px('padding-right') + px('border-left-width') + px('border-right-width');
+    const twin = document.createElement('div');
+    twin.textContent = field.value;
+    twin.dataset.rideWrap = '';
+    twin.dataset.probeIgnore = '';
+    twin.setAttribute('aria-hidden', 'true');
+    twin.inert = true;
+    twin.style.cssText = `position:absolute;margin:0;pointer-events:none;overflow:hidden;box-sizing:border-box;border-style:solid;border-color:transparent;white-space:pre-wrap;transform-origin:0 0;left:${field.offsetLeft}px;top:${field.offsetTop}px;width:${wrap.width + sides}px;height:${field.offsetHeight}px`;
+    for (const prop of [...TEXT_LOOK, ...FIELD_BOX])
+      twin.style.setProperty(prop, cs.getPropertyValue(prop));
+    twin.style.overflowWrap = wrap.overflowWrap;
+    twin.style.wordBreak = wrap.wordBreak;
+    if (wrap.lines) {
+      twin.style.display = '-webkit-box';
+      twin.style.setProperty('-webkit-box-orient', 'vertical');
+      twin.style.setProperty('-webkit-line-clamp', String(wrap.lines));
+    }
+    return twin;
+  }
+  /**
+   * A title of more than a line (fIfRS3I6): the scale across that lays its lines on the row's
+   * (`rowWrap`), as `rowAcross` has it for a first line (its bounds: a few per cent off the sizes'
+   * ratio `fs`, more is another text)
+   */
+  function wrapAcross(wrap: ReturnType<typeof rowWrap>, fs: number) {
+    const off = wrap ? Math.abs(wrap.across / fs - 1) : 0;
+    return wrap && off > 0.001 && off <= 0.04 ? wrap.across : undefined;
+  }
   /** How a field lays its text out in its box, beside its letters (`TEXT_LOOK`) */
   const FIELD_BOX = [
     'line-height',
@@ -2394,7 +2527,13 @@
     const out: HTMLElement[] = [];
     for (let at: HTMLElement | null = field; at && at !== el; at = at.parentElement)
       for (const s of at.parentElement?.children ?? [])
-        if (s !== at && s instanceof HTMLElement && !keep.some((k) => k && s.contains(k)))
+        if (
+          s !== at &&
+          s instanceof HTMLElement &&
+          !keep.some((k) => k && s.contains(k)) &&
+          // (The stuck title's backdrop stays behind it, over what scrolled under)
+          !s.hasAttribute('data-ride-stay')
+        )
           out.push(s);
     return out;
   }
@@ -2716,12 +2855,19 @@
     }
     // Its title's twins, which the ride starts and ends on (`handover`): measured before the copy
     // of its row's details goes in, so their reads lay nothing out again
-    const rowCopy = rowTwin(el, rowTitle, from);
-    const cardCopy = cardTwin(el, field);
+    // (A title of more than a line cross-fades with a copy laid out as the row's lines instead,
+    // `wrapTwin`)
+    const wrap = rowWrap(field, rowTitle, row?.scale ?? 1);
+    const rowCopy = wrap ? null : rowTwin(el, rowTitle, from);
+    const cardCopy = wrap ? null : cardTwin(el, field);
     // (Where no twin can be drawn as the row's title is: the card's title scales to it as drawn)
     if (!rowCopy) g.rowLine = drawnLine(drawnFrom, rowTitle);
     if (rowCopy || cardCopy) g.ink = titleInk(field);
-    g.across = rowAcross(field, rowTitle, drawnFrom, g.rowLine.fs / g.fieldLine.fs);
+    g.across =
+      rowAcross(field, rowTitle, drawnFrom, g.rowLine.fs / g.fieldLine.fs) ??
+      wrapAcross(wrap, g.rowLine.fs / g.fieldLine.fs);
+    const wrapped = wrap && wrapTwin(field as HTMLTextAreaElement, wrap);
+    if (wrapped) g.wrap = true;
     const meta =
       row?.metaBox &&
       metaCopy(
@@ -2740,7 +2886,12 @@
     const ends = twinEnds(rowCopy, cardCopy);
     const plan = planRide(g, 'open', ms(MOTION.sheet + 80));
     const twins = twinsFor(g, plan, 'open', ends, rowCopy, cardCopy);
-    void startRide(el, field, plan, parts, false, null, meta ? [meta] : [], twins).then(
+    if (wrapped) {
+      field.after(wrapped);
+      parts.set('wrap', wrapped);
+    }
+    const copies = [...(meta ? [meta] : []), ...(wrapped ? [wrapped] : [])];
+    void startRide(el, field, plan, parts, false, null, copies, twins).then(
       (done) => done && ride?.end(),
     );
   }
@@ -2855,15 +3006,22 @@
     }
     // Its title's twins, which the ride starts and ends on (`handover`): measured before the copy
     // of its row's details goes in, so their reads lay nothing out again
-    const rowCopy = rowTwin(el, to.title, g.rowLine);
+    // (A title of more than a line cross-fades with a copy laid out as the row's lines instead,
+    // `wrapTwin`)
+    const wrap = rowWrap(field, to.title, to.scale ?? 1);
+    const rowCopy = wrap ? null : rowTwin(el, to.title, g.rowLine);
     // (From the card at rest, or from a ride turned back where a twin of its title drew it (its
     // window opening, ride.ts `handover`): the close's twin goes on from the same place. Turned
     // back where the scaled title was drawn, it goes on from that.)
-    const cardCopy = !ridden || ridden.cardTwin ? cardTwin(el, field) : null;
+    const cardCopy = !wrap && (!ridden || ridden.cardTwin) ? cardTwin(el, field) : null;
     // (Where no twin can be drawn as the row's title is: the card's title scales to it as drawn)
     if (!rowCopy) g.rowLine = drawnLine(to.line, to.title);
     if (rowCopy || cardCopy) g.ink = titleInk(field);
-    g.across = rowAcross(field, to.title, to.line, g.rowLine.fs / g.fieldLine.fs);
+    g.across =
+      rowAcross(field, to.title, to.line, g.rowLine.fs / g.fieldLine.fs) ??
+      wrapAcross(wrap, g.rowLine.fs / g.fieldLine.fs);
+    const wrapped = wrap && wrapTwin(field as HTMLTextAreaElement, wrap);
+    if (wrapped) g.wrap = true;
     // (In as the card's own below its title are covered: whole the frame the row shows.)
     const meta =
       to.metaBox &&
@@ -2896,6 +3054,11 @@
     const plan = planRide(g, 'close', duration, ridden ?? undefined);
     const twins = twinsFor(g, plan, 'close', ends, rowCopy, cardCopy);
     const follow = to.title ? followScroll(el, to.title, to.scale ?? 1) : null;
+    // (In only now, with everything measured)
+    if (wrapped) {
+      field.after(wrapped);
+      parts.set('wrap', wrapped);
+    }
     try {
       await startRide(
         el,
@@ -2904,7 +3067,7 @@
         parts,
         true,
         ridden ? timelineNow() : null,
-        meta ? [meta] : [],
+        [...(meta ? [meta] : []), ...(wrapped ? [wrapped] : [])],
         twins,
       );
     } finally {
@@ -3238,15 +3401,65 @@
     // (Growing out of the +: on with the keyboard, on its curve.)
     if (growOn(el, m.ms, curveOf(m.easing))) return;
     const before = el.getBoundingClientRect().top;
+    const tall = el.offsetHeight;
     el.style.maxHeight = `${room().height}px`;
     const top = restTop(el.offsetHeight);
-    if (Math.abs(top - before) < 0.5) return;
+    if (!movesTo(top, before)) return;
     rideMovesOff();
-    restAt(top);
+    // (The keyboard's own duration, not the lab's pace: it moves with the keyboard.)
+    glideTo(el, top, before, m.ms, curveOf(m.easing), tall);
+  }
+  /** Its rest box moves to `top`: away from where it's drawn (`before`), or its height glides to */
+  function movesTo(top: number, before: number) {
+    const aim = resizing?.to;
+    if (!aim) return Math.abs(top - before) >= 0.5;
+    return Math.abs(top - aim.t) >= 0.5 || Math.abs(top + card!.offsetHeight - aim.b) >= 0.5;
+  }
+  /**
+   * Over the list, resting: laid out at `top`, glided there from where it's drawn (`before`, its
+   * top) for `duration` (0: at once). Its height still gliding (glideResize: a checklist added,
+   * its field's keyboard coming with the same tap), that glide goes on to the new box, its
+   * stand-in with it: a move of its own on top (a transform over the glide's translate) moved
+   * what it holds twice as far, off its stand-in, its bottom row cut (fIfRS3I6). Its height
+   * changed with its place (`tall` before: the room the keyboard leaves it, its max-height), it
+   * glides to that too, in the same motion: the change heard after (the observer of what it
+   * holds, glideResize at its own pace and curve) took the keyboard's ride over, off its pace
+   * (card-ime.spec).
+   */
+  function glideTo(
+    el: HTMLElement,
+    top: number,
+    before: number,
+    duration: number,
+    curve: Curve,
+    tall = el.offsetHeight,
+  ) {
+    const shown =
+      resizing?.shown() ??
+      (duration && Math.abs(el.offsetHeight - tall) >= 0.5
+        ? { t: before, b: before + tall }
+        : undefined);
+    // (Laid out there at once, nothing gliding its height: a glide of its own that's going on
+    // goes on. The window's resize and its visual viewport's relaid it out twice in one frame,
+    // and the second cut the keyboard's glide off, the card on the keyboard at once,
+    // keyboard-late.spec.)
+    if (!shown && !duration) return restAt(top);
     settle?.cancel();
     settle = null;
-    // (The keyboard's own duration, not the lab's pace: it moves with the keyboard.)
-    if (ms(1)) moveCard(el, { ty: before - top }, {}, m.ms, curveOf(m.easing));
+    restAt(top);
+    if (!ms(1)) return;
+    if (shown)
+      // (On its first frame, as moveCard's: the keyboard it rides with starts then too. From
+      // now, it ran a frame ahead of it, card-ime.spec.)
+      settle = glideResize(
+        el,
+        shown,
+        { t: top, b: top + el.offsetHeight },
+        duration || resizeMs(),
+        curve,
+        null,
+      );
+    else if (duration) settle = moveCard(el, { ty: before - top }, {}, duration, curve);
   }
   // At rest or full screen again (opened, a morph done): on the keyboard, or down to the screen's
   // bottom, if it moved meanwhile (⋯ tapped with the keyboard up: it left as the morph ran).
@@ -3285,14 +3498,13 @@
     if (growOn(el, ms(kb !== null ? KB_UP : KB_DOWN), CURVES.out)) return;
     // Over the list: glides onto the keyboard and back.
     const before = el.getBoundingClientRect().top;
+    const tall = el.offsetHeight;
     el.style.maxHeight = `${room().height}px`;
     const top = restTop(el.offsetHeight);
-    if (Math.abs(top - before) < 0.5) return;
+    if (!movesTo(top, before)) return;
     // (Not on any resize: desktops' come while it opens, and the ride's stand-in is its look.)
     if (changed) rideMovesOff();
-    restAt(top);
-    if (changed && ms(1))
-      moveCard(el, { ty: before - top }, {}, ms(kb !== null ? KB_UP : KB_DOWN), CURVES.out);
+    glideTo(el, top, before, changed ? ms(kb !== null ? KB_UP : KB_DOWN) : 0, CURVES.out, tall);
   }
 
   /**
@@ -3539,6 +3751,155 @@
     if (nextTo) untrack(stayBeside);
   });
 
+  /** How long its height glides: the panel's 320 ms, calmer than a move's 240 (fIfRS3I6) */
+  const resizeMs = () => ms(MOTION.panel);
+  /** Its glide to a new height (glideResize), and where its edges are drawn meanwhile */
+  let resizing: {
+    shown(): { t: number; b: number };
+    /** The box it glides to */
+    to: { t: number; b: number };
+  } | null = null;
+  /**
+   * The card, laid out at rest on its new box (`to`), drawn from the box it had (`from`, top and
+   * bottom edges) to it: its colour and shadow on stand-in layers (morph-surface.ts) moved to
+   * each frame's box, it cuts what it holds at that bottom edge (its cut moved up, what it holds
+   * back down as much), its bottom row moved with that edge.
+   */
+  function glideResize(
+    el: HTMLElement,
+    from: { t: number; b: number },
+    to: { t: number; b: number },
+    duration: number,
+    curve: Curve = CURVES.sheet,
+    /** When it starts on the timeline (null: on its first frame, as the keyboard's own motion) */
+    startTime: number | null = timelineNow(),
+  ): Playing {
+    const r = el.getBoundingClientRect();
+    const H = to.b - to.t;
+    const B = { left: r.left, top: to.t, width: r.width, height: H };
+    const top = Math.min(from.t, to.t);
+    const U = { left: r.left, top, width: r.width, height: Math.max(from.b, to.b) - top };
+    const S = morphSurface(el, B, U, { background: surfaceOf(el), radius: RADIUS });
+    const cs = getComputedStyle(el);
+    // (Its band drawn on the stand-in, and what scrolls cut at the bottom row's bottom edge, as in
+    // the morph: its padding below the row stays.)
+    el.dataset.standin = '';
+    const sc = scrollCut();
+    // (Grown without a cut, its bottom row covers what it's moved up over, and the band with it:
+    // the band is then drawn in the row, below.)
+    if (sc || to.b - to.t <= from.b - from.t) standInBand(el, S, parseFloat(cs.paddingBottom));
+    const si = scrollIn();
+    const cut = cutBox;
+    if (cut) {
+      cut.style.margin = `-${cs.paddingTop} 0 -${cs.paddingBottom}`;
+      cut.style.padding = `${cs.paddingTop} 0 ${cs.paddingBottom}`;
+    }
+    // (Grown, its cut cuts what it holds at the bottom edge; shrunk, its bottom row rides below it.)
+    el.dataset.resizing = to.b - to.t > from.b - from.t ? 'grow' : 'shrink';
+    const f = foot();
+    const at = (t: number, b: number) => ({
+      card: t - B.top,
+      // (Grown: the cut's bottom edge above its own. Shrunk, what it holds fits.)
+      cut: Math.max(0, t + H - b),
+      foot: b - (t + H),
+      surface: t - U.top,
+      inner: b - t - U.height,
+    });
+    const a = at(from.t, from.b);
+    const z = at(to.t, to.b);
+    /** One part's glide: by its `translate` (the card's own transform stays), or its transform (a
+     * stand-in layer's); no end check for a box that isn't what's seen of it (the cut and what it
+     * holds, moved against each other; the stand-in's layers, removed as it ends) */
+    const glide = (
+      part: HTMLElement,
+      key: string,
+      from: Partial<Frame>,
+      to: Partial<Frame>,
+      via: 'transform' | 'translate',
+      endCheck = false,
+    ) =>
+      playMotion(
+        part,
+        {
+          key,
+          // (The card's own parts end at rest; the stand-in's layers stay drawn until removed.)
+          kind: via === 'translate' ? 'move' : 'pose',
+          from: { ...REST, ...from },
+          to: { ...REST, ...to },
+          duration,
+          delay: 0,
+          curve,
+        },
+        // (Phones: the card's own parts keep the layers they glide on, as its ride's do: one
+        // folded back into the card's as it ended had it drawn again, a blank frame on a phone,
+        // card-frames.spec's path-long-new.)
+        { startTime, keep: phone && via === 'translate', name: `resize-${key}`, via, endCheck },
+      );
+    const sy = (t: number, b: number) => (b - t) / H;
+    const list = [
+      glide(el, 'card', { ty: a.card }, { ty: z.card }, 'translate', true),
+      glide(S.surface, 'surface', { ty: a.surface }, { ty: z.surface }, 'transform'),
+      glide(S.inner, 'inner', { ty: a.inner }, { ty: z.inner }, 'transform'),
+      glide(
+        S.shade,
+        'shade',
+        { ty: a.card, sy: sy(from.t, from.b) },
+        { ty: z.card, sy: sy(to.t, to.b) },
+        'transform',
+      ),
+      ...(cut ? [glide(cut, 'cut', { ty: -a.cut }, { ty: -z.cut }, 'translate')] : []),
+      ...(col ? [glide(col, 'col', { ty: a.cut }, { ty: z.cut }, 'translate')] : []),
+      ...(f ? [glide(f, 'foot', { ty: a.foot }, { ty: z.foot }, 'translate')] : []),
+      ...(sc && si
+        ? [
+            glide(sc, 'scroll-cut', { ty: a.foot }, { ty: z.foot }, 'translate'),
+            glide(si, 'scroll-in', { ty: -a.foot }, { ty: -z.foot }, 'translate'),
+          ]
+        : []),
+    ];
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      for (const x of list) x.cancel();
+      S.remove();
+      if (cut) cut.style.margin = cut.style.padding = '';
+      // Its colour and shadow back at once, where the stand-in's were (the card's own transition
+      // faded them in from nothing: transparent for a moment at the end). Put back at once, as
+      // `unsurf` does: put back a frame later, a second glide ending in between kept the 'none'.
+      const was = el.style.transition;
+      el.style.transition = 'none';
+      delete el.dataset.resizing;
+      delete el.dataset.standin;
+      void getComputedStyle(el).backgroundColor;
+      el.style.transition = was;
+      if (resizing === me) resizing = null;
+    };
+    // (Its clock and its end are the stand-in's: a motion that takes the card over from it
+    // mid-glide leaves those running, and they end it as before.)
+    const clock = list[1]!;
+    const p = () => curve.y(Math.min(1, clock.time() / duration));
+    const me = {
+      to,
+      shown: () => {
+        const q = p();
+        return { t: from.t + (to.t - from.t) * q, b: from.b + (to.b - from.b) * q };
+      },
+    };
+    resizing = me;
+    const finished = clock.finished.then((ok) => {
+      if (ok) end();
+      return ok;
+    });
+    return {
+      finished,
+      cancel: end,
+      animations: list.flatMap((x) => x.animations),
+      time: () => clock.time(),
+      drawn: () => REST,
+    } as Playing;
+  }
+
   // What it holds grows or shrinks (typing): it stays on the keyboard, or within the screen.
   $effect(() => {
     const el = card;
@@ -3550,14 +3911,29 @@
     let waiting = false;
     /** The card's own height as last laid out here */
     let cardHeight = el.offsetHeight;
+    let restingBefore = true;
     const check = () => {
       // (By how much it grew since the last look, wherever it was then.)
       const was = cardHeight;
-      cardHeight = el.offsetHeight;
-      if (cardState.state !== 'rest' || el.dataset.state !== 'card') return;
-      if (inBoard) return;
-      // (Riding from its row, it's drawn moved on purpose.)
-      if (ride) return;
+      // A block in it folding draws its edge (folds.svelte.ts `cardEdge`: its box held at the
+      // taller height, a clip showing what's seen): its height is the one that edge ends at, not
+      // the one held (a line ticked after Completed folded shut glided from Completed's height).
+      const edge = foldingEdge(el);
+      cardHeight = edge ? edge.to : el.offsetHeight;
+      // (Only a change while it rests as a card glides: one that came with a morph to or from
+      // full screen, its ride or a drag ended where that motion put it, and the card's height
+      // then is where the next change starts from.)
+      const resting =
+        cardState.state === 'rest' &&
+        el.dataset.state === 'card' &&
+        !inBoard &&
+        !ride &&
+        !('morphing' in el.dataset) &&
+        !('morphMoves' in el.dataset) &&
+        !('dragged' in el.dataset);
+      const wasResting = restingBefore;
+      restingBefore = resting;
+      if (!resting || !wasResting) return;
       // (Gliding over from the card before: its own new place once it's there, not a second
       // glide under that one.)
       if (switchGlide && ownerOf(el)?.playing === switchGlide) {
@@ -3573,24 +3949,23 @@
       // (Where it's drawn, a glide of its own still going included.)
       const r = el.getBoundingClientRect();
       const now = cardHeight;
-      const grown = now - was;
       const top = restTop(now);
-      if (Math.abs(top - r.top) <= 0.5 && grown <= 0.5) return;
-      restAt(top);
-      // Its place moved with its height (a checklist folding, a line typed): it glides there, not
-      // in one frame (motion:check checklist). Grown, its bottom edge comes out from where it was
-      // (a clip), not at once its new height below: a checklist added dropped its bottom edge by
-      // the checklist's height in one frame, and back up with the glide (bVTloLMN). (Past its
-      // sides and top: its shadow.)
+      // (Where it stays, the fold's edge is its glide: glided again on top, the fold's clip was
+      // cut off and its box showed its new height at once, motion:check checklist.)
+      if (edge && !resizing && Math.abs(top - r.top) <= 0.5) return;
+      const shown = resizing?.shown() ?? { t: r.top, b: r.top + (edge ? edge.seen : was) };
+      // (Gliding to that box already, glideTo's with the keyboard: it goes on.)
+      if (!movesTo(top, shown.t) && (resizing || Math.abs(top + now - shown.b) <= 0.5)) return;
+      // (Moving, it glides on from what the fold's edge showed.)
+      edge?.end();
       settle?.cancel();
-      const from: Partial<Frame> = { ty: r.top - top };
-      const to: Partial<Frame> = {};
-      if (grown > 0.5) {
-        const out = -SHADOW_ROOM;
-        from.clip = { top: out, right: out, bottom: grown, left: out, r: RADIUS };
-        to.clip = { top: out, right: out, bottom: out, left: out, r: RADIUS };
-      }
-      settle = ms(1) ? moveCard(el, from, to, ms(MOTION.move), CURVES.out) : null;
+      settle = null;
+      restAt(top);
+      // Its place and height moved with what it holds (a checklist folding, a line typed, a chip
+      // added or gone): its surface and shadow glide from the box it had to the new one, every
+      // edge, its bottom row riding its bottom edge, as layers moved, never drawn again. (A
+      // keyboard ride still going, settle, is cancelled above: this goes on from where it drew it.)
+      if (ms(1)) settle = glideResize(el, shown, { t: top, b: top + now }, resizeMs());
     };
     const ro = new ResizeObserver(([entry]) => {
       const h = entry?.borderBoxSize[0]?.blockSize ?? -1;
@@ -3601,7 +3976,28 @@
     });
     const d = detail();
     if (d) ro.observe(d);
-    return () => ro.disconnect();
+    // (A morph, a drag or full screen in between, even one its observer didn't hear of: the next
+    // change starts from the card's height after it, not before. Not a card laid out again as a
+    // card, restAt: the keyboard's place taken in the tap that added a checklist, its height
+    // already the new one, glided from that, its bottom row dropped by the checklist at once.)
+    const mo = new MutationObserver((records) => {
+      if (records.every((m) => m.oldValue === el.getAttribute(m.attributeName!))) return;
+      if (el.dataset.state !== 'card' || 'morphing' in el.dataset || 'dragged' in el.dataset)
+        restingBefore = false;
+      else {
+        restingBefore = true;
+        cardHeight = el.offsetHeight;
+      }
+    });
+    mo.observe(el, {
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['data-state', 'data-morphing', 'data-dragged'],
+    });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
   });
 
   // Dragging: anywhere outside a scrolled part (and in it, down from its top), by touch; with a
@@ -3645,10 +4041,13 @@
 
   const editable = (el: Element | null) =>
     !!el && (el.matches('input, textarea') || (el as HTMLElement).isContentEditable);
-  /** The part that scrolls where the touch is (the nearest with more than it shows) */
+  /** The part that scrolls where the touch is (the nearest with more than it shows). None on the
+   * stuck title (stick-title.ts): it stays where it is over what scrolls, so a drag on it moves
+   * the card, as on a sheet's top (down from full screen back to the card, hBvJP1vi). */
   function scrollPart(el: Element | null): HTMLElement | null {
     for (; el && el !== card; el = el.parentElement) {
       const h = el as HTMLElement;
+      if (h.matches('[data-stick][data-stuck]')) return null;
       if (h.scrollHeight > h.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(h).overflowY))
         return h;
     }
@@ -4033,6 +4432,7 @@
     class="text-foreground fixed top-0 left-0 z-(--z-dock) flex flex-col overscroll-contain"
     style:visibility="hidden"
     data-float-card
+    data-phone={phone || undefined}
     data-cal={inCalendar || undefined}
     data-float-task={id}
     data-floating={draft?.floating ? 'true' : undefined}
@@ -4184,19 +4584,93 @@
   :global([data-float-card][data-morph-moves][data-morphing] [data-float-cut]) {
     overflow: clip;
   }
+  /* Its height gliding (glideResize): its colour and shadow are the stand-in's, it cuts what it
+     holds at the stand-in's bottom edge (the cut's), not at its own. */
+  :global(html [data-float-card][data-resizing]) {
+    background: transparent !important;
+    box-shadow: none !important;
+    transition: none !important;
+    overflow: visible !important;
+  }
+  /* (Its bottom row, moved up over what it holds, covers it: over islands.css's see-through row.
+     Not where what scrolls is cut at the row's bottom: below.) */
+  :global(
+    html
+      [data-float-card][data-float-card][data-resizing='grow']:not(:has([data-scroll-cut]))
+      [data-detail-foot][data-detail-foot]
+  ) {
+    background: var(--card-solid) !important;
+  }
+  /* Phones, while its stand-in draws it (the morph, a glide): what scrolls is cut at the bottom
+     row's bottom edge (TaskDetail [data-scroll-cut], moved with the row) and fades out behind
+     its buttons there, as at rest (the scroller's own fade, layout.css, is where its box ends,
+     which the row has left). Nothing in the card then covers what's under the row: the row is
+     clear, its band drawn by the stand-in (standInBand), all of it in the stand-in's shape. */
+  /* (Under the band nothing of it at all, at rest too: TaskDetail `footHide`.) */
+  :global([data-float-card] [data-scroll-cut]) {
+    mask-image: linear-gradient(
+      to top,
+      transparent var(--foot-hide, 0px),
+      black var(--foot-hide, 0px)
+    );
+  }
+  :global([data-float-card][data-standin] [data-scroll-cut]) {
+    mask-image: linear-gradient(
+      to top,
+      transparent var(--foot-hide, 0px),
+      var(--fade-bottom-floor, transparent) var(--foot-hide, 0px),
+      var(--fade-bottom-floor, transparent) var(--foot-clear, calc(var(--under-foot) / 2)),
+      black
+        calc(
+          var(--foot-clear, calc(var(--under-foot) / 2)) +
+            var(--foot-fade, var(--under-foot) / 2 + 1.25rem)
+        )
+    );
+  }
+  :global(
+    html
+      [data-float-card][data-float-card][data-standin]:has([data-scroll-cut])
+      [data-detail-foot][data-detail-foot]
+  ) {
+    background: transparent !important;
+  }
+  :global(
+    [data-float-card][data-float-card][data-standin]:has([data-scroll-cut])
+      [data-detail-foot][data-foot-over]::before
+  ),
+  :global(
+    [data-float-card][data-float-card][data-standin]:has([data-scroll-cut])
+      [data-detail-foot][data-detail-foot]::after
+  ) {
+    display: none;
+  }
+  :global([data-float-card][data-standin] [data-place-band]::before) {
+    visibility: hidden;
+  }
+  :global(
+    [data-float-card][data-float-card][data-resizing='grow']:not(:has([data-scroll-cut]))
+      [data-place-band]::before
+  ) {
+    visibility: visible;
+  }
+  :global([data-float-card][data-standin] [data-testid='inline-scroll']) {
+    mask-image: none !important;
+  }
+  :global([data-float-card][data-resizing='grow'] [data-float-cut]) {
+    overflow: visible clip;
+  }
+  :global(
+    [data-float-card][data-resizing] :is([data-float-cut], [data-float-col], [data-detail-foot])
+  ) {
+    will-change: translate;
+  }
   /* Moved frame by frame, never drawn again (jlmcOMlQ): layers of their own while it morphs or
      a finger moves it. (In CSS, under what the runtime keeps inline.) */
   :global([data-float-card][data-dragged]),
   :global([data-float-card][data-morph-moves]),
   :global(
     [data-float-card][data-morph-moves]
-      :is(
-        [data-float-cut],
-        [data-float-col],
-        [data-detail-foot],
-        [data-testid='card-folded-title'],
-        [data-float-grab]
-      )
+      :is([data-float-cut], [data-float-col], [data-detail-foot], [data-float-grab])
   ) {
     will-change: transform;
   }
@@ -4270,10 +4744,9 @@
     mask-image:
       linear-gradient(
         to bottom,
-        black var(--fade-top-at),
-        transparent var(--fade-top-at),
-        transparent calc(var(--fade-top-at) + var(--fade-top-clear)),
-        black calc(var(--fade-top-at) + var(--fade-top-clear) + var(--fade))
+        black var(--fade-top-from),
+        transparent var(--fade-top-from),
+        black calc(var(--fade-top-from) + var(--fade-top-len))
       ),
       linear-gradient(black, black) !important;
   }

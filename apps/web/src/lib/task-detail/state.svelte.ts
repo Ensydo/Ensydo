@@ -1,4 +1,3 @@
-import { foldTitle } from '#lib/fold-title.svelte.js';
 import { localDate } from '#lib/dates.js';
 import { flushSync, tick, untrack } from 'svelte';
 import { holdUnsaved } from '#lib/unsaved.js';
@@ -8,6 +7,7 @@ import { tips } from '#lib/tips.svelte.js';
 import { advance, follows, setFollow, type HistoryEvent } from '@ensydo/core';
 import { unreadComments } from '#lib/tasks.js';
 import { app } from '#lib/app.svelte.js';
+import { m } from '#lib/i18n.js';
 import type TaskComments from '#lib/components/app/TaskComments.svelte';
 import type TaskAttachments from '#lib/components/app/TaskAttachments.svelte';
 import { pickAttachments } from '#lib/attach-source.svelte.js';
@@ -157,15 +157,6 @@ export function detailState(p: DetailProps) {
   const taskSection = $derived(
     p.task.pinnedAt ? null : (taskSections.find((s) => s.id === p.task.section) ?? null),
   );
-  /**
-   * Phones, in place: where it is ("List › Section" above the title) only when that's not where
-   * the card is on screen: another view (Today, a search), or a new task going to another list or
-   * section (TcqLlDZh; added always in qqQIPupP, not wanted there).
-   */
-  const placeLine = $derived(
-    ws.nav.list?.id !== p.task.listId ||
-      (p.placeSection !== undefined && p.placeSection !== (p.task.section ?? null)),
-  );
   /** Members of its list, if the list is shared: then the task can be assigned to one. */
   const members = $derived(app.membersOf(p.task.listId));
   /** Others' activity on it is told (lib/activity.ts): it concerns this user, or they chose to */
@@ -307,10 +298,6 @@ export function detailState(p: DetailProps) {
    * (DALDjTS1)
    */
   let dropping = $state<'task' | 'comment' | null>(null);
-  /** In place: a title taller than the card has room for scrolls on its own */
-  let titleScrolls = $state(false);
-  /** Phones, open in place: its title scrolled out of the card, a line of it at the top (qqQIPupP) */
-  const folded = foldTitle();
   let root = $state<HTMLElement | null>(null);
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
   /** From the ⋯ sheet to another: one after the other, so Back stays in step. */
@@ -377,11 +364,12 @@ export function detailState(p: DetailProps) {
     get taskList() {
       return taskList;
     },
+    /** Its list's name as shown: "Inbox" for the Inbox */
+    get listName() {
+      return taskList?.inbox ? m.list_inbox() : taskList?.name || m.untitled();
+    },
     get taskSection() {
       return taskSection;
-    },
-    get placeLine() {
-      return placeLine;
     },
     get members() {
       return members;
@@ -526,13 +514,6 @@ export function detailState(p: DetailProps) {
     set dropping(v) {
       dropping = v;
     },
-    get titleScrolls() {
-      return titleScrolls;
-    },
-    set titleScrolls(v) {
-      titleScrolls = v;
-    },
-    folded,
     get root() {
       return root;
     },

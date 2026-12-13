@@ -1203,7 +1203,7 @@ test("desktop: a section's Add a task and N over a task write a new task in plac
   await trip.filter({ hasText: 'Loose end' }).click();
   const detail = a.getByTestId('task-detail');
   await expect(detail).toBeVisible();
-  await detail.getByTestId('move-button').click();
+  await detail.getByTestId('detail-place').click();
   await a.getByTestId('move-menu').getByTestId('move-list').filter({ hasText: 'Project' }).click();
   await a.getByTestId('move-target').filter({ hasText: 'Project' }).click();
   await expect(trip.filter({ hasText: 'Loose end' })).toHaveCount(0);

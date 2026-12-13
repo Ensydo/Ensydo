@@ -67,7 +67,7 @@ export type TaskDetailProps = {
   onpin?: () => void;
   /** Skips this occurrence of a repeating task (to the next, nothing completed) */
   onskip?: () => void;
-  /** Shows a close button in the side panel, which has no other way out */
+  /** Closes it: the × at the end of its top line (fIfRS3I6) */
   onclose?: () => void;
   /** Its close button even open in place (the calendar's new task: vIohy5ee) */
   closeButton?: boolean;
@@ -79,8 +79,6 @@ export type TaskDetailProps = {
    * panel, sheets, floating cards) it's a little bigger and bold.
    */
   rowTitle?: boolean;
-  /** A new task's card over the page (desktop): a chip shows where it goes, and picks another place */
-  showPlace?: boolean;
   /** Open in place in the list, as a card as tall as what it holds */
   inline?: boolean;
   /** Built ahead, unseen, and taken away again (WarmCard): never sends the bottom bar away */
@@ -101,7 +99,10 @@ export type TaskDetailProps = {
   expanded?: boolean;
   /** Shows the "Back to inline" button (side panel) */
   oninline?: () => void;
-  /** Shows "Show in <list>" above the title: opened away from its list (Activity) */
+  /**
+   * Opened away from its list (Today, a search, Activity): "Show in <list> →" at the top of its
+   * Move to (fIfRS3I6), which opens its list with it
+   */
   onlocate?: () => void;
   /** The minimize button goes back to a board's floating card, not in place */
   backToCard?: boolean;
@@ -124,11 +125,6 @@ export type TaskDetailProps = {
   onrefile?: (old: File, now: File) => void;
   /** A draft restored from the one given up last time: its chip drops it to start empty */
   onrestart?: () => void;
-  /**
-   * A new task's card in place: the section it's written in (its place), so its "List ›
-   * Section" line shows once the task would go elsewhere (TcqLlDZh)
-   */
-  placeSection?: string | null;
   /**
    * Only to read (a list's read-only link, SharedPage): the title and description as text, the
    * checkbox and what's set only shown, no menus, pickers, files or comments to add.

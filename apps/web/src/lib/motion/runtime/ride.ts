@@ -77,6 +77,13 @@ export interface RideGeometry {
    * end of closing", card-title-jump). Up and down it scales by the sizes' ratio.
    */
   across?: number;
+  /**
+   * A copy of the card's title laid out as its row lays its lines out (FloatTaskCard
+   * `wrapTwin`) rides with it, the two cross-fading on the way. Scaled down to the row's size, the
+   * card's title keeps its own line breaks, at its own width: a title of more than a line landed
+   * narrower than the row's and widened to it the frame the row showed.
+   */
+  wrap?: boolean;
 }
 
 /**
@@ -85,7 +92,7 @@ export interface RideGeometry {
  */
 export const eye = (g: RideGeometry, l: Line) => ({ left: l.left, y: l.mid - (g.ink ?? 0) * l.fs });
 
-export const PARTS = ['card', 'surface', 'shadow', 'title', 'check', 'meta'] as const;
+export const PARTS = ['card', 'surface', 'shadow', 'title', 'check', 'meta', 'wrap'] as const;
 export type Part = (typeof PARTS)[number] | `rest:${string}`;
 
 /** How far the card is moved down so its title's first line is on the row's */
@@ -161,6 +168,13 @@ export function planRide(
     onRow.meta = { ...REST, tx: t.tx, ty: t.ty, sx: t.sx, sy: t.sy };
     atCard.meta = { ...REST, opacity: 0 };
   }
+  if (g.wrap) {
+    // The copy laid out as the row's lines rides as the title does (its move and its cut), shown on
+    // the row, gone on the card; the title the other way round.
+    onRow.wrap = onRow.title!;
+    atCard.wrap = { ...atCard.title!, opacity: 0 };
+    onRow.title = { ...onRow.title!, opacity: 0 };
+  }
   const open = dir === 'open';
   const curve = open ? CURVES.sheet : CURVES.inOut;
   const out = new Map<Part, Track>();
@@ -182,8 +196,24 @@ export function planRide(
       track.fade = open
         ? { curve: CURVES.linear, duration: duration * 0.4, delay: 0 }
         : { curve: CURVES.linear, duration: duration * 0.65, delay: duration * 0.35 };
+    // The title and its copy laid out as the row's cross-fade where the copy, its lines as long as
+    // the row's at the row's size, runs little past the card's edge as it grows: opening, over its
+    // first 12 %; closing, from 55 % to 92 % (whole for its last frames, as the row shows).
+    // (Measured on a desktop: 30 px past it 11 % into the open, 40 px 55 % into the close.)
+    // Closing, the copy comes in before the title goes (in by 80 %, the title out from 67 %): both
+    // half-seen at once, their lines apart, the title faded to the page for a few frames, which
+    // title-glide.spec reads as a blink (path-long-new).
+    if (g.wrap && (key === 'title' || key === 'wrap'))
+      track.fade = open
+        ? { curve: CURVES.linear, duration: duration * 0.12, delay: 0 }
+        : {
+            curve: CURVES.linear,
+            duration: duration * 0.25,
+            delay: duration * (key === 'wrap' ? 0.55 : 0.67),
+          };
     // Closing, the title's cut eases out: its extra lines are gone before it reaches the row.
-    if (key === 'title' && !open) track.cut = { curve: CURVES.out, duration, delay: 0 };
+    if ((key === 'title' || key === 'wrap') && !open)
+      track.cut = { curve: CURVES.out, duration, delay: 0 };
     out.set(key, track);
   }
   if (!open)

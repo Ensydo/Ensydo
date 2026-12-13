@@ -763,6 +763,15 @@ html[data-density='roomy'] {
 :root[data-pointer='mouse'] ::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-thumb-hover);
 }
+/* What lies over a scroller's end from outside (a task's bottom row, TaskDetail): its bar ends
+   above it, `--scrollbar-end` px up from its end. (Inherited, as its bar is its pseudo-element:
+   not by the scrollers in it, the comment field's, whose bars run to their own ends.) */
+:root[data-pointer='mouse'] ::-webkit-scrollbar-track {
+  margin-bottom: var(--scrollbar-end, 0px);
+}
+[data-scrollbar-end] * {
+  --scrollbar-end: 0px;
+}
 :root[data-pointer='mouse']::-webkit-scrollbar-button,
 :root[data-pointer='mouse'] ::-webkit-scrollbar-button {
   display: none;
@@ -1186,6 +1195,11 @@ html[data-sheets]
   [data-testid='inline-scroll'] {
   overflow-y: hidden;
   mask-image: none;
+}
+/* (…nor the box that cuts what scrolls at the bottom row, TaskDetail [data-scroll-cut]: its mask
+   is a layer of the scroller's size, and the parts over it went on layers of their own.) */
+html[data-sheets] :is([data-place-card][data-phone], [data-float-card]) [data-scroll-cut] {
+  mask-image: none !important;
 }
 
 /* Phones: while a task is open in place, the page's header steps aside: it slides up over the list
@@ -1720,9 +1734,50 @@ html[data-scroll-edge='fade'] .scroll-edge {
    what sticks there (lib/scroll-fade.ts sets the attributes and the --fade-*-at offsets). Not
    its scrollbar: a second layer keeps the strip it takes (--fade-bar) whole, else the scrollbar
    faded out under a section heading stuck at the top. */
-/* What lies over a scroller's top from outside it (the task card's folded title line, TaskDetail):
-   what scrolls is hidden under it and fades in below it. Eased as the line comes and goes. */
-@property --fade-top-clear {
+/* What sticks at its top from inside it, set from outside scroll-fade.ts (the task card's stuck
+   title, stick-title.ts): the fade starts under it too. */
+@property --fade-top-stick {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Where the top fade starts: below the fade's own place or what sticks, whichever is lower. Not
+   inherited either, as it follows --fade-top-at (lmpxz4Nw). */
+@property --fade-top-from {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* How far what scrolls reaches on under a task's bottom row (TaskDetail `reachFoot`): written on
+   the scroller and read there only (scroll-within.ts), not by the scrollers in it. */
+@property --foot-reach {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* A phone's task card, where what scrolls fades and ends under its bottom row (TaskDetail
+   `footOver`): written on the scroller and the box that cuts it, read there only. */
+@property --foot-clear {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --foot-hide {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --foot-fade {
+  syntax: '*';
+  inherits: false;
+}
+@property --fade-bottom-floor {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+/* …and the length of the fade below it (the stuck title's own, not the scroller's --fade). */
+@property --fade-top-len {
   syntax: '<length>';
   inherits: false;
   initial-value: 0px;
@@ -1754,6 +1809,9 @@ html[data-scroll-edge='fade'] .scroll-edge {
 [data-fade] {
   /* A scroller can make it shorter: --fade-size (the task details). */
   --fade: var(--fade-size, 3rem);
+  --fade-top-from: max(var(--fade-top-at), var(--fade-top-stick));
+  /* (The top fade's length: the scroller's, or what sticks at its top sets its own) */
+  --fade-top-len: var(--fade);
   --fade-top-at: 0px;
   --fade-bottom-at: 0px;
   --fade-bar: 0px;
@@ -1786,22 +1844,22 @@ html[data-scroll-edge='fade'] .scroll-edge {
   mask-image:
     linear-gradient(
       to bottom,
-      black var(--fade-top-at),
-      transparent var(--fade-top-at),
-      transparent calc(var(--fade-top-at) + var(--fade-top-clear)),
-      black calc(var(--fade-top-at) + var(--fade-top-clear) + var(--fade))
+      black var(--fade-top-from),
+      transparent var(--fade-top-from),
+      black calc(var(--fade-top-from) + var(--fade-top-len))
     ),
     linear-gradient(black, black);
 }
+/* (--fade-bottom-floor: what's left of the text at the bottom, the task details' scroller.) */
 [data-fade][data-fade-bottom] {
   mask-image:
     linear-gradient(
       to top,
-      transparent 0,
-      transparent var(--fade-bottom-clear),
+      var(--fade-bottom-floor, transparent) 0,
+      var(--fade-bottom-floor, transparent) var(--fade-bottom-clear),
       black var(--fade-bottom-clear),
       black var(--fade-bottom-at),
-      transparent max(var(--fade-bottom-at), var(--fade-bottom-clear)),
+      var(--fade-bottom-floor, transparent) max(var(--fade-bottom-at), var(--fade-bottom-clear)),
       black calc(max(var(--fade-bottom-at), var(--fade-bottom-clear)) + var(--fade))
     ),
     linear-gradient(black, black);
@@ -1810,16 +1868,16 @@ html[data-scroll-edge='fade'] .scroll-edge {
   mask-image:
     linear-gradient(
       to bottom,
-      black var(--fade-top-at),
-      transparent var(--fade-top-at),
-      transparent calc(var(--fade-top-at) + var(--fade-top-clear)),
-      black calc(var(--fade-top-at) + var(--fade-top-clear) + var(--fade)),
+      black var(--fade-top-from),
+      transparent var(--fade-top-from),
+      black calc(var(--fade-top-from) + var(--fade-top-len)),
       black calc(100% - max(var(--fade-bottom-at), var(--fade-bottom-clear)) - var(--fade)),
-      transparent calc(100% - max(var(--fade-bottom-at), var(--fade-bottom-clear))),
-      transparent calc(100% - var(--fade-bottom-at)),
+      var(--fade-bottom-floor, transparent)
+        calc(100% - max(var(--fade-bottom-at), var(--fade-bottom-clear))),
+      var(--fade-bottom-floor, transparent) calc(100% - var(--fade-bottom-at)),
       black calc(100% - var(--fade-bottom-at)),
       black calc(100% - var(--fade-bottom-clear)),
-      transparent calc(100% - var(--fade-bottom-clear))
+      var(--fade-bottom-floor, transparent) calc(100% - var(--fade-bottom-clear))
     ),
     linear-gradient(black, black);
 }

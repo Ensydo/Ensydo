@@ -1,6 +1,6 @@
 {
   "totals": {
-    "layoutException": 23,
+    "layoutException": 26,
     "cssTransition": 1
   },
   "files": {
@@ -23,7 +23,7 @@
       "layoutException": 1
     },
     "lib/components/app/FloatTaskCard.svelte": {
-      "layoutException": 1
+      "layoutException": 4
     },
     "lib/components/app/MobileNav.svelte": {
       "layoutException": 1

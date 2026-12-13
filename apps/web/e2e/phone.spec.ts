@@ -1244,7 +1244,9 @@ test('phone task sheet, half open: nothing of the details shows through the bott
   const f = (await footer.boundingBox())!;
   const s = (await scroller.boundingBox())!;
   expect(s.y + s.height).toBeGreaterThan(f.y + f.height / 2);
-  const shot = () => footer.screenshot({ animations: 'disabled', caret: 'hide' });
+  // (From its band down: above it, what scrolls fades out under the row, fIfRS3I6.)
+  const band = footer.locator('[data-place-band]');
+  const shot = () => band.screenshot({ animations: 'disabled', caret: 'hide' });
   const over = await shot();
   await scroller.evaluate((el) => (el.style.visibility = 'hidden'));
   const bare = await shot();
@@ -1377,12 +1379,12 @@ test('phone: a task opens in place in the list, Back or a tap beside it closes i
   await expect(sheet).toHaveCount(0);
   await expect(a).toHaveURL(/\/t\//);
   // The page's header stays: the card fits under it (it steps aside only for one that needs its
-  // room, DgFuMRL1; e2e-motion/card-room.spec.ts). Where it is isn't said on the card: it's the
-  // list on screen (TcqLlDZh).
+  // room, DgFuMRL1; e2e-motion/card-room.spec.ts). Where it is is said at the start of its bottom
+  // row (fIfRS3I6), not on a line above its title (TcqLlDZh).
   const pageTop = a.locator('[data-page-top]');
   await a.waitForTimeout(600);
   await expect(pageTop).not.toHaveAttribute('data-away');
-  await expect(card.getByTestId('card-place')).toHaveCount(0);
+  await expect(card.getByTestId('detail-place')).toHaveText(/Inbox/);
   // Its title where its row's is (2c: the card over its row, below the one above it).
   const over = async () => {
     const above = (await tasks(a).filter({ hasText: 'First' }).boundingBox())!;
@@ -1481,18 +1483,21 @@ test('phone: a task opens in place in the list, Back or a tap beside it closes i
       .getByTestId('inline-scroll')
       .evaluate((el) => el.scrollHeight > el.clientHeight + 10),
   ).toBe(true);
-  // Scrolled, its title folds into a line at the top; a tap on it goes back up to the title.
-  const folded = card.getByTestId('card-folded-title');
-  await expect(folded).toBeHidden();
-  await card.getByTestId('inline-scroll').evaluate((el) => (el.scrollTop = 400));
-  await expect(folded).toBeVisible();
-  await expect(folded).toHaveText('Third');
-  // (Once it has come: tapped while still fading in, the line under it took the tap, and the
-  // retry's scroll into view scrolled back up and folded it away again.)
+  // Scrolled, its title sticks at the top; a tap on it writes in it where it is, not scrolled
+  // back up to it (fIfRS3I6).
+  const scroller = card.getByTestId('inline-scroll');
+  const title = card.getByTestId('inline-title');
+  await expect(title).not.toHaveAttribute('data-stuck');
+  await scroller.evaluate((el) => (el.scrollTop = 400));
+  await expect(title).toHaveAttribute('data-stuck', '');
   await settled(a);
-  await folded.tap();
-  await expect.poll(() => card.getByTestId('inline-scroll').evaluate((el) => el.scrollTop)).toBe(0);
-  await expect(folded).toBeHidden();
+  const field = card.getByLabel('Title');
+  await field.tap({ position: { x: 20, y: 8 } });
+  await expect(field).toBeFocused();
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+  // Written in, it shows whole.
+  await expect(title).not.toHaveAttribute('data-stuck');
+  await field.blur();
   // Scrolled away, starting to type brings the whole card back into view.
   await a.evaluate(() => {
     const el = document.querySelector('[data-testid=inline-detail]')!;
@@ -1634,8 +1639,8 @@ test('phone, Inline: + writes the new task in a card where it goes, floating whe
   await expect(a.getByTestId('new-task-sheet')).toHaveCount(0);
   await expect(title).toBeFocused();
   await expect(a.getByTestId('fab-add')).toBeHidden();
-  // Where it goes is where it is: no list chip, as on a desktop.
-  await expect(card.getByTestId('detail-place')).toHaveCount(0);
+  // Where it goes: its bottom row's place, as an open task's (fIfRS3I6).
+  await expect(card.getByTestId('detail-place')).toBeVisible();
   // As a task open in place (iDcuiHdM): the list recedes under its veil (no shade over the whole page,
   // O9icEPVO), the card holds its own buttons with a round ✓ at the end, and the bottom bar steps
   // aside.
@@ -1893,7 +1898,7 @@ test('phone: Ctrl+Enter adds a new task, the Move button opens the place sheet, 
 
   await tasks(a).filter({ hasText: 'Sweep' }).getByTestId('task-title').tap();
   const card = a.getByTestId('inline-detail');
-  await card.getByTestId('move-button').tap();
+  await card.getByTestId('detail-place').tap();
   await expect(a.getByTestId('place-sheet')).toBeVisible();
   await a.goBack();
   await expect(a.getByTestId('place-sheet')).toHaveCount(0);
@@ -2299,7 +2304,7 @@ test('phone: a task open in place moved to another list closes, the rows step fo
   await expect(card.getByLabel('Title')).toHaveValue('Sweep');
   const dust = tasks(a).filter({ hasText: 'Dust' });
   await expect.poll(() => steppedBack(dust)).toBe(true);
-  await card.getByTestId('move-button').tap();
+  await card.getByTestId('detail-place').tap();
   await a.getByTestId('place-sheet').getByRole('button', { name: 'Errands' }).tap();
   // Gone from the list, the card with it, and nothing left dimmed for it (jq7iMcos).
   await expect(tasks(a)).toHaveCount(1);
@@ -2696,7 +2701,6 @@ test("phone: the new task's card in place is the task's card: no kind chip, no p
   await expect(card.getByTestId('kind-chip')).toHaveCount(0);
   await expect(card.getByTestId('habit-draft')).toHaveCount(0);
   // Written where it goes on screen: no "Inbox" line over it (TcqLlDZh).
-  await expect(card.getByTestId('card-place')).toHaveCount(0);
   // The list's name stays while there's room (reNbgr67), above the card.
   await a.waitForTimeout(600);
   await expect(pageTop).not.toHaveAttribute('data-away');
@@ -2748,7 +2752,6 @@ test("phone: the new task's card in place is the task's card: no kind chip, no p
 
   await tasks(a).filter({ hasText: 'Walk the dog' }).getByTestId('task-title').tap();
   await expect(open.getByLabel('Title')).toHaveValue('Walk the dog');
-  await expect(open.getByTestId('card-place')).toHaveCount(0);
   const forOpen = await tiles(open);
   expect(forNew).toEqual(forOpen);
   await a.goBack();
@@ -2769,10 +2772,10 @@ test("phone: the new task's card in place is the task's card: no kind chip, no p
   await a.goBack();
   await expect(card).toHaveCount(0);
 
-  // Somewhere else than its list (Today): where it goes is said.
+  // Somewhere else than its list (Today): where it goes is said (its bottom row's place, fIfRS3I6).
   await phoneView(a, 'Today');
   await a.getByTestId('fab-add').tap();
-  await expect(card.getByTestId('card-place')).toHaveText(/Inbox/);
+  await expect(card.getByTestId('detail-place')).toHaveText(/Inbox/);
   await a.waitForTimeout(600);
   await shot('new-card-today');
   await ctx.close();
