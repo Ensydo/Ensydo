@@ -17,6 +17,7 @@ import type { SyncEngine } from '../sync/engine';
 import type { LocalRecord } from '../sync/storage';
 import { fresh, keyIdFor, updateFields } from './write';
 import type { AttachmentValues } from './attachments';
+import { currentDate } from '../host';
 
 /**
  * Comments a task. Files are uploaded under the comment's ID first (needs a connection), so
@@ -42,7 +43,7 @@ export async function createComment(
   const item = await engine.storage.get(itemId);
   if (item?.payload?.type !== 'item') throw new Error(`No item ${itemId}`);
   const id = values.id ?? (await newId());
-  const createdAt = values.createdAt ?? new Date().toISOString();
+  const createdAt = values.createdAt ?? currentDate().toISOString();
   const uploaded: Record<string, AttachmentValues> = {};
   const total = (values.files ?? []).reduce((n, f) => n + f.data.length, 0);
   let before = 0;
@@ -117,7 +118,7 @@ export const editComment = (
   engine: SyncEngine,
   id: string,
   body: string,
-  editedAt = new Date().toISOString(),
+  editedAt = currentDate().toISOString(),
 ) => updateFields(engine, 'comment', id, { body, editedAt });
 
 /** Deletes a comment (restorable by setting `deletedAt` back to null; purged after TRASH_DAYS). */

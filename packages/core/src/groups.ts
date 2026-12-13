@@ -22,6 +22,7 @@ import {
 import { canSeal, checkKey, trustContact } from './sharing';
 import { randomUuid } from './uuid';
 import type { List } from './view';
+import { currentTime } from './host';
 
 /**
  * Groups (gpdH6hma; docs/architecture/sharing.md, "Groups"): a named set of people with one
@@ -432,7 +433,7 @@ export async function completePendingGroupInvites(
   api: GroupsApi,
   lists: NestedList[],
   groups: Group[],
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<number> {
   let done = 0;
   for (const group of groups) {
@@ -464,7 +465,7 @@ export function acceptGroupRequest(
   api: ShareRequestApi,
   s: Pick<Sharer, 'engine'>,
   request: GroupRequest,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<boolean> {
   const { groupId, ...rest } = request;
   return acceptShareRequest(api, s.engine, { ...rest, spaceId: groupId }, now);
@@ -479,7 +480,7 @@ export function acceptGroupRequest(
 export async function expectedGroupInvitation(
   s: Pick<Sharer, 'engine'>,
   invitation: Pick<GroupInvitation, 'id' | 'groupId' | 'from' | 'sealed' | 'name' | 'shares'>,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<boolean> {
   if (invitation.name === null) return false;
   const { from } = invitation;

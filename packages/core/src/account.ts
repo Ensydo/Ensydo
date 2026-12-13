@@ -44,6 +44,7 @@ import {
 import { listOwner, namedIn, namedWithKey, setListOwner, vouchForSelf } from './members';
 import { parseKeyId, type SyncEngine } from './sync/engine';
 import type { StorageAdapter } from './sync/storage';
+import { currentTime } from './host';
 
 /**
  * The account flows both clients (web app and CLI) share, UI-free: they only need the server calls
@@ -600,7 +601,7 @@ export async function receiveChangedShares(
   engine: SyncEngine,
   options: Parameters<typeof receiveShares>[2],
   seen: SharesSeen | undefined,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<{ received: ReceivedShares | null; seen: SharesSeen | undefined }> {
   const tag = await engine.sharesTag();
   const key =

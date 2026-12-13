@@ -4,6 +4,7 @@ import type { IncomingShare, ShareRequest } from './protocol';
 import { PAYLOAD_SCHEMA, type ExpectedPayload } from './schema';
 import { checkKey, trustContact } from './sharing';
 import type { SyncEngine } from './sync/engine';
+import { currentTime } from './host';
 
 /**
  * Share requests (docs/architecture/sharing.md, "Share requests"; yHxA385P): on a server without
@@ -33,7 +34,7 @@ export async function acceptShareRequest(
   api: ShareRequestApi,
   engine: SyncEngine,
   request: ShareRequest,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<boolean> {
   // A known key keeps its mark: security codes compared stay compared.
   const { status } = await checkKey(engine, request.from);
@@ -82,7 +83,7 @@ export function declineShareRequest(api: ShareRequestApi, request: ShareRequest)
 export async function expectedInvite(
   engine: SyncEngine,
   share: IncomingShare,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<boolean> {
   if (share.kind !== 'invite') return false;
   const r = await engine.personalRecord(

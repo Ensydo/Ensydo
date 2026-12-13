@@ -17,6 +17,7 @@ import {
 } from './routines';
 import type { SpaceInfo } from './protocol';
 import type { LocalRecord } from './sync/storage';
+import { currentTime } from './host';
 
 /** On which days it comes */
 export type NudgeDays = 'off' | 'daily' | 'weekdays';
@@ -251,7 +252,7 @@ export interface NudgeTime {
  */
 export function nudgeTimes(
   records: Iterable<LocalRecord>,
-  now = Date.now(),
+  now = currentTime(),
   weekStart: WeekStart = 1,
   days = 35,
   setting = nudgeSetting(records),
@@ -294,7 +295,7 @@ export interface Nudge extends NudgeTime {
 /** `nudgeTimes`, each with what's overdue then */
 export function nudges(
   records: Iterable<LocalRecord>,
-  now = Date.now(),
+  now = currentTime(),
   weekStart: WeekStart = 1,
   days = 35,
   setting = nudgeSetting(records),

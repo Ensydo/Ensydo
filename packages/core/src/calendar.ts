@@ -1,4 +1,5 @@
 import ICAL from 'ical.js';
+import { currentTime } from './host';
 
 // Read-only calendar subscriptions (imported as @ensydo/core/calendar, so ical.js loads only
 // where calendars are used): parse an ICS file and expand its events (with repeats,
@@ -893,7 +894,7 @@ const icsInstant = (ms: number) => ICAL.Time.fromJSDate(new Date(ms), true);
  * A one-off copy as an iCalendar file (METHOD:PUBLISH): calendar apps import it as a new event,
  * nothing syncs back. Timed events in UTC, all-day ones as dates.
  */
-export function toIcs(events: IcsEvent[], now = Date.now()): string {
+export function toIcs(events: IcsEvent[], now = currentTime()): string {
   const cal = new ICAL.Component(['vcalendar', [], []]);
   cal.addPropertyWithValue('prodid', '-//Ensydo//Ensydo//EN');
   cal.addPropertyWithValue('version', '2.0');

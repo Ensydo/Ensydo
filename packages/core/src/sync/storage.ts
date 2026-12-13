@@ -2,6 +2,7 @@ import type { ServerRecord } from '../protocol';
 import { canonicalJson } from '../canonical';
 import { normalize } from '../merge';
 import type { Payload, Stamped } from '../schema';
+import { currentTime } from '../host';
 
 /** A record as a client keeps it locally. */
 export interface LocalRecord {
@@ -50,7 +51,7 @@ export function withStart<R extends LocalRecord | undefined>(r: R): R {
 export const COLD_DAYS = 7;
 
 /** Items completed before this time (ISO) are cold */
-export const coldCutoff = (now = Date.now()) =>
+export const coldCutoff = (now = currentTime()) =>
   new Date(now - COLD_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
 /**

@@ -3,6 +3,7 @@
  * with a fixed width (9 and 3 digits), so plain string comparison orders timestamps: by wall
  * time, then counter, then device. Base 36 keeps them short: every field of every record has one.
  */
+import { currentTime } from './host';
 const WALL_DIGITS = 9;
 const COUNTER_DIGITS = 3;
 const MAX_COUNTER = 36 ** COUNTER_DIGITS - 1;
@@ -39,7 +40,7 @@ export function parseHlc(ts: string): HlcParts {
 }
 
 /** Whether a received timestamp is one: well-formed and not too far ahead of `now`. */
-export function isHlc(ts: unknown, now = Date.now()): ts is string {
+export function isHlc(ts: unknown, now = currentTime()): ts is string {
   return (
     typeof ts === 'string' &&
     PATTERN.test(ts) &&
@@ -57,7 +58,7 @@ export class Hlc {
 
   constructor(
     readonly device: string,
-    private readonly clock: () => number = Date.now,
+    private readonly clock: () => number = currentTime,
   ) {
     if (!/^[0-9a-z]+$/.test(device)) throw new Error('Device IDs are base 36 (0-9, a-z)');
   }

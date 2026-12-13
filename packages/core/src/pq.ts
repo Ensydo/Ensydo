@@ -11,6 +11,7 @@
  */
 import { ml_kem768_x25519 } from '@noble/post-quantum/hybrid.js';
 import type { Sodium } from './sodium';
+import { randomBytes } from './host';
 
 let lib: Sodium;
 let errors: { WrongSenderError: new () => Error; WrongDeviceLinkError: new () => Error };
@@ -66,7 +67,7 @@ export async function deriveKemIdentity(
  */
 export async function newDeviceLinkKey(): Promise<{ publicKey: string; secretKey: Uint8Array }> {
   const [s, kem] = await Promise.all([sodium(), xwing()]);
-  const kp = kem.keygen(s.randombytes_buf(KEM_SEED_BYTES));
+  const kp = kem.keygen(randomBytes(KEM_SEED_BYTES));
   return { publicKey: s.to_base64(kp.publicKey), secretKey: kp.secretKey };
 }
 
@@ -98,7 +99,7 @@ const DEVICE_LINK_SECRET_BYTES = 16;
  */
 export async function deviceLinkSecret(): Promise<string> {
   const s = await sodium();
-  return s.to_base64(s.randombytes_buf(DEVICE_LINK_SECRET_BYTES));
+  return s.to_base64(randomBytes(DEVICE_LINK_SECRET_BYTES));
 }
 
 function linkSecretBytes(s: Sodium, secret: string | undefined): Uint8Array | null {
@@ -164,7 +165,7 @@ export async function sealForDevice(
   const { cipherText, sharedSecret } = kem.encapsulate(pk);
   const key = deviceLinkKey(s, linkId, sharedSecret, cipherText, pk, linkSecret);
   try {
-    const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const nonce = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
     const aad = utf8(`${deviceLinkLabel(linkSecret)}\0${linkId}`);
     const box = s.crypto_aead_xchacha20poly1305_ietf_encrypt(masterKey, aad, null, nonce, key);
     return await toBase64(concat(cipherText, nonce, box));
@@ -271,7 +272,7 @@ export async function sealForUser(
   );
   try {
     const header = Uint8Array.of(SHARE_V2);
-    const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const nonce = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
     const box = s.crypto_aead_xchacha20poly1305_ietf_encrypt(
       utf8(JSON.stringify(message)),
       header,

@@ -32,6 +32,7 @@ import {
 import { parseKeyId, type SyncEngine } from './sync/engine';
 import { project, type List, type View } from './view';
 import { viewLinkHandedOver, viewLinkOf } from './view-links';
+import { currentTime } from './host';
 
 /**
  * Sharing lists, and lists inside lists (docs/decisions.md), for every client. Where a user puts
@@ -748,7 +749,7 @@ export async function noteInvited(
   engine: SyncEngine,
   listId: string,
   email: string,
-  now = Date.now(),
+  now = currentTime(),
 ): Promise<void> {
   const address = email.trim().toLowerCase();
   const id = await invitedRecordId(engine, listId, address);
@@ -804,7 +805,7 @@ export async function invitedHere(
  * changed since this user last saw it is left for them to look at (inviting by hand shows the
  * warning). A list that fails is tried again after the next sync. Returns how many went out.
  */
-export async function completePendingInvites(s: Sharer, now = Date.now()): Promise<number> {
+export async function completePendingInvites(s: Sharer, now = currentTime()): Promise<number> {
   const ready = (await s.engine.spaces()).filter((x) => x.pendingReady && x.role !== 'viewer');
   // Almost always none: only then are the lists worked out (for their names and sublists).
   if (!ready.length) return 0;

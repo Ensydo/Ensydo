@@ -24,6 +24,7 @@ import { mergePayloads, payloadsEqual, setEntry, setFields, timeOf } from '../me
 import type { SyncEngine } from '../sync/engine';
 import type { LocalRecord } from '../sync/storage';
 import { fresh, keyIdFor, updateFields, updateEntries } from './write';
+import { currentDate, currentTime } from '../host';
 
 /**
  * A habit's own parts, which everyone it's shared with sees. The routine's parts (routines.ts):
@@ -247,7 +248,7 @@ export function setHabitDay(
 
 /** Joins an Each-of-us habit (or leaves it: the user's check-ins stay, for when they're back). */
 export const joinHabit = (engine: SyncEngine, id: string, on: boolean) =>
-  updateEntries(engine, id, 'joined', { [engine.personalSpace]: { on } }, (c) => c, Date.now());
+  updateEntries(engine, id, 'joined', { [engine.personalSpace]: { on } }, (c) => c, currentTime());
 
 /**
  * Moves what personal habits from before the habit split kept in the habit record into the records
@@ -403,7 +404,14 @@ export async function moveHabit(
     const joined = new Set([...h.joined, me]);
     for (const user of joined)
       if (user !== me)
-        await updateEntries(engine, copy, 'joined', { [user]: { on: true } }, (c) => c, Date.now());
+        await updateEntries(
+          engine,
+          copy,
+          'joined',
+          { [user]: { on: true } },
+          (c) => c,
+          currentTime(),
+        );
   }
   const keyId = listId ? await keyIdFor(engine, listId) : 'master';
   const t = engine.now();
@@ -491,4 +499,4 @@ export const updateHabitCategory = (
  * without one meanwhile. Purged after TRASH_DAYS.
  */
 export const deleteHabitCategory = (engine: SyncEngine, id: string) =>
-  updateHabitCategory(engine, id, { deletedAt: new Date().toISOString() });
+  updateHabitCategory(engine, id, { deletedAt: currentDate().toISOString() });

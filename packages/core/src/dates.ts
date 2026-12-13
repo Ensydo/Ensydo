@@ -1,7 +1,8 @@
 import type { Due } from './schema';
+import { currentDate } from './host';
 
 /** Local calendar dates as "YYYY-MM-DD", which compare correctly as strings. */
-export function localDate(d = new Date()): string {
+export function localDate(d = currentDate()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -12,7 +13,7 @@ export function addDays(date: string, days: number): string {
 }
 
 /** Overdue: an earlier day, or today at a time that has passed. */
-export function isOverdue(due: Due, now = new Date()): boolean {
+export function isOverdue(due: Due, now = currentDate()): boolean {
   const today = localDate(now);
   if (due.date !== today) return due.date < today;
   if (!due.time) return false;

@@ -17,6 +17,7 @@ import { sodium } from './sodium';
 import { parseKeyId, type SyncEngine } from './sync/engine';
 import { openRecords } from './sync/open';
 import type { LocalRecord } from './sync/storage';
+import { currentTime, randomBytes } from './host';
 
 /**
  * Live read-only links to a list (docs/architecture/sharing.md, "Links"; docs/crypto-details.md,
@@ -99,8 +100,8 @@ export async function newViewLink(): Promise<{ link: string; token: string; secr
   const s = await sodium();
   return {
     link: await newId(),
-    token: await b64url(s.randombytes_buf(32)),
-    secret: await b64url(s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_KEYBYTES)),
+    token: await b64url(randomBytes(32)),
+    secret: await b64url(randomBytes(s.crypto_aead_xchacha20poly1305_ietf_KEYBYTES)),
   };
 }
 
@@ -116,7 +117,7 @@ export async function sealViewLink(secret: string, content: ViewLinkContent): Pr
   const key = await viewLinkSecret(secret);
   if (!key) throw new ViewLinkError('incomplete');
   const s = await sodium();
-  const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+  const nonce = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
   const ct = s.crypto_aead_xchacha20poly1305_ietf_encrypt(
     utf8(JSON.stringify(v.parse(ContentSchema, content))),
     aad(content.list, content.link),
@@ -391,7 +392,7 @@ async function goneFromServer(s: LinkSharer, listId: string) {
  * link's blob again when what it holds changed (a new key version, someone's name), so the link
  * never stands in the way of a rotation or a re-encryption. Returns how many links it changed.
  */
-export async function maintainViewLinks(s: LinkSharer, now = Date.now()): Promise<number> {
+export async function maintainViewLinks(s: LinkSharer, now = currentTime()): Promise<number> {
   let done = 0;
   for (const space of await s.engine.spaces()) {
     if (space.kind !== 'list' || space.role !== 'owner') continue;
