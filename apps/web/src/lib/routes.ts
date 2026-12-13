@@ -7,7 +7,7 @@
  * - `/l/<list code>`, `/today`, `/upcoming`, `/anytime`, `/someday`, `/routines`, `/calendar`,
  *   `/assigned`,
  *   `/tag/<tag>`, `/f/<filter code>` (a saved filter, "filter:<id>" as a view)
- * - Updates' tabs `/updates` (For you), `/reminders`; History's `/activity`, `/drafts`,
+ * - Updates' tabs `/updates` (For you), `/reminders`, `/activity`; History's `/drafts`,
  *   `/completed`, `/wontdo`, `/archive`, `/trash`, and `/history` the one of them shown last
  * - `/t/<task code>`: that task open in its list (the link to share), even after it was moved
  * - any other view + `/t/<task code>`: that task open in the view
