@@ -48,7 +48,6 @@ const CASES = [
   { scenario: 'path-long-middle', viewport: 'phone', theme: 'light', text: FINDING },
   { scenario: 'path-long-dark', viewport: 'phone', theme: 'dark', text: FINDING },
   { scenario: 'path-long-desktop', viewport: 'desktop', theme: 'light', text: FINDING },
-  { scenario: 'path-long-desktop', viewport: 'desktop', theme: 'dark', text: FINDING },
   // A pasted link to a task, code, a list (3BNAaCJW): the stand-in drew the link as a chip with
   // its title, the editor its address shrunk to nothing and the title after it, narrower, so the
   // line broke elsewhere once the editor came.

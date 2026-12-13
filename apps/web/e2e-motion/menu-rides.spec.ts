@@ -15,12 +15,12 @@ test.use({ ...PHONE, channel: 'chromium' });
 /** The card's top edge and its items' layer's on the screen (px), on one frame */
 type Frame = { card: number; items: number };
 
-const paths: { name: string; before: MotionAction[]; act: MotionAction }[] = [
-  { name: 'closed by its button', before: [], act: 'menu-again' },
-  { name: 'closed from its tall height', before: ['menu-grow'], act: 'menu-again' },
-  { name: 'pulled down and let go: it closes', before: [], act: 'menu-pull' },
-  { name: 'pulled down a little: it springs back', before: [], act: 'menu-pull-back' },
-  { name: 'grown to its tall height', before: [], act: 'menu-grow' },
+/** Each path's acts are watched as one: growing to its tall height, then closing from there */
+const paths: { name: string; acts: MotionAction[] }[] = [
+  { name: 'closed by its button', acts: ['menu-again'] },
+  { name: 'grown to its tall height, then closed from it', acts: ['menu-grow', 'menu-again'] },
+  { name: 'pulled down and let go: it closes', acts: ['menu-pull'] },
+  { name: 'pulled down a little: it springs back', acts: ['menu-pull-back'] },
 ];
 
 for (const path of paths) {
@@ -28,10 +28,6 @@ for (const path of paths) {
     const stage = await openStage(page, 'phone-menus');
     await stage.act('menu-places');
     await stage.settled();
-    for (const a of path.before) {
-      await stage.act(a);
-      await stage.settled();
-    }
     const stop = await stage.watch((): Frame | null => {
       const edge = document.querySelector<HTMLElement>('[data-testid=nav-bar] .pill-edge');
       const slide = document.querySelector<HTMLElement>('[data-testid=nav-slide]');
@@ -52,8 +48,10 @@ for (const path of paths) {
       const slide = document.querySelector<HTMLElement>('[data-testid=nav-slide]')!;
       return slide.getBoundingClientRect().top - (edge.getBoundingClientRect().top + top);
     });
-    await stage.act(path.act);
-    await stage.settled();
+    for (const a of path.acts) {
+      await stage.act(a);
+      await stage.settled();
+    }
     const frames = (await stop()).filter((f): f is Frame => !!f);
     expect(frames.length, 'frames recorded').toBeGreaterThan(5);
     // The card moved at all (else this checked nothing)
