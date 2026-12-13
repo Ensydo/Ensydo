@@ -6,7 +6,7 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import LabStage from '#lib/components/dev/LabStage.svelte';
   import { KEYBOARD_TOP, type MotionAction } from '#lib/motion-lab/scenarios.js';
-  import { STAGE_NAME, type StageConfig } from '#lib/motion-lab/stage-env.js';
+  import { markStage, type StageConfig } from '#lib/motion-lab/stage-env.js';
   import { FLOAT_TUNE, type FloatDrag, type FloatRaise, type FloatTune } from '#lib/float-card.js';
   import type { FloatDecider } from '#lib/float-swipe.js';
 
@@ -231,7 +231,7 @@
     const w = window.open('', '_blank');
     if (!w) return;
     // The stage boots in a window of this name (stage-env.ts); it keeps it as it navigates.
-    w.name = STAGE_NAME;
+    markStage(w);
     w.location.href = url;
   }
 

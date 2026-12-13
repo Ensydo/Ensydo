@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
-  import { STAGE_NAME } from '#lib/motion-lab/stage-env.js';
+  import { markStage, unmarkStage } from '#lib/motion-lab/stage-env.js';
 
   /**
    * The Assistant (RDDu4kBq): the real app on a demo list with the Assistant's flag on, its
@@ -10,7 +10,7 @@
 
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
-    if (window.name === STAGE_NAME) window.name = '';
+    unmarkStage();
   });
 
   let dark = $state(false);
@@ -26,7 +26,7 @@
         ...(dark ? { 'ensydo:theme': 'dark' } : {}),
       },
     };
-    window.name = STAGE_NAME;
+    markStage();
     location.href = `${resolve('/[...path]', { path: '' })}?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`;
   }
 </script>

@@ -75,7 +75,52 @@ declare global {
   }
 }
 
-export const isMotionStage = () => typeof window !== 'undefined' && window.name === STAGE_NAME;
+/**
+ * Whether this window is the stage. Its name alone isn't enough: any site can open a window by
+ * that name, with a config (and a stylesheet) in the URL. So the window must also come from this
+ * origin: a frame on one of our pages (a lab's), a tab one of our labs turned into the stage
+ * (markStage), or a test that set the config before the page loaded (an init script).
+ */
+export const isMotionStage = () =>
+  typeof window !== 'undefined' && window.name === STAGE_NAME && openedHere();
+
+/** Set in the tab by markStage: only our own pages write this origin's sessionStorage. */
+const MARK_KEY = 'motion-stage-marked';
+
+function openedHere(): boolean {
+  // An init script (motion:check, pixel-check): nothing from another origin can set it.
+  if (window.motionLabConfig) return true;
+  try {
+    // A frame: only when its parent is one of our pages (reading another origin's throws).
+    if (window.parent !== window) return window.parent.location.origin === location.origin;
+    return sessionStorage.getItem(MARK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Makes `win` (this tab, or one a lab just opened, still on about:blank) the stage once it
+ * navigates to `/?motion-stage`: its name and the mark isMotionStage looks for.
+ */
+export function markStage(win: Window = window) {
+  win.name = STAGE_NAME;
+  try {
+    win.sessionStorage.setItem(MARK_KEY, '1');
+  } catch {
+    // No storage: the tab boots the app, not the stage.
+  }
+}
+
+/** Back on a lab's page in a tab that was the stage: the app boots there again, not the stage. */
+export function unmarkStage() {
+  if (window.name === STAGE_NAME) window.name = '';
+  try {
+    sessionStorage.removeItem(MARK_KEY);
+  } catch {
+    // (Nothing to remove.)
+  }
+}
 
 /** Which of several stages on one page this is (its frame's `data-stage-config`), if any */
 export function stageKey(): string | undefined {

@@ -6,7 +6,7 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { Slider } from '#lib/components/ui/slider/index.js';
   import LabStage from '#lib/components/dev/LabStage.svelte';
-  import { STAGE_NAME, type StageConfig } from '#lib/motion-lab/stage-env.js';
+  import { markStage, unmarkStage, type StageConfig } from '#lib/motion-lab/stage-env.js';
   import {
     COLOURS,
     PLUS_STYLES,
@@ -112,7 +112,7 @@
 
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
-    if (window.name === STAGE_NAME) window.name = '';
+    unmarkStage();
     try {
       dark =
         (localStorage.getItem(THEME_KEY) ??
@@ -183,7 +183,7 @@
       .map(([k, v]) => `${k}: ${v};`)
       .join(' ');
     const lab: StageConfig = { ...config(), css: `:root { ${vars} }` };
-    window.name = STAGE_NAME;
+    markStage();
     location.replace(
       `${resolve('/[...path]', { path: '' })}?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`,
     );
