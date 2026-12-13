@@ -694,18 +694,25 @@ export class TaskActions {
    * Closes a task as "Won't do": closed, but not done (mOU9siuA). A done task just turns into a
    * won't-do one. A repeating one asks first (`wontDoAsking`), then `series` says: false = just
    * this occurrence (a won't-do copy stays behind, the task moves on, as when it's done), true =
-   * the whole series (closed, rule kept, so reopening it repeats again). Undo puts it back.
+   * the whole series (closed, rule kept, so reopening it repeats again). Undo puts it back;
+   * `undo: false` leaves that to the caller, which gets what puts it back and never asks (a
+   * repeating one: this occurrence; `wontDoAll`).
    */
-  wontDo = async (task: Task, series?: boolean) => {
+  wontDo = async (
+    task: Task,
+    series?: boolean,
+    { undo = true }: { undo?: boolean } = {},
+  ): Promise<(() => Promise<unknown>) | undefined> => {
     if (task.kind !== 'task' || task.cancelled) return;
     const engine = this.#engine;
     if (task.completedAt) {
       await this.#update(task.id, { cancelled: true });
-      undoable(m.toast_wontdo(), () => this.#update(task.id, { cancelled: false }));
-      return;
+      const uncancel = () => this.#update(task.id, { cancelled: false });
+      if (undo) undoable(m.toast_wontdo(), uncancel);
+      return uncancel;
     }
     const repeating = !!task.repeat && !!task.start;
-    if (repeating && series === undefined) {
+    if (repeating && series === undefined && undo) {
       this.wontDoAsking = task;
       return;
     }
@@ -730,19 +737,49 @@ export class TaskActions {
       },
     );
     if (!copy || !task.start || !before) {
-      undoable(m.toast_wontdo(), () => this.change(task.id, { completedAt: null }));
-      return;
+      const reopen = () => this.change(task.id, { completedAt: null });
+      if (undo) undoable(m.toast_wontdo(), reopen);
+      return reopen;
     }
     // This occurrence was given up and the task moved on: Undo puts it back, the copy dropped.
+    const back = () => this.#edit(() => undoComplete(engine(), task.id, before, copy));
+    if (!undo) return back;
     const rec = await engine().storage.get(task.id);
     const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
     const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
-    undoable(
-      m.toast_wontdo_next({ next: label }),
-      () => this.#edit(() => undoComplete(engine(), task.id, before, copy)),
-      { short: m.toast_wontdo(), line: m.undo_next({ next: label }) },
-    );
+    undoable(m.toast_wontdo_next({ next: label }), back, {
+      short: m.toast_wontdo(),
+      line: m.undo_next({ next: label }),
+    });
+    return back;
   };
+
+  /** Closes several tasks as "Won't do" (a selection), with one Undo for all of them. */
+  wontDoAll = (tasks: Task[]) =>
+    this.#allWithOneUndo(
+      tasks.map((t) => () => this.wontDo(t, undefined, { undo: false })),
+      (count) => m.toast_batch_wontdo({ count }),
+    );
+
+  /**
+   * Runs one action per task, each giving back what undoes it, with one Undo for all of them
+   * (its toast says how many it did).
+   */
+  async #allWithOneUndo(
+    runs: (() => Promise<(() => Promise<unknown>) | undefined>)[],
+    message: (count: number) => string,
+  ) {
+    // One after another: each reads the view the last one changed (orders, parents).
+    const back: (() => Promise<unknown>)[] = [];
+    for (const run of runs) {
+      const u = await run();
+      if (u) back.push(u);
+    }
+    if (!back.length) return;
+    undoable(message(back.length), async () => {
+      for (const u of [...back].reverse()) await u();
+    });
+  }
 
   /** Checks several tasks off (a selection), with one Undo for all of them. */
   completeAll = async (tasks: Task[]) => {
@@ -1055,9 +1092,13 @@ export class TaskActions {
 
   /**
    * Duplicates a task with its subtasks right below it, and shows the copy. Undo deletes the
-   * copies (they were never anything else).
+   * copies (they were never anything else); `undo: false` gives that to the caller
+   * (`duplicateAll`).
    */
-  duplicate = async (task: Task) => {
+  duplicate = async (
+    task: Task,
+    { undo = true }: { undo?: boolean } = {},
+  ): Promise<(() => Promise<unknown>) | undefined> => {
     const engine = this.#engine;
     // A top-level task's next one, from the view: found in storage, the whole list was read
     // (gtxA0Pmu). The view's parent is the one it shows under (core's shownParent).
@@ -1077,13 +1118,21 @@ export class TaskActions {
     if (!made) return;
     revealTask(made.id, MOTION.move);
     if (made.filesLeft) feedback.warn({ key: 'duplicate', message: m.duplicate_files_left() });
-    undoable(m.toast_task_duplicated(), () =>
+    const drop = () =>
       this.#edit(async () => {
         markLeaving(made.id);
         await purgeItems(engine(), [made.id, ...(await descendantIds(engine(), made.id))]);
-      }),
-    );
+      });
+    if (undo) undoable(m.toast_task_duplicated(), drop);
+    return drop;
   };
+
+  /** Duplicates several tasks (a selection), with one Undo for all of them. */
+  duplicateAll = (tasks: Task[]) =>
+    this.#allWithOneUndo(
+      tasks.map((t) => () => this.duplicate(t, { undo: false })),
+      (count) => m.toast_batch_duplicated({ count }),
+    );
 
   /**
    * Moves what's overdue to another day, in one write: start dates and deadlines before today go
@@ -1205,23 +1254,30 @@ export class TaskActions {
    * the task it was under (the topmost one, for a subtask's subtask), in that one's section. Its
    * own subtasks stay with it. Undo puts it back under its parent where it was.
    */
-  unnest = async (task: Task) => {
+  unnest = async (
+    task: Task,
+    { undo = true }: { undo?: boolean } = {},
+  ): Promise<(() => Promise<unknown>) | undefined> => {
     if (!task.parent) return;
     const tasks = this.#view.tasks;
     const parent = tasks.get(task.parent);
+    const said = (back: () => Promise<unknown>) => {
+      if (undo)
+        undoable(
+          m.toast_unnested({ parent: plainTitle(parent?.title ?? '') || m.untitled() }),
+          back,
+          { short: m.undo_unnested() },
+        );
+      return back;
+    };
     // In another section than its parent, it's a row of its own there already: it stays put.
     if (this.#ws.model.apartFrom(task)) {
       markMoving(task.id);
       await this.#update(task.id, { parent: null, pinnedAt: null });
-      undoable(
-        m.toast_unnested({ parent: plainTitle(parent?.title ?? '') || m.untitled() }),
-        () => {
-          markMoving(task.id);
-          return this.#update(task.id, { parent: task.parent });
-        },
-        { short: m.undo_unnested() },
-      );
-      return;
+      return said(() => {
+        markMoving(task.id);
+        return this.#update(task.id, { parent: task.parent });
+      });
     }
     // (No further up than a subtask that's a row of its own in another section: where it shows.)
     let top = parent;
@@ -1246,19 +1302,22 @@ export class TaskActions {
     const order = orderBetween(top?.order ?? null, next ?? null);
     markMoving(task.id);
     await this.#update(task.id, { parent: null, section, order, pinnedAt: null });
-    undoable(
-      m.toast_unnested({ parent: plainTitle(parent?.title ?? '') || m.untitled() }),
-      () => {
-        markMoving(task.id);
-        return this.#update(task.id, {
-          parent: task.parent,
-          section: task.section,
-          order: task.order,
-        });
-      },
-      { short: m.undo_unnested() },
-    );
+    return said(() => {
+      markMoving(task.id);
+      return this.#update(task.id, {
+        parent: task.parent,
+        section: task.section,
+        order: task.order,
+      });
+    });
   };
+
+  /** Makes several subtasks tasks of their own again (a selection), with one Undo for all. */
+  unnestAll = (tasks: Task[]) =>
+    this.#allWithOneUndo(
+      tasks.map((t) => () => this.unnest(t, { undo: false })),
+      (count) => m.toast_batch_unnested({ count }),
+    );
 
   /**
    * What a task's right-click menu does. (Each row asks for it: what it reads of the view is read

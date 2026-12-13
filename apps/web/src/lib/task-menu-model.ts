@@ -69,7 +69,12 @@ export interface TaskMenuModel {
   steps?: () => void;
   skip?: () => void;
   convert?: () => void;
-  sections?: { list: Section[]; current: string | null; pick: (id: string | null) => void };
+  /** `current` undefined: Mixed (several, in different sections) */
+  sections?: {
+    list: Section[];
+    current: string | null | undefined;
+    pick: (id: string | null) => void;
+  };
   unnest?: () => void;
   remove: { label: string; run: () => void };
 }

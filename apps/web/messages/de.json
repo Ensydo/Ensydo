@@ -1554,6 +1554,51 @@
       }
     }
   ],
+  "toast_batch_wontdo": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Aufgabe nicht gemacht",
+        "countPlural=other": "{count} Aufgaben nicht gemacht"
+      }
+    }
+  ],
+  "toast_batch_duplicated": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Aufgabe dupliziert",
+        "countPlural=other": "{count} Aufgaben dupliziert"
+      }
+    }
+  ],
+  "toast_batch_unnested": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Aufgabe ist keine Unteraufgabe mehr",
+        "countPlural=other": "{count} Aufgaben sind keine Unteraufgaben mehr"
+      }
+    }
+  ],
   "toast_batch_trashed": [
     {
       "declarations": [
