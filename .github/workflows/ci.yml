@@ -87,7 +87,8 @@ jobs:
   # and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups and pushes
   # but runs on every event, its steps skipped: a skipped job would skip every job below it that has
   # no status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate`
-  # needs it green.
+  # needs it green. Same files aren't the same commits: it also checks the commits' metadata, on
+  # every group and push, reused or not.
   reuse:
     runs-on: ubuntu-latest
     timeout-minutes: 5
