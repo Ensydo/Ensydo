@@ -1,0 +1,86 @@
+# The black-box API suite (apps/server/test/api/README.md): the server image in the e2e stack
+# (dev/compose.e2e.yaml with apps/server/test/api/compose.yaml), and the suite against it over
+# HTTP. Its pass share and the routes it doesn't call yet go to the job summary. The same suite
+# will run against the Rust server. Like Rust and Android unit, main's ruleset doesn't require
+# it (a path-filtered workflow that doesn't run would leave a required check waiting forever): a
+# red one is read before the pull request merges, and the nightly run catches what slipped by.
+name: API
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/server/**'
+      - 'packages/core/**'
+      - 'Dockerfile'
+      - 'dev/compose.e2e.yaml'
+      - '.github/workflows/api.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/server/**'
+      - 'packages/core/**'
+      - 'Dockerfile'
+      - 'dev/compose.e2e.yaml'
+      - '.github/workflows/api.yml'
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ENSYDO_IMAGE: ensydo:api
+      COMPOSE: docker compose -p ensydo-api -f dev/compose.e2e.yaml -f apps/server/test/api/compose.yaml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # From the cache ci.yml's image job writes on main; this one writes none.
+      - name: Build the app image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ensydo:api
+          cache-from: type=gha,scope=app
+
+      - name: Start the stack
+        run: |
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE up -d --wait ensydo ensydo-billing ensydo-creem mailpit ||
+            { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      # In Node's image (the version the apps build with), on the host's network: the servers are
+      # at their APP_URLs there.
+      - name: Run the API suite
+        run: |
+          docker run --rm --network host -v "$PWD:/repo" -w /repo \
+            -v "$GITHUB_STEP_SUMMARY:/summary.md" -e GITHUB_STEP_SUMMARY=/summary.md \
+            -e API_BASE_URL=http://localhost:8080 \
+            -e API_BILLING_URL=http://localhost:8085 \
+            -e API_CREEM_URL=http://localhost:8087 \
+            -e API_CREEM_SECRET=api-suite-webhook-secret \
+            -e API_MAILPIT_URL=http://localhost:8025 \
+            node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
+            sh -c 'corepack enable && pnpm install --frozen-lockfile --filter "@ensydo/server..." && pnpm --filter @ensydo/server test:api'
+
+      - name: The servers' logs
+        if: ${{ failure() }}
+        run: |
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE logs --no-color --timestamps --tail 300 ensydo ensydo-billing ensydo-creem

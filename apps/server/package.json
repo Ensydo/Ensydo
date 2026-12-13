@@ -13,6 +13,7 @@
     "check": "tsgo -p .",
     "test:coverage": "vitest run --coverage",
     "test": "vitest run",
+    "test:api": "vitest run --config test/api/vitest.config.ts",
     "dev:api": "tsx watch --env-file-if-exists=.env.development --env-file-if-exists=.env src/main.ts"
   },
   "dependencies": {
