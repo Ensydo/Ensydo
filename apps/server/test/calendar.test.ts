@@ -32,6 +32,16 @@ beforeAll(async () => {
         return res.writeHead(302, { location: '/loop' }).end();
       case '/to-private':
         return res.writeHead(302, { location: 'http://10.1.2.3/x.ics' }).end();
+      case '/page.html':
+        return res.writeHead(200, { 'content-type': 'text/html' }).end('<html>a page</html>');
+      case '/disguised.ics':
+        // A page that says it's a calendar is still a page.
+        return res.writeHead(200, { 'content-type': 'text/calendar' }).end('{"a":"json"}');
+      case '/junk-first.ics':
+        // A warning before the calendar (some servers print one): the apps read it, so it passes.
+        return res
+          .writeHead(200, { 'content-type': 'text/plain' })
+          .end(`\uFEFFWarning: something\r\n${ICS}`);
       case '/huge.ics':
         res.writeHead(200, { 'content-type': 'text/calendar' });
         res.write(Buffer.alloc(MAX_CALENDAR_BYTES, 'a'));
@@ -70,6 +80,14 @@ describe('fetching calendars', () => {
     await expect(
       fetchCalendar(base.replace('http://', 'webcal://') + '/cal.ics', allow),
     ).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
+  it('passes on only calendars, whatever the content type says, never another page', async () => {
+    for (const path of ['/page.html', '/disguised.ics'])
+      await expect(fetchCalendar(`${base}${path}`, allow)).rejects.toMatchObject({
+        code: 'not_calendar',
+      });
+    expect((await fetchCalendar(`${base}/junk-first.ics`, allow)).body).toContain(ICS);
   });
 
   it('refuses private addresses, other schemes and calendars that are too large', async () => {
@@ -124,5 +142,8 @@ describe('fetching calendars', () => {
     const missing = await c.json('/api/calendar/fetch', 'POST', { url: `${base}/nope.ics` });
     expect(missing.status).toBe(422);
     expect(await missing.json()).toEqual({ error: 'upstream', upstreamStatus: 404 });
+    const page = await c.json('/api/calendar/fetch', 'POST', { url: `${base}/page.html` });
+    expect(page.status).toBe(422);
+    expect(await page.json()).toEqual({ error: 'not_calendar', upstreamStatus: null });
   });
 });
