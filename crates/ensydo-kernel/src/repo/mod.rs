@@ -10,6 +10,8 @@
 //! `undefined` are simply absent.
 
 pub mod comments;
+pub mod complete;
+pub mod items;
 pub mod lists;
 pub mod trash;
 pub mod write;
