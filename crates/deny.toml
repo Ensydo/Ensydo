@@ -38,9 +38,10 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Duplicates that only exist at build time, each with why.
 skip = [
-  # curve25519-dalek's SIMD backend derives with syn 2 (curve25519-dalek-derive, a proc macro);
-  # serde and thiserror are on syn 3. Nothing of either ships in a build.
-  { crate = "syn@2.0.119", reason = "x25519-dalek's build-time derive; nothing ships" },
+  # curve25519-dalek's SIMD backend derives with syn 2 (curve25519-dalek-derive, a proc macro),
+  # and so do UniFFI's macros (ensydo-trial-uniffi); serde and thiserror are on syn 3. Nothing of
+  # either ships in a build.
+  { crate = "syn@2.0.119", reason = "x25519-dalek's and UniFFI's build-time macros; nothing ships" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason

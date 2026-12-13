@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-trial", "ensydo-trial-uniffi", "ensydo-trial-wasm"]
 
 [workspace.package]
 version = "0.0.0"
@@ -52,6 +52,14 @@ ryu-js = { version = "1.0.4", default-features = false }
 zlib-rs = { version = "0.6.9", default-features = false, features = ["rust-allocator"] }
 # Insertion-ordered maps and sets, as JS's Map and Set iterate (the sync engine); serde_json's already.
 indexmap = { version = "2.15.0", default-features = false, features = ["std", "serde"] }
+# The core-pattern trial (ensydo-trial, docs/adr-001-core-pattern.md). Without its default
+# `crux_macros`: proc-macro-error pulls a second `syn`, which deny.toml refuses.
+crux_core = { version = "0.20.0", default-features = false }
+# The web binding (ensydo-trial-wasm): Rust as JS classes, for the trial's vitest shell test.
+wasm-bindgen = "0.2.130"
+# The native binding (ensydo-trial-uniffi): Rust as Kotlin (and later Swift) classes, for the
+# trial's JVM shell test. Only the scaffolding macros: the bindings generator runs as a tool.
+uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
