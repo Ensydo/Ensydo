@@ -176,4 +176,28 @@ describe('wakes', () => {
     expect(mine.sent.map((s) => s.urgency)).toEqual(['normal', 'high']);
     waker.stop();
   });
+
+  it('go only to the members of spaces a push changed, never for purges it refused', async () => {
+    const victim = await device(`user-${randomUUID()}`);
+    const subVictim = unifiedPush();
+    await victim.json('/api/push/wake', 'PUT', subVictim);
+    const name = `user-${randomUUID()}`;
+    const [m1, m2] = [await device(name), await device(name)];
+    const subM2 = unifiedPush();
+    await m2.json('/api/push/wake', 'PUT', subM2);
+
+    // Purges in the victim's personal space (refused: not theirs to write), next to the deletion
+    // of a list the server never saw, which counts as done.
+    const res = await m1.json('/api/sync/push', 'POST', {
+      records: [],
+      purges: [{ space_id: victim.userId, id: randomUUID() }],
+      delete_spaces: [randomUUID()],
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ purged: [], refused: [victim.userId] });
+    // The pusher's own other device hears of the deletion; the victim's devices hear nothing.
+    await poll(() => sentTo(subM2.endpoint)).toHaveLength(1);
+    await sleep(DEBOUNCE);
+    expect(sentTo(subVictim.endpoint)).toEqual([]);
+  });
 });
