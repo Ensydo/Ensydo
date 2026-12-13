@@ -7,6 +7,22 @@
 /** An invitation's token, kept until an account is signed in (app.keepJoinToken). */
 export const JOIN_KEY = 'ensydo:join';
 
+/** Hosts a link may name over plain http: only this machine. */
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The origin of a server a link from outside (a join link, Play's install referrer) may send the
+ * app to, or null. Any page can make such a link: never a server reached in the clear, where anyone
+ * on the way reads and changes what it sends (the apps refuse cleartext anyway), except this very
+ * machine, as in development. Throws on what isn't a URL.
+ */
+export function appServer(url: string): string | null {
+  const s = new URL(url);
+  if (s.protocol === 'https:' || (s.protocol === 'http:' && LOOPBACK.has(s.hostname)))
+    return s.origin;
+  return null;
+}
+
 /** The app's package (ANDROID_PACKAGE in apps/server/src/config.ts). */
 const PACKAGE = 'com.ensydo.app';
 
@@ -45,9 +61,8 @@ export function parseJoinLink(url: string): { server: string; token: string } | 
     const token = u.searchParams.get('token');
     if (!server || !token) return null;
     try {
-      const s = new URL(server);
-      if (s.protocol !== 'https:' && s.protocol !== 'http:') return null;
-      return { server: s.origin, token };
+      const s = appServer(server);
+      return s ? { server: s, token } : null;
     } catch {
       return null;
     }

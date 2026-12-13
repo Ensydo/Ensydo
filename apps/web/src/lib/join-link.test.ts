@@ -36,4 +36,18 @@ describe('invitation links for the app', () => {
     expect(parseJoinLink('com.ensydo.app://join?server=javascript:alert(1)&token=x')).toBeNull();
     expect(parseJoinLink('not a url')).toBeNull();
   });
+
+  it('names a server over https only, or this machine over http', () => {
+    const link = (server: string) =>
+      parseJoinLink(`com.ensydo.app://join?${new URLSearchParams({ server, token: 't' })}`);
+    expect(link('http://ensydo.example.org')).toBeNull();
+    expect(link('http://203.0.113.20:8080')).toBeNull();
+    expect(link('ftp://ensydo.example.org')).toBeNull();
+    expect(link('https://ensydo.example.org/x')).toEqual({
+      server: 'https://ensydo.example.org',
+      token: 't',
+    });
+    for (const local of ['http://localhost:5173', 'http://127.0.0.1:8790', 'http://[::1]:5173'])
+      expect(link(local)).toEqual({ server: local, token: 't' });
+  });
 });

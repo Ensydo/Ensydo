@@ -1,3 +1,4 @@
+import { appServer } from './join-link';
 import type { PlayReferrer } from './play-invite';
 
 /*
@@ -17,9 +18,9 @@ export function parsePlayReferrer(raw: string | null | undefined): PlayReferrer 
   const q = new URLSearchParams(raw);
   let server: string;
   try {
-    const s = new URL(q.get('server') ?? '');
-    if (s.protocol !== 'https:' && s.protocol !== 'http:') return null;
-    server = s.origin;
+    const s = appServer(q.get('server') ?? '');
+    if (!s) return null;
+    server = s;
   } catch {
     return null;
   }
