@@ -166,6 +166,12 @@ describe('pr-gates (bCYc3fwG)', () => {
       'reuse: failure',
     ]);
     expect(verdict({ reuse: skip, plan: ok, check: ok, image: ok })).toEqual(['reuse: skipped']);
+    // The same files, but the group's commit metadata failed public-check (aR7xX5FE): red although
+    // everything else skipped on the reused run.
+    const sameButHit = { result: 'failure', outputs: { pr_run: '123' } };
+    expect(verdict({ reuse: sameButHit, plan: skip, check: skip, image: skip })).toEqual([
+      'reuse: failure',
+    ]);
   });
 });
 
