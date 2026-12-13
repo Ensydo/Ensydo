@@ -34,149 +34,157 @@ const pill = (page: Page) =>
     .evaluate((h) => +getComputedStyle(h, '::before').opacity);
 
 for (const phone of [false, true])
-  test(`${phone ? 'phone' : 'desktop'}: the header turns into a pill once scrolled, and back at the top`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext(
-      phone
-        ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
-        : { viewport: { width: 1280, height: 800 } },
-    );
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-islands-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Long', { tasks: many }));
-    });
-    if (phone) await touchAgain(a);
-    const html = a.locator('html');
-    await expect(html).toHaveAttribute('data-islands', '');
-    await expect(tasks(a).first()).toBeVisible();
-    const toTop = a.getByTestId('to-top');
-    /** "To the top" there or not; phones never have it, the jump menu takes its place (Te60Nzzu) */
-    const topShown = (shown: boolean) =>
-      shown && !phone ? expect(toTop).toBeVisible() : expect(toTop).toBeHidden();
+  test(
+    `${phone ? 'phone' : 'desktop'}: the header turns into a pill once scrolled, and back at the top`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext(
+        phone
+          ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
+          : { viewport: { width: 1280, height: 800 } },
+      );
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-islands-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Long', { tasks: many }));
+      });
+      if (phone) await touchAgain(a);
+      const html = a.locator('html');
+      await expect(html).toHaveAttribute('data-islands', '');
+      await expect(tasks(a).first()).toBeVisible();
+      const toTop = a.getByTestId('to-top');
+      /** "To the top" there or not; phones never have it, the jump menu takes its place (Te60Nzzu) */
+      const topShown = (shown: boolean) =>
+        shown && !phone ? expect(toTop).toBeVisible() : expect(toTop).toBeHidden();
 
-    // At the top: the header as it is, no pill, the first row below it and under the pointer,
-    // the "to the top" button away (and out of the tab order)
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await expect.poll(() => pill(a)).toBe(0);
-    await topShown(false);
-    const bottom = await a
-      .locator('[data-list-pane] > [data-page-top]')
-      .evaluate((e) => e.getBoundingClientRect().bottom);
-    expect((await tasks(a).first().boundingBox())!.y).toBeGreaterThanOrEqual(bottom - 1);
-    expect(await hits(a, 'Task 1')).toBe(true);
-    // Phones: the list's icon starts where the rows' checkboxes do (with the drawer's button gone
-    // it sat 8 px further out, at the header's edge)
-    if (phone) {
-      const icon = await a
-        .locator('[data-list-pane] header [data-islands-title] svg')
-        .first()
-        .boundingBox();
-      const check = await tasks(a).first().getByRole('checkbox').boundingBox();
-      expect(Math.abs(icon!.x - check!.x)).toBeLessThanOrEqual(1);
-    }
+      // At the top: the header as it is, no pill, the first row below it and under the pointer,
+      // the "to the top" button away (and out of the tab order)
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await expect.poll(() => pill(a)).toBe(0);
+      await topShown(false);
+      const bottom = await a
+        .locator('[data-list-pane] > [data-page-top]')
+        .evaluate((e) => e.getBoundingClientRect().bottom);
+      expect((await tasks(a).first().boundingBox())!.y).toBeGreaterThanOrEqual(bottom - 1);
+      expect(await hits(a, 'Task 1')).toBe(true);
+      // Phones: the list's icon starts where the rows' checkboxes do (with the drawer's button gone
+      // it sat 8 px further out, at the header's edge)
+      if (phone) {
+        const icon = await a
+          .locator('[data-list-pane] header [data-islands-title] svg')
+          .first()
+          .boundingBox();
+        const check = await tasks(a).first().getByRole('checkbox').boundingBox();
+        expect(Math.abs(icon!.x - check!.x)).toBeLessThanOrEqual(1);
+      }
 
-    // 10 px: not yet. 11: the pill, the title in it, the button
-    await scrollTo(a, 10);
-    await a.waitForTimeout(100);
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await scrollTo(a, 11);
-    await expect(html).toHaveAttribute('data-islands-scrolled', '');
-    await expect.poll(() => pill(a)).toBe(1);
-    await topShown(true);
-    // The pill sits round the title, near the window's top
-    const box = await a.evaluate(() => {
-      const h = document.querySelector<HTMLElement>('[data-list-pane] > [data-page-top] > header')!;
-      const title = h.querySelector('h1')!.getBoundingClientRect();
-      const c = getComputedStyle(h, '::before');
-      const r = h.getBoundingClientRect();
-      // (The header moves up by as much as its surface moves down: they cancel out.)
-      const top = r.top + parseFloat(c.top) + parseFloat(c.translate.split(' ')[1] ?? '0');
-      return { top, height: parseFloat(c.height), title: title.top + title.height / 2 };
-    });
-    // (Scaled and moved, the title is in the pill's middle once it has arrived.)
-    await expect
-      .poll(() =>
-        a.evaluate(() => {
-          const t = document
-            .querySelector('[data-list-pane] > [data-page-top] > header h1')!
-            .getBoundingClientRect();
-          return t.top + t.height / 2;
-        }),
-      )
-      .toBeCloseTo(box.top + box.height / 2, -1);
-    // Phones: the pill as far in from the window's left as from its right
-    if (phone) {
-      const { l, r } = await a.evaluate(() => {
+      // 10 px: not yet. 11: the pill, the title in it, the button
+      await scrollTo(a, 10);
+      await a.waitForTimeout(100);
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await scrollTo(a, 11);
+      await expect(html).toHaveAttribute('data-islands-scrolled', '');
+      await expect.poll(() => pill(a)).toBe(1);
+      await topShown(true);
+      // The pill sits round the title, near the window's top
+      const box = await a.evaluate(() => {
         const h = document.querySelector<HTMLElement>(
           '[data-list-pane] > [data-page-top] > header',
         )!;
+        const title = h.querySelector('h1')!.getBoundingClientRect();
         const c = getComputedStyle(h, '::before');
-        const l = h.getBoundingClientRect().left + parseFloat(c.left);
-        return { l, r: innerWidth - (l + parseFloat(c.width)) };
+        const r = h.getBoundingClientRect();
+        // (The header moves up by as much as its surface moves down: they cancel out.)
+        const top = r.top + parseFloat(c.top) + parseFloat(c.translate.split(' ')[1] ?? '0');
+        return { top, height: parseFloat(c.height), title: title.top + title.height / 2 };
       });
-      expect(Math.abs(l - r)).toBeLessThanOrEqual(1);
-    }
+      // (Scaled and moved, the title is in the pill's middle once it has arrived.)
+      await expect
+        .poll(() =>
+          a.evaluate(() => {
+            const t = document
+              .querySelector('[data-list-pane] > [data-page-top] > header h1')!
+              .getBoundingClientRect();
+            return t.top + t.height / 2;
+          }),
+        )
+        .toBeCloseTo(box.top + box.height / 2, -1);
+      // Phones: the pill as far in from the window's left as from its right
+      if (phone) {
+        const { l, r } = await a.evaluate(() => {
+          const h = document.querySelector<HTMLElement>(
+            '[data-list-pane] > [data-page-top] > header',
+          )!;
+          const c = getComputedStyle(h, '::before');
+          const l = h.getBoundingClientRect().left + parseFloat(c.left);
+          return { l, r: innerWidth - (l + parseFloat(c.width)) };
+        });
+        expect(Math.abs(l - r)).toBeLessThanOrEqual(1);
+      }
 
-    // Back up a little (5 px): it stays. At 3 px: it goes.
-    await scrollTo(a, 5);
-    await a.waitForTimeout(100);
-    await expect(html).toHaveAttribute('data-islands-scrolled', '');
-    await scrollTo(a, 3);
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await topShown(false);
+      // Back up a little (5 px): it stays. At 3 px: it goes.
+      await scrollTo(a, 5);
+      await a.waitForTimeout(100);
+      await expect(html).toHaveAttribute('data-islands-scrolled', '');
+      await scrollTo(a, 3);
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await topShown(false);
 
-    // Far down, rows pass under the pill; "to the top" brings the view back to its top
-    await scrollTo(a, 600);
-    await topShown(true);
-    // A row brought into view lands below the header, not under it (scroll-padding)
-    await tasks(a)
-      .filter({ has: a.getByText('Task 3', { exact: true }) })
-      .scrollIntoViewIfNeeded();
-    expect(await hits(a, 'Task 3')).toBe(true);
-    await scrollTo(a, 600);
-    await topShown(true);
-    if (phone) {
-      await a.getByTestId('jump-menu-button').tap();
-      await a.getByTestId('jump-top').tap();
-    } else await toTop.click();
-    await expect.poll(() => scroller(a).evaluate((s) => s.scrollTop)).toBe(0);
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await topShown(false);
+      // Far down, rows pass under the pill; "to the top" brings the view back to its top
+      await scrollTo(a, 600);
+      await topShown(true);
+      // A row brought into view lands below the header, not under it (scroll-padding)
+      await tasks(a)
+        .filter({ has: a.getByText('Task 3', { exact: true }) })
+        .scrollIntoViewIfNeeded();
+      expect(await hits(a, 'Task 3')).toBe(true);
+      await scrollTo(a, 600);
+      await topShown(true);
+      if (phone) {
+        await a.getByTestId('jump-menu-button').tap();
+        await a.getByTestId('jump-top').tap();
+      } else await toTop.click();
+      await expect.poll(() => scroller(a).evaluate((s) => s.scrollTop)).toBe(0);
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await topShown(false);
+      await ctx.close();
+    },
+  );
+
+test(
+  'phone: section headings don’t stick under the pill',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // (On the desktop they never stick.)
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 800 },
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-islands-sticky-${Date.now()}`, async (s) => {
+      s.open(
+        await s.list('Long', {
+          sections: ['Later'],
+          tasks: many.map((title, i) => ({ title, section: i > 1 ? 'Later' : undefined })),
+        }),
+      );
+    });
+    await touchAgain(a);
+    await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+    await scrollTo(a, 800);
+    await expect(a.locator('html')).toHaveAttribute('data-islands-scrolled', '');
+    // The heading scrolled on with its rows, past where it would stick (the header pill names the
+    // section instead)
+    const heading = a.locator('[data-sticky-heading]').filter({ hasText: 'Later' });
+    const line = await a
+      .locator('[data-list-pane] > [data-page-top]')
+      .evaluate((e) => e.getBoundingClientRect().bottom);
+    await expect
+      .poll(() => heading.evaluate((e) => e.getBoundingClientRect().bottom))
+      .toBeLessThan(line);
     await ctx.close();
-  });
-
-test('phone: section headings don’t stick under the pill', async ({ browser }) => {
-  // (On the desktop they never stick.)
-  const ctx = await browser.newContext({
-    hasTouch: true,
-    isMobile: true,
-    viewport: { width: 390, height: 800 },
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-islands-sticky-${Date.now()}`, async (s) => {
-    s.open(
-      await s.list('Long', {
-        sections: ['Later'],
-        tasks: many.map((title, i) => ({ title, section: i > 1 ? 'Later' : undefined })),
-      }),
-    );
-  });
-  await touchAgain(a);
-  await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-  await scrollTo(a, 800);
-  await expect(a.locator('html')).toHaveAttribute('data-islands-scrolled', '');
-  // The heading scrolled on with its rows, past where it would stick (the header pill names the
-  // section instead)
-  const heading = a.locator('[data-sticky-heading]').filter({ hasText: 'Later' });
-  const line = await a
-    .locator('[data-list-pane] > [data-page-top]')
-    .evaluate((e) => e.getBoundingClientRect().bottom);
-  await expect
-    .poll(() => heading.evaluate((e) => e.getBoundingClientRect().bottom))
-    .toBeLessThan(line);
-  await ctx.close();
-});
+  },
+);
 
 // (Phones have no "to the bottom": the jump menu's ↓, scroll-chrome.spec.ts)
 for (const phone of [false])

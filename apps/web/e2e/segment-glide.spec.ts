@@ -52,60 +52,68 @@ const pick = (page: Page, scope: string, target: string, thumbSel: string) =>
     { scope, target, thumbSel },
   );
 
-test('a switcher’s raised choice glides to the one picked', async ({ browser }) => {
-  const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage();
-  await setUp(page, `e2e-segment-glide-${Date.now()}`);
-  await page.getByTestId('tool-calendar').click();
-  await page.getByTestId('calendar-plan').click();
-  await page.getByTestId('tray-filters').click();
-  const SCOPE = '[data-slot=popover-content] [role=radiogroup]';
-  const ranges = page.locator(SCOPE);
-  const radios = ranges.getByRole('radio');
-  // From the first range to the last, so there is a way between them
-  await radios.first().click();
-  await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
-  await expect(ranges.locator('[data-segment-thumb]')).toHaveCount(0);
-  const from = await radios.first().evaluate((el) => el.getBoundingClientRect().left);
-  const last = (await radios.count()) - 1;
+test(
+  'a switcher’s raised choice glides to the one picked',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await setUp(page, `e2e-segment-glide-${Date.now()}`);
+    await page.getByTestId('tool-calendar').click();
+    await page.getByTestId('calendar-plan').click();
+    await page.getByTestId('tray-filters').click();
+    const SCOPE = '[data-slot=popover-content] [role=radiogroup]';
+    const ranges = page.locator(SCOPE);
+    const radios = ranges.getByRole('radio');
+    // From the first range to the last, so there is a way between them
+    await radios.first().click();
+    await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
+    await expect(ranges.locator('[data-segment-thumb]')).toHaveCount(0);
+    const from = await radios.first().evaluate((el) => el.getBoundingClientRect().left);
+    const last = (await radios.count()) - 1;
 
-  const r = await pick(
-    page,
-    SCOPE,
-    `[role=radio]:nth-of-type(${last + 1})`,
-    '[data-segment-thumb]',
-  );
-  await expect(radios.nth(last)).toHaveAttribute('aria-checked', 'true');
-  // On its way: somewhere between the two, not only at either end
-  expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
-  // At rest: no thumb, the choice draws its own fill where the thumb stopped
-  expect(r.thumbs).toBe(0);
-  expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
-  await ctx.close();
-});
+    const r = await pick(
+      page,
+      SCOPE,
+      `[role=radio]:nth-of-type(${last + 1})`,
+      '[data-segment-thumb]',
+    );
+    await expect(radios.nth(last)).toHaveAttribute('aria-checked', 'true');
+    // On its way: somewhere between the two, not only at either end
+    expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
+    // At rest: no thumb, the choice draws its own fill where the thumb stopped
+    expect(r.thumbs).toBe(0);
+    expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
+    await ctx.close();
+  },
+);
 
-test('desktop: the current tool’s chip glides to the one picked', async ({ browser }) => {
-  const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage();
-  await setUp(page, `e2e-tool-glide-${Date.now()}`);
-  const from = await page
-    .getByTestId('tool-tasks')
-    .evaluate((el) => el.getBoundingClientRect().left);
+test(
+  'desktop: the current tool’s chip glides to the one picked',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await setUp(page, `e2e-tool-glide-${Date.now()}`);
+    const from = await page
+      .getByTestId('tool-tasks')
+      .evaluate((el) => el.getBoundingClientRect().left);
 
-  const r = await pick(
-    page,
-    '[data-testid=tools]',
-    '[data-testid=tool-calendar]',
-    '[data-tool-thumb]',
-  );
-  expect(r.on).toBe('tool-calendar');
-  expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
-  expect(r.thumbs).toBe(0);
-  expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
-  await ctx.close();
-});
+    const r = await pick(
+      page,
+      '[data-testid=tools]',
+      '[data-testid=tool-calendar]',
+      '[data-tool-thumb]',
+    );
+    expect(r.on).toBe('tool-calendar');
+    expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
+    expect(r.thumbs).toBe(0);
+    expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
+    await ctx.close();
+  },
+);
 
-test('with reduced motion the choice just changes', async ({ page }) => {
+test('with reduced motion the choice just changes', { tag: '@visual' }, async ({ page }) => {
   await setUp(page, `e2e-segment-still-${Date.now()}`);
   const r = await pick(
     page,

@@ -255,55 +255,59 @@ test("phone: + dragged among the Routines page's routines adds one where it was 
 
 // YwdvASCZ: Month on a phone is a grid of two cards a row. The room above a card moves its whole
 // row down, so the card beside it keeps its height (it stretched into the room).
-test("phone: + dragged among Month's two columns of cards doesn't stretch the one beside", async ({
-  browser,
-}) => {
-  const { ctx, a, touch, lift } = await phone(browser, 'e2e-drop-routines-month', async (s) => {
-    for (const [name, order] of [
-      ['Drink water', 'a0'],
-      ['Stretch', 'a1'],
-      ['Read', 'a2'],
-      ['Walk', 'a3'],
-    ] as const)
-      await createHabit(s.engine, { name, order, startDate: localDay(-3) });
-    s.open('/routines');
-  });
-  await a.evaluate(() => localStorage.setItem('ensydo:habits-view-phone', JSON.stringify('month')));
-  await a.goto('/routines');
-  const card = (name: string) =>
-    a.getByTestId('habits').locator('[data-habit-id]').filter({ hasText: name });
-  await expect(card('Walk')).toBeVisible();
-  const [read, walk] = [(await card('Read').boundingBox())!, (await card('Walk').boundingBox())!];
-  // Read and Walk side by side, under Drink water and Stretch.
-  expect(Math.abs(read.y - walk.y)).toBeLessThan(1);
-  const fab = (await a.getByTestId('fab-add').boundingBox())!;
-  const from = { x: fab.x + fab.width / 2, y: fab.y + fab.height / 2 };
-  const to = { x: read.x + read.width / 2, y: read.y + 4 };
-  await touch('touchStart', from.x, from.y);
-  for (let i = 1; i <= 14; i++)
-    await touch(
-      'touchMove',
-      from.x + ((to.x - from.x) * i) / 14,
-      from.y + ((to.y - from.y) * i) / 14,
+test(
+  "phone: + dragged among Month's two columns of cards doesn't stretch the one beside",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a, touch, lift } = await phone(browser, 'e2e-drop-routines-month', async (s) => {
+      for (const [name, order] of [
+        ['Drink water', 'a0'],
+        ['Stretch', 'a1'],
+        ['Read', 'a2'],
+        ['Walk', 'a3'],
+      ] as const)
+        await createHabit(s.engine, { name, order, startDate: localDay(-3) });
+      s.open('/routines');
+    });
+    await a.evaluate(() =>
+      localStorage.setItem('ensydo:habits-view-phone', JSON.stringify('month')),
     );
-  const outline = a.getByTestId('add-drop-line');
-  await expect(outline.getByTestId('add-drop-habit')).toBeVisible();
-  // Both moved down together, neither taller than it was.
-  await expect
-    .poll(async () => {
-      const [r, w] = [(await card('Read').boundingBox())!, (await card('Walk').boundingBox())!];
-      return (
-        r.y > read.y + 20 &&
-        Math.abs(r.y - w.y) < 1 &&
-        Math.abs(w.height - walk.height) < 1 &&
-        Math.abs(r.height - read.height) < 1
+    await a.goto('/routines');
+    const card = (name: string) =>
+      a.getByTestId('habits').locator('[data-habit-id]').filter({ hasText: name });
+    await expect(card('Walk')).toBeVisible();
+    const [read, walk] = [(await card('Read').boundingBox())!, (await card('Walk').boundingBox())!];
+    // Read and Walk side by side, under Drink water and Stretch.
+    expect(Math.abs(read.y - walk.y)).toBeLessThan(1);
+    const fab = (await a.getByTestId('fab-add').boundingBox())!;
+    const from = { x: fab.x + fab.width / 2, y: fab.y + fab.height / 2 };
+    const to = { x: read.x + read.width / 2, y: read.y + 4 };
+    await touch('touchStart', from.x, from.y);
+    for (let i = 1; i <= 14; i++)
+      await touch(
+        'touchMove',
+        from.x + ((to.x - from.x) * i) / 14,
+        from.y + ((to.y - from.y) * i) / 14,
       );
-    })
-    .toBe(true);
-  await lift();
-  await expect(a.getByTestId('habit-editor')).toBeVisible();
-  await ctx.close();
-});
+    const outline = a.getByTestId('add-drop-line');
+    await expect(outline.getByTestId('add-drop-habit')).toBeVisible();
+    // Both moved down together, neither taller than it was.
+    await expect
+      .poll(async () => {
+        const [r, w] = [(await card('Read').boundingBox())!, (await card('Walk').boundingBox())!];
+        return (
+          r.y > read.y + 20 &&
+          Math.abs(r.y - w.y) < 1 &&
+          Math.abs(w.height - walk.height) < 1 &&
+          Math.abs(r.height - read.height) < 1
+        );
+      })
+      .toBe(true);
+    await lift();
+    await expect(a.getByTestId('habit-editor')).toBeVisible();
+    await ctx.close();
+  },
+);
 
 // YwdvASCZ: on a phone, Add category gave the new category's name field the focus only after it
 // was saved, past the tap, so no keyboard came. A field has the focus by the tap's end now.

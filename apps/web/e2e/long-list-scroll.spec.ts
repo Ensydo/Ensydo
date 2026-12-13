@@ -151,52 +151,54 @@ test('phone: a task far down a long list opened from search opens in sight and c
   await ctx.close();
 });
 
-test('phone: a task opened from search while the keyboard is up opens in the middle of the screen, wholly on it (TvQO8oeO)', async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'search-middle');
-  const H = 700;
-  await a.getByTestId('fab-go').tap();
-  await a.getByTestId('nav-search').tap();
-  await a.getByTestId('fs-input').fill('Backlog 20 with');
-  // The keyboard up while typing: the page resized for it.
-  await a.setViewportSize({ width: 432, height: 400 });
-  await a.waitForFunction(() => innerHeight === 400);
-  await a.evaluate(() => {
-    const w = window as unknown as { cardAt: [number, number][]; done: boolean };
-    w.cardAt = [];
-    w.done = false;
-    const t0 = performance.now();
-    const f = () => {
-      const r = document.querySelector('[data-testid=inline-detail]')?.getBoundingClientRect();
-      if (r) w.cardAt.push([r.top, r.bottom]);
-      if (performance.now() - t0 < 2500) requestAnimationFrame(f);
-      else w.done = true;
-    };
-    requestAnimationFrame(f);
-  });
-  await a
-    .getByTestId('fs-float')
-    .locator('[data-testid="fs-result"][data-fs-kind="task"]')
-    .filter({ hasText: 'Backlog 20 with' })
-    .tap();
-  // It goes away as the result is picked, a moment later (as a keyboard's going takes a while).
-  await a.waitForTimeout(100);
-  await a.setViewportSize({ width: 432, height: H });
-  await expect(a.locator('[data-testid=inline-detail]')).toBeVisible();
-  await a.waitForFunction(() => (window as unknown as { done: boolean }).done);
-  const cardAt = await a.evaluate(
-    () => (window as unknown as { cardAt: [number, number][] }).cardAt,
-  );
-  expect(cardAt.length).toBeGreaterThan(0);
-  // Never off the screen's top; at rest in the screen's middle part, not up by its top (where the
-  // middle of what the keyboard left was), and wholly on the screen.
-  expect(Math.min(...cardAt.map(([top]) => top))).toBeGreaterThanOrEqual(0);
-  const [top, bottom] = cardAt.at(-1)!;
-  expect(top).toBeGreaterThan(H * 0.3);
-  expect(bottom).toBeLessThanOrEqual(H);
-  await ctx.close();
-});
+test(
+  'phone: a task opened from search while the keyboard is up opens in the middle of the screen, wholly on it (TvQO8oeO)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'search-middle');
+    const H = 700;
+    await a.getByTestId('fab-go').tap();
+    await a.getByTestId('nav-search').tap();
+    await a.getByTestId('fs-input').fill('Backlog 20 with');
+    // The keyboard up while typing: the page resized for it.
+    await a.setViewportSize({ width: 432, height: 400 });
+    await a.waitForFunction(() => innerHeight === 400);
+    await a.evaluate(() => {
+      const w = window as unknown as { cardAt: [number, number][]; done: boolean };
+      w.cardAt = [];
+      w.done = false;
+      const t0 = performance.now();
+      const f = () => {
+        const r = document.querySelector('[data-testid=inline-detail]')?.getBoundingClientRect();
+        if (r) w.cardAt.push([r.top, r.bottom]);
+        if (performance.now() - t0 < 2500) requestAnimationFrame(f);
+        else w.done = true;
+      };
+      requestAnimationFrame(f);
+    });
+    await a
+      .getByTestId('fs-float')
+      .locator('[data-testid="fs-result"][data-fs-kind="task"]')
+      .filter({ hasText: 'Backlog 20 with' })
+      .tap();
+    // It goes away as the result is picked, a moment later (as a keyboard's going takes a while).
+    await a.waitForTimeout(100);
+    await a.setViewportSize({ width: 432, height: H });
+    await expect(a.locator('[data-testid=inline-detail]')).toBeVisible();
+    await a.waitForFunction(() => (window as unknown as { done: boolean }).done);
+    const cardAt = await a.evaluate(
+      () => (window as unknown as { cardAt: [number, number][] }).cardAt,
+    );
+    expect(cardAt.length).toBeGreaterThan(0);
+    // Never off the screen's top; at rest in the screen's middle part, not up by its top (where the
+    // middle of what the keyboard left was), and wholly on the screen.
+    expect(Math.min(...cardAt.map(([top]) => top))).toBeGreaterThanOrEqual(0);
+    const [top, bottom] = cardAt.at(-1)!;
+    expect(top).toBeGreaterThan(H * 0.3);
+    expect(bottom).toBeLessThanOrEqual(H);
+    await ctx.close();
+  },
+);
 
 // A long real-world list (u6f80Cye): a Backlog of 157 tasks, more than a list builds at once, so
 // its rows come in chunks as they near the screen (WindowedRows): those not built yet are empty

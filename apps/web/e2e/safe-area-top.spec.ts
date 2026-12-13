@@ -32,43 +32,47 @@ async function phone(browser: Browser, name: string) {
 const topOf = (l: import('@playwright/test').Locator) =>
   l.evaluate((el) => el.getBoundingClientRect().top);
 
-test('phones: a task pulled up to full screen keeps its grip below the status bar', async ({
-  browser,
-}) => {
-  const a = await phone(browser, 'card');
-  // (Tasks open in place, the app's default; the e2e defaults open them in a sheet)
-  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
-  await a.reload();
-  await a.getByTestId('task-title').filter({ hasText: 'Call the plumber' }).tap();
-  const card = a.getByTestId('inline-detail');
-  await expect(card).toBeVisible();
-  await swipeFull(a, card);
-  await settled(a);
-  const grip = card.locator('[data-float-grab] > span');
-  expect(await topOf(grip), 'the grip is below the status bar').toBeGreaterThanOrEqual(STATUS);
-  // ...and above the task's title
-  expect(await topOf(grip)).toBeLessThan(await topOf(card.getByLabel('Title')));
-});
+test(
+  'phones: a task pulled up to full screen keeps its grip below the status bar',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser, 'card');
+    // (Tasks open in place, the app's default; the e2e defaults open them in a sheet)
+    await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+    await a.reload();
+    await a.getByTestId('task-title').filter({ hasText: 'Call the plumber' }).tap();
+    const card = a.getByTestId('inline-detail');
+    await expect(card).toBeVisible();
+    await swipeFull(a, card);
+    await settled(a);
+    const grip = card.locator('[data-float-grab] > span');
+    expect(await topOf(grip), 'the grip is below the status bar').toBeGreaterThanOrEqual(STATUS);
+    // ...and above the task's title
+    expect(await topOf(grip)).toBeLessThan(await topOf(card.getByLabel('Title')));
+  },
+);
 
-test('phones: the task sheet pulled all the way up stops below the status bar, its handle in sight', async ({
-  browser,
-}) => {
-  const a = await phone(browser, 'sheet');
-  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"sheet"'));
-  await a.reload();
-  await a.getByTestId('task-title').filter({ hasText: 'Call the plumber' }).tap();
-  const sheet = a.getByTestId('task-sheet');
-  await expect(sheet).toBeVisible();
-  // All the way up (as a drag up does)
-  if (await sheet.evaluate((el) => el.hasAttribute('data-half'))) {
-    await sheet.evaluate((el) => el.dispatchEvent(new Event('sheetexpand')));
-    await expect(sheet).not.toHaveAttribute('data-half');
-  }
-  await settled(a);
-  const { top, handle } = await sheet.evaluate((el) => ({
-    top: el.getBoundingClientRect().top,
-    handle: el.querySelector('[aria-hidden=true]')!.getBoundingClientRect().top,
-  }));
-  expect(top, 'the sheet starts below the status bar').toBeGreaterThanOrEqual(STATUS - 0.5);
-  expect(handle, 'its handle is below the status bar').toBeGreaterThanOrEqual(STATUS - 0.5);
-});
+test(
+  'phones: the task sheet pulled all the way up stops below the status bar, its handle in sight',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser, 'sheet');
+    await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"sheet"'));
+    await a.reload();
+    await a.getByTestId('task-title').filter({ hasText: 'Call the plumber' }).tap();
+    const sheet = a.getByTestId('task-sheet');
+    await expect(sheet).toBeVisible();
+    // All the way up (as a drag up does)
+    if (await sheet.evaluate((el) => el.hasAttribute('data-half'))) {
+      await sheet.evaluate((el) => el.dispatchEvent(new Event('sheetexpand')));
+      await expect(sheet).not.toHaveAttribute('data-half');
+    }
+    await settled(a);
+    const { top, handle } = await sheet.evaluate((el) => ({
+      top: el.getBoundingClientRect().top,
+      handle: el.querySelector('[aria-hidden=true]')!.getBoundingClientRect().top,
+    }));
+    expect(top, 'the sheet starts below the status bar').toBeGreaterThanOrEqual(STATUS - 0.5);
+    expect(handle, 'its handle is below the status bar').toBeGreaterThanOrEqual(STATUS - 0.5);
+  },
+);

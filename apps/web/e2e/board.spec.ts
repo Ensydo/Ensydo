@@ -1262,34 +1262,36 @@ test('board: ticking off the task of the open floating card just closes the card
   await ctx.close();
 });
 
-test('phone board with columns beside it: an opened card stays in its column and the board stays where it was', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
-  await setUp(a, `e2e-phone-board-stays-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        layout: 'board',
-        sections: ['Doing', 'Review', 'Done'],
-        tasks: ['Loose'],
-      }),
-    ),
-  );
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Project');
-  const board = a.getByTestId('board');
-  await board.evaluate((b) => (b.scrollLeft = 0));
-  await tasks(a).filter({ hasText: 'Loose' }).getByTestId('task-title').tap();
-  const card = a.getByTestId('inline-detail');
-  await expect(card.getByLabel('Title')).toHaveValue('Loose');
-  // Long enough for it to have grown and been shown (it once scrolled the board on and on).
-  await a.waitForTimeout(1200);
-  expect(await board.evaluate((b) => b.scrollLeft)).toBe(0);
-  await acrossBoard(card);
-  await ctx.close();
-});
+test(
+  'phone board with columns beside it: an opened card stays in its column and the board stays where it was',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+    await setUp(a, `e2e-phone-board-stays-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Project', {
+          layout: 'board',
+          sections: ['Doing', 'Review', 'Done'],
+          tasks: ['Loose'],
+        }),
+      ),
+    );
+    await a.setViewportSize({ width: 390, height: 800 });
+    await phoneView(a, 'Project');
+    const board = a.getByTestId('board');
+    await board.evaluate((b) => (b.scrollLeft = 0));
+    await tasks(a).filter({ hasText: 'Loose' }).getByTestId('task-title').tap();
+    const card = a.getByTestId('inline-detail');
+    await expect(card.getByLabel('Title')).toHaveValue('Loose');
+    // Long enough for it to have grown and been shown (it once scrolled the board on and on).
+    await a.waitForTimeout(1200);
+    expect(await board.evaluate((b) => b.scrollLeft)).toBe(0);
+    await acrossBoard(card);
+    await ctx.close();
+  },
+);
 
 test('phone board, Inline: + dropped between two cards opens the new card there, in its column', async ({
   browser,
@@ -1900,33 +1902,35 @@ test('board: View options › Cards shows each task as a card, its subtasks insi
   await ctx.close();
 });
 
-test('desktop: a board slid under the sidebar draws it to its strip; back to a list, the sidebar is whole again', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-board-under-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Wide', {
-        layout: 'board',
-        sections: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'],
-        tasks: [{ title: 'A card', section: 'One' }],
-      }),
-    ),
-  );
-  const html = a.locator('html');
-  const board = a.getByTestId('board');
-  await expect(board).toBeVisible();
-  await expect(html).not.toHaveAttribute('data-redesign-under');
-  // Slid sideways under the sidebar: the sidebar draws back to its icons
-  await board.evaluate((el) => el.scrollBy({ left: 400 }));
-  await expect(html).toHaveAttribute('data-redesign-under', '');
-  // The same list as a list: no board under the sidebar any more (it stayed a strip, the account
-  // button out of reach, while the board was gone with no scroll to tell)
-  await setLayout(a, 'List');
-  await expect(board).toHaveCount(0);
-  await expect(html).not.toHaveAttribute('data-redesign-under');
-  await a.getByTestId('sidebar-account').click();
-  await expect(a.getByRole('menu')).toBeVisible();
-  await ctx.close();
-});
+test(
+  'desktop: a board slid under the sidebar draws it to its strip; back to a list, the sidebar is whole again',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-board-under-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Wide', {
+          layout: 'board',
+          sections: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'],
+          tasks: [{ title: 'A card', section: 'One' }],
+        }),
+      ),
+    );
+    const html = a.locator('html');
+    const board = a.getByTestId('board');
+    await expect(board).toBeVisible();
+    await expect(html).not.toHaveAttribute('data-redesign-under');
+    // Slid sideways under the sidebar: the sidebar draws back to its icons
+    await board.evaluate((el) => el.scrollBy({ left: 400 }));
+    await expect(html).toHaveAttribute('data-redesign-under', '');
+    // The same list as a list: no board under the sidebar any more (it stayed a strip, the account
+    // button out of reach, while the board was gone with no scroll to tell)
+    await setLayout(a, 'List');
+    await expect(board).toHaveCount(0);
+    await expect(html).not.toHaveAttribute('data-redesign-under');
+    await a.getByTestId('sidebar-account').click();
+    await expect(a.getByRole('menu')).toBeVisible();
+    await ctx.close();
+  },
+);

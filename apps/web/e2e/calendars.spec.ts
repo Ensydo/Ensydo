@@ -484,53 +484,55 @@ test('calendar view: on the day the clocks change, an event sits at its time, le
   if (SHOTS) await a.screenshot({ path: `${SHOTS}/dst-day.png` });
 });
 
-test('the now line runs under an event at that minute, not through its title (JzEIUm07)', async ({
-  browser,
-}) => {
-  test.skip(shifted, 'pins its own clock');
-  // Drawn over the blocks, the red line struck through "Standup" at its title: it read as
-  // cancelled. Under them (and under a solid card below the see-through tint), none of its red
-  // shows inside the event.
-  const a = await (
-    await browser.newContext({
-      viewport: { width: 1400, height: 900 },
-      timezoneId: 'Europe/Berlin',
-    })
-  ).newPage();
-  await a.clock.install({ time: new Date('2027-03-10T09:15:00Z') });
-  await setUp(a, `e2e-calendars-now-${Date.now()}`, async (s) => {
-    const source = { kind: 'ics' as const, url: calendarUrl.replace('team.ics', 'standup.ics') };
-    await createCalendar(s.engine, { name: 'Team', color: 'blue', source, order: 'a0' });
-  });
-  // Opened on Week before (the first start opens on Month: calendar-pass.spec.ts)
-  await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"week"'));
-  await a.getByTestId('tool-calendar').click();
-  const page = a.getByTestId('calendar-page');
-  const event = page.getByTestId('calendar-event').filter({ hasText: 'Standup' });
-  await expect(event).toBeVisible();
-  await settled(a);
-  const line = (await page.getByTestId('calendar-now').boundingBox())!;
-  const box = (await event.boundingBox())!;
-  // The line is at 10:15, inside the event.
-  expect(line.y).toBeGreaterThan(box.y);
-  expect(line.y).toBeLessThan(box.y + box.height);
-  const shot = await a.screenshot({
-    clip: { x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4 },
-  });
-  const red = await a.evaluate(async (b64) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
-    const g = c.getContext('2d')!;
-    g.drawImage(bmp, 0, 0);
-    const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
-    let n = 0;
-    for (let i = 0; i < px.length; i += 4)
-      if (px[i]! > 170 && px[i + 1]! < 110 && px[i + 2]! < 110) n++;
-    return n;
-  }, shot.toString('base64'));
-  expect(red, 'red pixels of the now line inside the event').toBe(0);
-});
+test(
+  'the now line runs under an event at that minute, not through its title (JzEIUm07)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.skip(shifted, 'pins its own clock');
+    // Drawn over the blocks, the red line struck through "Standup" at its title: it read as
+    // cancelled. Under them (and under a solid card below the see-through tint), none of its red
+    // shows inside the event.
+    const a = await (
+      await browser.newContext({
+        viewport: { width: 1400, height: 900 },
+        timezoneId: 'Europe/Berlin',
+      })
+    ).newPage();
+    await a.clock.install({ time: new Date('2027-03-10T09:15:00Z') });
+    await setUp(a, `e2e-calendars-now-${Date.now()}`, async (s) => {
+      const source = { kind: 'ics' as const, url: calendarUrl.replace('team.ics', 'standup.ics') };
+      await createCalendar(s.engine, { name: 'Team', color: 'blue', source, order: 'a0' });
+    });
+    // Opened on Week before (the first start opens on Month: calendar-pass.spec.ts)
+    await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"week"'));
+    await a.getByTestId('tool-calendar').click();
+    const page = a.getByTestId('calendar-page');
+    const event = page.getByTestId('calendar-event').filter({ hasText: 'Standup' });
+    await expect(event).toBeVisible();
+    await settled(a);
+    const line = (await page.getByTestId('calendar-now').boundingBox())!;
+    const box = (await event.boundingBox())!;
+    // The line is at 10:15, inside the event.
+    expect(line.y).toBeGreaterThan(box.y);
+    expect(line.y).toBeLessThan(box.y + box.height);
+    const shot = await a.screenshot({
+      clip: { x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4 },
+    });
+    const red = await a.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext('2d')!;
+      g.drawImage(bmp, 0, 0);
+      const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i]! > 170 && px[i + 1]! < 110 && px[i + 2]! < 110) n++;
+      return n;
+    }, shot.toString('base64'));
+    expect(red, 'red pixels of the now line inside the event').toBe(0);
+  },
+);
 
 test('calendar view: Configure under the column opens Settings › Calendars, a calendar added there shows in the column (RRPX7eYf)', async ({
   browser,

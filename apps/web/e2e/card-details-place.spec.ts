@@ -80,32 +80,34 @@ async function board(a: Page) {
   });
 }
 
-test('board cards: details after a wrapped title’s last line when they fit, icons beside whatever the column does, a cut title’s below (AwJ6voj3)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const a = await ctx.newPage();
-  await board(a);
-  await expect(a.getByTestId('board')).toBeVisible();
-  const at = (title: string) => expect.poll(() => placed(a, title));
+test(
+  'board cards: details after a wrapped title’s last line when they fit, icons beside whatever the column does, a cut title’s below (AwJ6voj3)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const a = await ctx.newPage();
+    await board(a);
+    await expect(a.getByTestId('board')).toBeVisible();
+    const at = (title: string) => expect.poll(() => placed(a, title));
 
-  // Fits: icons beside a one-line and a wrapped title, words after a wrapped title's last line.
-  await at('Android widget for habits').toMatchObject({ ...beside, lines: 1 });
-  await at(WRAPS).toMatchObject({ ...beside, lines: 2, clamped: false });
-  await at(WRAPS_2).toMatchObject({ ...beside, lines: 2, clamped: false });
-  await at('Pack').toMatchObject({ ...beside, lines: 1 });
-  await at('Clean up').toMatchObject({ ...beside, lines: 1 });
-  // (Too wide for the room after its last line: a line of its own, the others stay)
-  await at(`${WRAPS} too`).toMatchObject({ below: true, lines: 2, clamped: false });
+    // Fits: icons beside a one-line and a wrapped title, words after a wrapped title's last line.
+    await at('Android widget for habits').toMatchObject({ ...beside, lines: 1 });
+    await at(WRAPS).toMatchObject({ ...beside, lines: 2, clamped: false });
+    await at(WRAPS_2).toMatchObject({ ...beside, lines: 2, clamped: false });
+    await at('Pack').toMatchObject({ ...beside, lines: 1 });
+    await at('Clean up').toMatchObject({ ...beside, lines: 1 });
+    // (Too wide for the room after its last line: a line of its own, the others stay)
+    await at(`${WRAPS} too`).toMatchObject({ below: true, lines: 2, clamped: false });
 
-  // Crowded: a third or more can't fit, so every text card's details go below, the short one's
-  // too; the icon-only card's stay beside its title.
-  await at(`${WRAPS} and more`).toMatchObject({ below: true, lines: 2, clamped: false });
-  await at(`${WRAPS_2} and more`).toMatchObject({ below: true, lines: 2, clamped: false });
-  await at('Short one').toMatchObject({ below: true, lines: 1 });
-  await at('Short with notes').toMatchObject({ ...beside, lines: 1 });
+    // Crowded: a third or more can't fit, so every text card's details go below, the short one's
+    // too; the icon-only card's stay beside its title.
+    await at(`${WRAPS} and more`).toMatchObject({ below: true, lines: 2, clamped: false });
+    await at(`${WRAPS_2} and more`).toMatchObject({ below: true, lines: 2, clamped: false });
+    await at('Short one').toMatchObject({ below: true, lines: 1 });
+    await at('Short with notes').toMatchObject({ ...beside, lines: 1 });
 
-  // Long: cut at two lines, the tag below it.
-  await at(CUT).toMatchObject({ below: true, clamped: true });
-  await ctx.close();
-});
+    // Long: cut at two lines, the tag below it.
+    await at(CUT).toMatchObject({ below: true, clamped: true });
+    await ctx.close();
+  },
+);

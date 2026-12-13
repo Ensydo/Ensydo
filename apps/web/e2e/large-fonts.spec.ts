@@ -42,84 +42,88 @@ const fontPx = (page: Page, selector: string) =>
     .first()
     .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
-test('phone: with a big font size, control labels grow at most 1.3× and content all the way', async ({
-  browser,
-}) => {
-  const sizes = async (scale?: number) => {
-    const a = await phone(browser, 390, scale);
-    await setUp(a, user(`k${scale ?? 1}`), async (s) =>
-      s.open(await s.list('Work', { tasks: [{ title: 'Write the report' }] })),
-    );
-    await expect(a.getByTestId('task').first()).toBeVisible();
-    const got = {
-      bar: await fontPx(a, '.pill-label'),
-      title: await fontPx(a, 'main header h1[data-page-title]'),
-      task: await fontPx(a, '[data-testid=task] [data-testid=task-title]'),
-      // A button's label and a segmented control's (kit.css's own segment rule, plain CSS)
-      ...(await a.evaluate(() => {
-        const host = document.createElement('div');
-        host.innerHTML =
-          '<button data-slot="button" class="text-sm">Save</button><div class="segmented"><button class="segment">Day</button></div>';
-        document.body.append(host);
-        const px = (s: string) => parseFloat(getComputedStyle(host.querySelector(s)!).fontSize);
-        const got = { button: px('[data-slot=button]'), segment: px('.segment') };
-        host.remove();
-        return got;
-      })),
+test(
+  'phone: with a big font size, control labels grow at most 1.3× and content all the way',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const sizes = async (scale?: number) => {
+      const a = await phone(browser, 390, scale);
+      await setUp(a, user(`k${scale ?? 1}`), async (s) =>
+        s.open(await s.list('Work', { tasks: [{ title: 'Write the report' }] })),
+      );
+      await expect(a.getByTestId('task').first()).toBeVisible();
+      const got = {
+        bar: await fontPx(a, '.pill-label'),
+        title: await fontPx(a, 'main header h1[data-page-title]'),
+        task: await fontPx(a, '[data-testid=task] [data-testid=task-title]'),
+        // A button's label and a segmented control's (kit.css's own segment rule, plain CSS)
+        ...(await a.evaluate(() => {
+          const host = document.createElement('div');
+          host.innerHTML =
+            '<button data-slot="button" class="text-sm">Save</button><div class="segmented"><button class="segment">Day</button></div>';
+          document.body.append(host);
+          const px = (s: string) => parseFloat(getComputedStyle(host.querySelector(s)!).fontSize);
+          const got = { button: px('[data-slot=button]'), segment: px('.segment') };
+          host.remove();
+          return got;
+        })),
+      };
+      await a.context().close();
+      return got;
     };
+    const normal = await sizes();
+    // 1.2×: under the cap, everything as at 1× (the zoom alone grows it).
+    expect(await sizes(1.2)).toEqual(normal);
+    // 2×: the labels at 0.65 of their size (shown 1.3× under the zoom), the task's title as it is.
+    const big = await sizes(2);
+    expect(big.bar).toBeCloseTo(normal.bar * 0.65, 1);
+    expect(big.title).toBeCloseTo(normal.title * 0.65, 1);
+    expect(big.button).toBeCloseTo(normal.button * 0.65, 1);
+    expect(big.segment).toBeCloseTo(normal.segment * 0.65, 1);
+    expect(big.task).toBe(normal.task);
+  },
+);
+
+test(
+  "phone: bar names that don't fit leave only the icons, the open tab keeping its name",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser, 320);
+    // (The Inbox: a place in the bar, so it has an open tab)
+    await setUp(a, user('bar'));
+    await touchAgain(a);
+    const row = a.locator('.pill-row');
+    const labels = row.locator('.pill-side .pill-label');
+    await expect(row.locator('.pill-here .pill-label')).toBeVisible();
+    await expect(row).not.toHaveAttribute('data-icons-only');
+
+    // Names as big as capped ones at Display size Largest and Font size 2× (~14 px on a ~260 px bar)
+    await a.evaluate(() => document.documentElement.style.setProperty('--pill-label', '17px'));
+    await expect(row).toHaveAttribute('data-icons-only', '');
+    const shown = await labels.evaluateAll((els) =>
+      els
+        .filter((el) => (el.parentElement as HTMLElement).offsetParent)
+        .map((el) => ({
+          here: el.parentElement!.classList.contains('pill-here'),
+          seen: getComputedStyle(el).visibility !== 'hidden',
+          text: el.textContent!.trim(),
+          left: el.getBoundingClientRect().left,
+          right: el.getBoundingClientRect().left + el.scrollWidth,
+        })),
+    );
+    const here = shown.filter((l) => l.here);
+    expect(here).toHaveLength(1);
+    expect(shown.filter((l) => l.seen)).toEqual(here.map((l) => ({ ...l, seen: true })));
+    // The open tab's name whole, on the screen.
+    expect(here[0]!.left).toBeGreaterThanOrEqual(0);
+    expect(here[0]!.right).toBeLessThanOrEqual(320);
+
+    // Room again: the names come back.
+    await a.evaluate(() => document.documentElement.style.removeProperty('--pill-label'));
+    await expect(row).not.toHaveAttribute('data-icons-only');
     await a.context().close();
-    return got;
-  };
-  const normal = await sizes();
-  // 1.2×: under the cap, everything as at 1× (the zoom alone grows it).
-  expect(await sizes(1.2)).toEqual(normal);
-  // 2×: the labels at 0.65 of their size (shown 1.3× under the zoom), the task's title as it is.
-  const big = await sizes(2);
-  expect(big.bar).toBeCloseTo(normal.bar * 0.65, 1);
-  expect(big.title).toBeCloseTo(normal.title * 0.65, 1);
-  expect(big.button).toBeCloseTo(normal.button * 0.65, 1);
-  expect(big.segment).toBeCloseTo(normal.segment * 0.65, 1);
-  expect(big.task).toBe(normal.task);
-});
-
-test("phone: bar names that don't fit leave only the icons, the open tab keeping its name", async ({
-  browser,
-}) => {
-  const a = await phone(browser, 320);
-  // (The Inbox: a place in the bar, so it has an open tab)
-  await setUp(a, user('bar'));
-  await touchAgain(a);
-  const row = a.locator('.pill-row');
-  const labels = row.locator('.pill-side .pill-label');
-  await expect(row.locator('.pill-here .pill-label')).toBeVisible();
-  await expect(row).not.toHaveAttribute('data-icons-only');
-
-  // Names as big as capped ones at Display size Largest and Font size 2× (~14 px on a ~260 px bar)
-  await a.evaluate(() => document.documentElement.style.setProperty('--pill-label', '17px'));
-  await expect(row).toHaveAttribute('data-icons-only', '');
-  const shown = await labels.evaluateAll((els) =>
-    els
-      .filter((el) => (el.parentElement as HTMLElement).offsetParent)
-      .map((el) => ({
-        here: el.parentElement!.classList.contains('pill-here'),
-        seen: getComputedStyle(el).visibility !== 'hidden',
-        text: el.textContent!.trim(),
-        left: el.getBoundingClientRect().left,
-        right: el.getBoundingClientRect().left + el.scrollWidth,
-      })),
-  );
-  const here = shown.filter((l) => l.here);
-  expect(here).toHaveLength(1);
-  expect(shown.filter((l) => l.seen)).toEqual(here.map((l) => ({ ...l, seen: true })));
-  // The open tab's name whole, on the screen.
-  expect(here[0]!.left).toBeGreaterThanOrEqual(0);
-  expect(here[0]!.right).toBeLessThanOrEqual(320);
-
-  // Room again: the names come back.
-  await a.evaluate(() => document.documentElement.style.removeProperty('--pill-label'));
-  await expect(row).not.toHaveAttribute('data-icons-only');
-  await a.context().close();
-});
+  },
+);
 
 // (gJnCcgLc: scrolled into a section, the pill showed the section instead of the list's title
 // when the two didn't fit together. The bar's quick switcher jumps between sections now.)
@@ -176,27 +180,29 @@ test("phone: scrolled into a section, the header's pill shows the list's title, 
   expect(await run('Quarterly planning with the whole team', 'Waiting for others')).toEqual(shown);
 });
 
-test("phone: a setting's value that doesn't fit beside its label goes under it, whole", async ({
-  browser,
-}) => {
-  const a = await phone(browser, 320);
-  await setUp(a, user('settings'));
-  await touchAgain(a);
-  await a.getByTestId('fab-places').tap();
-  await a.getByTestId('sidebar-account').filter({ visible: true }).first().tap();
-  await a.getByTestId('open-settings').tap();
-  await a.getByRole('tab', { name: 'General' }).tap();
-  const value = a.getByLabel('Time format');
-  // (The label's 10 letters' widths beside "Automatic (24-hour)" don't fit 320 px: it wraps.)
-  await expect(value).toContainText(/^Automatic \(/);
-  const fit = await value.evaluate((el) => {
-    const label = el.parentElement!.querySelector('label')!.getBoundingClientRect();
-    const text = el.querySelector('span')!;
-    return {
-      under: el.getBoundingClientRect().top >= label.bottom - 1,
-      whole: text.scrollWidth <= text.clientWidth,
-    };
-  });
-  expect(fit).toEqual({ under: true, whole: true });
-  await a.context().close();
-});
+test(
+  "phone: a setting's value that doesn't fit beside its label goes under it, whole",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser, 320);
+    await setUp(a, user('settings'));
+    await touchAgain(a);
+    await a.getByTestId('fab-places').tap();
+    await a.getByTestId('sidebar-account').filter({ visible: true }).first().tap();
+    await a.getByTestId('open-settings').tap();
+    await a.getByRole('tab', { name: 'General' }).tap();
+    const value = a.getByLabel('Time format');
+    // (The label's 10 letters' widths beside "Automatic (24-hour)" don't fit 320 px: it wraps.)
+    await expect(value).toContainText(/^Automatic \(/);
+    const fit = await value.evaluate((el) => {
+      const label = el.parentElement!.querySelector('label')!.getBoundingClientRect();
+      const text = el.querySelector('span')!;
+      return {
+        under: el.getBoundingClientRect().top >= label.bottom - 1,
+        whole: text.scrollWidth <= text.clientWidth,
+      };
+    });
+    expect(fit).toEqual({ under: true, whole: true });
+    await a.context().close();
+  },
+);

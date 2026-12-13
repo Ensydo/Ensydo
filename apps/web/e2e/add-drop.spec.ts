@@ -502,34 +502,36 @@ test("phone: + let go on the outline's New note spot adds a note there; on New t
   await ctx.close();
 });
 
-test('phone: the jump button steps aside with the bar while a task is open in place, and comes back with it (2wG5UzbB)', async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'e2e-jump-card');
-  const f = await fingers(ctx, a);
-  const button = a.getByTestId('jump-menu-button');
-  const bar = a.getByTestId('nav-bar');
-  // A long list: the button is there (more below).
-  await expect(button).toBeVisible();
+test(
+  'phone: the jump button steps aside with the bar while a task is open in place, and comes back with it (2wG5UzbB)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'e2e-jump-card');
+    const f = await fingers(ctx, a);
+    const button = a.getByTestId('jump-menu-button');
+    const bar = a.getByTestId('nav-bar');
+    // A long list: the button is there (more below).
+    await expect(button).toBeVisible();
 
-  // A task opened in place: the bar steps aside, and the button with it.
-  await f.tap(tasks(a).filter({ hasText: 'Backlog 2' }).getByTestId('task-title'));
-  await expect(a.getByTestId('inline-detail')).toBeVisible();
-  await expect(bar).toHaveAttribute('data-away');
-  await expect(button).toBeHidden();
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('inline-detail')).toHaveCount(0);
-  await barBack(a);
-  await expect(button).toBeVisible();
+    // A task opened in place: the bar steps aside, and the button with it.
+    await f.tap(tasks(a).filter({ hasText: 'Backlog 2' }).getByTestId('task-title'));
+    await expect(a.getByTestId('inline-detail')).toBeVisible();
+    await expect(bar).toHaveAttribute('data-away');
+    await expect(button).toBeHidden();
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('inline-detail')).toHaveCount(0);
+    await barBack(a);
+    await expect(button).toBeVisible();
 
-  // A new task's card, opened with +: the same.
-  await f.tap(a.getByTestId('fab-add'));
-  await expect(a.getByTestId('new-task-card')).toBeVisible();
-  await expect(bar).toHaveAttribute('data-away');
-  await expect(button).toBeHidden();
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
-  await barBack(a);
-  await expect(button).toBeVisible();
-  await ctx.close();
-});
+    // A new task's card, opened with +: the same.
+    await f.tap(a.getByTestId('fab-add'));
+    await expect(a.getByTestId('new-task-card')).toBeVisible();
+    await expect(bar).toHaveAttribute('data-away');
+    await expect(button).toBeHidden();
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+    await barBack(a);
+    await expect(button).toBeVisible();
+    await ctx.close();
+  },
+);

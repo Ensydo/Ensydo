@@ -58,30 +58,32 @@ async function open(a: Page, title: string) {
   return { sheet, covers: Number(await sheet.getAttribute('data-covers')) };
 }
 
-test('phone: a note’s sheet opens as tall as the note, at most three quarters, and a drag still takes it all the way up (oZtyoQIa)', async ({
-  browser,
-}) => {
-  const { ctx, a } = await notebook(browser);
+test(
+  'phone: a note’s sheet opens as tall as the note, at most three quarters, and a drag still takes it all the way up (oZtyoQIa)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await notebook(browser);
 
-  // Short: under what a task's sheet would take (SHEET_HALF, 62%), and all of it in sight.
-  const short = await open(a, 'Short one');
-  expect(short.covers).toBeLessThan(H * 0.62 - 40);
-  const scroller = short.sheet.locator('[data-sheet-scroll]');
-  const end = await scroller.evaluate((el) =>
-    Math.max(...[...el.children].map((c) => c.getBoundingClientRect().bottom)),
-  );
-  expect(end).toBeLessThanOrEqual(H + 1);
-  // A drag up from its top takes it all the way up, as a user does it.
-  const top = H - short.covers;
-  await touchDrag(a, 195, top + 12, 40, 300);
-  await expect(short.sheet).not.toHaveAttribute('data-half', '');
-  await settled(a);
-  expect(Number(await short.sheet.getAttribute('data-covers'))).toBeGreaterThan(H - 60);
-  await a.keyboard.press('Escape');
-  await expect(short.sheet).toBeHidden();
+    // Short: under what a task's sheet would take (SHEET_HALF, 62%), and all of it in sight.
+    const short = await open(a, 'Short one');
+    expect(short.covers).toBeLessThan(H * 0.62 - 40);
+    const scroller = short.sheet.locator('[data-sheet-scroll]');
+    const end = await scroller.evaluate((el) =>
+      Math.max(...[...el.children].map((c) => c.getBoundingClientRect().bottom)),
+    );
+    expect(end).toBeLessThanOrEqual(H + 1);
+    // A drag up from its top takes it all the way up, as a user does it.
+    const top = H - short.covers;
+    await touchDrag(a, 195, top + 12, 40, 300);
+    await expect(short.sheet).not.toHaveAttribute('data-half', '');
+    await settled(a);
+    expect(Number(await short.sheet.getAttribute('data-covers'))).toBeGreaterThan(H - 60);
+    await a.keyboard.press('Escape');
+    await expect(short.sheet).toBeHidden();
 
-  // Long: three quarters of the screen, no more.
-  const long = await open(a, 'Long one');
-  expect(Math.abs(long.covers - H * 0.75)).toBeLessThanOrEqual(2);
-  await ctx.close();
-});
+    // Long: three quarters of the screen, no more.
+    const long = await open(a, 'Long one');
+    expect(Math.abs(long.covers - H * 0.75)).toBeLessThanOrEqual(2);
+    await ctx.close();
+  },
+);

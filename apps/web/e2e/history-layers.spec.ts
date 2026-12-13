@@ -58,45 +58,50 @@ async function layers(page: Page, cdp: CDPSession) {
   return parts;
 }
 
-test('History with a long timeline, and search over it, stay a few composited layers', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    // A high-DPI screen (a Mac's: 2): Chromium scrolls the view on the compositor there, and
-    // a scroller of its own is where the rows' layers split up (at 1, 10 layers before too).
-    deviceScaleFactor: 2,
-    colorScheme: 'dark',
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-history-layers-${Date.now()}`, async (s) => {
-    const list = await s.list('Projects', {
-      tasks: Array.from({ length: 40 }, (_, i) => `Task ${i + 1}`),
+test(
+  'History with a long timeline, and search over it, stay a few composited layers',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      // A high-DPI screen (a Mac's: 2): Chromium scrolls the view on the compositor there, and
+      // a scroller of its own is where the rows' layers split up (at 1, 10 layers before too).
+      deviceScaleFactor: 2,
+      colorScheme: 'dark',
     });
-    // Comments on the newest too: search's recent tasks then say who commented, with an avatar.
-    for (let i = 31; i <= 40; i++)
-      await createComment(s.engine, list.tasks[`Task ${i}`]!, { body: 'Noted', author: s.userId });
-    s.open('/activity');
-  });
-  // One card per task and the list's own (vdCQhbAj); the cards come in a few at a time.
-  const cards = a.getByTestId('feed-card');
-  await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(41);
-  await expect(cards.first().locator('[data-slot=avatar]').first()).toBeVisible();
-  const cdp = await ctx.newCDPSession(a);
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-history-layers-${Date.now()}`, async (s) => {
+      const list = await s.list('Projects', {
+        tasks: Array.from({ length: 40 }, (_, i) => `Task ${i + 1}`),
+      });
+      // Comments on the newest too: search's recent tasks then say who commented, with an avatar.
+      for (let i = 31; i <= 40; i++)
+        await createComment(s.engine, list.tasks[`Task ${i}`]!, {
+          body: 'Noted',
+          author: s.userId,
+        });
+      s.open('/activity');
+    });
+    // One card per task and the list's own (vdCQhbAj); the cards come in a few at a time.
+    const cards = a.getByTestId('feed-card');
+    await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(41);
+    await expect(cards.first().locator('[data-slot=avatar]').first()).toBeVisible();
+    const cdp = await ctx.newCDPSession(a);
 
-  // About 130 before (two per row); 13 once a ring no longer blends.
-  const page = await layers(a, cdp);
-  expect.soft(page.length, page.join('\n')).toBeLessThanOrEqual(25);
+    // About 130 before (two per row); 13 once a ring no longer blends.
+    const page = await layers(a, cdp);
+    expect.soft(page.length, page.join('\n')).toBeLessThanOrEqual(25);
 
-  // Search over it: its recent tasks, each with who changed it last.
-  await a.getByTestId('sidebar-search').click();
-  const popup = a.getByTestId('search-dialog');
-  await expect(popup.getByTestId('search-input')).toBeFocused();
-  await expect(
-    popup.getByTestId('search-recent-change').locator('[data-slot=avatar]'),
-  ).not.toHaveCount(0);
-  await a.waitForTimeout(500);
-  const searching = await layers(a, cdp);
-  expect.soft(searching.length, searching.join('\n')).toBeLessThanOrEqual(30);
-  await ctx.close();
-});
+    // Search over it: its recent tasks, each with who changed it last.
+    await a.getByTestId('sidebar-search').click();
+    const popup = a.getByTestId('search-dialog');
+    await expect(popup.getByTestId('search-input')).toBeFocused();
+    await expect(
+      popup.getByTestId('search-recent-change').locator('[data-slot=avatar]'),
+    ).not.toHaveCount(0);
+    await a.waitForTimeout(500);
+    const searching = await layers(a, cdp);
+    expect.soft(searching.length, searching.join('\n')).toBeLessThanOrEqual(30);
+    await ctx.close();
+  },
+);

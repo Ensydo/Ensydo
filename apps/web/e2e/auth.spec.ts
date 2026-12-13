@@ -470,72 +470,74 @@ test('sign-up: offline at the code keeps the code; a taken address goes back to 
   await ctx.close();
 });
 
-test("start: the app's outline shows until the app is there, just the icon (and a spinner) before a login and on phones", async ({
-  browser,
-}) => {
-  // No service worker: it answers the app's files from its cache, where page.route can't hold them.
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
-  const a = await ctx.newPage();
-  await a.goto('/');
-  // Nobody logged in here yet: the icon, then the start screen.
-  await expect(a.locator('html')).toHaveAttribute('data-shell', 'icon');
-  await expect(a.locator('#boot-shell')).toHaveCount(0);
-  await setUp(a, `e2e-shell-${Date.now()}`);
-  await expect(a.locator('#boot-shell')).toHaveCount(0);
+test(
+  "start: the app's outline shows until the app is there, just the icon (and a spinner) before a login and on phones",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // No service worker: it answers the app's files from its cache, where page.route can't hold them.
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const a = await ctx.newPage();
+    await a.goto('/');
+    // Nobody logged in here yet: the icon, then the start screen.
+    await expect(a.locator('html')).toHaveAttribute('data-shell', 'icon');
+    await expect(a.locator('#boot-shell')).toHaveCount(0);
+    await setUp(a, `e2e-shell-${Date.now()}`);
+    await expect(a.locator('#boot-shell')).toHaveCount(0);
 
-  // The outline stands in until the app's code has something to show. A known device doesn't
-  // wait for the server (the offline-first start), so holding /api/me let the app come within a
-  // frame or two and the outline was gone before it was looked at (HPV0P0mT). The app's code
-  // (SvelteKit's entry files) is held instead, while `held` is. One route for the whole test:
-  // unrouting while a file was held let it go under the handler ("Route is already handled").
-  let held = Promise.resolve();
-  await a.route(
-    (url) => url.pathname.startsWith('/_app/immutable/entry/'),
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-  );
-  /** Reloads with the app's code held back; the returned function lets it come. */
-  const reloadWithoutCode = async () => {
-    let release = () => {};
-    held = new Promise<void>((resolve) => (release = resolve));
-    // Not until `load`, which may wait for the held files.
-    await a.reload({ waitUntil: 'domcontentloaded' });
-    return release;
-  };
+    // The outline stands in until the app's code has something to show. A known device doesn't
+    // wait for the server (the offline-first start), so holding /api/me let the app come within a
+    // frame or two and the outline was gone before it was looked at (HPV0P0mT). The app's code
+    // (SvelteKit's entry files) is held instead, while `held` is. One route for the whole test:
+    // unrouting while a file was held let it go under the handler ("Route is already handled").
+    let held = Promise.resolve();
+    await a.route(
+      (url) => url.pathname.startsWith('/_app/immutable/entry/'),
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+    /** Reloads with the app's code held back; the returned function lets it come. */
+    const reloadWithoutCode = async () => {
+      let release = () => {};
+      held = new Promise<void>((resolve) => (release = resolve));
+      // Not until `load`, which may wait for the held files.
+      await a.reload({ waitUntil: 'domcontentloaded' });
+      return release;
+    };
 
-  // Known here: the outline (rows, the sidebar) until the app is there.
-  let release = await reloadWithoutCode();
-  await expect(a.locator('html')).toHaveAttribute('data-shell', 'app');
-  await expect(a.locator('#boot-shell .bs-row').first()).toBeVisible();
-  await expect(a.locator('#boot-shell .bs-side')).toBeVisible();
-  // Then the app starts from cold (its code, the unlock): on a busy runner more than the default
-  // 5 s (3dQtkB9A). How long a start takes isn't what this test is about.
-  release();
-  await expect(a.getByTestId('list').first()).toBeVisible({ timeout: 15_000 });
-  await expect(a.locator('#boot-shell')).toHaveCount(0);
+    // Known here: the outline (rows, the sidebar) until the app is there.
+    let release = await reloadWithoutCode();
+    await expect(a.locator('html')).toHaveAttribute('data-shell', 'app');
+    await expect(a.locator('#boot-shell .bs-row').first()).toBeVisible();
+    await expect(a.locator('#boot-shell .bs-side')).toBeVisible();
+    // Then the app starts from cold (its code, the unlock): on a busy runner more than the default
+    // 5 s (3dQtkB9A). How long a start takes isn't what this test is about.
+    release();
+    await expect(a.getByTestId('list').first()).toBeVisible({ timeout: 15_000 });
+    await expect(a.locator('#boot-shell')).toHaveCount(0);
 
-  // Phones: a splash, the icon in the middle.
-  await a.setViewportSize({ width: 412, height: 860 });
-  release = await reloadWithoutCode();
-  const icon = a.locator('#boot-shell .bs-splash img');
-  await expect(icon).toBeVisible();
-  await expect(a.locator('#boot-shell .bs-row').first()).toBeHidden();
-  // A start that takes a while: a spinner fades in under the icon, which stays in the middle.
-  // (Reduced motion, as in the config: it breathes, so fully there at each breath's top.)
-  const spin = a.locator('#boot-shell .bs-spin');
-  await expect
-    .poll(() => spin.evaluate((el) => Number(getComputedStyle(el).opacity)), { intervals: [50] })
-    .toBeGreaterThan(0.9);
-  const [iconBox, spinBox] = [await icon.boundingBox(), await spin.boundingBox()];
-  expect(spinBox!.y).toBeGreaterThan(iconBox!.y + iconBox!.height);
-  expect(Math.abs(spinBox!.x + spinBox!.width / 2 - 206)).toBeLessThan(1);
-  expect(Math.abs(iconBox!.y + iconBox!.height / 2 - 430)).toBeLessThan(1);
-  release();
-  await expect(a.locator('#boot-shell')).toHaveCount(0, { timeout: 15_000 });
-  await ctx.close();
-});
+    // Phones: a splash, the icon in the middle.
+    await a.setViewportSize({ width: 412, height: 860 });
+    release = await reloadWithoutCode();
+    const icon = a.locator('#boot-shell .bs-splash img');
+    await expect(icon).toBeVisible();
+    await expect(a.locator('#boot-shell .bs-row').first()).toBeHidden();
+    // A start that takes a while: a spinner fades in under the icon, which stays in the middle.
+    // (Reduced motion, as in the config: it breathes, so fully there at each breath's top.)
+    const spin = a.locator('#boot-shell .bs-spin');
+    await expect
+      .poll(() => spin.evaluate((el) => Number(getComputedStyle(el).opacity)), { intervals: [50] })
+      .toBeGreaterThan(0.9);
+    const [iconBox, spinBox] = [await icon.boundingBox(), await spin.boundingBox()];
+    expect(spinBox!.y).toBeGreaterThan(iconBox!.y + iconBox!.height);
+    expect(Math.abs(spinBox!.x + spinBox!.width / 2 - 206)).toBeLessThan(1);
+    expect(Math.abs(iconBox!.y + iconBox!.height / 2 - 430)).toBeLessThan(1);
+    release();
+    await expect(a.locator('#boot-shell')).toHaveCount(0, { timeout: 15_000 });
+    await ctx.close();
+  },
+);
 
 test('start: a server that does not answer the login check holds a known user up a few seconds at most', async ({
   browser,
