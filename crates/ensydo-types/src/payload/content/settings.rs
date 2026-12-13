@@ -1,6 +1,7 @@
 //! Settings that follow the user to every device.
 
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, Unexpected};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::super::Extra;
 use crate::js::Record;
@@ -81,8 +82,10 @@ pub struct Showcase {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanHours {
     /// Start ("HH:mm").
+    #[serde(deserialize_with = "hh_mm")]
     pub from: String,
     /// End ("HH:mm"; "24:00" is the day's end).
+    #[serde(deserialize_with = "hh_mm_or_end")]
     pub to: String,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -281,7 +284,12 @@ pub struct SettingsFields {
     )]
     pub calendar_hidden: Option<Vec<String>>,
     /// The calendar's planning hours per weekday, Sunday first.
-    #[serde(default, rename = "planHours", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "planHours",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "week"
+    )]
     pub plan_hours: Option<Vec<Option<PlanHours>>>,
     /// What the Habits page hides, by key.
     #[serde(
@@ -331,4 +339,68 @@ pub struct SettingsFields {
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// `/^([01]\d|2[0-3]):[0-5]\d$/`: a time of day, "00:00" to "23:59".
+fn is_hh_mm(s: &str) -> bool {
+    match s.as_bytes() {
+        [h1, h2, b':', m1, m2] => {
+            let hour = matches!(h1, b'0' | b'1') && h2.is_ascii_digit()
+                || *h1 == b'2' && matches!(h2, b'0'..=b'3');
+            hour && matches!(m1, b'0'..=b'5') && m2.is_ascii_digit()
+        }
+        _ => false,
+    }
+}
+
+fn hh_mm<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let s = String::deserialize(d)?;
+    if is_hh_mm(&s) {
+        Ok(s)
+    } else {
+        Err(D::Error::invalid_value(
+            Unexpected::Str(&s),
+            &"a time HH:mm",
+        ))
+    }
+}
+
+/// `/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/`
+fn hh_mm_or_end<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let s = String::deserialize(d)?;
+    if is_hh_mm(&s) || s == "24:00" {
+        Ok(s)
+    } else {
+        Err(D::Error::invalid_value(
+            Unexpected::Str(&s),
+            &"a time HH:mm or 24:00",
+        ))
+    }
+}
+
+/// `v.length(7)`: a day each, Sunday first.
+fn week<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<Option<PlanHours>>>, D::Error> {
+    let days = Vec::<Option<PlanHours>>::deserialize(d)?;
+    if days.len() == 7 {
+        Ok(Some(days))
+    } else {
+        Err(D::Error::invalid_length(days.len(), &"7 days"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_hh_mm;
+
+    #[test]
+    fn times_of_day_as_the_ts_regex() {
+        for ok in ["00:00", "08:30", "19:59", "20:00", "23:59"] {
+            assert!(is_hh_mm(ok), "{ok}");
+        }
+        for bad in [
+            "24:00", "8:00", "25:00", "12:60", "12:5", "1200", " 12:00", "２3:00",
+        ] {
+            assert!(!is_hh_mm(bad), "{bad}");
+        }
+    }
 }

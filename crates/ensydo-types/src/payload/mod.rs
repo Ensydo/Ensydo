@@ -176,8 +176,9 @@ pub const PAYLOAD_TYPES: [&str; 30] = [
 ///
 /// # Errors
 /// [`PayloadError::Unsupported`] for another schema version or an unknown type (a newer
-/// client's: keep the record), [`PayloadError::Invalid`] for anything else that doesn't parse.
-pub fn parse_payload(json: &str) -> Result<Payload, PayloadError> {
+/// client's: keep the record), [`PayloadError::Invalid`] for anything else that doesn't parse,
+/// timestamps more than a year ahead of `now` (ms, TS's `Date.now()`) included.
+pub fn parse_payload(json: &str, now: i64) -> Result<Payload, PayloadError> {
     let raw: Value = serde_json::from_str(json)?;
     if let Some(schema) = raw.get("schema").and_then(Value::as_f64) {
         #[expect(
@@ -197,6 +198,7 @@ pub fn parse_payload(json: &str) -> Result<Payload, PayloadError> {
         let shown = kind.map_or_else(|| "undefined".to_owned(), Value::to_string);
         return Err(PayloadError::Unsupported(format!("type {shown}")));
     }
+    let _ahead = crate::js::hlc::Ahead::of(now);
     Ok(serde_json::from_value(raw)?)
 }
 
@@ -204,15 +206,61 @@ pub fn parse_payload(json: &str) -> Result<Payload, PayloadError> {
 mod tests {
     use super::*;
 
+    /// 2025-09-09, a little after the wall time of the timestamps below.
+    const NOW: i64 = 1_757_400_000_000;
+
+    fn with_t(t: &str) -> String {
+        format!(
+            r#"{{"type":"section","schema":4,"t":"{t}","ts":{{"name":"{t}"}},"fields":{{"name":"n","order":"a"}}}}"#
+        )
+    }
+
+    #[test]
+    fn timestamps_are_hlcs_not_far_ahead() {
+        let wall = |ms: i64| {
+            let mut digits = String::new();
+            let mut n = ms;
+            for _ in 0..9 {
+                let d = u32::try_from(n % 36).unwrap_or(0);
+                digits.insert(0, char::from_digit(d, 36).unwrap_or('0'));
+                n /= 36;
+            }
+            format!("{digits}000dev1")
+        };
+        let day = 86_400_000;
+        assert!(parse_payload(&with_t(&wall(NOW + 30 * day)), NOW).is_ok());
+        assert!(parse_payload(&with_t(&wall(NOW + 366 * day)), NOW).is_ok());
+        for bad in [
+            "not-an-hlc".to_owned(),
+            "0mfxb1ib5000".to_owned(),
+            format!("0mfxb1ib5000{}", "a".repeat(33)),
+            "0mfxb1ib5000Dev1".to_owned(),
+            wall(NOW + 366 * day + 1),
+            wall(NOW + 400 * day),
+        ] {
+            assert!(
+                matches!(
+                    parse_payload(&with_t(&bad), NOW),
+                    Err(PayloadError::Invalid(_))
+                ),
+                "{bad}"
+            );
+        }
+        let bad_ts = r#"{"type":"section","schema":4,"t":"0mfxb1ib5000dev1","ts":{"name":"zzzzzzzzzzzzzaa"},"fields":{"name":"n","order":"a"}}"#;
+        assert!(parse_payload(bad_ts, NOW).is_err());
+        // The limit holds only inside parse_payload.
+        assert!(serde_json::from_str::<Hlc>(r#""zzzzzzzzzzzzzaa""#).is_ok());
+    }
+
     #[test]
     fn another_schema_or_type_is_unsupported() {
         for json in [
-            r#"{"type":"item","schema":5,"t":"x","fields":{}}"#,
+            r#"{"type":"item","schema":5,"t":"0mfxb1ib5000dev1","fields":{}}"#,
             r#"{"type":"gadget","schema":4}"#,
             r#"{"schema":4}"#,
         ] {
             assert!(
-                matches!(parse_payload(json), Err(PayloadError::Unsupported(_))),
+                matches!(parse_payload(json, NOW), Err(PayloadError::Unsupported(_))),
                 "{json}"
             );
         }
@@ -221,12 +269,12 @@ mod tests {
     #[test]
     fn a_broken_payload_is_invalid() {
         for json in [
-            r#"{"type":"item","schema":4,"t":"x","fields":{"order":"a"}}"#,
-            r#"{"type":"list","schema":"4","t":"x","fields":{"name":"n","order":"a"}}"#,
+            r#"{"type":"item","schema":4,"t":"0mfxb1ib5000dev1","fields":{"order":"a"}}"#,
+            r#"{"type":"list","schema":"4","t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a"}}"#,
             "[",
         ] {
             assert!(
-                matches!(parse_payload(json), Err(PayloadError::Invalid(_))),
+                matches!(parse_payload(json, NOW), Err(PayloadError::Invalid(_))),
                 "{json}"
             );
         }
@@ -235,11 +283,12 @@ mod tests {
     #[test]
     fn unknown_keys_outside_fields_are_dropped() {
         let p = parse_payload(
-            r#"{"type":"section","schema":4,"t":"x","fields":{"name":"n","order":"a"},"z":1}"#,
+            r#"{"type":"section","schema":4,"t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a"},"z":1}"#,
+            NOW,
         );
         assert_eq!(
             serde_json::to_string(&p.unwrap()).unwrap(),
-            r#"{"type":"section","schema":4,"t":"x","fields":{"name":"n","order":"a"}}"#
+            r#"{"type":"section","schema":4,"t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a"}}"#
         );
     }
 }
