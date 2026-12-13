@@ -184,8 +184,11 @@ test('narrower desktop window: the task opens in a side panel with the desktop l
   await tasks(a).filter({ hasText: 'In the panel' }).getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
   await expect(detail).toBeVisible();
-  // Desktop menus (Move to in ⋯, tags in a popover), not the phone's sheets.
-  await expect(detail.getByTestId('detail-place')).toHaveCount(0);
+  // Desktop menus (Move to from the place and in ⋯, tags in a popover), not the phone's sheets.
+  await detail.getByTestId('detail-place').click();
+  await expect(a.getByTestId('move-menu')).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(a.getByTestId('move-menu')).toHaveCount(0);
   await detail.getByTestId('detail-more').click();
   await a.getByTestId('more-move').click();
   await expect(a.getByRole('menuitem', { name: 'Inbox' })).toBeVisible();
@@ -458,7 +461,8 @@ test('in place in a short window: an opened card comes into view, a closed one l
   const body = card.locator('[contenteditable=true]').first();
   await body.click();
   for (let i = 0; i < 20; i++) await a.keyboard.press('Enter');
-  // However tall, it fits in the list; scrolled inside, its title row and its bottom row stay.
+  // However tall, it fits in the list; scrolled inside, its title (stuck at the top, cut to its
+  // first line) and its bottom row stay.
   await expect(card).toBeInViewport({ ratio: 1 });
   const scroller = (await a
     .getByTestId('section-tasks')
@@ -466,7 +470,7 @@ test('in place in a short window: an opened card comes into view, a closed one l
     .evaluate((el) => el.closest('.overflow-y-auto')!.getBoundingClientRect().top))!;
   await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThanOrEqual(scroller);
   await card.getByTestId('inline-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await expect(card.getByRole('textbox', { name: 'Title' })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole('textbox', { name: 'Title' })).toBeInViewport();
   await expect(card.getByTestId('detail-more')).toBeInViewport({ ratio: 1 });
   await a.getByTestId('section-tasks').evaluate((el) => {
     const list = el.closest<HTMLElement>('.overflow-y-auto')!;
