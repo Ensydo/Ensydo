@@ -289,6 +289,44 @@ describe('sync', () => {
     );
   });
 
+  it("never sends a list's members a copy of one of its records made in another list by someone outside it", async () => {
+    // Mallory was in Alice's list (or has its read-only link): she knows its IDs, and she shares
+    // another list with Alice and Bob.
+    const [alice, bob, mallory] = [await loggedIn(), await loggedIn(), await loggedIn()];
+    const list = randomUUID();
+    const item = randomUUID();
+    await pushRecords(alice, [rec(list, list, 'list'), rec(list, item, 'real item')]);
+    const shared = randomUUID();
+    await pushRecords(mallory, [rec(shared, shared, 'shared')]);
+    await sql`insert into space_members (space_id, user_id, role)
+      values (${shared}, ${alice.userId}, 'editor'), (${shared}, ${bob.userId}, 'editor')`;
+
+    const res = await pushRecords(mallory, [rec(shared, item, 'fake')]);
+    expect(res.accepted.map((a) => a.id)).toEqual([item]);
+    const copy = (r: PullResponse) => r.records.find((x) => x.id === item && x.space_id === shared);
+    // Alice's devices get only her own list's record; Bob, who isn't in it, gets the copy.
+    const pulled = await pullRecords(alice);
+    expect(pulled.records.filter((r) => r.id === item)).toEqual([
+      expect.objectContaining({ space_id: list, ciphertext: sealed('real item') }),
+    ]);
+    expect(copy(await pullRecords(bob))?.ciphertext).toEqual(sealed('fake'));
+    // Changed later: still not sent to her, while her cursor moves past it.
+    const seq = res.accepted[0]!.seq;
+    const changed = await pushRecords(mallory, [rec(shared, item, 'fake 2', seq)]);
+    const again = await pullRecords(alice, pulled.cursors);
+    expect(copy(again)).toBeUndefined();
+    expect(again.cursors[shared]).toBe(changed.accepted[0]!.seq);
+    expect(copy(await pullRecords(bob))?.ciphertext).toEqual(sealed('fake 2'));
+    // A copy whose original is gone (only a tombstone left) is a plain record.
+    const other = randomUUID();
+    await pushRecords(alice, [rec(list, other, 'gone soon')]);
+    await pushRaw(alice, { records: [], purges: [{ space_id: list, id: other }] });
+    await pushRecords(mallory, [rec(shared, other, 'new')]);
+    expect(
+      (await pullRecords(alice)).records.find((r) => r.id === other && r.space_id === shared),
+    ).toBeTruthy();
+  });
+
   it('lets personal spaces share an ID (every member keeps a list key under the same ID)', async () => {
     const alice = await loggedIn();
     const bob = await loggedIn();

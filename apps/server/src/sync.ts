@@ -182,6 +182,26 @@ async function lastSeqs(
 }
 
 /**
+ * Of these records, the IDs of shadowed ones (created under the ID of another list's record, by
+ * someone outside that list: push) whose original is in a list the user is in: the user's devices
+ * would show the copy in its place, whichever came first. Their cursors still move past them.
+ */
+async function originalsSeen(
+  sql: Sql,
+  userId: string,
+  rows: { id: string; ciphertext: Buffer | null; shadowed: boolean }[],
+): Promise<Set<string>> {
+  const ids = [...new Set(rows.filter((r) => r.shadowed && r.ciphertext).map((r) => r.id))];
+  if (!ids.length) return new Set();
+  const found = await sql<{ id: string }[]>`
+    select distinct o.id from records o
+    join spaces s on s.id = o.space_id and s.kind <> 'personal'
+    join space_members m on m.space_id = o.space_id and m.user_id = ${userId}
+    where o.id in ${sql(ids)} and not o.shadowed and o.ciphertext is not null`;
+  return new Set(found.map((r) => r.id));
+}
+
+/**
  * Returns records newer than the client's cursor in each space the user belongs to, up to
  * `limit` in total and `maxBytes` of ciphertext (at least one record): the personal space first
  * (it holds the keys every other space's records need, so a new device can show them as they
@@ -255,7 +275,7 @@ export async function pull(
   // The page's keys come first (a few rows per space off the (space_id, seq) index), then only
   // the page's rows are read in full, as far as they fit in maxBytes (the sizes come from the
   // column headers, so rows past that aren't read).
-  const rows = await sql<(Row & { ord: number; page_rows: number })[]>`
+  const rows = await sql<(Row & { ord: number; page_rows: number; shadowed: boolean })[]>`
     with c as (
       select * from unnest(${ids}::uuid[], ${ids.map((id) => cursors[id]!)}::bigint[])
         with ordinality as t(space_id, cursor, ord)
@@ -269,21 +289,22 @@ export async function pull(
       order by c.ord, k.seq limit ${limit + 1}
     ), sized as (
       select r.space_id, r.id, r.key_id, r.seq, r.ciphertext, r.trashed_at is not null as trashed,
-        p.ord,
+        r.shadowed, p.ord,
         count(*) over () as page_rows,
         coalesce(sum(octet_length(r.ciphertext)) over (
           order by p.ord, p.seq rows between unbounded preceding and 1 preceding), 0) as before
       from page p join records r on r.space_id = p.space_id and r.id = p.id
     )
-    select space_id, id, key_id, seq, ciphertext, trashed, ord, page_rows::int from sized
+    select space_id, id, key_id, seq, ciphertext, trashed, shadowed, ord, page_rows::int from sized
     where before < ${maxBytes}
     order by ord, seq`;
   const page = rows.slice(0, limit);
+  const hidden = await originalsSeen(sql, userId, page);
   const records: ServerRecord[] = [];
   const purged: PurgedRecord[] = [];
   for (const r of page) {
-    if (r.ciphertext) records.push(toServerRecord(r));
-    else purged.push(toPurged(r));
+    if (!r.ciphertext) purged.push(toPurged(r));
+    else if (!(r.shadowed && hidden.has(r.id))) records.push(toServerRecord(r));
     cursors[r.space_id] = r.seq;
   }
   // Once the page is full, every space after the last one in it counts as more to come.
@@ -447,21 +468,26 @@ export async function push(
     const writes = full.size ? live.filter((r) => !full.has(r.space_id)) : live;
 
     // A new record in a shared space under an ID another one already has, from a member of that
-    // one: dropped (see below). Someone outside it can't know its random IDs; a backup restored
-    // into a new account brings the old account's IDs along, and dropping those lost its tasks on
-    // every other device (JxVDSxy0).
+    // one who can't edit it: dropped (see below). From someone outside it: written, but shadowed
+    // (pull never sends it to a member of the other one). Outsiders may know its IDs (a former
+    // member, a read-only link), and a backup restored into a new account brings the old account's
+    // IDs along: dropping those lost its tasks on every other device (JxVDSxy0).
     const clashes = new Set<string>();
+    const shadowed = new Set<string>();
     const creates = writes.filter(
       (r) => !current.has(`${r.space_id}/${r.id}`) && byId.get(r.space_id)!.kind !== 'personal',
     );
     if (creates.length) {
-      const found = await tx<{ id: string; role: string | null }[]>`
-        select r.id, m.role from records r
+      const found = await tx<{ id: string; role: string | null; live: boolean }[]>`
+        select r.id, m.role, r.ciphertext is not null as live from records r
         join spaces s on s.id = r.space_id and s.kind <> 'personal'
-        join space_members m on m.space_id = r.space_id and m.user_id = ${userId}
+        left join space_members m on m.space_id = r.space_id and m.user_id = ${userId}
         where r.id in ${tx([...new Set(creates.map((r) => r.id))])}`;
-      for (const row of found)
-        if (row.role !== 'owner' && row.role !== 'editor') clashes.add(row.id);
+      for (const row of found) {
+        if (row.role === 'owner' || row.role === 'editor') continue;
+        if (row.role) clashes.add(row.id);
+        else if (row.live) shadowed.add(row.id);
+      }
     }
 
     const accepted: PushResponse['accepted'] = [];
@@ -499,9 +525,9 @@ export async function push(
           ? 'keep'
           : 'set';
       const [written] = await tx<{ seq: number; trashed: boolean }[]>`
-        insert into records (space_id, id, key_id, seq, ciphertext, fixed, trashed_at)
+        insert into records (space_id, id, key_id, seq, ciphertext, fixed, trashed_at, shadowed)
         values (${r.space_id}, ${r.id}, ${r.key_id}, ${nextSeq(r.space_id)}, ${ciphertext},
-          ${fixed}, case when ${mark}::text = 'set' then now() end)
+          ${fixed}, case when ${mark}::text = 'set' then now() end, ${!row && shadowed.has(r.id)})
         on conflict (space_id, id) do update
           set key_id = excluded.key_id, seq = excluded.seq, ciphertext = excluded.ciphertext,
             trashed_at = case ${mark}::text
