@@ -51,7 +51,31 @@ function setup(o: { dry?: boolean } = {}) {
     log: (l) => logs.push(l),
     sleep: async () => {},
   };
-  return { f, rp, out, logs, gh, ctx };
+  /** A finished release: the tag on HEAD (or `sha`) and its published release. */
+  const released = (tag: string, sha = rp.git('rev-parse', 'HEAD')) => {
+    rp.git('tag', tag, sha);
+    f.state.refs[`refs/tags/${tag}`] = sha;
+    f.state.releases.unshift({
+      id: f.state.releases.length + 1,
+      tag_name: tag,
+      name: `ensydo ${tag.slice(1)}`,
+      body: '',
+      prerelease: false,
+      draft: false,
+      target_commitish: sha,
+      assets: [],
+    });
+  };
+  return { f, rp, out, logs, gh, ctx, released };
+}
+
+/** An extension build (dist/manifest.json and the zip), for `extension`. */
+function extDir(v = '1.2.0') {
+  const dir = mkdtempSync(join(tmpdir(), 'ext-'));
+  mkdirSync(join(dir, 'dist'));
+  writeFileSync(join(dir, 'dist/manifest.json'), JSON.stringify({ version: v }));
+  writeFileSync(join(dir, 'ensydo-extension.zip'), 'zip');
+  return dir;
 }
 
 describe('notPassed', () => {
@@ -141,9 +165,9 @@ describe('heldBy', () => {
 
 describe('version', () => {
   it("picks main's newest commit whose own runs passed, and its version", async () => {
-    const { f, rp, out, logs, ctx } = setup();
+    const { f, rp, out, logs, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     const c = rp.commit('feat: three');
     f.state.runs.push(
@@ -162,9 +186,9 @@ describe('version', () => {
   });
 
   it('nothing qualifies: release=false, no error', async () => {
-    const { f, rp, out, ctx } = setup();
+    const { f, rp, out, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     f.state.runs.push(run({ head_sha: b, conclusion: 'failure' }));
     expect(await r.version(ctx)).toBeNull();
@@ -172,18 +196,18 @@ describe('version', () => {
   });
 
   it('nothing since the last release', async () => {
-    const { rp, out, logs, ctx } = setup();
+    const { rp, out, logs, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     expect(await r.version(ctx)).toBeNull();
     expect(out.release).toBe('false');
     expect(logs.join('\n')).toMatch(/main is at v0.1.0/);
   });
 
   it("passes over a commit whose release tool isn't the workflow's (GITHUB_SHA)", async () => {
-    const { f, rp, out, logs, ctx } = setup();
+    const { f, rp, out, logs, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     mkdirSync(join(rp.dir, 'packages/release/src'), { recursive: true });
     writeFileSync(join(rp.dir, 'packages/release/src/gh-release.ts'), 'new');
@@ -206,9 +230,9 @@ describe('version', () => {
   });
 
   it('a misspelled NIGHTLY_HOLDS fails instead of holding nothing', async () => {
-    const { f, rp, ctx } = setup();
+    const { f, rp, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     f.state.runs.push(run({ head_sha: rp.commit('fix: two') }));
     await expect(
       r.version(ctx, '', { nightlies: ['.github/workflows/nightly.yml'] }),
@@ -216,9 +240,9 @@ describe('version', () => {
   });
 
   it('a red nightly holds the commits after it (NIGHTLY_HOLDS)', async () => {
-    const { f, rp, out, ctx } = setup();
+    const { f, rp, out, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     const c = rp.commit('fix: three');
     f.state.runs.push(
@@ -237,9 +261,9 @@ describe('version', () => {
   });
 
   it('a dispatched night counts like a scheduled one (the fallback trigger, hBz906fJ)', async () => {
-    const { f, rp, out, ctx } = setup();
+    const { f, rp, out, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     const c = rp.commit('fix: three');
     const night = { name: 'Nightly', path: '.github/workflows/nightly.yml' };
@@ -260,14 +284,14 @@ describe('version', () => {
   });
 
   it('a given commit: on main, newer than the last release, once its CI is green', async () => {
-    const { f, rp, out, ctx } = setup();
+    const { f, rp, out, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('feat!: two');
     f.state.runs.push(run({ head_sha: b }));
     expect(await r.version(ctx, b.slice(0, 7))).toBe('0.2.0');
     expect(out.sha).toBe(b);
-    rp.git('tag', 'v0.2.0', b);
+    released('v0.2.0', b);
     await expect(r.version(ctx, b)).rejects.toThrow(/nothing to release: v0.2.0 is/);
     rp.git('checkout', '-q', '-b', 'side');
     rp.git('commit', '-q', '--allow-empty', '-m', 'fix: x');
@@ -275,9 +299,9 @@ describe('version', () => {
   });
 
   it('a given commit with red CI is refused; a running one is waited for', async () => {
-    const { f, rp, ctx } = setup();
+    const { f, rp, ctx, released } = setup();
     rp.commit('feat: one');
-    rp.git('tag', 'v0.1.0');
+    released('v0.1.0');
     const b = rp.commit('fix: two');
     f.state.runs.push(run({ head_sha: b, conclusion: 'failure' }));
     await expect(r.version(ctx, b)).rejects.toThrow(/not releasing .*CI failure/);
@@ -288,6 +312,88 @@ describe('version', () => {
     };
     expect(await r.version(ctx, b)).toBe('0.1.1');
     expect(polls).toBe(2);
+  });
+});
+
+describe('no version is skipped after a failed run', () => {
+  const files = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rel-'));
+    writeFileSync(join(dir, 'a.apk'), 'apk');
+    return join(dir, 'a.apk');
+  };
+
+  it('a run red before the tag: the next one releases the same version, with a fresh draft', async () => {
+    const { f, rp, out, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    f.state.runs.push(run({ head_sha: b }));
+    expect(await r.version(ctx)).toBe('0.2.0');
+    // The gates passed: the draft and one file; then a build went red (no tag, nothing published).
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    await r.attach(ctx, 'v0.2.0', [files()], b);
+    expect(f.state.releases[0]).toMatchObject({ tag_name: 'v0.2.0', draft: true });
+    expect(f.state.refs['refs/tags/v0.2.0']).toBeUndefined();
+    // Nobody sees the draft: not as the tag's release, not as the latest.
+    expect(await ctx.gh.release('v0.2.0')).toBeNull();
+
+    // The next run, a commit later: the same version, the old draft replaced by its own.
+    const c = rp.commit('fix: three');
+    f.state.runs.push(run({ head_sha: c }));
+    expect(await r.version(ctx)).toBe('0.2.0');
+    expect(out).toMatchObject({ sha: c, tag: 'v0.2.0' });
+    await r.draft(ctx, c, 'v0.2.0', 'ghcr.io/o/r');
+    const drafts = f.state.releases.filter((x) => x.draft);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ target_commitish: c, assets: [] });
+    await r.attach(ctx, 'v0.2.0', [files()], c);
+    await r.tag(ctx, c, 'v0.2.0');
+    await r.publish(ctx, c, 'v0.2.0');
+    expect(await ctx.gh.release('v0.2.0')).toMatchObject({
+      draft: false,
+      make_latest: 'true',
+      target_commitish: c,
+      assets: [expect.objectContaining({ name: 'a.apk' })],
+    });
+  });
+
+  it('a run that stopped between the tag and publishing: the next one finishes that version', async () => {
+    const { f, rp, out, logs, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    f.state.runs.push(run({ head_sha: b }));
+    expect(await r.version(ctx)).toBe('0.2.0');
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    await r.tag(ctx, b, 'v0.2.0');
+    rp.git('tag', 'v0.2.0', b);
+    // publish never ran; meanwhile main moved on, with a change to the release tool.
+    mkdirSync(join(rp.dir, 'packages/release/src'), { recursive: true });
+    writeFileSync(join(rp.dir, 'packages/release/src/gh-release.ts'), 'new');
+    rp.git('add', '-A');
+    const c = rp.commit('feat: three');
+    f.state.runs.push(run({ head_sha: c }));
+    expect(await r.version(ctx)).toBe('0.2.0');
+    expect(out).toMatchObject({ release: 'true', sha: b, version: '0.2.0', tag: 'v0.2.0' });
+    expect(logs.join('\n')).toMatch(/v0.2.0 has a tag but no release/);
+    // A tool changed since: refused with what to do, not a run that fails at a step every 3 h.
+    await expect(r.version(ctx, '', { tool: c })).rejects.toThrow(
+      /v0.2.0 .* release tool isn't this workflow's .*git push --delete origin v0.2.0/,
+    );
+    // A commit by hand waits for it: releasing c now would skip 0.2.0.
+    await expect(r.version(ctx, c)).rejects.toThrow(/v0.2.0 .* has a tag but no release/);
+    expect(await r.version(ctx, b)).toBe('0.2.0');
+    // The rerun of the steps: the draft kept, the tag there, published.
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    expect(logs).toContain('v0.2.0 has its draft already (a rerun)');
+    await r.tag(ctx, b, 'v0.2.0');
+    await r.publish(ctx, b, 'v0.2.0');
+    expect(f.state.releases.filter((x) => x.tag_name === 'v0.2.0')).toMatchObject([
+      { draft: false, make_latest: 'true' },
+    ]);
+    // Then the next version follows it.
+    expect(await r.version(ctx)).toBe('0.3.0');
+    expect(out.sha).toBe(c);
   });
 });
 
@@ -305,36 +411,97 @@ describe('buildNumber', () => {
 });
 
 describe('the release', () => {
-  it('tags (a rerun on the same commit is fine), makes the release with its text', async () => {
-    const { f, rp, ctx, logs } = setup();
+  it('draft: the release with its text, unseen until publish; a rerun keeps it', async () => {
+    const { f, rp, ctx, gh } = setup();
     rp.commit('feat: one');
     rp.git('tag', 'v0.1.0');
     const b = rp.commit('feat: the new thing');
-    await r.tag(ctx, b, 'v0.2.0');
-    await r.tag(ctx, b, 'v0.2.0');
-    expect(logs).toContain(`v0.2.0 is on ${b.slice(0, 7)} already`);
-    rp.git('tag', 'v0.2.0', b);
-    await r.release(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
     const rel = f.state.releases[0]!;
-    expect(rel.name).toBe('ensydo 0.2.0');
+    expect(rel).toMatchObject({ draft: true, target_commitish: b, name: 'ensydo 0.2.0' });
     expect(rel.body).toMatch(/`ghcr\.io\/o\/r:0\.2\.0`/);
     expect(rel.body).toMatch(/https:\/\/github\.com\/o\/r\/tree\/main\/apps\/extension/);
     expect(rel.body).toMatch(/## Changes since v0.1.0\n\n[\s\S]*the new thing/);
     expect(rel.body.split('\n').at(-1)).toBe('ensydo-build: 2');
     // Not GitHub's "latest" before its files are there (S13 of the review before going public).
     expect(rel.make_latest).toBe('false');
-    await r.release(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    expect(f.state.refs['refs/tags/v0.2.0']).toBeUndefined();
+    expect(await gh.release('v0.2.0')).toBeNull();
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
     expect(f.state.releases).toHaveLength(1);
   });
 
-  it('latest: the release becomes the latest once its files are attached', async () => {
-    const { f, rp, ctx, logs } = setup();
-    const b = rp.commit('feat: one');
-    await r.release(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
-    await r.latest(ctx, 'v0.1.0');
-    expect(f.state.releases[0]!.make_latest).toBe('true');
-    expect(logs).toContain('v0.1.0 is the latest release');
-    await expect(r.latest(ctx, 'v9.9.9')).rejects.toThrow(/no release v9.9.9/);
+  it("draft: an earlier run's draft goes, other releases stay", async () => {
+    const { f, rp, ctx } = setup();
+    const a = rp.commit('feat: one');
+    const b = rp.commit('feat: two');
+    await r.draft(ctx, a, 'v0.1.0', 'ghcr.io/o/r');
+    await r.draft(ctx, a, 'v0.9.0', 'ghcr.io/o/r');
+    await r.extension(ctx, a, extDir());
+    // One made by hand (its text isn't the workflow's) stays.
+    f.state.releases.push({
+      id: 999,
+      tag_name: 'v1.0.0',
+      name: 'by hand',
+      body: 'notes',
+      prerelease: false,
+      draft: true,
+      target_commitish: a,
+      assets: [],
+    });
+    await r.draft(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
+    expect(f.state.releases.map((x) => [x.tag_name, x.draft, x.target_commitish])).toEqual([
+      ['v0.1.0', true, b],
+      ['extension', false, a],
+      ['v1.0.0', true, a],
+    ]);
+  });
+
+  it('draft and publish on a published release (a rerun after it) change nothing but latest', async () => {
+    const { f, rp, ctx, logs, released } = setup();
+    const a = rp.commit('feat: one');
+    released('v0.1.0');
+    await r.draft(ctx, a, 'v0.1.0', 'ghcr.io/o/r');
+    expect(logs).toContain('v0.1.0 is published already (a rerun)');
+    await r.publish(ctx, a, 'v0.1.0');
+    expect(f.state.releases).toMatchObject([{ draft: false, make_latest: 'true' }]);
+  });
+
+  it('tag and publish: only the draft of the commit, tagged', async () => {
+    const { f, rp, ctx } = setup();
+    const a = rp.commit('feat: one');
+    const b = rp.commit('feat: two');
+    await expect(r.tag(ctx, a, 'v0.1.0')).rejects.toThrow(/no release or draft v0.1.0 of/);
+    await r.draft(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
+    await expect(r.tag(ctx, a, 'v0.1.0')).rejects.toThrow(/not tagging it/);
+    await expect(r.publish(ctx, b, 'v0.1.0')).rejects.toThrow(/v0.1.0 is not there/);
+    f.state.refs['refs/tags/v0.1.0'] = a;
+    await expect(r.publish(ctx, b, 'v0.1.0')).rejects.toThrow(/v0.1.0 is on/);
+    await expect(r.publish(ctx, a, 'v0.1.0')).rejects.toThrow(/no draft v0.1.0 of/);
+    expect(f.state.releases[0]!.draft).toBe(true);
+    delete f.state.refs['refs/tags/v0.1.0'];
+    await r.tag(ctx, b, 'v0.1.0');
+    await r.publish(ctx, b, 'v0.1.0');
+    // Published first, then the latest (GitHub makes no draft the latest).
+    expect(f.calls.filter((c) => c.startsWith('PATCH'))).toHaveLength(2);
+    expect(f.state.releases[0]).toMatchObject({ draft: false, make_latest: 'true' });
+  });
+
+  it("a rerun of an older run doesn't touch a newer run's draft of the same version", async () => {
+    const { f, rp, ctx } = setup();
+    const a = rp.commit('feat: one');
+    const b = rp.commit('feat: two');
+    await r.draft(ctx, a, 'v0.1.0', 'ghcr.io/o/r');
+    await r.draft(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
+    const dir = mkdtempSync(join(tmpdir(), 'att-'));
+    writeFileSync(join(dir, 'a.apk'), 'one');
+    // Run a's "Re-run failed jobs": its draft is gone, b's stays as it is, nothing is tagged.
+    await expect(r.attach(ctx, 'v0.1.0', [join(dir, 'a.apk')], a)).rejects.toThrow(
+      /no release v0.1.0/,
+    );
+    await expect(r.tag(ctx, a, 'v0.1.0')).rejects.toThrow(/not tagging it/);
+    expect(f.state.releases).toMatchObject([{ target_commitish: b, assets: [] }]);
+    expect(f.state.refs['refs/tags/v0.1.0']).toBeUndefined();
   });
 
   it('attach: new files go up, one of the same name is replaced', async () => {
@@ -382,13 +549,13 @@ describe('the release', () => {
     const { f, rp, ctx, logs } = setup({ dry: true });
     rp.commit('feat: one');
     const b = rp.commit('fix: two');
-    await r.tag(ctx, b, 'v0.1.0');
-    await r.release(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
+    await r.draft(ctx, b, 'v0.1.0', 'ghcr.io/o/r');
     await r.attach(ctx, 'v0.1.0', ['/x/a.apk']);
-    await r.latest(ctx, 'v0.1.0');
+    await r.tag(ctx, b, 'v0.1.0');
+    await r.publish(ctx, b, 'v0.1.0');
     expect(f.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
     expect(logs.join('\n')).toMatch(/DRY: no release v0.1.0/);
-    expect(logs.join('\n')).toMatch(/would make it the latest/);
+    expect(logs.join('\n')).toMatch(/DRY: would publish the draft v0.1.0/);
   });
 
   it('extension: the rolling pre-release, made once then updated; a newer one stays', async () => {
@@ -423,6 +590,26 @@ describe('the release', () => {
     const a = rp.commit('feat: one');
     await r.wearStep(ctx, a, 'v0.1.0', 3000);
     expect(out).toEqual({ build: 'false', code: '100003000' });
+  });
+
+  it("wear: a draft's watch app doesn't count as released", async () => {
+    const { f, rp, ctx, out } = setup();
+    mkdirSync(join(rp.dir, 'apps/android/android/wear'), { recursive: true });
+    writeFileSync(join(rp.dir, 'apps/android/android/wear/build.gradle'), 'x');
+    rp.git('add', '-A');
+    const a = rp.commit('feat: watch');
+    f.state.releases.push({
+      id: 1,
+      tag_name: 'v0.1.0',
+      name: '',
+      body: '',
+      prerelease: false,
+      draft: true,
+      target_commitish: a,
+      assets: [{ id: 2, name: 'ensydo-0.1.0-abcdef0-wear.apk', url: '', browser_download_url: '' }],
+    });
+    await r.wearStep(ctx, a, 'v0.1.0', 5);
+    expect(out.build).toBe('true');
   });
 
   it('play: the bundles are read through the API', async () => {

@@ -10,14 +10,19 @@
  *                              the last release whose own checks all passed (`pick`), or
  *                              release=false when none does. With one: that commit (on main,
  *                              newer than the last release), once its CI is green (waits 30 min).
- *                              Outputs release, sha, version, tag, build.
- *   tag <sha> <tag>            the tag (a rerun on the same commit is fine)
- *   release <sha> <tag>        the release and its text (`ensydo-build: <n>` last: the server
- *                              offers its APK to phones by it, apps/server/src/releases.ts), not
- *                              yet GitHub's "latest": its files come after
- *   attach <tag> <file>…       the files onto the release (one of the same name is replaced)
- *   latest <tag>               the release becomes GitHub's "latest" (`releases/latest/download/…`),
- *                              once all its files are there
+ *                              When the latest tag has no release (its run stopped between the
+ *                              tag and publishing), that tag's commit and version again: a
+ *                              version is never skipped. Outputs release, sha, version, tag, build.
+ *   draft <sha> <tag>          the release as a draft, with its text (`ensydo-build: <n>` last:
+ *                              the server offers its APK to phones by it,
+ *                              apps/server/src/releases.ts); nobody sees it until `publish`.
+ *                              Deletes the drafts of runs that never published theirs
+ *   attach <sha> <tag> <file>… the files onto the release or the commit's draft (one of the same
+ *                              name is replaced)
+ *   tag <sha> <tag>            the tag, once the commit's draft has its files (a rerun on the
+ *                              same commit is fine)
+ *   publish <sha> <tag>        the draft, with every file on it, becomes the release and GitHub's
+ *                              "latest" (`releases/latest/download/…`); after `tag`
  *   wear <sha> <tag> <build>   whether to build the watch app: build=, code= (wear.ts)
  *   extension <sha>            apps/extension's builds as the rolling pre-release `extension`
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
@@ -200,6 +205,8 @@ export async function version(
   { main = 'origin/main', nightlies = [] as string[], tool = '' } = {},
 ): Promise<string | null> {
   const { git, log } = ctx;
+  const unfinished = await finish(ctx, commit, tool);
+  if (unfinished) return unfinished;
   let sha: string | null;
   if (commit) {
     sha = git.commit(commit);
@@ -236,7 +243,48 @@ export async function version(
   return v;
 }
 
+/**
+ * The latest tag's version again when that tag has no release: its run made the tag and stopped
+ * before `publish`. The next run releases it (the same commit, the same version) rather than
+ * the version after it, so no version is ever skipped. null when the latest tag has its release.
+ */
+async function finish(ctx: GhCtx, commit: string, tool: string): Promise<string | null> {
+  const { git, log } = ctx;
+  const latest = git.latestTag();
+  if (!latest || (await ctx.gh.release(latest))) return null;
+  const sha = git.commit(latest)!;
+  const short = sha.slice(0, 7);
+  // Its jobs would run its own (older) tool under this workflow (P90QCkU0): rather than a run
+  // that fails at a step every 3 h, a refusal that says what to do.
+  const differs = tool && sha !== tool ? toolDiff(git, sha, tool) : [];
+  if (differs.length)
+    throw new Refused(
+      `${latest} (${short}) has a tag but no release, and its release tool isn't this workflow's (${differs.slice(0, 3).join(', ')}): delete the tag (git push --delete origin ${latest}) and its draft, and the next run releases ${latest.slice(1)} anew`,
+    );
+  if (commit && git.commit(commit) !== sha)
+    throw new Refused(
+      `${latest} (${short}) has a tag but no release: release it first (Run workflow without a commit, or with ${short})`,
+    );
+  const v = latest.slice(1);
+  log(
+    `${latest} has a tag but no release (its run stopped before publishing): releasing ${short} as ${v} again`,
+  );
+  ctx.output('release', 'true');
+  ctx.output('sha', sha);
+  ctx.output('version', v);
+  ctx.output('tag', latest);
+  ctx.output('build', String(buildNumber(git, sha)));
+  return v;
+}
+
+/**
+ * The tag, once this commit's release or draft has every file (the job after `attach`): a rerun
+ * of an older run whose draft a newer one replaced mustn't tag its commit. A rerun on the same
+ * commit is fine.
+ */
 export async function tag(ctx: GhCtx, sha: string, tagName: string): Promise<void> {
+  if (!ctx.gh.dry && !(await releaseOrDraft(ctx.gh, tagName, sha)))
+    throw new Error(`no release or draft ${tagName} of ${sha.slice(0, 7)}: not tagging it`);
   const r = await ctx.gh.createTag(tagName, sha);
   ctx.log(
     r === 'there'
@@ -270,9 +318,27 @@ ${notes(o.git.commits(prev, sha))}
 ensydo-build: ${o.build}`;
 }
 
-export async function release(ctx: GhCtx, sha: string, tagName: string, image: string) {
-  const { gh } = ctx;
-  if (await gh.release(tagName)) return ctx.log(`${tagName} has its release already (a rerun)`);
+/**
+ * The release as a draft, with its text: the files go onto it, and nobody sees it (not the site,
+ * not the server's APK offer, not GitHub's list for anyone without push access) until `publish`
+ * at the end of the run. A draft has no tag yet. Drafts of runs that never published theirs
+ * (a red build, a newer commit since) are deleted; this run's own (a rerun) is kept.
+ */
+export async function draft(ctx: GhCtx, sha: string, tagName: string, image: string) {
+  const { gh, log } = ctx;
+  if (await gh.release(tagName)) return log(`${tagName} is published already (a rerun)`);
+  // Only the drafts this workflow made (its text ends in the build number), not one made by hand.
+  const drafts = (await gh.drafts()).filter(
+    (r) => /^v\d/.test(r.tag_name) && /\nensydo-build: \d+$/.test(r.body),
+  );
+  const mine = drafts.find((r) => r.tag_name === tagName && r.target_commitish === sha);
+  for (const d of drafts.filter((r) => r !== mine)) {
+    await gh.write('DELETE', `/releases/${d.id}`);
+    log(
+      `deleted the draft ${d.tag_name} (${(d.target_commitish ?? '').slice(0, 7)}) of a run that didn't publish it`,
+    );
+  }
+  if (mine) return log(`${tagName} has its draft already (a rerun)`);
   const body = releaseText(
     { git: ctx.git, web: gh.web, image, build: buildNumber(ctx.git, sha) },
     sha,
@@ -283,26 +349,50 @@ export async function release(ctx: GhCtx, sha: string, tagName: string, image: s
     target_commitish: sha,
     name: `ensydo ${tagName.slice(1)}`,
     body,
-    // Not "latest" until its files are attached (`latest`, the workflow's last job): the site links
-    // releases/latest/download/…, which would be a 404 meanwhile, or stay one when an attach fails.
+    draft: true,
     make_latest: 'false',
   });
-  ctx.log(`${gh.web}/releases/tag/${tagName}`);
+  log(`${tagName}: the draft is made`);
 }
 
-/** The release becomes GitHub's "latest", once every file is attached (release.yml's `latest`). */
-export async function latest(ctx: GhCtx, tagName: string): Promise<void> {
-  const { gh } = ctx;
-  const rel = await gh.release(tagName);
-  if (!rel) {
-    if (gh.dry)
-      return ctx.log(
-        `DRY: no release ${tagName} (not made in a dry run): would make it the latest`,
-      );
-    throw new Error(`no release ${tagName}`);
-  }
+/**
+ * The published release of a tag, else its draft (with `sha`: only the draft of that commit, not
+ * a newer run's draft of the same version), or null.
+ */
+async function releaseOrDraft(gh: GitHub, tagName: string, sha?: string) {
+  return (
+    (await gh.release(tagName)) ??
+    (await gh.drafts()).find(
+      (r) => r.tag_name === tagName && (!sha || r.target_commitish === sha),
+    ) ??
+    null
+  );
+}
+
+/**
+ * The draft becomes the release and GitHub's "latest" (the site links releases/latest/download/…),
+ * the run's last write: every file is on it, the tag is made (`tag`, with the Ensydo Bot's token;
+ * GitHub makes no tag of its own on a tag that exists), the images are pushed. A rerun after it
+ * finds the release published and only makes sure it's the latest.
+ */
+export async function publish(ctx: GhCtx, sha: string, tagName: string): Promise<void> {
+  const { gh, log } = ctx;
+  const at = await gh.tagSha(tagName);
+  if (at !== sha && !gh.dry)
+    throw new Error(
+      `${tagName} is ${at ? `on ${at.slice(0, 7)}` : 'not there'}, not on ${sha.slice(0, 7)}`,
+    );
+  if (gh.dry) return log(`DRY: would publish the draft ${tagName} as the latest release`);
+  const rel = await releaseOrDraft(gh, tagName, sha);
+  if (!rel) throw new Error(`no draft ${tagName} of ${sha.slice(0, 7)}`);
+  // Two writes: GitHub makes no draft the latest, so make_latest goes once it's published.
+  if (rel.draft) await gh.write('PATCH', `/releases/${rel.id}`, { draft: false });
   await gh.write('PATCH', `/releases/${rel.id}`, { make_latest: 'true' });
-  ctx.log(`${tagName} is the latest release`);
+  log(
+    rel.draft
+      ? `${gh.web}/releases/tag/${tagName}: published, the latest release`
+      : `${tagName} was published already (a rerun): it is the latest release`,
+  );
 }
 
 /**
@@ -311,9 +401,14 @@ export async function latest(ctx: GhCtx, tagName: string): Promise<void> {
  * a temporary name, the old one is deleted, the new one renamed, so a link is gone for a moment
  * at most.
  */
-export async function attach(ctx: GhCtx, tagName: string, files: string[]): Promise<void> {
+export async function attach(
+  ctx: GhCtx,
+  tagName: string,
+  files: string[],
+  sha?: string,
+): Promise<void> {
   const { gh } = ctx;
-  const rel = await gh.release(tagName);
+  const rel = await releaseOrDraft(gh, tagName, sha);
   if (!rel) {
     if (gh.dry)
       return ctx.log(
@@ -388,7 +483,8 @@ export async function wearStep(ctx: GhCtx, sha: string, tagName: string, build: 
     sha,
     tag: tagName,
     exists,
-    releases: exists ? await ctx.gh.releases() : [],
+    // Published ones only: a draft's watch app isn't out yet.
+    releases: exists ? (await ctx.gh.releases()).filter((r) => !r.draft) : [],
     changed: (from) => wear.changedSince(ctx.git, from, sha),
   });
   ctx.log(`watch app: ${d.build ? 'build' : 'skip'}: ${d.why}`);
@@ -447,14 +543,14 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     case 'tag':
       await tag(ctxOf(env), a[0]!, a[1]!);
       return 0;
-    case 'release':
-      await release(ctxOf(env), a[0]!, a[1]!, image());
+    case 'draft':
+      await draft(ctxOf(env), a[0]!, a[1]!, image());
       return 0;
     case 'attach':
-      await attach(ctxOf(env), a[0]!, a.slice(1));
+      await attach(ctxOf(env), a[1]!, a.slice(2), a[0]!);
       return 0;
-    case 'latest':
-      await latest(ctxOf(env), a[0]!);
+    case 'publish':
+      await publish(ctxOf(env), a[0]!, a[1]!);
       return 0;
     case 'wear':
       await wearStep(ctxOf(env), a[0]!, a[1]!, Number(a[2]));

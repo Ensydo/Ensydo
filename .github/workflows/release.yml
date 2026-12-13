@@ -12,20 +12,25 @@
 #   on that image (PRs run only the affected specs), `site` takes the website's pictures with it
 #   and builds the website image. The images that passed are the ones published, with only
 #   ENSYDO_VERSION added to the app's config.
-# - `tag` once all of that is green, so a red run leaves no tag; then `images` (ghcr.io, public,
-#   for self-hosters), `notes` (the GitHub release and its text, `ensydo-build: <n>` last:
-#   the server offers its APK to phones by it), `attach` (the files below onto the release, and
-#   the rolling pre-release `extension`), `play` (Google Play's internal tracks), and `latest` once
-#   every file is attached: the release is made with make_latest false, so
-#   `releases/latest/download/…` never points at a release without its files.
+# - `draft` once all of that is green: the GitHub release as a draft and its text (`ensydo-build:
+#   <n>` last: the server offers its APK to phones by it). Nobody sees a draft, and it has no tag.
+#   `attach` puts the files below onto it; once every one is there, `tag`, then `images`
+#   (ghcr.io, public, for self-hosters), then `publish`, the run's last write: the draft published
+#   as the release and GitHub's latest; after it `extension-publish` (the rolling pre-release
+#   `extension`) and `play` (Google Play's internal tracks). So the release appears only complete,
+#   at the very end (`releases/latest/download/…` never points at one without its files), and a
+#   run red before the tag leaves no tag and no image: the next run releases the next unreleased
+#   version, normally the same one (gh-release.ts `version`); one that stopped after the tag is
+#   finished by the next run, on the tagged commit. No version is ever skipped.
 # - The files, built while the gates run: `android` (APK, AAB, the watch app when it changed),
 #   `cli`, `extension`, `desktop` (Flatpak), `windows` (installer). Builds run every dependency's
 #   code (pnpm install, Gradle), so none of them gets a secret or a write permission: the Android
 #   keys only reach `android-sign`, which installs and builds nothing, the AMO key `extension-sign`,
-#   which installs only the extension's own tools; only `attach` writes (github-workflows.test.ts).
-#   Signing waits for the tag, so a commit the gates turn down gets no signed file.
-#   **A partial release** (`attach` red after the tag) is repaired with "Re-run failed jobs"
-#   on that run within the artifacts' 3 days; a new run would find nothing to release.
+#   which installs only the extension's own tools; of the jobs that handle the files only `attach`
+#   writes (github-workflows.test.ts).
+#   Signing waits for the gates (`draft`), so a commit they turn down gets no signed file.
+#   **A red build** (`attach` red, nothing published) is repaired with "Re-run failed jobs" on
+#   that run until the next run starts (it replaces the draft), or by the next run itself.
 #
 # Run workflow with dry=true builds and tests everything and writes nothing (no tag, release or
 # image push; the steps log what they would do): the rehearsal's run (lSFYxBRg).
@@ -40,7 +45,7 @@
 #     PLAY_SERVICE_ACCOUNT_B64                                Play's API key (optional)
 #     AMO_JWT_ISSUER, AMO_JWT_SECRET                          Firefox signing (optional)
 #     ENSYDO_BOT_PRIVATE_KEY                                  the Ensydo Bot App's .pem, as it is: the tag
-#                                                             (workflows write)
+#                                                             in `tag` (workflows write)
 #   variables: RELEASE_SCHEDULE=on, ENSYDO_BOT_APP_ID, NIGHTLY_HOLDS (nightly workflow files
 #     whose red holds releases back, e.g. `nightly.yml`)
 #   packages ensydo, ensydo-site on ghcr.io: public after the first release.
@@ -399,127 +404,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The tag, once the gates passed: the release is decided.
-  tag:
+  # The release as a draft, once the gates passed: the release is decided. Nobody sees it until
+  # `publish`; a draft of an earlier run that never published goes.
+  draft:
     needs: [version, e2e, site]
     if: ${{ !cancelled() && !failure() && needs.version.outputs.release == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: release
-    permissions:
-      contents: write
-    container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.version.outputs.sha }}
-
-      # GITHUB_TOKEN can't create a ref on a commit whose workflow files no branch or tag has (no
-      # `workflows` permission; it can't get one): a release of a commit older than main's newest
-      # workflow change gets a 403 (lSFYxBRg's rehearsal, run 48443336784). The Ensydo Bot App's
-      # token for this repo only, contents and workflows write, does it; without the App
-      # (ENSYDO_BOT_APP_ID unset) the job's own token tries.
-      - name: The Ensydo Bot's token
-        id: app
-        if: ${{ vars.ENSYDO_BOT_APP_ID != '' }}
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
-        with:
-          app-id: ${{ vars.ENSYDO_BOT_APP_ID }}
-          private-key: ${{ secrets.ENSYDO_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-workflows: write
-
-      - name: Tag
-        env:
-          TOKEN: ${{ steps.app.outputs.token || github.token }}
-          SHA: ${{ needs.version.outputs.sha }}
-          TAG: ${{ needs.version.outputs.tag }}
-        run: node packages/release/src/gh-release.ts tag "$SHA" "$TAG"
-
-  # ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest: the image the gates tested with only
-  # ENSYDO_VERSION added (shown by /api/health and in Settings); -site the same.
-  images:
-    needs: [version, tag]
-    if: ${{ !cancelled() && needs.tag.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: release
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      # Only for the action below (actions in this repo need a checkout).
-      - name: Checkout the actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/actions
-
-      - name: Free disk space
-        uses: ./.github/actions/free-disk
-
-      - name: Download the images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-images
-
-      - name: Download the site image
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-site
-
-      - name: Log in to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Tag and push
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-        run: |
-          gunzip -c images.tar.gz | docker load
-          gunzip -c site.tar.gz | docker load
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          v="${TAG#v}"
-          printf 'FROM ensydo:ci\nENV ENSYDO_VERSION=%s\n' "$v" | docker build -q -t ensydo:release - >/dev/null
-          push() { # <local> <name>: the three tags; the version's digest (dry: the local image's id)
-            for t in "$v" "${v%.*}" latest; do docker tag "$1" "$2:$t"; done
-            if [ -n "$DRY" ]; then echo "DRY: would push $2:$v, :${v%.*}, :latest" >&2; docker image inspect -f '{{.Id}}' "$1"; return; fi
-            # Every tag must land: v0.690.0's first push was "denied" (a new package's first push)
-            # and the step went on, so the release had :0.690 and :latest but no :0.690.0. A
-            # command substitution doesn't inherit -e: each failure returns by hand.
-            local t try
-            for t in "$v" "${v%.*}" latest; do
-              for try in 1 2 3; do
-                docker push -q "$2:$t" >&2 && continue 2
-                echo "::warning::push $2:$t failed (try $try of 3)" >&2; sleep $((try * 10))
-              done
-              echo "::error::push $2:$t failed 3 times" >&2; return 1
-            done
-            local digest
-            digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//') || return 1
-            # And the registry has them: each tag resolves to the version's digest.
-            for t in "$v" "${v%.*}" latest; do
-              [ "$(docker buildx imagetools inspect "$2:$t" --format '{{json .Manifest.Digest}}' | tr -d '"')" = "$digest" ] ||
-                { echo "::error::$2:$t isn't $digest on the registry" >&2; return 1; }
-            done
-            echo "$digest"
-          }
-          app=$(push ensydo:release "$image")
-          site=$(push ensydo-site:release "$image-site")
-          echo "$image:$v@$app, $image-site:$v@$site"
-
-  # The release vX.Y.Z and its text; the server offers it to phones once it has an APK.
-  notes:
-    needs: [version, tag]
-    if: ${{ !cancelled() && needs.tag.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: release
@@ -536,17 +425,17 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
 
-      - name: Release
+      - name: Draft
         env:
           TOKEN: ${{ github.token }}
           SHA: ${{ needs.version.outputs.sha }}
           TAG: ${{ needs.version.outputs.tag }}
-        run: node packages/release/src/gh-release.ts release "$SHA" "$TAG"
+        run: node packages/release/src/gh-release.ts draft "$SHA" "$TAG"
 
   # The builds of what the release carries: they run every dependency's code (pnpm install,
   # Gradle), so they get no key and no write permission. They start with the gates, not after the
-  # tag; `android-sign` and `extension-sign` sign apart from them, `attach` puts the files on the
-  # release.
+  # gates' end; `android-sign` and `extension-sign` sign apart from them, `attach` puts the files
+  # on the draft.
   #
   # The Android app, unsigned: the Play flavor's APK and AAB, and the Wear OS app's when the
   # watch's code changed since the last release that has it (wear.ts). versionCode is the build
@@ -675,11 +564,11 @@ jobs:
   # the upload key for the bundles (without it, no AAB). The keys only ever reach this job, which
   # installs and builds nothing: the JDK's jarsigner, and apksigner and zipalign from Google's
   # build-tools, fetched fresh (the tools zip pinned by checksum, as in `android`).
-  # Only after the tag: a commit the gates turned down gets no signed app. A dry run signs and
-  # checks but keeps the files (artifacts of a public repo can be downloaded by anyone).
+  # Only after the gates (`draft`): a commit they turned down gets no signed app. A dry run signs
+  # and checks but keeps the files (artifacts of a public repo can be downloaded by anyone).
   android-sign:
-    needs: [version, android, tag]
-    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.android.result == 'success' }}
+    needs: [version, android, draft]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -787,7 +676,7 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
 
-      # The build runs beside the gates, before `tag` makes vX.Y.Z: a local tag gives git describe
+      # The build runs beside the gates, before `publish` tags vX.Y.Z: a local tag gives git describe
       # this release (X.Y.Z.0), not the previous one plus commits.
       - name: Build
         env:
@@ -815,10 +704,17 @@ jobs:
 
   # The .xpi: the Firefox build signed by Mozilla (unlisted), only with the AMO secrets. Apart from
   # the build, with only the extension's own tools installed (web-ext), not the workspace's.
-  # Only after the tag: AMO takes each version once, so a turned-down commit mustn't use it up.
+  # Only after the gates (`draft`) and once every other build is green (signed, for Android): AMO
+  # takes each version once, so a turned-down commit mustn't use it up, and a run that goes red
+  # after signing is one the next run repeats with the same version, which AMO then refuses
+  # (web-ext fails, the job stays green, the release has no .xpi): only a failure in the last
+  # jobs (attach, tag, images, publish) is left to do that.
   extension-sign:
-    needs: [version, extension, tag]
-    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.extension.result == 'success' }}
+    needs: [version, extension, draft, android-sign, cli, desktop, windows]
+    if: >-
+      ${{ !cancelled() && needs.draft.result == 'success' && needs.extension.result == 'success'
+      && needs.android-sign.result == 'success' && needs.cli.result == 'success'
+      && needs.desktop.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -977,12 +873,12 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  # The files onto the release once its text is there (`notes`): the one job after the tag that
-  # writes to the repo, and it installs and builds nothing. A build that failed is left out and
-  # the job goes red after attaching the others; "Re-run failed jobs" builds and attaches it again.
+  # The files onto the draft: it installs and builds nothing. A build that failed is left out and
+  # the job goes red after attaching the others, so nothing is published; "Re-run failed jobs"
+  # builds and attaches it again, or the next run makes the version anew.
   attach:
-    needs: [version, notes, android-sign, cli, extension, extension-sign, desktop, windows]
-    if: ${{ !cancelled() && needs.notes.result == 'success' }}
+    needs: [version, draft, android-sign, cli, extension, extension-sign, desktop, windows]
+    if: ${{ !cancelled() && needs.draft.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -990,9 +886,6 @@ jobs:
       contents: write
     container:
       image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    # play uploads what this attached: the Android app, even when another build's step failed.
-    outputs:
-      android: ${{ steps.android.outputs.attached }}
     env:
       SHA: ${{ needs.version.outputs.sha }}
       TAG: ${{ needs.version.outputs.tag }}
@@ -1003,7 +896,6 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
 
-      # First: the server offers the release to phones once it has an APK.
       - name: Download the Android app
         if: ${{ !cancelled() && needs.android-sign.result == 'success' && env.DRY == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1011,13 +903,10 @@ jobs:
           name: android
           path: release-files/android
       - name: Attach the Android app
-        id: android
         if: ${{ !cancelled() && needs.android-sign.result == 'success' && env.DRY == '' }}
         env:
           TOKEN: ${{ github.token }}
-        run: |
-          node packages/release/src/gh-release.ts attach "$TAG" release-files/android/*
-          echo "attached=true" >> "$GITHUB_OUTPUT"
+        run: node packages/release/src/gh-release.ts attach "$SHA" "$TAG" release-files/android/*
 
       - name: Download the CLI
         if: ${{ !cancelled() && needs.cli.result == 'success' }}
@@ -1029,7 +918,7 @@ jobs:
         if: ${{ !cancelled() && needs.cli.result == 'success' }}
         env:
           TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/cli/ensydo.mjs
+        run: node packages/release/src/gh-release.ts attach "$SHA" "$TAG" release-files/cli/ensydo.mjs
 
       - name: Download the extensions
         if: ${{ !cancelled() && needs.extension.result == 'success' }}
@@ -1043,15 +932,14 @@ jobs:
         with:
           name: extension-xpi
           path: apps/extension
-      - name: Attach the extensions, and publish them as `extension`
+      - name: Attach the extensions
         if: ${{ !cancelled() && needs.extension.result == 'success' }}
         env:
           TOKEN: ${{ github.token }}
         run: |
           files=(apps/extension/ensydo-extension.zip apps/extension/ensydo-extension-firefox.zip)
           [ ! -f apps/extension/ensydo-extension.xpi ] || files+=(apps/extension/ensydo-extension.xpi)
-          node packages/release/src/gh-release.ts attach "$TAG" "${files[@]}"
-          node packages/release/src/gh-release.ts extension "$SHA"
+          node packages/release/src/gh-release.ts attach "$SHA" "$TAG" "${files[@]}"
 
       - name: Download the Flatpak
         if: ${{ !cancelled() && needs.desktop.result == 'success' }}
@@ -1063,7 +951,7 @@ jobs:
         if: ${{ !cancelled() && needs.desktop.result == 'success' }}
         env:
           TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/desktop/ensydo-*.flatpak
+        run: node packages/release/src/gh-release.ts attach "$SHA" "$TAG" release-files/desktop/ensydo-*.flatpak
 
       - name: Download the Windows installer
         if: ${{ !cancelled() && needs.windows.result == 'success' }}
@@ -1075,7 +963,7 @@ jobs:
         if: ${{ !cancelled() && needs.windows.result == 'success' }}
         env:
           TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/windows/ensydo-*-x64-setup.exe
+        run: node packages/release/src/gh-release.ts attach "$SHA" "$TAG" release-files/windows/ensydo-*-x64-setup.exe
 
       - name: Every build attached
         if: ${{ !cancelled() }}
@@ -1093,12 +981,194 @@ jobs:
           done
           [ -z "$red" ]
 
-  # Google Play's internal testing: the App Bundles `attach` put on the release (play.ts). Skipped
-  # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files). After the
-  # Android app's attach, whatever else `attach` had to leave out.
-  play:
+  # The tag, once every file is on the draft: from here the version is taken, and a run that
+  # stops before `publish` is finished by the next one on this commit (gh-release.ts `version`).
+  # `tag` checks that the draft is this commit's.
+  tag:
     needs: [version, attach]
-    if: ${{ !cancelled() && needs.attach.outputs.android == 'true' && inputs.dry != 'true' }}
+    if: ${{ !cancelled() && needs.attach.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      # GITHUB_TOKEN can't create a ref on a commit whose workflow files no branch or tag has (no
+      # `workflows` permission; it can't get one): a release of a commit older than main's newest
+      # workflow change gets a 403 (lSFYxBRg's rehearsal, run 48443336784). The Ensydo Bot App's
+      # token for this repo only, contents and workflows write, does it; without the App
+      # (ENSYDO_BOT_APP_ID unset) the job's own token tries.
+      - name: The Ensydo Bot's token
+        id: app
+        if: ${{ vars.ENSYDO_BOT_APP_ID != '' }}
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.ENSYDO_BOT_APP_ID }}
+          private-key: ${{ secrets.ENSYDO_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Tag
+        env:
+          TOKEN: ${{ steps.app.outputs.token || github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node packages/release/src/gh-release.ts tag "$SHA" "$TAG"
+
+  # ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest: the image the gates tested with only
+  # ENSYDO_VERSION added (shown by /api/health and in Settings); -site the same. Only after the
+  # tag: a red run before it pushes no image of a version that the next run may give another
+  # commit; after it the next run repeats this commit (gh-release.ts `version`).
+  images:
+    needs: [version, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Only for the action below (actions in this repo need a checkout).
+      - name: Checkout the actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-images
+
+      - name: Download the site image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-site
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag and push
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gunzip -c images.tar.gz | docker load
+          gunzip -c site.tar.gz | docker load
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          v="${TAG#v}"
+          printf 'FROM ensydo:ci\nENV ENSYDO_VERSION=%s\n' "$v" | docker build -q -t ensydo:release - >/dev/null
+          push() { # <local> <name>: the three tags; the version's digest (dry: the local image's id)
+            for t in "$v" "${v%.*}" latest; do docker tag "$1" "$2:$t"; done
+            if [ -n "$DRY" ]; then echo "DRY: would push $2:$v, :${v%.*}, :latest" >&2; docker image inspect -f '{{.Id}}' "$1"; return; fi
+            # Every tag must land: v0.690.0's first push was "denied" (a new package's first push)
+            # and the step went on, so the release had :0.690 and :latest but no :0.690.0. A
+            # command substitution doesn't inherit -e: each failure returns by hand.
+            local t try
+            for t in "$v" "${v%.*}" latest; do
+              for try in 1 2 3; do
+                docker push -q "$2:$t" >&2 && continue 2
+                echo "::warning::push $2:$t failed (try $try of 3)" >&2; sleep $((try * 10))
+              done
+              echo "::error::push $2:$t failed 3 times" >&2; return 1
+            done
+            local digest
+            digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$2:$v" | sed 's/.*@//') || return 1
+            # And the registry has them: each tag resolves to the version's digest.
+            for t in "$v" "${v%.*}" latest; do
+              [ "$(docker buildx imagetools inspect "$2:$t" --format '{{json .Manifest.Digest}}' | tr -d '"')" = "$digest" ] ||
+                { echo "::error::$2:$t isn't $digest on the registry" >&2; return 1; }
+            done
+            echo "$digest"
+          }
+          app=$(push ensydo:release "$image")
+          site=$(push ensydo-site:release "$image-site")
+          echo "$image:$v@$app, $image-site:$v@$site"
+
+  # The run's last write: the draft published as the release and GitHub's latest, once it has
+  # every file, the tag and the images.
+  publish:
+    needs: [version, tag, images]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.images.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Publish the release, the latest
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node packages/release/src/gh-release.ts publish "$SHA" "$TAG"
+
+  # The browser extensions as the rolling pre-release `extension`, once the release is out. Apart
+  # from `play`: neither holds the other back.
+  extension-publish:
+    needs: [version, publish, extension-sign]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    container:
+      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Download the extensions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: apps/extension
+      - name: Download the signed Firefox extension
+        if: needs.extension-sign.outputs.signed == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension-xpi
+          path: apps/extension
+      - name: Publish them as `extension`
+        env:
+          TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+        run: node packages/release/src/gh-release.ts extension "$SHA"
+
+  # Google Play's internal testing: the App Bundles on the published release (play.ts). Skipped
+  # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files).
+  play:
+    needs: [version, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && inputs.dry != 'true' }}
     concurrency:
       group: play
     runs-on: ubuntu-latest
@@ -1136,27 +1206,3 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
         run: node packages/release/src/gh-release.ts play-upload "$TAG"
-
-  # GitHub's "latest" (the site's releases/latest/download/… links) only once every file is on the
-  # release: until then the one before stays latest, complete.
-  latest:
-    needs: [version, notes, attach]
-    if: ${{ !cancelled() && !failure() && needs.notes.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: release
-    permissions:
-      contents: write
-    container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Make it the latest release
-        env:
-          TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
-        run: node packages/release/src/gh-release.ts latest "$TAG"

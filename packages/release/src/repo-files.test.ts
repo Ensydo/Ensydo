@@ -15,7 +15,7 @@ describe('release.yml', () => {
     const refs = [...text.matchAll(/^\s+ref: (.*)$/gm)].map((m) => m[1]);
     expect(refs.length).toBeGreaterThan(8);
     // The checkouts without one read no code of the release: the version pick (main's history),
-    // the images' sparse .github/actions, and the API calls of latest.
+    // and the images' sparse .github/actions.
     const jobs = text
       .slice(text.indexOf('\njobs:\n'))
       .split(/\n(?= {2}[\w-]+:\n)/)
@@ -28,7 +28,7 @@ describe('release.yml', () => {
           .filter((s) => /uses: actions\/checkout@/.test(s) && !/^\s+ref: /m.test(s))
           .map(() => j.slice(2, j.indexOf(':'))),
       );
-    expect(bare.sort()).toEqual(['images', 'latest', 'version']);
+    expect(bare.sort()).toEqual(['images', 'version']);
     expect(refs.filter((r) => r !== '${{ needs.version.outputs.sha }}')).toEqual([]);
   });
 });
