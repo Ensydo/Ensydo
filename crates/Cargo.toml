@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types"]
+members = ["ensydo-types", "ensydo-hlc", "ensydo-wasm"]
 
 [workspace.package]
 version = "0.0.0"
@@ -23,6 +23,12 @@ rmp-serde = "1.3.1"
 serde_bytes = "0.11.19"
 # Error types; the core returns errors, never panics.
 thiserror = "2.0.21"
+# The WASM shim (ensydo-wasm): the kernel under the TS core's API in JS, its values as JS
+# objects with TS types, so the core's vitest tests run against Rust.
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
+serde-wasm-bindgen = "0.6.5"
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
