@@ -248,6 +248,16 @@ describe('inertLines', () => {
     expect([...inertLines(svelte, sections(svelte))]).toEqual([2, 4, 5, 6]);
   });
 
+  it('reads an import name with a trailing comment in linear time', () => {
+    // The old pattern backtracked exponentially on such a line: ~40 characters hung CI.
+    const name = 'sortTasksByDueDateAndPriorityForTheWholeWeekAhead';
+    const src = ['import {', `  ${name}, // note`, '  b,', "} from './x';", 'go();'].join('\n');
+    const start = performance.now();
+    // A comment ends the inert names, as before: the rest of the import counts as code.
+    expect([...inertLines(src)]).toEqual([1]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('takes new top-level declarations as declarations only', () => {
     const fn = ['export function a() {', '  return 1;', '}', 'const b = [', '  1,', '];'];
     expect(declaresOnly(fn, 0)).toBe(true);
