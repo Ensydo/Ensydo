@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-trial", "ensydo-trial-uniffi", "ensydo-trial-wasm"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-trial", "ensydo-trial-uniffi", "ensydo-trial-wasm", "ensydo-core"]
 
 [workspace.package]
 version = "0.0.0"
@@ -16,7 +16,7 @@ publish = false
 serde = { version = "1.0.230", features = ["derive"] }
 # Payloads and key blobs are JSON; `preserve_order` keeps unknown keys of loose objects in the
 # order they came, as JSON.stringify does.
-serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The /sync bodies are MessagePack (packages/core src/wire.ts).
 rmp-serde = "1.3.1"
 # Ciphertexts travel as MessagePack bin, not as an array of numbers.

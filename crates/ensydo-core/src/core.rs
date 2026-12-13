@@ -1,0 +1,147 @@
+//! The core: the shared model, the routing enums and the four calls a shell makes
+//! (`crates/docs/core-pattern.md`, "The boundary").
+
+use std::collections::BTreeMap;
+
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde::{Deserialize, Serialize};
+
+use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
+use crate::feature::{Effects, WrongAnswer};
+use crate::features::{complete, list, records};
+
+/// What the shell tells the core: one variant per feature, holding that feature's events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "feature", rename_all = "camelCase")]
+pub enum Event {
+    /// [`list`]: show a list.
+    List(list::Event),
+    /// [`complete`]: complete a task.
+    Complete(complete::Event),
+}
+
+/// What an open request waits for: one variant per feature, holding that feature's waiting
+/// state, the rest of its flow as data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "feature", rename_all = "camelCase")]
+pub enum Waiting {
+    /// [`list`]'s.
+    List(list::Waiting),
+    /// [`complete`]'s.
+    Complete(complete::Waiting),
+}
+
+/// What the features share. Each field says which feature writes it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Model {
+    /// The open list ([`list`]; [`complete`] writes its records back).
+    pub open: Option<OpenList>,
+    /// The last error, for the view (every feature).
+    pub error: Option<ViewError>,
+}
+
+/// The list the shell shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenList {
+    /// Its space.
+    pub space_id: String,
+    /// Counts the openings, so a read for an earlier one is told apart.
+    pub generation: u32,
+    /// Its tasks, in `order`, as last read or written.
+    pub records: Vec<LocalRecord>,
+}
+
+/// Ensydo's core: events in, effect requests out, answers back in, a view.
+///
+/// Mirrors no single TS module: it replaces the `await`s of the apps' flows (for the slice,
+/// `repo/complete.ts` `completeItem` and opening a list).
+#[derive(Debug)]
+pub struct Core {
+    model: Model,
+    waiting: BTreeMap<RequestId, Waiting>,
+    next_id: RequestId,
+}
+
+impl Default for Core {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Core {
+    /// A core with nothing open.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            model: Model::default(),
+            waiting: BTreeMap::new(),
+            next_id: 1,
+        }
+    }
+
+    /// Handles an event from the shell; returns the requests that follow.
+    pub fn update(&mut self, event: Event) -> Vec<Request> {
+        let mut fx = Effects::new(&self.waiting, self.next_id);
+        match event {
+            Event::List(e) => list::update(&mut self.model, e, &mut fx),
+            Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
+        }
+        let out = fx.finish();
+        self.commit(out)
+    }
+
+    /// Answers request `id`; returns the requests that follow.
+    ///
+    /// # Errors
+    /// [`CoreError::UnknownRequest`] when no open request has `id` (nothing changes), and
+    /// [`CoreError::WrongAnswer`] when `answer` doesn't fit it (the flow ends with an error in
+    /// the view, and nothing it asked for in this call is sent).
+    pub fn resolve(&mut self, id: RequestId, answer: Answer) -> Result<Vec<Request>, CoreError> {
+        let waiting = self
+            .waiting
+            .remove(&id)
+            .ok_or(CoreError::UnknownRequest { id })?;
+        let mut fx = Effects::new(&self.waiting, self.next_id);
+        let m = &mut self.model;
+        let done = match waiting {
+            Waiting::List(w) => list::resolve(m, w, answer, &mut fx),
+            Waiting::Complete(w) => complete::resolve(m, w, answer, &mut fx),
+        };
+        match done {
+            Ok(()) => {
+                let out = fx.finish();
+                Ok(self.commit(out))
+            }
+            Err(WrongAnswer) => Err(CoreError::WrongAnswer { id }),
+        }
+    }
+
+    /// What the shell draws.
+    #[must_use]
+    pub fn view(&self) -> View {
+        let open = self.model.open.as_ref();
+        View {
+            space_id: open.map(|o| o.space_id.clone()),
+            items: open
+                .map(|o| records::view_items(&o.records))
+                .unwrap_or_default(),
+            loading: open.is_some_and(|o| list::is_loading(&self.waiting, o)),
+            error: self.model.error.clone(),
+        }
+    }
+
+    /// The open requests and what each waits for.
+    #[must_use]
+    pub fn waiting(&self) -> &BTreeMap<RequestId, Waiting> {
+        &self.waiting
+    }
+
+    fn commit(
+        &mut self,
+        (next_id, mut asked, requests): (RequestId, BTreeMap<RequestId, Waiting>, Vec<Request>),
+    ) -> Vec<Request> {
+        self.next_id = next_id;
+        self.waiting.append(&mut asked);
+        requests
+    }
+}
