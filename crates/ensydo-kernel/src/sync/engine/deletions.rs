@@ -1,0 +1,815 @@
+//! Port of part of `packages/core/src/sync/engine.ts`: purges (deleting for good), deleting
+//! lists, the drafts kept from purges ([`Rescued`]), the deletion logs, and sending the
+//! deletions to the server.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_types::protocol::{
+    MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES, Purge, PurgedRecord, PushRequest, PushResponse,
+};
+use indexmap::IndexMap;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{
+    DELETION_LOG_MS, EngineError, MAX_RESCUED, MoveBase, QueuedPurge, RESCUED_TYPES, Rescued,
+    Result, SyncEngine, meta,
+};
+use crate::keys::record_ids;
+use crate::moved::{changed_since, rescued_ids};
+use crate::sync::shell::Shell;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::Transport;
+
+/// A deletion log entry: what `T` says and when this device logged it (`T & { at: number }`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Logged<T> {
+    /// The entry.
+    #[serde(flatten)]
+    pub entry: T,
+    /// When it was logged (this device's clock, ms).
+    pub at: f64,
+}
+
+/// A space deletion log entry (`{ id }`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct SpaceId {
+    /// The deleted space.
+    pub id: String,
+}
+
+/// A time in ms as JS keeps it, a number.
+fn ms(wall: i64) -> f64 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "ms since the epoch stay far below 2^53, as in JS"
+    )]
+    let t = wall as f64;
+    t
+}
+
+/// `RESCUED_TYPES.has(payload.type)`.
+fn rescued_type(payload: &crate::merge::Obj) -> bool {
+    payload
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|t| RESCUED_TYPES.contains(&t))
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `purge`: deletes records for good, here now, elsewhere with the next sync. Wins over
+    /// concurrent edits, unless they're a move's (`copied`: the records as the move copied them):
+    /// then what other devices sync to them before the purge reaches the server goes to their
+    /// copies (receive, `push_deletions`, repo/moved.ts). Such a purge goes out only once the
+    /// records the move made (`copies`) are on the server: before that, another device would
+    /// find the task gone with no copy to bring its changes to (q5Nd8RtS).
+    ///
+    /// # Errors
+    /// When storage fails or holds something else.
+    pub async fn purge(
+        &self,
+        ids: &[String],
+        copied: &[LocalRecord],
+        copies: &[String],
+    ) -> Result<()> {
+        {
+            let mut st = self.st();
+            for id in ids {
+                st.purged_here.insert(id.clone());
+            }
+        }
+        // A move's history looks up the record it was moved from.
+        self.history_written().await?;
+        let mut records = Vec::with_capacity(ids.len());
+        for id in ids {
+            records.push(self.storage.get(id).await?);
+        }
+        // As copied, not as now: a sync may have merged in more since, which the copy doesn't have.
+        let moved: IndexMap<String, &LocalRecord> = copied
+            .iter()
+            .filter(|r| ids.contains(&r.id))
+            .map(|r| (r.id.clone(), r))
+            .collect();
+        // Copied before its first push landed, which landed since: of the version that push sent,
+        // as baseMovedOn makes it when the push lands after this. Without a base the purge would
+        // throw away whatever other devices synced to it meanwhile (XI7eXG6V).
+        let mut base_seq: IndexMap<String, u64> = IndexMap::new();
+        for r in moved.values() {
+            let now = records.iter().flatten().find(|x| x.id == r.id);
+            let seq = if r.seq != 0 {
+                r.seq
+            } else {
+                now.filter(|n| n.space_id == r.space_id)
+                    .map_or(0, |n| n.seq)
+            };
+            base_seq.insert(r.id.clone(), seq);
+        }
+        if !moved.is_empty() {
+            let bases: Vec<MoveBase> = moved
+                .values()
+                .filter(|r| r.payload.as_ref().is_some_and(rescued_type))
+                .filter_map(|r| {
+                    Some(MoveBase {
+                        id: r.id.clone(),
+                        space_id: r.space_id.clone(),
+                        seq: *base_seq.get(&r.id)?,
+                        payload: r.payload.clone()?,
+                        synced: r.synced.clone(),
+                        seen: None,
+                    })
+                })
+                .collect();
+            let base_ids: BTreeSet<&str> = bases.iter().map(|b| b.id.as_str()).collect();
+            if !bases.is_empty() {
+                self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+                    let mut next: Vec<MoveBase> = list
+                        .into_iter()
+                        .filter(|b| !base_ids.contains(b.id.as_str()))
+                        .collect();
+                    next.extend(bases.iter().cloned());
+                    next
+                })
+                .await?;
+            }
+        }
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            for r in records.iter().flatten() {
+                // Queued even if never pushed: a push may be on its way right now.
+                if !queue.iter().any(|q| q.purge.id == r.id) {
+                    queue.push(QueuedPurge {
+                        purge: Purge {
+                            space_id: r.space_id.clone(),
+                            id: r.id.clone(),
+                            // A move's purge: only of the version it copied (newer ones come back to it).
+                            base_seq: base_seq.get(&r.id).copied().filter(|s| *s != 0),
+                        },
+                        copies: (!copies.is_empty()).then(|| copies.to_vec()),
+                    });
+                }
+            }
+            queue
+        })
+        .await?;
+        // Changed here since the move copied them (another tab, the user typing while a sync's move
+        // ran): those changes go to the copy, like other devices' (keepForMoved; w8xUO174).
+        self.remove_keeping(
+            records.into_iter().flatten().collect(),
+            async |now: &[LocalRecord]| {
+                let at = ms(self.wall());
+                let mut kept: Vec<Rescued> = Vec::new();
+                for cur in now {
+                    let Some(was) = moved.get(&cur.id) else {
+                        continue;
+                    };
+                    let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload)
+                    else {
+                        continue;
+                    };
+                    if cur.rev == was.rev {
+                        continue;
+                    }
+                    if let Some(changed) =
+                        changed_since(now_payload, was_payload, was.synced.as_ref())?
+                    {
+                        kept.push(Rescued {
+                            id: cur.id.clone(),
+                            space_id: cur.space_id.clone(),
+                            key_id: cur.key_id.clone(),
+                            payload: changed.payload,
+                            synced: Some(changed.synced),
+                            at,
+                            context: None,
+                            partial: Some(true),
+                            local: Some(true),
+                        });
+                    }
+                }
+                if kept.is_empty() {
+                    return Ok(());
+                }
+                self.add_rescued(kept).await
+            },
+        )
+        .await
+    }
+
+    /// `removeKeeping`: removes records here, after `keep` kept what's to be kept of them; one
+    /// changed meanwhile (an edit landing while a sync drops it) goes through `keep` again as it
+    /// is now, so that edit isn't lost (w8xUO174).
+    pub(crate) async fn remove_keeping(
+        &self,
+        records: Vec<LocalRecord>,
+        mut keep: impl AsyncFnMut(&[LocalRecord]) -> Result<()>,
+    ) -> Result<()> {
+        let mut next = records;
+        while !next.is_empty() {
+            keep(&next).await?;
+            let revs: IndexMap<String, u64> = next.iter().map(|r| (r.id.clone(), r.rev)).collect();
+            let revs: Vec<(String, u64)> = revs.into_iter().collect();
+            let changed = self.storage.remove_unchanged(&revs).await?;
+            next = self
+                .storage
+                .get_many(&changed)
+                .await?
+                .into_iter()
+                .flatten()
+                .collect();
+        }
+        Ok(())
+    }
+
+    /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
+    /// partial apart).
+    pub(crate) async fn add_rescued(&self, kept: Vec<Rescued>) -> Result<()> {
+        let key = |k: &Rescued| {
+            format!(
+                "{}:{}",
+                k.id,
+                if k.local == Some(true) { "local" } else { "" }
+            )
+        };
+        let keys: BTreeSet<String> = kept.iter().map(key).collect();
+        {
+            let mut st = self.st();
+            for id in rescued_ids(&kept) {
+                st.moves_to_check.insert(id);
+            }
+        }
+        self.update_queue::<Rescued>(meta::RESCUED, |list| {
+            let mut next: Vec<Rescued> = list
+                .into_iter()
+                .filter(|k| !keys.contains(&key(k)))
+                .collect();
+            next.extend(kept.iter().cloned());
+            // `.slice(-MAX_RESCUED)`
+            let skip = next.len().saturating_sub(MAX_RESCUED);
+            next.drain(..skip);
+            next
+        })
+        .await
+    }
+
+    /// `deleteSpace`: deletes a list space with its records and keys, here now, elsewhere with
+    /// the next sync. The keys (records in the personal space) go once the server has deleted the
+    /// space: it may refuse (only the owner may delete), and the space then comes back and needs
+    /// them.
+    ///
+    /// # Errors
+    /// For the personal space, or when storage fails.
+    pub async fn delete_space(&self, space_id: &str) -> Result<()> {
+        if space_id == self.personal_space() {
+            return Err(EngineError::Other(
+                "The personal space can't be deleted".into(),
+            ));
+        }
+        self.update_queue::<String>(meta::SPACE_DELETES, |mut queue| {
+            if !queue.iter().any(|id| id == space_id) {
+                queue.push(space_id.to_owned());
+            }
+            queue
+        })
+        .await?;
+        self.drop_space(space_id, false).await?;
+        // A space the server doesn't have (never synced, or no server at all) is gone already.
+        if !self.spaces().await?.iter().any(|s| s.id == space_id) {
+            self.purge_keys(space_id).await?;
+        }
+        Ok(())
+    }
+
+    /// `purgeKeys`: a deleted list's key records, and whom the user took for its owner
+    /// (members.ts).
+    pub(crate) async fn purge_keys(&self, space_id: &str) -> Result<()> {
+        let id_key = self.id_key().await?;
+        let mut keys: Vec<String> = Vec::new();
+        let mut version = 1;
+        loop {
+            let id = self.key_record_id(space_id, version).await?;
+            if self.personal_record(&id).await?.is_none() {
+                break;
+            }
+            keys.push(id);
+            version += 1;
+        }
+        let owner = record_ids::owner(id_key.as_slice(), space_id)?;
+        if self.personal_record(&owner).await?.is_some() {
+            keys.push(owner);
+        }
+        let profile = record_ids::profile_key(id_key.as_slice(), space_id)?;
+        if self.personal_record(&profile).await?.is_some() {
+            keys.push(profile);
+        }
+        if !keys.is_empty() {
+            self.purge(&keys, &[], &[]).await?;
+        }
+        self.keys_changed();
+        Ok(())
+    }
+
+    /// `updateQueue`: changes a queue in one storage transaction: purges, pushes and other tabs
+    /// read and write the same queues, and a plain read-then-write could drop what another one
+    /// added meanwhile. `f` may run again when the storage retries, so it takes the queue as it
+    /// finds it.
+    pub(crate) async fn update_queue<Q: Serialize + DeserializeOwned>(
+        &self,
+        key: &str,
+        mut f: impl FnMut(Vec<Q>) -> Vec<Q>,
+    ) -> Result<()> {
+        let mut failed: Option<EngineError> = None;
+        self.storage
+            .update_meta(key, &mut |saved: Option<String>| {
+                failed = None;
+                let list = match saved.as_deref() {
+                    Some(s) if !s.is_empty() => match serde_json::from_str::<Vec<Q>>(s) {
+                        Ok(list) => list,
+                        Err(e) => {
+                            failed = Some(e.into());
+                            return None;
+                        }
+                    },
+                    _ => Vec::new(),
+                };
+                let next = match serde_json::to_string(&f(list)) {
+                    Ok(next) => next,
+                    Err(e) => {
+                        failed = Some(e.into());
+                        return None;
+                    }
+                };
+                (next != saved.as_deref().unwrap_or("[]")).then_some(next)
+            })
+            .await?;
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// `dropSpace`: drops a space's records here. `keep`: it went elsewhere (deleted on another
+    /// device, or this user left or was removed), so what was changed in it here and never synced
+    /// is kept (Rescued), as with a purge (70gVtpZq).
+    pub(crate) async fn drop_space(&self, space_id: &str, keep: bool) -> Result<()> {
+        let records = self.storage.by_space(space_id).await?;
+        let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect();
+        self.remove_keeping(records, async |now: &[LocalRecord]| {
+            if keep {
+                self.keep_changed(now, &going).await
+            } else {
+                Ok(())
+            }
+        })
+        .await
+    }
+
+    /// `dropPurged`: drops local copies of records purged on the server; returns the ones it had.
+    /// Changes made here that the server didn't have are kept (Rescued), not dropped with them.
+    pub(crate) async fn drop_purged(&self, purged: &[PurgedRecord]) -> Result<Vec<Purge>> {
+        if purged.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut had = Vec::new();
+        let mut records = Vec::new();
+        for p in purged {
+            let Some(cur) = self.storage.get(&p.id).await? else {
+                continue;
+            };
+            if cur.space_id != p.space_id {
+                continue;
+            }
+            had.push(Purge {
+                space_id: p.space_id.clone(),
+                id: p.id.clone(),
+                base_seq: None,
+            });
+            if cur
+                .payload
+                .as_ref()
+                .and_then(|p| p.get("type"))
+                .and_then(Value::as_str)
+                == Some("item")
+            {
+                self.st().moves_to_check.insert(cur.id.clone());
+            }
+            records.push(cur);
+        }
+        let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect();
+        self.remove_keeping(records, async |now: &[LocalRecord]| {
+            self.keep_changed(now, &going).await
+        })
+        .await?;
+        Ok(had)
+    }
+
+    /// `keepChanged`: keeps (Rescued) what was changed here in these records, about to be
+    /// dropped, and the task of a kept comment if it goes too (`going`) and wasn't changed here:
+    /// what the comment was on.
+    pub(crate) async fn keep_changed(
+        &self,
+        records: &[LocalRecord],
+        going: &BTreeSet<String>,
+    ) -> Result<()> {
+        let mut kept: Vec<Rescued> = Vec::new();
+        let at = ms(self.wall());
+        let mut lost: Vec<String> = Vec::new();
+        for cur in records {
+            let Some(payload) = cur.payload.as_ref().filter(|_| cur.dirty) else {
+                continue;
+            };
+            if rescued_type(payload) {
+                kept.push(Rescued {
+                    id: cur.id.clone(),
+                    space_id: cur.space_id.clone(),
+                    key_id: cur.key_id.clone(),
+                    payload: payload.clone(),
+                    synced: cur.synced.clone(),
+                    at,
+                    context: None,
+                    partial: None,
+                    local: None,
+                });
+            } else {
+                let kind = payload
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("undefined");
+                lost.push(format!("{} ({kind})", cur.id));
+            }
+        }
+        // Drafts hold only tasks, comments and habits: say what else goes unsynced (IDs only).
+        if !lost.is_empty() {
+            self.shell.warn(&format!(
+                "dropping unsynced changes of {}: {}",
+                lost.len(),
+                lost.join(", ")
+            ));
+        }
+        let comments: Vec<String> = kept
+            .iter()
+            .filter(|k| k.payload.get("type").and_then(Value::as_str) == Some("comment"))
+            .filter_map(|k| {
+                k.payload
+                    .get("fields")
+                    .and_then(|f| f.get("item"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+            .collect();
+        for item in comments {
+            if kept.iter().any(|o| o.id == item) {
+                continue;
+            }
+            let Some(task) = self.storage.get(&item).await? else {
+                continue;
+            };
+            let Some(payload) = task
+                .payload
+                .as_ref()
+                .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
+            else {
+                continue;
+            };
+            if !going.contains(&task.id) {
+                continue;
+            }
+            kept.push(Rescued {
+                id: task.id.clone(),
+                space_id: task.space_id.clone(),
+                key_id: task.key_id.clone(),
+                payload: payload.clone(),
+                synced: Some(task.synced.clone().unwrap_or_else(|| payload.clone())),
+                at,
+                context: Some(true),
+                partial: None,
+                local: None,
+            });
+        }
+        if !kept.is_empty() {
+            self.add_rescued(kept).await?;
+        }
+        Ok(())
+    }
+
+    /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.
+    ///
+    /// # Errors
+    /// When storage fails or holds something else.
+    pub async fn forget_rescued(&self, ids: &[String]) -> Result<()> {
+        self.update_queue::<Rescued>(meta::RESCUED, |list| {
+            list.into_iter().filter(|k| !ids.contains(&k.id)).collect()
+        })
+        .await
+    }
+
+    /// `rejoinMoved`: brings over what moves left behind, if a sync step found something to look
+    /// at (`moves_to_check`). The repo layer's `rejoinMoved` is the shell's; its failure is only
+    /// warned about, as in TS.
+    pub(crate) async fn rejoin_moved(&self) -> Result<()> {
+        let ids: Vec<String> = {
+            let mut st = self.st();
+            if st.moves_to_check.is_empty() {
+                return Ok(());
+            }
+            std::mem::take(&mut st.moves_to_check).into_iter().collect()
+        };
+        if let Err(e) = self.shell.rejoin_moved(Some(&ids)).await {
+            // Kept and left where they are: looked at again with the next sync that finds something.
+            self.st().moves_to_check.extend(ids);
+            self.shell.warn(&format!(
+                "what a move left behind was not brought over: {e}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// `deletionLog`: the deletion log `key` holds, without entries older than `DELETION_LOG_MS`
+    /// (and without their `at`).
+    pub(crate) async fn deletion_log<E: DeserializeOwned>(&self, key: &str) -> Result<Vec<E>> {
+        let since = ms(self.wall()) - DELETION_LOG_MS;
+        Ok(self
+            .queue::<Logged<E>>(key)
+            .await?
+            .into_iter()
+            .filter(|e| e.at >= since)
+            .map(|e| e.entry)
+            .collect())
+    }
+
+    /// `addToLog`: adds entries to a deletion log (the newest time wins for an ID), pruning old
+    /// ones. `id_of` is the entry's `id`.
+    pub(crate) async fn add_to_log<E: Serialize + DeserializeOwned + Clone>(
+        &self,
+        key: &str,
+        entries: &[E],
+        id_of: impl Fn(&E) -> &str,
+    ) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let at = ms(self.wall());
+        let since = at - DELETION_LOG_MS;
+        let ids: BTreeSet<&str> = entries.iter().map(&id_of).collect();
+        self.update_queue::<Logged<E>>(key, |log| {
+            let mut next: Vec<Logged<E>> = log
+                .into_iter()
+                .filter(|e| e.at >= since && !ids.contains(id_of(&e.entry)))
+                .collect();
+            next.extend(entries.iter().map(|e| Logged {
+                entry: e.clone(),
+                at,
+            }));
+            next
+        })
+        .await
+    }
+
+    /// `logPurges`
+    pub(crate) async fn log_purges(&self, purges: &[Purge]) -> Result<()> {
+        self.add_to_log(meta::PURGE_LOG, purges, |p| p.id.as_str())
+            .await
+    }
+
+    /// `logSpaceDeletes`
+    pub(crate) async fn log_space_deletes(&self, ids: &[String]) -> Result<()> {
+        let entries: Vec<SpaceId> = ids.iter().map(|id| SpaceId { id: id.clone() }).collect();
+        self.add_to_log(meta::SPACE_DELETE_LOG, &entries, |e| e.id.as_str())
+            .await
+    }
+
+    /// `pushDeletions`: sends queued purges and space deletions.
+    pub(crate) async fn push_deletions(&self) -> Result<()> {
+        loop {
+            let queued = self.queue::<QueuedPurge>(meta::PURGES).await?;
+            let waiting = self.copies_not_pushed(&queued).await?;
+            let purges: Vec<Purge> = {
+                let st = self.st();
+                queued
+                    .iter()
+                    .filter(|p| {
+                        !st.held_purges.contains(&p.purge.id) && !waiting.contains(&p.purge.id)
+                    })
+                    .take(MAX_PUSH_RECORDS)
+                    .map(|p| p.purge.clone())
+                    .collect()
+            };
+            let spaces: Vec<String> = self
+                .queue::<String>(meta::SPACE_DELETES)
+                .await?
+                .into_iter()
+                .take(MAX_PUSH_SPACE_DELETES)
+                .collect();
+            if purges.is_empty() && spaces.is_empty() {
+                return Ok(());
+            }
+            let res = self
+                .transport()
+                .push(&PushRequest {
+                    protocol: None,
+                    records: Vec::new(),
+                    purges: purges.clone(),
+                    delete_spaces: spaces.clone(),
+                })
+                .await?;
+            // A move's purge of a record written since the version it copied: what changed goes to
+            // the copy, and the purge goes again, of the version now known. One whose newer version
+            // this device can't read yet waits for the next sync, of the version it copied.
+            let unread = self.keep_for_moved(&res.conflicts).await?;
+            {
+                let mut st = self.st();
+                for id in &unread {
+                    st.held_purges.insert(id.clone());
+                }
+            }
+            let again: IndexMap<&str, u64> = res
+                .conflicts
+                .iter()
+                .map(|r| (r.id.as_str(), r.seq))
+                .collect();
+            self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+                queue
+                    .into_iter()
+                    .map(|mut p| {
+                        if let Some(seq) = again.get(p.purge.id.as_str())
+                            && !unread.contains(&p.purge.id)
+                        {
+                            p.purge.base_seq = Some(*seq);
+                        }
+                        p
+                    })
+                    .collect()
+            })
+            .await?;
+            // Purges queued meanwhile stay queued.
+            let sent_purges: BTreeSet<&str> = purges
+                .iter()
+                .filter(|p| !again.contains_key(p.id.as_str()))
+                .map(|p| p.id.as_str())
+                .collect();
+            {
+                let mut st = self.st();
+                for id in &sent_purges {
+                    st.purged_here.remove(*id);
+                }
+            }
+            self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+                queue
+                    .into_iter()
+                    .filter(|p| !sent_purges.contains(p.purge.id.as_str()))
+                    .collect()
+            })
+            .await?;
+            self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+                list.into_iter()
+                    .filter(|b| !sent_purges.contains(b.id.as_str()))
+                    .collect()
+            })
+            .await?;
+            self.update_queue::<String>(meta::SPACE_DELETES, |queue| {
+                queue
+                    .into_iter()
+                    .filter(|id| !spaces.contains(id))
+                    .collect()
+            })
+            .await?;
+            let refused: BTreeSet<&str> =
+                res.refused.iter().flatten().map(String::as_str).collect();
+            let logged: Vec<Purge> = purges
+                .iter()
+                .filter(|p| {
+                    sent_purges.contains(p.id.as_str()) && !refused.contains(p.space_id.as_str())
+                })
+                .cloned()
+                .collect();
+            self.log_purges(&logged).await?;
+            let deleted: Vec<String> = spaces
+                .iter()
+                .filter(|id| !refused.contains(id.as_str()))
+                .cloned()
+                .collect();
+            self.log_space_deletes(&deleted).await?;
+            self.drop_deleted(&res, &spaces).await?;
+            if let Some(refused) = res.refused.as_deref().filter(|r| !r.is_empty()) {
+                self.refetch(refused).await?;
+            }
+        }
+    }
+
+    /// `copiesNotPushed`: of these queued purges, the moves' whose copies aren't all on the
+    /// server yet: a copy here at seq 0, or one moved on from here before it got there (its own
+    /// purge waits for its copies).
+    pub(crate) async fn copies_not_pushed(
+        &self,
+        queue: &[QueuedPurge],
+    ) -> Result<BTreeSet<String>> {
+        let by_id: IndexMap<&str, &QueuedPurge> =
+            queue.iter().map(|p| (p.purge.id.as_str(), p)).collect();
+        let mut known: BTreeMap<String, bool> = BTreeMap::new();
+        let mut waiting = BTreeSet::new();
+        for p in queue {
+            let Some(copies) = &p.copies else {
+                continue;
+            };
+            for c in copies {
+                let mut seen = BTreeSet::from([p.purge.id.clone()]);
+                if self.unpushed(&by_id, &mut known, c, &mut seen).await? {
+                    waiting.insert(p.purge.id.clone());
+                    break;
+                }
+            }
+        }
+        Ok(waiting)
+    }
+
+    /// `copiesNotPushed`'s `unpushed`: whether this copy, or what it was moved on to, isn't on
+    /// the server yet.
+    async fn unpushed(
+        &self,
+        by_id: &IndexMap<&str, &QueuedPurge>,
+        known: &mut BTreeMap<String, bool>,
+        id: &str,
+        seen: &mut BTreeSet<String>,
+    ) -> Result<bool> {
+        if let Some(result) = known.get(id) {
+            return Ok(*result);
+        }
+        if !seen.insert(id.to_owned()) {
+            return Ok(false);
+        }
+        let result = if let Some(r) = self.storage.get(id).await? {
+            r.seq == 0
+        } else {
+            let mut result = false;
+            for c in by_id
+                .get(id)
+                .and_then(|p| p.copies.as_ref())
+                .into_iter()
+                .flatten()
+            {
+                if Box::pin(self.unpushed(by_id, known, c, seen)).await? {
+                    result = true;
+                }
+            }
+            result
+        };
+        known.insert(id.to_owned(), result);
+        Ok(result)
+    }
+
+    /// `unqueueDeletions`: drops queued purges and space deletions in the spaces `gone` picks.
+    pub(crate) async fn unqueue_deletions(&self, gone: impl Fn(&str) -> bool) -> Result<()> {
+        self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+            queue
+                .into_iter()
+                .filter(|p| !gone(&p.purge.space_id))
+                .collect()
+        })
+        .await?;
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+            list.into_iter().filter(|b| !gone(&b.space_id)).collect()
+        })
+        .await?;
+        self.update_queue::<String>(meta::SPACE_DELETES, |queue| {
+            queue.into_iter().filter(|id| !gone(id)).collect()
+        })
+        .await
+    }
+
+    /// `refetch`: the server refused this device's purges or deletion in these spaces (it may
+    /// not write or delete them): they're gone here but not there, so pull those spaces again
+    /// from the start, within this sync.
+    pub(crate) async fn refetch(&self, space_ids: &[String]) -> Result<()> {
+        let mut cursors = self.cursors().await?;
+        // Kept at 0 rather than removed, so a space left meanwhile is still dropped by the pull.
+        for id in space_ids {
+            if let Some(cursor) = cursors.get_mut(id) {
+                *cursor = Value::from(0);
+            }
+        }
+        self.storage
+            .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
+            .await?;
+        self.st().again = true;
+        Ok(())
+    }
+
+    /// `dropDeleted`: drops the spaces a push says were deleted. `asked`: the deletions this push
+    /// sent; any other was deleted elsewhere (records pushed into it), on the server's word: what
+    /// was changed in it here is kept (see `drop_space`), and its key and owner records stay
+    /// while the last pull still listed it (purged, they'd be gone on every device of the
+    /// user's).
+    pub(crate) async fn drop_deleted(&self, res: &PushResponse, asked: &[String]) -> Result<()> {
+        let had = self.drop_purged(&res.purged).await?;
+        self.log_purges(&had).await?;
+        let listed: BTreeSet<String> = self.spaces().await?.into_iter().map(|s| s.id).collect();
+        for id in &res.deleted_spaces {
+            let own = asked.contains(id);
+            self.drop_space(id, !own).await?;
+            // Queued here; push_deletions sends them next.
+            if own || !listed.contains(id) {
+                self.purge_keys(id).await?;
+            } else {
+                self.shell.warn(&format!(
+                    "space {id} said deleted while still listed: its keys stay"
+                ));
+            }
+        }
+        Ok(())
+    }
+}

@@ -50,6 +50,8 @@ unicode-normalization = "0.1.26"
 ryu-js = { version = "1.0.4", default-features = false }
 # Raw DEFLATE with a preset dictionary (fflate in record-crypto.ts); pure Rust, safe API, builds for WASM.
 zlib-rs = { version = "0.6.9", default-features = false, features = ["rust-allocator"] }
+# Insertion-ordered maps and sets, as JS's Map and Set iterate (the sync engine); serde_json's already.
+indexmap = { version = "2.15.0", default-features = false, features = ["std", "serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
