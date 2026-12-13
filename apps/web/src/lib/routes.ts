@@ -52,19 +52,12 @@ export const viewAtSegment = (segment: string) =>
   VIEW_PATHS.find((v) => segmentOf(v) === segment) ?? null;
 
 /**
- * The two tools with tabs (9Q4KQsu6): Updates, what wants the user
- * now or soon, and History, what already happened (Activity moved there, 7MaZbgXO). Each tab is
- * a view (and path) of its own.
+ * The two tools with tabs (9Q4KQsu6): Updates (the bell), what wants the user now or soon and
+ * what others did (Activity, since RDDu4kBq), and Archive (the tool's ID stays `history`), what's
+ * done, dropped, archived or deleted. Each tab is a view (and path) of its own.
  */
-export const UPDATES_TABS = ['updates', 'reminders'] as const;
-export const HISTORY_TABS = [
-  'activity',
-  'drafts',
-  'completed',
-  'wontdo',
-  'archive',
-  'trash',
-] as const;
+export const UPDATES_TABS = ['updates', 'reminders', 'activity'] as const;
+export const HISTORY_TABS = ['drafts', 'completed', 'wontdo', 'archive', 'trash'] as const;
 export type UpdatesTab = (typeof UPDATES_TABS)[number];
 export type HistoryTab = (typeof HISTORY_TABS)[number];
 export const isUpdatesTab = (view: string | null | undefined): view is UpdatesTab =>
@@ -75,7 +68,7 @@ export const isHistoryTab = (view: string | null | undefined): view is HistoryTa
 export const isTab = (view: string | null | undefined) => isUpdatesTab(view) || isHistoryTab(view);
 
 const TAB_KEYS = { updates: 'ensydo:updates-tab', history: 'ensydo:history-tab' };
-/** The tab of Updates or History shown last on this device (For you, Activity at first). */
+/** The tab of Updates or Archive shown last on this device (For you, Completed at first). */
 export function lastTab(tool: 'updates'): UpdatesTab;
 export function lastTab(tool: 'history'): HistoryTab;
 export function lastTab(tool: 'updates' | 'history'): UpdatesTab | HistoryTab;
@@ -86,7 +79,7 @@ export function lastTab(tool: 'updates' | 'history'): string {
   } catch {
     // Not remembered; fine.
   }
-  return tool === 'updates' ? 'updates' : 'activity';
+  return tool === 'updates' ? 'updates' : 'completed';
 }
 export function rememberTab(view: string) {
   const tool = isUpdatesTab(view) ? 'updates' : isHistoryTab(view) ? 'history' : null;

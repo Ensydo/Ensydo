@@ -1,15 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import {
-  addTask,
-  clippedEdges,
-  fromMore,
-  historyTool,
-  newList,
-  setUp,
-  syncNow,
-  tasks,
-  test,
-} from './helpers';
+import { addTask, clippedEdges, fromMore, newList, setUp, syncNow, tasks, test } from './helpers';
 
 /** The tab goes to the background: the activity history waiting on the device is pushed. */
 async function hide(page: Page) {
@@ -59,9 +49,9 @@ test('activity history: what both people did, filtered, and per task', async ({ 
   await bob.getByRole('menuitem', { name: 'Later' }).click();
   await tasks(bob).filter({ hasText: 'Milk' }).getByRole('checkbox').click();
 
-  // Ann's History → Activity: everything, newest first, a card per task and day (vdCQhbAj).
-  await historyTool(ann);
-  await ann.getByTestId('history-tab-activity').click();
+  // Ann's Updates → Activity: everything, newest first, a card per task and day (vdCQhbAj).
+  await ann.getByTestId('sidebar-updates').click();
+  await ann.getByTestId('updates-tab-activity').click();
   await expect(ann).toHaveURL(/\/activity$/);
   const cards = ann.getByTestId('feed-card');
   const events = ann.getByTestId('history-event');
@@ -118,8 +108,8 @@ test('activity history: what both people did, filtered, and per task', async ({ 
   await ann.setViewportSize(wide);
   await ann.getByTestId('for-you-all-activity').click();
   await expect(ann).toHaveURL(/\/activity$/);
-  // (The whole feed is History's, 7MaZbgXO.)
-  await expect(ann.getByTestId('history-tab-activity')).toHaveAttribute('data-state', 'active');
+  // (The whole feed is under Updates since RDDu4kBq.)
+  await expect(ann.getByTestId('updates-tab-activity')).toHaveAttribute('data-state', 'active');
 
   // Only Bob's: the People chip opens a menu (several at a time), and then says who.
   await ann.getByTestId('history-people').click();
@@ -174,8 +164,8 @@ test('activity history: what both people did, filtered, and per task', async ({ 
   await ann.getByRole('dialog').getByLabel('Name', { exact: true }).press('Enter');
   await ann.getByTestId('list').filter({ hasText: 'Errands' }).click({ button: 'right' });
   await ann.getByRole('menuitem', { name: 'Delete' }).click();
-  await historyTool(ann);
-  await ann.getByTestId('history-tab-activity').click();
+  await ann.getByTestId('sidebar-updates').click();
+  await ann.getByTestId('updates-tab-activity').click();
   // (One card, the list's name on top; one line: made and trashed right after each other.)
   const errands = cards.filter({ hasText: 'Errands' });
   await expect(errands).toHaveCount(1);

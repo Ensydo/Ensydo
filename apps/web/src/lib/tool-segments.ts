@@ -1,6 +1,6 @@
 import Bell from '@lucide/svelte/icons/bell';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
-import History from '@lucide/svelte/icons/history';
+import Archive from '@lucide/svelte/icons/archive';
 import ListTodo from '@lucide/svelte/icons/list-todo';
 import Repeat from '@lucide/svelte/icons/repeat';
 import type { Tool } from './workspace/navigation.svelte.js';
@@ -21,11 +21,11 @@ export const toolSegment = (on: boolean) =>
     on ? 'bg-segment-on font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
   );
 
-/** Each tool's icon: the switcher's, and Updates' and History's (the folded strip shows the current one) */
+/** Each tool's icon: the switcher's, and Updates' and Archive's (the folded strip shows the current one) */
 export const toolIcons: Record<Tool, typeof Bell> = {
   tasks: ListTodo,
   habits: Repeat,
   calendar: CalendarDays,
   updates: Bell,
-  history: History,
+  history: Archive,
 };

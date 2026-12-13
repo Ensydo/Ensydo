@@ -1195,17 +1195,22 @@ export const openHidden = async (
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
 };
 /** Settings shows one section at a time. */
-/** Desktop: the History tool, from the clock beside the bell at the top of the sidebar */
+/** Desktop: Archive (the History tool), from the box at the sidebar's foot */
 export const historyTool = async (page: Page) => {
   await page.getByTestId('sidebar-history').click();
 };
-/** Opens History (the sidebar head's clock on desktop, Browse's head on phones), on one of its tabs. */
+/**
+ * Opens Archive (the sidebar's foot on desktop, Browse's head on phones) on one of its tabs;
+ * Activity is under Updates (the bell) since RDDu4kBq.
+ */
 export const openHistory = async (
   page: Page,
   tab: 'Activity' | 'Drafts' | 'Completed' | 'Archived lists' | 'Trash',
 ) => {
-  if (await page.getByTestId('sidebar-account').isVisible()) await historyTool(page);
-  else await phoneTool(page, 'history');
+  const tool = tab === 'Activity' ? 'updates' : 'history';
+  if (await page.getByTestId('sidebar-account').isVisible())
+    await page.getByTestId(`sidebar-${tool}`).click();
+  else await phoneTool(page, tool);
   await page.getByRole('tab', { name: tab }).click();
   await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
 };

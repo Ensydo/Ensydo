@@ -418,9 +418,9 @@ test("layout: the sidebar's tools, tasks open in place or in the side panel, pho
   await phoneView(a, 'Today');
   await expect(heading).toHaveText('Today');
   await phoneTool(a, 'history');
-  await expect(heading).toHaveText('History');
-  // It opens on Activity, its first tab (7MaZbgXO).
-  await expect(a.getByRole('tab', { name: 'Activity', selected: true })).toBeVisible();
+  await expect(heading).toHaveText('Archive');
+  // It opens on Completed, its first tab (Activity is under Updates since RDDu4kBq).
+  await expect(a.getByRole('tab', { name: 'Completed', selected: true })).toBeVisible();
   await ctx.close();
 });
 

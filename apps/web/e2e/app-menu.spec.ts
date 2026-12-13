@@ -33,7 +33,7 @@ test('the account menu has Get the apps, and Help with Website and Reload page (
   expect(await clippedEdges(a, '[data-testid=sidebar-head]')).toEqual([]);
   await a.keyboard.press('Enter');
   await expect(menu).toBeVisible();
-  // Completed and History aren't in it (the clock beside the bell has them), nor a second
+  // Completed and History aren't in it (Archive at the sidebar's foot has them), nor a second
   // Downloads (Get the apps opens that page).
   await expect(menu.getByRole('menuitem', { name: /^(Completed|History|Downloads)$/ })).toHaveCount(
     0,

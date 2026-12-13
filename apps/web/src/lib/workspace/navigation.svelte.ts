@@ -722,7 +722,7 @@ export class Navigation {
     if (t === 'updates' || t === 'history') {
       // Already there: For you, or the first tab. Missed reminders (the bell's number): For
       // you, which lists them first (klOFEV7b), not the tab shown last.
-      const first = t === 'updates' ? 'updates' : 'activity';
+      const first = t === 'updates' ? 'updates' : 'completed';
       const missed = t === 'updates' && this.#ws.reminders.unseen.length > 0;
       return this.tool === t || missed ? first : lastTab(t);
     }

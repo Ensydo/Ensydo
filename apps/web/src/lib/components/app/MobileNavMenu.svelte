@@ -3,13 +3,15 @@
 
   /** The card's scrollbar, as a sheet's (7rhbe5tw): loaded as a card first opens */
   const indicatorPart = part(() => import('./SheetScrollIndicator.svelte'));
+  const browseAssistant = part(() => import('#lib/assistant/BrowseAssistant.svelte'));
 </script>
 
 <script lang="ts">
   import { m } from '#lib/i18n.js';
   import type { Tool } from '#lib/workspace/navigation.svelte.js';
   import type { View } from '#lib/tasks.js';
-  import History from '@lucide/svelte/icons/history';
+  import Archive from '@lucide/svelte/icons/archive';
+  import { assistantFlag } from '#lib/dev-flags.svelte.js';
   import type { Component } from 'svelte';
   import TaskCheckbox from './TaskCheckbox.svelte';
   import NoteMark from './NoteMark.svelte';
@@ -342,7 +344,7 @@
     {@render picker(m.browse_cell_opens(), items.cellPickItems, 'nav-cell-box')}
   {:else if which === 'places'}
     <!-- The slot bar's Browse (Ovy1Kd6n): the desktop's sidebar, its own
-         code (SidebarColumn) and look. Its head: you, the bell, History and Settings (the
+         code (SidebarColumn) and look. Its head: you, the bell, Archive and Settings (the
          desktop's search, bell and clock); New task left out; Arrange where the desktop folds
          it; the tools by the thumb. Half the screen at first, pulled up nearly all of it. -->
     <div class="flex h-11 shrink-0 items-center gap-0.5 px-1.5" data-testid="browse-head">
@@ -364,8 +366,8 @@
           >
         {/if}
       </button>
-      <!-- History beside the bell, as on the desktop (H1): Completed, Archive and
-           Trash are its tabs. -->
+      <!-- Archive beside the bell (RDDu4kBq; was History): Completed, Won't do, Archived lists
+           and Trash are its tabs. -->
       <button
         type="button"
         class={headIcon}
@@ -374,7 +376,7 @@
         data-testid="browse-history"
         onclick={() => menu.pick('history')}
       >
-        <History class="size-5" />
+        <Archive class="size-5" />
       </button>
       <button
         type="button"
@@ -386,6 +388,12 @@
         <SettingsIcon class="size-5" />
       </button>
     </div>
+    {#if assistantFlag.on()}
+      <!-- The Assistant (RDDu4kBq, behind its flag) on top of Browse -->
+      {#await browseAssistant.load() then BrowseAssistant}
+        <BrowseAssistant onopen={() => menu.closeMenu()} />
+      {/await}
+    {/if}
     <div
       bind:this={menu.listsEl}
       class={cn(

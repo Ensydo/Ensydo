@@ -19,6 +19,7 @@ and `src/routes/kit.css`; where a component comes from: [ui-libraries.md](ui-lib
 | A name heading its editor, with icon   | `IconNameField` (icon tile + `Input variant="title"`)                            |
 | A field with an icon, button or suffix | `InputGroup` (`.Root`, `.Input`, `.Addon`, `.Button`, `.Text`, `.Textarea`)      |
 | Text field, several lines              | `Textarea`                                                                       |
+| The sidebar head's search field        | `SearchWell` (`.Root`, `.Field`, `.Action`: the tool switcher's track look)      |
 | Pick one of a few, inline              | `segmented` + `segment` (kit.css); `segmented-lg` where it leads a page          |
 | Pick one of many                       | `Select` (never a native `<select>`)                                             |
 | On/off                                 | `Switch`; a tick in a list: `Checkbox`                                           |

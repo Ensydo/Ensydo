@@ -188,6 +188,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-account'] > svg,
       [data-testid='filters-fold'],
       [data-testid='sidebar-search'],
+      [data-testid='sidebar-search-field'],
       [data-testid='sidebar-updates'],
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
@@ -218,6 +219,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-account'] > svg,
       [data-testid='filters-fold'],
       [data-testid='sidebar-search'],
+      [data-testid='sidebar-search-field'],
       [data-testid='sidebar-updates'],
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
@@ -844,7 +846,8 @@ html:not(.dark)
 /* Dark: the current tool the sheet's colour, a step lighter (the sheet's own colour read darker
    than the sheet beside it), on a track a step darker than it (+0.022 and −0.034 in oklab
    lightness). Light keeps the raised chip. */
-html.dark [data-testid='sidebar-head'] [data-tool-track] {
+/* (The search field above it takes the track's colour too, RDDu4kBq) */
+html.dark [data-testid='sidebar-head'] :is([data-tool-track], [data-search-well]) {
   --rd-tool-chip: oklab(from var(--background) calc(l + 0.022) a b);
   background: oklab(from var(--rd-tool-chip) calc(l - 0.034) a b) !important;
 }

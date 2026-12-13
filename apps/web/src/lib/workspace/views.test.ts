@@ -6,7 +6,7 @@ describe('tabTitle (Akd5Hdly)', () => {
     expect(tabTitle('today', 'inbox-id')).toBe('Ensydo - Today');
     expect(tabTitle('habits', 'inbox-id')).toBe('Ensydo - Routines');
     expect(tabTitle('inbox-id', 'inbox-id')).toBe('Ensydo - Inbox');
-    expect(tabTitle('trash', 'inbox-id')).toBe('Ensydo - History');
+    expect(tabTitle('trash', 'inbox-id')).toBe('Ensydo - Archive');
     expect(tabTitle('today', 'inbox-id', true)).toBe('Ensydo - Settings');
     expect(tabTitle('some-list-id', 'inbox-id', true)).toBe('Ensydo - Settings');
   });

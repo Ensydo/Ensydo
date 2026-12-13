@@ -3,9 +3,9 @@
   import { m } from '#lib/i18n.js';
   import Bell from '@lucide/svelte/icons/bell';
   import Search from '@lucide/svelte/icons/search';
-  import AskIcon from '@lucide/svelte/icons/message-circle-question-mark';
-  import { openAsk } from '#lib/ai/ask-ui.svelte.js';
-  import { askFlag } from '#lib/dev-flags.svelte.js';
+  import { askFlag, assistantFlag } from '#lib/dev-flags.svelte.js';
+  import { part } from '#lib/lazy.svelte.js';
+  import * as SearchWell from '#lib/components/ui/search-well/index.js';
   import { inApp } from '#lib/link.js';
   import { toolIcons, toolSegment, toolTrack } from '#lib/tool-segments.js';
   import { cn } from '#lib/utils.js';
@@ -14,8 +14,10 @@
   import ToolSwitcher from './ToolSwitcher.svelte';
 
   /**
-   * Desktop: the sidebar's head, what the tool rail had (graphite lab): the account
-   * (picture and name, also without one) and Search on the first row, then Tasks · Habits · Calendar as a segmented control.
+   * Desktop: the sidebar's head, what the tool rail had (graphite lab): the account (picture and
+   * name, also without one) and the bell on the first row, then search as a field and Tasks ·
+   * Habits · Calendar as a segmented control, the two alike (RDDu4kBq). The Assistant (or Ask),
+   * behind its flag, is the bot at the field's end.
    * Folded to the icon strip, the switcher fades and the current tool's icon shows in its place,
    * raised in a track of its own (FOuGMSLj: the strip had a gap there).
    */
@@ -26,6 +28,9 @@
   const icon =
     'text-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-accent-foreground focus-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground relative flex size-7 shrink-0 items-center justify-center rounded-lg';
 
+  /** The bot at the search field's end: the Assistant, else Ask (both behind their flags) */
+  const bot = $derived(assistantFlag.on() ? 'assistant' : askFlag.on() ? 'ask' : null);
+  const sidebarBot = part(() => import('#lib/assistant/SidebarBot.svelte'));
   /** The current tool's icon, for the strip */
   const Current = $derived(toolIcons[nav.tool]);
 </script>
@@ -34,31 +39,7 @@
   <div class="flex h-[36px] items-center gap-0.5">
     <NavUser head />
     <span class="flex-1"></span>
-    <!-- (brA9mCfX) Search, then Updates' bell -->
-    <button
-      type="button"
-      class={icon}
-      aria-label={m.view_search()}
-      {...tip(m.view_search(), [mod, 'K'], 'bottom')}
-      data-testid="sidebar-search"
-      onclick={() => (nav.searching = true)}
-    >
-      <Search class="size-4" />
-    </button>
-    {#if askFlag.on()}
-      <!-- Ask (cNWkU9Bm), behind Ask's flag -->
-      <button
-        type="button"
-        class={icon}
-        aria-label={m.ask_title()}
-        {...tip(m.ask_title(), undefined, 'bottom')}
-        data-testid="sidebar-ask"
-        onclick={() => openAsk()}
-      >
-        <AskIcon class="size-4" />
-      </button>
-    {/if}
-    <!-- Updates beside Search, in every tool (was at the foot with History) -->
+    <!-- Updates' bell, in every tool (Archive is at the foot) -->
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by nav.href -->
     <a
       class={icon}
@@ -82,6 +63,21 @@
       {/if}
     </a>
   </div>
+  <!-- Search as a field, as tall and coloured as the switcher under it (redesign.css: the
+       track's colour); the bot at its end opens the Assistant (Ctrl/⌘+J) or Ask -->
+  <SearchWell.Root data-testid="sidebar-search-field">
+    <SearchWell.Field
+      {...tip(m.view_search(), [mod, 'K'], 'bottom')}
+      data-testid="sidebar-search"
+      onclick={() => (nav.searching = true)}
+    >
+      <Search />
+      <span class="truncate">{bot ? m.search_or_ask() : m.view_search()}</span>
+    </SearchWell.Field>
+    {#if bot}
+      {#await sidebarBot.load() then SidebarBot}<SidebarBot kind={bot} />{/await}
+    {/if}
+  </SearchWell.Root>
   <!-- The tools: a segmented control, the current one raised; folded to the strip, only the
        current one's icon, under the picture (redesign.css shows it, the strip's hover brings the
        sidebar out, so it's no button) -->

@@ -6,7 +6,7 @@ import Sofa from '@lucide/svelte/icons/sofa';
 import Repeat from '@lucide/svelte/icons/repeat';
 import UserRoundCheck from '@lucide/svelte/icons/user-round-check';
 import Bell from '@lucide/svelte/icons/bell';
-import History from '@lucide/svelte/icons/history';
+import Archive from '@lucide/svelte/icons/archive';
 import Rocket from '@lucide/svelte/icons/rocket';
 import NotebookText from '@lucide/svelte/icons/notebook-text';
 import { m } from '#lib/i18n.js';
@@ -55,12 +55,12 @@ export const viewTitles = (): Record<string, string> => ({
   updates: m.tool_updates(),
   reminders: m.tool_updates(),
   assigned: m.view_assigned(),
-  activity: m.view_history(),
-  drafts: m.view_history(),
-  completed: m.view_history(),
-  wontdo: m.view_history(),
-  archive: m.view_history(),
-  trash: m.view_history(),
+  activity: m.tool_updates(),
+  drafts: m.tool_history(),
+  completed: m.tool_history(),
+  wontdo: m.tool_history(),
+  archive: m.tool_history(),
+  trash: m.tool_history(),
   start: m.start_title(),
   notes: m.view_notes(),
 });
@@ -99,12 +99,12 @@ export const VIEW_ICONS: Record<string, typeof CalendarCheck> = {
   updates: Bell,
   reminders: Bell,
   assigned: UserRoundCheck,
-  activity: History,
-  drafts: History,
-  completed: History,
-  wontdo: History,
-  archive: History,
-  trash: History,
+  activity: Bell,
+  drafts: Archive,
+  completed: Archive,
+  wontdo: Archive,
+  archive: Archive,
+  trash: Archive,
   start: Rocket,
   notes: NotebookText,
 };
