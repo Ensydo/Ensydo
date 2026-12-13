@@ -14,6 +14,7 @@
 
 pub mod js;
 pub mod keys;
+pub mod parts;
 pub mod payload;
 pub mod protocol;
 pub mod wire;

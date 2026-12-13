@@ -6,3 +6,5 @@ ensydo-kernel/kernel_probe 240000
 # The core-pattern trial (docs/adr-001-core-pattern.md): the same slice in each pattern, ~1.5x.
 ensydo-trial/own_probe 90000
 ensydo-trial/crux_probe 120000
+# The core (docs/core-pattern.md): the slice, ~1.5x.
+ensydo-core/core_probe 120000
