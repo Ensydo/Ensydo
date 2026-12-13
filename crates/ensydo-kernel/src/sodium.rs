@@ -1,5 +1,5 @@
 //! The libsodium calls the TS core makes (`sodium.ts`, libsodium-wrappers-sumo), on RustCrypto,
-//! byte for byte as libsodium: fixtures `fixtures/keys.json`, its `sodium` section (written by
+//! byte for byte as libsodium: fixtures `fixtures/keys.fixture.json`, its `sodium` section (written by
 //! `packages/core/src/rust-kernel-fixtures.test.ts`).
 //!
 //! Keys come in as slices, as the TS functions take any `Uint8Array`: a wrong length is an error

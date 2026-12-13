@@ -1,5 +1,5 @@
 //! `legacy-labels.ts`: the crypto labels from before the rename to Ensydo (todo's), read but never
-//! written. Fixtures: `fixtures/keys.json` (the `old*` cases).
+//! written. Fixtures: `fixtures/keys.fixture.json` (the `old*` cases).
 
 use ensydo_types::keys::{
     KdfParams, LoginLabels as LabelsInUse, LoginParams, LoginSlot, PasskeySlot,
