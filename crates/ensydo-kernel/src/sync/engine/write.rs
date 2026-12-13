@@ -22,28 +22,9 @@ use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::sync::trash_mark::trash_flipped;
 
-/// `DEVICE_ID_LENGTH`: length of a device ID: 10 base-36 digits, about 52 random bits.
-const DEVICE_ID_LENGTH: usize = 10;
-
-/// `newDeviceId`: a random device ID used in HLC timestamps. It only breaks ties between
-/// timestamps of the same millisecond and counter, but must not repeat among the devices of
-/// everyone sharing a list.
+/// `newDeviceId` (`ids.rs`), from the shell's random bytes.
 fn new_device_id(shell: &impl Shell) -> String {
-    use crate::random::Random as _;
-    let n = u64::from_be_bytes(ShellRandom(shell).array::<8>());
-    // 36^10
-    let mut n = n % 3_656_158_440_062_976;
-    let mut digits = [b'0'; DEVICE_ID_LENGTH];
-    for d in digits.iter_mut().rev() {
-        let digit = (n % 36) as u8;
-        *d = if digit < 10 {
-            b'0' + digit
-        } else {
-            b'a' + (digit - 10)
-        };
-        n /= 36;
-    }
-    String::from_utf8_lossy(&digits).into_owned()
+    crate::ids::new_device_id(&mut ShellRandom(shell))
 }
 
 /// `PERSONAL_ONLY` / `isPersonalOnly`: types that belong in the personal space only.
@@ -170,7 +151,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             storage.set_meta(meta::LOCAL_FORMAT, LOCAL_FORMAT).await?;
         }
         let device = match stored_device {
-            Some(d) if d.encode_utf16().count() == DEVICE_ID_LENGTH => d,
+            Some(d) if d.encode_utf16().count() == crate::ids::DEVICE_ID_LENGTH => d,
             _ => {
                 let d = new_device_id(&shell);
                 storage.set_meta(meta::DEVICE, &d).await?;

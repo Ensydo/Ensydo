@@ -84,10 +84,13 @@ describe('the shim', () => {
   });
 
   it('swaps each function of an object of functions', () => {
-    const ids = port('legacy-labels.ts', 'oldDerivedIds', { moved: () => 'x' }) as {
-      moved: () => string;
-    };
-    expect(() => ids.moved()).toThrow('legacy-labels.ts oldDerivedIds.moved');
+    const ids = port('legacy-labels.ts', 'oldDerivedIds', {
+      moved: () => 'x',
+      gone: () => 'x',
+    }) as { moved: (a: string, b: string) => Promise<string>; gone: () => string };
+    // A ported key is the WASM's, one without a port throws.
+    expect(ids.moved('a', 'b')).toBeInstanceOf(Promise);
+    expect(() => ids.gone()).toThrow('legacy-labels.ts oldDerivedIds.gone');
   });
 
   it('names what a partly ported class lacks: a method or a static member the TS has', () => {

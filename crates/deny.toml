@@ -48,7 +48,8 @@ skip = [
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason
 # in its pull request.
 deny = [
-  { crate = "tokio", wrappers = [] },
+  # wasm-bindgen-futures names tokio only for emscripten under an unstable cfg: never built.
+  { crate = "tokio", wrappers = ["wasm-bindgen-futures"] },
   { crate = "async-std", wrappers = [] },
   { crate = "smol", wrappers = [] },
   { crate = "mio", wrappers = [] },

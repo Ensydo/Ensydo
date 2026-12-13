@@ -27,6 +27,8 @@ const SHELL = [
   /^sodium\.ts$/,
   /^sync\/fake-server\.ts$/,
   /^sync\/storage\.ts#MemoryStorage$/,
+  // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
+  /^encoding\.ts#(utf8|fromUtf8|concat)$/,
 ];
 
 /**

@@ -12,5 +12,7 @@
 //! host (clock) the TS core reads itself. The logic is in the kernel crates.
 #![forbid(unsafe_code)]
 
+mod bind;
+mod convert;
 mod hlc;
 mod host;

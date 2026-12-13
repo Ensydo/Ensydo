@@ -58,6 +58,9 @@ wasm-bindgen = "0.2.130"
 js-sys = "0.3.107"
 serde-wasm-bindgen = "0.6.5"
 tsify = { version = "0.5.8", default-features = false, features = ["js"] }
+# Most of the TS core's API is async (Promises), and some of it calls back into JS that is too
+# (`IdKeySource.idKey()`, `RekeyContext.listIdKey`): the shim awaits and returns Promises.
+wasm-bindgen-futures = "0.4.57"
 # The native binding (ensydo-core-uniffi): Rust as Kotlin (and later Swift) classes, for the
 # Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
