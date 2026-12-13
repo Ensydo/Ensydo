@@ -41,7 +41,7 @@ fn truthy(v: Option<&Value>) -> bool {
 /// `Date.parse` of an ISO 8601 date or date-time (`2024-05-01`, `2024-05-01T10:00:00.000Z`,
 /// `…+02:00`): what `toISOString` writes. A time without an offset counts as UTC (JS: local
 /// time; the shell's zone isn't the kernel's to know). Anything else is `None` (JS: `NaN`).
-fn parse_iso_ms(s: &str) -> Option<f64> {
+pub(crate) fn parse_iso_ms(s: &str) -> Option<f64> {
     let num = |a: usize, b: usize| -> Option<i64> {
         let part = s.get(a..b)?;
         if part.bytes().all(|c| c.is_ascii_digit()) {

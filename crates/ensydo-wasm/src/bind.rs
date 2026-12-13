@@ -14,6 +14,7 @@ mod moved;
 mod record_crypto;
 mod rekey;
 mod repeat;
+mod repo;
 mod schema;
 mod sync;
 mod task_tree;

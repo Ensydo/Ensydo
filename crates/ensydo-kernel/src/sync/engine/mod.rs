@@ -27,6 +27,7 @@ pub use backup::{
 mod deletions;
 mod keyring;
 mod pull;
+pub(crate) use pull::parse_iso_ms;
 mod push;
 mod receive;
 mod trash;
