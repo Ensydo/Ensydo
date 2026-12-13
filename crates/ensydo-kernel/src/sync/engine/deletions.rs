@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use super::{
     DELETION_LOG_MS, EngineError, MAX_RESCUED, MoveBase, QueuedPurge, RESCUED_TYPES, Rescued,
-    Result, SyncEngine, meta,
+    Result, SyncEngine, js_number, meta,
 };
 use crate::keys::record_ids;
 use crate::moved::{changed_since, rescued_ids};
@@ -28,7 +28,9 @@ struct Logged<T> {
     /// The entry.
     #[serde(flatten)]
     pub entry: T,
-    /// When it was logged (this device's clock, ms).
+    /// When it was logged (this device's clock, ms), written as JS writes a number (`1`, not
+    /// `1.0`).
+    #[serde(serialize_with = "js_number")]
     pub at: f64,
 }
 
@@ -281,7 +283,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `purgeKeys`: a deleted list's key records, and whom the user took for its owner
     /// (members.ts).
     pub(crate) async fn purge_keys(&self, space_id: &str) -> Result<()> {
-        let id_key = self.id_key().await?;
         let mut keys: Vec<String> = Vec::new();
         let mut version = 1;
         loop {
@@ -292,6 +293,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             keys.push(id);
             version += 1;
         }
+        // After the key records, as TS derives `ownerRecordId` there (its `idKey` call).
+        let id_key = self.id_key().await?;
         let owner = record_ids::owner(id_key.as_slice(), space_id)?;
         if self.personal_record(&owner).await?.is_some() {
             keys.push(owner);
@@ -617,6 +620,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     st.held_purges.insert(id.clone());
                 }
             }
+            // TS spreads `base_seq` into the stored purge (`{ ...p, base_seq }`), after `copies`
+            // when it had none; QueuedPurge writes it before `copies`. Only the stored JSON's key
+            // order differs (read back by key, never compared).
             let again: IndexMap<&str, u64> = res
                 .conflicts
                 .iter()
@@ -811,5 +817,41 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::engine::parse_key_id;
+
+    #[test]
+    fn logged_times_are_written_as_js_numbers() {
+        let entry = Logged {
+            entry: Purge {
+                space_id: "s".into(),
+                id: "r".into(),
+                base_seq: Some(3),
+            },
+            at: 1_700_000_000_000.0,
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            json,
+            r#"{"space_id":"s","id":"r","base_seq":3,"at":1700000000000}"#
+        );
+        assert_eq!(serde_json::from_str::<Logged<Purge>>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn key_ids_parse_as_the_ts_regex() {
+        assert_eq!(parse_key_id("a:b:12"), Some(("a:b".into(), 12)));
+        assert_eq!(parse_key_id("s:007"), Some(("s".into(), 7)));
+        assert_eq!(parse_key_id(":1"), None);
+        assert_eq!(parse_key_id("s:"), None);
+        assert_eq!(parse_key_id("s:1a"), None);
+        // `.` matches no line terminator.
+        assert_eq!(parse_key_id("a\nb:1"), None);
+        assert_eq!(parse_key_id("a\u{2028}:1"), None);
     }
 }

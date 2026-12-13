@@ -30,7 +30,7 @@ use crate::rekey::{
 use crate::sodium::Key;
 use crate::sync::gate::Gate;
 use crate::sync::shell::{Shell, ShellRandom};
-use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 
 /// `KEY_BYTES`.
@@ -53,11 +53,22 @@ impl MayWrite {
 }
 
 /// Opens the `rekeyed` gate when dropped, so a cancelled rekey never leaves readers waiting.
-struct OpenOnDrop<'g>(&'g Gate);
+/// Opens the rekey gate when the rekey ends. A rekey dropped before it finished (the shell
+/// dropped the future; TS's promise can't be) may start again on the next call.
+struct OpenOnDrop<'g> {
+    gate: &'g Gate,
+    state: &'g std::cell::RefCell<super::State>,
+    done: bool,
+}
 
 impl Drop for OpenOnDrop<'_> {
     fn drop(&mut self) {
-        self.0.open();
+        if !self.done
+            && let Ok(mut st) = self.state.try_borrow_mut()
+        {
+            st.rekey_started = false;
+        }
+        self.gate.open();
     }
 }
 
@@ -69,8 +80,8 @@ fn p_str<'p>(p: &'p Obj, name: &str) -> Option<&'p str> {
     p.get(name).and_then(Value::as_str)
 }
 
-fn key_from(bytes: Vec<u8>) -> Result<Key> {
-    <[u8; KEY_BYTES]>::try_from(bytes)
+fn key_from(bytes: &Zeroizing<Vec<u8>>) -> Result<Key> {
+    <[u8; KEY_BYTES]>::try_from(bytes.as_slice())
         .map(Zeroizing::new)
         .map_err(|_| EngineError::Other("The ID key kept here has the wrong length".into()))
 }
@@ -81,21 +92,23 @@ fn list_key(key: &[u8]) -> ListKey {
 
 /// `restoreOne` (engine.ts, a module function the backup restore uses too): a version of a
 /// record merged into the one here; `None` where that changes nothing. New ones are dirty with
-/// seq 0, so they're pushed like records made offline. A merge that fails is put in `failed`.
+/// seq 0, so they're pushed like records made offline.
+///
+/// # Errors
+/// A merge that fails.
 fn restore_one(
     cur: Option<LocalRecord>,
     space_id: &str,
     key_id: &str,
     payload: &Obj,
     id: &str,
-    failed: &mut Option<EngineError>,
-) -> Option<LocalRecord> {
+) -> Result<Option<LocalRecord>> {
     // Another space's record under the same ID: leave it be (see mergeIncoming).
     if cur.as_ref().is_some_and(|c| c.space_id != space_id) {
-        return None;
+        return Ok(None);
     }
     let Some(cur) = cur else {
-        return Some(LocalRecord {
+        return Ok(Some(LocalRecord {
             id: id.to_owned(),
             space_id: space_id.to_owned(),
             key_id: key_id.to_owned(),
@@ -105,11 +118,11 @@ fn restore_one(
             rev: 1,
             synced: None,
             pending: None,
-        });
+        }));
     };
     let Some(here) = &cur.payload else {
         let (seq, rev) = (cur.seq, cur.rev);
-        return Some(LocalRecord {
+        return Ok(Some(LocalRecord {
             id: id.to_owned(),
             space_id: space_id.to_owned(),
             key_id: key_id.to_owned(),
@@ -119,31 +132,25 @@ fn restore_one(
             rev: rev + 1,
             synced: cur.synced,
             pending: cur.pending,
-        });
+        }));
     };
     if type_of(here) != type_of(payload) {
-        return None;
+        return Ok(None);
     }
     // The key here may be the one in use on the server; a key never changes (see mergeIncoming).
     if type_of(payload) == Some("key") {
-        return None;
+        return Ok(None);
     }
-    let merged = match merge_payloads(here, payload, cur.synced.as_ref()) {
-        Ok(m) => m,
-        Err(e) => {
-            *failed = Some(e.into());
-            return None;
-        }
-    };
+    let merged = merge_payloads(here, payload, cur.synced.as_ref())?;
     if payloads_equal(&merged, here) {
-        return None;
+        return Ok(None);
     }
-    Some(LocalRecord {
+    Ok(Some(LocalRecord {
         payload: Some(merged),
         dirty: true,
         rev: cur.rev + 1,
         ..cur
-    })
+    }))
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -159,12 +166,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let master_key = self.st().master_key.clone();
         let Some(master_key) = master_key else {
             // Not cached: unlocking later has the master key.
-            return match self.storage.get_meta(meta::ID_KEY).await? {
-                Some(value) if !value.is_empty() => {
-                    key_from(from_base64(&value).map_err(|e| EngineError::Other(e.to_string()))?)
-                }
-                _ => Err(EngineError::Locked),
+            // TS keeps this one too (`idKeyCache`), until the engine goes away; its length is
+            // checked here, as `Key` is 32 bytes (TS takes any).
+            let key = match self.storage.get_meta(meta::ID_KEY).await? {
+                Some(value) if !value.is_empty() => key_from(&Zeroizing::new(
+                    from_base64(&value).map_err(|e| EngineError::Other(e.to_string()))?,
+                ))?,
+                _ => return Err(EngineError::Locked),
             };
+            self.st().id_key = Some(key.clone());
+            return Ok(key);
         };
         let key = keys::derive_id_key(master_key.as_slice())?;
         let value = to_base64(key.as_slice());
@@ -403,8 +414,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         };
         if start {
             self.rekeyed.shut();
-            let _open = OpenOnDrop(&self.rekeyed);
-            self.rekey_personal().await;
+            let mut open = OpenOnDrop {
+                gate: &self.rekeyed,
+                state: &self.state,
+                done: false,
+            };
+            // Boxed: `rekey_personal` reaches back here (rekey → currentKeyId → profileSourced
+            // → personalRecord), so the futures would contain themselves.
+            Box::pin(self.rekey_personal()).await;
+            open.done = true;
         } else if self.rekeyed.is_shut() {
             // `rekey_personal` itself never gets here: it only touches personal-space records
             // (`rekey` reads no key records for them), so it never waits for itself.
@@ -603,14 +621,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             .unwrap_or_else(|| r.key_id.clone())
                     };
                     let mut failed = None;
-                    self.storage
+                    // A merge that fails aborts the transaction (TS throws inside it): its error
+                    // is returned rather than the abort's.
+                    let done = self
+                        .storage
                         .modify(std::slice::from_ref(to), &mut |cur, id| {
-                            restore_one(cur, &r.space_id, &key_id, payload, id, &mut failed)
+                            // Called again when the shell retries: the last call counts.
+                            failed = None;
+                            restore_one(cur, &r.space_id, &key_id, payload, id).map_err(|e| {
+                                failed = Some(e);
+                                Abort
+                            })
                         })
-                        .await?;
+                        .await;
                     if let Some(err) = failed {
                         return Err(err);
                     }
+                    done?;
                     if type_of(payload) == Some("key") {
                         moved_keys = true;
                     }
@@ -760,27 +787,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.storage
             .modify(&ids, &mut |cur, id| {
                 // As found above, unless a sync or an edit came in between. Called again when
-                // the shell retries: the last call counts.
+                // the shell retries: the last call counts (TS's `marked` keeps an ID an earlier
+                // call added, so it may count one it didn't mark; on purpose: the count is what
+                // was marked).
                 marked.shift_remove(id);
-                let cur = cur?;
+                let Some(cur) = cur else {
+                    return Ok(None);
+                };
                 if cur.payload.is_none()
                     || cur.dirty
                     || cur.pending.is_some()
                     || cur.space_id != space_id
                 {
-                    return None;
+                    return Ok(None);
                 }
                 let own = parse_key_id(&cur.key_id);
                 if !own.is_some_and(|(s, v)| s == space_id && v < newest) {
-                    return None;
+                    return Ok(None);
                 }
                 marked.insert(id.to_owned());
-                Some(LocalRecord {
+                Ok(Some(LocalRecord {
                     key_id: key_id.clone(),
                     dirty: true,
                     rev: cur.rev + 1,
                     ..cur
-                })
+                }))
             })
             .await?;
         Ok(marked.len())
@@ -806,12 +837,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         self.storage
             .modify(&ids, &mut |cur, _| {
-                let cur = cur?;
-                (cur.payload.is_some() && cur.key_id == key_id && !cur.dirty).then(|| LocalRecord {
-                    dirty: true,
-                    rev: cur.rev + 1,
-                    ..cur
-                })
+                Ok(cur.and_then(|cur| {
+                    (cur.payload.is_some() && cur.key_id == key_id && !cur.dirty).then(|| {
+                        LocalRecord {
+                            dirty: true,
+                            rev: cur.rev + 1,
+                            ..cur
+                        }
+                    })
+                }))
             })
             .await?;
         Ok(())
@@ -840,7 +874,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     ///
     /// # Errors
     /// When storage fails, or a key record's key isn't base64.
-    pub(crate) async fn key_for(&self, key_id: &str) -> Result<Option<Key>> {
+    pub async fn key_for(&self, key_id: &str) -> Result<Option<Key>> {
         if key_id == "master" {
             return Ok(self.st().master_key.clone());
         }
@@ -996,11 +1030,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .personal_record(&first_id)
                 .await?
                 .and_then(|r| r.payload);
-            return Ok(first.is_some_and(|f| {
-                type_of(&f) == Some("key")
-                    && f.get("key").is_some()
-                    && f.get("key") == kept.get("key")
-            }));
+            // `first.key === kept.key`: both missing counts as the same, as in TS.
+            return Ok(first
+                .is_some_and(|f| type_of(&f) == Some("key") && f.get("key") == kept.get("key")));
         }
         Ok(named.contains(space_id))
     }

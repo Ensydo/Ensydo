@@ -17,7 +17,7 @@ use super::{
 use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
-use crate::sync::storage::{LocalRecord, Steps, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter};
 use crate::sync::transport::Transport;
 
 /// What `mergeStored` takes: the server's record by ID, with its payload (`None`: can't be
@@ -101,37 +101,43 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `mergeStored`: merges incoming records into what's stored, telling `onReceived` what
     /// changed. Returns those left out as purged here meanwhile (`purgedHere`).
     ///
-    /// Divergence: the storage callback can't throw here, so an error of a merge is kept and
-    /// returned after the storage call; the other records of that call are stored by then.
+    /// A merge that fails aborts the storage transaction (TS throws inside it: [`Abort`]); its
+    /// error is kept (per record: a retried call for that record clears it) and returned rather
+    /// than the abort's. In steps, the steps written before stay, as in TS.
     pub(crate) async fn merge_stored(&self, ready: &Ready) -> Result<IndexSet<String>> {
         // By ID: a storage transaction that's retried calls back again.
         let mut received: IndexMap<String, Received> = IndexMap::new();
         let mut purged: IndexSet<String> = IndexSet::new();
-        let mut failed: Option<EngineError> = None;
+        // By ID, as `received`: a retried call for one record must not clear another's error.
+        let mut failed: IndexMap<String, EngineError> = IndexMap::new();
         let ids: Vec<String> = ready.keys().cloned().collect();
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
         self.hold_for_merge(&held).await;
         {
-            let mut merge = |cur: Option<LocalRecord>, id: &str| -> Option<LocalRecord> {
-                let (r, payload) = ready.get(id)?;
+            let mut merge = |cur: Option<LocalRecord>,
+                             id: &str|
+             -> Result<Option<LocalRecord>, Abort> {
+                let Some((r, payload)) = ready.get(id) else {
+                    return Ok(None);
+                };
                 // (Called again for a record when its write is retried, or done again: the last
                 // counts.)
                 purged.shift_remove(id);
                 received.shift_remove(id);
-                failed = None;
+                failed.shift_remove(id);
                 // Purged here since this pull's records came (receive looked for queued purges
                 // before)
                 if cur.is_none() && self.st().purged_here.contains(id) {
                     purged.insert(id.to_owned());
-                    return None;
+                    return Ok(None);
                 }
                 let (next, fresh) = match self.merge_incoming(cur.as_ref(), r, payload.as_ref()) {
                     Ok(Some(next)) => next,
-                    Ok(None) => return None,
+                    Ok(None) => return Ok(None),
                     Err(e) => {
-                        failed = Some(e);
-                        return None;
+                        failed.insert(id.to_owned(), e);
+                        return Err(Abort);
                     }
                 };
                 if fresh && let Some(after) = &next.payload {
@@ -151,29 +157,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         },
                     );
                 }
-                Some(next)
+                Ok(Some(next))
             };
             // Many at once (a pulled page): in steps, so the app's main thread isn't held for the
             // whole page (a0A0osC8: ~200 ms frames per page on a phone catching up). (Each step
             // reads what's stored again as it writes: modifyInSteps.)
-            let mut done = None;
+            let mut stepped = None;
             if ids.len() >= MERGE_IN_STEPS {
                 let mut steps = HoldSteps {
                     engine: self,
                     held: &held,
                 };
-                done = self
+                stepped = self
                     .storage
                     .modify_in_steps(&ids, &mut merge, &mut steps)
                     .await;
             }
-            match done {
-                Some(result) => result?,
-                None => self.storage.modify(&ids, &mut merge).await?,
+            let done = match stepped {
+                Some(result) => result,
+                None => self.storage.modify(&ids, &mut merge).await,
+            };
+            // The merge's own error, as TS's caller sees what was thrown, rather than the abort.
+            if let Some((_, e)) = failed.into_iter().next() {
+                return Err(e);
             }
-        }
-        if let Some(e) = failed {
-            return Err(e);
+            done?;
         }
         let received: Vec<Received> = received.into_values().collect();
         self.check_moves(&received).await?;
@@ -571,6 +579,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .shell
                 .open_records(batch.into_iter().map(|(_, j)| j).collect())
                 .await;
+            if results.len() != used.len() {
+                self.shell.warn(&format!(
+                    "openRecords gave {} results for {} records",
+                    results.len(),
+                    used.len()
+                ));
+            }
             for ((i, key), res) in used.into_iter().zip(results) {
                 let Some(r) = records.get(i).copied() else {
                     continue;
@@ -594,7 +609,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         failed.push((r, reason));
                         self.st()
                             .unopenable
-                            .insert(format!("{}:{}", r.id, r.seq), key.to_vec());
+                            .insert(format!("{}:{}", r.id, r.seq), key);
                     }
                 }
             }

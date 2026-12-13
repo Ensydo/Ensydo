@@ -159,7 +159,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 continue;
             }
             let r = bare(&x.id, &x.space_id, &x.after);
-            let of = trash_parent_id(Some(&x.after));
+            // (`of ? …` / `of && …`: an empty ID is none.)
+            let of = trash_parent_id(Some(&x.after)).filter(|of| !of.is_empty());
             let parent = match of {
                 Some(of) => match came.get(of) {
                     Some((p, _)) => Some(bare(&p.id, &p.space_id, &p.after)),

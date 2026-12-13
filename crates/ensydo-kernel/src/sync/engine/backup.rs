@@ -21,7 +21,7 @@ use crate::merge::{Obj, max_t, merge_payloads, payloads_equal};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Shell, ShellRandom};
-use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 
 use super::SyncEngine;
@@ -67,14 +67,16 @@ pub struct BackupInfo {
     pub spaces: IndexMap<String, BackupSpace>,
 }
 
-/// `restoreBackup`'s `opts`.
-#[derive(Debug, Clone, Default)]
+/// `restoreBackup`'s `opts`. Its `Debug` shows no key.
+#[derive(Clone, Default)]
 pub struct RestoreOptions {
     /// The master key the backup was made with, when it isn't this engine's (VF8OYsDA).
     pub master_key: Option<crate::sodium::Key>,
     /// Another user's backup goes into an account that has data of its own.
     pub join: bool,
 }
+
+crate::keys::redacted_debug!(RestoreOptions);
 
 /// What `restoreBackup` returns.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -156,19 +158,32 @@ fn b64(text: &str) -> Result<Zeroizing<Vec<u8>>> {
         .map_err(|e| EngineError::Other(e.to_string()))
 }
 
-/// `isPersonalOnly` (`schema.ts`): record types that only live in the user's personal space.
+/// `isPersonalOnly` (`schema.ts`): record types that only live in the user's personal space
+/// (`PERSONAL_ONLY[type] ?? false`: a type not in the table is not).
 fn is_personal_only(kind: &str) -> bool {
-    !matches!(
+    matches!(
         kind,
-        "list"
-            | "item"
-            | "section"
-            | "comment"
-            | "log"
-            | "profile"
-            | "habit"
-            | "habitLog"
-            | "member"
+        "key"
+            | "settings"
+            | "contact"
+            | "agent"
+            | "placement"
+            | "owner"
+            | "invited"
+            | "expected"
+            | "viewLink"
+            | "read"
+            | "follow"
+            | "seen"
+            | "looked"
+            | "reminderSeen"
+            | "device"
+            | "notify"
+            | "habitPrefs"
+            | "habitCategory"
+            | "calendar"
+            | "filter"
+            | "template"
     )
 }
 
@@ -476,8 +491,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // The backup's spaces and where they go here: for another account the same new ones each
         // time, so restoring it again (to retry its attachments) merges instead of copying.
         let mut moves: Moves = match self.storage.get_meta(meta::MOVES).await? {
-            Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
-            _ => IndexMap::new(),
+            // `JSON.parse(meta ?? '{}')`: only a missing one is empty (an empty string throws).
+            Some(saved) => serde_json::from_str(&saved)?,
+            None => IndexMap::new(),
         };
         let mut moved: IndexMap<String, String> = moves.entry(from.to_owned()).or_default().clone();
         // Joining: the backup's Inbox and Personal area that go into this account's (by their
@@ -594,7 +610,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 if !taken && cur.is_none_or(|c| Some(&c.space_id) == spaces.get(&r.space_id)) {
                     continue;
                 }
-                let id = match moved.get(&r.id).filter(|s| !s.is_empty()) {
+                // `moved[r.id] ??= newId()`: one there is kept, even an empty one.
+                let id = match moved.get(&r.id) {
                     Some(id) => id.clone(),
                     None => {
                         let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
@@ -781,28 +798,34 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut changed: IndexSet<String> = IndexSet::new();
             let mut failed: Option<EngineError> = None;
             let ready_ids: Vec<String> = ready.keys().cloned().collect();
-            self.storage
+            // A merge that fails aborts the transaction (TS throws inside it): its error is
+            // returned rather than the abort's.
+            let done = self
+                .storage
                 .modify(&ready_ids, &mut |cur, id| {
-                    let next = ready.get(id)?;
+                    let Some(next) = ready.get(id) else {
+                        return Ok(None);
+                    };
                     match restore_one(cur, next, id) {
                         Ok(Some(next)) => {
                             changed.insert(id.to_owned());
-                            Some(next)
+                            Ok(Some(next))
                         }
                         Ok(None) => {
                             changed.shift_remove(id);
-                            None
+                            Ok(None)
                         }
                         Err(e) => {
                             failed = Some(e);
-                            None
+                            Err(Abort)
                         }
                     }
                 })
-                .await?;
+                .await;
             if let Some(e) = failed {
                 return Err(e);
             }
+            done?;
             restored += changed.len();
             unchanged += ready.len() - changed.len();
             written.extend(changed);
@@ -1121,5 +1144,83 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // Records with random IDs (templates, habits, filters, ...).
             _ => Ok(Some((r.id.clone(), p))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn personal_only_as_the_table() {
+        assert!(is_personal_only("key"));
+        assert!(is_personal_only("template"));
+        assert!(!is_personal_only("item"));
+        assert!(!is_personal_only("member"));
+        // `PERSONAL_ONLY[type] ?? false`.
+        assert!(!is_personal_only("somethingNewer"));
+    }
+
+    #[test]
+    fn first_inbox_by_order_then_id() {
+        let list = |inbox: Value, order: &str, deleted: Value| {
+            obj(
+                json!({ "type": "list", "fields": { "inbox": inbox, "order": order, "deletedAt": deleted } }),
+            )
+        };
+        let a = list(json!(true), "b", Value::Null);
+        let b = list(json!(true), "a", json!("2024"));
+        let c = list(json!(1), "b", Value::Null);
+        let d = list(json!(0), "a", Value::Null);
+        let recs = [
+            ListRec {
+                id: "z",
+                payload: Some(&a),
+            },
+            ListRec {
+                id: "y",
+                payload: Some(&b),
+            },
+            ListRec {
+                id: "x",
+                payload: Some(&c),
+            },
+            ListRec {
+                id: "w",
+                payload: Some(&d),
+            },
+            ListRec {
+                id: "v",
+                payload: None,
+            },
+        ];
+        assert_eq!(first_inbox(&recs).as_deref(), Some("x"));
+        assert_eq!(first_inbox(&[]), None);
+    }
+
+    #[test]
+    fn first_area_in_the_order_of_ids() {
+        let area = obj(json!({ "type": "list", "fields": { "kind": "area" } }));
+        let gone = obj(json!({ "type": "list", "fields": { "kind": "area", "deletedAt": "t" } }));
+        let recs = [
+            ListRec {
+                id: "a",
+                payload: Some(&area),
+            },
+            ListRec {
+                id: "b",
+                payload: Some(&gone),
+            },
+            ListRec {
+                id: "c",
+                payload: Some(&area),
+            },
+        ];
+        let ids = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            first_area(&recs, &ids(&["b", "c", "a"])).as_deref(),
+            Some("c")
+        );
+        assert_eq!(first_area(&recs, &ids(&["b", "q"])), None);
     }
 }

@@ -26,8 +26,9 @@ impl Waiters {
     }
 }
 
-/// An async lock: one holder at a time, the others wait in turn (`logging`'s promise chain,
-/// `running`).
+/// An async lock: one holder at a time (`logging`'s promise chain, `running`). Not FIFO, unlike
+/// a promise chain: a release wakes every waiter, and a newcomer may take it first. Its users
+/// don't depend on the order.
 #[derive(Default)]
 pub struct Lock {
     held: Cell<bool>,
@@ -117,6 +118,60 @@ impl Future for Wait<'_> {
     }
 }
 
+/// A boxed future, for [`all`].
+pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+
+/// `Promise.all`: starts every future in the first poll (so storage reads go out in one round)
+/// and gives their outputs in order once all are done.
+pub fn all<'a, T>(futures: Vec<Boxed<'a, T>>) -> impl Future<Output = Vec<T>> + 'a
+where
+    T: 'a,
+{
+    All {
+        slots: futures.into_iter().map(|f| Slot::Running(f)).collect(),
+    }
+}
+
+enum Slot<'a, T> {
+    Running(Boxed<'a, T>),
+    Done(T),
+}
+
+struct All<'a, T> {
+    slots: Vec<Slot<'a, T>>,
+}
+
+impl<T> Unpin for All<'_, T> {}
+
+impl<T> Future for All<'_, T> {
+    type Output = Vec<T>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Vec<T>> {
+        let mut pending = false;
+        for slot in &mut self.slots {
+            if let Slot::Running(f) = slot {
+                match f.as_mut().poll(cx) {
+                    Poll::Ready(v) => *slot = Slot::Done(v),
+                    Poll::Pending => pending = true,
+                }
+            }
+        }
+        if pending {
+            return Poll::Pending;
+        }
+        let slots = std::mem::take(&mut self.slots);
+        Poll::Ready(
+            slots
+                .into_iter()
+                .filter_map(|slot| match slot {
+                    Slot::Done(v) => Some(v),
+                    Slot::Running(_) => None,
+                })
+                .collect(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,5 +199,26 @@ mod tests {
         assert!(wait.as_mut().poll(&mut cx).is_pending());
         gate.open();
         assert!(wait.as_mut().poll(&mut cx).is_ready());
+    }
+
+    #[test]
+    fn all_starts_every_future_at_once() {
+        let gate = Gate::default();
+        gate.shut();
+        let started = Cell::new(0);
+        let step = |n: u8| {
+            let (gate, started) = (&gate, &started);
+            Box::pin(async move {
+                started.set(started.get() + 1);
+                gate.wait().await;
+                n
+            }) as Boxed<'_, u8>
+        };
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut both = Box::pin(all(vec![step(1), step(2)]));
+        assert!(both.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(started.get(), 2);
+        gate.open();
+        assert_eq!(both.as_mut().poll(&mut cx), Poll::Ready(vec![1, 2]));
     }
 }

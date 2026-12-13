@@ -32,7 +32,9 @@ use std::cell::{RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, SpaceInfo};
+use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::hlc::Hlc;
 use crate::merge::{MergeError, Obj};
@@ -105,6 +107,14 @@ pub struct RecordRef {
     pub key_id: String,
 }
 
+/// Writes an `f64` as `JSON.stringify` does a number: integral ones without `.0`.
+pub(super) fn js_number<S: serde::Serializer>(
+    n: &f64,
+    s: S,
+) -> core::result::Result<S::Ok, S::Error> {
+    Serialize::serialize(&ensydo_types::js::JsNumber(*n), s)
+}
+
 /// `Rescued`: a record this device had changed, and not pushed yet, when the server said it was
 /// purged: kept instead of dropped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,6 +131,7 @@ pub struct Rescued {
     /// Its last synced version.
     pub synced: Option<Obj>,
     /// When it was kept (this device's clock, ms).
+    #[serde(serialize_with = "js_number")]
     pub at: f64,
     /// Kept as the task of a kept comment only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,8 +225,8 @@ pub struct HistoryChange {
     pub moved_from: Option<String>,
 }
 
-/// `SyncEngineOptions`, minus what the shell and storage are.
-#[derive(Debug, Clone, Default)]
+/// `SyncEngineOptions`, minus what the shell and storage are. Its `Debug` shows no key.
+#[derive(Clone, Default)]
 pub struct Options {
     /// Also the ID of the user's personal space.
     pub user_id: String,
@@ -227,6 +238,8 @@ pub struct Options {
     pub via: Option<String>,
 }
 
+crate::keys::redacted_debug!(Options);
+
 /// The engine's mutable state: TS's private fields.
 #[derive(Default)]
 pub(crate) struct State {
@@ -237,13 +250,13 @@ pub(crate) struct State {
     pub full_spaces: BTreeSet<String>,
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
-    pub moves_to_check: BTreeSet<String>,
+    pub moves_to_check: IndexSet<String>,
     pub purged_here: BTreeSet<String>,
     pub pulled: PullStats,
     pub held_ms: f64,
     pub saved_clock: Option<String>,
-    pub rekey_candidates: BTreeSet<String>,
-    pub rekey_spaces: BTreeSet<String>,
+    pub rekey_candidates: IndexSet<String>,
+    pub rekey_spaces: IndexSet<String>,
     /// History `writeMany` queued, not written yet (`void this.log(…)`).
     pub history: Vec<Vec<HistoryChange>>,
     pub id_key: Option<Key>,
@@ -251,7 +264,7 @@ pub(crate) struct State {
     pub reminder_key: Option<Key>,
     pub key_record_ids: BTreeMap<(String, u64), String>,
     pub key_versions: BTreeMap<String, u64>,
-    pub unopenable: BTreeMap<String, Vec<u8>>,
+    pub unopenable: BTreeMap<String, Zeroizing<Vec<u8>>>,
     pub told_unreadable: BTreeSet<String>,
     pub space_keys: BTreeMap<String, Key>,
     pub profile_keys: BTreeMap<String, Key>,
@@ -373,7 +386,12 @@ pub fn space_key_id(space_id: &str, version: u64) -> String {
 /// `parseKeyId`: `/^(.+):(\d+)$/`.
 pub fn parse_key_id(key_id: &str) -> Option<(String, u64)> {
     let (space, version) = key_id.rsplit_once(':')?;
-    if space.is_empty() || version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+    // `.` matches no line terminator in a JS regex (no `s` flag).
+    if space.is_empty()
+        || space.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+        || version.is_empty()
+        || !version.bytes().all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     // `Number("…")` of a long digit run: beyond u64 no key version goes.
@@ -391,6 +409,24 @@ pub(crate) async fn meta_list<T: serde::de::DeserializeOwned>(
     })
 }
 
+/// `identityEpoch`'s reading of a stored value: `Math.min(Number.isInteger(n) && n > 1 ? n : 1,
+/// IDENTITY_EPOCH)`, so a huge integer is this build's epoch, not 1.
+fn identity_epoch_of(saved: &str) -> u32 {
+    let n = crate::js::number(saved);
+    if n.is_finite() && n.fract() == 0.0 && n > 1.0 {
+        let n = n.min(f64::from(IDENTITY_EPOCH));
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "an integer in (1, IDENTITY_EPOCH], checked"
+        )]
+        let n = n as u32;
+        n
+    } else {
+        1.min(IDENTITY_EPOCH)
+    }
+}
+
 /// `storedSpaces`: the spaces as the last pull saw them, without an engine.
 ///
 /// # Errors
@@ -403,11 +439,11 @@ pub async fn stored_spaces(storage: &impl StorageAdapter) -> Result<Vec<SpaceInf
 ///
 /// # Errors
 /// When storage fails or holds something else.
-pub async fn stored_id_key(storage: &impl StorageAdapter) -> Result<Option<Vec<u8>>> {
+pub async fn stored_id_key(storage: &impl StorageAdapter) -> Result<Option<Zeroizing<Vec<u8>>>> {
     match storage.get_meta(meta::ID_KEY).await? {
-        Some(v) if !v.is_empty() => Ok(Some(
+        Some(v) if !v.is_empty() => Ok(Some(Zeroizing::new(
             crate::encoding::from_base64(&v).map_err(|e| EngineError::Other(e.to_string()))?,
-        )),
+        ))),
         _ => Ok(None),
     }
 }
@@ -529,6 +565,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `editClock`: timestamps for one edit, by the previous one of each value.
+    ///
+    /// Divergence: where `previous` isn't an HLC timestamp and sorts at or after now, TS's
+    /// `hlc.after` throws (the edit fails); here it gets now's timestamp, as the callers take a
+    /// plain `String`. Only a corrupt stored timestamp gets there.
     pub fn edit_clock(&self) -> impl Fn(&str) -> String + '_ {
         let t = self.now();
         move |previous: &str| {
@@ -609,19 +649,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         else {
             return Ok(IDENTITY_EPOCH);
         };
-        let n = crate::js::number(&saved);
-        let epoch = if n.fract() == 0.0 && n > 1.0 && n < f64::from(u32::MAX) {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an integer in (1, 2^32), checked"
-            )]
-            let n = n as u32;
-            n
-        } else {
-            1
-        };
-        Ok(epoch.min(IDENTITY_EPOCH))
+        Ok(identity_epoch_of(&saved))
     }
 
     /// `pulledAll`
@@ -666,5 +694,37 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         st.space_keys.clear();
         st.profile_keys.clear();
         st.profile_spaces = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_epoch_reads_as_ts() {
+        assert_eq!(identity_epoch_of("1"), 1);
+        assert_eq!(identity_epoch_of("0"), 1);
+        assert_eq!(identity_epoch_of("1.5"), 1);
+        assert_eq!(identity_epoch_of("nope"), 1);
+        assert_eq!(identity_epoch_of("2"), IDENTITY_EPOCH.min(2));
+        // Above u32: TS's Math.min gives this build's epoch.
+        assert_eq!(identity_epoch_of("99999999999"), IDENTITY_EPOCH);
+        assert_eq!(identity_epoch_of("1e300"), IDENTITY_EPOCH);
+        assert_eq!(identity_epoch_of("Infinity"), 1);
+    }
+}
+
+#[cfg(test)]
+mod redaction_tests {
+    use super::Options;
+
+    #[test]
+    fn options_show_no_master_key() {
+        let opts = Options {
+            master_key: Some(zeroize::Zeroizing::new([42; 32])),
+            ..Options::default()
+        };
+        assert_eq!(format!("{opts:?}"), "Options { .. }");
     }
 }
