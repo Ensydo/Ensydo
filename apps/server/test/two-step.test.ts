@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../src/auth';
 import { base32, matchStep, stepOf, totpAt } from '../src/two-step';
 import { createApp } from '../src/app';
 import { testConfig } from './env';
 import { Client, noteCode, setupApp, signUp as signUpWith } from './helpers';
-import { emailLookup } from '../src/data-key';
+import { dataKey, emailLookup } from '../src/data-key';
 
 const { app, sql } = setupApp();
 
@@ -138,6 +139,39 @@ describe('two-step sign-in', () => {
       on: true,
       backupCodes: 9,
     });
+  });
+
+  it('keeps backup codes only as a keyed hash of the user and the code', async () => {
+    const { mail, codes, c } = await withTwoStep();
+    const { id } = (await (await c.request('/api/me')).json()) as { id: string };
+    const stored = (
+      await sql<{ code_hash: Buffer }[]>`
+        select code_hash from totp_backup_codes where user_id = ${id}`
+    ).map((r) => r.code_hash.toString('hex'));
+    expect(stored).toHaveLength(10);
+    // Not the plain SHA-256 a dump could try codes against, and not the same for another user.
+    const plain = (code: string) =>
+      createHash('sha256')
+        .update(`ensydo backup code\0${code.replace('-', '')}`)
+        .digest('hex');
+    for (const code of codes) expect(stored).not.toContain(plain(code));
+    expect(stored).toContain(
+      dataKey()
+        .lookup('backup', `${id}\0${codes[0]!.replace('-', '')}`)
+        .toString('hex'),
+    );
+
+    // A code from before (stored as that plain SHA-256) still works, once.
+    await sql`delete from totp_backup_codes where user_id = ${id}`;
+    const old = 'abcde-fghjk';
+    await sql`insert into totp_backup_codes (user_id, code_hash)
+      values (${id}, ${createHash('sha256').update('ensydo backup code\0abcdefghjk').digest()})`;
+    const use = async (code: string) => {
+      const { twoStep } = (await (await login(mail)).json()) as { twoStep: string };
+      return new Client(app).json('/api/auth/two-step', 'POST', { challenge: twoStep, code });
+    };
+    expect((await use(old)).status).toBe(200);
+    expect((await use(old)).status).toBe(400);
   });
 
   it('ends a challenge after five wrong codes', async () => {

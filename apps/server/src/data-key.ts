@@ -80,7 +80,7 @@ export class DataKey {
     return this.open(context, sealed).toString('utf8');
   }
 
-  /** The lookup value of `value` in `domain` (`email`, `sub`, `trial`, `limit`): key ID + HMAC. */
+  /** The lookup value of `value` in `domain` (`email`, `sub`, `trial`, `limit`, `backup`): key ID + HMAC. */
   lookup(domain: string, value: string): Buffer {
     const mac = createHmac('sha256', this.#lookup).update(`${domain}\0${value}`).digest();
     return Buffer.concat([Buffer.of(this.id), mac]);
