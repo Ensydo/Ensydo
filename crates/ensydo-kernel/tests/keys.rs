@@ -1,4 +1,4 @@
-//! keys.rs and sodium.rs against what TS computes (`fixtures/keys.json`, written by
+//! keys.rs and sodium.rs against what TS computes (`fixtures/keys.fixture.json`, written by
 //! `packages/core/src/rust-kernel-fixtures.test.ts`), and the behaviour `keys.test.ts` checks.
 
 #![cfg(test)]
@@ -11,7 +11,7 @@ use ensydo_kernel::sodium;
 use ensydo_types::keys::{KdfAlg, KdfParams, KeyBlob, LoginLabels, PasskeySlot, UnlockSlot};
 use serde_json::Value;
 
-const FIXTURES: &str = include_str!("../fixtures/keys.json");
+const FIXTURES: &str = include_str!("../fixtures/keys.fixture.json");
 
 fn fixtures() -> Value {
     serde_json::from_str(FIXTURES).unwrap()

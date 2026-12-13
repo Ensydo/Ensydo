@@ -113,11 +113,13 @@ The fixtures are written by TS, never by hand:
 - After changing a schema or a sample: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-fixtures` in
   `packages/core`, then `cargo test` here.
 - A new fixture type: add its sample in TS and its line in `round_trip` (`tests/fixtures.rs`).
-- The kernel's (`ensydo-kernel/fixtures/keys.json`): `packages/core/src/rust-kernel-fixtures.test.ts`
+- The kernel's (`ensydo-kernel/fixtures/keys.fixture.json`): `packages/core/src/rust-kernel-fixtures.test.ts`
   computes them in TS (libsodium's primitives, keys.ts's derivations, and slots it sealed) and
   checks the file still holds that; `ensydo-kernel/tests/keys.rs` must compute the same and open
   what TS sealed. After changing keys.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-kernel`,
-  then `pnpm format` (Prettier formats this one; the test compares values, not bytes).
+  then `pnpm format` (Prettier formats this one; the test compares values, not bytes). Kernel
+  fixtures end in `.fixture.json`, which the secret scan skips (`.gitleaks.toml`): their keys are
+  made up.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
