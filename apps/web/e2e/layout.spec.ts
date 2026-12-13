@@ -552,7 +552,9 @@ test('in place: a card closing lights its own row only, not the rows below that 
   const cdp = await ctx.newCDPSession(a);
   await cdp.send('Animation.enable');
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
-  await a.getByRole('button', { name: 'Add a task' }).first().click();
+  // (From the header's +: the open card's bottom row lies over the list's own Add row.)
+  await a.getByTestId('header-add').click();
+  await a.getByTestId('header-add-task').click();
   await card.getByLabel('Title').fill('Epsilon');
   await card.getByLabel('Title').press('Enter');
   await expect(card).toHaveCount(0);
