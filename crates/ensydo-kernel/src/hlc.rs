@@ -1,9 +1,6 @@
 //! Ensydo's hybrid logical clock (HLC): `packages/core/src/hlc.ts`, ported; fixtures: the TS tests
 //! in `hlc.test.ts`, run against this port through the WASM shim (`ensydo-wasm`).
 //!
-//! A copy of the `ensydo-hlc` crate, for the sync engine until that crate is on main; then this
-//! module goes and the engine uses the crate.
-//!
 //! A timestamp is `<wall ms><counter><device id>`, the first two in base 36 with a fixed width (9
 //! and 3 digits), so plain string comparison orders timestamps: by wall time, then counter, then
 //! device. The physical clock is an input (the shell's time in ms), never read here.
