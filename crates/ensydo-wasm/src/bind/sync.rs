@@ -51,7 +51,7 @@ pub fn install_rejoin_moved(f: JsValue) {
     REJOIN_MOVED.with(|r| *r.borrow_mut() = f.dyn_into().ok());
 }
 
-type Engine = SyncEngine<JsStorage, JsTransport, JsShell>;
+pub(crate) type Engine = SyncEngine<JsStorage, JsTransport, JsShell>;
 
 /// What the TS storage, transport and callbacks threw, by the message the kernel carries for it,
 /// so the caller gets the JS value itself back. The newest few only: one the kernel swallows
@@ -1790,4 +1790,23 @@ pub fn parse_key_id(key_id: &str) -> Result<JsValue, JsValue> {
         }
         None => Ok(JsValue::UNDEFINED),
     }
+}
+
+/// What the repo binding (`bind/repo.rs`) needs of the engine's: the kernel's engine behind a
+/// JS one, its errors as TS's, and a JS callback's throw carried through the kernel.
+impl SyncEngineJs {
+    /// The kernel's engine.
+    pub(crate) fn engine(&self) -> Rc<Engine> {
+        self.inner.clone()
+    }
+}
+
+/// An engine call's error as JS ([`fail`]).
+pub(crate) fn error_of(e: &Engine, err: EngineError) -> JsValue {
+    fail(e, err)
+}
+
+/// A `LocalRecord` as JS ([`record_out`]).
+pub(crate) fn record_js(r: &LocalRecord) -> Result<JsValue, JsValue> {
+    record_out(r)
 }
