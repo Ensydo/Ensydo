@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [87ac6c099, 23ae77381, 612a59408, 76c73aaec, b8fbabc79, 49d70749b, 2322cb9b9, f82fb1dc6]
+        sha: [87ac6c099ce4b080a265eb7d737c495472ed1b69, 23ae77381ebf3eb1c4e77725975ded4e331a651e, 612a594086222795f628ca4909e16ba7f758ce7f, 76c73aaec75137c846eb0231994557e90d5da046, b8fbabc79130953710e8d3f3660dc4969066d4b0, 49d70749b418e64e55d2a2e6817c9c2725cec9eb, 2322cb9b992ae3c8280d39f512fff208b9abadd5, f82fb1dc62daeafa22a4344fe2c03eb2cb316338]
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-perf -f dev/compose.e2e.yaml
