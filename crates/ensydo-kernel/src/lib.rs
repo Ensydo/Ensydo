@@ -17,4 +17,6 @@ pub mod keys;
 pub mod legacy_labels;
 pub mod merge;
 pub mod random;
+pub mod record_crypto;
 pub mod sodium;
+pub mod sync;
