@@ -49,10 +49,21 @@ jobs:
           rustup target add aarch64-linux-android x86_64-linux-android
           command -v cargo-ndk || cargo install cargo-ndk --locked
 
-      - name: Core tests
+      - name: Ensydo test server
+        timeout-minutes: 5
+        working-directory: spike/native/server
+        run: |
+          export ENSYDO_DATA_KEY=$(openssl rand -base64 32)
+          docker compose -p ensydo-native-spike up -d
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/api/health
+
+      - name: Core tests (with two devices syncing through the server)
         timeout-minutes: 15
         working-directory: spike/native/core
-        run: cargo test --release
+        run: |
+          ENSYDO_TEST_SERVER=http://127.0.0.1:8080 ENSYDO_TEST_OUT="$RUNNER_TEMP/account.json" \
+            cargo test --release -- --nocapture
 
       - name: Build the core
         timeout-minutes: 20
@@ -86,7 +97,17 @@ jobs:
 
       - name: Smoke run on the emulator
         timeout-minutes: 20
-        run: spike/native/smoke.sh "$RUNNER_TEMP/ensydo-native-spike.apk" "$RUNNER_TEMP/smoke"
+        run: |
+          export SMOKE_SERVER=http://10.0.2.2:8080
+          SMOKE_EMAIL=$(jq -r .email "$RUNNER_TEMP/account.json")
+          SMOKE_PASSWORD=$(jq -r .password "$RUNNER_TEMP/account.json")
+          export SMOKE_EMAIL SMOKE_PASSWORD
+          spike/native/smoke.sh "$RUNNER_TEMP/ensydo-native-spike.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_DATA_KEY=unused docker compose -p ensydo-native-spike -f spike/native/server/compose.yaml logs --tail 200 app
 
       - name: Upload the screenshots
         timeout-minutes: 5

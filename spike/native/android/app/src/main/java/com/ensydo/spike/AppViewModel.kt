@@ -86,7 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun edit(block: () -> Unit) = run {
         block()
         // Push right away; the change is already stored locally if this fails.
-        runCatching { core.sync() }.exceptionOrNull()?.let { "Saved here, not synced: ${it.message}" }
+        runCatching { core.sync() }.fold({ "Saved and synced" }, { "Saved here, not synced: ${it.message}" })
     }
 
     fun addTask(title: String) {

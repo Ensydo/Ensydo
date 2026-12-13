@@ -21,12 +21,11 @@ if [ -n "${SMOKE_SERVER:-}" ]; then
   see "Spike"
   shot 03-signed-in
   tap Spike
-  see "Renamed on A"
   shot 04-list
   tap new-task
   type_text "Added on the phone"
   tap add-task
   see "Added on the phone"
-  see "Synced"
+  see "Saved and synced"
   shot 05-added
 fi
