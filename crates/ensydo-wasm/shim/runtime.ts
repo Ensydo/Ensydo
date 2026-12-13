@@ -10,9 +10,6 @@ import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
 import * as schema from '../../../packages/core/src/schema.ts';
 import * as syncEngine from '../../../packages/core/src/sync/engine.ts';
 import { rejoinMoved } from '../../../packages/core/src/repo/moved.ts';
-// valibot as the core resolves it (the shim has no node_modules of its own): the ValiError
-// class a test's `toThrow(v.ValiError)` checks.
-import { ValiError } from '../../../packages/core/node_modules/valibot/dist/index.mjs';
 import { portName } from './plugin.ts';
 
 wasm.initSync({
@@ -32,6 +29,16 @@ const errorClasses = Object.fromEntries(
     ...Object.entries(schema),
   ].filter(([, v]) => typeof v === 'function' && v.prototype instanceof Error),
 );
+// valibot's ValiError, the class a test's `toThrow(v.ValiError)` checks: taken from what the real
+// parsePayload throws for a payload without fields, so it's the core's own valibot.
+const ValiError = (() => {
+  try {
+    schema.parsePayload({ type: 'section', schema: schema.PAYLOAD_SCHEMA });
+  } catch (e) {
+    return (e as object).constructor;
+  }
+  throw new Error('parsePayload took a payload without fields');
+})();
 wasm.installErrors({ ...errorClasses, ValiError });
 
 // What the sync engine calls in the repo layer, which stays TS (ensydo-kernel's Shell::rejoin_moved).
