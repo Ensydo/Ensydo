@@ -871,6 +871,7 @@
       style={bandBox}
       bind:this={bandEl}
       data-place-band
+      data-band-out={bandBox ? '' : undefined}
     >
       {@render placeChip()}
       <div class="ms-auto flex shrink-0 items-center justify-end gap-0" data-quick-actions>
@@ -1084,6 +1085,11 @@
   }
   :global(.dark [data-place-band]::before) {
     background: rgb(0 0 0 / 10%);
+  }
+  /* Its shade only once it reaches out to those edges: grown there from its own box, it counted as
+     a layout shift (a phone's link opening a task in the sheet, link-start.spec) */
+  :global([data-place-band]:not([data-band-out])::before) {
+    display: none;
   }
   /* With nothing set on the task (no chips over it), 4 px closer to what's above. (No :has():
      see `data-banded`.) */
