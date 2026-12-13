@@ -28,6 +28,7 @@ pub mod quickadd;
 pub mod random;
 pub mod record_crypto;
 pub mod rekey;
+pub mod reminders;
 pub mod repeat;
 pub mod routines;
 pub mod schema;
