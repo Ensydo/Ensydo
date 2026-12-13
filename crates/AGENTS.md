@@ -125,6 +125,10 @@ The fixtures are written by TS, never by hand:
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After
   changing merge.ts or canonical.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-merge`, then
   `pnpm format`.
+- `ensydo-kernel/fixtures/records.fixture.json`: `packages/core/src/rust-record-fixtures.test.ts`
+  keeps records record-crypto.ts encrypted with what each decrypts to (or its error);
+  `tests/record_crypto.rs` must decrypt them the same. After changing record-crypto.ts or the
+  dictionary: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-record`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
