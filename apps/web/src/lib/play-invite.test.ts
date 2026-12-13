@@ -40,6 +40,9 @@ describe('Play links', () => {
       `ensydo_invite=${HANDLE}&server=javascript:alert(1)`,
       `ensydo_from=app&server=${SERVER}`,
       'ensydo_from=web&server=not a url',
+      // Plain http only for this machine (BaHoIE74).
+      `ensydo_invite=${HANDLE}&server=http://ensydo.example.org`,
+      'ensydo_from=web&server=http://203.0.113.20:8080',
     ])
       expect(parsePlayReferrer(raw), String(raw)).toBeNull();
   });
