@@ -241,6 +241,17 @@ export async function share(
         where sg.space_id = ${spaceId} and sg.group_id = ${req.group}`;
       if (req.kind !== 'invite' || !link) throw new ShareError('not_in_group', 409);
     }
+    // An editor's invitation doesn't replace someone else's: the owner's says how the invitee
+    // joins (a viewer stays one), and the invitee is invited already.
+    if (req.kind === 'invite' && space.role === 'editor') {
+      const [other] = await tx`
+        select 1 from space_shares where space_id = ${spaceId} and to_user = ${req.to}
+          and kind = 'invite' and from_user <> ${from}`;
+      if (other) {
+        await pendingDone(tx, spaceId, req.to);
+        return;
+      }
+    }
     if (req.kind !== 'key')
       await tx`delete from space_shares
         where space_id = ${spaceId} and to_user = ${req.to} and kind = ${req.kind}`;
@@ -258,6 +269,14 @@ export async function share(
     if (req.kind === 'invite') await pendingDone(tx, spaceId, req.to);
   });
 }
+
+/**
+ * For a share `sh`: not an invitation, or one whose sender may still invite (the owner or an
+ * editor). One sent before its sender only watches stays unanswerable (setRole withdraws them).
+ */
+export const inviterMayInvite = (sql: Sql) => sql`(sh.kind <> 'invite' or exists (
+  select 1 from space_members f where f.space_id = sh.space_id and f.user_id = sh.from_user
+    and f.role in ('owner', 'editor')))`;
 
 /**
  * Whether two users are members of a live list together. An open invitation isn't enough: the
@@ -298,7 +317,7 @@ export async function incoming(sql: Sql, userId: string): Promise<IncomingShare[
     -- 059); an invitation comes again (staleInvites), the rest was deleted or is from an old app.
     -- An empty one is a v1 box gone (migration 061), to come again the same way.
     where sh.to_user = ${userId} and sh.group_invite_id is null and mine.kem_at <= sh.created_at
-      and sh.sealed <> ''
+      and sh.sealed <> '' and ${inviterMayInvite(sql)}
     order by sh.created_at`;
   return rows.map(
     ({ from_id, from_email, from_key, from_kem_key, from_agent_of, role, ...share }) => ({
@@ -329,8 +348,8 @@ export async function accept(sql: Sql, shareId: string, userId: string): Promise
     const [sh] = await tx<
       { space_id: string; kind: string; group_id: string | null; role: string | null }[]
     >`
-      delete from space_shares where id = ${shareId} and to_user = ${userId}
-        and group_invite_id is null
+      delete from space_shares sh where id = ${shareId} and to_user = ${userId}
+        and group_invite_id is null and ${inviterMayInvite(tx as unknown as Sql)}
       returning space_id, kind, group_id, role`;
     if (!sh) throw new ShareError('not_found', 404);
     if (sh.kind === 'invite' || sh.kind === 'profile') {
@@ -516,8 +535,21 @@ export async function setRole(
           where space_id = ${spaceId} and to_user = ${userId} and kind = 'invite'
           returning to_user`;
     if (!member.length && !invited.length) throw new ShareError('not_member', 409);
+    // A viewer invites nobody: what they sent as an editor goes, so nobody joins through it
+    // later (a second account of theirs as an editor, say). Its invitees could open the list's
+    // key, so the list gets a new one, as for any withdrawn invitation.
+    let withdrawn: string[] = [];
+    if (member.length && role === 'viewer') {
+      const gone = await tx<{ to_user: string }[]>`
+        delete from space_shares
+        where space_id = ${spaceId} and from_user = ${userId} and kind = 'invite'
+        returning to_user`;
+      await tx`delete from pending_shares where space_id = ${spaceId} and from_user = ${userId}`;
+      if (gone.length) await markRekey(tx, spaceId);
+      withdrawn = gone.map((r) => r.to_user);
+    }
     const rows = await tx<{ user_id: string }[]>`
       select user_id from space_members where space_id = ${spaceId}`;
-    return [...new Set([...rows.map((r) => r.user_id), userId])];
+    return [...new Set([...rows.map((r) => r.user_id), userId, ...withdrawn])];
   });
 }
