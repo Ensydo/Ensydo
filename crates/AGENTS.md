@@ -120,6 +120,11 @@ The fixtures are written by TS, never by hand:
   then `pnpm format` (Prettier formats this one; the test compares values, not bytes). Kernel
   fixtures end in `.fixture.json`, which the secret scan skips (`.gitleaks.toml`): their keys are
   made up.
+- `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
+  random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,
+  canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After
+  changing merge.ts or canonical.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-merge`, then
+  `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

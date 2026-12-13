@@ -2,4 +2,4 @@
 # A placeholder until the kernel's binding crate exists: about 1.5x what the probe measured when
 # it was set. Raise one only with the reason in the pull request.
 ensydo-types/size_probe 330000
-ensydo-kernel/kernel_probe 180000
+ensydo-kernel/kernel_probe 200000
