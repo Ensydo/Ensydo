@@ -547,6 +547,8 @@ export const newDeviceLinkKey: typeof Pq.newDeviceLinkKey = async () =>
   (await pq()).newDeviceLinkKey();
 export const deviceLinkKeyHash: typeof Pq.deviceLinkKeyHash = async (...a) =>
   (await pq()).deviceLinkKeyHash(...a);
+export const deviceLinkSecret: typeof Pq.deviceLinkSecret = async () =>
+  (await pq()).deviceLinkSecret();
 export const sealForDevice: typeof Pq.sealForDevice = async (...a) =>
   (await pq()).sealForDevice(...a);
 export const openFromDevice: typeof Pq.openFromDevice = async (...a) =>

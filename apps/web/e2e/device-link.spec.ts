@@ -16,7 +16,7 @@ test('a new device unlocks by showing a QR code to an unlocked one', async ({ br
   const qr = b.getByTestId('device-link-qr');
   await expect(qr.locator('svg')).toBeVisible();
   const url = (await qr.getAttribute('data-url'))!;
-  expect(url).toMatch(/\/link#[\w-]{22}\.[\w-]{43}$/);
+  expect(url).toMatch(/\/link#[\w-]{22}\.[\w-]{43}\.[\w-]{22}$/);
 
   // A opens it (as its camera would): it asks first; cancelling sends nothing.
   await a.goto(url);
