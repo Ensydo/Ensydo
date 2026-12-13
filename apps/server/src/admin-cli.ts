@@ -37,7 +37,7 @@
  */
 import { deriveLoginKeys, LOGIN_KDF } from '@ensydo/core';
 import { deleteAccount } from './accounts';
-import { ConfigError, dataKeyOf, loadFilesConfig } from './config';
+import { ConfigError, databaseCaOf, dataKeyOf, loadFilesConfig } from './config';
 import { emailLookup } from './data-key';
 import { DataKeyMismatch, prepareDataKey } from './data-key-backfill';
 import {
@@ -151,7 +151,14 @@ async function dispatch(args: string[], io: CliIo): Promise<void> {
     }
   }
 
-  const sql = connect(databaseUrl);
+  let ca;
+  try {
+    ca = databaseCaOf(appEnv(io.env).env);
+  } catch (err) {
+    if (err instanceof ConfigError) fail(err.message);
+    throw err;
+  }
+  const sql = connect(databaseUrl, ca);
   try {
     if (command === 'migrate') {
       try {

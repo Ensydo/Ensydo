@@ -9,6 +9,7 @@ export type Env = Record<string, string | undefined>;
  */
 export const APP_SETTINGS = [
   'APP_URL',
+  'DATABASE_CA',
   'PASSWORD_SIGNUP',
   'EMAILS_VERIFIED',
   'USER_DISCOVERY',
