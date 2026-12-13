@@ -15,7 +15,7 @@ const UNSEEN_BY_ALL = [
   /^assets\//,
   /^packages\/release\//,
   // The other workflows (ci.yml's own changes run every part: pr-gates.ts OWN_WORKFLOW).
-  /^\.github\/workflows\/(release|nightly|android-unit|rust)\.yml$/,
+  /^\.github\/workflows\/(release|nightly|android-unit|rust|api)\.yml$/,
   // The Rust workspace: inert for users until the switch (crates/AGENTS.md); rust.yml checks it.
   /^crates\//,
   // The pull-request tools (packages/release src/pr.ts, affected-specs.ts) run nothing a check sees.

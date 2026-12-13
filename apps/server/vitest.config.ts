@@ -1,10 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 // Leases TEST_INSTANCE (or picks one for `auto`) before the workers start, which inherit it.
 import './dev/test-instance';
 
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
+    // The black-box API suite runs against a server (test/api/README.md, `pnpm test:api`).
+    exclude: [...configDefaults.exclude, 'test/api/**'],
     globalSetup: ['test/global-setup.ts'],
     // Sets the tests' data key for code they call without an app (test/env.ts).
     setupFiles: ['test/env.ts'],

@@ -91,6 +91,12 @@ Types (tsgo, svelte-check), ESLint, Prettier. `pnpm format` fixes formatting.
   API key, an admin, a feedback reader, a cookie from another site) and every scoped route as
   owner, member and stranger, and fails on a route without a policy, on a scoped route without a
   scenario, and on any answer the policy doesn't allow (RtOuA4pZ).
+- **The black-box API suite** (`apps/server/test/api/`, uDAhEGfh): the server's HTTP API seen
+  only from outside, against a base URL (`API_BASE_URL`): auth and passkeys, sync push, pull and
+  events, sharing, attachments, billing webhooks, the `426` for old builds. It needs a running
+  stack, so `pnpm test` leaves it out; `.github/workflows/api.yml` runs it against the image with
+  `pnpm --filter @ensydo/server test:api` and prints the pass share and the routes no test calls.
+  The same suite is the bar for the Rust server ([how to run it](../apps/server/test/api/README.md)).
 
 ## e2e tests
 
