@@ -37,6 +37,7 @@ export {
   lineMotion,
   noticeMotion,
   foldBlock,
+  foldingEdge,
   foldTogether,
 } from './motion/folds.svelte';
 export {

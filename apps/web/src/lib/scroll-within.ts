@@ -25,7 +25,7 @@ export function scrollWithin(el: HTMLElement, block: 'start' | 'end' | 'center' 
   const b = box.getBoundingClientRect();
   const delta =
     block === 'end'
-      ? r.bottom - b.bottom
+      ? r.bottom - (b.bottom - footReach(box))
       : block === 'center' && r.height < b.height
         ? r.top + r.height / 2 - (b.top + b.height / 2)
         : r.top - b.top;
@@ -34,14 +34,17 @@ export function scrollWithin(el: HTMLElement, block: 'start' | 'end' | 'center' 
   return true;
 }
 
+/** How far what scrolls runs on under a task's bottom row (TaskDetail `--foot-reach`): its end
+ * is that row's line */
+const footReach = (box: HTMLElement) =>
+  parseFloat(getComputedStyle(box).getPropertyValue('--foot-reach')) || 0;
+
 /** Whether `el` is in full view inside what scrolls around it (or the window) */
 export function inViewWithin(el: HTMLElement) {
   const r = el.getBoundingClientRect();
-  const b = scrollerOf(el)?.getBoundingClientRect() ?? {
-    top: 0,
-    bottom: window.innerHeight,
-  };
-  return r.top >= b.top && r.bottom <= b.bottom;
+  const box = scrollerOf(el);
+  const b = box?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+  return r.top >= b.top && r.bottom <= b.bottom - (box ? footReach(box) : 0);
 }
 
 /** A length a fade's custom property gives (`3rem`, `12px`) in px */

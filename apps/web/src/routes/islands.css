@@ -188,6 +188,11 @@ html[data-islands] [data-float-card] {
   background: var(--island-bg) !important;
   box-shadow: var(--island-rim), var(--island-shadow) !important;
 }
+/* An open task's card has no rim (the islands' light top line and faint inner ring): its edge is
+   its colour and shadow, its band at the bottom. (Its stand-in, morph-surface.ts, draws none.) */
+[data-float-card] {
+  --island-rim: 0 0 transparent;
+}
 /* Open task: the card (in a list, on a board, beside a board's card, a new task's) and the task
    panel are their own colour, frosted at their own strength (layout.css "An open task", MST5iRZh),
    not the page's like the other islands. The material's colours are set again here, on the
@@ -275,9 +280,7 @@ html[data-islands]:not([data-glass-phone])
 }
 /* Its title row, stuck over the details scrolled under it, hides them (AisYoJxu), and so does the
    comment field stuck at its bottom while writing (HzcFgYm6: it was see-through): the island's
-   colour as it shows over the page, solid, so it's no band of its own. A phone card's title
-   folded into a line at its top too: the fade under it only clears the scroller's top, and as
-   the card grows over its text the text showed through it (hBvJP1vi). */
+   colour as it shows over the page, solid, so it's no band of its own. */
 html[data-islands]:not([data-glass-phone])
   [data-testid='detail-panel']
   :is([data-sticky-top], [data-sticky-bottom], [data-detail-foot]),
@@ -286,8 +289,7 @@ html[data-islands]
   :is([data-sticky-top], [data-sticky-bottom]),
 html[data-islands] [data-testid='task-sheet'] [data-detail-foot],
 html[data-islands] [data-testid='task-sheet'] [data-sheet-footer],
-html[data-islands] [data-float-card][data-morphing] [data-detail-foot]:not([data-foot-over]),
-html[data-islands] [data-float-card] [data-testid='card-folded-title'] {
+html[data-islands] [data-float-card][data-morphing] [data-detail-foot]:not([data-foot-over]) {
   background: var(--island-solid) !important;
 }
 /* The phone sheet's bottom row: half open, it stays at the screen's bottom over the details

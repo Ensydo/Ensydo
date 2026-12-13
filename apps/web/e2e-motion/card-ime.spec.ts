@@ -36,7 +36,7 @@ const HIGH = 'Pharmacy';
 interface Frame {
   t: number;
   h: number;
-  /** The card's top and its bottom as seen (its clip taken off) */
+  /** The card's top and its bottom as seen (its clip taken off, or its stand-in's while one draws it) */
   top: number | null;
   bottom: number | null;
   /** The stage's keyboard's top */
@@ -70,6 +70,17 @@ async function record(page: Page) {
         ? /^inset\(([-\d.]+)px ([-\d.]+)px ([-\d.]+)px/.exec(getComputedStyle(c).clipPath)
         : null;
       const cut = inset ? Math.max(0, parseFloat(inset[3]!)) : 0;
+      // Its height gliding (FloatTaskCard's glideResize, fIfRS3I6), its box has the new height at
+      // once and its stand-in draws it: its surface's bottom is where it's seen to end.
+      const surface = c?.parentElement?.querySelector(
+        ':scope > [data-morph-layer] > :not([data-morph-shadow])',
+      );
+      const drawn = surface?.firstElementChild
+        ? Math.min(
+            surface.getBoundingClientRect().bottom,
+            surface.firstElementChild.getBoundingClientRect().bottom,
+          )
+        : null;
       const kb = document.querySelector('[data-stage-keyboard]')?.getBoundingClientRect().top;
       const row = [...document.querySelectorAll('main [data-testid=task-title]')].find(
         (e) => e.textContent?.trim() === behind,
@@ -88,7 +99,7 @@ async function record(page: Page) {
         t: Math.round(performance.now() - t0),
         h: innerHeight,
         top: r ? Math.round(r.top * 10) / 10 : null,
-        bottom: r ? Math.round((r.bottom - cut) * 10) / 10 : null,
+        bottom: r ? Math.round((drawn ?? r.bottom - cut) * 10) / 10 : null,
         kb: Math.round(kb ?? innerHeight),
         row: row ? Math.round(row.getBoundingClientRect().top) : null,
         out: Math.round(out),

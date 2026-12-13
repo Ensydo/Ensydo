@@ -79,27 +79,28 @@ const drawn = async (page: Page, x: number, y: number) => {
   }, png.toString('base64'));
 };
 /**
- * A card's bottom row (solid, over what scrolls under it) drawn the colour of the card right above
- * it (left of its buttons, right of the text above): no band. Polled: the shade under the card
- * comes with it.
+ * A card's bottom row (solid, over what scrolls under it) is its band (fIfRS3I6): one colour from
+ * the card's left edge to its right, the row's cover and the band's own shade alike, nothing of
+ * another material. Polled: the shade under the card comes with it.
  */
-const noFootBand = async (page: Page, card: Locator, name: string) => {
+const oneBand = async (page: Page, card: Locator, name: string) => {
   const box = (await card.boundingBox())!;
-  const foot = (await card.locator('[data-detail-foot]').last().boundingBox())!;
+  const band = (await card.locator('[data-place-band]').last().boundingBox())!;
   await expect
     .poll(
       async () => {
-        const row = await drawn(page, box.x + 20, foot.y + foot.height / 2);
-        const above = await drawn(page, box.x + box.width - 14, foot.y - 8);
-        return Math.max(...row.map((v, i) => Math.abs(v - above[i]!)));
+        const y = band.y + band.height - 5;
+        const left = await drawn(page, box.x + 4, y);
+        const right = await drawn(page, box.x + box.width - 4, y);
+        return Math.max(...left.map((v, i) => Math.abs(v - right[i]!)));
       },
-      { message: `${name}: its bottom row against the card above it` },
+      { message: `${name}: its band at the left edge against the right` },
     )
-    // (The rows blurred behind the card move it a few levels; a band was ~20)
+    // (The rows blurred behind the card move it a few levels; a band of another material was ~20)
     .toBeLessThanOrEqual(6);
 };
 for (const theme of ['light', 'dark'] as const) {
-  test(`phone, ${theme}: an open task's card and a new task's card draw no band in their bottom row (8a2GPLCW)`, async ({
+  test(`phone, ${theme}: an open task's card and a new task's card draw their bottom row as one band (8a2GPLCW)`, async ({
     browser,
   }) => {
     const ctx = await browser.newContext({
@@ -117,11 +118,11 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(a.locator('html')).toHaveAttribute('data-islands', '');
     await expect(a.locator('html')).toHaveAttribute('data-glass-phone', '');
 
-    // The card open in place: its parts paint no bands of their own
+    // The card open in place: its bottom row is one band, no parts of another material
     await tasks(a).filter({ hasText: 'Task 3' }).first().tap();
     const card = a.getByTestId('inline-detail');
     await expect(card).toBeVisible();
-    await noFootBand(a, card, 'task card');
+    await oneBand(a, card, 'task card');
     await a.goBack();
     await expect(card).toBeHidden();
 
@@ -129,7 +130,7 @@ for (const theme of ['light', 'dark'] as const) {
     await a.getByRole('button', { name: 'Add a task' }).click();
     const draft = a.getByTestId('new-task-card');
     await expect(draft.getByLabel('Title')).toBeFocused();
-    await noFootBand(a, draft, 'new-task card');
+    await oneBand(a, draft, 'new-task card');
     await a.keyboard.press('Escape');
     await expect(draft).toHaveCount(0);
 

@@ -81,7 +81,6 @@
           kind={card.kind ?? 'task'}
           defaultDue={card.group?.due ?? null}
           defaultDuration={card.at?.duration ?? null}
-          showPlace
           inline
           from={card.from}
           onexpand={() => {

@@ -21,13 +21,12 @@ for (const keyboard of [true, false])
     const card = page.locator('[data-float-card]');
     const field = card.getByTestId('comment-box').locator('[contenteditable]');
     // (A reply starts from the comment chip (dz8wcSxX): with comments that are new, its first tap
-    // goes to them, the next down to the field.)
+    // goes to them, the next down to the field. Until a reply is started, an "Add a comment"
+    // button stands in for the field: fIfRS3I6.)
     const chip = card.getByTestId('comments-jump');
-    for (
-      let tap = 0;
-      tap < 2 && !(await field.evaluate((el) => el === document.activeElement));
-      tap++
-    ) {
+    const focused = async () =>
+      (await field.count()) > 0 && (await field.evaluate((el) => el === document.activeElement));
+    for (let tap = 0; tap < 2 && !(await focused()); tap++) {
       const box = (await chip.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await stage.settled();

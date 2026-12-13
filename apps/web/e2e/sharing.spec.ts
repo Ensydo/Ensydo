@@ -220,7 +220,8 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   const bobComments = bob.getByTestId('task-detail').getByTestId('comments');
   await expect(bobComments.getByTestId('comment-author')).toHaveText([annName]);
   await expect(bobComments.getByLabel('New')).toHaveCount(1);
-  // There are comments: the field to reply is there already.
+  // There are comments: the reply is there already, a tap on "Add a comment" away (fIfRS3I6).
+  await bob.getByTestId('task-detail').getByTestId('comment-open').click();
   await bob
     .getByTestId('task-detail')
     .getByTestId('comment-bar')

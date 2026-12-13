@@ -825,8 +825,32 @@ export async function bootStage(app: {
       switch (action) {
         case 'open':
           return rowPoint(scenario.task);
-        case 'switch':
-          return rowPoint(scenario.other);
+        case 'switch': {
+          // (On the other row, not on a control of the open card over it: a desktop's card over
+          // the rows below it took the tap on its own bottom row, its place or When chip. Where
+          // the card covers the row's title, a part of it that shows; covered whole, a part of
+          // the card there that does nothing, as the tap did before the card grew its band.)
+          const at = rowPoint(scenario.other);
+          if (at?.type !== 'tap') return at;
+          const hit = (x: number, y: number) => document.elementFromPoint(x, y);
+          const onCard = (x: number, y: number) => !!hit(x, y)?.closest('[data-float-card]');
+          if (!onCard(at.x, at.y)) return at;
+          const el = row(scenario.other);
+          const box = (el?.querySelector('[data-title-area]') ?? el)?.getBoundingClientRect();
+          if (!el || !box) return at;
+          const xs = [at.x, box.left + box.width / 2, box.right - 24];
+          for (let y = box.top + 4; y < box.bottom - 2; y += 4)
+            for (const x of xs)
+              if (!onCard(x, y) && el.contains(hit(x, y))) return { type: 'tap', x, y };
+          const control = (x: number, y: number) =>
+            !!hit(x, y)?.closest(
+              'button, a, input, textarea, [contenteditable=true], :is([role=button], [role=checkbox], [role=link], [role=menuitem], [role=combobox])',
+            );
+          if (!control(at.x, at.y)) return at;
+          for (let y = box.top + 4; y < box.bottom - 2; y += 4)
+            for (const x of xs) if (!control(x, y)) return { type: 'tap', x, y };
+          return at;
+        }
         case 'close-reopen':
           if (!document.querySelector('[data-float-card]')) return null;
           return {
@@ -1298,7 +1322,7 @@ export async function bootStage(app: {
           );
         case 'move-open':
           return middleOf(
-            [...document.querySelectorAll<HTMLElement>('[data-testid=move-button]')].find(
+            [...document.querySelectorAll<HTMLElement>('[data-testid=detail-place]')].find(
               (b) => b.getClientRects().length > 0,
             ) ?? null,
           );

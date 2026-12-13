@@ -341,7 +341,7 @@ export const ACTION_LABELS: Record<MotionAction, string> = {
   'go-view': 'Next view in View',
   reveal: 'Scroll to a task (search)',
   'reveal-back': 'Scroll back',
-  'move-open': 'Move button',
+  'move-open': 'Its place (Move to)',
   'move-into': 'A list in Move to',
   'move-back': 'Back in Move to',
   'move-section': 'A section in Move to',
@@ -1517,7 +1517,8 @@ const STAGED: Scenario[] = [
     note: 'With a task open, a row further down is clicked: one card closes into its row while the other grows out of its own. Each title stays itself, nothing fades or blinks (bgw3FSTF, qQ7oE5s4).',
     list: 'Inbox',
     task: 'Call the plumber',
-    other: 'Reply to Anna',
+    // (Below where the card ends: the row right under it is under the card since it has its band.)
+    other: 'Book the dentist',
     viewport: 'desktop',
     sequence: [
       'open',

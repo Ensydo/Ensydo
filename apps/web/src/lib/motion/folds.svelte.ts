@@ -49,10 +49,25 @@ interface CardEdge {
   off: () => number;
   /** Whether it has only just started (nothing moved yet) */
   fresh: () => boolean;
+  /** How tall it's seen now (its box held at the taller height, less its clip), px */
+  seen: () => number;
+  /** Its height in its layout, where its edge ends, px */
+  to: number;
   /** Lets go of the card (laid out as it is) */
   end: () => void;
 }
 const cardEdges = new WeakMap<HTMLElement, CardEdge>();
+
+/**
+ * A card in place whose edge follows a fold in it now (`cardEdge`: its box held at the taller of
+ * its heights, a clip showing what's seen): how tall it's seen, the height its layout has, and
+ * letting go of it (laid out as it is). Null: none. Something else that glides the card's own
+ * height (FloatTaskCard's) leaves it to that one, or takes it over from what's seen.
+ */
+export function foldingEdge(card: HTMLElement) {
+  const e = cardEdges.get(card);
+  return e ? { seen: e.seen(), to: e.to, end: e.end } : null;
+}
 /** Blocks folding now, by `foldAround`, until it ends */
 const foldingBlocks = new WeakSet<Element>();
 
@@ -174,6 +189,8 @@ function cardEdge(card: HTMLElement, from: number, to: number, blocks: Element[]
     // (What's still to go: the clip's cut now, less where it ends.)
     off: () => held - to - (edge.drawn().clip?.bottom ?? held - to),
     fresh: () => edge.time() < 34,
+    seen: () => held - (edge.drawn().clip?.bottom ?? held - to),
+    to,
     end,
   };
   cardEdges.set(card, self);

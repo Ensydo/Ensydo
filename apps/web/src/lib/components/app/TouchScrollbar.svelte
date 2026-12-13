@@ -103,10 +103,12 @@
       const top = Math.round(
         Math.max(box.top + EDGE, box.rect.top + (parseFloat(cs.borderTopRightRadius) || 0)),
       );
+      // (What lies over the scroller's end, a task's bottom row: `--scrollbar-end`, px)
+      const end = parseFloat(cs.getPropertyValue('--scrollbar-end')) || 0;
       const bottom = Math.round(
         Math.min(
-          box.bottom - EDGE,
-          box.rect.bottom - (parseFloat(cs.borderBottomRightRadius) || 0),
+          box.bottom - EDGE - end,
+          box.rect.bottom - Math.max(end, parseFloat(cs.borderBottomRightRadius) || 0),
         ),
       );
       const t = scrollThumb({

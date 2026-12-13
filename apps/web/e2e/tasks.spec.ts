@@ -1524,7 +1524,7 @@ test('Ctrl+Enter in the title or description saves and closes; the Move button; 
   await tasks(a).filter({ hasText: 'Dust' }).getByTestId('task-title').click();
 
   // The Move button next to the date, tags and ⋯: the same menu as ⋯ → Move to.
-  await detail.getByTestId('move-button').click();
+  await detail.getByTestId('detail-place').click();
   await a.getByRole('menuitem', { name: 'Chores' }).click();
   await expect(tasks(a)).toHaveCount(0);
   await expect(toast(a, 'Moved to Chores')).toBeVisible();

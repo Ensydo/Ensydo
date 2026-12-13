@@ -84,12 +84,14 @@ interface Budget {
  * with the bar (2wG5UzbB), and its budget had only 4 to spare: 365, a tenth on top again.
  */
 const BUDGETS: Budget[] = [
-  // Opening a task on a phone: its card rises from its row (2c).
+  // Opening a task on a phone: its card rises from its row (2c). (Built: 107 and 110 since its
+  // place sits on the band at the bottom (fIfRS3I6): the place's chip, the box that cuts what
+  // scrolls at the bottom row and the stuck title's backdrop and tap target; 96 and 95 before.)
   {
     scenario: 'path-long-middle',
     action: 'open',
     restyled: 400,
-    built: 105,
+    built: 118,
     why: 'a long list',
   },
   {
@@ -112,7 +114,7 @@ const BUDGETS: Budget[] = [
     scenario: 'path-long-low-cold',
     action: 'open',
     restyled: 395,
-    built: 105,
+    built: 121,
     why: 'low, no editor yet',
   },
   // Closing it, every way.

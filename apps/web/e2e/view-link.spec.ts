@@ -85,7 +85,7 @@ test('read-only link: made, opened without an account, live, turned off', async 
   await expect(panel.getByTestId('comment-author')).toHaveText(owner);
   await expect(panel.getByTestId('comment')).toContainText('Booked them');
   await expect(panel.getByTestId('detail-facts')).toBeVisible();
-  for (const control of ['detail-more', 'comment-bar', 'quick-tags', 'move-button'])
+  for (const control of ['detail-more', 'comment-bar', 'quick-tags', 'move-button', 'detail-place'])
     await expect(panel.getByTestId(control)).toHaveCount(0);
   await expect(panel.getByRole('checkbox')).toHaveCount(0);
   await expect(panel.getByRole('textbox')).toHaveCount(0);

@@ -47,7 +47,6 @@
     onsubmit,
     oncancel,
     inline = false,
-    showPlace = false,
     rowTitle = false,
     touch = false,
     from = null,
@@ -90,8 +89,6 @@
     oncancel: () => void;
     /** Desktop: a card in place in the list */
     inline?: boolean;
-    /** Over the page (desktop): a chip shows where it goes (TaskDetail) */
-    showPlace?: boolean;
     /** Its title as a row's (TaskDetail): in place, where it turns into the new row */
     rowTitle?: boolean;
     /** Phones: touch sizes, and sheets instead of menus (TaskDetail) */
@@ -698,7 +695,6 @@
   lends={!added && !unseen}
   {warm}
   {inline}
-  {showPlace}
   {rowTitle}
   {touch}
   marks={(title) =>
@@ -735,5 +731,4 @@
   onfiles={(picked) => (files = [...files, ...picked])}
   onunfile={(i) => (files = files.filter((_, j) => j !== i))}
   onrefile={(old, now) => (files = files.map((f) => (f === old ? now : f)))}
-  placeSection={place ? place.section : undefined}
 />

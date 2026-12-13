@@ -1,5 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import { Button } from '#lib/components/ui/button/index.js';
   import MoveSheet from './MoveSheet.svelte';
   import { app } from '#lib/app.svelte.js';
   import Flag from '@lucide/svelte/icons/flag';
@@ -93,11 +95,30 @@
     </SheetMenu>
   {/if}
 
+  <!-- Opened away from its list: there, beside the title (fIfRS3I6; it was a line of its own
+       above the task's title). -->
+  {#snippet showIn()}
+    <Button
+      variant="muted"
+      size="sm"
+      class="min-w-0 shrink"
+      data-testid="detail-locate"
+      onclick={() => {
+        edit.flush();
+        d.phoneSheet = null;
+        void afterClose(() => p.onlocate!());
+      }}
+    >
+      <span class="truncate">{m.details_show_in({ list: d.listName })}</span>
+      <ArrowRight />
+    </Button>
+  {/snippet}
   <SheetMenu
     sheet
     bind:open={() => d.picker('place'), (o) => d.setPicker('place', o)}
     title={m.move_to()}
     testid="place-sheet"
+    action={p.onlocate && !p.draft ? showIn : undefined}
   >
     <MoveSheet
       lists={p.lists}

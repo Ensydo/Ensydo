@@ -58,7 +58,9 @@ test("phone card: the comment chip goes to the first new comment, then the reply
   // First tap: the first new comment, nothing being written.
   await chip.click();
   await expect(comment('Lemon, yes')).toBeInViewport();
-  await expect(input).not.toBeFocused();
+  // (The reply waits as an "Add a comment" button, fIfRS3I6.)
+  await expect(detail.getByTestId('comment-open')).toBeVisible();
+  await expect(input).toHaveCount(0);
   // (There, not at the end: the newest is below that long one.)
   await expect(comment('I pick it up')).not.toBeInViewport();
   // Next tap: down to the end, the cursor in the reply field, stuck to the bottom.
@@ -70,12 +72,17 @@ test("phone card: the comment chip goes to the first new comment, then the reply
   await a.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
 
-  // A shared list's task without comments: no chip, the field at its end, not written in.
+  // A shared list's task without comments: no chip, the "Add a comment" button at its end; a tap
+  // there writes in the field.
   await open('Band');
   await expect(detail.getByTestId('comments-jump')).toHaveCount(0);
   await expect(detail.getByTestId('comment-bar')).toBeVisible();
   await expect(detail.getByTestId('comment-bar')).not.toHaveAttribute('data-sticky-bottom');
-  await expect(input).not.toBeFocused();
+  await detail.getByTestId('comment-open').click();
+  await expect(input).toBeFocused();
+  // Left empty: the button again.
+  await input.blur();
+  await expect(detail.getByTestId('comment-open')).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
 

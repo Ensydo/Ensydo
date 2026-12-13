@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readThenWrite } from '#lib/frame-batch.js';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -18,7 +19,6 @@
   import type { Snippet } from 'svelte';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ListIcon from './ListIcon.svelte';
-  import FolderInput from '@lucide/svelte/icons/folder-input';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import DueEditor from './DueEditor.svelte';
@@ -28,7 +28,8 @@
   import Bell from '@lucide/svelte/icons/bell';
   import BellOff from '@lucide/svelte/icons/bell-off';
   import TagEditor from './TagEditor.svelte';
-  import MoveToMenu from './MoveToMenu.svelte';
+  import TaskMoveMenu from './TaskMoveMenu.svelte';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Signature from '@lucide/svelte/icons/signature';
@@ -94,15 +95,166 @@
     if (p.touch && p.draft) void lookForVoice();
   });
   /**
-   * The bottom row's icon buttons (xwLID0Cr), 4 px apart: the phone card's 48 px on touch with a
-   * 22 px icon (Material's 48 dp target, 24 dp icon), the panel's 32 px with an 18 px one. Sizes
-   * follow the pointer (kit.css "Control sizes"): a narrow mouse window keeps them dense.
+   * The bottom row's icon buttons (xwLID0Cr): side by side, a 22 px icon on touch, an 18 px one
+   * with a mouse; their height follows the pointer (kit.css "Control sizes"), their width is the
+   * band's (`data-quick-actions` below: 40 px phones, 36 desktop, fIfRS3I6).
    */
   const QUICK = $derived(
     p.touch
-      ? 'size-control-lg [&_svg:not([class*=size-])]:size-[22px]'
+      ? 'size-control [&_svg:not([class*=size-])]:size-[22px]'
       : 'size-control [&_svg:not([class*=size-])]:size-[18px]',
   );
+  /**
+   * The band (fIfRS3I6): the bottom row on a shade of its own, out to the edges of what it's in
+   * (the card, the side panel, the sheet), measured while that rests, so it rides with the bottom
+   * row in every motion and needs no clip.
+   */
+  let bandEl = $state<HTMLElement | null>(null);
+  /** (In the band's style: its edges past its own box, and the corners of what it's in) */
+  let bandBox = $state('');
+  // What it's in marked as holding it (`data-banded`: its paddings, below), not by `:has()`: an
+  // element's :has() made the browser look again at what else it might match on changes all over
+  // the page (a bar card's open restyled most of it twice).
+  $effect(() => {
+    const b = bandEl;
+    if (!b) return;
+    const marked = [
+      "[data-float-card], [data-testid='detail-panel'], [data-slot='sheet-content']",
+      '[data-sheet-footer]',
+    ]
+      .map((q) => b.closest<HTMLElement>(q))
+      .filter((e): e is HTMLElement => !!e);
+    for (const e of marked) e.setAttribute('data-banded', '');
+    return () => {
+      for (const e of marked) e.removeAttribute('data-banded');
+    };
+  });
+  $effect(() => {
+    const b = bandEl;
+    const host = b?.closest<HTMLElement>(
+      "[data-float-card], [data-testid='detail-panel'], [data-slot='sheet-content'], [data-testid='task-sheet']",
+    );
+    if (!b || !host) return;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+    /** Reads where it is in what it's in, and returns its style from that (null: not now) */
+    const read = (): string | null => {
+      // (Its layout's, not its box on the screen: mid-motion, moved or cut, that's the motion's,
+      // and it opened as a rectangle that jumped into place once it rested.)
+      let x = 0;
+      let y = 0;
+      let e: HTMLElement | null = b;
+      while (e && e !== host) {
+        x += e.offsetLeft;
+        y += e.offsetTop;
+        e = e.offsetParent as HTMLElement | null;
+      }
+      clearTimeout(retry);
+      if (e !== host) {
+        // (Not laid out in it as its offsets go: from the screen, once it rests.)
+        if (host.matches('[data-morphing], [data-morph-moves], [data-dragged], [data-resizing]')) {
+          retry = setTimeout(measure, 150);
+          return null;
+        }
+        const r = host.getBoundingClientRect();
+        const q = b.getBoundingClientRect();
+        x = q.left - r.left;
+        y = q.top - r.top;
+      }
+      const cs = getComputedStyle(host);
+      const l = x + host.clientLeft;
+      const t = y + host.clientTop;
+      // (Offsets are whole pixels, its size isn't: rounded out, never a hairline of the card under
+      // its edge. Sizes from the screen: moved only, never scaled.)
+      const out = (v: number) => Math.ceil(v);
+      const H = host.getBoundingClientRect();
+      const Q = b.getBoundingClientRect();
+      // (At rest from the screen, to the subpixel: rounded out, a hairline of the band stuck out
+      // under the side panel's bottom edge. Mid-motion the layout's, and again once it rests.)
+      const moving =
+        host.matches('[data-morphing], [data-morph-moves], [data-dragged], [data-resizing]') ||
+        document.getAnimations().some(
+          (a) =>
+            a.playState === 'running' &&
+            a.effect instanceof KeyframeEffect &&
+            // (…or what's in it, the band with it)
+            !!a.effect.target?.contains(host.contains(a.effect.target) ? b : host),
+        );
+      // (The side panel and the sheets: what they hold slides in apart from them, so from the
+      // screen, each frame, scaled back to their own px: from its layout, the band stuck out past
+      // the panel's right edge as it slid in, its left edge bare.)
+      const own = !host.matches('[data-float-card]');
+      if (moving && own) {
+        const s = H.width / (host.offsetWidth || H.width) || 1;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(measure);
+        return `--band-l: ${(Q.left - H.left) / s}px; --band-r: ${(H.right - Q.right) / s}px; --band-b: ${(H.bottom - Q.bottom) / s}px; --band-radius: ${cs.borderBottomLeftRadius}`;
+      }
+      if (moving) retry = setTimeout(measure, 150);
+      return moving
+        ? `--band-l: ${out(l)}px; --band-r: ${out(H.width - l - Q.width)}px; --band-b: ${out(H.height - t - Q.height)}px; --band-radius: ${cs.borderBottomLeftRadius}`
+        : `--band-l: ${Q.left - H.left}px; --band-r: ${H.right - Q.right}px; --band-b: ${H.bottom - Q.bottom}px; --band-radius: ${cs.borderBottomLeftRadius}`;
+    };
+    /** Read and written at once */
+    const measure = () => {
+      const v = read();
+      if (v !== null) bandBox = v;
+    };
+    /**
+     * Read with the page's other measurers, then written (frame-batch.ts): each reading after
+     * another had written restyled what that write changed, a few times over in the frame a card
+     * opens in
+     */
+    let job: (() => void) | null = null;
+    const later = () => {
+      job ??= readThenWrite(() => {
+        job = null;
+        const v = read();
+        if (v !== null) return () => (bandBox = v);
+      });
+    };
+    // (First in its first callback, once it's laid out: not in the tap that builds it.)
+    const ro = new ResizeObserver(later);
+    // (Its border box: a change of the card's padding alone leaves its content box as it was.)
+    ro.observe(host, { box: 'border-box' });
+    ro.observe(b);
+    // (Come to rest, at once too: a frame later, a card come to rest from full screen showed its
+    // band at the card's width for a frame, the screen's sides bare. Anything else, a frame on:
+    // read in the tap that opens or moves the card, it restyled all the tap had changed.)
+    const moves = () =>
+      host.matches('[data-morphing], [data-morph-moves], [data-dragged], [data-resizing]');
+    let moved = moves();
+    let soon = 0;
+    const mo = new MutationObserver(() => {
+      const now = moves();
+      if (moved && !now) measure();
+      moved = now;
+      // (Once, however many changes came, and a frame on: not in the frame a motion starts in.)
+      soon ||= requestAnimationFrame(() => {
+        soon = 0;
+        later();
+      });
+    });
+    mo.observe(host, {
+      attributes: true,
+      attributeFilter: [
+        'data-state',
+        'data-morphing',
+        'data-morph-moves',
+        'data-dragged',
+        'data-resizing',
+        'style',
+      ],
+    });
+    return () => {
+      clearTimeout(retry);
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(soon);
+      job?.();
+      ro.disconnect();
+      mo.disconnect();
+    };
+  });
   /** The workspace's clock, so the When chip turns blue or red at midnight */
   const today = $derived(d.ws?.nav.today ?? localDate());
 </script>
@@ -224,60 +376,8 @@
   {/if}
 {/snippet}
 
-{#snippet moveButton()}
-  {#if p.touch}
-    <Button
-      variant="ghost"
-      size="icon"
-      class={['text-muted-foreground', QUICK]}
-      aria-label={m.move_to()}
-      {...tip(m.move_to())}
-      data-testid="move-button"
-      onclick={() => (d.phoneSheet = 'place')}
-    >
-      <FolderInput />
-    </Button>
-  {:else}
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            size="icon-sm"
-            class={['text-muted-foreground', QUICK]}
-            aria-label={m.move_to()}
-            {...tip(m.move_to())}
-            data-testid="move-button"
-          >
-            <FolderInput />
-          </Button>
-        {/snippet}
-      </DropdownMenu.Trigger>
-      {@render moveMenu('end')}
-    </DropdownMenu.Root>
-  {/if}
-{/snippet}
-
-<!-- Desktop: the lists and their sections to move it to (or a new task's to put it in). -->
 {#snippet moveMenu(align: 'start' | 'end')}
-  <DropdownMenu.Content
-    {align}
-    side="top"
-    class="max-h-[60vh] min-w-48 overflow-y-auto"
-    data-testid="move-menu"
-  >
-    <MoveToMenu
-      lists={p.lists}
-      listId={p.task.listId}
-      section={d.taskSection?.id ?? null}
-      onpick={(listId, section) => {
-        edit.flush();
-        if (p.draft && listId === p.task.listId) p.onchange(p.task.id, { section });
-        else p.onmove(listId, section);
-      }}
-    />
-  </DropdownMenu.Content>
+  <TaskMoveMenu {p} {d} {edit} {align} side="top" />
 {/snippet}
 
 <!-- An icon-only button in the bottom row for an action of ⊕ (Settings → Appearance), shown
@@ -321,10 +421,6 @@
 {#snippet quickAction(id: DetailAction)}
   {#if id === 'checklist'}
     {@render checklistToggle()}
-  {:else if id === 'move'}
-    <!-- A new task's: where it'll be added (phones' sheets and cards over the page have their
-         place chip for that). -->
-    {#if !p.draft || (!p.touch && !p.showPlace)}{@render moveButton()}{/if}
   {:else if id === 'priority'}
     {#snippet icon()}<Flag
         class={cn(d.currentPriority.text, p.task.priority && 'fill-current')}
@@ -490,15 +586,149 @@
 {/snippet}
 
 <!-- Phones: what's set, as chips; each opens its sheet. -->
-{#snippet phoneChip(label: string, testid: string, onclick: () => void, inner: Snippet)}
-  <Button variant="ghost" class={chip(true)} aria-label={label} data-testid={testid} {onclick}>
+<!-- `line`: on one line, the words cut short with … (tags, a name), never wrapping under the
+     icon as a long date may (sxMMh4jY). -->
+{#snippet phoneChip(
+  label: string,
+  testid: string,
+  onclick: () => void,
+  inner: Snippet,
+  line = false,
+)}
+  <Button
+    variant="ghost"
+    class={cn(chip(true), line && 'flex-nowrap whitespace-nowrap')}
+    aria-label={label}
+    data-testid={testid}
+    {onclick}
+  >
     {@render inner()}
   </Button>
 {/snippet}
 
+<!-- Where it is (fIfRS3I6), always at the start of the bottom row and nothing else there (that
+     spot is the place's alone); a press opens Move to. Its list's icon on a grey tile, the list's
+     name and a calm ⌄, its section small and grey under it. -->
+{#snippet placeText()}
+  {#if d.taskList}<span class="place-tile grid shrink-0 place-items-center"
+      ><ListIcon list={d.taskList} class="shrink-0" /></span
+    >{/if}
+  <span class="flex min-w-0 flex-col items-start gap-0.5 text-start leading-tight">
+    <span class="text-foreground flex max-w-full min-w-0 items-center gap-1">
+      <span class="truncate">{d.listName}</span>
+      <ChevronDown class="size-3.5 shrink-0 opacity-60" />
+    </span>
+    {#if d.taskSection}
+      <span class="text-muted-foreground text-micro flex max-w-full min-w-0 items-center gap-1">
+        <span class="truncate">{d.taskSection.name || m.untitled()}</span>
+      </span>
+    {/if}
+  </span>
+{/snippet}
+{#snippet placeChip()}
+  <!-- A chip without its fill (chip.ts: the chips' size, padding and type), its tile lined up with
+       the card's edge; the fill shows under the pointer or a press. One line: the names shorten,
+       the tile and ⌄ stay. -->
+  {@const cls = cn(
+    'min-w-0 shrink',
+    chip(p.touch),
+    'shrink flex-nowrap whitespace-nowrap bg-transparent rounded-control h-auto py-1 gap-2.5',
+    p.touch ? '-ms-3' : '-ms-2.5',
+    'text-muted-foreground',
+  )}
+  {#if p.touch}
+    <Button
+      variant="muted"
+      size="sm"
+      class={cls}
+      aria-label={m.move_to()}
+      data-testid="detail-place"
+      onclick={() => (d.phoneSheet = 'place')}
+    >
+      {@render placeText()}
+    </Button>
+  {:else}
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="muted"
+            size="sm"
+            class={cls}
+            aria-label={m.move_to()}
+            {...tip(m.move_to())}
+            data-testid="detail-place"
+          >
+            {@render placeText()}
+          </Button>
+        {/snippet}
+      </DropdownMenu.Trigger>
+      {@render moveMenu('start')}
+    </DropdownMenu.Root>
+  {/if}
+{/snippet}
+
+{#snippet commentChip()}
+  {#if !p.draft && p.task.comments.length}
+    <!-- The comments, as what's on the task, last (dz8wcSxX: no comment button in the row):
+         tinted while some are new. A tap goes to the first new one, the next down to the end
+         with the cursor in the reply field (TaskComments.reveal). -->
+    <Button
+      variant="ghost"
+      class={cn(
+        chip(p.touch),
+        'shrink-0 tabular-nums',
+        d.hadUnread &&
+          'bg-primary/12 text-primary-text hover:bg-primary/18 hover:text-primary-text',
+      )}
+      aria-label={m.comments_show({ count: p.task.comments.length })}
+      {...tip(m.comments_show({ count: p.task.comments.length }))}
+      data-testid="comments-jump"
+      data-unread={d.hadUnread || undefined}
+      onclick={(e) => void d.jumpToComments(e.currentTarget)}
+    >
+      <MessageSquare class={d.hadUnread ? 'fill-current' : 'text-muted-foreground'} />
+      {p.task.comments.length}
+    </Button>
+  {/if}
+{/snippet}
+
+{#snippet pinChip()}
+  <!-- Pinned, as what's set on the task (fIfRS3I6). Phones: a tap opens ⋯, where Unpin is;
+       desktop: its x unpins. -->
+  {#if p.task.pinnedAt && p.onpin && !p.draft}
+    {#snippet pinned()}
+      <Pin class="text-muted-foreground" />
+      {m.group_pinned()}
+    {/snippet}
+    {#if p.touch}
+      {@render phoneChip(
+        m.group_pinned(),
+        'detail-pinned',
+        () => {
+          d.moreExpanded = false;
+          d.phoneSheet = 'more';
+        },
+        pinned,
+      )}
+    {:else}
+      {#snippet pinnedChip()}
+        <span class={cn(chip(), 'pe-6')} data-testid="detail-pinned">{@render pinned()}</span>
+      {/snippet}
+      {@render clearable(pinnedChip, m.unpin_task(), 'clear-pinned', () => p.onpin!())}
+    {/if}
+  {/if}
+{/snippet}
+
 {#snippet chips()}
-  <!-- What's set on the task, and where it lives; unset things are in the footer and ⊕. -->
-  <div class="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="detail-chips">
+  <!-- What's set on the task, on its own line over the band; unset things are in the bottom row
+       and ⋯. Closer to the band than to what's above it (fIfRS3I6). -->
+  <div
+    class="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden"
+    style="margin-top: -10px; margin-bottom: 4px"
+    data-testid="detail-chips"
+  >
     {#if p.onrestart}
       <!-- Restored from the new task given up last time: a tap starts empty instead. -->
       <button
@@ -520,6 +750,7 @@
     {#if d.hasWhen && !d.note && !d.footerDueOpen && !d.footerDeadlineOpen}{@render when(
         false,
       )}{/if}
+    {@render pinChip()}
     {#if p.task.priority}
       {#if p.touch}
         {#snippet flag()}
@@ -546,43 +777,7 @@
         )}
       {/if}
     {/if}
-    {#snippet place()}
-      {#if d.taskList}<ListIcon list={d.taskList} class="shrink-0" />{/if}
-      <span class="truncate"
-        >{d.taskList?.name || m.untitled()}{#if d.taskSection}&nbsp;› {d.taskSection.name ||
-            m.untitled()}{/if}</span
-      >
-    {/snippet}
-    <!-- A desktop's new task over the page (another list's, as I's for the Inbox): where it goes,
-         as the phone's sheet shows it; a press picks another place (rkxoYMdZ). -->
-    {#if !p.touch && p.draft && p.showPlace}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="ghost"
-              class={chip()}
-              aria-label={m.list()}
-              {...tip(m.move_to())}
-              data-testid="detail-place"
-            >
-              {@render place()}
-            </Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        {@render moveMenu('start')}
-      </DropdownMenu.Root>
-    {/if}
     {#if p.touch}
-      <!-- Where a new task goes, in the sheet over any page (in place, it's the list it's in, as
-           on a desktop); a task's place is under ⊕ → Move to. -->
-      {#if p.draft && !p.inline}{@render phoneChip(
-          m.list(),
-          'detail-place',
-          () => (d.phoneSheet = 'place'),
-          place,
-        )}{/if}
       {#if d.assigneeMember && !d.note}
         {#snippet who()}
           <MemberAvatar
@@ -597,6 +792,7 @@
           'assignee',
           () => (d.phoneSheet = 'assignee'),
           who,
+          true,
         )}
       {/if}
       {#if p.task.tags.length}
@@ -609,6 +805,7 @@
           'detail-tags',
           () => (d.phoneSheet = 'tags'),
           tagList,
+          true,
         )}
       {/if}
     {:else}
@@ -631,28 +828,7 @@
       {/if}
       {@render tagChips()}
     {/if}
-    {#if !p.draft && p.task.comments.length}
-      <!-- The comments, as what's on the task, last (dz8wcSxX: no comment button in the row):
-           tinted while some are new. A tap goes to the first new one, the next down to the end
-           with the cursor in the reply field (TaskComments.reveal). -->
-      <Button
-        variant="ghost"
-        class={cn(
-          chip(p.touch),
-          'tabular-nums',
-          d.hadUnread &&
-            'bg-primary/12 text-primary-text hover:bg-primary/18 hover:text-primary-text',
-        )}
-        aria-label={m.comments_show({ count: p.task.comments.length })}
-        {...tip(m.comments_show({ count: p.task.comments.length }))}
-        data-testid="comments-jump"
-        data-unread={d.hadUnread || undefined}
-        onclick={(e) => void d.jumpToComments(e.currentTarget)}
-      >
-        <MessageSquare class={d.hadUnread ? 'fill-current' : 'text-muted-foreground'} />
-        {p.task.comments.length}
-      </Button>
-    {/if}
+    {@render commentChip()}
   </div>
 {/snippet}
 
@@ -669,7 +845,7 @@
        everything before the tap ends, which then lands beside the button and does nothing. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="flex flex-wrap items-center gap-x-0.5 gap-y-1"
+    class="flex flex-col gap-1.5"
     onmousedown={(e) => {
       const field = document.activeElement;
       if (!p.touch || !(field instanceof HTMLElement) || !d.root?.contains(field)) return;
@@ -687,95 +863,108 @@
     }}
   >
     {@render chips()}
-    <div class="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-      {#each DETAIL_ACTIONS as a (a.id)}
-        {#if a.id === 'due'}
-          <!-- Also while its menu is open from ⊕: the menu needs its button. -->
-          {#if ((d.quick.has('due') && !d.hasWhen) || d.footerDueOpen) && !d.note}{@render when(
-              true,
-            )}{/if}
-        {:else if a.id === 'deadline'}
-          {#if ((d.quick.has('deadline') && !p.task.deadline) || d.footerDeadlineOpen) && !d.note}{@render when(
-              true,
-              'deadline',
-            )}{/if}
-        {:else if d.quick.has(a.id)}
-          {@render quickAction(a.id)}
-        {/if}
-      {/each}
-      <!-- ⋯, everything else that can be set or done: the last action, before Save (xwLID0Cr; a ⊕
+    <!-- The band (fIfRS3I6): where it is, then the actions, on one line that never wraps (the
+         list's and the section's names shorten to fit), on a shade of its own out to the card's
+         edges (its ::before reaches past its sides and bottom: `bandBox`). -->
+    <div
+      class="flex min-w-0 flex-nowrap items-center gap-1.5"
+      style={bandBox}
+      bind:this={bandEl}
+      data-place-band
+    >
+      {@render placeChip()}
+      <div class="ms-auto flex shrink-0 items-center justify-end gap-0" data-quick-actions>
+        {#each DETAIL_ACTIONS as a (a.id)}
+          {#if a.id === 'due'}
+            <!-- Also while its menu is open from ⊕: the menu needs its button. -->
+            {#if ((d.quick.has('due') && !d.hasWhen) || d.footerDueOpen) && !d.note}{@render when(
+                true,
+              )}{/if}
+          {:else if a.id === 'deadline'}
+            {#if ((d.quick.has('deadline') && !p.task.deadline) || d.footerDeadlineOpen) && !d.note}{@render when(
+                true,
+                'deadline',
+              )}{/if}
+          {:else if d.quick.has(a.id)}
+            {@render quickAction(a.id)}
+          {/if}
+        {/each}
+        <!-- ⋯, everything else that can be set or done: the last action, before Save (xwLID0Cr; a ⊕
            first until then, VBFnoNnj). The same menu as its row's right-click. -->
-      {#if p.touch}
-        <Button
-          variant="ghost"
-          size="icon"
-          class={['text-muted-foreground', QUICK]}
-          aria-label={m.more()}
-          {...tip(m.more())}
-          data-testid="detail-more"
-          onclick={() => {
-            d.moreExpanded = false;
-            d.phoneSheet = 'more';
-          }}
-        >
-          <Ellipsis />
-        </Button>
-      {:else}
-        <TaskDetailMore {p} {d} {edit} {checklist} class={QUICK} />
-      {/if}
-      {#if p.touch && p.draft && voice.info && ((!edit.title.trim() && !edit.body.trim() && !p.draftFilled) || voiceOn)}
-        <!-- A new task with nothing written yet: a mic in the ✓'s or ↑'s place speaks the title (it
+        {#if p.touch}
+          <Button
+            variant="ghost"
+            size="icon"
+            class={['text-muted-foreground', QUICK]}
+            aria-label={m.more()}
+            {...tip(m.more())}
+            data-testid="detail-more"
+            onclick={() => {
+              d.moreExpanded = false;
+              d.phoneSheet = 'more';
+            }}
+          >
+            <Ellipsis />
+          </Button>
+        {:else}
+          <TaskDetailMore {p} {d} {edit} {checklist} class={QUICK} />
+        {/if}
+        {#if p.touch && p.draft && voice.info && ((!edit.title.trim() && !edit.body.trim() && !p.draftFilled) || voiceOn)}
+          <!-- A new task with nothing written yet: a mic in the ✓'s or ↑'s place speaks the title (it
              stays while listening). Once something is, ✓ or ↑ adds it (as "Unnamed task" without a
              title: qTu0DKlU). -->
-        <DraftVoice
-          value={edit.title}
-          onheard={(t) => {
-            edit.title = t;
-            edit.queue({ title: t });
-          }}
-          bind:listening={voiceOn}
-        />
-      {:else if d.saveButton && d.inPlace}
-        <!-- Phones, in place: a round ✓ (iDcuiHdM). -->
-        <Button
-          size="icon-lg"
-          class="ms-1.5 rounded-full shadow-sm [&_svg:not([class*='size-'])]:size-5.5"
-          aria-label={m.save()}
-          data-testid="detail-save"
-          onclick={save}
-        >
-          <Check class="stroke-[2.5]" />
-        </Button>
-      {:else if d.sendButton}
-        <!-- The new task's sheet: adds it, as Enter does; with nothing written there's nothing to add
+          <DraftVoice
+            value={edit.title}
+            onheard={(t) => {
+              edit.title = t;
+              edit.queue({ title: t });
+            }}
+            bind:listening={voiceOn}
+          />
+        {:else if d.saveButton && d.inPlace}
+          <!-- Phones, in place: a round ✓ (iDcuiHdM; its sizes: `data-round` below). -->
+          <Button
+            size="icon"
+            class="rounded-full shadow-sm"
+            data-round
+            aria-label={m.save()}
+            data-testid="detail-save"
+            onclick={save}
+          >
+            <Check class="stroke-[2.5]" />
+          </Button>
+        {:else if d.sendButton}
+          <!-- The new task's sheet: adds it, as Enter does; with nothing written there's nothing to add
              (without a title but with a description, it's an "Unnamed task": qTu0DKlU). -->
-        <Button
-          size="icon-lg"
-          class="disabled:bg-muted disabled:text-muted-foreground ms-1.5 rounded-full shadow-sm disabled:opacity-100 disabled:shadow-none [&_svg:not([class*='size-'])]:size-5.5"
-          aria-label={m.add_draft()}
-          {...tip(m.add_draft())}
-          disabled={!edit.title.trim() && !edit.body.trim() && !p.draftFilled}
-          data-testid="draft-send"
-          onclick={() => edit.finish()}
-        >
-          <ArrowUp class="stroke-[2.5]" />
-        </Button>
-      {:else if d.saveButton}
-        <!-- Primary buttons, hover included (a ghost button with the accent on top went near black
+          <Button
+            size="icon-lg"
+            class="disabled:bg-muted disabled:text-muted-foreground rounded-full shadow-sm disabled:opacity-100 disabled:shadow-none"
+            data-round
+            aria-label={m.add_draft()}
+            {...tip(m.add_draft())}
+            disabled={!edit.title.trim() && !edit.body.trim() && !p.draftFilled}
+            data-testid="draft-send"
+            onclick={() => edit.finish()}
+          >
+            <ArrowUp class="stroke-[2.5]" />
+          </Button>
+        {:else if d.saveButton}
+          <!-- Primary buttons, hover included (a ghost button with the accent on top went near black
              under the pointer in dark mode: the ghost's own dark hover won) -->
-        <Button
-          size="sm"
-          class={cn(
-            // An action: the accent, as the primary buttons
-            'ms-1.5 rounded-md',
-            p.touch ? 'px-4 text-row' : 'px-3 text-meta',
-          )}
-          data-testid="detail-save"
-          onclick={save}
-        >
-          {m.save()}
-        </Button>
-      {/if}
+          <Button
+            size="sm"
+            class={cn(
+              // An action: the accent, as the primary buttons
+              'rounded-md',
+              p.touch ? 'px-4 text-row' : 'px-3 text-meta',
+            )}
+            data-testid="detail-save"
+            onclick={save}
+          >
+            {m.save()}
+          </Button>
+        {/if}
+      </div>
     </div>
   </div>
 {/snippet}
@@ -785,3 +974,122 @@
 {:else}
   {@render footer()}
 {/if}
+
+<style>
+  /* The place's tile: its list's icon on a faint grey of the text's colour */
+  .place-tile {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.625rem;
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  .place-tile > :global(*) {
+    width: 1.125rem !important;
+    height: 1.125rem !important;
+  }
+  /* The bottom row's icon buttons side by side, 40 px wide on phones, 36 on desktop (by the card's
+     own layout, else the pointer: `--quick-w` below); ✓ / Save keep theirs (fIfRS3I6) */
+  :global([data-quick-actions] > :not([data-testid='detail-save'], [data-testid='draft-send'])) {
+    width: var(--quick-w) !important;
+    min-width: 0 !important;
+  }
+  /* ✓ / Save / ↑ a little apart from them */
+  :global([data-quick-actions] > :is([data-testid='detail-save'], [data-testid='draft-send'])) {
+    margin-inline-start: 8px;
+  }
+  /* The round ✓ (phones in place) and ↑ (a new task's sheet): a 42 px circle, a 24 px icon; its
+     shadow lighter in dark mode, where the app's was too much; the ✓ a touch low in its circle,
+     where it looks centred */
+  :global([data-quick-actions] > [data-round]) {
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+  }
+  :global([data-quick-actions] > [data-round] svg) {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  :global([data-testid='detail-save'][data-round] svg) {
+    translate: 0 1.5px;
+  }
+  :global(.dark [data-quick-actions] > [data-round]) {
+    box-shadow:
+      0 0 1px rgb(0 0 0 / 3%),
+      0 1px 3px rgb(0 0 0 / 5%) !important;
+  }
+  /* The card's bottom and right padding with the band: 8 px below it; right, the text's room (4 px
+     phones, 8 desktop: `--text-room`), the band's row keeping its own right of its ✓ (11 px
+     phones, 13 desktop: `--band-room`), the card's padding made up for. The card at rest only:
+     full screen keeps what it holds where the card had it, and the morph lays out its paddings
+     itself, with these values (FloatTaskCard `bandPad`). */
+  :global([data-float-card][data-state='card']:not([data-morphing], [data-dragged])[data-banded]) {
+    padding-bottom: 8px !important;
+    padding-inline-end: var(--text-room) !important;
+  }
+  :global([data-float-card] [data-place-band]) {
+    margin-inline-end: calc(var(--band-room) - var(--text-room));
+  }
+  /* (What scrolls out to the card's edge, its bar there, the text's room inside it) */
+  :global([data-float-card][data-banded] [data-testid='inline-scroll']) {
+    margin-inline-end: calc(-1 * var(--text-room)) !important;
+    padding-inline-end: var(--text-room) !important;
+  }
+  /* The side panel and the sheets, whose paddings aren't the card's: the band's room below and
+     right (the band reaches past them), or the sheet's row's (above the phone's gesture bar) */
+  :global([data-testid='detail-panel'][data-banded]),
+  :global([data-slot='sheet-content'][data-banded]) {
+    padding-bottom: 8px !important;
+  }
+  :global(:is([data-testid='detail-panel'], [data-slot='sheet-content']) [data-place-band]) {
+    margin-inline-end: calc(var(--band-room) - var(--spacing) * 6);
+  }
+  :global([data-testid='task-sheet'] [data-sheet-footer][data-banded]) {
+    padding-inline-end: var(--band-room) !important;
+    padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  }
+  /* Phones' room or desktop's: by the card's layout (a phone's card in a narrow window with a
+     mouse is a phone's), else by the pointer (the sheets, the panel) */
+  :global(html) {
+    --band-room: 13px;
+    --text-room: 8px;
+    --quick-w: 36px;
+  }
+  :global(html[data-pointer='touch']),
+  :global([data-float-card][data-phone]) {
+    --band-room: 11px;
+    --text-room: 4px;
+    --quick-w: 40px;
+  }
+  :global([data-float-card]:not([data-phone])) {
+    --band-room: 13px;
+    --text-room: 8px;
+    --quick-w: 36px;
+  }
+  /* The band: 8 px above its line, its shade (black, 3 % light, 10 % dark) out to the edges of what
+     it's in (measured above), square at the top, that one's corners at the bottom */
+  :global([data-place-band]) {
+    position: relative;
+    isolation: isolate;
+    padding-top: 8px;
+  }
+  :global([data-place-band]::before) {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 calc(-1 * var(--band-r, 0px)) calc(-1 * var(--band-b, 0px))
+      calc(-1 * var(--band-l, 0px));
+    border-radius: 0 0 var(--band-radius, 0px) var(--band-radius, 0px);
+    background: rgb(0 0 0 / 3%);
+  }
+  :global(.dark [data-place-band]::before) {
+    background: rgb(0 0 0 / 10%);
+  }
+  /* With nothing set on the task (no chips over it), 4 px closer to what's above. (No :has():
+     see `data-banded`.) */
+  :global(
+    :is([data-testid='detail-chips']:empty + [data-place-band], [data-place-band]:first-child)
+  ) {
+    margin-top: -4px;
+  }
+</style>

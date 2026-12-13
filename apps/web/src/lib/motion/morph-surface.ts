@@ -40,9 +40,11 @@ export function morphSurface(
   const surface = document.createElement('div');
   surface.style.cssText = `${box(F)};overflow:clip;border-radius:${radius}px`;
   const inner = document.createElement('div');
-  inner.style.cssText = `position:absolute;inset:0;border-radius:${radius}px;will-change:transform`;
+  // (Clipping: what's drawn in it, a band at its bottom, has its round corners too.)
+  inner.style.cssText = `position:absolute;inset:0;overflow:clip;border-radius:${radius}px;will-change:transform`;
   inner.style.background = background;
   surface.append(inner);
+  layer.dataset.morphLayer = '';
   layer.append(shade, surface);
   before.before(layer);
   return { layer, surface, inner, shade, remove: () => layer.remove() };

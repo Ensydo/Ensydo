@@ -17,6 +17,7 @@
     testid,
     sheet = false,
     width,
+    action,
     children,
     onclosed,
   }: {
@@ -27,6 +28,8 @@
     sheet?: boolean;
     /** Opened in place: a set width */
     width?: string;
+    /** As a sheet: beside its title, at the end (Move to's "Show in <list> →", fIfRS3I6) */
+    action?: Snippet;
     children: Snippet;
     /** Once it's out of sight after closing */
     onclosed?: () => void;
@@ -65,7 +68,14 @@
 
 {#snippet asSheet()}
   <BottomSheet bind:open label={title} {testid} {onclosed}>
-    <h2 class="shrink-0 truncate px-5 pt-1 pb-2 text-base font-semibold">{title}</h2>
+    {#if action}
+      <div class="flex shrink-0 items-center gap-2 ps-5 pe-3 pt-1 pb-2">
+        <h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
+        {@render action()}
+      </div>
+    {:else}
+      <h2 class="shrink-0 truncate px-5 pt-1 pb-2 text-base font-semibold">{title}</h2>
+    {/if}
     <div
       class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       data-sheet-scroll

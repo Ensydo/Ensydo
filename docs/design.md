@@ -100,3 +100,15 @@ Options the reviewer picked; later rounds on the same screen start from them.
   half; follows the finger up to tall, then the swipe scrolls its lists; down: lists back to their
   top, the card to half, then closed. Why: the thumb keeps its place, and swiping down never
   closes more than one step.
+- **An open task's place and band** (fIfRS3I6; the phone card, the desktop card in place, the side
+  panel, the phone's sheet, a new task's card): its bottom row sits on a band of its own, a shade
+  darker than the card (black at 3 % light, 10 % dark), out to the card's edges, square at the
+  top. The row starts with where it is: its list's icon on a grey tile, the list's name with a
+  calm ⌄ and its section small and grey under it (a tap: Move to; away from its list, Move to has
+  "Show in <list> →"), then the quick actions and ✓. What's set on the task sits on its own line
+  just above the band. Phones have no ⤢ or × on the card (swipes, Back and ✓ do it). Scrolled,
+  the title sticks at the top cut to its first line, and a tap writes in it where it is; what
+  scrolls runs on under the bottom row and fades out there, its scrollbar ending above it. The
+  card has no rim. Move to isn't a default bottom-row action any more. Why: one calm place says
+  where the task is and how to move it, the title gets the full width, and the band anchors the
+  actions.

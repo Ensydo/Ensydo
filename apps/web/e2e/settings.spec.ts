@@ -864,10 +864,10 @@ test('task details: the bottom row shows the actions chosen in Settings, the res
     await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
     await expect(detail).toBeVisible();
   };
-  // By default: the dates, the checklist and Move, as before it could be chosen.
+  // By default: the dates and the checklist (Move to is the place at the row's start, fIfRS3I6).
   await open();
   await expect(detail.getByTestId('checklist-toggle')).toBeVisible();
-  await expect(detail.getByTestId('move-button')).toBeVisible();
+  await expect(detail.getByTestId('move-button')).toHaveCount(0);
   await expect(detail.getByTestId('quick-priority')).toHaveCount(0);
 
   await account(a, 'Settings');

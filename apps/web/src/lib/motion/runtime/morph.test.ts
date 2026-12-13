@@ -78,12 +78,18 @@ describe('the card’s morph to full screen', () => {
         g.card.top + g.padTop - g.scrolled,
         6,
       );
-      // The bottom row and the title's folded line (neither scrolls) stay at the card's bottom and top.
+      // The bottom row (it doesn't scroll) stays at the card's bottom, and the stuck title at
+      // its top.
       const foot = morphAt({ ...g, scrolled: 0 }, 0, 0);
       expect(f.body.ty + f.foot.ty).toBeCloseTo(foot.body.ty + foot.foot.ty, 6);
-      expect(f.body.ty + f.fold.ty).toBeCloseTo(foot.body.ty, 6);
+      expect(f.body.ty + f.stick.ty).toBeCloseTo(foot.body.ty, 6);
+      for (const moves of [false, true]) {
+        const m = morphAt({ ...g, moves }, 0.4, 0);
+        const m0 = morphAt({ ...g, moves, scrolled: 0 }, 0.4, 0);
+        expect(m.body.ty + m.stick.ty).toBeCloseTo(m0.body.ty, 6);
+      }
       const at1 = morphAt(g, 1, 0);
-      expect([at1.body.ty, at1.foot.ty, at1.fold.ty]).toEqual([0, 0, 0]);
+      expect([at1.body.ty, at1.foot.ty, at1.stick.ty]).toEqual([0, 0, 0]);
     },
   );
 
@@ -108,7 +114,7 @@ describe('the card’s morph to full screen', () => {
       expect([m.left, m.right, m.r]).toEqual([c.left, c.right, c.r]);
       expect(moved.body.ty).toBeCloseTo(still.body.ty + t, 6);
       // What's in its content moves with it.
-      for (const k of ['foot', 'grip', 'fold'] as const) expect(moved[k].ty).toBe(still[k].ty);
+      for (const k of ['foot', 'grip'] as const) expect(moved[k].ty).toBe(still[k].ty);
     },
   );
 
@@ -192,7 +198,7 @@ describe('the card’s morph by moves (phones)', () => {
     expect(at0.cut.bottom).toBeCloseTo(C.top + C.height, 6);
     expect(at0.shade.opacity).toBe(1);
     const at1 = morphAt(g, 1, 0);
-    for (const k of ['card', 'surface', 'inner', 'cut', 'body', 'foot', 'fold'] as const)
+    for (const k of ['card', 'surface', 'inner', 'cut', 'body', 'foot'] as const)
       expect({ k, ...at1[k] }).toEqual({ k, ...REST });
     expect(at1.shade.opacity).toBe(0);
     for (const f of Object.values(morphAt(g, rng(seed)(), 0))) expect(f.clip).toBeNull();
@@ -220,7 +226,7 @@ describe('the card’s morph by moves (phones)', () => {
       expect(d.cut.top).toBeCloseTo(d.surface.top, 6);
       expect(d.cut.bottom).toBeCloseTo(d.surface.bottom, 6);
       expect(d.content).toBeCloseTo(clipped.body.ty, 6);
-      for (const k of ['foot', 'grip', 'fold'] as const) expect(d.f[k].ty).toBe(clipped[k].ty);
+      for (const k of ['foot', 'grip'] as const) expect(d.f[k].ty).toBe(clipped[k].ty);
     },
   );
 

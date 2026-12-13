@@ -2,9 +2,8 @@
  * A recording (hBvJP1vi), on a phone, in pixels (a CDP screencast:
  * what the compositor drew, not what the DOM says):
  *
- * - A long task's card scrolled until its title folds into the line at its top: the line comes
- *   in inside the card, nothing of it over the rows above (it slid in from above the card's top,
- *   fading in over the rows).
+ * - A long task's card scrolled until its title sticks at its top: nothing of it over the rows
+ *   above (a folded line of it once slid in from above the card's top, fading in over the rows).
  * - Pulled down from full screen, the card shrinks back: its surface never reaches above where it
  *   rests (moved by a translate and cut by a clip, Chrome drew the clip a frame late: a band of
  *   the card's colour over the rows above for a frame or two).
@@ -97,24 +96,24 @@ const upScrolls = (page: Page, on: boolean) =>
     document.documentElement.dataset.floatTune = JSON.stringify(on ? { upEnlarges: false } : {});
   }, on);
 
-test('the title’s folded line comes in inside the card, never over the rows above', async ({
+test('scrolled, the title sticks inside the card, never over the rows above', async ({
   page,
   browser,
 }) => {
-  // Slowed down 5× (its fade with it): at 1× on a fast desktop the line is past the card's edge
-  // within a frame or two; on a real phone it was drawn over the row above for several.
+  // Slowed down 5×: at 1× on a fast desktop a folded line was past the card's edge within a frame
+  // or two; on a real phone it was drawn over the row above for several.
   const stage = await openStage(page, 'phone-full-fold', { theme: 'dark', speed: 0.2 });
   const cdp = await stage.cdp();
   await stage.act('open');
   await stage.settled();
   await expect(card(page)).toHaveAttribute('data-state', 'card');
   const top = await card(page).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  // Its text scrolled by a finger, slowly, until the title has folded into the line.
+  // Its text scrolled by a finger, slowly, until the title has stuck at its top.
   const body = (await card(page).locator('[data-inline-body]').boundingBox())!;
   const x = Math.round(body.x + 60);
   const y0 = Math.round(Math.min(body.y + body.height - 40, top + 300));
   const f = await stage.finger();
-  const line = card(page).getByTestId('card-folded-title');
+  const line = card(page).getByTestId('inline-title');
   await upScrolls(page, true);
   const up = await record(page, cdp, async () => {
     await f.down(x, y0);
@@ -124,16 +123,18 @@ test('the title’s folded line comes in inside the card, never over the rows ab
   await stage.settled();
   await upScrolls(page, false);
   await expect(card(page)).toHaveAttribute('data-state', 'card');
-  await expect(line).toHaveCSS('opacity', '1');
-  // And back down to the title: the line goes again (it slid up out of the card as it faded).
+  await expect(line).toHaveAttribute('data-stuck', '');
+  // And back down to the title: whole again. (Past where the finger started: the browser keeps
+  // its touch slop, ~15 px, from each way's scroll, and the title sticks at any scroll off its
+  // top, where the folded line only came in over the title's last 24 px.)
   const down = await record(page, cdp, async () => {
     await f.down(x, y0 - 150);
-    for (let d = 3; d <= 150; d += 3) await f.move(x, y0 - 150 + d);
+    for (let d = 3; d <= 180; d += 3) await f.move(x, y0 - 150 + d);
     await f.up();
   });
   await stage.settled();
   await page.waitForTimeout(1000);
-  await expect(line).toHaveCSS('opacity', '0');
+  await expect(line).not.toHaveAttribute('data-stuck');
   const frames = [...up, ...down];
 
   // The rows right above the card stay as they were on every frame.
@@ -206,14 +207,15 @@ test('a fling past its ends doesn’t stretch what the card holds (Android)', as
   await expect(card(page).getByTestId('inline-scroll')).toHaveCSS('overscroll-behavior-y', 'none');
 });
 
-test('grown from its text’s end, the folded line covers the text under it', async ({
+test('grown from its text’s end, the stuck title covers the text under it', async ({
   page,
   browser,
 }) => {
   // The user's third recording (hBvJP1vi, 15:35Z): scrolled to the end of a long task, a swipe
   // on up grows the card to full screen over its text; the folded line had no background (the
   // text under it was faded out at the scroller's top only), so the text moving under it showed
-  // through. Held mid-way (nothing animates), the line looks as it does at rest.
+  // through. The title stuck at the top in its place: held mid-way (nothing animates), it looks
+  // as it does at rest.
   const stage = await openStage(page, 'phone-full-fold', { theme: 'dark' });
   await stage.act('open');
   await stage.settled();
@@ -223,28 +225,31 @@ test('grown from its text’s end, the folded line covers the text under it', as
   const x = Math.round(body.x + 60);
   const y0 = Math.round(Math.min(body.y + body.height - 40, top + 380));
   const f = await stage.finger();
-  // To the end of its text.
+  // To the end of its text (its band and the button to add a comment make it longer than a
+  // folded line's card: as many swipes as that takes, the last one only as far as the end).
   await upScrolls(page, true);
-  for (let k = 0; k < 4; k++) {
+  const left = () => scroller.evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop);
+  for (let k = 0, rest = await left(); k < 6 && rest >= 2; k++, rest = await left()) {
     await f.down(x, y0);
-    for (let d = 6; d <= 300; d += 6) await f.move(x, y0 - d);
+    for (let d = 6; d <= Math.min(300, rest + 30); d += 6) await f.move(x, y0 - d);
     await f.up();
     await stage.settled();
   }
   await upScrolls(page, false);
-  await expect
-    .poll(() => scroller.evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop))
-    .toBeLessThan(2);
-  const line = card(page).getByTestId('card-folded-title');
-  await expect(line).toHaveCSS('opacity', '1');
+  await expect.poll(left).toBeLessThan(2);
+  const line = card(page).getByTestId('inline-title');
+  await expect(line).toHaveAttribute('data-stuck', '');
   const shoot = async () => {
     const b = (await line.boundingBox())!;
+    // What shows of it (stick-title.ts `--stick-vis`: its first line; its box goes on under what
+    // scrolls below that, which fades in there).
+    const vis = await line.evaluate((e) => parseFloat(e.style.getPropertyValue('--stick-vis')));
     // Its text's part: past the checkbox, inside its bottom border.
     const box = {
       x: Math.round(b.x + 40),
       y: Math.round(b.y + 1),
       w: Math.round(b.width - 60),
-      h: Math.round(b.height - 3),
+      h: Math.round(Math.min(b.height, vis) - 3),
     };
     return { box, data: (await page.screenshot({ type: 'png' })).toString('base64') };
   };
@@ -253,10 +258,7 @@ test('grown from its text’s end, the folded line covers the text under it', as
   await f.down(x, y0);
   for (let d = 4; d <= 120; d += 4) await f.move(x, y0 - d);
   await page.waitForTimeout(200);
-  const st = await scroller.evaluate((s) => Math.round(s.getBoundingClientRect().top));
   const held = await shoot();
-  // (It's the case: the line well below the scroller's top, where the text isn't faded.)
-  expect(held.box.y - st).toBeGreaterThan(100);
   if (OUT) writeFileSync(`${OUT}/held.png`, Buffer.from(held.data, 'base64'));
   if (OUT) writeFileSync(`${OUT}/rest.png`, Buffer.from(rest.data, 'base64'));
   if (OUT) writeFileSync(`${OUT}/boxes.json`, JSON.stringify([rest.box, held.box]));
@@ -301,9 +303,9 @@ test('grown from its text’s end, the folded line covers the text under it', as
   const [ra, ha] = [await above(rest), await above(held)];
   const differs = ha.filter((v, i) => Math.abs(v - ra[i]!) > 24).length;
   expect(differs, `pixels changed above the card's top (${start})`).toBe(0);
-  // And nothing of the text between the line and the card's top: the morph moves the text up and
-  // the line back down by what full screen pulled its scroll back, and a strip of it showed there
-  // (a screenshot, hBvJP1vi 2026-11-30 21:51).
+  // And nothing of the text between the title and the card's top: the morph moves the text up by
+  // what full screen pulled its scroll back, and a strip of it showed there (a
+  // screenshot, hBvJP1vi 2026-11-30 21:51).
   const strip = await grey({
     data: held.data,
     box: { x: held.box.x, y: held.box.y - 13, w: held.box.w, h: 13 },
@@ -311,7 +313,7 @@ test('grown from its text’s end, the folded line covers the text under it', as
   await decoder.close();
   // (Down to the line's top edge, and faint ink too: where the two meet, a dim row showed.)
   const bright = strip.filter((v) => v > Math.min(...strip) + 20).length;
-  expect(bright, 'text above the folded line').toBeLessThan(5);
+  expect(bright, 'text above the stuck title').toBeLessThan(5);
   // Its ink (bright text pixels) as at rest: text under it adds ink. (Not pixel by pixel: a
   // sub-pixel move changes the letters' edges.)
   const ink = (g: number[]) => g.filter((v) => v > Math.min(...g) + 60).length;
@@ -349,42 +351,13 @@ test('back from full screen, its text stays where it was scrolled to', async ({ 
     })
     .toBe(true);
   expect(at, 'scrolled').toBeGreaterThan(100);
-  // Down from the title's folded line, as a thumb at the screen's top would.
-  const line = (await card(page).getByTestId('card-folded-title').boundingBox())!;
-  const y = Math.round(line.y + line.height / 2);
+  // Down from the stuck title, as a thumb at the screen's top would.
+  const line = (await card(page).getByTestId('inline-title').boundingBox())!;
+  const y = Math.round(line.y + 16);
   await f.down(200, y);
   for (let d = 8; d <= 300; d += 8) await f.move(200, y + d);
   await f.up();
   await stage.settled();
   await expect(card(page)).toHaveAttribute('data-state', 'card');
   expect(Math.abs((await scroller.evaluate((s) => s.scrollTop)) - at)).toBeLessThan(2);
-});
-
-test('the folded line comes in with the scroll, as the title’s last line goes under it', async ({
-  page,
-}) => {
-  // Option C (hBvJP1vi): no title in sight for ~28 px of scrolling before the line came,
-  // on a timer of its own. Now it comes in over the 24 px the title's last line takes to go out
-  // of sight, and stays where the scroll left it.
-  const stage = await openStage(page, 'phone-full-fold', { theme: 'dark' });
-  await stage.act('open');
-  await stage.settled();
-  const line = card(page).getByTestId('card-folded-title');
-  const at = (into: number) =>
-    card(page).evaluate((c, into) => {
-      const s = c.querySelector<HTMLElement>('[data-testid=inline-scroll]')!;
-      const t = c.querySelector<HTMLElement>('[data-testid=inline-title]')!;
-      const bottom = t.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
-      // (From where the title's last 24 px start to go out of sight at the top.)
-      s.scrollTop = s.scrollTop + bottom - 24 + into;
-    }, into);
-  const opacity = async () => Number(await line.evaluate((e) => getComputedStyle(e).opacity));
-  await at(-4);
-  await expect.poll(opacity).toBe(0);
-  await at(12);
-  await expect.poll(opacity).toBeCloseTo(0.5, 1);
-  await page.waitForTimeout(600);
-  expect(await opacity(), 'where the scroll left it').toBeCloseTo(0.5, 1);
-  await at(30);
-  await expect.poll(opacity).toBe(1);
 });

@@ -2,7 +2,7 @@
  * A scroller's content fades out at an end while there's more past it (layout.css [data-fade]).
  * What sticks at its top (the add bar, a section heading: `data-sticky-top`,
  * `data-sticky-heading`) or bottom (`data-sticky-bottom`) stays clear: the fade starts past it.
- * (What lies over its top from outside, the task card's folded title line: `--fade-top-clear`.)
+ * (What sticks at its top from inside it, set from outside, the task card's stuck title: `--fade-top-stick`.)
  * A card open in place (`data-fade-keep`) at an end turns that end's fade off while it's there.
  * Measured once per frame, with every other fade's: all read, then all write (frame-batch.ts).
  */

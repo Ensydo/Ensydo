@@ -36,14 +36,15 @@ test('phone: a card in place holds its buttons and ✓; the bar steps aside and 
   await expect(bar(a)).toBeVisible();
   await expect(a.getByTestId('fab-add')).toBeVisible();
 
-  // A task open in place: the desktop card's buttons (When, Checklist, Move, ⋯) and the ✓, no bar.
+  // A task open in place: the desktop card's buttons (its place, When, Checklist, ⋯) and the ✓, no
+  // bar.
   await tasks(a).getByTestId('task-title').tap();
   const card = a.getByTestId('inline-detail');
   await expect(card).toBeVisible();
   await expect(bar(a)).toBeHidden();
   for (const b of [
     card.getByRole('button', { name: 'When', exact: true }),
-    card.getByTestId('move-button'),
+    card.getByTestId('detail-place'),
     card.getByTestId('detail-more'),
     card.getByTestId('detail-save'),
   ])

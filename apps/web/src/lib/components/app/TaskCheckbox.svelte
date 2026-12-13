@@ -7,7 +7,7 @@
    * as a list renders hundreds of them at once and bits-ui's state costs half a row's render.
    * `cancelled`: closed as "Won't do", an empty box struck through. `onhold`: a long press (touch
    * or pen) asks how to close it instead of ticking it (TaskMenu's `close`). `mark`: only its
-   * look, a span inside something else that acts (the card's folded title, Lfeebvja).
+   * look, a span inside something else that acts (a search result's row, a checklist item).
    */
   let {
     checked,

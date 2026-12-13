@@ -47,15 +47,15 @@ for (const theme of ['light', 'dark'] as const) {
       s.open(await s.list('Project', { tasks: ['Existing'] })),
     );
 
-    // An open task's card in place: the bottom row ends with move, ⋯ and Save (⤢ is up in the
-    // title row).
+    // An open task's card in place: the bottom row ends with ⋯ and Save (⤢ is up in the title
+    // row; Move to is its place, at the row's start, fIfRS3I6).
     await tasks(a).filter({ hasText: 'Existing' }).getByTestId('task-title').click();
     const open = a.getByTestId('inline-detail').filter({ visible: true });
     await expect(open.getByTestId('detail-save')).toBeVisible();
     const openRow = await rightRow(open);
     expect(openRow.map((b) => b.id)).not.toContain('detail-expand');
     expect(openRow.map((b) => b.id)).toEqual(
-      expect.arrayContaining(['move-button', 'detail-more', 'detail-save']),
+      expect.arrayContaining(['detail-more', 'detail-save']),
     );
     await blur(a);
     await a.keyboard.press('Escape');
@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Move to on a draft: picks where it'll be added; what's written stays.
     await card.getByLabel('Title').fill('Goes to the Inbox');
-    await card.getByTestId('move-button').click();
+    await card.getByTestId('detail-place').click();
     await a
       .getByTestId('move-menu')
       .getByTestId('move-target')
@@ -85,7 +85,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(panel.getByLabel('Title')).toHaveValue('Goes to the Inbox');
     await expect(card).toHaveCount(0);
     await expect(panel.getByTestId('detail-save')).toBeVisible();
-    await expect(panel.getByTestId('move-button')).toBeVisible();
+    await expect(panel.getByTestId('detail-place')).toBeVisible();
     // (Once it has slid in.)
     await expect
       .poll(() =>

@@ -189,7 +189,7 @@ test('phone: scrolled to the end of a long description, a swipe up enlarges the 
   /** Every frame: the text's end (its last line) stays on the bottom row as it was, and moves on
    * smoothly (z3SpbGtv: laid out full screen its scroll was pulled back, the text jumped 400 px
    * and the reply field below it went off the screen) */
-  const smooth = (frames: Ends[], step: number, fold = false, row = 2) => {
+  const smooth = (frames: Ends[], step: number, title = false, row = 2) => {
     expect(frames.length, 'tracked').toBeGreaterThan(5);
     let prev = at;
     for (const f of frames) {
@@ -199,8 +199,8 @@ test('phone: scrolled to the end of a long description, a swipe up enlarges the 
       ).toBeLessThan(row);
       expect(Math.abs(f.last - prev.last), 'no jump').toBeLessThan(step);
       // (Only a little way to full screen: its top padding barely changed.)
-      if (fold)
-        expect(Math.abs(f.fold - at.fold), "the folded line on the card's top").toBeLessThan(5);
+      if (title)
+        expect(Math.abs(f.title - at.title), "the stuck title on the card's top").toBeLessThan(5);
       prev = f;
     }
   };
@@ -212,7 +212,7 @@ test('phone: scrolled to the end of a long description, a swipe up enlarges the 
   await rested(card);
   // (Slow: a few px a frame.)
   smooth(await trackedEnds(a), 12, true);
-  expect(Math.abs((await ends(a)).fold - at.fold), 'the folded line back').toBeLessThan(1);
+  expect(Math.abs((await ends(a)).title - at.title), 'the stuck title back').toBeLessThan(1);
   expect(Math.abs((await card.boundingBox())!.y - box.y), 'back where it rests').toBeLessThan(2);
   expect(Math.abs((await ends(a)).last - at.last), 'its text back where it was').toBeLessThan(2);
   expect(await end(), 'still at the end').toBeLessThan(2);
@@ -233,10 +233,10 @@ test('phone: scrolled to the end of a long description, a swipe up enlarges the 
   await ctx.close();
 });
 
-type Ends = { last: number; foot: number; fold: number };
+type Ends = { last: number; foot: number; title: number };
 /**
- * Where the text's end (its last paragraph) and the bottom row are (viewport px), and the title's
- * folded line from the card's drawn top (its clip's top while it morphs)
+ * Where the text's end (its last paragraph) and the bottom row are (viewport px), and the stuck
+ * title from the card's drawn top (its clip's top while it morphs)
  */
 function ends(a: Page) {
   return a.evaluate(measureEnds);
@@ -248,8 +248,8 @@ function measureEnds(): Ends {
   return {
     last: top([...card.querySelectorAll('[data-testid=inline-scroll] p')].at(-1)!),
     foot: top(card.querySelector('[data-detail-foot]')),
-    fold:
-      top(card.querySelector('[data-testid=card-folded-title]')) -
+    title:
+      top(card.querySelector('[data-testid=inline-title]')) -
       top(card) -
       (inset ? parseFloat(inset) : 0),
   };
@@ -321,7 +321,7 @@ test('phone: full screen, pulled up past the end it closes off the top, saved; a
   await a.waitForTimeout(800);
   await expect(card).toHaveAttribute('data-state', 'full');
   expect(await end(), 'still at the end after a short pull').toBeLessThan(2);
-  await expect(card.getByTestId('card-folded-title')).toBeVisible();
+  await expect(card.getByTestId('inline-title')).toHaveAttribute('data-stuck', '');
 
   // Pulled on up slowly past a third of the screen: let go, it goes on off the top, closed, and
   // what was typed is kept.

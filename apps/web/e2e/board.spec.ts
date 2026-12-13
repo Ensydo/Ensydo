@@ -481,7 +481,7 @@ test("board with the side panel: a card's title is edited in the card, moved to 
   await a.keyboard.press('Tab');
 
   // Moved to another column of its list, it stays open in the panel (yP1ir6Yy).
-  await detail.getByTestId('move-button').click();
+  await detail.getByTestId('detail-place').click();
   await a.getByTestId('move-near').filter({ hasText: 'Doing' }).click();
   // (No section, empty now, goes.)
   await expect(columns).toHaveCount(2);

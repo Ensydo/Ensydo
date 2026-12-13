@@ -1325,10 +1325,10 @@
       "count": 6
     },
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/web/src/lib/components/app/TaskDetailContent.svelte": {
@@ -1338,10 +1338,10 @@
   },
   "apps/web/src/lib/components/app/TaskDetailFooter.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 6
+      "count": 5
     },
     "ensydo-style/primitive-looks": {
-      "count": 24
+      "count": 20
     },
     "svelte/no-restricted-html-elements": {
       "count": 2

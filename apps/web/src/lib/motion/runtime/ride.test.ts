@@ -244,6 +244,35 @@ function twinAt(h: Handover, o: number) {
   };
 }
 
+describe('a title of more than a line and its copy laid out as the row’s (fIfRS3I6)', () => {
+  it.each(SEEDS)('seed %i: the copy rides as the title does, and the two cross-fade', (seed) => {
+    const g = { ...geometry(rng(seed)), wrap: true };
+    for (const dir of ['open', 'close'] as const) {
+      const D = dir === 'open' ? 340 : 280;
+      const ride = planRide(g, dir, D);
+      const [title, wrap] = [ride.get('title')!, ride.get('wrap')!];
+      expect(checkPlan({ tracks: [...ride.values()] })).toEqual([]);
+      for (let i = 0; i <= 40; i++) {
+        const t = (D * i) / 40;
+        const [a, b] = [sample(title, t), sample(wrap, t)];
+        expect({ ...b, opacity: 0 }, `${dir} ${t}`).toEqual({ ...a, opacity: 0 });
+        // (Opening, one for the other; closing, the copy in before the title goes: one of them
+        // nearly whole on every frame, never both half-seen.)
+        if (dir === 'open') expect(a.opacity + b.opacity, `${dir} ${t}`).toBeCloseTo(1, 9);
+        else {
+          expect(a.opacity + b.opacity, `${dir} ${t}`).toBeGreaterThanOrEqual(1 - 1e-9);
+          expect(Math.max(a.opacity, b.opacity), `${dir} ${t}`).toBeGreaterThan(0.7);
+        }
+      }
+      // On the row the copy, on the card the title
+      const [onRow, atCard] = dir === 'open' ? [0, D] : [D, 0];
+      expect(sample(wrap, onRow).opacity).toBe(1);
+      expect(sample(title, atCard).opacity).toBe(1);
+      expect(sample(wrap, atCard).opacity).toBe(0);
+    }
+  });
+});
+
 describe('the hand-overs to twins at the ride’s ends (card-title-raster, card-title-flash, card-title-jump)', () => {
   it.each(SEEDS)(
     'seed %i: each twin rides on the title’s line, at rest at its end, and swaps on one frame where it’s fast',

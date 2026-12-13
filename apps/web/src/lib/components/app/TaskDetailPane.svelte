@@ -59,12 +59,10 @@
   onskip={() => act.skip(task)}
   onclose={peek
     ? peek.close
-    : !inSheet
-      ? () => {
-          sel.selectedId = null;
-          shell.expandedId = null;
-        }
-      : undefined}
+    : () => {
+        sel.selectedId = null;
+        if (!inSheet) shell.expandedId = null;
+      }}
   focusTitle={sel.titleFocus === task.id}
   selectTitle={sel.titleSelect === task.id}
   ontitleselected={() => (sel.titleSelect = null)}
@@ -87,7 +85,9 @@
             }
           : undefined}
   backToCard={nav.board || nav.current === 'calendar'}
-  onlocate={nav.current === 'activity' ? () => nav.openFound(task) : undefined}
+  onlocate={nav.list?.id !== task.listId && data.view.lists.some((l) => l.id === task.listId)
+    ? () => nav.openFound(task)
+    : undefined}
   oninline={asPanel
     ? float!.toggle
     : // (Not in a notebook: its notes always open in the panel, so minimize did nothing there;

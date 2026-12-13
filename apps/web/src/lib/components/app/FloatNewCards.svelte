@@ -156,7 +156,6 @@
       defaultDue={e.place.group ? e.place.group.due : model.defaultStart}
       inline
       rowTitle={!e.place.floating}
-      showPlace={!!e.place.floating && !shell.phone}
       touch={shell.phone}
       from={e.place.from}
       closing={!e.open}

@@ -12,7 +12,6 @@ import Bell from '@lucide/svelte/icons/bell';
 import Pin from '@lucide/svelte/icons/pin';
 import Link2 from '@lucide/svelte/icons/link-2';
 import Copy from '@lucide/svelte/icons/copy';
-import FolderInput from '@lucide/svelte/icons/folder-input';
 import { m } from './i18n';
 
 /**
@@ -35,13 +34,15 @@ export const DETAIL_ACTIONS = [
   { id: 'pin', icon: Pin, label: () => m.pin_task() },
   { id: 'link', icon: Link2, label: () => m.copy_link() },
   { id: 'duplicate', icon: Copy, label: () => m.duplicate() },
-  { id: 'move', icon: FolderInput, label: () => m.move_to() },
 ] as const;
 
 export type DetailAction = (typeof DETAIL_ACTIONS)[number]['id'];
 
-/** The row as it was before it could be chosen */
-export const DEFAULT_DETAIL_ACTIONS: DetailAction[] = ['due', 'checklist', 'move'];
+/**
+ * The row until one's chosen. (No Move to: the place at the start of the row opens it. A row chosen
+ * with it keeps the name, as a newer app's: `detailActions` leaves it out.)
+ */
+export const DEFAULT_DETAIL_ACTIONS: DetailAction[] = ['due', 'checklist'];
 
 /** The chosen ones as a set, minus names this version doesn't know (a newer app's). */
 export function detailActions(chosen: readonly string[]): Set<DetailAction> {
