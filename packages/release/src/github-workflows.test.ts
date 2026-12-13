@@ -249,6 +249,13 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(step).toMatch(/^ {10}BASE: \$\{\{ github\.event\.merge_group\.base_sha \}\}$/m);
     expect(step).toMatch(/^ {10}HEAD: \$\{\{ github\.event\.merge_group\.head_sha \}\}$/m);
     expect(step).toMatch(/range="\$BASE\.\.\$HEAD"/);
+    expect(step).toMatch(/^ {10}BEFORE: \$\{\{ github\.event\.before \}\}$/m);
+    expect(step).toMatch(/range="\$BEFORE\.\.\$GITHUB_SHA"/);
+    expect(step).toMatch(
+      /^ {8}if: github\.event_name == 'merge_group' \|\| github\.event_name == 'push'$/m,
+    );
+    // A hit must fail the job, and with it gate.
+    expect(reuse).not.toMatch(/continue-on-error/);
     expect(step).toMatch(
       /^ {10}PUBLIC_CHECK_PATTERNS: \$\{\{ secrets\.PUBLIC_CHECK_PATTERNS \}\}$/m,
     );
