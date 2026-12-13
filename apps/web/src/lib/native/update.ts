@@ -1,6 +1,7 @@
 import { CapacitorHttp } from '@capacitor/core';
 import { feedback } from '../feedback.svelte';
 import { m } from '../i18n';
+import { reportError } from '../report';
 import { reloadPage, serverUrl } from './platform';
 
 /**
@@ -48,15 +49,12 @@ export function newerRelease(releases: Release[], installed: number): Release | 
 
 /**
  * `build` is the installed versionCode (App.getInfo()); 'dev' builds never ask. `force` (Settings
- * → Developer) asks even if it just did. `apk: false` (an app Google Play installed: Play brings
- * its new versions, play-update.ts) offers nothing. Says what it found: `apk` (offered in the
- * account menu, or would be), `none` (nothing newer, or not asked now).
+ * → Developer) asks even if it just did. Only for apps Google Play didn't install (Play said
+ * `unavailable`): Play brings the others' new versions (play-update.ts), so they never ask the
+ * server. Says what it found: `apk` (offered in the account menu), `none` (nothing newer, or not
+ * asked now).
  */
-export async function checkAppUpdate(
-  build: string,
-  force = false,
-  { apk = true }: { apk?: boolean } = {},
-): Promise<'apk' | 'none'> {
+export async function checkAppUpdate(build: string, force = false): Promise<'apk' | 'none'> {
   const installed = Number(build);
   // Debug builds have versionCode 1.
   if (!Number.isFinite(installed) || installed <= 1) return 'none';
@@ -70,7 +68,6 @@ export async function checkAppUpdate(
   if (res.status !== 200 || !Array.isArray(res.data)) return 'none';
   const release = newerRelease(res.data as Release[], installed);
   if (!release) return 'none';
-  if (!apk) return 'apk';
   feedback.update = {
     label: m.update_app(),
     short: m.update_app_short(),
@@ -80,13 +77,43 @@ export async function checkAppUpdate(
   return 'apk';
 }
 
+/** What Play said (play-update.ts); a check that threw counts as `failed`, reported. */
+function askPlay(o: { away?: number; alwaysImmediate?: boolean }) {
+  return import('./play-update')
+    .then((p) => p.checkPlayUpdate(o))
+    .catch((err: unknown) => {
+      reportError('play update check', err);
+      return 'failed' as const;
+    });
+}
+
 /**
- * Settings → Developer: the newest code now. A newer APK opens its release page; otherwise the app
- * reloads its own code.
+ * At start and when the app comes back (index.ts; `away`: ms in the background, a start: none).
+ * Installed from Google Play: Play's own update screen or offer (play-update.ts), and nothing
+ * else: Play brings its versions, so it never asks the server's releases. `failed` is a Play
+ * install whose Play didn't answer (PlayUpdate.kt checks the installer first; a check that threw
+ * counts too: the bridge ships in the same APK, so only Play's own path throws): it waits for
+ * Play's next try. Only an app Play didn't install (`unavailable`: a sideloaded APK, the F-Droid
+ * build) asks its releases.
+ */
+export async function checkForUpdate(away = Infinity): Promise<void> {
+  if ((await askPlay({ away })) !== 'unavailable') return;
+  const { App } = await import('@capacitor/app');
+  await checkAppUpdate((await App.getInfo()).build);
+}
+
+/**
+ * Settings → Developer: the newest code now. Play's update where Play installed the app (its screen,
+ * or its offer taken), a newer APK's release page where it didn't (as checkForUpdate, asked even
+ * if it just did); otherwise the app reloads its own code.
  */
 export async function forceAppUpdate() {
-  const { App } = await import('@capacitor/app');
-  const found = await checkAppUpdate((await App.getInfo()).build, true);
-  if (found === 'none') await reloadPage();
-  else await feedback.update?.run();
+  const play = await askPlay({ alwaysImmediate: false });
+  if (play === 'started') return;
+  if (play === 'unavailable') {
+    const { App } = await import('@capacitor/app');
+    await checkAppUpdate((await App.getInfo()).build, true);
+  }
+  if (feedback.update) await feedback.update.run();
+  else await reloadPage();
 }

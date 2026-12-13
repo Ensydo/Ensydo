@@ -12,7 +12,7 @@ import { isLoginRedirect } from './login';
 import { loginRedirect as finishRedirect } from './redirect';
 import { native } from './bridge';
 import { DEFAULT_SERVER, serverUrl } from './platform';
-import { checkAppUpdate } from './update';
+import { checkForUpdate } from './update';
 import { syncWake } from './wake';
 
 /** ShareIntentPlugin.kt: text, a link or files shared from another app. */
@@ -245,18 +245,7 @@ export async function startNative(app: typeof App) {
   // (update.ts). The app never downloads web code (v5HB8aXi).
   if (CapApp) {
     const update = (away = Infinity) =>
-      void (async () => {
-        const play = await import('./play-update')
-          .then((p) => p.checkPlayUpdate({ away }))
-          .catch((err: unknown) => {
-            reportError('play update check', err);
-            return 'failed' as const;
-          });
-        // Play installs and restarts the app.
-        if (play === 'started') return;
-        const { build } = await CapApp.getInfo();
-        await checkAppUpdate(build, false, { apk: play === 'unavailable' });
-      })().catch((err: unknown) => reportError('app update check', err));
+      void checkForUpdate(away).catch((err: unknown) => reportError('app update check', err));
     update();
     // Back from the background: checked again (Play's screen only after a while away).
     let pausedAt = 0;
