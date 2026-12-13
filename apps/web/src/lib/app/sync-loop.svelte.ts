@@ -206,6 +206,8 @@ export interface SyncLoopParts {
  * snapshot for the Android app's native parts and the tab's reminders.
  */
 export class SyncLoop {
+  /** The next sync is the start's own (runSync: it doesn't wait for motion) */
+  private startSync = false;
   /** When the trash was last emptied here (PURGE_INTERVAL_MS) */
   private lastPurge(): number {
     try {
@@ -445,7 +447,11 @@ export class SyncLoop {
     if (masterKey) await this.account.unlocked(masterKey, bind);
     // (The Android app's banner: GetStartedHost, once the devices are read. Local mode's backups
     // are a Get started step.)
+    this.startSync = true;
     await this.syncNow();
+    this.startSync = false;
+    // The start is through: what waited for it goes on (the service worker, +layout.svelte).
+    dispatchEvent(new Event('ensydo:start-done'));
     await shared;
     // Shared files kept back offline, or the first sync's share
     await this.launch.saveShared();
@@ -853,7 +859,11 @@ export class SyncLoop {
       await this.account.bindIfNeeded();
       // With calm on (calm.ts): what it pulls is merged and stored here, on the main thread,
       // which took the frames of whatever moved meanwhile. It waits for the motion (at most 800 ms).
-      await afterMotion();
+      // Not the start's first sync: the start screen fading out (260 ms) held its pull back, and
+      // a new device's lists waited for it with nothing to show (an e2e test ~0.3 s for its Inbox).
+      // Its merge still waits for the app's own motion (beforeMerge's holdForMotion).
+      if (this.startSync) this.startSync = false;
+      else await afterMotion();
       // Not at the same time as the Android app's background page (native/background.ts).
       if (native.available) await navigator.locks.request('ensydo:sync', () => engine.sync());
       else await engine.sync();
