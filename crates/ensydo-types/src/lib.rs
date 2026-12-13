@@ -15,3 +15,4 @@ pub mod js;
 pub mod keys;
 pub mod payload;
 pub mod protocol;
+pub mod wire;

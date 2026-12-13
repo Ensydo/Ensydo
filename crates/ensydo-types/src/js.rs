@@ -6,7 +6,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// A JS `number` with no integer check in its schema (valibot `v.number()`).
 ///
 /// JS writes an integral number without a fraction (`1`, not `1.0`), in JSON and in
-/// MessagePack (as an int). This does the same; other values are written as `f64`.
+/// MessagePack (as an int). This does the same below 2^53; other values are written as `f64`.
+///
+/// Gap (JSON only; MessagePack writes the f64's bits): JS writes plain digits from 1e-6 up to
+/// 1e21, serde_json switches to exponents earlier, e.g. `0.000001` (JS) vs `1e-6`, and integral
+/// values from 2^53 up (`9007199254740992` vs `9007199254740992.0`). The same holds for numbers
+/// kept in `extra`. No field typed `JsNumber` today holds such values (`textV`, history `at`).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct JsNumber(pub f64);
 
@@ -123,9 +128,12 @@ pub mod nullable {
 pub struct Hlc(pub String);
 
 /// A JS object used as a map (valibot `v.record`, `Record<string, T>`): keys stay in the order
-/// they were written, as `JSON.stringify` and MessagePack's encoder keep them. (JS puts
-/// integer-like keys first; no record here has those.) A repeated key keeps its first place and
-/// takes the last value, as `JSON.parse` does.
+/// they were written, as `JSON.stringify` and MessagePack's encoder keep them. A repeated key
+/// keeps its first place and takes the last value, as `JSON.parse` does.
+///
+/// Gap: JS puts integer-like keys (`"2024"`) first, in ascending order, in any object it builds.
+/// Reading what JS wrote and writing it back is exact; a record (e.g. `tagColors`, keyed by tag
+/// name) or `extra` that Rust builds or extends with such keys isn't ordered as JS would.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Record<V>(pub Vec<(String, V)>);
 

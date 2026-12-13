@@ -28,7 +28,10 @@ const record = (n: number, trashed = false): ServerRecord => ({
 const kdf = { alg: 'argon2id13', opslimit: 3, memlimit: 268435456 } as const;
 const recovery = { nonce: 'bm9uY2U=', ciphertext: 'Y2lwaGVy', labels: 2 } as const;
 
-/** The /sync bodies (MessagePack) and the key blob (JSON). */
+/**
+ * The /sync bodies (MessagePack) and the key blob (JSON, as PUT /api/keys sends it; GET answers
+ * with Postgres' jsonb key order).
+ */
 export const protocolFixtures: Fixture[] = [
   {
     name: 'PullRequest.first',
@@ -150,6 +153,22 @@ export const protocolFixtures: Fixture[] = [
     }),
   },
   {
+    name: 'PushResponse.paused-full',
+    kind: 'msgpack',
+    // `push` builds it up to `full`; the route adds `paused` (server routes/sync.ts).
+    value: (): PushResponse => ({
+      ...{
+        accepted: [],
+        conflicts: [],
+        purged: [],
+        deleted_spaces: [],
+        refused: [],
+        full: [id(6)],
+      },
+      paused: [id(7)],
+    }),
+  },
+  {
     name: 'ForgetRequest.tombstones',
     kind: 'msgpack',
     value: () =>
@@ -168,7 +187,7 @@ export const protocolFixtures: Fixture[] = [
     }),
   },
   {
-    name: 'KeysResponse.passphrase',
+    name: 'PutKeys.passphrase',
     kind: 'json',
     value: () =>
       v.parse(PutKeysSchema, {
@@ -181,7 +200,7 @@ export const protocolFixtures: Fixture[] = [
       }),
   },
   {
-    name: 'KeysResponse.login',
+    name: 'PutKeys.login',
     kind: 'json',
     value: () =>
       v.parse(PutKeysSchema, {
@@ -194,7 +213,7 @@ export const protocolFixtures: Fixture[] = [
       }),
   },
   {
-    name: 'KeysResponse.login-kdf',
+    name: 'PutKeys.login-kdf',
     kind: 'json',
     value: () =>
       v.parse(PutKeysSchema, {
