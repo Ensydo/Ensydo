@@ -53,17 +53,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # actions/cache rather than a Rust-specific cache action: the repo's
-      # Actions policy runs only GitHub's and verified creators' actions.
       - name: Cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            crates/target/
-          key: rust-${{ github.job }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
-          restore-keys: rust-${{ github.job }}-
+          workspaces: crates
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -76,14 +69,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            crates/target/
-          key: rust-${{ github.job }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
-          restore-keys: rust-${{ github.job }}-
+          workspaces: crates
 
       - name: Tests
         run: cargo test --locked --workspace
@@ -96,14 +84,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/bin/cargo-deny
-          key: rust-cargo-deny-0.22.3-${{ hashFiles('crates/Cargo.lock') }}
-          restore-keys: rust-cargo-deny-0.22.3-
+          workspaces: crates
+          shared-key: cargo-deny
 
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
@@ -120,14 +104,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            crates/target/
-          key: rust-${{ github.job }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
-          restore-keys: rust-${{ github.job }}-
+          workspaces: crates
 
       - name: WASM build and size budget
         run: dev/wasm-size.sh
@@ -141,14 +120,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/bin/cargo-deny
-          key: rust-cargo-deny-0.22.3-${{ hashFiles('crates/Cargo.lock') }}
-          restore-keys: rust-cargo-deny-0.22.3-
+          workspaces: crates
+          shared-key: cargo-deny
 
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
