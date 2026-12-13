@@ -312,7 +312,7 @@ describe('API keys and agents', () => {
       password: 'reset-password',
     });
     expect(reset.status).toBe(200);
-    expect(await reset.json()).toEqual({ revoked: { apiKeys: 1, agents: 1 } });
+    expect(await reset.json()).toEqual({ revoked: { apiKeys: 1, agents: 1, passkeys: 0 } });
     expect((await bearer(keyToken, '/api/me')).status).toBe(401);
     expect((await keyLogin(key.auth)).status).toBe(404);
     expect((await bearer(agentToken, '/api/me')).status).toBe(401);
@@ -327,6 +327,75 @@ describe('API keys and agents', () => {
       password: 'another-password',
     });
     expect(await quiet.json()).toEqual({});
+  });
+});
+
+describe('passkeys after a password reset', () => {
+  /** Signs in with a passkey, as the login page and the reset page do. */
+  async function passkeySignIn(auth: TestAuthenticator) {
+    const c = new Client(app);
+    const opts = await c.json('/api/auth/passkey/options', 'POST', {});
+    const { flow, options } = (await opts.json()) as {
+      flow: string;
+      options: { challenge: string };
+    };
+    return c.json('/api/auth/passkey', 'POST', { flow, credential: auth.signIn(options) });
+  }
+
+  /** A password account with data (a key blob) and two passkeys that unlock it. */
+  async function withPasskeys() {
+    const c = new Client(app);
+    const email = `${name('ra-pk')}@example.test`;
+    await signUp(c, { email, password: 'hunter22' });
+    expect((await c.json('/api/keys', 'PUT', { blob, rev: 0 })).status).toBe(200);
+    const mine = await addPasskey(c);
+    const theirs = await addPasskey(c);
+    expect([mine.status, theirs.status]).toEqual([201, 201]);
+    const [row] = await sql<{ rev: number }[]>`
+      select k.rev from key_blobs k join users u on u.id = k.user_id
+      where u.email_hmac = ${emailLookup(email)}`;
+    return { email, mine: mine.auth, theirs: theirs.auth, rev: row!.rev };
+  }
+
+  const reset = (email: string, rev: number, body: Record<string, unknown> = {}) =>
+    createPasswordReset(sql, email).then((token) =>
+      new Client(app).json('/api/auth/password/reset', 'POST', {
+        token,
+        email,
+        password: 'reset-password',
+        keys: { blob, rev },
+        ...body,
+      }),
+    );
+
+  it('removes every passkey but the one that opened the data on the reset page', async () => {
+    const { email, mine, theirs, rev } = await withPasskeys();
+    // Both sign in before (one of them someone else's, added while they had the account).
+    expect((await passkeySignIn(theirs)).status).toBe(200);
+    // The reset page: the owner's passkey signs in and opens the data.
+    expect((await passkeySignIn(mine)).status).toBe(200);
+
+    const res = await reset(email, rev, { passkey: mine.id });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ revoked: { apiKeys: 0, agents: 0, passkeys: 1 } });
+    expect((await passkeySignIn(theirs)).status).toBe(401);
+    expect((await passkeySignIn(mine)).status).toBe(200);
+  });
+
+  it('keeps none when the data was opened otherwise, or the named one did not sign in lately', async () => {
+    // The recovery key opened the data: no passkey named, all go.
+    const a = await withPasskeys();
+    const opened = await reset(a.email, a.rev);
+    expect(await opened.json()).toEqual({ revoked: { apiKeys: 0, agents: 0, passkeys: 2 } });
+    expect((await passkeySignIn(a.mine)).status).toBe(401);
+
+    // Named, but it never signed in (or longer ago than a reset link lasts): it goes too.
+    const b = await withPasskeys();
+    expect((await passkeySignIn(b.theirs)).status).toBe(200);
+    await sql`update passkeys set last_used_at = now() - interval '2 hours' where id = ${b.theirs.id}`;
+    const named = await reset(b.email, b.rev, { passkey: b.theirs.id });
+    expect(await named.json()).toEqual({ revoked: { apiKeys: 0, agents: 0, passkeys: 2 } });
+    expect((await passkeySignIn(b.theirs)).status).toBe(401);
   });
 });
 

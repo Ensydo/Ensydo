@@ -734,21 +734,30 @@ export async function checkPasswordReset(
   }
 }
 
+/** What a password reset revoked (the `revoked` of POST /api/auth/password/reset's answer). */
+export interface Revoked {
+  apiKeys: number;
+  agents: number;
+  /** From servers before passkeys went with a reset: none */
+  passkeys?: number;
+}
+
 /**
  * Sets a new password with a reset link's token and logs in, like passwordLogin. An account
  * with data either keeps it (`masterKey`, opened with the recovery key or a passkey, is wrapped
- * with the new password here) or starts over empty (`startOver`).
+ * with the new password here) or starts over empty (`startOver`). `passkey`: the ID of the
+ * passkey that opened it, the one the server keeps (it removes the others).
  */
 export async function resetPassword(
   token: string,
   email: string,
   password: string,
-  data?: { masterKey: Uint8Array; keys: NonNullable<ResetCheck['keys']> } | 'startOver',
+  data?:
+    | { masterKey: Uint8Array; keys: NonNullable<ResetCheck['keys']>; passkey?: string }
+    | 'startOver',
   /** Two-step sign-in's code (or a backup code) when the check said it's on (nLGOWYoo) */
   code?: string,
-): Promise<
-  { token?: string; keys: LoginKeys; revoked?: { apiKeys: number; agents: number } } | PasswordError
-> {
+): Promise<{ token?: string; keys: LoginKeys; revoked?: Revoked } | PasswordError> {
   const fresh = await newPasswordKeys(email, password);
   if (typeof fresh === 'string') return fresh;
   const { authKey, wrapKey } = fresh.keys;
@@ -770,6 +779,7 @@ export async function resetPassword(
     ...(fresh.kdf ? { kdf: fresh.kdf } : {}),
     ...(keys ? { keys } : {}),
     ...(data === 'startOver' ? { startOver: true as const } : {}),
+    ...(keys && data !== 'startOver' && data?.passkey ? { passkey: data.passkey } : {}),
     ...(code ? { code } : {}),
     ...(isBundled ? { app: true } : {}),
   };
@@ -777,7 +787,7 @@ export async function resetPassword(
     const res = await call(client.api.auth.password.reset.$post({ json }));
     if (!res.ok) return passwordError(res);
     return {
-      ...((await res.json()) as { token?: string; revoked?: { apiKeys: number; agents: number } }),
+      ...((await res.json()) as { token?: string; revoked?: Revoked }),
       keys: fresh.keys,
     };
   } catch (err) {

@@ -21,7 +21,8 @@
  * leave migrations to the deploy, which dumps the database first.
  *
  * set-password resets a forgotten password or creates the account (the admin vouches for the
- * email) and ends the user's sessions, API keys and agents' sessions (like a reset by email);
+ * email) and ends the user's sessions, API keys and agents' sessions (like a reset by email,
+ * which also removes passkeys: here they stay);
  * the user unlocks once with their recovery key, which moves the data to the new password.
  * invite, set-role and block do what the app's Admin menu does, without an admin signed in (the
  * first admin, an instance without SMTP). delete-user does what Admin › People does:
@@ -43,7 +44,7 @@ import {
   createPasswordUser,
   findPasswordUser,
   markEmailVerified,
-  revokeKeysAndAgents,
+  revokeWaysIn,
   setPassword,
 } from './auth';
 import { connect, migrate, MigrationError, pendingMigrations, type Sql } from './db';
@@ -336,12 +337,16 @@ async function setPasswordCommand(
   const user = await findPasswordUser(sql, email);
   if (user) {
     await setPassword(sql, user.id, hash, null);
-    const { apiKeys, agents } = await revokeKeysAndAgents(sql, user.id);
+    // Passkeys stay: the admin vouches for the person, and with the data not opened here a
+    // passkey may be their only way to it besides the recovery key.
+    const { apiKeys, agents } = await revokeWaysIn(sql, user.id, false);
     await markEmailVerified(sql, user.id);
+    const went = [
+      ...(apiKeys ? [`${apiKeys} API key(s) revoked`] : []),
+      ...(agents ? [`${agents} agent(s) signed out`] : []),
+    ];
     io.out(
-      `Password set for ${email}; their sessions were ended${
-        apiKeys || agents ? `, ${apiKeys} API key(s) revoked and ${agents} agent(s) signed out` : ''
-      }. They unlock their data once with their recovery key.`,
+      `Password set for ${email}; their sessions were ended${went.length ? `, ${went.join(', ')}` : ''}. They unlock their data once with their recovery key.`,
     );
   } else {
     await createPasswordUser(sql, email, hash, null, true);
