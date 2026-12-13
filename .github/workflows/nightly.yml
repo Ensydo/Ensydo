@@ -1,6 +1,6 @@
 # Nightly runs of the fuzz (property) tests, the sync simulation and the Flatpak checks, on main's
-# newest commit (tasks 2u0dGGQX, bCYc3fwG). They gate nothing; a red run opens an issue labelled
-# `nightly-red` (or comments on the open one): the `report` job. The nightly parts that need the
+# newest commit (tasks 2u0dGGQX, bCYc3fwG). They gate nothing; a red run shows in Actions only
+# (no GitHub issue: internal issues live in Ensydo, dnAEqMwU). The nightly parts that need the
 # app's image (the whole e2e suite, all of motion:check, a11y on every screen, the perf budgets,
 # the coverage map, the emulator) are ci.yml's schedule.
 name: Nightly
@@ -192,29 +192,3 @@ jobs:
         env:
           NEW: ${{ steps.b.outputs.new }}
         run: apps/desktop/flatpak/lint.sh "$NEW"
-
-  # A red night tells someone: GitHub mails a failed scheduled run only to whoever last changed
-  # its cron line. The one write this workflow has: issues, in a job that runs none of the repo's
-  # code (no checkout), on a schedule or by hand only (github-workflows.test.ts).
-  report:
-    needs: [fuzz, sync-sim, flatpak]
-    if: ${{ failure() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - name: Open or update the nightly-red issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh label create nightly-red --color B60205 --description 'A nightly run is red' 2> /dev/null || true
-          n=$(gh issue list --label nightly-red --state open --limit 1 --json number --jq '.[0].number // empty')
-          if [ -n "$n" ]; then
-            gh issue comment "$n" --body "Red again: $RUN"
-          else
-            gh issue create --label nightly-red --title 'The nightly run is red' \
-              --body "Run: $RUN. Its log names the failing job (fuzz: the seed and path to replay; sync-sim: the seed; flatpak: the desktop). Close this issue with the fix; the next red night opens a new one."
-          fi
