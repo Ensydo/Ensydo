@@ -7,6 +7,8 @@ import type { Workspace } from './workspace.svelte.js';
 import { newestNote } from '#lib/arrange.js';
 import { NOTEBOOK_COLUMN_REM, notebookColumn } from '#lib/islands.js';
 import { untrack } from 'svelte';
+import { assistant } from '#lib/assistant/state.svelte.js';
+import { assistantFlag } from '#lib/dev-flags.svelte.js';
 
 /** How long a tool switch keeps the page's motion off (MainApp, redesign.css) */
 export const TOOL_SWITCH_MS = 300;
@@ -166,7 +168,14 @@ export class Shell {
     this.wide && this.paned && !!this.#ws.habits.open && (this.split || this.#ws.habits.onPage),
   );
   /** The details card is in the list pane: a task's (paneShown) or a habit's */
-  readonly cardShown = $derived(this.paneShown || this.habitPane);
+  /**
+   * The Assistant (RDDu4kBq, behind its flag) open where the task panel fits takes its
+   * place; a task, habit or new task opened shows over it there and gives it back when closed
+   */
+  readonly assistantPane = $derived(
+    this.wide && !this.phone && assistantFlag.on() && assistant.open,
+  );
+  readonly cardShown = $derived(this.paneShown || this.habitPane || this.assistantPane);
   /**
    * Desktop: the calendar with the details card (a task's or a habit's) in the side panel: a sheet
    * of its own beside the calendar's, as beside a list or a board (EZlaoHxc: it lay over the

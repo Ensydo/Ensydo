@@ -195,7 +195,7 @@
     {@const on = drawn === t.id}
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by nav.href -->
     <a
-      class={cn(toolSegment(on), 'h-[36px] gap-1.5 px-2 text-meta', on && 'text-foreground')}
+      class={cn(toolSegment(on), 'h-[34px] gap-1.5 px-2 text-sm', on && 'text-foreground')}
       {...linkTo(t.id)}
       {...on ? {} : tip(t.label(), undefined, 'bottom')}
       aria-label={on ? undefined : t.label()}
@@ -203,7 +203,7 @@
       data-tool-link
       data-testid="tool-{t.id}"
     >
-      <t.Icon class={cn('size-3.5 shrink-0', on && 'text-primary-text')} data-tool-icon />
+      <t.Icon class={cn('size-4 shrink-0', on && 'text-primary-text')} data-tool-icon />
       {#if on}<span class="truncate" data-tool-label>{t.label()}</span>{/if}
     </a>
   {/each}

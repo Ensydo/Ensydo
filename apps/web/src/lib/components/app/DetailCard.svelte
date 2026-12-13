@@ -13,6 +13,7 @@
   import NewTaskCard from './NewTaskCard.svelte';
   import Engraving from './Engraving.svelte';
   import NextFrame from './NextFrame.svelte';
+  import { part } from '#lib/lazy.svelte.js';
 
   /**
    * The open task's details on desktop: a card floating in the list pane, beside the list and
@@ -20,6 +21,8 @@
    * A habit opened beside the list shows in it the same way (HabitUi).
    */
   const { sel, shell, habits } = getWorkspace();
+  /** The Assistant (RDDu4kBq, behind its flag), in the task panel's place: loaded when it opens */
+  const assistantBody = part(() => import('#lib/assistant/AssistantBody.svelte'));
   const { selected } = $derived(sel);
   /**
    * A task's or note's details keep a reading width, as lists do (Normal, LIST_WIDTHS), centred in
@@ -140,12 +143,18 @@
     <div class={['h-full min-h-0', reading]} in:contentIn|global={paneIn()}>
       <NewTaskCard panel />
     </div>
-  {:else if selected}
+  {:else if selected && (shell.paneShown || !shell.assistantPane)}
+    <!-- (A task opened in place leaves the Assistant here) -->
     <NextFrame now={fresh}>
       <div class={['h-full min-h-0', reading]} in:contentIn|global={paneIn()}>
         <TaskDetailPane task={selected} inSheet={false} />
       </div>
     </NextFrame>
+  {:else if shell.assistantPane}
+    <!-- The Assistant (RDDu4kBq, behind its flag), in the task panel's place -->
+    <div class="flex h-full min-h-0 flex-col" in:contentIn|global={paneIn()}>
+      {#await assistantBody.load() then AssistantBody}<AssistantBody panel />{/await}
+    </div>
   {:else}
     <!-- Nothing open: the mark blind-stamped into the card, the hint pressed in under it -->
     <div class="flex flex-1 flex-col items-center justify-center gap-5 pb-10">

@@ -10,7 +10,7 @@ import CalendarRange from '@lucide/svelte/icons/calendar-range';
 import Clock from '@lucide/svelte/icons/clock';
 import ListsIcon from '@lucide/svelte/icons/list';
 import Bell from '@lucide/svelte/icons/bell';
-import History from '@lucide/svelte/icons/history';
+import Archive from '@lucide/svelte/icons/archive';
 import ListTodo from '@lucide/svelte/icons/list-todo';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import Repeat from '@lucide/svelte/icons/repeat';
@@ -189,7 +189,7 @@ export function navItems(p: {
     {
       id: 'history',
       label: m.tool_history(),
-      icon: History,
+      icon: Archive,
       on: p.tool === 'history',
       view: true,
       run: () => p.onselect('history'),
@@ -276,7 +276,7 @@ export function navItems(p: {
   );
   /**
    * The View sheet's rows (ViewSheet): Calendar's ranges, Habits' views; in Tasks the view's
-   * options are above them (ViewCardOptions) and Filter is the one row. Updates and History: nothing.
+   * options are above them (ViewCardOptions) and Filter is the one row. Updates and Archive: nothing.
    */
   const viewMenuItems = $derived.by<Item[]>(() => {
     if (p.tool === 'calendar') return rangeItems;

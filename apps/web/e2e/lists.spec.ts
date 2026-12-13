@@ -396,7 +396,7 @@ test('trash, another device, share target, settings', async ({ browser }) => {
   await deleteFromDetail(detail);
   await expect(tasks(a)).toHaveCount(0);
   await openHistory(a, 'Trash');
-  await expect(heading).toHaveText('History');
+  await expect(heading).toHaveText('Archive');
   await expect(trashed).toHaveText([/Write the report.*In Job.*30 days/]);
   await a.getByRole('button', { name: 'Restore task' }).click();
   await expect(trashed).toHaveCount(0);

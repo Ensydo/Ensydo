@@ -143,6 +143,11 @@ export const devLabs = [
     desc: "A task row's text and checkbox on a phone: tune, compare side by side, see the hit area, and a tap test that counts misses per size.",
   },
   {
+    href: resolve('/dev/assistant'),
+    name: 'Assistant',
+    desc: 'The real app with the Assistant on: the bot in the search field opens it in the task panel’s place (a demo conversation).',
+  },
+  {
     href: resolve('/dev/hold-plus'),
     name: 'Hold +',
     desc: 'The real app on a demo list with Hold + for Task, Note, Routine, Ask on: slide to one and let go.',

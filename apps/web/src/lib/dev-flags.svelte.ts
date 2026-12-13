@@ -57,6 +57,12 @@ export const predictiveBackFlag = devFlag(
   'Android: Back’s gesture peeks what it goes back to (the open card or sheet, the list before) and shows Android’s home peek with nothing to close. After a restart of the app.',
   'hYNd0mag',
 );
+export const assistantFlag = devFlag(
+  'assistant',
+  'Assistant',
+  'The Assistant: the bot in the sidebar’s search field (Ctrl/⌘+J) opens it in the task panel’s place; on phones a row at the top of Browse. A demo conversation until a model is wired up.',
+  'RDDu4kBq',
+);
 // Not a feature in the making: a debug option that stays (2026-12-06, ult3oach).
 export const meaningScoresFlag = devFlag(
   'meaning-scores',

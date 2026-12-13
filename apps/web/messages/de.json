@@ -1282,7 +1282,6 @@
   "done_filter_section": "In einem Abschnitt Erledigt am Ende zeigen",
   "done_filter_hide": "Erledigte Aufgaben ausblenden",
   "view_archive": "Archivierte Listen",
-  "view_history": "Verlauf",
   "empty_completed": "Noch nichts erledigt.",
   "empty_archive": "Keine archivierten Listen. Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen.",
   "archive_list": "Archivieren",
@@ -2404,7 +2403,7 @@
   "tool_calendar": "Kalender",
   "tool_reminders": "Erinnerungen",
   "tool_updates": "Neuigkeiten",
-  "tool_history": "Verlauf",
+  "tool_history": "Archiv",
   "updates_for_you": "Für dich",
   "updates_all_activity": "Alle Aktivität",
   "updates_empty": "Alles erledigt. Verpasste Erinnerungen und was andere in geteilten Listen tun, erscheinen hier.",
@@ -4867,5 +4866,9 @@
   "share_group_remove_desc": "Wer sie nur über {group} hat, verliert sie; sie bekommt einen neuen Schlüssel.",
   "share_your_groups": "Deine Gruppen",
   "share_add_group": "{group} hinzufügen",
-  "offer_routine_done": "Jetzt eine Routine, unter Routinen"
+  "offer_routine_done": "Jetzt eine Routine, unter Routinen",
+  "search_or_ask": "Suchen oder fragen",
+  "assistant_title": "Assistent",
+  "assistant_field": "Frag oder sag, was er tun soll…",
+  "assistant_demo": "Demo"
 }

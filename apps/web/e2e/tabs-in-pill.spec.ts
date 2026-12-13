@@ -87,7 +87,7 @@ for (const phone of [false, true])
     if (phone) await touchAgain(a);
     await a.goto('/activity');
     const html = a.locator('html');
-    await expect(a.getByTestId('history-tab-activity')).toHaveAttribute('data-state', 'active');
+    await expect(a.getByTestId('updates-tab-activity')).toHaveAttribute('data-state', 'active');
     // (Enough to scroll well past the threshold)
     await expect
       .poll(() => scroller(a).evaluate((s) => s.scrollHeight - s.clientHeight))

@@ -62,25 +62,25 @@ for (const [name, opts] of [
     await ctx.close();
   });
 
-  test(`${name}: History's tabs fit in German, five of them, each one whole and on screen`, async ({
+  test(`${name}: Archive's tabs fit in German, each one whole and on screen`, async ({
     browser,
   }) => {
     const ctx = await browser.newContext(opts);
     const a = await ctx.newPage();
     await setUp(a, `e2e-tabs-de-${name}-${Date.now()}`, async (s) => {
-      // A won't-do task: History's fifth tab.
+      // A won't-do task: one of Archive's tabs.
       await s.tasks(s.inbox, [
         { title: 'Nope', completedAt: new Date().toISOString(), cancelled: true },
       ]);
     });
     // German, as chosen in Settings (setUp waits for the English Inbox).
     await a.evaluate(() => localStorage.setItem('ensydo:language', 'de'));
-    await a.goto('/activity');
-    await expect(a.getByTestId('history-tab-activity')).toContainText('Aktivität');
+    await a.goto('/completed');
+    await expect(a.getByTestId('history-tab-completed')).toContainText('Erledigt');
     const list = a.getByTestId('history-tabs');
     await expect(a.getByTestId('history-tab-wontdo')).toBeVisible();
-    for (const id of ['activity', 'completed', 'wontdo', 'archive', 'trash']) {
-      if (id !== 'activity') await a.getByTestId(`history-tab-${id}`).click();
+    for (const id of ['completed', 'wontdo', 'archive', 'trash']) {
+      if (id !== 'completed') await a.getByTestId(`history-tab-${id}`).click();
       const tab = a.getByTestId(`history-tab-${id}`);
       await expect(tab).toHaveAttribute('data-state', 'active');
       await inViewport(a, 'history-tabs');

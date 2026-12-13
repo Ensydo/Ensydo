@@ -13,6 +13,9 @@
   const listEditorPart = part(() => import('./ListEditor.svelte'));
   /** Files dragged onto the app (kRyyv2ka) */
   const fileDropPart = part(() => import('./FileDrop.svelte'));
+  // The Assistant (RDDu4kBq, behind its flag): Ctrl/⌘+J and its panel where the task panel's
+  // place has no room, loaded once the flag is on
+  const assistantPart = part(() => import('#lib/assistant/AssistantPanel.svelte'));
   const tagRenameDialogPart = part(() => import('./TagRenameDialog.svelte'));
   const imageEditorPart = part(() => import('./ImageEditor.svelte'));
   // Excalidraw itself is loaded by the editor when it opens (XHNK3oSe).
@@ -33,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import { assistantFlag } from '#lib/dev-flags.svelte.js';
   import { chromeChanging } from '#lib/chrome-motion.svelte.js';
   import { DONE_SECTION, tabTitle } from '#lib/workspace/views.js';
   import { headed } from '#lib/arrange.js';
@@ -185,7 +189,10 @@
    * (Z7qUYCV7; it was shaded, PageRecede, MST5iRZh).
    */
   const boardPanel = $derived(
-    shell.mdUp && shell.cardShown && nav.board && (!!sel.selected || shell.draftPanel),
+    shell.mdUp &&
+      shell.cardShown &&
+      nav.board &&
+      (!!sel.selected || shell.draftPanel || shell.assistantPane),
   );
   /**
    * Desktop: the sidebar is out. However that changes (its fold button, Ctrl/⌘+\, or the
@@ -783,6 +790,9 @@
 <DragCancel />
 <QuickEdit />
 
+{#if assistantFlag.on()}
+  {#await assistantPart.load() then AssistantPanel}<AssistantPanel />{/await}
+{/if}
 {#if askCode}
   {#await askCode then { default: AskSheet }}<AskSheet />{/await}
 {/if}

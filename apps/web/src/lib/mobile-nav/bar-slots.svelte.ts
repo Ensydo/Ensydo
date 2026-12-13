@@ -3,7 +3,7 @@ import type { Component } from 'svelte';
 import Repeat from '@lucide/svelte/icons/repeat';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import Bell from '@lucide/svelte/icons/bell';
-import History from '@lucide/svelte/icons/history';
+import Archive from '@lucide/svelte/icons/archive';
 import { m } from '#lib/i18n.js';
 
 /**
@@ -91,6 +91,6 @@ export function barTool(t: BarTool): { label: string; icon: Component<{ class?: 
     case 'updates':
       return { label: m.tool_updates(), icon: Bell };
     case 'history':
-      return { label: m.tool_history(), icon: History };
+      return { label: m.tool_history(), icon: Archive };
   }
 }

@@ -48,7 +48,7 @@ test('changes to a task deleted for good on another device meanwhile show in Dra
   await b.getByTestId('list').filter({ hasText: 'Home' }).click();
   await expect(tasks(b)).toHaveCount(2);
   // Nothing kept: no Drafts tab.
-  await openHistory(b, 'Activity');
+  await openHistory(b, 'Completed');
   await expect(b.getByTestId('history-tab-drafts')).toHaveCount(0);
   await b.getByTestId('tool-tasks').click();
 
@@ -73,7 +73,7 @@ test('changes to a task deleted for good on another device meanwhile show in Dra
   await ctxB.setOffline(false);
   await syncNow(b);
   await expect(tasks(b)).toHaveCount(0);
-  await openHistory(b, 'Activity');
+  await openHistory(b, 'Completed');
   await b.getByTestId('history-tab-drafts').click();
   const rows = b.getByTestId('draft');
   await expect(rows.getByTestId('draft-title')).toHaveText(['Old idea', 'Plan trip']);
@@ -93,7 +93,7 @@ test('changes to a task deleted for good on another device meanwhile show in Dra
   await expect(b.getByText('No drafts', { exact: true })).toBeVisible();
   await saved(b);
   // Once there's none, the tab goes too (it's there while shown).
-  await b.getByTestId('history-tab-activity').click();
+  await b.getByTestId('history-tab-completed').click();
   await expect(b.getByTestId('history-tab-drafts')).toHaveCount(0);
 
   await syncNow(b);
@@ -111,7 +111,7 @@ test('changes to a task deleted for good on another device meanwhile show in Dra
   // Kept on B only: reloaded, nothing comes back.
   await b.reload();
   await expect(b.getByTestId('sidebar-account')).toBeVisible();
-  await openHistory(b, 'Activity');
+  await openHistory(b, 'Completed');
   await expect(b.getByTestId('history-tab-drafts')).toHaveCount(0);
 });
 

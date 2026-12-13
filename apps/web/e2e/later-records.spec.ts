@@ -1,14 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import {
-  NOT_WARM,
-  addTask,
-  changeLocalRecord,
-  historyTool,
-  setUp,
-  syncNow,
-  tasks,
-  test,
-} from './helpers';
+import { NOT_WARM, addTask, changeLocalRecord, setUp, syncNow, tasks, test } from './helpers';
 
 /** The tab goes to the background: the activity history waiting on the device is pushed. */
 async function hide(page: Page) {
@@ -88,9 +79,9 @@ test("an old task's comments and history show after the start, and a new comment
   // Its comment and the list's history came after the first screen.
   await expect.poll(() => laterRead(ann)).toBeGreaterThanOrEqual(2);
 
-  // History › Activity has them: the comment, and the checkoff from the history chunk.
-  await historyTool(ann);
-  await ann.getByTestId('history-tab-activity').click();
+  // Updates › Activity has them: the comment, and the checkoff from the history chunk.
+  await ann.getByTestId('sidebar-updates').click();
+  await ann.getByTestId('updates-tab-activity').click();
   const card = ann.getByTestId('feed-card').filter({ hasText: 'Old one' });
   // (One card; the comment has its own line, the checkoff after it.)
   await expect(card).toHaveCount(1);

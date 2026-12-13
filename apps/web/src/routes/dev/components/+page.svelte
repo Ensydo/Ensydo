@@ -17,6 +17,7 @@
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
+  import * as SearchWell from '#lib/components/ui/search-well/index.js';
   import { menuRow } from '#lib/utils.js';
   import { touchOnly } from '#lib/pointer.js';
   import { Plus, Search, Settings, Trash2, Inbox, ChevronRight } from '@lucide/svelte';
@@ -105,7 +106,7 @@
 
   {@render heading(
     'Fields',
-    'Input (h-control-lg for a form’s main field), InputGroup, Textarea, Select',
+    'Input (h-control-lg for a form’s main field), InputGroup, Textarea, SearchWell, Select',
   )}
   <div class="flex max-w-sm flex-col gap-3">
     <Label for="cat-name-{touchOnly()}">Name</Label>
@@ -120,6 +121,12 @@
       <InputGroup.Addon align="inline-end"><Kbd>⌘K</Kbd></InputGroup.Addon>
     </InputGroup.Root>
     <Textarea placeholder="Textarea" />
+    <SearchWell.Root>
+      <SearchWell.Field
+        ><Search /><span>SearchWell: the sidebar head's search</span></SearchWell.Field
+      >
+      <SearchWell.Action aria-label="Action"><Settings /></SearchWell.Action>
+    </SearchWell.Root>
     <div class="flex items-center gap-2">
       <Select.Root type="single" bind:value={fruit}>
         <Select.Trigger>{fruit}</Select.Trigger>

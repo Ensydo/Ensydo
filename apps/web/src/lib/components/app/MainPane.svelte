@@ -81,10 +81,11 @@
             count: reminders.unseen.length,
           },
           { id: 'reminders', label: m.tool_reminders(), icon: Bell },
+          // What others did (moved from History, RDDu4kBq)
+          { id: 'activity', label: m.history_tab(), icon: Activity },
         ]
       : tool === 'history'
         ? [
-            { id: 'activity', label: m.history_tab(), icon: Activity },
             // Once this device kept changes with nowhere to go (W1W0v2AG)
             ...(drafts.list.length || current === 'drafts'
               ? [{ id: 'drafts', label: m.drafts_tab(), icon: FilePen }]

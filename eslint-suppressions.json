@@ -1225,9 +1225,6 @@
   "apps/web/src/lib/components/app/SidebarHead.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 5
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/SkipMark.svelte": {

@@ -196,7 +196,8 @@ export function appCommands(ws: Workspace): Command[] {
       .map((v) => go(v, titles[v]!, VIEW_ICONS[v])),
     go('updates', m.tool_updates(), VIEW_ICONS.updates),
     go('reminders', m.tool_reminders(), VIEW_ICONS.reminders),
-    go('activity', m.tool_history(), VIEW_ICONS.completed),
+    go('activity', m.history_tab(), VIEW_ICONS.activity),
+    go('completed', m.tool_history(), VIEW_ICONS.completed),
     {
       id: 'settings',
       label: m.shortcut_settings(),

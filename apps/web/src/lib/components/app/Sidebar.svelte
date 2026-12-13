@@ -12,7 +12,7 @@
   import { afterPaint } from '#lib/gradually.svelte.js';
   import { untrack } from 'svelte';
   import { slowed } from '#lib/animation-speed.js';
-  import History from '@lucide/svelte/icons/history';
+  import Archive from '@lucide/svelte/icons/archive';
   import Cog from '@lucide/svelte/icons/settings';
   import { ui } from '#lib/ui.svelte.js';
   import { inApp } from '#lib/link.js';
@@ -65,7 +65,7 @@
   /**
    * Desktop (the sidebar beside the list, not the phone's drawer): the head with the account,
    * search, Updates and the tools at the top (the tool rail's), New task, grey smart
-   * views, the fold at the foot. It stays in every tool: Habits has its own, Updates and History
+   * views, the fold at the foot. It stays in every tool: Habits has its own, Updates and Archive
    * the Tasks tool's lists.
    */
   const desktop = $derived(!sidebar.isMobile);
@@ -214,7 +214,7 @@
         {#if desktop}
           <!-- The sidebar folds from its foot (Ctrl/⌘+\\ too); folded, the way back is
                a round button at the window's bottom left (MainApp). Peeking out, it pins it open again. -->
-          <!-- (brA9mCfX) History, then the fold at the far end (Updates is in the head, beside
+          <!-- (brA9mCfX) Archive, then the fold at the far end (Updates is in the head, beside
                Search); in the calendar first its cog, to Settings › Calendars (calendars, RRPX7eYf,
                vIohy5ee; and the planning hours, so this device's data has it too) -->
           {#if calendar}
@@ -233,8 +233,8 @@
               <Cog class="size-4" />
             </button>
           {/if}
-          <!-- History, beside the fold (was in the head): with
-               Completed, Won't do, Archive and Trash as its tabs. -->
+          <!-- Archive (the History tool, renamed with Activity moved to the bell, RDDu4kBq),
+               beside the fold: Completed, Won't do, Archived lists and Trash are its tabs. -->
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by nav.href -->
           <a
             class={footIcon}
@@ -249,7 +249,7 @@
             data-tool-link
             data-testid="sidebar-history"
           >
-            <History class="size-4" />
+            <Archive class="size-4" />
           </a>
           <!-- (The calendar has no New before them to take the room: UgFUVoOw) -->
           {#if calendar}<span class="flex-1"></span>{/if}

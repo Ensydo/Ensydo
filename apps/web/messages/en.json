@@ -1282,7 +1282,6 @@
   "done_filter_section": "Show them in a Completed section at the end",
   "done_filter_hide": "Hide completed tasks",
   "view_archive": "Archived lists",
-  "view_history": "History",
   "empty_completed": "Nothing done yet.",
   "empty_archive": "No archived lists. Archive a list from its menu to tuck it away without deleting it.",
   "archive_list": "Archive",
@@ -2404,7 +2403,7 @@
   "tool_calendar": "Calendar",
   "tool_reminders": "Reminders",
   "tool_updates": "Updates",
-  "tool_history": "History",
+  "tool_history": "Archive",
   "updates_for_you": "For you",
   "updates_all_activity": "All activity",
   "updates_empty": "All caught up. Missed reminders and what others do in your shared lists show up here.",
@@ -4867,5 +4866,9 @@
   "share_group_remove_desc": "Who has it only through {group} leaves it; it gets a new key.",
   "share_your_groups": "Your groups",
   "share_add_group": "Add {group}",
-  "offer_routine_done": "Now a routine, in Routines"
+  "offer_routine_done": "Now a routine, in Routines",
+  "search_or_ask": "Search or ask",
+  "assistant_title": "Assistant",
+  "assistant_field": "Ask or tell it what to do…",
+  "assistant_demo": "Demo"
 }
