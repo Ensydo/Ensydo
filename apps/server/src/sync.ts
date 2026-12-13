@@ -91,8 +91,11 @@ export async function spacesOf(sql: Sql, userId: string, discovery = true): Prom
   // Only when there's something to say: most spaces have neither.
   return rows.map(({ rekey_at, gone, membersTag, owner_id, ready, resend, link, ...s }) => ({
     ...s,
+    // Someone else's profile: its viewers see its owner and themselves (sharing.ts members), so
+    // not how many others there are or when that changes.
+    ...(s.kind === 'profile' && s.role !== 'owner' ? { members: 2 } : {}),
     // Only shared spaces have members to ask for, and an owner other than this user to name.
-    ...(s.members > 1 ? { membersTag } : {}),
+    ...(s.members > 1 && (s.kind !== 'profile' || s.role === 'owner') ? { membersTag } : {}),
     ...(s.members > 1 && owner_id ? { owner: owner_id } : {}),
     ...(rekey_at ? { rekey: rekey_at.toISOString() } : {}),
     ...(gone ? { deleted: gone } : {}),
