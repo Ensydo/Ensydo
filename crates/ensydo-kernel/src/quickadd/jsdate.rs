@@ -376,6 +376,13 @@ impl JsDate {
     }
 }
 
+/// `new Date(Date.UTC(y, month, day)).getUTCDate()`
+#[must_use]
+pub fn utc_day(y: f64, month: f64, day: f64) -> f64 {
+    let [_, _, d, ..] = fields(JsDate::utc(y, month, day, 0.0, 0.0, 0.0, 0.0));
+    d
+}
+
 /// `String(n)` for the integral numbers dates are made of (NaN too)
 #[must_use]
 pub fn js_number(n: f64) -> String {

@@ -8,6 +8,7 @@ mod keys;
 mod legacy_labels;
 mod merge;
 mod moved;
+mod quickadd;
 mod record_crypto;
 mod rekey;
 mod schema;

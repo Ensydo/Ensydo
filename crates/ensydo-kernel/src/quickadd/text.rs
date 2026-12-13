@@ -34,6 +34,18 @@ pub fn trim_start(s: &str) -> &str {
     s.trim_start_matches(is_space)
 }
 
+/// `trimEnd()`
+#[must_use]
+pub fn trim_end(s: &str) -> &str {
+    s.trim_end_matches(is_space)
+}
+
+/// Whether there's more than spaces (`/\S/.test(s)`, `s.trim()` truthy)
+#[must_use]
+pub fn has_text(s: &str) -> bool {
+    !trim(s).is_empty()
+}
+
 /// `parseInt(s)` (base 10)
 #[must_use]
 pub fn parse_int(s: &str) -> f64 {
