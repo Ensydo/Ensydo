@@ -1,0 +1,164 @@
+//! Port of `packages/core/src/sync/storage.ts`: a record as a device keeps it ([`LocalRecord`])
+//! and what the engine asks of local storage ([`StorageAdapter`]). The storage itself is the
+//! shell's (IndexedDB, SQLite, the tests' `MemoryStorage`); this is the interface and the pure
+//! helpers. Tested by `sync/storage.test.ts` and `sync/engine.test.ts` on the WASM shim.
+
+use ensydo_types::protocol::ServerRecord;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::js::canonical_json;
+use crate::merge::{MergeError, Obj, normalize};
+
+/// `LocalRecord`: a record as a client keeps it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalRecord {
+    /// Unique across spaces: local storage is keyed by ID alone.
+    pub id: String,
+    /// The space it's in.
+    pub space_id: String,
+    /// `"master"` or `"<space id>:<version>"`.
+    pub key_id: String,
+    /// Decrypted, merged payload; `None` until it could be decrypted.
+    pub payload: Option<Obj>,
+    /// seq of the last server version merged in; 0 if never synced (sent as `base_seq`).
+    pub seq: u64,
+    /// Has local changes the server doesn't have yet.
+    pub dirty: bool,
+    /// Bumped on every local change.
+    pub rev: u64,
+    /// The last synced version, as far as three-way merges need it (`mergeBase`).
+    pub synced: Option<Obj>,
+    /// A server version that couldn't be merged yet, retried on every sync.
+    pub pending: Option<ServerRecord>,
+}
+
+/// What a storage call failed with (an exception from the shell's storage).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("storage: {0}")]
+pub struct StorageError(pub String);
+
+/// `fn` of `modify`: the record as stored (or `None`) and its ID, to what to store (`None`
+/// leaves it as it is; removing is [`StorageAdapter::remove`]). Called again when the shell retries a transaction: the last call counts.
+pub type Modify<'f> = &'f mut dyn FnMut(Option<LocalRecord>, &str) -> Option<LocalRecord>;
+
+/// `StorageAdapter`: what the engine asks of local storage. Every read returns records through
+/// [`with_start`].
+#[expect(
+    async_fn_in_trait,
+    reason = "the kernel names no executor; the shell's futures stay local"
+)]
+pub trait StorageAdapter {
+    /// `get`
+    async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError>;
+    /// `getMany`, in the order asked.
+    async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError>;
+    /// `all`
+    async fn all(&self) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `bySpace`
+    async fn by_space(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `listRecords`: every list's own record.
+    async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `childrenOf`: items whose parent, and comments whose task, is one of `parents`.
+    async fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `dirty`: records with local changes (and a payload).
+    async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `pending`: records with a server version waiting.
+    async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `modify`: all or nothing, like a transaction.
+    async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError>;
+    /// `modifyInSteps`, where the storage has it: `modify` in steps, `pause` between them.
+    /// `None`: it hasn't (the engine calls `modify`).
+    async fn modify_in_steps(
+        &self,
+        ids: &[String],
+        f: Modify<'_>,
+        steps: &mut impl Steps,
+    ) -> Option<Result<(), StorageError>>;
+    /// `remove`
+    async fn remove(&self, ids: &[String]) -> Result<(), StorageError>;
+    /// `removeUnchanged`: removes those still at the `rev` given; returns their IDs.
+    async fn remove_unchanged(&self, revs: &[(String, u64)]) -> Result<Vec<String>, StorageError>;
+    /// `getMeta`
+    async fn get_meta(&self, key: &str) -> Result<Option<String>, StorageError>;
+    /// `setMeta`
+    async fn set_meta(&self, key: &str, value: &str) -> Result<(), StorageError>;
+    /// `updateMeta`: `f` from the stored value to what to store (`None` leaves the value as it is).
+    async fn update_meta(
+        &self,
+        key: &str,
+        f: &mut dyn FnMut(Option<String>) -> Option<String>,
+    ) -> Result<(), StorageError>;
+    /// `clear`
+    async fn clear(&self) -> Result<(), StorageError>;
+}
+
+/// The pause between `modifyInSteps`' steps (`pause`), the engine's.
+#[expect(
+    async_fn_in_trait,
+    reason = "the kernel names no executor; the shell's futures stay local"
+)]
+pub trait Steps {
+    /// Waits before the next step.
+    async fn pause(&mut self);
+}
+
+/// `withStart`: an item's two names of its start date made one (`normalize`), a template's
+/// tasks too; anything else as it is.
+///
+/// # Errors
+/// A payload `normalize` refuses.
+pub fn with_start(r: LocalRecord) -> Result<LocalRecord, MergeError> {
+    let Some(p) = &r.payload else {
+        return Ok(r);
+    };
+    let kind = p.get("type").and_then(Value::as_str);
+    if kind == Some("item") {
+        let fields = p.get("fields").and_then(Value::as_object);
+        let ts = p.get("ts").and_then(Value::as_object);
+        let of = |o: Option<&Obj>, k: &str| o.and_then(|o| o.get(k)).map(canonical_json);
+        if of(fields, "start") == of(fields, "due") && of(ts, "start") == of(ts, "due") {
+            return Ok(r);
+        }
+    } else if kind != Some("template") {
+        return Ok(r);
+    }
+    let payload = normalize(p)?;
+    Ok(LocalRecord {
+        payload: Some(payload),
+        ..r
+    })
+}
+
+fn item_field<'r>(r: &'r LocalRecord, kind: &str, name: &str) -> Option<&'r str> {
+    let p = r.payload.as_ref()?;
+    if p.get("type").and_then(Value::as_str) != Some(kind) {
+        return None;
+    }
+    p.get("fields")?.get(name)?.as_str()
+}
+
+/// `completedAtOf`: an item's `completedAt`, if a string.
+#[must_use]
+pub fn completed_at_of(r: &LocalRecord) -> Option<&str> {
+    item_field(r, "item", "completedAt")
+}
+
+/// `isCold`: an item completed before `cutoff` (compared as strings, as the indexes do).
+#[must_use]
+pub fn is_cold(r: &LocalRecord, cutoff: &str) -> bool {
+    completed_at_of(r).is_some_and(|at| crate::js::cmp_utf16(at, cutoff).is_lt())
+}
+
+/// `commentTaskOf`: the task a comment is on.
+#[must_use]
+pub fn comment_task_of(r: &LocalRecord) -> Option<&str> {
+    item_field(r, "comment", "item")
+}
+
+/// `parentOf`: the parent task an item names.
+#[must_use]
+pub fn parent_of(r: &LocalRecord) -> Option<&str> {
+    item_field(r, "item", "parent")
+}

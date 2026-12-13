@@ -53,6 +53,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ))?;
     if let (Some(a), Some(b)) = (a.as_object(), b.as_object()) {
         let merged = ensydo_kernel::merge::merge_payloads(a, b, Some(a))?;
+        // Sealing and opening it as a record (record_crypto.rs: zlib-rs, XChaCha20-Poly1305).
+        let at = ensydo_kernel::record_crypto::RecordAddress {
+            space_id: "s",
+            id: "r",
+            key_id: "master",
+        };
+        let value = serde_json::Value::Object(merged.clone());
+        let sealed = ensydo_kernel::record_crypto::encrypt_json(rng, &at, mk.as_slice(), &value)?;
+        black_box(ensydo_kernel::record_crypto::decrypt_json(
+            &at,
+            mk.as_slice(),
+            &sealed,
+        )?);
         black_box(ensydo_kernel::js::canonical_json(
             &serde_json::Value::Object(merged),
         ));

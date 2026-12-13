@@ -48,6 +48,8 @@ data-encoding = "2.11.1"
 unicode-normalization = "0.1.26"
 # ECMAScript Number#toString (ties to even, as JS writes numbers in JSON): merge parity.
 ryu-js = { version = "1.0.4", default-features = false }
+# Raw DEFLATE with a preset dictionary (fflate in record-crypto.ts); pure Rust, safe API, builds for WASM.
+zlib-rs = { version = "0.6.9", default-features = false, features = ["rust-allocator"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
