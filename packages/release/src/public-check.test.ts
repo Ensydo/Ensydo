@@ -10,6 +10,7 @@ import {
   GENERIC,
   globRe,
   loadPatterns,
+  mask,
   parseAllow,
   parsePatterns,
 } from './public-check.ts';
@@ -64,11 +65,21 @@ describe('public-check', () => {
       {
         path: 'apps/server/src/limits.ts',
         line: 200,
-        text: '// a host at 192.168.9.25',
+        text: '// a host at <LAN address>',
         pattern: 'LAN address',
       },
-      { path: 'apps/web/src/x.ts', line: 9, text: '// built on buildbox', pattern: 'private name' },
-      { path: 'docs/b.md', line: 4, text: 'see git.corp.example.org', pattern: 'private name' },
+      {
+        path: 'apps/web/src/x.ts',
+        line: 9,
+        text: '// built on <private pattern #2>',
+        pattern: 'private pattern #2',
+      },
+      {
+        path: 'docs/b.md',
+        line: 4,
+        text: 'see git.<private pattern #1>',
+        pattern: 'private pattern #1',
+      },
     ]);
     expect(unused).toEqual([]);
   });
@@ -98,14 +109,14 @@ describe('public-check', () => {
         {
           sha: 'b'.repeat(40),
           field: 'author',
-          text: 'Bot <bot@CORP.EXAMPLE.ORG>',
-          pattern: 'private name',
+          text: 'Bot <bot@<private pattern #1>>',
+          pattern: 'private pattern #1',
         },
         {
           sha: 'c'.repeat(40),
           field: 'message',
-          text: 'runs on runner-two',
-          pattern: 'private name',
+          text: 'runs on <private pattern #3>',
+          pattern: 'private pattern #3',
         },
       ]);
     });
@@ -117,7 +128,7 @@ describe('public-check', () => {
         'A <a@example.org>',
         'chore: set BUILDBOX_KEEP=1\n',
       );
-      expect(checkCommits(log, ALL).map((h) => h.pattern)).toEqual(['private name']);
+      expect(checkCommits(log, ALL).map((h) => h.pattern)).toEqual(['private pattern #2']);
     });
 
     it('reads what git log prints with COMMIT_FORMAT', () => {
@@ -142,8 +153,48 @@ describe('public-check', () => {
       git('commit', '-q', '--no-verify', '-m', 'feat: a', '-m', 'Body line.');
       const hits = checkCommits(git('log', `--format=${COMMIT_FORMAT}`), ALL);
       expect(hits.map((h) => [h.field, h.text])).toEqual([
-        ['author', 'buildbox <buildbox@example.org>'],
+        ['author', '<private pattern #2> <<private pattern #2>@example.org>'],
       ]);
+    });
+  });
+
+  // CI's logs are public: a report that printed the matched value would publish what the check
+  // keeps out of the tree (a queue rebase's committer email did, once).
+  describe('reports never print what a pattern matched', () => {
+    it('masks every match on the line, of every pattern, in any case', () => {
+      expect(mask('Corp.Example.Org and buildbox at corp.example.org, 192.168.1.2', ALL)).toBe(
+        '<private pattern #1> and <private pattern #2> at <private pattern #1>, <LAN address>',
+      );
+      expect(mask('nothing here', ALL)).toBe('nothing here');
+    });
+
+    it('prints the commit, the field and the pattern, not the value', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'public-check-'));
+      const env = {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Ann',
+        GIT_AUTHOR_EMAIL: 'ann@example.org',
+        GIT_COMMITTER_NAME: 'Ann',
+        GIT_COMMITTER_EMAIL: 'ann@corp.example.org',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        PUBLIC_CHECK_PATTERNS: 'corp\\.example\\.org',
+      };
+      const git = (...args: string[]) => spawnSync('git', args, { cwd: dir, env });
+      git('init', '-q');
+      writeFileSync(join(dir, 'a'), 'a');
+      git('add', 'a');
+      git('commit', '-q', '--no-verify', '-m', 'feat: a');
+      const r = spawnSync(
+        process.execPath,
+        [join(import.meta.dirname, 'public-check.ts'), '--commits', 'HEAD'],
+        { cwd: dir, env, encoding: 'utf8' },
+      );
+      expect(r.status).toBe(1);
+      expect(r.stdout).toMatch(
+        /^[0-9a-f]{9} committer: private pattern #1: Ann <ann@<private pattern #1>>$/m,
+      );
+      expect(r.stdout).not.toMatch(/corp\.example/i);
     });
   });
 
@@ -162,10 +213,10 @@ describe('public-check', () => {
         { PUBLIC_CHECK_PATTERNS: 'corp\\.example\\.org\n buildbox \n' },
         local,
       );
-      expect(p.slice(GENERIC.length).map((x) => x.re.source)).toEqual([
-        'corp\\.example\\.org',
-        'buildbox',
-        'runner-one',
+      expect(p.slice(GENERIC.length).map((x) => [x.name, x.re.source])).toEqual([
+        ['private pattern #1', 'corp\\.example\\.org'],
+        ['private pattern #2', 'buildbox'],
+        ['local pattern #1', 'runner-one'],
       ]);
       // Case-insensitive, like the generic ones.
       expect(checkCommits(`${'e'.repeat(40)}\x1fA\x1fA\x1fsee BuildBox\n\x1e`, p)).toHaveLength(1);
