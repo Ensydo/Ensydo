@@ -1,5 +1,8 @@
 pnpm-lock.yaml
 build/
+# Byte-exact fixtures from TS (crates/AGENTS.md), and Cargo's builds
+crates/ensydo-types/fixtures/
+crates/target/
 dist/
 dist-firefox/
 .svelte-kit/

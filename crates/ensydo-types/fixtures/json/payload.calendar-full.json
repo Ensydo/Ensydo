@@ -1,0 +1,1 @@
+{"type":"calendar","schema":4,"t":"0000000190000dev1","fields":{"name":"Team","color":"red","source":{"kind":"ics","url":"https://example.com/team.ics?token=x","extra":[1]},"hidden":true,"inToday":true,"notify":"alarms","notifyAllDay":false,"viaServer":true,"order":"a1","deletedAt":null,"later":1}}

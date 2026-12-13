@@ -1,0 +1,1 @@
+{"type":"habit","schema":4,"t":"00000000z0000dev1","fields":{"name":"Water","icon":"lucide:droplet","goal":{"per":"day","count":8},"order":"a2","category":"00000000-0000-4000-8000-000000000050","startDate":"2026-02-01","mode":"together","often":{"type":"every"},"amount":null,"who":{"mode":"one","person":"00000000-0000-4000-8000-000000000034"},"createdBy":null}}

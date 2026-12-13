@@ -28,6 +28,8 @@ apps/android/test/out/
 # Output of apps/android/build.sh
 apps/android/out/
 coverage/
+# Cargo's builds (crates/)
+crates/target/
 
 # Local agent tooling stays out of the repo
 .claude/

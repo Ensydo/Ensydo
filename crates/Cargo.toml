@@ -1,0 +1,79 @@
+# The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
+[workspace]
+resolver = "3"
+members = ["ensydo-types"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-only"
+publish = false
+
+# Each dependency names why it's here (AGENTS.md, "Adding a dependency").
+[workspace.dependencies]
+# Derives for every wire and payload type.
+serde = { version = "1.0.230", features = ["derive"] }
+# Payloads and key blobs are JSON; `preserve_order` keeps unknown keys of loose objects in the
+# order they came, as JSON.stringify does.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+# The /sync bodies are MessagePack (packages/core src/wire.ts).
+rmp-serde = "1.3.1"
+# Ciphertexts travel as MessagePack bin, not as an array of numbers.
+serde_bytes = "0.11.19"
+# Error types; the core returns errors, never panics.
+thiserror = "2.0.21"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+# CI runs clippy with -D warnings, so every "warn" here fails the build there.
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# No panics across the boundary: errors are values.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+exit = "warn"
+unwrap_in_result = "warn"
+panic_in_result_fn = "warn"
+get_unwrap = "warn"
+# Nothing printed: decrypted content and keys never reach a log.
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# Numbers must match the TS core exactly: no silent truncation or rounding.
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+cast_precision_loss = "warn"
+float_cmp = "warn"
+lossy_float_literal = "warn"
+# An exception names its reason: #[expect(lint, reason = "…")].
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+mem_forget = "warn"
+# A chosen part of clippy::pedantic.
+implicit_clone = "warn"
+manual_let_else = "warn"
+needless_pass_by_value = "warn"
+unnested_or_patterns = "warn"
+uninlined_format_args = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+
+[profile.release]
+# The WASM build's size counts (rust.yml's budget).
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

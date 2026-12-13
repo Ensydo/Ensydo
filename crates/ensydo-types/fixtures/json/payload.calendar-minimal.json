@@ -1,0 +1,1 @@
+{"type":"calendar","schema":4,"t":"0000000180000dev1","fields":{"name":"Holidays","color":"blue","source":{"kind":"ics","url":"https://example.com/a.ics"},"inToday":false,"order":"a0"}}
