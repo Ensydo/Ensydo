@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
-  import { STAGE_NAME } from '#lib/motion-lab/stage-env.js';
+  import { markStage, unmarkStage } from '#lib/motion-lab/stage-env.js';
 
   /**
    * The area board lab (owXoeCwF, xzcBUHPB): the real app on demo data, an area "Work" with four
@@ -9,12 +9,12 @@
    */
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
-    if (window.name === STAGE_NAME) window.name = '';
+    unmarkStage();
   });
 
   function open(phone: boolean) {
     const lab = { scenario: phone ? 'phone-area-board' : 'area-board', colorful: true };
-    window.name = STAGE_NAME;
+    markStage();
     location.href = `${resolve('/[...path]', { path: '' })}?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`;
   }
 </script>

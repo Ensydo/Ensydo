@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
-  import { STAGE_NAME } from '#lib/motion-lab/stage-env.js';
+  import { markStage, unmarkStage } from '#lib/motion-lab/stage-env.js';
 
   /**
    * Hold + (FFDjCKKn): opens the real app full screen on a demo list (no account, fresh with every
@@ -10,7 +10,7 @@
 
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
-    if (window.name === STAGE_NAME) window.name = '';
+    unmarkStage();
   });
 
   function open(dark: boolean) {
@@ -19,7 +19,7 @@
       colorful: true,
       prefs: dark ? { 'ensydo:theme': 'dark' } : {},
     };
-    window.name = STAGE_NAME;
+    markStage();
     location.href = `${resolve('/[...path]', { path: '' })}?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`;
   }
 </script>

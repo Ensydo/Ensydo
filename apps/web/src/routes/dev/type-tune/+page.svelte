@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { DEMO_SCENARIO, FLAG, changed, load } from '#lib/components/dev/type-tune.js';
-  import { STAGE_NAME } from '#lib/motion-lab/stage-env.js';
+  import { markStage, unmarkStage } from '#lib/motion-lab/stage-env.js';
 
   /**
    * The text tuner: turns the tuning panel on and opens the real app full screen under it
@@ -17,7 +17,7 @@
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
     // Back from the demo (Turn off): out of the stage for good.
-    if (window.name === STAGE_NAME) window.name = '';
+    unmarkStage();
     on = localStorage.getItem(FLAG) === '1';
     tuned = changed(load());
   });
@@ -26,7 +26,7 @@
   function demo() {
     const lab = { scenario: DEMO_SCENARIO, colorful: true, prefs: { [FLAG]: '1' } };
     // The stage boots in a window of this name (stage-env.ts); it keeps it as it navigates.
-    window.name = STAGE_NAME;
+    markStage();
     location.href = `${resolve('/[...path]', { path: '' })}?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`;
   }
 
