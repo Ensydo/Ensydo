@@ -48,37 +48,41 @@ const rowOf = (list: SeededList, title: string) => `[data-task-id="${list.tasks[
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test('a priority picked from a task’s menu shows in the frame of the tap (gMAtEoIl)', async ({
-  page,
-}) => {
-  const list = await open(page, 'priority', project);
-  await row(page, 'Plan trip').click({ button: 'right' });
-  const shot = await firstFrame(
-    page,
-    () => page.getByRole('menuitemradio', { name: 'High' }).click(),
-    `${rowOf(list, 'Plan trip')} [data-priority="3"]`,
-  );
-  expect(shot.count).toBe(1);
-  await saved(page);
-  await reload(page);
-  await expect(row(page, 'Plan trip').locator('[data-priority="3"]')).toHaveCount(1);
-});
+test(
+  'a priority picked from a task’s menu shows in the frame of the tap (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    const list = await open(page, 'priority', project);
+    await row(page, 'Plan trip').click({ button: 'right' });
+    const shot = await firstFrame(
+      page,
+      () => page.getByRole('menuitemradio', { name: 'High' }).click(),
+      `${rowOf(list, 'Plan trip')} [data-priority="3"]`,
+    );
+    expect(shot.count).toBe(1);
+    await saved(page);
+    await reload(page);
+    await expect(row(page, 'Plan trip').locator('[data-priority="3"]')).toHaveCount(1);
+  },
+);
 
-test('a date picked from a task’s menu shows in the frame of the tap (gMAtEoIl)', async ({
-  page,
-}) => {
-  const list = await open(page, 'date', project);
-  await row(page, 'Plan trip').click({ button: 'right' });
-  const shot = await firstFrame(
-    page,
-    () => page.getByRole('menuitemradio', { name: 'Tomorrow' }).click(),
-    `${rowOf(list, 'Plan trip')} [data-testid=due]`,
-  );
-  expect(shot).toMatchObject({ count: 1, text: 'Tomorrow' });
-  await saved(page);
-  await reload(page);
-  await expect(row(page, 'Plan trip').getByTestId('due')).toHaveText('Tomorrow');
-});
+test(
+  'a date picked from a task’s menu shows in the frame of the tap (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    const list = await open(page, 'date', project);
+    await row(page, 'Plan trip').click({ button: 'right' });
+    const shot = await firstFrame(
+      page,
+      () => page.getByRole('menuitemradio', { name: 'Tomorrow' }).click(),
+      `${rowOf(list, 'Plan trip')} [data-testid=due]`,
+    );
+    expect(shot).toMatchObject({ count: 1, text: 'Tomorrow' });
+    await saved(page);
+    await reload(page);
+    await expect(row(page, 'Plan trip').getByTestId('due')).toHaveText('Tomorrow');
+  },
+);
 
 test('two tags picked before the first is stored are both kept (the lost update, gMAtEoIl)', async ({
   page,
@@ -107,61 +111,69 @@ test('two tags picked before the first is stored are both kept (the lost update,
   await expect.poll(names).toBe('home, work, errand');
 });
 
-test('a move to another section shows in the frame of the tap (gMAtEoIl)', async ({ page }) => {
-  const list = await open(page, 'section', project);
-  const inLater = `[data-section-id="${list.sections.Later}"] ${rowOf(list, 'Plan trip')}`;
-  await row(page, 'Plan trip').click({ button: 'right' });
-  // (Under More since xwLID0Cr)
-  await page.getByTestId('more-expand').click();
-  await page.getByRole('menuitem', { name: 'Move to section' }).click();
-  const shot = await firstFrame(
-    page,
-    () => page.getByRole('menuitem', { name: 'Later' }).click(),
-    inLater,
-  );
-  expect(shot.count).toBe(1);
-  await saved(page);
-  await reload(page);
-  await expect(page.locator(inLater)).toHaveCount(1);
-});
+test(
+  'a move to another section shows in the frame of the tap (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    const list = await open(page, 'section', project);
+    const inLater = `[data-section-id="${list.sections.Later}"] ${rowOf(list, 'Plan trip')}`;
+    await row(page, 'Plan trip').click({ button: 'right' });
+    // (Under More since xwLID0Cr)
+    await page.getByTestId('more-expand').click();
+    await page.getByRole('menuitem', { name: 'Move to section' }).click();
+    const shot = await firstFrame(
+      page,
+      () => page.getByRole('menuitem', { name: 'Later' }).click(),
+      inLater,
+    );
+    expect(shot.count).toBe(1);
+    await saved(page);
+    await reload(page);
+    await expect(page.locator(inLater)).toHaveCount(1);
+  },
+);
 
-test('Undo of a delete brings the task back in the frame of the tap (gMAtEoIl)', async ({
-  page,
-}) => {
-  const list = await open(page, 'undo', project);
-  await row(page, 'Plan trip').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Delete' }).click();
-  await expect(row(page, 'Plan trip')).toHaveCount(0);
-  await saved(page);
-  const undo = toast(page, 'Task moved to the trash').getByRole('button', { name: 'Undo' });
-  await expect(undo).toBeVisible();
-  const shot = await firstFrame(page, () => undo.click(), rowOf(list, 'Plan trip'));
-  expect(shot.count).toBe(1);
-  await saved(page);
-  await reload(page);
-  await expect(row(page, 'Plan trip')).toBeVisible();
-});
+test(
+  'Undo of a delete brings the task back in the frame of the tap (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    const list = await open(page, 'undo', project);
+    await row(page, 'Plan trip').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(row(page, 'Plan trip')).toHaveCount(0);
+    await saved(page);
+    const undo = toast(page, 'Task moved to the trash').getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeVisible();
+    const shot = await firstFrame(page, () => undo.click(), rowOf(list, 'Plan trip'));
+    expect(shot.count).toBe(1);
+    await saved(page);
+    await reload(page);
+    await expect(row(page, 'Plan trip')).toBeVisible();
+  },
+);
 
-test('a section renamed shows its new name in the frame of the Enter, not the old one (gMAtEoIl)', async ({
-  page,
-}) => {
-  await open(page, 'rename', project);
-  const header = page.getByTestId('section').filter({ hasText: 'Later' });
-  await header.hover();
-  await header.getByRole('button', { name: 'Section menu' }).click();
-  await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
-  await page.getByLabel('Section name').fill('Soon');
-  const shot = await firstFrame(
-    page,
-    () => page.keyboard.press('Enter'),
-    '[data-testid=section-name]',
-    { on: 'keydown' },
-  );
-  expect(shot.text).toBe('Soon');
-  await saved(page);
-  await reload(page);
-  await expect(page.getByTestId('section-name')).toHaveText('Soon');
-});
+test(
+  'a section renamed shows its new name in the frame of the Enter, not the old one (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    await open(page, 'rename', project);
+    const header = page.getByTestId('section').filter({ hasText: 'Later' });
+    await header.hover();
+    await header.getByRole('button', { name: 'Section menu' }).click();
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    await page.getByLabel('Section name').fill('Soon');
+    const shot = await firstFrame(
+      page,
+      () => page.keyboard.press('Enter'),
+      '[data-testid=section-name]',
+      { on: 'keydown' },
+    );
+    expect(shot.text).toBe('Soon');
+    await saved(page);
+    await reload(page);
+    await expect(page.getByTestId('section-name')).toHaveText('Soon');
+  },
+);
 
 test('a calendar task’s box ticks in the frame of the tap (gMAtEoIl)', async ({ page }) => {
   await setUp(page, user('calendar'), async (s) => {
@@ -192,25 +204,27 @@ test('a calendar task’s box ticks in the frame of the tap (gMAtEoIl)', async (
     .toBe(true);
 });
 
-test('a new list is in the sidebar and open in the frame of the Enter (gMAtEoIl)', async ({
-  page,
-}) => {
-  await open(page, 'list', project);
-  await newList(page);
-  const editor = page.getByTestId('list-editor');
-  await editor.getByLabel('Name', { exact: true }).fill('Errands');
-  const shot = await firstFrame(
-    page,
-    () => editor.getByLabel('Name', { exact: true }).press('Enter'),
-    'h1',
-    { on: 'keydown' },
-  );
-  expect(shot.text).toBe('Errands');
-  await saved(page);
-  await expect(page.getByTestId('list').filter({ hasText: 'Errands' })).toBeVisible();
-  await reload(page);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Errands');
-});
+test(
+  'a new list is in the sidebar and open in the frame of the Enter (gMAtEoIl)',
+  { tag: '@visual' },
+  async ({ page }) => {
+    await open(page, 'list', project);
+    await newList(page);
+    const editor = page.getByTestId('list-editor');
+    await editor.getByLabel('Name', { exact: true }).fill('Errands');
+    const shot = await firstFrame(
+      page,
+      () => editor.getByLabel('Name', { exact: true }).press('Enter'),
+      'h1',
+      { on: 'keydown' },
+    );
+    expect(shot.text).toBe('Errands');
+    await saved(page);
+    await expect(page.getByTestId('list').filter({ hasText: 'Errands' })).toBeVisible();
+    await reload(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Errands');
+  },
+);
 
 test('a reload the app makes right after a tap keeps the edit still being stored (9iibZyYQ)', async ({
   page,

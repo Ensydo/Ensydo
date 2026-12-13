@@ -34,120 +34,130 @@ async function fresh(browser: Browser, options = desktop) {
   return { ctx, page: await ctx.newPage() };
 }
 
-test('Log in | Create account: the other comes in as the next screen does, the card changing height (rAfrtr8h)', async ({
-  browser,
-}) => {
-  // The switch changed the card in place: it jumped to the other one's height.
-  const { ctx, page } = await fresh(browser, { ...desktop, ...withMotion });
-  await page.goto('/');
-  await haveAccount(page);
-  const card = page.getByTestId('auth-card');
-  await expect(card).toBeVisible();
-  const still = () =>
-    page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
-  await still();
-  const before = (await card.boundingBox())!.height;
-  /** Taps the tab; the card's own animations (its height) and those in it, a frame later */
-  const tap = (tab: string) =>
-    page.evaluate(
-      (tab) =>
-        new Promise<{ card: number; inside: number }>((done) => {
-          document.querySelector<HTMLElement>(`[data-testid="${tab}"]`)!.click();
-          requestAnimationFrame(() => {
-            const card = document.querySelector<HTMLElement>('[data-testid="auth-card"]')!;
-            const running = (a: Animation) => a.playState === 'running';
-            done({
-              card: card.getAnimations().filter(running).length,
-              inside: card.getAnimations({ subtree: true }).filter(running).length,
-            });
-          });
-        }),
-      tab,
-    );
-  const signup = await tap('tab-signup');
-  expect(signup.card).toBeGreaterThan(0);
-  expect(signup.inside).toBeGreaterThan(signup.card);
-  await expect(page.getByTestId('tab-signup')).toHaveAttribute('aria-selected', 'true');
-  await still();
-  expect(Math.abs((await card.boundingBox())!.height - before)).toBeGreaterThan(8);
-  // And back.
-  expect((await tap('tab-login')).card).toBeGreaterThan(0);
-  await ctx.close();
-});
-
-test('log in is whole in its first frame: no way to log in pops in after it shows', async ({
-  browser,
-}) => {
-  // A way to log in came a frame after the screen (its own question to the server, asked again
-  // after the start screen's), so the card grew under the finger.
-  const { ctx, page } = await fresh(browser);
-  await page.goto('/');
-  // The start screen's own answer from the server is in (its button says sign up is open).
-  await expect(page.getByTestId('start-login')).toHaveText('Log in or sign up');
-  const frames = await page.evaluate(
-    () =>
-      new Promise<number[]>((done) => {
-        document.querySelector<HTMLElement>('[data-testid="start-login"]')!.click();
-        const seen: number[] = [];
-        const look = () => {
-          const card = document.querySelector('[data-testid="auth-card"]');
-          if (card) seen.push(card.querySelectorAll('button, a, input').length);
-          if (seen.length < 12) requestAnimationFrame(look);
-          else done(seen);
-        };
-        requestAnimationFrame(look);
-      }),
-  );
-  expect(frames[0]).toBeGreaterThan(0);
-  expect(new Set(frames)).toEqual(new Set([frames.at(-1)]));
-  await ctx.close();
-});
-
-test('start screen: buttons under the tagline on desktop, at the thumb on phones', async ({
-  browser,
-}) => {
-  for (const [options, wide] of [
-    [desktop, true],
-    [phone, false],
-  ] as const) {
-    const { ctx, page } = await fresh(browser, options);
+test(
+  'Log in | Create account: the other comes in as the next screen does, the card changing height (rAfrtr8h)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The switch changed the card in place: it jumped to the other one's height.
+    const { ctx, page } = await fresh(browser, { ...desktop, ...withMotion });
     await page.goto('/');
-    await expect(page.getByTestId('start-screen')).toBeVisible();
-    await expect(page.getByTestId('start-fine')).toHaveText(/all features, private to this device/);
-    // On a phone, Get started is in the thumb's reach.
-    const start = (await page.getByRole('button', { name: 'Get started' }).boundingBox())!;
-    if (!wide) expect(start.y + start.height).toBeGreaterThan(800 - 200);
-    // This server takes new accounts: the second button says so.
-    await expect(page.getByTestId('start-login')).toHaveText('Log in or sign up');
-
-    // The login's back arrow returns to it.
     await haveAccount(page);
-    await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
-    await page.getByTestId('without-account').click();
-    await expect(page.getByTestId('start-screen')).toBeVisible();
+    const card = page.getByTestId('auth-card');
+    await expect(card).toBeVisible();
+    const still = () =>
+      page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+    await still();
+    const before = (await card.boundingBox())!.height;
+    /** Taps the tab; the card's own animations (its height) and those in it, a frame later */
+    const tap = (tab: string) =>
+      page.evaluate(
+        (tab) =>
+          new Promise<{ card: number; inside: number }>((done) => {
+            document.querySelector<HTMLElement>(`[data-testid="${tab}"]`)!.click();
+            requestAnimationFrame(() => {
+              const card = document.querySelector<HTMLElement>('[data-testid="auth-card"]')!;
+              const running = (a: Animation) => a.playState === 'running';
+              done({
+                card: card.getAnimations().filter(running).length,
+                inside: card.getAnimations({ subtree: true }).filter(running).length,
+              });
+            });
+          }),
+        tab,
+      );
+    const signup = await tap('tab-signup');
+    expect(signup.card).toBeGreaterThan(0);
+    expect(signup.inside).toBeGreaterThan(signup.card);
+    await expect(page.getByTestId('tab-signup')).toHaveAttribute('aria-selected', 'true');
+    await still();
+    expect(Math.abs((await card.boundingBox())!.height - before)).toBeGreaterThan(8);
+    // And back.
+    expect((await tap('tab-login')).card).toBeGreaterThan(0);
     await ctx.close();
-  }
-});
+  },
+);
 
-test('the recovery key shows in groups of four that never break, on a phone', async ({
-  browser,
-}) => {
-  const { ctx, page } = await fresh(browser, phone);
-  await signUp(page, `e2e-rk-${stamp()}@example.test`, 'phone-password');
-  const key = page.getByTestId('recovery-key');
-  await expect(key).toHaveText(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
-  // Eight groups in two rows of four, each group on one line, the key no wider than its box.
-  const rows = await key.evaluate((el) =>
-    [...el.children].map((s) => Math.round(s.getBoundingClientRect().top)),
-  );
-  expect(rows).toHaveLength(8);
-  expect(new Set(rows).size).toBe(2);
-  const fits = await key.evaluate((el) => el.scrollWidth <= el.parentElement!.clientWidth);
-  expect(fits).toBe(true);
-  // One way on: no second choice (a backup) on this screen.
-  await expect(page.getByTestId('rk-restore')).toHaveCount(0);
-  await ctx.close();
-});
+test(
+  'log in is whole in its first frame: no way to log in pops in after it shows',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // A way to log in came a frame after the screen (its own question to the server, asked again
+    // after the start screen's), so the card grew under the finger.
+    const { ctx, page } = await fresh(browser);
+    await page.goto('/');
+    // The start screen's own answer from the server is in (its button says sign up is open).
+    await expect(page.getByTestId('start-login')).toHaveText('Log in or sign up');
+    const frames = await page.evaluate(
+      () =>
+        new Promise<number[]>((done) => {
+          document.querySelector<HTMLElement>('[data-testid="start-login"]')!.click();
+          const seen: number[] = [];
+          const look = () => {
+            const card = document.querySelector('[data-testid="auth-card"]');
+            if (card) seen.push(card.querySelectorAll('button, a, input').length);
+            if (seen.length < 12) requestAnimationFrame(look);
+            else done(seen);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    expect(frames[0]).toBeGreaterThan(0);
+    expect(new Set(frames)).toEqual(new Set([frames.at(-1)]));
+    await ctx.close();
+  },
+);
+
+test(
+  'start screen: buttons under the tagline on desktop, at the thumb on phones',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    for (const [options, wide] of [
+      [desktop, true],
+      [phone, false],
+    ] as const) {
+      const { ctx, page } = await fresh(browser, options);
+      await page.goto('/');
+      await expect(page.getByTestId('start-screen')).toBeVisible();
+      await expect(page.getByTestId('start-fine')).toHaveText(
+        /all features, private to this device/,
+      );
+      // On a phone, Get started is in the thumb's reach.
+      const start = (await page.getByRole('button', { name: 'Get started' }).boundingBox())!;
+      if (!wide) expect(start.y + start.height).toBeGreaterThan(800 - 200);
+      // This server takes new accounts: the second button says so.
+      await expect(page.getByTestId('start-login')).toHaveText('Log in or sign up');
+
+      // The login's back arrow returns to it.
+      await haveAccount(page);
+      await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+      await page.getByTestId('without-account').click();
+      await expect(page.getByTestId('start-screen')).toBeVisible();
+      await ctx.close();
+    }
+  },
+);
+
+test(
+  'the recovery key shows in groups of four that never break, on a phone',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, page } = await fresh(browser, phone);
+    await signUp(page, `e2e-rk-${stamp()}@example.test`, 'phone-password');
+    const key = page.getByTestId('recovery-key');
+    await expect(key).toHaveText(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
+    // Eight groups in two rows of four, each group on one line, the key no wider than its box.
+    const rows = await key.evaluate((el) =>
+      [...el.children].map((s) => Math.round(s.getBoundingClientRect().top)),
+    );
+    expect(rows).toHaveLength(8);
+    expect(new Set(rows).size).toBe(2);
+    const fits = await key.evaluate((el) => el.scrollWidth <= el.parentElement!.clientWidth);
+    expect(fits).toBe(true);
+    // One way on: no second choice (a backup) on this screen.
+    await expect(page.getByTestId('rk-restore')).toHaveCount(0);
+    await ctx.close();
+  },
+);
 
 test('log-in: logged out, the email is filled in; "Forgot password?" is there from the start', async ({
   browser,

@@ -29,61 +29,54 @@ const hour = async (a: Page) =>
       .getAttribute('data-hour'),
   );
 
-test('the calendar opens on Month the first time, then on the last view (phone and desktop)', async ({
+// 3unLT5wV: going into a day (a day tapped in Month) shows Day for that visit only: the calendar
+// opens on the range picked last again, Month here, never on Day because a day was looked at.
+test("the calendar opens on Month the first time, then on the last view; a day opened from Month doesn't become the calendar's view (phone and desktop)", async ({
   browser,
 }) => {
   const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
   await setUp(a, `e2e-calpass-first-${Date.now()}`);
-  await a.getByTestId('tool-calendar').click();
-  await shows(a, 'Month');
-  await a.getByTestId('calendar-view-button').click();
-  await a.getByRole('menuitemradio', { name: 'Week' }).click();
-  await shows(a, 'Week');
-  await a.reload();
-  await shows(a, 'Week');
+  await test.step("a day opened from Month doesn't become the calendar's view (desktop)", async () => {
+    await a.getByTestId('tool-calendar').click();
+    await shows(a, 'Month');
+    await calendar(a)
+      .locator(`[data-testid=calendar-month-date][data-day="${localDay(0)}"]`)
+      .click();
+    await shows(a, 'Day');
+    await a.getByTestId('tool-tasks').click();
+    await a.getByTestId('tool-calendar').click();
+    await shows(a, 'Month');
+  });
+  await test.step('the calendar opens on Month the first time, then on the last view (desktop)', async () => {
+    await a.getByTestId('calendar-view-button').click();
+    await a.getByRole('menuitemradio', { name: 'Week' }).click();
+    await shows(a, 'Week');
+    await a.reload();
+    await shows(a, 'Week');
+  });
 
   const p = await (await browser.newContext({ hasTouch: true })).newPage();
   await setUp(p, `e2e-calpass-first-phone-${Date.now()}`);
   await p.setViewportSize({ width: 390, height: 800 });
-  await phoneTool(p, 'calendar');
-  await expect(calendar(p).getByTestId('calendar-month')).toBeVisible();
-  // Week is one of the phone's ranges too
-  await phoneRange(p, 'week');
-  await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(7);
-  await p.reload();
-  await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(7);
-});
-
-// 3unLT5wV: going into a day (a day tapped in Month) shows Day for that visit only: the calendar
-// opens on the range picked last again, Month here, never on Day because a day was looked at.
-test("a day opened from Month doesn't become the calendar's view (phone and desktop)", async ({
-  browser,
-}) => {
-  const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await setUp(a, `e2e-calpass-drill-${Date.now()}`);
-  await a.getByTestId('tool-calendar').click();
-  await shows(a, 'Month');
-  await calendar(a)
-    .locator(`[data-testid=calendar-month-date][data-day="${localDay(0)}"]`)
-    .click();
-  await shows(a, 'Day');
-  await a.getByTestId('tool-tasks').click();
-  await a.getByTestId('tool-calendar').click();
-  await shows(a, 'Month');
-
-  const p = await (await browser.newContext({ hasTouch: true })).newPage();
-  await setUp(p, `e2e-calpass-drill-phone-${Date.now()}`);
-  await p.setViewportSize({ width: 390, height: 800 });
-  await phoneTool(p, 'calendar');
-  await expect(calendar(p).getByTestId('calendar-month')).toBeVisible();
-  await calendar(p)
-    .locator(`[data-testid=calendar-month-day][data-day="${localDay(0)}"]`)
-    .click();
-  await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(1);
-  // Away to Habits (Settings is a sheet over the calendar on phones) and back
-  await phoneTool(p, 'habits');
-  await phoneTool(p, 'calendar');
-  await expect(calendar(p).getByTestId('calendar-month')).toBeVisible();
+  await test.step("a day opened from Month doesn't become the calendar's view (phone)", async () => {
+    await phoneTool(p, 'calendar');
+    await expect(calendar(p).getByTestId('calendar-month')).toBeVisible();
+    await calendar(p)
+      .locator(`[data-testid=calendar-month-day][data-day="${localDay(0)}"]`)
+      .click();
+    await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(1);
+    // Away to Habits (Settings is a sheet over the calendar on phones) and back
+    await phoneTool(p, 'habits');
+    await phoneTool(p, 'calendar');
+    await expect(calendar(p).getByTestId('calendar-month')).toBeVisible();
+  });
+  await test.step('the calendar opens on Month the first time, then on the last view (phone)', async () => {
+    // Week is one of the phone's ranges too
+    await phoneRange(p, 'week');
+    await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(7);
+    await p.reload();
+    await expect(calendar(p).getByTestId('calendar-day')).toHaveCount(7);
+  });
 });
 
 test('desktop: 1 to 5 pick Day, Week, Month, 4 days and Schedule, as D W M X A do', async ({
@@ -112,26 +105,32 @@ test('desktop: 1 to 5 pick Day, Week, Month, 4 days and Schedule, as D W M X A d
   await expect(calendar(a).getByTestId('calendar-day')).toHaveCount(4);
 });
 
-test("a month's weeks are all as tall, however full a day is", async ({ browser }) => {
-  const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await setUp(a, `e2e-calpass-rows-${Date.now()}`);
-  for (let i = 1; i <= 6; i++) await addTask(a, `Busy ${i} today`);
-  await expect(tasks(a).filter({ hasText: 'Busy 6' })).toBeVisible();
-  await a.getByTestId('tool-calendar').click();
-  const weeks = calendar(a).getByTestId('calendar-month-week');
-  await expect(weeks.first()).toBeVisible();
-  await settled(a);
-  const heights = await weeks.evaluateAll((els) =>
-    els.map((el) => Math.round(el.getBoundingClientRect().height)),
-  );
-  expect(Math.max(...heights) - Math.min(...heights), heights.join(' ')).toBeLessThanOrEqual(1);
-  // What doesn't fit says so
-  await expect(
-    calendar(a)
-      .locator(`[data-day="${localDay(0)}"]`)
-      .getByTestId('calendar-more'),
-  ).toBeVisible();
-});
+test(
+  "a month's weeks are all as tall, however full a day is",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await (
+      await browser.newContext({ viewport: { width: 1400, height: 900 } })
+    ).newPage();
+    await setUp(a, `e2e-calpass-rows-${Date.now()}`);
+    for (let i = 1; i <= 6; i++) await addTask(a, `Busy ${i} today`);
+    await expect(tasks(a).filter({ hasText: 'Busy 6' })).toBeVisible();
+    await a.getByTestId('tool-calendar').click();
+    const weeks = calendar(a).getByTestId('calendar-month-week');
+    await expect(weeks.first()).toBeVisible();
+    await settled(a);
+    const heights = await weeks.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    expect(Math.max(...heights) - Math.min(...heights), heights.join(' ')).toBeLessThanOrEqual(1);
+    // What doesn't fit says so
+    await expect(
+      calendar(a)
+        .locator(`[data-day="${localDay(0)}"]`)
+        .getByTestId('calendar-more'),
+    ).toBeVisible();
+  },
+);
 
 test('phone: a swipe pages the month, the next one pulled in under the finger', async ({
   browser,
@@ -217,37 +216,41 @@ test('phone: a swipe over the hours pages Day, 3 days and Week too, not only Mon
   );
 });
 
-test('the slide to another month plays as an animation', async ({ browser }) => {
-  // With motion (the suite runs reduced: helpers.ts)
-  const a = await (
-    await browser.newContext({
-      viewport: { width: 1400, height: 900 },
-      reducedMotion: 'no-preference',
-    })
-  ).newPage();
-  await setUp(a, `e2e-calpass-anim-${Date.now()}`);
-  await a.getByTestId('tool-calendar').click();
-  await shows(a, 'Month');
-  const track = calendar(a).getByTestId('calendar-pager').locator(':scope > div');
-  await a.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => track.evaluate((el) => el.getAnimations().length), { timeout: 2000 })
-    .toBeGreaterThan(0);
-  // The title and the column's small month show the next month while it slides, not after
-  const d = new Date(`${localDay(0)}T12:00`);
-  const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 15);
-  const seen = await a.evaluate(() => ({
-    moving: document
-      .querySelector('[data-testid=calendar-page] [data-testid=calendar-pager] > div')!
-      .getAnimations().length,
-    title: document.querySelector('[data-testid=calendar-title]')?.textContent ?? '',
-    mini: document.querySelector('[data-testid=calendar-mini]')?.textContent ?? '',
-  }));
-  expect(seen.moving).toBeGreaterThan(0);
-  expect(seen.title).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
-  expect(seen.mini).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
-  await expect.poll(() => track.evaluate((el) => el.getAnimations().length)).toBe(0);
-});
+test(
+  'the slide to another month plays as an animation',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // With motion (the suite runs reduced: helpers.ts)
+    const a = await (
+      await browser.newContext({
+        viewport: { width: 1400, height: 900 },
+        reducedMotion: 'no-preference',
+      })
+    ).newPage();
+    await setUp(a, `e2e-calpass-anim-${Date.now()}`);
+    await a.getByTestId('tool-calendar').click();
+    await shows(a, 'Month');
+    const track = calendar(a).getByTestId('calendar-pager').locator(':scope > div');
+    await a.keyboard.press('ArrowRight');
+    await expect
+      .poll(() => track.evaluate((el) => el.getAnimations().length), { timeout: 2000 })
+      .toBeGreaterThan(0);
+    // The title and the column's small month show the next month while it slides, not after
+    const d = new Date(`${localDay(0)}T12:00`);
+    const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 15);
+    const seen = await a.evaluate(() => ({
+      moving: document
+        .querySelector('[data-testid=calendar-page] [data-testid=calendar-pager] > div')!
+        .getAnimations().length,
+      title: document.querySelector('[data-testid=calendar-title]')?.textContent ?? '',
+      mini: document.querySelector('[data-testid=calendar-mini]')?.textContent ?? '',
+    }));
+    expect(seen.moving).toBeGreaterThan(0);
+    expect(seen.title).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
+    expect(seen.mini).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
+    await expect.poll(() => track.evaluate((el) => el.getAnimations().length)).toBe(0);
+  },
+);
 
 test('the hours zoom: Ctrl+scroll (a trackpad pinch) out to the whole day, kept on the device', async ({
   browser,
@@ -341,18 +344,22 @@ test('Show completed off: done tasks leave the calendar, and come back', async (
   await expect(cell.getByText('Finished', { exact: true })).toBeVisible();
 });
 
-test('desktop: Search sits in the sidebar’s head, above New task, in the calendar too (brA9mCfX)', async ({
-  browser,
-}) => {
-  const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await setUp(a, `e2e-calpass-search-${Date.now()}`);
-  await a.getByTestId('tool-calendar').click();
-  const add = (await a.getByTestId('sidebar-add').boundingBox())!;
-  const search = a.getByTestId('sidebar-search');
-  expect((await search.boundingBox())!.y).toBeLessThan(add.y);
-  await search.click();
-  await expect(a.getByTestId('search-dialog').getByTestId('search-input')).toBeFocused();
-});
+test(
+  'desktop: Search sits in the sidebar’s head, above New task, in the calendar too (brA9mCfX)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await (
+      await browser.newContext({ viewport: { width: 1400, height: 900 } })
+    ).newPage();
+    await setUp(a, `e2e-calpass-search-${Date.now()}`);
+    await a.getByTestId('tool-calendar').click();
+    const add = (await a.getByTestId('sidebar-add').boundingBox())!;
+    const search = a.getByTestId('sidebar-search');
+    expect((await search.boundingBox())!.y).toBeLessThan(add.y);
+    await search.click();
+    await expect(a.getByTestId('search-dialog').getByTestId('search-input')).toBeFocused();
+  },
+);
 
 test('phone: a tap anywhere on an hour block opens its task, not only on its title', async ({
   browser,

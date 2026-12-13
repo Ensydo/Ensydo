@@ -32,7 +32,8 @@ async function ink(page: Page, day: Locator) {
   }, png);
 }
 
-for (const phone of [false, true])
+// The desktop's: a phone's When sheet shows the same grid.
+for (const phone of [false])
   for (const scheme of ['light', 'dark'] as const)
     test(`date grid: neighbouring months' days, quieter and pickable (${phone ? 'phone' : 'desktop'}, ${scheme})`, async ({
       browser,

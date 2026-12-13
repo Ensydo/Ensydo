@@ -70,103 +70,109 @@ const measure = (page: Page) =>
  * was a fill that alone marked it, nearly gone in dark): only the current tool shows its name, and
  * its icon is in the brand's colour. That is what the last test checks, in light and dark.
  */
-test('switchers: the chosen part stands out in dark at least as in light, on any surface', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ colorScheme: 'light' });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-switcher-contrast-${Date.now()}`);
-  // A switcher on the page (the sidebar's tools) and on cards in a dialog (the import's lists).
-  await account(a, 'Settings');
-  await settingsTab(a, 'Import');
-  await a.getByTestId('import-source-ticktick').click();
-  await a.getByTestId('import-file').setInputFiles({
-    name: 'backup.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from(
-      [
-        '"Date: 2026-11-18+0000"',
-        '"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"',
-        '"","Inbox","Milk","TEXT","","","N","","","","","0","0","","","1","UTC","false","false","","","list","t1",""',
-      ].join('\n'),
-    ),
-  });
-  await expect(a.getByTestId('import-list')).toHaveCount(1);
-  await a.evaluate(() => document.fonts.ready);
-  // The account menu Settings came from gone (its theme switcher counted while it faded out,
-  // then not in dark, in one run), and nothing moving.
-  await expect(a.getByTestId('account-theme')).toHaveCount(0);
-  await settled(a);
+test(
+  'switchers: the chosen part stands out in dark at least as in light, on any surface',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ colorScheme: 'light' });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-switcher-contrast-${Date.now()}`);
+    // A switcher on the page (the sidebar's tools) and on cards in a dialog (the import's lists).
+    await account(a, 'Settings');
+    await settingsTab(a, 'Import');
+    await a.getByTestId('import-source-ticktick').click();
+    await a.getByTestId('import-file').setInputFiles({
+      name: 'backup.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          '"Date: 2026-11-18+0000"',
+          '"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"',
+          '"","Inbox","Milk","TEXT","","","N","","","","","0","0","","","1","UTC","false","false","","","list","t1",""',
+        ].join('\n'),
+      ),
+    });
+    await expect(a.getByTestId('import-list')).toHaveCount(1);
+    await a.evaluate(() => document.fonts.ready);
+    // The account menu Settings came from gone (its theme switcher counted while it faded out,
+    // then not in dark, in one run), and nothing moving.
+    await expect(a.getByTestId('account-theme')).toHaveCount(0);
+    await settled(a);
 
-  const light = await measure(a);
-  // The import's two switchers, at least
-  expect(light.length).toBeGreaterThanOrEqual(2);
-  await a.emulateMedia({ colorScheme: 'dark' });
-  await expect(a.locator('html')).toHaveClass(/\bdark\b/);
-  for (const bg of ['graphite', 'charcoal', 'ash']) {
-    await a.evaluate((v) => (document.documentElement.dataset.darkBg = v), bg);
-    const dark = await measure(a);
-    expect(dark.map((d) => d.id)).toEqual(light.map((l) => l.id));
-    for (const [i, d] of dark.entries())
-      expect(d.ratio, `${d.id} on ${bg} vs light`).toBeGreaterThanOrEqual(light[i]!.ratio);
-  }
-  await ctx.close();
-});
+    const light = await measure(a);
+    // The import's two switchers, at least
+    expect(light.length).toBeGreaterThanOrEqual(2);
+    await a.emulateMedia({ colorScheme: 'dark' });
+    await expect(a.locator('html')).toHaveClass(/\bdark\b/);
+    for (const bg of ['graphite', 'charcoal', 'ash']) {
+      await a.evaluate((v) => (document.documentElement.dataset.darkBg = v), bg);
+      const dark = await measure(a);
+      expect(dark.map((d) => d.id)).toEqual(light.map((l) => l.id));
+      for (const [i, d] of dark.entries())
+        expect(d.ratio, `${d.id} on ${bg} vs light`).toBeGreaterThanOrEqual(light[i]!.ratio);
+    }
+    await ctx.close();
+  },
+);
 
-test('phone: Browse’s tool switcher stands out in dark at least as in light', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({
-    colorScheme: 'light',
-    hasTouch: true,
-    isMobile: true,
-    viewport: { width: 390, height: 800 },
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-switcher-contrast-p-${Date.now()}`);
-  await touchAgain(a);
-  // (In Calendar: its cell in Browse's row is the current one)
-  await phoneTool(a, 'calendar');
-  await openNavMenu(a, 'places');
-  await settled(a);
-  const light = (await measure(a)).filter((m) => m.id.includes('Tools'));
-  expect(light).toHaveLength(1);
-  await a.emulateMedia({ colorScheme: 'dark' });
-  await expect(a.locator('html')).toHaveClass(/\bdark\b/);
-  for (const bg of ['graphite', 'charcoal', 'ash']) {
-    await a.evaluate((v) => (document.documentElement.dataset.darkBg = v), bg);
-    const dark = (await measure(a)).filter((m) => m.id.includes('Tools'));
-    expect(dark[0]!.ratio, `Tools on ${bg} vs light`).toBeGreaterThanOrEqual(light[0]!.ratio);
-  }
-  await ctx.close();
-});
+test(
+  'phone: Browse’s tool switcher stands out in dark at least as in light',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({
+      colorScheme: 'light',
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 800 },
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-switcher-contrast-p-${Date.now()}`);
+    await touchAgain(a);
+    // (In Calendar: its cell in Browse's row is the current one)
+    await phoneTool(a, 'calendar');
+    await openNavMenu(a, 'places');
+    await settled(a);
+    const light = (await measure(a)).filter((m) => m.id.includes('Tools'));
+    expect(light).toHaveLength(1);
+    await a.emulateMedia({ colorScheme: 'dark' });
+    await expect(a.locator('html')).toHaveClass(/\bdark\b/);
+    for (const bg of ['graphite', 'charcoal', 'ash']) {
+      await a.evaluate((v) => (document.documentElement.dataset.darkBg = v), bg);
+      const dark = (await measure(a)).filter((m) => m.id.includes('Tools'));
+      expect(dark[0]!.ratio, `Tools on ${bg} vs light`).toBeGreaterThanOrEqual(light[0]!.ratio);
+    }
+    await ctx.close();
+  },
+);
 
-test('desktop: the tool switcher marks the current tool by its name and colour, light and dark (DESKTOP_TOOLS)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ colorScheme: 'light' });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-switcher-tools-${Date.now()}`);
-  const tools = a.getByTestId('sidebar-head').getByTestId('tools');
-  const look = () =>
-    tools.evaluate((nav) =>
-      [...nav.querySelectorAll<HTMLElement>('[data-tool-link]')].map((el) => ({
-        on: el.getAttribute('aria-current') === 'page',
-        label: !!el.querySelector('[data-tool-label]')?.checkVisibility(),
-        icon: getComputedStyle(el.querySelector('[data-tool-icon]')!).color,
-      })),
-    );
-  for (const scheme of ['light', 'dark'] as const) {
-    await a.emulateMedia({ colorScheme: scheme });
-    await expect
-      .poll(() => a.evaluate(() => document.documentElement.classList.contains('dark')))
-      .toBe(scheme === 'dark');
-    const all = await look();
-    expect(all.filter((t) => t.on)).toHaveLength(1);
-    // Only the current one is named; its icon unlike the others'
-    for (const t of all) expect(t.label, scheme).toBe(t.on);
-    const current = all.find((t) => t.on)!;
-    for (const t of all.filter((t) => !t.on)) expect(t.icon, scheme).not.toBe(current.icon);
-  }
-  await ctx.close();
-});
+test(
+  'desktop: the tool switcher marks the current tool by its name and colour, light and dark (DESKTOP_TOOLS)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ colorScheme: 'light' });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-switcher-tools-${Date.now()}`);
+    const tools = a.getByTestId('sidebar-head').getByTestId('tools');
+    const look = () =>
+      tools.evaluate((nav) =>
+        [...nav.querySelectorAll<HTMLElement>('[data-tool-link]')].map((el) => ({
+          on: el.getAttribute('aria-current') === 'page',
+          label: !!el.querySelector('[data-tool-label]')?.checkVisibility(),
+          icon: getComputedStyle(el.querySelector('[data-tool-icon]')!).color,
+        })),
+      );
+    for (const scheme of ['light', 'dark'] as const) {
+      await a.emulateMedia({ colorScheme: scheme });
+      await expect
+        .poll(() => a.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(scheme === 'dark');
+      const all = await look();
+      expect(all.filter((t) => t.on)).toHaveLength(1);
+      // Only the current one is named; its icon unlike the others'
+      for (const t of all) expect(t.label, scheme).toBe(t.on);
+      const current = all.find((t) => t.on)!;
+      for (const t of all.filter((t) => !t.on)) expect(t.icon, scheme).not.toBe(current.icon);
+    }
+    await ctx.close();
+  },
+);

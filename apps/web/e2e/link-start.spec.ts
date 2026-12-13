@@ -237,37 +237,41 @@ function arrived(frames: Frame[]) {
   return last;
 }
 
-test('phone: a link to a subtask far down a long list opens on the first frame where it ends up', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const { ctx, tall, short } = await longList(browser, 'link-start');
-  const { b, frames } = await start(ctx, `/t/${linkCode(tall)}`, tall);
-  const end = arrived(frames);
-  // A long one: PHONE_MAX_SHARE of the screen high at most (2c, qBxNA89g), all of it on the screen, over its row.
-  expect(end.card).toBeGreaterThanOrEqual(0);
-  expect(end.card! + end.cardHeight!).toBeLessThanOrEqual(860);
-  expect(end.cardHeight).toBeLessThanOrEqual(Math.round(860 * PHONE_MAX_SHARE) + 1);
-  await b.close();
-  // A short one, a task of its own (not a subtask): in the middle.
-  const { b: c, frames: more } = await start(ctx, `/t/${linkCode(short)}`, short);
-  const at = arrived(more);
-  expect(Math.abs(at.card! + at.cardHeight! / 2 - 430)).toBeLessThan(120);
-  await c.close();
-  await ctx.close();
-});
+test(
+  'phone: a link to a subtask far down a long list opens on the first frame where it ends up',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { ctx, tall, short } = await longList(browser, 'link-start');
+    const { b, frames } = await start(ctx, `/t/${linkCode(tall)}`, tall);
+    const end = arrived(frames);
+    // A long one: PHONE_MAX_SHARE of the screen high at most (2c, qBxNA89g), all of it on the screen, over its row.
+    expect(end.card).toBeGreaterThanOrEqual(0);
+    expect(end.card! + end.cardHeight!).toBeLessThanOrEqual(860);
+    expect(end.cardHeight).toBeLessThanOrEqual(Math.round(860 * PHONE_MAX_SHARE) + 1);
+    await b.close();
+    // A short one, a task of its own (not a subtask): in the middle.
+    const { b: c, frames: more } = await start(ctx, `/t/${linkCode(short)}`, short);
+    const at = arrived(more);
+    expect(Math.abs(at.card! + at.cardHeight! / 2 - 430)).toBeLessThan(120);
+    await c.close();
+    await ctx.close();
+  },
+);
 
-test('phone: a list whose first sections are folded shows the open ones on its first frame', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const { ctx, path } = await longList(browser, 'folded-start');
-  const { b, frames } = await start(ctx, path, '');
-  // The folded sections' rows aren't drawn: they took no first rows from those below.
-  expect(frames[0]?.todo, JSON.stringify(frames[0])).toBe(true);
-  await b.close();
-  await ctx.close();
-});
+test(
+  'phone: a list whose first sections are folded shows the open ones on its first frame',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { ctx, path } = await longList(browser, 'folded-start');
+    const { b, frames } = await start(ctx, path, '');
+    // The folded sections' rows aren't drawn: they took no first rows from those below.
+    expect(frames[0]?.todo, JSON.stringify(frames[0])).toBe(true);
+    await b.close();
+    await ctx.close();
+  },
+);
 
 /**
  * Every frame from the first with the task's row: the list (on a board, the board too) where it
@@ -288,66 +292,72 @@ function placed(frames: Frame[]) {
   return frames.at(-1)!;
 }
 
-test('phone, details in the sheet: a link opens with the sheet up and the list at the task on the first frame', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const { ctx, short } = await longList(browser, 'link-sheet', {
-    phone: true,
-    details: 'sheet',
-  });
-  const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short);
-  const end = placed(frames);
-  // The sheet where it rests from the first frame, not sliding up.
-  for (const f of frames)
-    expect(Math.abs(f.sheet! - end.sheet!), JSON.stringify(f)).toBeLessThanOrEqual(1);
-  // Its row above it, in sight.
-  expect(end.rowTop).toBeGreaterThanOrEqual(0);
-  expect(end.rowBottom).toBeLessThanOrEqual(end.sheet!);
-  await b.close();
-  await ctx.close();
-});
+test(
+  'phone, details in the sheet: a link opens with the sheet up and the list at the task on the first frame',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { ctx, short } = await longList(browser, 'link-sheet', {
+      phone: true,
+      details: 'sheet',
+    });
+    const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short);
+    const end = placed(frames);
+    // The sheet where it rests from the first frame, not sliding up.
+    for (const f of frames)
+      expect(Math.abs(f.sheet! - end.sheet!), JSON.stringify(f)).toBeLessThanOrEqual(1);
+    // Its row above it, in sight.
+    expect(end.rowTop).toBeGreaterThanOrEqual(0);
+    expect(end.rowBottom).toBeLessThanOrEqual(end.sheet!);
+    await b.close();
+    await ctx.close();
+  },
+);
 
-test('desktop, details in the side panel: a link opens with the list at the task on the first frame', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const { ctx, short } = await longList(browser, 'link-panel', {
-    phone: false,
-    details: 'panel',
-  });
-  const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short, false);
-  const end = placed(frames);
-  expect(end.panel).toBe(true);
-  expect(end.rowTop).toBeGreaterThanOrEqual(0);
-  expect(end.rowBottom).toBeLessThanOrEqual(860);
-  await b.close();
-  await ctx.close();
-});
+test(
+  'desktop, details in the side panel: a link opens with the list at the task on the first frame',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { ctx, short } = await longList(browser, 'link-panel', {
+      phone: false,
+      details: 'panel',
+    });
+    const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short, false);
+    const end = placed(frames);
+    expect(end.panel).toBe(true);
+    expect(end.rowTop).toBeGreaterThanOrEqual(0);
+    expect(end.rowBottom).toBeLessThanOrEqual(860);
+    await b.close();
+    await ctx.close();
+  },
+);
 
-test('desktop, details in place: a link opens its card over its row, and it stays over it', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const { ctx, short } = await longList(browser, 'link-inline', {
-    phone: false,
-    details: 'inline',
-  });
-  const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short, false);
-  // Every frame with the card: over its row, side to side (a few px past it), not where the row
-  // was before the list's column took its place by the sidebar's island. It stayed there, ~300 px
-  // to the right of its row, the row showing beside it (Mc7wo5Wj).
-  const shown = frames.filter((f) => f.cardLeft !== null && f.rowLeft !== null);
-  expect(shown.length).toBeGreaterThan(0);
-  // The list's column is in its place from its first frame: it doesn't jump sideways after.
-  for (const f of shown)
-    expect(Math.abs(f.rowLeft! - shown[0]!.rowLeft!), JSON.stringify(f)).toBeLessThan(24);
-  for (const f of shown) {
-    expect(f.cardLeft!, JSON.stringify(f)).toBeLessThanOrEqual(f.rowLeft!);
-    expect(f.cardRight!, JSON.stringify(f)).toBeGreaterThanOrEqual(f.rowRight!);
-    expect(f.rowLeft! - f.cardLeft!, JSON.stringify(f)).toBeLessThan(24);
-    expect(f.cardRight! - f.rowRight!, JSON.stringify(f)).toBeLessThan(24);
-  }
-  await b.close();
-  await ctx.close();
-});
+test(
+  'desktop, details in place: a link opens its card over its row, and it stays over it',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { ctx, short } = await longList(browser, 'link-inline', {
+      phone: false,
+      details: 'inline',
+    });
+    const { b, frames } = await start(ctx, `/t/${linkCode(short)}`, short, false);
+    // Every frame with the card: over its row, side to side (a few px past it), not where the row
+    // was before the list's column took its place by the sidebar's island. It stayed there, ~300 px
+    // to the right of its row, the row showing beside it (Mc7wo5Wj).
+    const shown = frames.filter((f) => f.cardLeft !== null && f.rowLeft !== null);
+    expect(shown.length).toBeGreaterThan(0);
+    // The list's column is in its place from its first frame: it doesn't jump sideways after.
+    for (const f of shown)
+      expect(Math.abs(f.rowLeft! - shown[0]!.rowLeft!), JSON.stringify(f)).toBeLessThan(24);
+    for (const f of shown) {
+      expect(f.cardLeft!, JSON.stringify(f)).toBeLessThanOrEqual(f.rowLeft!);
+      expect(f.cardRight!, JSON.stringify(f)).toBeGreaterThanOrEqual(f.rowRight!);
+      expect(f.rowLeft! - f.cardLeft!, JSON.stringify(f)).toBeLessThan(24);
+      expect(f.cardRight! - f.rowRight!, JSON.stringify(f)).toBeLessThan(24);
+    }
+    await b.close();
+    await ctx.close();
+  },
+);

@@ -91,18 +91,20 @@ async function phone(browser: import('@playwright/test').Browser, name: string) 
   return a;
 }
 
-test('phones, 3-button navigation: the bottom bar and its Browse card stay above the buttons', async ({
-  browser,
-}) => {
-  const a = await phone(browser, 'bar');
-  for (const id of ['fab-slot-0', 'fab-slot-1', 'fab-add', 'fab-go', 'fab-places']) {
-    const box = (await a.getByTestId(id).boundingBox())!;
-    expect(box.y + box.height, id).toBeLessThanOrEqual(a.viewportSize()!.height - BAR);
-  }
-  const places = await openNavMenu(a, 'places');
-  await settled(a);
-  expect(await underBar(a, places)).toEqual([]);
-});
+test(
+  'phones, 3-button navigation: the bottom bar and its Browse card stay above the buttons',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser, 'bar');
+    for (const id of ['fab-slot-0', 'fab-slot-1', 'fab-add', 'fab-go', 'fab-places']) {
+      const box = (await a.getByTestId(id).boundingBox())!;
+      expect(box.y + box.height, id).toBeLessThanOrEqual(a.viewportSize()!.height - BAR);
+    }
+    const places = await openNavMenu(a, 'places');
+    await settled(a);
+    expect(await underBar(a, places)).toEqual([]);
+  },
+);
 
 /** Each phone sheet, opened the way a person does: its test id once it's up */
 const sheets: Record<string, (a: Page) => Promise<void>> = {
@@ -144,12 +146,14 @@ const sheets: Record<string, (a: Page) => Promise<void>> = {
 };
 
 for (const [id, open] of Object.entries(sheets))
-  test(`phones, 3-button navigation: ${id} keeps its content above the buttons`, async ({
-    browser,
-  }) => {
-    const a = await phone(browser, id);
-    await open(a);
-    const sheet = a.getByTestId(id);
-    await expect(sheet).toBeVisible();
-    expect(await underBar(a, sheet)).toEqual([]);
-  });
+  test(
+    `phones, 3-button navigation: ${id} keeps its content above the buttons`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const a = await phone(browser, id);
+      await open(a);
+      const sheet = a.getByTestId(id);
+      await expect(sheet).toBeVisible();
+      expect(await underBar(a, sheet)).toEqual([]);
+    },
+  );

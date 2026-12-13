@@ -7,7 +7,7 @@ import { test, setUp } from './helpers';
  * heading, went with the islands, BOuZt1bm.)
  */
 
-test('desktop: the list starts with its first heading', async ({ browser }) => {
+test('desktop: the list starts with its first heading', { tag: '@visual' }, async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 2600, height: 900 } });
   const a = await ctx.newPage();
   await setUp(a, `e2e-outline-top-${Date.now()}`, async (s) =>

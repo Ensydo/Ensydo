@@ -106,42 +106,44 @@ test('phone: the card swipes down closed, springs back from a short drag, and up
   await ctx.close();
 });
 
-test('phone: swiped up partway, the card keeps its shadow, fading only toward full screen', async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'shade');
-  const card = a.getByTestId('inline-detail');
-  await tasks(a).filter({ hasText: 'Pack the kitchen' }).getByTestId('task-title').tap();
-  await rested(card);
-  const box = (await card.boundingBox())!;
-  const cdp = await ctx.newCDPSession(a);
-  const t0 = Date.now() / 1000;
-  const x = box.x + box.width / 2;
-  const y = box.y + 40;
-  const touch = (type: string, i: number, dy?: number) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type: type as 'touchStart',
-      touchPoints: dy === undefined ? [] : [{ x, y: y - dy }],
-      timestamp: t0 + i * 0.05,
-    });
-  /** The shadow's strength while held (the layer's opacity; none: 0) */
-  const shadow = () =>
-    a.evaluate(() => {
-      const l = document.querySelector<HTMLElement>('[data-morph-shadow]');
-      return l ? Number(getComputedStyle(l).opacity) : 0;
-    });
-  await touch('touchStart', 0, 0);
-  for (let i = 1; i <= 6; i++) await touch('touchMove', i, i * 5);
-  await expect(card).toHaveAttribute('data-morphing', '');
-  expect(await shadow(), 'a few px up: as strong as at rest').toBeGreaterThan(0.85);
-  for (let i = 7; i <= 30; i++) await touch('touchMove', i, 30 + (i - 6) * 20);
-  const late = await shadow();
-  expect(late, 'most of the way: fading').toBeLessThan(0.6);
-  await touch('touchEnd', 31);
-  await expect(card).toHaveAttribute('data-state', 'full');
-  await expect(a.locator('[data-morph-shadow]')).toHaveCount(0);
-  await ctx.close();
-});
+test(
+  'phone: swiped up partway, the card keeps its shadow, fading only toward full screen',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'shade');
+    const card = a.getByTestId('inline-detail');
+    await tasks(a).filter({ hasText: 'Pack the kitchen' }).getByTestId('task-title').tap();
+    await rested(card);
+    const box = (await card.boundingBox())!;
+    const cdp = await ctx.newCDPSession(a);
+    const t0 = Date.now() / 1000;
+    const x = box.x + box.width / 2;
+    const y = box.y + 40;
+    const touch = (type: string, i: number, dy?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type: type as 'touchStart',
+        touchPoints: dy === undefined ? [] : [{ x, y: y - dy }],
+        timestamp: t0 + i * 0.05,
+      });
+    /** The shadow's strength while held (the layer's opacity; none: 0) */
+    const shadow = () =>
+      a.evaluate(() => {
+        const l = document.querySelector<HTMLElement>('[data-morph-shadow]');
+        return l ? Number(getComputedStyle(l).opacity) : 0;
+      });
+    await touch('touchStart', 0, 0);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', i, i * 5);
+    await expect(card).toHaveAttribute('data-morphing', '');
+    expect(await shadow(), 'a few px up: as strong as at rest').toBeGreaterThan(0.85);
+    for (let i = 7; i <= 30; i++) await touch('touchMove', i, 30 + (i - 6) * 20);
+    const late = await shadow();
+    expect(late, 'most of the way: fading').toBeLessThan(0.6);
+    await touch('touchEnd', 31);
+    await expect(card).toHaveAttribute('data-state', 'full');
+    await expect(a.locator('[data-morph-shadow]')).toHaveCount(0);
+    await ctx.close();
+  },
+);
 
 test('phone: in a long description a swipe up enlarges the card, and the same swipe scrolls its text on', async ({
   browser,
@@ -167,71 +169,73 @@ test('phone: in a long description a swipe up enlarges the card, and the same sw
   await ctx.close();
 });
 
-test('phone: scrolled to the end of a long description, a swipe up enlarges the card, its text never jumping (Crm7Wu2r, z3SpbGtv)', async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'rest-end');
-  const card = a.getByTestId('inline-detail');
-  await tasks(a).filter({ hasText: 'Notes for the move' }).getByTestId('task-title').tap();
-  await rested(card);
-  const box = (await card.boundingBox())!;
-  const scroller = card.getByTestId('inline-scroll');
-  const end = () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
-  // Scrolled to its end within the card (a swipe up there enlarges it now: as a wheel would).
-  const text = (await scroller.boundingBox())!;
-  const y = text.y + text.height - 30;
-  await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
-  expect(await end(), 'at the end').toBeLessThan(2);
-  await expect(scroller.getByText('Line 40 of the notes')).toBeInViewport();
-  await a.waitForTimeout(500);
-  const at = await ends(a);
+test(
+  'phone: scrolled to the end of a long description, a swipe up enlarges the card, its text never jumping (Crm7Wu2r, z3SpbGtv)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'rest-end');
+    const card = a.getByTestId('inline-detail');
+    await tasks(a).filter({ hasText: 'Notes for the move' }).getByTestId('task-title').tap();
+    await rested(card);
+    const box = (await card.boundingBox())!;
+    const scroller = card.getByTestId('inline-scroll');
+    const end = () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    // Scrolled to its end within the card (a swipe up there enlarges it now: as a wheel would).
+    const text = (await scroller.boundingBox())!;
+    const y = text.y + text.height - 30;
+    await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await end(), 'at the end').toBeLessThan(2);
+    await expect(scroller.getByText('Line 40 of the notes')).toBeInViewport();
+    await a.waitForTimeout(500);
+    const at = await ends(a);
 
-  /** Every frame: the text's end (its last line) stays on the bottom row as it was, and moves on
-   * smoothly (z3SpbGtv: laid out full screen its scroll was pulled back, the text jumped 400 px
-   * and the reply field below it went off the screen) */
-  const smooth = (frames: Ends[], step: number, title = false, row = 2) => {
-    expect(frames.length, 'tracked').toBeGreaterThan(5);
-    let prev = at;
-    for (const f of frames) {
-      expect(
-        Math.abs(f.foot - f.last - (at.foot - at.last)),
-        'the text stays on the bottom row',
-      ).toBeLessThan(row);
-      expect(Math.abs(f.last - prev.last), 'no jump').toBeLessThan(step);
-      // (Only a little way to full screen: its top padding barely changed.)
-      if (title)
-        expect(Math.abs(f.title - at.title), "the stuck title on the card's top").toBeLessThan(5);
-      prev = f;
-    }
-  };
+    /** Every frame: the text's end (its last line) stays on the bottom row as it was, and moves on
+     * smoothly (z3SpbGtv: laid out full screen its scroll was pulled back, the text jumped 400 px
+     * and the reply field below it went off the screen) */
+    const smooth = (frames: Ends[], step: number, title = false, row = 2) => {
+      expect(frames.length, 'tracked').toBeGreaterThan(5);
+      let prev = at;
+      for (const f of frames) {
+        expect(
+          Math.abs(f.foot - f.last - (at.foot - at.last)),
+          'the text stays on the bottom row',
+        ).toBeLessThan(row);
+        expect(Math.abs(f.last - prev.last), 'no jump').toBeLessThan(step);
+        // (Only a little way to full screen: its top padding barely changed.)
+        if (title)
+          expect(Math.abs(f.title - at.title), "the stuck title on the card's top").toBeLessThan(5);
+        prev = f;
+      }
+    };
 
-  // A short slow pull on up: back as it was, its text still at the end (z3SpbGtv: it once came back
-  // at the title).
-  await trackEnds(a);
-  await drag(a, box.x + box.width / 2, y, y - 20, 600);
-  await rested(card);
-  // (Slow: a few px a frame.)
-  smooth(await trackedEnds(a), 12, true);
-  expect(Math.abs((await ends(a)).title - at.title), 'the stuck title back').toBeLessThan(1);
-  expect(Math.abs((await card.boundingBox())!.y - box.y), 'back where it rests').toBeLessThan(2);
-  expect(Math.abs((await ends(a)).last - at.last), 'its text back where it was').toBeLessThan(2);
-  expect(await end(), 'still at the end').toBeLessThan(2);
+    // A short slow pull on up: back as it was, its text still at the end (z3SpbGtv: it once came back
+    // at the title).
+    await trackEnds(a);
+    await drag(a, box.x + box.width / 2, y, y - 20, 600);
+    await rested(card);
+    // (Slow: a few px a frame.)
+    smooth(await trackedEnds(a), 12, true);
+    expect(Math.abs((await ends(a)).title - at.title), 'the stuck title back').toBeLessThan(1);
+    expect(Math.abs((await card.boundingBox())!.y - box.y), 'back where it rests').toBeLessThan(2);
+    expect(Math.abs((await ends(a)).last - at.last), 'its text back where it was').toBeLessThan(2);
+    expect(await end(), 'still at the end').toBeLessThan(2);
 
-  // Swiped up: full screen (the gesture of old), its text gliding with the bottom row.
-  await trackEnds(a);
-  await drag(a, box.x + box.width / 2, y, y - 300, 200);
-  await expect(card).toHaveAttribute('data-state', 'full');
-  await expect.poll(async () => Math.round((await card.boundingBox())!.y)).toBeLessThan(2);
-  await expect
-    .poll(() => card.evaluate((el) => el.getAnimations({ subtree: true }).length))
-    .toBe(0);
-  // (Its glide to full screen moves it up to ~60 px a frame; the jump was 400. The strip over the
-  // grip goes first, up to ~2/3 of its top padding's change with it: a little off the bottom row
-  // midway.)
-  smooth(await trackedEnds(a), 100, false, 10);
-  expect(await end(), 'full screen at the end of its text').toBeLessThan(2);
-  await ctx.close();
-});
+    // Swiped up: full screen (the gesture of old), its text gliding with the bottom row.
+    await trackEnds(a);
+    await drag(a, box.x + box.width / 2, y, y - 300, 200);
+    await expect(card).toHaveAttribute('data-state', 'full');
+    await expect.poll(async () => Math.round((await card.boundingBox())!.y)).toBeLessThan(2);
+    await expect
+      .poll(() => card.evaluate((el) => el.getAnimations({ subtree: true }).length))
+      .toBe(0);
+    // (Its glide to full screen moves it up to ~60 px a frame; the jump was 400. The strip over the
+    // grip goes first, up to ~2/3 of its top padding's change with it: a little off the bottom row
+    // midway.)
+    smooth(await trackedEnds(a), 100, false, 10);
+    expect(await end(), 'full screen at the end of its text').toBeLessThan(2);
+    await ctx.close();
+  },
+);
 
 type Ends = { last: number; foot: number; title: number };
 /**
@@ -561,32 +565,34 @@ test('desktop: enlarged to the side panel, its edge resizes it and the list make
   await ctx.close();
 });
 
-test('desktop board: the card stays in its column as the board scrolls sideways', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1100, height: 760 } });
-  const a = await ctx.newPage();
-  // (A test's default is the floating card: here the app's own, the card in its column.)
-  await a.addInitScript(() => localStorage.setItem('ensydo:board-details', '"column"'));
-  await setUp(a, `e2e-float-board-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Move', {
-        layout: 'board',
-        sections: ['To do', 'Doing', 'Done', 'Later', 'Maybe'],
-        tasks: [{ title: 'Pack the kitchen', section: 'Doing' }],
-      }),
-    ),
-  );
-  const card = a.getByTestId('inline-detail');
-  const row = tasks(a).filter({ hasText: 'Pack the kitchen' });
-  await row.getByTestId('task-title').click();
-  await rested(card);
-  const before = { card: (await card.boundingBox())!, row: (await row.boundingBox())! };
-  await a.getByTestId('board').evaluate((el) => (el.scrollLeft += 150));
-  await a.waitForTimeout(300);
-  const after = { card: (await card.boundingBox())!, row: (await row.boundingBox())! };
-  const moved = after.row.x - before.row.x;
-  expect(Math.abs(moved), 'the board scrolled').toBeGreaterThan(100);
-  expect(Math.abs(after.card.x - before.card.x - moved), 'the card went with it').toBeLessThan(1);
-  await ctx.close();
-});
+test(
+  'desktop board: the card stays in its column as the board scrolls sideways',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1100, height: 760 } });
+    const a = await ctx.newPage();
+    // (A test's default is the floating card: here the app's own, the card in its column.)
+    await a.addInitScript(() => localStorage.setItem('ensydo:board-details', '"column"'));
+    await setUp(a, `e2e-float-board-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Move', {
+          layout: 'board',
+          sections: ['To do', 'Doing', 'Done', 'Later', 'Maybe'],
+          tasks: [{ title: 'Pack the kitchen', section: 'Doing' }],
+        }),
+      ),
+    );
+    const card = a.getByTestId('inline-detail');
+    const row = tasks(a).filter({ hasText: 'Pack the kitchen' });
+    await row.getByTestId('task-title').click();
+    await rested(card);
+    const before = { card: (await card.boundingBox())!, row: (await row.boundingBox())! };
+    await a.getByTestId('board').evaluate((el) => (el.scrollLeft += 150));
+    await a.waitForTimeout(300);
+    const after = { card: (await card.boundingBox())!, row: (await row.boundingBox())! };
+    const moved = after.row.x - before.row.x;
+    expect(Math.abs(moved), 'the board scrolled').toBeGreaterThan(100);
+    expect(Math.abs(after.card.x - before.card.x - moved), 'the card went with it').toBeLessThan(1);
+    await ctx.close();
+  },
+);
