@@ -76,12 +76,14 @@ test('phone: turning to a page of the When sheet never makes it scroll sideways 
   await ctx.close();
 });
 
-test('phone: the picked day tapped again stays picked and is kept (2vuEaFFg)', async ({
+test('phone: a picked day tapped again stays picked; turning to Start time never hops the sheet; Start time is all day or at a time, a set tile says what it is and its × clears it (2vuEaFFg)', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
-  const menu = await openWhen(a, 'e2e-when-retap');
+  const menu = await openWhen(a, 'e2e-when-tiles');
+
+  // The picked day tapped again stays picked and is kept.
   const days = menu.getByTestId('calendar-days');
   // Opened without a date, today is picked but not stored yet: tapped, it's stored, still picked.
   const today = days.locator('[data-bits-day][data-today]');
@@ -95,36 +97,24 @@ test('phone: the picked day tapped again stays picked and is kept (2vuEaFFg)', a
   await other.tap();
   await expect(other).toHaveAttribute('data-selected', '');
   await expect(today).not.toHaveAttribute('data-selected', '');
-  await ctx.close();
-});
 
-test('phone: what sits around a page keeps its height when the page turns, so the sheet never hops (2vuEaFFg)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  const menu = await openWhen(a, 'e2e-when-hop');
-  // Only the page's content may change the sheet's height: that's what the page change animates.
-  // The rest (handle, bar) changing at once moved the sheet's edge in the change's first frame.
+  // What sits around a page keeps its height when the page turns, so the sheet never hops: only
+  // the page's content may change the sheet's height (that's what the page change animates). The
+  // rest (handle, bar) changing at once moved the sheet's edge in the change's first frame.
   const around = () =>
     menu.evaluate((el) => {
       const scroll = el.querySelector<HTMLElement>('[data-sheet-scroll]')!;
       return Math.round(el.getBoundingClientRect().height - scroll.getBoundingClientRect().height);
     });
+  // (At rest again: the sheet follows its content's height after the day is stored.)
+  await expect
+    .poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
   const onMain = await around();
   await menu.getByRole('button', { name: 'Start time', exact: true }).tap();
   await expect(menu.getByRole('button', { name: 'Back: Start time' })).toBeVisible();
   expect(await around()).toBe(onMain);
-  await ctx.close();
-});
 
-test('phone: Start time is all day or at a time; a set tile says what it is and its × clears it (2vuEaFFg)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  const menu = await openWhen(a, 'e2e-when-tiles');
-  await menu.getByRole('button', { name: 'Start time', exact: true }).tap();
   const timed = menu.getByTestId('start-timed');
   await expect(timed.getByRole('radio', { name: 'All day' })).toHaveAttribute(
     'aria-checked',

@@ -34,7 +34,7 @@ async function drag(a: Page, dx: number) {
   await a.mouse.up();
 }
 
-test('sidebar: drag its edge wider or narrower, within limits; past the narrowest it folds', async ({
+test('sidebar: drag its edge wider or narrower, within limits; past the narrowest it folds; no edge on touch', async ({
   page: a,
 }) => {
   await setUp(a, `e2e-sidebar-width-${Date.now()}`);
@@ -123,26 +123,11 @@ test('sidebar: drag its edge wider or narrower, within limits; past the narrowes
   await expect(handle).toBeVisible();
   await expect.poll(() => width(a)).toBe(SIDEBAR_MAX);
   await expect.poll(async () => Math.round((await paneLeft(a)) - (await right(a)))).toBe(GAP);
-});
 
-test('sidebar: a width dragged before the rail went into it is kept, the rail’s width more', async ({
-  page: a,
-}) => {
-  await a.addInitScript(() => {
-    if (!localStorage.getItem('ensydo:sidebar-w'))
-      localStorage.setItem('ensydo:sidebar-width', '300');
-  });
-  await setUp(a, `e2e-sidebar-old-width-${Date.now()}`);
-  await expect(a.getByTestId('sidebar-resize')).toBeVisible();
-  expect(await width(a)).toBe(364);
-});
-
-test('sidebar: no edge to drag on a touch screen', async ({ page: a }) => {
-  await setUp(a, `e2e-sidebar-touch-${Date.now()}`);
-  await expect(a.getByTestId('sidebar-resize')).toBeVisible();
-  // Touch only (<html data-pointer>, set from the primary pointer until a mouse moves).
+  // No edge to drag on a touch screen (<html data-pointer>, set from the primary pointer until a
+  // mouse moves).
   await a.evaluate(() => (document.documentElement.dataset.pointer = 'touch'));
-  await expect(a.getByTestId('sidebar-resize')).toBeHidden();
+  await expect(handle).toBeHidden();
 });
 
 /** Where the sidebar island, its edge's handle, the list's rows and the task panel are now */

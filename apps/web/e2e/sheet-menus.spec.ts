@@ -362,7 +362,7 @@ test("phone: a counted habit's past day opens its count as a sheet", async ({ br
 // A link tapped while writing (8soyYMrN): its menu is a sheet too (sw4ZmM9O). It takes the focus
 // (the keyboard goes down, a menu needs none); dismissed, the text gets its cursor back, where the
 // tap put it.
-test('phone: a link’s menu in the text is a sheet, and the cursor stays in the text', async ({
+test('phone: a link’s menu in the text is a sheet to open, edit or remove it, and the cursor stays in the text', async ({
   browser,
 }) => {
   const { ctx, a } = await phone(browser);
@@ -372,7 +372,7 @@ test('phone: a link’s menu in the text is a sheet, and the cursor stays in the
   await description.tap();
   await a.keyboard.type('See https://example.com/docs and more');
   const link = description.locator('a[href="https://example.com/docs"]');
-  await expect(link).toBeVisible();
+  await expect(link).toHaveText('https://example.com/docs');
   /** The cursor is in the description, in the link */
   const inLink = () =>
     a.evaluate(() => {
@@ -407,7 +407,16 @@ test('phone: a link’s menu in the text is a sheet, and the cursor stays in the
   await field.fill('https://example.com/guide');
   await sheet.getByRole('button', { name: 'Save' }).tap();
   await expect(sheet).toHaveCount(0);
-  await expect(description.locator('a[href="https://example.com/guide"]')).toHaveText('the docs');
+  const edited = description.locator('a[href="https://example.com/guide"]');
+  await expect(edited).toHaveText('the docs');
+  await expect(description).toHaveText('See the docs and more');
   await expect(description).toBeFocused();
+
+  // Removed, its text stays.
+  await a.waitForTimeout(500);
+  await edited.tap();
+  await sheet.getByRole('menuitem', { name: 'Remove link' }).tap();
+  await expect(description.locator('a')).toHaveCount(0);
+  await expect(description).toHaveText('See the docs and more');
   await ctx.close();
 });
