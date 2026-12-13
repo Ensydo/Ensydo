@@ -472,23 +472,36 @@ export async function strengthenPassword(
  * After a password reset (not a change: there the user still knew the old one): the ways in that
  * outlive a session go too, since whoever held the account may have made them. Every API key
  * (with its sessions), every agent's sessions and the open codes to pair one; the agents stay and
- * pair again with a new code. Returns how many keys and agents, for the user to hear about.
+ * pair again with a new code. With `passkeys` (a reset by email), every passkey too (one that
+ * unlocks keeps the master key, which a reset doesn't change), except `keep`: the one the reset
+ * page opened the data with, kept only if it signed in within the reset link's lifetime. The
+ * user's own sessions go again too, so one a removed passkey made after the new password was set
+ * doesn't stay. Returns how many of each, for the user to hear about.
  */
-export async function revokeKeysAndAgents(
+export async function revokeWaysIn(
   sql: Sql,
   userId: string,
-): Promise<{ apiKeys: number; agents: number }> {
-  const [row] = await sql<{ api_keys: number; agents: number }[]>`
+  passkeys: { keep?: string } | false,
+): Promise<{ apiKeys: number; agents: number; passkeys: number }> {
+  const keep = passkeys ? (passkeys.keep ?? null) : null;
+  const [row] = await sql<{ api_keys: number; agents: number; passkeys: number }[]>`
     with keys as (delete from api_keys where user_id = ${userId} returning id),
     signed_out as (
       delete from sessions where user_id in (select id from users where owner_id = ${userId})
       returning user_id),
     codes as (
-      delete from handshakes where kind = 'pairing' and user_id = ${userId} returning agent_id)
+      delete from handshakes where kind = 'pairing' and user_id = ${userId} returning agent_id),
+    passkeys as (
+      delete from passkeys where ${!!passkeys} and user_id = ${userId}
+        and (id is distinct from ${keep}::text or last_used_at is null
+          or last_used_at <= now() - ${`${RESET_TTL_MS} milliseconds`}::interval)
+      returning id),
+    own as (delete from sessions where user_id = ${userId} returning id)
     select (select count(*) from keys)::int as api_keys,
       (select count(*) from (select user_id from signed_out union select agent_id from codes) a)::int
-        as agents`;
-  return { apiKeys: row!.api_keys, agents: row!.agents };
+        as agents,
+      (select count(*) from passkeys)::int as passkeys`;
+  return { apiKeys: row!.api_keys, agents: row!.agents, passkeys: row!.passkeys };
 }
 
 /** How long a password reset link works. */

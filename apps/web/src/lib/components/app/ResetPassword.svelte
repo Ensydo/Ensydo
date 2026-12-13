@@ -55,6 +55,8 @@
   let step = $state<'key' | 'password' | 'start-over'>('key');
   /** Opened with the recovery key or a passkey: wrapped with the new password on saving */
   let masterKey = $state.raw<Uint8Array | null>(null);
+  /** The passkey that opened it: the reset keeps it and removes the account's other passkeys */
+  let passkeyId: string | undefined;
   let recoveryKey = $state('');
   let password = $state('');
   /** Starting over: "I understand my tasks are gone for good" ticked */
@@ -99,6 +101,7 @@
     try {
       parseRecoveryKey(recoveryKey);
       masterKey = await unwrapRecoverySlot(keys.recovery, recoveryKey);
+      passkeyId = undefined;
       recoveryKey = '';
       goTo('password');
     } catch (err) {
@@ -123,6 +126,7 @@
       // A passkey of another account opens another master key: it would replace this one's.
       if ((await deriveIdentity(mk)).publicKey !== check.publicKey) throw new WrongPasskeyError();
       masterKey = mk;
+      passkeyId = got.passkey.id;
       goTo('password');
     } catch (err) {
       if (err instanceof PasskeyCancelled) return;
@@ -152,7 +156,11 @@
         link.token,
         link.email,
         password,
-        startOver ? 'startOver' : masterKey && keys ? { masterKey, keys } : undefined,
+        startOver
+          ? 'startOver'
+          : masterKey && keys
+            ? { masterKey, keys, passkey: passkeyId }
+            : undefined,
         twoStep ? code.trim() : undefined,
       );
       if (result === 'invalid_token') return onInvalid(m.login_reset_invalid());

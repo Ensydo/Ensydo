@@ -10,13 +10,29 @@ describe('after a password reset', () => {
     showRevoked({ apiKeys: 2, agents: 1 });
     const notice = feedback.notices.find((n) => n.key === 'reset-revoked')!;
     expect(notice.message).toBe(
-      'After the password reset, your API keys and agents can no longer access your account.',
+      'The password reset removed ways into your account that someone else may have added.',
     );
     expect(notice.detail).toBe(
       'API keys revoked: 2 · Agents signed out: 1. Create new keys and reconnect your agents in Settings › External access.',
     );
     notice.action!.run();
     expect(ui).toMatchObject({ settings: true, settingsSection: 'agents' });
+  });
+
+  it('says how many passkeys went, and where to add them again', () => {
+    showRevoked({ apiKeys: 1, agents: 0, passkeys: 2 });
+    expect(feedback.notices.find((n) => n.key === 'reset-revoked')!.detail).toBe(
+      'API keys revoked: 1 · Passkeys removed: 2. Create new keys and reconnect your agents in Settings › External access. Add your passkeys again in Settings › Privacy & security.',
+    );
+    feedback.clear('reset-revoked');
+
+    showRevoked({ apiKeys: 0, agents: 0, passkeys: 1 });
+    const notice = feedback.notices.find((n) => n.key === 'reset-revoked')!;
+    expect(notice.detail).toBe(
+      'Passkeys removed: 1. Add your passkeys again in Settings › Privacy & security.',
+    );
+    notice.action!.run();
+    expect(ui).toMatchObject({ settings: true, settingsSection: 'privacy' });
   });
 
   it('leaves out what had nothing, and says nothing when nothing went', () => {

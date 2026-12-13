@@ -41,7 +41,7 @@ import {
   strengthenPassword,
   takeAppCode,
   peekPasswordReset,
-  revokeKeysAndAgents,
+  revokeWaysIn,
   takePasswordReset,
 } from '../auth';
 import { deleteAccount } from '../accounts';
@@ -254,6 +254,11 @@ const ResetPasswordSchema = v.object({
   code: v.optional(TwoStepCodeSchema),
   /** No way to open the data: delete it and start with an empty account (accounts.ts, restart) */
   startOver: v.optional(v.literal(true)),
+  /**
+   * The passkey that opened the data on the reset page: it stays, every other passkey goes
+   * (revokeWaysIn). Only with `keys`, and only if it signed in within the link's lifetime.
+   */
+  passkey: v.optional(v.pipe(v.string(), v.maxLength(1024))),
   app: v.optional(v.boolean()),
 });
 
@@ -842,17 +847,19 @@ export function authRoutes({
         },
       )
 
-      // Sets a new password with a reset link's token and logs in. Ends all sessions, and revokes
-      // API keys and signs out agents (revokeKeysAndAgents; the answer says how many, for the app
-      // to tell). An account with data sends its master key wrapped with the new password (opened
-      // with the recovery key or a passkey), or starts over with an empty account; nothing else is
-      // accepted, so a reset can't lock the data away by accident.
+      // Sets a new password with a reset link's token and logs in. Ends all sessions, revokes API
+      // keys, signs out agents and removes passkeys but the one that opened the data here
+      // (revokeWaysIn; the answer says how many, for the app to tell). An account with data sends
+      // its master key wrapped with the new password (opened with the recovery key or a passkey),
+      // or starts over with an empty account; nothing else is accepted, so a reset can't lock the
+      // data away by accident.
       .post(
         '/auth/password/reset',
         bodyLimit({ maxSize: 24 * 1024 }),
         vValidator('json', ResetPasswordSchema),
         async (c) => {
-          const { token, email, password, kdf, keys, startOver, app, code } = c.req.valid('json');
+          const { token, email, password, kdf, keys, startOver, app, code, passkey } =
+            c.req.valid('json');
           if ((keys && startOver) || !slotFits(keys, kdf))
             return c.json({ error: 'invalid_request' }, 400);
           const peeked = await peekPasswordReset(sql, token, email);
@@ -878,7 +885,7 @@ export function authRoutes({
           if (!release) return busy(c);
           let userId: string | undefined;
           let hash: string;
-          let revoked = { apiKeys: 0, agents: 0 };
+          let revoked = { apiKeys: 0, agents: 0, passkeys: 0 };
           try {
             // The token is used up only once there's a slot to hash the new password in.
             userId = await takePasswordReset(sql, token, email);
@@ -897,7 +904,7 @@ export function authRoutes({
           } else if (!(await setPassword(sql, userId, hash, kdf ?? null, undefined, keys))) {
             // Another device changed the keys since the page asked: the link is used up.
             return c.json({ error: 'keys_changed' }, 409);
-          } else revoked = await revokeKeysAndAgents(sql, userId);
+          } else revoked = await revokeWaysIn(sql, userId, { keep: keys ? passkey : undefined });
           // The link came by email, so the address is theirs.
           await markEmailVerified(sql, userId);
           const session = await createSession(
@@ -909,7 +916,7 @@ export function authRoutes({
           return c.json(
             {
               ...sessionAnswer(c, session, app, secure),
-              ...(revoked.apiKeys || revoked.agents ? { revoked } : {}),
+              ...(revoked.apiKeys || revoked.agents || revoked.passkeys ? { revoked } : {}),
             },
             200,
           );
