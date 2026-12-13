@@ -7,6 +7,12 @@ import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 import * as host from '../../../packages/core/src/host.ts';
 import * as keys from '../../../packages/core/src/keys.ts';
 import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
+import * as schema from '../../../packages/core/src/schema.ts';
+import * as syncEngine from '../../../packages/core/src/sync/engine.ts';
+import { rejoinMoved } from '../../../packages/core/src/repo/moved.ts';
+// valibot as the core resolves it (the shim has no node_modules of its own): the ValiError
+// class a test's `toThrow(v.ValiError)` checks.
+import { ValiError } from '../../../packages/core/node_modules/valibot/dist/index.mjs';
 import { portName } from './plugin.ts';
 
 wasm.initSync({
@@ -19,11 +25,17 @@ wasm.installHost(host);
 // The core's error classes, the same instances the tests import (the real modules: runtime.ts
 // isn't a test), so a port throws what `toThrow(X)` checks for.
 const errorClasses = Object.fromEntries(
-  [...Object.entries(keys), ...Object.entries(recordCrypto)].filter(
-    ([, v]) => typeof v === 'function' && v.prototype instanceof Error,
-  ),
+  [
+    ...Object.entries(keys),
+    ...Object.entries(recordCrypto),
+    ...Object.entries(syncEngine),
+    ...Object.entries(schema),
+  ].filter(([, v]) => typeof v === 'function' && v.prototype instanceof Error),
 );
-wasm.installErrors(errorClasses);
+wasm.installErrors({ ...errorClasses, ValiError });
+
+// What the sync engine calls in the repo layer, which stays TS (ensydo-kernel's Shell::rejoin_moved).
+wasm.installRejoinMoved(rejoinMoved);
 
 const ports = wasm as unknown as Record<string, unknown>;
 
@@ -52,21 +64,35 @@ const members = (cls: { prototype?: object }) =>
 function partly(module: string, name: string, ported: object, real: { prototype?: object }) {
   const own = new Set(Object.getOwnPropertyNames((real.prototype ?? {}) as object));
   const all = members(real);
+  const wrap = (instance: object) =>
+    new Proxy(instance, {
+      get(o, prop) {
+        if (typeof prop === 'string' && !(prop in o) && own.has(prop))
+          return notPorted(module, `${name}.${prop}`);
+        return Reflect.get(o, prop, o);
+      },
+    });
+  const cls = ported as new (...a: unknown[]) => object;
+  // An instance a static method returns (`SyncEngine.create`), or resolves to, is wrapped too.
+  const wrapped = (v: unknown): unknown =>
+    v instanceof cls
+      ? wrap(v)
+      : v instanceof Promise
+        ? v.then((r: unknown) => (r instanceof cls ? wrap(r) : r))
+        : v;
   return new Proxy(ported, {
     construct(target, args) {
-      const instance = Reflect.construct(target as new (...a: unknown[]) => object, args);
-      return new Proxy(instance, {
-        get(o, prop) {
-          if (typeof prop === 'string' && !(prop in o) && own.has(prop))
-            return notPorted(module, `${name}.${prop}`);
-          return Reflect.get(o, prop, o);
-        },
-      });
+      return wrap(Reflect.construct(target as new (...a: unknown[]) => object, args));
     },
     get(target, prop, receiver) {
       if (typeof prop === 'string' && !(prop in target) && all.has(prop))
         return notPorted(module, `${name}.${prop}`);
-      return Reflect.get(target, prop, receiver);
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof value !== 'function' || prop === 'constructor' || !Object.hasOwn(target, prop))
+        return value;
+      return function (this: unknown, ...args: unknown[]) {
+        return wrapped(Reflect.apply(value, target, args));
+      };
     },
   });
 }

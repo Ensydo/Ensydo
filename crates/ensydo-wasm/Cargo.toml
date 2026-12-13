@@ -18,6 +18,7 @@ serde-wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 ensydo-types = { path = "../ensydo-types" }
 serde_json.workspace = true
+indexmap.workspace = true
 tsify.workspace = true
 wasm-bindgen.workspace = true
 

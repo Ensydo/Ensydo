@@ -3,6 +3,7 @@
 history.test.ts
 hlc.test.ts
 merge.property.test.ts
+merge.test.ts
 record-crypto.test.ts
 short-id.test.ts
 uuid.test.ts
