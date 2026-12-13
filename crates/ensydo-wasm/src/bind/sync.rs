@@ -1806,6 +1806,11 @@ pub(crate) fn error_of(e: &Engine, err: EngineError) -> JsValue {
     fail(e, err)
 }
 
+/// What a JS callback threw, as the kernel's error: [`error_of`] gives the JS value back.
+pub(crate) fn carry(e: &Engine, thrown: JsValue) -> EngineError {
+    EngineError::Other(e.shell.thrown.keep(thrown))
+}
+
 /// A `LocalRecord` as JS ([`record_out`]).
 pub(crate) fn record_js(r: &LocalRecord) -> Result<JsValue, JsValue> {
     record_out(r)

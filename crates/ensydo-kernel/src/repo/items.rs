@@ -1,0 +1,1199 @@
+//! Port of `packages/core/src/repo/items.ts`: tasks: creating, editing, checklists, moving and
+//! trashing with their subtasks, duplicating. Tests: `sync/engine.test.ts` on the shim.
+
+use indexmap::{IndexMap, IndexSet};
+use serde_json::{Value, json};
+
+use super::comments::comments_of;
+use super::write::{fresh, key_id_for, update_entries, update_fields, update_fields_many};
+use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
+use crate::ids::new_id;
+use crate::js::{canonical_json, cmp_utf16};
+use crate::merge::{Obj, merge_payloads, set_fields};
+use crate::order::order_between;
+use crate::repeat::split_repeat;
+use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::shell::{Shell, ShellRandom};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use crate::task_tree::{TreeTask, shown_parent, subtasks_of};
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+
+/// `MAX_FORMER_IDS` (schema.ts): how many earlier IDs a task keeps.
+pub const MAX_FORMER_IDS: usize = 50;
+
+/// One update of [`update_items`]: a task's ID and its changes.
+pub type Update = (String, Obj);
+
+/// A value as JSON, `Null` for `None`.
+fn opt(s: Option<&str>) -> Value {
+    s.map_or(Value::Null, |s| Value::String(s.to_owned()))
+}
+
+/// `splitEnd`: a `repeat` given with its end (until, left, paused) is stored as the two fields,
+/// unless `repeatEnd` is given too.
+#[must_use]
+pub fn split_end(values: &Obj) -> Obj {
+    let Some(repeat) = values.get("repeat") else {
+        return values.clone();
+    };
+    let rule = repeat.as_object().filter(|_| truthy(Some(repeat)));
+    let (repeat, end) = split_repeat(rule);
+    let mut out = values.clone();
+    out.insert("repeat".into(), repeat.map_or(Value::Null, Value::Object));
+    if !values.contains_key("repeatEnd") {
+        out.insert("repeatEnd".into(), end.map_or(Value::Null, Value::Object));
+    }
+    out
+}
+
+/// `authoredBy`: who made a new item, who assigns it and who completed it: the user `me`, unless
+/// the values say.
+#[must_use]
+pub fn authored_by(me: &str, values: &Obj) -> Obj {
+    let mut out = values.clone();
+    if !values.contains_key("createdBy") {
+        out.insert("createdBy".into(), json!(me));
+    }
+    if let Some(assignee) = values.get("assignee")
+        && !values.contains_key("assignedBy")
+    {
+        let by = if truthy(Some(assignee)) {
+            json!(me)
+        } else {
+            Value::Null
+        };
+        out.insert("assignedBy".into(), by);
+    }
+    if truthy(values.get("completedAt")) && !values.contains_key("completedBy") {
+        out.insert("completedBy".into(), json!(me));
+    }
+    out
+}
+
+/// `createItem`: a new task in a list (`id` chosen ahead, else a new one).
+///
+/// # Errors
+/// `No key for list …`; the engine's.
+pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    values: &Obj,
+    id: Option<String>,
+) -> Result<String> {
+    let id = match id {
+        Some(id) => id,
+        None => new_id(&mut ShellRandom(&engine.shell)),
+    };
+    let payload = item_payload(engine.personal_space(), values, &engine.now());
+    let r = RecordRef {
+        space_id: list_id.to_owned(),
+        id: id.clone(),
+        key_id: key_id_for(engine, list_id).await?,
+    };
+    engine.write(&r, |_| Ok(payload.clone())).await?;
+    Ok(id)
+}
+
+/// `itemPayload`: a new item's payload as `createItem` writes it, made by the user `me`, its
+/// values stamped `t`.
+#[must_use]
+pub fn item_payload(me: &str, values: &Obj, t: &str) -> Obj {
+    let mut p = Obj::new();
+    p.insert("type".into(), json!("item"));
+    p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
+    p.extend(fresh(&authored_by(me, &split_end(values)), t, "item"));
+    p
+}
+
+/// `updateItem`: changes a task. Put into another section, it takes along the subtasks that are
+/// with it ([`with_subtasks_along`]), in the same write.
+///
+/// # Errors
+/// `No item …`; the engine's.
+pub async fn update_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: Obj,
+) -> Result<()> {
+    if changes.contains_key("section") {
+        update_items(engine, vec![(id.to_owned(), changes)], true).await
+    } else {
+        update_fields(engine, "item", id, split_end(&changes)).await
+    }
+}
+
+/// `updateItems`: changes several items in one write: all of them land, or none (with
+/// [`with_subtasks_along`] unless `along` is false).
+///
+/// # Errors
+/// As [`update_item`].
+pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    updates: Vec<Update>,
+    along: bool,
+) -> Result<()> {
+    let updates = if along {
+        with_subtasks_along(engine, updates).await?
+    } else {
+        updates
+    };
+    let updates = updates
+        .into_iter()
+        .map(|(id, changes)| (id, split_end(&changes)))
+        .collect();
+    update_fields_many(engine, "item", updates).await
+}
+
+/// `AlongTask`: what [`subtasks_along`] reads of a task (`section` `None` where it's one the
+/// list doesn't have).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlongTask {
+    /// Its ID.
+    pub id: String,
+    /// Its section, if the list has it.
+    pub section: Option<String>,
+    /// When it was completed.
+    pub completed_at: Option<String>,
+}
+
+/// `withSubtasksAlong`: a task put into another section takes along the subtasks that are with
+/// it (those in the section it leaves, theirs with them, and so on, and the completed ones).
+///
+/// # Errors
+/// Storage failures.
+pub async fn with_subtasks_along<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    updates: Vec<Update>,
+) -> Result<Vec<Update>> {
+    if !updates.iter().any(|(_, c)| c.contains_key("section")) {
+        return Ok(updates);
+    }
+    let mut stored: IndexMap<String, StoredTask> = IndexMap::new();
+    let mut kids_of: IndexMap<String, Vec<String>> = IndexMap::new();
+    for (id, changes) in &updates {
+        if !changes.contains_key("section") || stored.contains_key(id) {
+            continue;
+        }
+        let tree = tree_of(engine, id).await?;
+        for (tid, t) in tree.tasks {
+            stored.insert(tid, t);
+        }
+        for (pid, of) in tree.kids {
+            kids_of.insert(pid, of);
+        }
+    }
+    // A section that's gone (deleted, or never here) is no section, as on screen.
+    let mut live: IndexMap<String, bool> = IndexMap::new();
+    for t in stored.values() {
+        let Some(section) = str_field(&t.fields, "section").filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        if live.contains_key(section) {
+            continue;
+        }
+        let p = engine.storage.get(section).await?.and_then(|r| r.payload);
+        let is_live =
+            p.is_some_and(|p| type_of(&p) == "section" && !truthy(fields_of(&p).get("deletedAt")));
+        live.insert(section.to_owned(), is_live);
+    }
+    let along_task = |t: &StoredTask| -> AlongTask {
+        let section = str_field(&t.fields, "section")
+            .filter(|s| !s.is_empty() && live.get(*s).copied().unwrap_or(false));
+        AlongTask {
+            id: t.id.clone(),
+            section: section.map(str::to_owned),
+            completed_at: str_field(&t.fields, "completedAt").map(str::to_owned),
+        }
+    };
+    let tasks: IndexMap<String, AlongTask> = stored
+        .iter()
+        .map(|(id, t)| (id.clone(), along_task(t)))
+        .collect();
+    let kids: IndexMap<String, Vec<AlongTask>> = kids_of
+        .iter()
+        .map(|(id, of)| {
+            let of = of
+                .iter()
+                .filter_map(|k| stored.get(k))
+                .map(along_task)
+                .collect();
+            (id.clone(), of)
+        })
+        .collect();
+    Ok(subtasks_along(
+        updates,
+        &|id| tasks.get(id).cloned(),
+        &|id| kids.get(id).cloned().unwrap_or_default(),
+    ))
+}
+
+/// `subtasksAlong`: [`with_subtasks_along`] on tasks at hand. `kids_of`: the subtasks a task
+/// shows (task-tree.ts), not those in the trash.
+pub fn subtasks_along(
+    updates: Vec<Update>,
+    task_of: &dyn Fn(&str) -> Option<AlongTask>,
+    kids_of: &dyn Fn(&str) -> Vec<AlongTask>,
+) -> Vec<Update> {
+    let mut named: IndexSet<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+    let mut along: Vec<Update> = Vec::new();
+    for (id, changes) in &updates {
+        let Some(to) = changes.get("section") else {
+            continue;
+        };
+        let to = to.as_str().map(str::to_owned);
+        let Some(task) = task_of(id) else {
+            continue;
+        };
+        if task.section == to {
+            continue;
+        }
+        let mut change = Obj::new();
+        change.insert("section".into(), opt(to.as_deref()));
+        walk(
+            id,
+            task.section.as_deref(),
+            &change,
+            &mut named,
+            &mut along,
+            kids_of,
+        );
+    }
+    if along.is_empty() {
+        updates
+    } else {
+        let mut out = updates;
+        out.extend(along);
+        out
+    }
+}
+
+/// `walk` of [`subtasks_along`]: the kids of `id` that go along from `section`, depth first.
+fn walk(
+    id: &str,
+    section: Option<&str>,
+    change: &Obj,
+    named: &mut IndexSet<String>,
+    along: &mut Vec<Update>,
+    kids_of: &dyn Fn(&str) -> Vec<AlongTask>,
+) {
+    for k in kids_of(id) {
+        if named.contains(&k.id) {
+            continue;
+        }
+        if k.section.as_deref() != section
+            && !k.completed_at.as_deref().is_some_and(|c| !c.is_empty())
+        {
+            continue;
+        }
+        named.insert(k.id.clone());
+        along.push((k.id.clone(), change.clone()));
+        walk(&k.id, k.section.as_deref(), change, named, along, kids_of);
+    }
+}
+
+/// `updateChecklist`: changes lines of a task's checklist; a new line needs an `order`. `now`
+/// in ms.
+///
+/// # Errors
+/// `No item …`, `No checklist entry …`; the engine's.
+pub async fn update_checklist<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &IndexMap<String, Obj>,
+    now: f64,
+) -> Result<()> {
+    let create = |c: &Obj| -> Option<Obj> {
+        if !c.contains_key("order") {
+            return None;
+        }
+        let mut line = Obj::new();
+        line.insert("text".into(), json!(""));
+        line.insert("done".into(), Value::Null);
+        line.insert("deletedAt".into(), Value::Null);
+        for (k, v) in c {
+            line.insert(k.clone(), v.clone());
+        }
+        Some(line)
+    };
+    update_entries(engine, id, "checklist", changes, &create, now).await
+}
+
+/// `deleteItem`: moves an item to the trash. `now` in ms.
+///
+/// # Errors
+/// As [`update_item`].
+pub async fn delete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    now: f64,
+) -> Result<()> {
+    let mut changes = Obj::new();
+    changes.insert("deletedAt".into(), Value::String(iso_string(now)?));
+    update_item(engine, id, changes).await
+}
+
+/// `CopyIds`: the ID of a moved copy, given the old record's ID and what it goes under (its
+/// parent's or item's copy, else the list). `None`: random ones (a move).
+pub trait CopyIds {
+    /// The copy's ID.
+    #[expect(
+        async_fn_in_trait,
+        reason = "the kernel names no executor; the shell's futures stay local"
+    )]
+    async fn copy_id(&mut self, old_id: &str, under_id: &str) -> Result<String>;
+}
+
+/// [`CopyIds`] that makes random IDs (`randomIds`).
+pub struct RandomIds<'s, S: Shell>(pub &'s S);
+
+impl<S: Shell> CopyIds for RandomIds<'_, S> {
+    async fn copy_id(&mut self, _old_id: &str, _under_id: &str) -> Result<String> {
+        Ok(new_id(&mut ShellRandom(self.0)))
+    }
+}
+
+/// `moveItem`: moves an item to another list: a copy plus a purge. Its assignee stays only if
+/// they're in that list too (`members`: its user IDs, when the caller knows them). Returns the
+/// copy's ID.
+///
+/// # Errors
+/// `No item …`, `No key for list …`; the engine's and the file transport's.
+pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    members: Option<&[String]>,
+) -> Result<String> {
+    let mut ids = RandomIds(&engine.shell);
+    let copied = copy_item(engine, id, list_id, members, None, &mut ids).await?;
+    engine
+        .purge(&copied.purge, &copied.copied, &copied.made)
+        .await?;
+    Ok(copied.copy)
+}
+
+/// `movedPayload`: a task's copy for a move: its values with the times they were written, only
+/// what the move changes stamped now.
+fn moved_payload<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    from: &Obj,
+    changes: &Obj,
+) -> Result<Obj> {
+    let defaults = field_defaults("item").unwrap_or_default();
+    let mut base = Obj::new();
+    if let Some(by) = fields_of(from).get("createdBy") {
+        base.insert("createdBy".into(), by.clone());
+    }
+    for (k, v) in changes {
+        base.insert(k.clone(), v.clone());
+    }
+    let set: Vec<(String, Option<Value>)> = authored_by(engine.personal_space(), &base)
+        .into_iter()
+        .map(|(k, v)| {
+            // As a new record has them: values at their default left out.
+            let at_default = defaults
+                .get(&k)
+                .is_some_and(|d| canonical_json(&v) == canonical_json(d));
+            (k, (!at_default).then_some(v))
+        })
+        .collect();
+    let next = engine.edit_clock();
+    Ok(set_fields(from, &set, &mut |p| next(p))?)
+}
+
+/// What [`copy_item`] made.
+struct Copied {
+    /// The copy's ID.
+    copy: String,
+    /// The records it made: the copy and its comments'.
+    made: Vec<String>,
+    /// The ones to purge once the move is done.
+    purge: Vec<String>,
+    /// Those as they were copied.
+    copied: Vec<LocalRecord>,
+}
+
+/// Entries of `values[field]` not deleted.
+fn live_entries(values: &Obj, field: &str) -> Obj {
+    values
+        .get(field)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, e)| {
+            !e.as_object()
+                .is_some_and(|e| truthy(fields_of(e).get("deletedAt")))
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// `copyItem`: moveItem without the purge.
+async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    members: Option<&[String]>,
+    copy_id: Option<String>,
+    ids: &mut impl CopyIds,
+) -> Result<Copied> {
+    let record = engine.storage.get(id).await?;
+    let Some((record, from)) = record.and_then(|r| {
+        let p = r.payload.clone().filter(|p| type_of(p) == "item")?;
+        Some((r, p))
+    }) else {
+        return Err(fail(format!("No item {id}")));
+    };
+    if record.space_id == list_id {
+        return Ok(Copied {
+            copy: id.to_owned(),
+            made: Vec::new(),
+            purge: Vec::new(),
+            copied: Vec::new(),
+        });
+    }
+    let values = fields_of(&from).clone();
+    let assigned = if truthy(values.get("assignee")) {
+        let assignee = str_field(&values, "assignee").unwrap_or("");
+        keeps_assignee(engine, list_id, assignee, members).await?
+    } else {
+        true
+    };
+    // Attachments are files in the old list's space: copied over on the server first. Removed
+    // ones stay behind.
+    let attachments = live_entries(&values, "attachments");
+    // Sections belong to the old list, and so does a parent task.
+    let copy = match copy_id {
+        Some(c) => c,
+        None => new_id(&mut ShellRandom(&engine.shell)),
+    };
+    let mut former: Vec<Value> = values
+        .get("formerIds")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    former.push(json!(id));
+    let former: Vec<Value> = former.split_off(former.len().saturating_sub(MAX_FORMER_IDS));
+    let mut changes = Obj::new();
+    changes.insert("attachments".into(), Value::Object(attachments.clone()));
+    changes.insert("section".into(), Value::Null);
+    changes.insert("parent".into(), Value::Null);
+    if !assigned {
+        changes.insert("assignee".into(), Value::Null);
+        changes.insert("assignedBy".into(), Value::Null);
+    }
+    // Links to it go on working.
+    changes.insert("formerIds".into(), Value::Array(former));
+    let payload = moved_payload(engine, &from, &changes)?;
+    // Another device may have made it already (a derived ID): one record, merged.
+    let r = RecordRef {
+        space_id: list_id.to_owned(),
+        id: copy.clone(),
+        key_id: key_id_for(engine, list_id).await?,
+    };
+    engine
+        .write(&r, |cur| match cur.filter(|c| type_of(c) == "item") {
+            Some(cur) => Ok(merge_payloads(cur, &payload, None)?),
+            None => Ok(payload.clone()),
+        })
+        .await?;
+    engine.start_from(&copy, record.synced.as_ref()).await?;
+    // Its comments come along, as they were, with their files (under new comment IDs).
+    let comment_records: Vec<LocalRecord> = comments_of(engine, &[id.to_owned()], None)
+        .await?
+        .into_iter()
+        .filter(|c| c.payload.as_ref().is_some_and(|p| type_of(p) == "comment"))
+        .collect();
+    let mut moved = Vec::with_capacity(comment_records.len());
+    for c in &comment_records {
+        moved.push(ids.copy_id(&c.id, &copy).await?);
+    }
+    let copied_files = async {
+        for file_id in attachments.keys() {
+            let from = FileRef {
+                space: record.space_id.clone(),
+                id: file_id.clone(),
+            };
+            engine.files()?.copy(&from, list_id, &copy, None).await?;
+        }
+        for (c, to) in comment_records.iter().zip(&moved) {
+            let p = c.payload.clone().unwrap_or_default();
+            for (file_id, a) in fields_of(&p)
+                .get("attachments")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                if a.as_object()
+                    .is_some_and(|a| truthy(fields_of(a).get("deletedAt")))
+                {
+                    continue;
+                }
+                let from = FileRef {
+                    space: record.space_id.clone(),
+                    id: file_id.clone(),
+                };
+                engine.files()?.copy(&from, list_id, to, None).await?;
+            }
+        }
+        Ok::<(), crate::sync::engine::EngineError>(())
+    };
+    if let Err(e) = copied_files.await {
+        engine.purge(std::slice::from_ref(&copy), &[], &[]).await?;
+        return Err(e);
+    }
+    // As they were, with the times their values were written (like moveComment).
+    let comment_key = key_id_for(engine, list_id).await?;
+    for (c, to) in comment_records.iter().zip(&moved) {
+        let p = c.payload.clone().unwrap_or_default();
+        let mut with = p.clone();
+        let mut f = fields_of(&p).clone();
+        if f.contains_key("attachments") {
+            f.insert(
+                "attachments".into(),
+                Value::Object(live_entries(fields_of(&p), "attachments")),
+            );
+        }
+        with.insert("fields".into(), Value::Object(f));
+        let clock = engine.edit_clock();
+        let next = set_fields(&with, &[("item".to_owned(), Some(json!(copy)))], &mut |p| {
+            clock(p)
+        })?;
+        let r = RecordRef {
+            space_id: list_id.to_owned(),
+            id: to.clone(),
+            key_id: comment_key.clone(),
+        };
+        engine
+            .write(&r, |cur| match cur.filter(|c| type_of(c) == "comment") {
+                Some(cur) => Ok(merge_payloads(cur, &next, None)?),
+                None => Ok(next.clone()),
+            })
+            .await?;
+    }
+    let mut made = vec![copy.clone()];
+    made.extend(moved);
+    let mut purge = vec![id.to_owned()];
+    purge.extend(comment_records.iter().map(|c| c.id.clone()));
+    let mut copied = vec![record];
+    copied.extend(comment_records);
+    Ok(Copied {
+        copy,
+        made,
+        purge,
+        copied,
+    })
+}
+
+/// `keepsAssignee`: whether a task assigned to `user_id` stays assigned in list `list_id`.
+async fn keeps_assignee<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+    members: Option<&[String]>,
+) -> Result<bool> {
+    // A list the server doesn't know yet (made here, not synced) isn't shared either.
+    let count = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .find(|s| s.id == list_id)
+        .map_or(1, |s| s.members);
+    if count < 2 {
+        return Ok(false);
+    }
+    Ok(match members {
+        Some(m) if !m.is_empty() => m.iter().any(|u| u == user_id),
+        _ => true,
+    })
+}
+
+/// `StoredTask`: a task from storage, with its fields.
+#[derive(Debug, Clone)]
+pub struct StoredTask {
+    /// Its ID.
+    pub id: String,
+    /// Its list.
+    pub list_id: String,
+    /// Its record's parent.
+    pub parent: Option<String>,
+    /// In the trash.
+    pub deleted: bool,
+    /// Its fields.
+    pub fields: Obj,
+}
+
+impl TreeTask for StoredTask {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn list_id(&self) -> &str {
+        &self.list_id
+    }
+    fn parent(&self) -> Option<&str> {
+        self.parent.as_deref()
+    }
+    fn deleted(&self) -> bool {
+        self.deleted
+    }
+}
+
+/// `storedTask`: a task record's tree fields.
+fn stored_task(r: &LocalRecord) -> Option<StoredTask> {
+    let p = r.payload.as_ref().filter(|p| type_of(p) == "item")?;
+    let f = fields_of(p);
+    Some(StoredTask {
+        id: r.id.clone(),
+        list_id: r.space_id.clone(),
+        parent: str_field(f, "parent").map(str::to_owned),
+        deleted: truthy(f.get("deletedAt")),
+        fields: f.clone(),
+    })
+}
+
+/// What [`tree_of`] reads.
+struct Tree {
+    tasks: IndexMap<String, StoredTask>,
+    /// Subtasks by parent, by ID.
+    kids: IndexMap<String, Vec<String>>,
+    task: Option<StoredTask>,
+}
+
+/// `subtasksOf` by ID.
+fn kids_by_id(tasks: &IndexMap<String, StoredTask>) -> IndexMap<String, Vec<String>> {
+    subtasks_of(tasks)
+        .into_iter()
+        .map(|(p, of)| (p, of.into_iter().map(|t| t.id.clone()).collect()))
+        .collect()
+}
+
+/// `treeOf`: a task's part of its list as the tree the view shows: the task, the tasks above
+/// it and everything below it, their subtasks by parent (not those in the trash). Read a level
+/// at a time (`childrenOf`).
+async fn tree_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<Tree> {
+    let mut tasks: IndexMap<String, StoredTask> = IndexMap::new();
+    let record = engine.storage.get(id).await?;
+    let Some(task) = record.as_ref().and_then(stored_task) else {
+        return Ok(Tree {
+            tasks,
+            kids: IndexMap::new(),
+            task: None,
+        });
+    };
+    tasks.insert(id.to_owned(), task.clone());
+    // Up: its parents, as far as they go (or loop back).
+    let mut up = task.parent.clone().filter(|p| !p.is_empty());
+    while let Some(at) = up.filter(|u| !tasks.contains_key(u)) {
+        let Some(t) = engine
+            .storage
+            .get(&at)
+            .await?
+            .as_ref()
+            .and_then(stored_task)
+        else {
+            break;
+        };
+        up = t.parent.clone().filter(|p| !p.is_empty());
+        tasks.insert(t.id.clone(), t);
+    }
+    // Down: what names a task found so far as its parent, until nothing new turns up.
+    let mut walked: IndexSet<String> = IndexSet::new();
+    walked.insert(id.to_owned());
+    let mut level = vec![id.to_owned()];
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for r in engine.storage.children_of(&level).await? {
+            let Some(t) = stored_task(&r) else { continue };
+            if walked.contains(&t.id) {
+                continue;
+            }
+            walked.insert(t.id.clone());
+            next.push(t.id.clone());
+            tasks.insert(t.id.clone(), t);
+        }
+        level = next;
+    }
+    let kids = kids_by_id(&tasks);
+    Ok(Tree {
+        tasks,
+        kids,
+        task: Some(task),
+    })
+}
+
+/// `below`: a task's subtasks, theirs, and so on, depth first.
+fn below(kids: &IndexMap<String, Vec<String>>, id: &str, out: &mut Vec<String>) {
+    for k in kids.get(id).into_iter().flatten() {
+        out.push(k.clone());
+        below(kids, k, out);
+    }
+}
+
+/// `descendantIds`: a task's subtasks, theirs, and so on (not those in the trash).
+///
+/// # Errors
+/// Storage failures.
+pub async fn descendant_ids<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    below(&tree_of(engine, id).await?.kids, id, &mut out);
+    Ok(out)
+}
+
+/// `trashTree`: moves a task to the trash with its subtasks, in one write. Returns their IDs,
+/// the task's first. `now` in ms.
+///
+/// # Errors
+/// As [`update_items`].
+pub async fn trash_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    now: f64,
+) -> Result<Vec<String>> {
+    let mut ids = vec![id.to_owned()];
+    ids.extend(descendant_ids(engine, id).await?);
+    let deleted_at = iso_string(now)?;
+    let updates = ids
+        .iter()
+        .map(|i| {
+            let mut c = Obj::new();
+            c.insert("deletedAt".into(), json!(deleted_at));
+            (i.clone(), c)
+        })
+        .collect();
+    update_items(engine, updates, true).await?;
+    Ok(ids)
+}
+
+/// `moved` of [`move_tree`]: told each task's ID before and after.
+pub trait Moved {
+    /// A task moved from `from` to `to`.
+    #[expect(
+        async_fn_in_trait,
+        reason = "the kernel names no executor; the shell's futures stay local"
+    )]
+    async fn moved(&mut self, from: &str, to: &str) -> Result<()>;
+}
+
+/// No [`Moved`] callback.
+pub struct NoMoved;
+
+impl Moved for NoMoved {
+    async fn moved(&mut self, _from: &str, _to: &str) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// `moveTree`: moves a task with its subtasks to another list (under `parent` there, or at
+/// the top). The old records are purged once all are copied; if a copy fails, the copies made
+/// so far are purged instead. Returns the task's new ID.
+///
+/// # Errors
+/// As [`move_item`]; what `moved` or `ids` fail with.
+pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    parent: Option<&str>,
+    moved: &mut impl Moved,
+    members: Option<&[String]>,
+    ids: &mut impl CopyIds,
+) -> Result<String> {
+    let kids = tree_of(engine, id).await?.kids;
+    let mut made: Vec<String> = Vec::new();
+    let mut purge: Vec<String> = Vec::new();
+    let mut originals: Vec<LocalRecord> = Vec::new();
+    let mut root: Option<String> = None;
+    // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
+    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent.map(str::to_owned))];
+    let walked: Result<()> = async {
+        while let Some((from, under)) = stack.pop() {
+            let copy_id = ids
+                .copy_id(&from, under.as_deref().unwrap_or(list_id))
+                .await?;
+            let copied = copy_item(engine, &from, list_id, members, Some(copy_id), ids).await?;
+            made.extend(copied.made);
+            purge.extend(copied.purge);
+            originals.extend(copied.copied);
+            if let Some(under) = under.as_deref().filter(|u| !u.is_empty()) {
+                let mut c = Obj::new();
+                c.insert("parent".into(), json!(under));
+                update_item(engine, &copied.copy, c).await?;
+            }
+            moved.moved(&from, &copied.copy).await?;
+            if root.is_none() {
+                root = Some(copied.copy.clone());
+            }
+            for k in kids.get(&from).into_iter().flatten().rev() {
+                stack.push((k.clone(), Some(copied.copy.clone())));
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = walked {
+        if !made.is_empty() {
+            engine.purge(&made, &[], &[]).await?;
+        }
+        return Err(e);
+    }
+    engine.purge(&purge, &originals, &made).await?;
+    root.ok_or_else(|| fail(format!("No item {id}")))
+}
+
+/// `evening.ts` `eveningCleared`: moving a task to another day (or taking its date away) ends
+/// "This Evening". `task`: its `evening` and `start`.
+fn evening_cleared(evening: bool, start: Option<&Value>, changes: &Obj) -> Option<Value> {
+    if !evening || changes.contains_key("evening") || !changes.contains_key("start") {
+        return None;
+    }
+    let date = |v: Option<&Value>| {
+        v.and_then(Value::as_object)
+            .and_then(|s| s.get("date"))
+            .cloned()
+    };
+    (date(changes.get("start")) != date(start)).then_some(Value::Bool(false))
+}
+
+/// `itemChanges`: what a change to a task also changes: put into a section, a completed task is
+/// open again; moved to another day, it's no longer "This Evening". `task`: its `completedAt`,
+/// `evening` and `start`.
+#[must_use]
+pub fn item_changes(task: &Obj, changes: &Obj) -> Obj {
+    let mut out = changes.clone();
+    if changes.contains_key("section")
+        && truthy(task.get("completedAt"))
+        && !changes.contains_key("completedAt")
+    {
+        out.insert("completedAt".into(), Value::Null);
+    }
+    if let Some(v) = evening_cleared(truthy(task.get("evening")), task.get("start"), &out) {
+        out.insert("evening".into(), v);
+    }
+    out
+}
+
+/// `changeItem`: changes a task, with what that also changes ([`item_changes`]).
+///
+/// # Errors
+/// `No item …`; as [`update_item`].
+pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &Obj,
+) -> Result<()> {
+    let p = engine
+        .storage
+        .get(id)
+        .await?
+        .and_then(|r| r.payload)
+        .filter(|p| type_of(p) == "item")
+        .ok_or_else(|| fail(format!("No item {id}")))?;
+    let f = fields_of(&p);
+    let mut task = Obj::new();
+    task.insert(
+        "completedAt".into(),
+        f.get("completedAt").cloned().unwrap_or(Value::Null),
+    );
+    task.insert(
+        "evening".into(),
+        f.get("evening").cloned().unwrap_or(Value::Bool(false)),
+    );
+    task.insert(
+        "start".into(),
+        f.get("start").cloned().unwrap_or(Value::Null),
+    );
+    update_item(engine, id, item_changes(&task, changes)).await
+}
+
+/// `copiedFields`: what a copy of a task takes along: what it says and when, not its life so
+/// far. Removed checklist lines stay behind.
+#[must_use]
+pub fn copied_fields(f: &Obj) -> Obj {
+    const LEFT: [&str; 12] = [
+        "completedAt",
+        "completedBy",
+        "cancelled",
+        "createdBy",
+        "assignedBy",
+        "deletedAt",
+        "attachments",
+        "formerIds",
+        "snoozedUntil",
+        "pinnedAt",
+        "occurrence",
+        "due",
+    ];
+    let mut out: Obj = f
+        .iter()
+        .filter(|(k, _)| !LEFT.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if f.get("checklist").is_some_and(|c| truthy(Some(c))) {
+        out.insert(
+            "checklist".into(),
+            Value::Object(live_entries(f, "checklist")),
+        );
+    }
+    out
+}
+
+/// `copyFileAnew`: copies file `file_id` of list `space` under a new ID for item `item` there;
+/// a server from before new IDs (404) gets it under the same ID.
+async fn copy_file_anew<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space: &str,
+    file_id: &str,
+    item: &str,
+) -> Result<String> {
+    let id = new_id(&mut ShellRandom(&engine.shell));
+    let from = FileRef {
+        space: space.to_owned(),
+        id: file_id.to_owned(),
+    };
+    match engine.files()?.copy(&from, space, item, Some(&id)).await {
+        Ok(()) => Ok(id),
+        Err(TransportError::Http { status: 404, .. }) => {
+            engine.files()?.copy(&from, space, item, None).await?;
+            Ok(file_id.to_owned())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// `duplicateItem`: duplicates a task with its subtasks, right below it (in its section, under
+/// its parent). The copies are open, without comments; files come along when they can be
+/// copied. `next_top`: the order of the next top-level task as the caller sees it (`Some(None)`:
+/// none), which saves reading the list. Returns the copy's ID and whether files were left.
+///
+/// # Errors
+/// `No item …`; the engine's; an order key that isn't one.
+pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    next_top: Option<Option<String>>,
+) -> Result<(String, bool)> {
+    let Tree { tasks, kids, task } = tree_of(engine, id).await?;
+    let record = engine.storage.get(id).await?;
+    let (Some(record), Some(task)) = (
+        record.filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item")),
+        task,
+    ) else {
+        return Err(fail(format!("No item {id}")));
+    };
+    let f = record
+        .payload
+        .as_ref()
+        .map(fields_of)
+        .cloned()
+        .unwrap_or_default();
+    let order = str_field(&f, "order").unwrap_or("").to_owned();
+    // Where it shows: the copy goes there, before the next task after it.
+    let parent = shown_parent(&task, &|i: &str| tasks.get(i));
+    let next = match (&parent, &next_top) {
+        (None, Some(n)) if n.as_deref().is_none_or(|n| cmp_utf16(n, &order).is_gt()) => n.clone(),
+        _ => {
+            let mut around: IndexMap<String, StoredTask> = IndexMap::new();
+            if let Some(p) = &parent {
+                // Its parent's subtasks: what's above them is here already.
+                around.clone_from(&tasks);
+                for r in engine.storage.children_of(std::slice::from_ref(p)).await? {
+                    if let Some(t) = stored_task(&r) {
+                        around.insert(t.id.clone(), t);
+                    }
+                }
+            } else {
+                for r in engine.storage.by_space(&record.space_id).await? {
+                    if let Some(t) = stored_task(&r) {
+                        around.insert(t.id.clone(), t);
+                    }
+                }
+            }
+            let mut siblings: Vec<String> = around
+                .values()
+                .filter(|t| {
+                    !t.deleted
+                        && shown_parent(*t, &|i: &str| around.get(i)) == parent
+                        && cmp_utf16(str_field(&t.fields, "order").unwrap_or(""), &order).is_gt()
+                })
+                .map(|t| str_field(&t.fields, "order").unwrap_or("").to_owned())
+                .collect();
+            siblings.sort_by(|a, b| cmp_utf16(a, b));
+            siblings.into_iter().next()
+        }
+    };
+    let mut files_left = false;
+    let mut extra = Obj::new();
+    let between = order_between(Some(&order), next.as_deref()).map_err(|e| fail(e.to_string()))?;
+    extra.insert("order".into(), json!(between));
+    extra.insert("parent".into(), opt(parent.as_deref()));
+    let copy = copy_one(engine, &record.space_id, &f, &extra, &mut files_left).await?;
+    // Its subtasks, theirs and so on, depth first.
+    let mut stack: Vec<(String, String)> = kids
+        .get(id)
+        .into_iter()
+        .flatten()
+        .rev()
+        .map(|k| (k.clone(), copy.clone()))
+        .collect();
+    while let Some((kid, to)) = stack.pop() {
+        let Some(p) = engine
+            .storage
+            .get(&kid)
+            .await?
+            .and_then(|r| r.payload)
+            .filter(|p| type_of(p) == "item")
+        else {
+            continue;
+        };
+        let mut extra = Obj::new();
+        extra.insert("parent".into(), json!(to));
+        let k = copy_one(
+            engine,
+            &record.space_id,
+            fields_of(&p),
+            &extra,
+            &mut files_left,
+        )
+        .await?;
+        for g in kids.get(&kid).into_iter().flatten().rev() {
+            stack.push((g.clone(), k.clone()));
+        }
+    }
+    Ok((copy, files_left))
+}
+
+/// `copyOne` of [`duplicate_item`]: a task's copy with `extra`, its files copied anew.
+async fn copy_one<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space_id: &str,
+    values: &Obj,
+    extra: &Obj,
+    files_left: &mut bool,
+) -> Result<String> {
+    let live = live_entries(values, "attachments");
+    let copy = new_id(&mut ShellRandom(&engine.shell));
+    // Each file copied under a new ID for the copy; one that fails leaves the rest behind, the
+    // ones copied so far stay in the copy.
+    let mut attachments = Obj::new();
+    for (file_id, a) in &live {
+        match copy_file_anew(engine, space_id, file_id, &copy).await {
+            Ok(new) => {
+                attachments.insert(new, a.clone());
+            }
+            Err(_) => {
+                *files_left = true;
+                break;
+            }
+        }
+    }
+    let mut out = copied_fields(values);
+    for (k, v) in extra {
+        out.insert(k.clone(), v.clone());
+    }
+    if !attachments.is_empty() {
+        out.insert("attachments".into(), Value::Object(attachments));
+    }
+    create_item(engine, space_id, &out, Some(copy)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{AlongTask, authored_by, copied_fields, item_changes, split_end, subtasks_along};
+    use crate::merge::Obj;
+
+    fn obj(v: Value) -> Obj {
+        match v {
+            Value::Object(o) => o,
+            _ => Obj::new(),
+        }
+    }
+
+    #[test]
+    fn split_end_stores_the_end_apart() {
+        let out = split_end(&obj(
+            json!({ "repeat": { "every": 1, "unit": "day", "until": "2024-01-01" } }),
+        ));
+        assert_eq!(
+            Value::Object(out),
+            json!({ "repeat": { "every": 1, "unit": "day" }, "repeatEnd": { "until": "2024-01-01" } })
+        );
+        let out = split_end(&obj(json!({ "repeat": null, "repeatEnd": { "left": 1 } })));
+        assert_eq!(
+            Value::Object(out),
+            json!({ "repeat": null, "repeatEnd": { "left": 1 } })
+        );
+        assert_eq!(
+            split_end(&obj(json!({ "title": "x" }))),
+            obj(json!({ "title": "x" }))
+        );
+    }
+
+    #[test]
+    fn authored_by_fills_what_the_values_leave_out() {
+        let out = authored_by("me", &obj(json!({ "assignee": null, "completedAt": "x" })));
+        assert_eq!(
+            Value::Object(out),
+            json!({ "assignee": null, "completedAt": "x", "createdBy": "me", "assignedBy": null, "completedBy": "me" })
+        );
+    }
+
+    #[test]
+    fn subtasks_go_along_from_the_section_they_share() {
+        let t = |id: &str, section: Option<&str>, done: bool| AlongTask {
+            id: id.into(),
+            section: section.map(str::to_owned),
+            completed_at: done.then(|| "x".to_owned()),
+        };
+        let updates = vec![("a".to_owned(), obj(json!({ "section": "s2" })))];
+        let out = subtasks_along(
+            updates,
+            &|id| (id == "a").then(|| t("a", Some("s1"), false)),
+            &|id| match id {
+                "a" => vec![
+                    t("b", Some("s1"), false),
+                    t("c", None, false),
+                    t("d", None, true),
+                ],
+                "b" => vec![t("e", Some("s1"), false)],
+                _ => vec![],
+            },
+        );
+        let ids: Vec<&str> = out.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["a", "b", "e", "d"]);
+    }
+
+    #[test]
+    fn item_changes_reopens_and_ends_the_evening() {
+        let task =
+            obj(json!({ "completedAt": "x", "evening": true, "start": { "date": "2024-01-01" } }));
+        let out = item_changes(
+            &task,
+            &obj(json!({ "section": "s", "start": { "date": "2024-01-02" } })),
+        );
+        assert_eq!(
+            Value::Object(out),
+            json!({ "section": "s", "start": { "date": "2024-01-02" }, "completedAt": null, "evening": false })
+        );
+    }
+
+    #[test]
+    fn a_copy_leaves_its_life_behind() {
+        let f = obj(json!({
+            "title": "t", "completedAt": "x", "formerIds": ["a"],
+            "checklist": { "l1": { "t": "a", "fields": { "deletedAt": "x" } }, "l2": { "t": "a", "fields": {} } }
+        }));
+        assert_eq!(
+            Value::Object(copied_fields(&f)),
+            json!({ "title": "t", "checklist": { "l2": { "t": "a", "fields": {} } } })
+        );
+    }
+}

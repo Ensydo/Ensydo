@@ -1,18 +1,23 @@
-//! The repo layer's core (`repo/write.ts`, `repo/lists.ts`) and what it calls of `members.ts`,
-//! `repo/comments.ts` and `repo/trash.ts`, on `ensydo-kernel`'s `repo`. The engine argument is
-//! the WASM engine (`bind/sync.rs`); payloads and values cross as JSON. `now` is the host's
-//! clock, as `currentTime()` is.
+//! The repo layer's core (`repo/write.ts`, `repo/lists.ts`, `repo/items.ts`,
+//! `repo/complete.ts`) and what it calls of `members.ts`, `repo/comments.ts`, `repo/trash.ts`
+//! and `order.ts`, on `ensydo-kernel`'s `repo`. The engine argument is the WASM engine
+//! (`bind/sync.rs`); payloads and values cross as JSON. What a JS callback (`moved`, `ids`)
+//! throws reaches the caller as the same value. `now` defaults to the host's clock, as
+//! `currentDate()` does.
 
 use std::rc::Rc;
 
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::repo::{self, lists, write};
+use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, RandomIds};
+use ensydo_kernel::repo::{self, complete, lists, write};
 use ensydo_kernel::sync::engine::EngineError;
+use indexmap::IndexMap;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
-use super::sync::{Engine, SyncEngineJs, error_of, record_js};
-use crate::convert::{get, json_in, json_out, object, plain, promise};
+use super::repeat::JsZone;
+use super::sync::{Engine, SyncEngineJs, carry, error_of, record_js};
+use crate::convert::{get, json_in, json_out, object, plain, promise, resolve};
 
 /// A JS object as JSON (`null` or `undefined` throw, as TS reading a field of them does).
 fn obj_in(value: &JsValue) -> Result<Obj, JsValue> {
@@ -42,6 +47,14 @@ fn changes_in(value: &JsValue) -> Result<Obj, JsValue> {
     obj_in(value)
 }
 
+/// An object of objects (`{ [lineId]: changes }`).
+fn entries_in(value: &JsValue) -> Result<IndexMap<String, Obj>, JsValue> {
+    Ok(obj_in(value)?
+        .into_iter()
+        .map(|(k, v)| (k, v.as_object().cloned().unwrap_or_default()))
+        .collect())
+}
+
 fn obj_out(o: Obj) -> Result<JsValue, JsValue> {
     json_out(&Value::Object(o))
 }
@@ -52,7 +65,7 @@ fn opt_string(value: &JsValue) -> Option<String> {
 }
 
 /// `{ id, changes }[]`
-fn updates_in(value: &JsValue) -> Result<Vec<(String, Obj)>, JsValue> {
+fn updates_in(value: &JsValue) -> Result<Vec<items::Update>, JsValue> {
     if !js_sys::Array::is_array(value) {
         return Err(js_sys::TypeError::new("updates must be an array").into());
     }
@@ -65,6 +78,24 @@ fn updates_in(value: &JsValue) -> Result<Vec<(String, Obj)>, JsValue> {
         .collect()
 }
 
+fn updates_out(updates: Vec<items::Update>) -> Result<JsValue, JsValue> {
+    let out = js_sys::Array::new();
+    for (id, changes) in updates {
+        out.push(&object(&[
+            ("id", id.into()),
+            ("changes", obj_out(changes)?),
+        ])?);
+    }
+    Ok(out.into())
+}
+
+fn strings_out(list: &[String]) -> JsValue {
+    list.iter()
+        .map(|s| JsValue::from(s.as_str()))
+        .collect::<js_sys::Array>()
+        .into()
+}
+
 /// An array of strings, `None` for `undefined`.
 fn opt_strings(value: &JsValue) -> Option<Vec<String>> {
     js_sys::Array::is_array(value).then(|| {
@@ -73,6 +104,52 @@ fn opt_strings(value: &JsValue) -> Option<Vec<String>> {
             .filter_map(|v| v.as_string())
             .collect()
     })
+}
+
+/// A `Date` argument in ms, the host's clock when it's left out.
+fn date_ms(value: &JsValue) -> f64 {
+    if value.is_undefined() {
+        crate::host::now()
+    } else {
+        value
+            .dyn_ref::<js_sys::Date>()
+            .map_or(f64::NAN, js_sys::Date::get_time)
+    }
+}
+
+/// A time in ms, the host's clock when it's left out.
+fn time_ms(value: &JsValue) -> f64 {
+    if value.is_undefined() {
+        crate::host::now()
+    } else if value.is_null() {
+        0.0
+    } else {
+        value.as_f64().unwrap_or(f64::NAN)
+    }
+}
+
+/// A `Date` argument with no default: `undefined` throws, as TS reading it does.
+fn date_arg(value: &JsValue) -> Result<f64, JsValue> {
+    if value.is_undefined() {
+        return Err(js_sys::TypeError::new(
+            "Cannot read properties of undefined (reading 'getTime')",
+        )
+        .into());
+    }
+    Ok(date_ms(value))
+}
+
+/// An options argument destructured with a `= {}` default: `null` throws, as TS's does.
+fn options(value: &JsValue, name: &str) -> Result<JsValue, JsValue> {
+    if value.is_null() {
+        return Err(
+            js_sys::TypeError::new(&format!("Cannot destructure '{name}' as it is null.")).into(),
+        );
+    }
+    if value.is_undefined() {
+        return Ok(JsValue::UNDEFINED);
+    }
+    get(value, name)
 }
 
 /// A Promise of a repo call on the engine: its value as JS, its error as TS's.
@@ -217,6 +294,19 @@ pub fn purge_items(engine: &SyncEngineJs, ids: &JsValue) -> js_sys::Promise {
     })
 }
 
+// ---- order.ts
+
+/// `orderBetween(before, after)`
+#[wasm_bindgen(js_name = "order__orderBetween")]
+pub fn order_between(before: &JsValue, after: &JsValue) -> Result<String, JsValue> {
+    // TS's `upper` takes two `undefined`s as the same key: `undefined1`, which isn't one.
+    if before.is_undefined() && after.is_undefined() {
+        return Err(js_sys::Error::new("invalid order key: undefined1").into());
+    }
+    ensydo_kernel::order::order_between(opt_string(before).as_deref(), opt_string(after).as_deref())
+        .map_err(|e| js_sys::Error::new(&e.0).into())
+}
+
 // ---- repo/lists.ts
 
 /// `createList(engine, values, id?)`
@@ -320,5 +410,416 @@ pub fn mark_routine_lists(engine: &SyncEngineJs) -> js_sys::Promise {
     run(engine, |e| async move {
         let marked = lists::mark_routine_lists(&e).await.map_err(on(&e))?;
         Ok(marked.into())
+    })
+}
+
+// ---- repo/items.ts
+
+/// `splitEnd(values)`
+#[wasm_bindgen(js_name = "repo_items__splitEnd")]
+pub fn split_end(values: &JsValue) -> Result<JsValue, JsValue> {
+    obj_out(items::split_end(&obj_in(values)?))
+}
+
+/// `authored(engine, values)`
+#[wasm_bindgen(js_name = "repo_items__authored")]
+pub fn authored(engine: &SyncEngineJs, values: &JsValue) -> Result<JsValue, JsValue> {
+    let me = engine.engine().personal_space().to_owned();
+    obj_out(items::authored_by(&me, &obj_in(values)?))
+}
+
+/// `createItem(engine, listId, values, id?)`
+#[wasm_bindgen(js_name = "repo_items__createItem")]
+pub fn create_item(
+    engine: &SyncEngineJs,
+    list_id: String,
+    values: &JsValue,
+    id: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let values = obj_in(values)?;
+    let id = opt_string(id);
+    Ok(run(engine, |e| async move {
+        let id = items::create_item(&e, &list_id, &values, id)
+            .await
+            .map_err(on(&e))?;
+        Ok(id.into())
+    }))
+}
+
+/// `itemPayload(me, values, t)`
+#[wasm_bindgen(js_name = "repo_items__itemPayload")]
+pub fn item_payload(me: &str, values: &JsValue, t: &str) -> Result<JsValue, JsValue> {
+    obj_out(items::item_payload(me, &obj_in(values)?, t))
+}
+
+/// `updateItem(engine, id, changes)`
+#[wasm_bindgen(js_name = "repo_items__updateItem")]
+pub fn update_item(
+    engine: &SyncEngineJs,
+    id: String,
+    changes: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let changes = changes_in(changes)?;
+    Ok(run(engine, |e| async move {
+        items::update_item(&e, &id, changes).await.map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `updateItems(engine, updates, { along = true })`
+#[wasm_bindgen(js_name = "repo_items__updateItems")]
+pub fn update_items(
+    engine: &SyncEngineJs,
+    updates: &JsValue,
+    opts: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let updates = updates_in(updates)?;
+    let along = options(opts, "along")?;
+    let along = along.is_undefined() || along.is_truthy();
+    Ok(run(engine, |e| async move {
+        items::update_items(&e, updates, along)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `withSubtasksAlong(engine, updates)`
+#[wasm_bindgen(js_name = "repo_items__withSubtasksAlong")]
+pub fn with_subtasks_along(
+    engine: &SyncEngineJs,
+    updates: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let updates = updates_in(updates)?;
+    Ok(run(engine, |e| async move {
+        let out = items::with_subtasks_along(&e, updates)
+            .await
+            .map_err(on(&e))?;
+        Ok(updates_out(out).unwrap_or(JsValue::NULL))
+    }))
+}
+
+/// An `AlongTask` from JS, `None` for `undefined`.
+fn along_in(value: &JsValue) -> Option<AlongTask> {
+    if !value.is_object() {
+        return None;
+    }
+    let text = |k: &str| get(value, k).ok().and_then(|v| v.as_string());
+    Some(AlongTask {
+        id: text("id").unwrap_or_default(),
+        section: text("section"),
+        completed_at: text("completedAt"),
+    })
+}
+
+/// `subtasksAlong(updates, taskOf, kidsOf)`
+#[wasm_bindgen(js_name = "repo_items__subtasksAlong")]
+pub fn subtasks_along(
+    updates: &JsValue,
+    task_of: &js_sys::Function,
+    kids_of: &js_sys::Function,
+) -> Result<JsValue, JsValue> {
+    let list = updates_in(updates)?;
+    let thrown: std::cell::RefCell<Option<JsValue>> = std::cell::RefCell::new(None);
+    let call = |f: &js_sys::Function, id: &str| match f.call1(&JsValue::UNDEFINED, &id.into()) {
+        Ok(v) => v,
+        Err(e) => {
+            thrown.borrow_mut().get_or_insert(e);
+            JsValue::UNDEFINED
+        }
+    };
+    let out = items::subtasks_along(list, &|id| along_in(&call(task_of, id)), &|id| {
+        let v = call(kids_of, id);
+        if js_sys::Array::is_array(&v) {
+            js_sys::Array::from(&v)
+                .iter()
+                .filter_map(|k| along_in(&k))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    });
+    if let Some(e) = thrown.into_inner() {
+        return Err(e);
+    }
+    updates_out(out)
+}
+
+/// `updateChecklist(engine, id, changes, now = currentTime())`
+#[wasm_bindgen(js_name = "repo_items__updateChecklist")]
+pub fn update_checklist(
+    engine: &SyncEngineJs,
+    id: String,
+    changes: &JsValue,
+    now: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let changes = entries_in(changes)?;
+    let now = time_ms(now);
+    Ok(run(engine, |e| async move {
+        items::update_checklist(&e, &id, &changes, now)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `deleteItem(engine, id)`
+#[wasm_bindgen(js_name = "repo_items__deleteItem")]
+pub fn delete_item(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, |e| async move {
+        items::delete_item(&e, &id, now).await.map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
+/// `CopyIds` from JS: `(oldId, underId) => Promise<string>`.
+struct JsIds {
+    f: JsValue,
+    engine: Rc<Engine>,
+}
+
+impl CopyIds for JsIds {
+    async fn copy_id(&mut self, old_id: &str, under_id: &str) -> repo::Result<String> {
+        let Some(f) = self.f.dyn_ref::<js_sys::Function>() else {
+            let thrown = js_sys::TypeError::new("ids is not a function");
+            return Err(carry(&self.engine, thrown.into()));
+        };
+        let called = f.call2(&JsValue::UNDEFINED, &old_id.into(), &under_id.into());
+        match resolve(called.map_err(|e| carry(&self.engine, e))?).await {
+            Ok(v) => Ok(v.as_string().unwrap_or_default()),
+            Err(e) => Err(carry(&self.engine, e)),
+        }
+    }
+}
+
+/// `moved` of moveTree from JS (or none).
+struct JsMoved {
+    f: Option<js_sys::Function>,
+    engine: Rc<Engine>,
+}
+
+impl Moved for JsMoved {
+    async fn moved(&mut self, from: &str, to: &str) -> repo::Result<()> {
+        let Some(f) = &self.f else {
+            return Ok(());
+        };
+        let called = f.call2(&JsValue::UNDEFINED, &from.into(), &to.into());
+        resolve(called.map_err(|e| carry(&self.engine, e))?)
+            .await
+            .map_err(|e| carry(&self.engine, e))?;
+        Ok(())
+    }
+}
+
+/// `moveItem(engine, id, listId, members?)`
+#[wasm_bindgen(js_name = "repo_items__moveItem")]
+pub fn move_item(
+    engine: &SyncEngineJs,
+    id: String,
+    list_id: String,
+    members: &JsValue,
+) -> js_sys::Promise {
+    let members = opt_strings(members);
+    run(engine, |e| async move {
+        let copy = items::move_item(&e, &id, &list_id, members.as_deref())
+            .await
+            .map_err(on(&e))?;
+        Ok(copy.into())
+    })
+}
+
+/// `descendantIds(engine, id)`
+#[wasm_bindgen(js_name = "repo_items__descendantIds")]
+pub fn descendant_ids(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let ids = items::descendant_ids(&e, &id).await.map_err(on(&e))?;
+        Ok(strings_out(&ids))
+    })
+}
+
+/// `trashTree(engine, id)`
+#[wasm_bindgen(js_name = "repo_items__trashTree")]
+pub fn trash_tree(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, |e| async move {
+        let ids = items::trash_tree(&e, &id, now).await.map_err(on(&e))?;
+        Ok(strings_out(&ids))
+    })
+}
+
+/// `moveTree(engine, id, listId, parent = null, moved?, members?, ids = randomIds)`
+#[wasm_bindgen(js_name = "repo_items__moveTree")]
+pub fn move_tree(
+    engine: &SyncEngineJs,
+    id: String,
+    list_id: String,
+    parent: &JsValue,
+    moved: JsValue,
+    members: &JsValue,
+    ids: JsValue,
+) -> js_sys::Promise {
+    let parent = opt_string(parent);
+    let members = opt_strings(members);
+    let moved = moved.dyn_into::<js_sys::Function>().ok();
+    let ids = (!ids.is_undefined()).then_some(ids);
+    run(engine, |e| async move {
+        let mut moved = JsMoved {
+            f: moved,
+            engine: e.clone(),
+        };
+        let copy = match ids {
+            Some(f) => {
+                let mut ids = JsIds {
+                    f,
+                    engine: e.clone(),
+                };
+                items::move_tree(
+                    &e,
+                    &id,
+                    &list_id,
+                    parent.as_deref(),
+                    &mut moved,
+                    members.as_deref(),
+                    &mut ids,
+                )
+                .await
+            }
+            None => {
+                let mut ids = RandomIds(&e.shell);
+                items::move_tree(
+                    &e,
+                    &id,
+                    &list_id,
+                    parent.as_deref(),
+                    &mut moved,
+                    members.as_deref(),
+                    &mut ids,
+                )
+                .await
+            }
+        }
+        .map_err(on(&e))?;
+        Ok(copy.into())
+    })
+}
+
+/// `itemChanges(task, changes)`
+#[wasm_bindgen(js_name = "repo_items__itemChanges")]
+pub fn item_changes(task: &JsValue, changes: &JsValue) -> Result<JsValue, JsValue> {
+    obj_out(items::item_changes(&obj_in(task)?, &obj_in(changes)?))
+}
+
+/// `changeItem(engine, id, changes)`
+#[wasm_bindgen(js_name = "repo_items__changeItem")]
+pub fn change_item(
+    engine: &SyncEngineJs,
+    id: String,
+    changes: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let changes = changes_in(changes)?;
+    Ok(run(engine, |e| async move {
+        items::change_item(&e, &id, &changes)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `copiedFields(fields)`
+#[wasm_bindgen(js_name = "repo_items__copiedFields")]
+pub fn copied_fields(fields: &JsValue) -> Result<JsValue, JsValue> {
+    obj_out(items::copied_fields(&obj_in(fields)?))
+}
+
+/// `duplicateItem(engine, id, { next })`: `{ id, filesLeft }`.
+#[wasm_bindgen(js_name = "repo_items__duplicateItem")]
+pub fn duplicate_item(
+    engine: &SyncEngineJs,
+    id: String,
+    opts: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let n = options(opts, "next")?;
+    let next = (!n.is_undefined()).then(|| n.as_string());
+    Ok(run(engine, |e| async move {
+        let (copy, files_left) = items::duplicate_item(&e, &id, next).await.map_err(on(&e))?;
+        Ok(
+            object(&[("id", copy.into()), ("filesLeft", files_left.into())])
+                .unwrap_or(JsValue::NULL),
+        )
+    }))
+}
+
+// ---- repo/complete.ts
+
+/// `completeItem(engine, id, now = currentDate(), cancelled = false)`: the copy's ID or `null`.
+#[wasm_bindgen(js_name = "repo_complete__completeItem")]
+pub fn complete_item(
+    engine: &SyncEngineJs,
+    id: String,
+    now: &JsValue,
+    cancelled: &JsValue,
+) -> js_sys::Promise {
+    let now = date_ms(now);
+    let cancelled = cancelled.is_truthy();
+    run(engine, |e| async move {
+        let copy = complete::complete_item(&e, &id, now, cancelled, &JsZone)
+            .await
+            .map_err(on(&e))?;
+        Ok(copy.map_or(JsValue::NULL, JsValue::from))
+    })
+}
+
+/// `completeChanges(fields, now, cancelled = false)`: `{ changes, copy }`.
+#[wasm_bindgen(js_name = "repo_complete__completeChanges")]
+pub fn complete_changes(
+    fields: &JsValue,
+    now: &JsValue,
+    cancelled: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let (changes, copy) = complete::complete_changes(
+        &obj_in(fields)?,
+        date_arg(now)?,
+        cancelled.is_truthy(),
+        &JsZone,
+    )
+    .map_err(|e| plain(e.to_string()))?;
+    object(&[("changes", obj_out(changes)?), ("copy", copy.into())])
+}
+
+/// `skipChanges(fields, now)`: the changes or `null`.
+#[wasm_bindgen(js_name = "repo_complete__skipChanges")]
+pub fn skip_changes(fields: &JsValue, now: &JsValue) -> Result<JsValue, JsValue> {
+    let changes = complete::skip_changes(&obj_in(fields)?, date_arg(now)?, &JsZone)
+        .map_err(|e| plain(e.to_string()))?;
+    changes.map_or(Ok(JsValue::NULL), obj_out)
+}
+
+/// `undoComplete(engine, id, before, copy)`
+#[wasm_bindgen(js_name = "repo_complete__undoComplete")]
+pub fn undo_complete(
+    engine: &SyncEngineJs,
+    id: String,
+    before: &JsValue,
+    copy: String,
+) -> Result<js_sys::Promise, JsValue> {
+    let before = obj_in(before)?;
+    Ok(run(engine, |e| async move {
+        complete::undo_complete(&e, &id, &before, &copy)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `skipItem(engine, id, now = currentDate())`
+#[wasm_bindgen(js_name = "repo_complete__skipItem")]
+pub fn skip_item(engine: &SyncEngineJs, id: String, now: &JsValue) -> js_sys::Promise {
+    let now = date_ms(now);
+    run(engine, |e| async move {
+        let skipped = complete::skip_item(&e, &id, now, &JsZone)
+            .await
+            .map_err(on(&e))?;
+        Ok(skipped.into())
     })
 }
