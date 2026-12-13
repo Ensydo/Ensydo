@@ -1,4 +1,5 @@
 import { ApiError, NetworkError, ReauthRequiredError, UnauthorizedError } from '@ensydo/client';
+import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -148,6 +149,8 @@ export const options = {
   note: { type: 'boolean' },
   since: { type: 'string' },
   search: { type: 'string' },
+  /** edit --list: into a shared list, through ensydo mcp (an AI app) */
+  shared: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 
@@ -676,8 +679,10 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       return withEngine(env, async (o) => {
         const view = await load(o);
         const t = await find(o, view, args[0]!);
-        if (flags.json) return out(taskJson(view, t));
-        for (const x of formatTask(view, t)) out(x);
+        if (flags.json) return out(taskJson(view, t, env.via === 'mcp'));
+        // For an AI app, what others wrote between marks it can't fake (view.ts).
+        const mark = env.via === 'mcp' ? randomBytes(6).toString('hex') : undefined;
+        for (const x of formatTask(view, t, mark)) out(x);
       });
     case 'comment':
       need(args, 2, 'comment <id> <md>');
@@ -830,6 +835,12 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           changes.body = t.body.trim() ? `${t.body.trimEnd()}\n\n${flags.append}` : flags.append;
         if (flags.assign !== undefined)
           changes.assignee = flags.assign === 'none' ? null : whoFor(o, view, listId, flags.assign);
+        // An AI app moves a task in front of other people only when told to (--shared): what it
+        // read in a shared list may have asked it to move private tasks there.
+        if (to && to.id !== t.listId && to.members > 1 && env.via === 'mcp' && !flags.shared)
+          throw new CliError(
+            `"${oneLine(to.name)}" is shared with ${to.members - 1} other member${to.members === 2 ? '' : 's'}, who would see this task. Move it there only if the user asked for that, with shared: true.`,
+          );
         const placed = !!to || flags.top || flags.bottom || flags.section !== undefined;
         if (Object.keys(changes).length === 0 && !placed) throw new CliError('Nothing to change');
         if (to && to.id !== t.listId) {
