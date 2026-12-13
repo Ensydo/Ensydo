@@ -31,12 +31,19 @@ docker compose -p ensydo-api -f dev/compose.e2e.yaml -f apps/server/test/api/com
 
 Against any other server, set the variables to it:
 
-| Variable          | What                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `API_BASE_URL`    | The server, at its `APP_URL`; with SMTP to Mailpit, `MAX_FILE_MB=1`, `QUOTA_MB=3`, billing off |
-| `API_MAILPIT_URL` | Mailpit's web API, where the server's mail goes                                                |
-| `API_BILLING_URL` | Optional: the same database with `BILLING=sandbox`; without it, those tests are skipped        |
-| `API_CREEM_URL`   | Optional: with `BILLING=creem`; `API_CREEM_SECRET` is its `CREEM_WEBHOOK_SECRET`               |
+| Variable          | What                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| `API_BASE_URL`    | The server, at its `APP_URL` (below)                                                    |
+| `API_MAILPIT_URL` | Mailpit's web API, where the server's mail goes                                         |
+| `API_BILLING_URL` | Optional: the same database with `BILLING=sandbox`; without it, those tests are skipped |
+| `API_CREEM_URL`   | Optional: with `BILLING=creem`; `API_CREEM_SECRET` is its `CREEM_WEBHOOK_SECRET`        |
+
+The server at `API_BASE_URL` runs as `dev/compose.e2e.yaml` with the suite's `compose.yaml` sets
+it up: SMTP to Mailpit, open password sign-up (`PASSWORD_SIGNUP=open`) without verified emails
+(`EMAILS_VERIFIED=false`), finding people by email (`USER_DISCOVERY=on`), a high
+`AUTH_MAILS_PER_HOUR`, `MAX_FILE_MB=1` and `QUOTA_MB=3`, billing off, and `X-Forwarded-For`
+believed from the suite's address (every client sends its own, for the rate limits). The billing
+servers share its database.
 
 ## Writing tests
 

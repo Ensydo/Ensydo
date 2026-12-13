@@ -172,10 +172,14 @@ describe('sync', () => {
       rec(list, list, 'list'),
     ]);
     expect(pushed.conflicts).toEqual([]);
-    expect(pushed.accepted.map((a) => [a.space_id, a.id])).toEqual([
-      [c.userId, key],
-      [list, list],
-    ]);
+    // In any order: the protocol doesn't promise one.
+    expect(pushed.accepted.map((a) => [a.space_id, a.id])).toEqual(
+      expect.arrayContaining([
+        [c.userId, key],
+        [list, list],
+      ]),
+    );
+    expect(pushed.accepted).toHaveLength(2);
 
     const pulled = await pullRecords(c);
     expect(pulled.spaces).toEqual(

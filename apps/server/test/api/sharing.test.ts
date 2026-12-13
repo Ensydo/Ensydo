@@ -296,7 +296,7 @@ describe('sharing lists', () => {
     // Cy leaves: before, nothing marked it, and no new key shut him out.
     expect(await remove(cy, cy.id)).toBe(204);
     const left = (await mark())!;
-    expect(left > removed).toBe(true);
+    expect(left).not.toBe(removed); // a new mark (opaque to clients)
     expect(await clear(left)).toBe(204);
 
     // A withdrawn invitation: Dan could open it.
@@ -358,7 +358,8 @@ describe('sharing lists', () => {
     // An invitation: Bob's shares tag changes; a write to the list changes neither tag.
     await ann.json(`/api/spaces/${list}/shares`, 'POST', { to: bob.id, kind: 'invite', sealed });
     const invited = await tags(bob);
-    expect(invited.shares).toMatch(/^[0-9a-f]{12}$/);
+    expect(invited.shares).toEqual(expect.any(String)); // opaque: only whether it changed counts
+    expect(invited.shares).not.toBe('');
     await ann.json('/api/sync/push', 'POST', { records: [rec(list, randomUUID())] });
     expect(await tags(bob)).toEqual(invited);
     expect((await tags(ann)).members).toBe(alone);
