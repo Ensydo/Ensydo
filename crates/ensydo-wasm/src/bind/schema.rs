@@ -1,4 +1,4 @@
-//! `schema.ts`: `parsePayload`, on `ensydo_types::payload`.
+//! `schema.ts`: `parsePayload`, on `ensydo_types::payload`, and `isPersonalOnly`, on `ensydo-kernel`'s `schema`.
 
 use ensydo_types::payload::{PAYLOAD_SCHEMA, PayloadError, parse_payload as parse};
 use wasm_bindgen::prelude::*;
@@ -64,4 +64,11 @@ pub fn parse_payload(raw: &JsValue) -> Result<JsValue, JsValue> {
         )),
         Err(PayloadError::Invalid(e)) => Err(vali_error(&e.to_string())),
     }
+}
+
+/// `schema.ts` `isPersonalOnly`
+#[wasm_bindgen(js_name = "schema__isPersonalOnly")]
+#[must_use]
+pub fn is_personal_only(kind: &str) -> bool {
+    ensydo_kernel::schema::is_personal_only(kind)
 }

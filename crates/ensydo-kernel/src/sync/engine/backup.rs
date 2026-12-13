@@ -19,6 +19,7 @@ use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
 use crate::merge::{Obj, max_t, merge_payloads, payloads_equal};
 use crate::record_crypto::{RecordAddress, encrypt_json};
+use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
@@ -156,35 +157,6 @@ fn b64(text: &str) -> Result<Zeroizing<Vec<u8>>> {
     from_base64(text)
         .map(Zeroizing::new)
         .map_err(|e| EngineError::Other(e.to_string()))
-}
-
-/// `isPersonalOnly` (`schema.ts`): record types that only live in the user's personal space
-/// (`PERSONAL_ONLY[type] ?? false`: a type not in the table is not).
-fn is_personal_only(kind: &str) -> bool {
-    matches!(
-        kind,
-        "key"
-            | "settings"
-            | "contact"
-            | "agent"
-            | "placement"
-            | "owner"
-            | "invited"
-            | "expected"
-            | "viewLink"
-            | "read"
-            | "follow"
-            | "seen"
-            | "looked"
-            | "reminderSeen"
-            | "device"
-            | "notify"
-            | "habitPrefs"
-            | "habitCategory"
-            | "calendar"
-            | "filter"
-            | "template"
-    )
 }
 
 /// The `swap` of `renameRecord` and `moveRecord`: every string value that is a key of `map`
