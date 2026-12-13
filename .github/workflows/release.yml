@@ -23,6 +23,7 @@
 #   code (pnpm install, Gradle), so none of them gets a secret or a write permission: the Android
 #   keys only reach `android-sign`, which installs and builds nothing, the AMO key `extension-sign`,
 #   which installs only the extension's own tools; only `attach` writes (github-workflows.test.ts).
+#   Signing waits for the tag, so a commit the gates turn down gets no signed file.
 #   **A partial release** (`attach` red after the tag) is repaired with "Re-run failed jobs"
 #   on that run within the artifacts' 3 days; a new run would find nothing to release.
 #
@@ -674,8 +675,11 @@ jobs:
   # the upload key for the bundles (without it, no AAB). The keys only ever reach this job, which
   # installs and builds nothing: the JDK's jarsigner, and apksigner and zipalign from Google's
   # build-tools, fetched fresh (the tools zip pinned by checksum, as in `android`).
+  # Only after the tag: a commit the gates turned down gets no signed app. A dry run signs and
+  # checks but keeps the files (artifacts of a public repo can be downloaded by anyone).
   android-sign:
-    needs: [version, android]
+    needs: [version, android, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -722,6 +726,7 @@ jobs:
         run: BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" bash apps/android/scripts/sign.sh unsigned signed
 
       - name: Upload the signed files
+        if: ${{ env.DRY == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
@@ -782,9 +787,15 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
 
+      # The build runs beside the gates, before `tag` makes vX.Y.Z: a local tag gives git describe
+      # this release (X.Y.Z.0), not the previous one plus commits.
       - name: Build
+        env:
+          SHA: ${{ needs.version.outputs.sha }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           git config --global --add safe.directory "$PWD"
+          git tag -f "$TAG" "$SHA"
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter @ensydo/extension build
@@ -804,8 +815,10 @@ jobs:
 
   # The .xpi: the Firefox build signed by Mozilla (unlisted), only with the AMO secrets. Apart from
   # the build, with only the extension's own tools installed (web-ext), not the workspace's.
+  # Only after the tag: AMO takes each version once, so a turned-down commit mustn't use it up.
   extension-sign:
-    needs: [version, extension]
+    needs: [version, extension, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.extension.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -977,6 +990,9 @@ jobs:
       contents: write
     container:
       image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    # play uploads what this attached: the Android app, even when another build's step failed.
+    outputs:
+      android: ${{ steps.android.outputs.attached }}
     env:
       SHA: ${{ needs.version.outputs.sha }}
       TAG: ${{ needs.version.outputs.tag }}
@@ -989,16 +1005,19 @@ jobs:
 
       # First: the server offers the release to phones once it has an APK.
       - name: Download the Android app
-        if: ${{ !cancelled() && needs.android-sign.result == 'success' }}
+        if: ${{ !cancelled() && needs.android-sign.result == 'success' && env.DRY == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android
           path: release-files/android
       - name: Attach the Android app
-        if: ${{ !cancelled() && needs.android-sign.result == 'success' }}
+        id: android
+        if: ${{ !cancelled() && needs.android-sign.result == 'success' && env.DRY == '' }}
         env:
           TOKEN: ${{ github.token }}
-        run: node packages/release/src/gh-release.ts attach "$TAG" release-files/android/*
+        run: |
+          node packages/release/src/gh-release.ts attach "$TAG" release-files/android/*
+          echo "attached=true" >> "$GITHUB_OUTPUT"
 
       - name: Download the CLI
         if: ${{ !cancelled() && needs.cli.result == 'success' }}
@@ -1078,8 +1097,8 @@ jobs:
   # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files). After the
   # Android app's attach, whatever else `attach` had to leave out.
   play:
-    needs: [version, android-sign, attach]
-    if: ${{ !cancelled() && needs.android-sign.result == 'success' && (needs.attach.result == 'success' || needs.attach.result == 'failure') && inputs.dry != 'true' }}
+    needs: [version, attach]
+    if: ${{ !cancelled() && needs.attach.outputs.android == 'true' && inputs.dry != 'true' }}
     concurrency:
       group: play
     runs-on: ubuntu-latest
