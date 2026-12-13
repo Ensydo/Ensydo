@@ -12,6 +12,8 @@ import {
   RateLimiter,
   SharedLimiter,
   startRateLimitSweep,
+  WIDE_FACTOR,
+  wideKey,
 } from '../src/limits';
 import { LoginThrottle, Slots } from '../src/passwords';
 import { TEST_APP_URL, testConfig, testDataKey } from './env';
@@ -133,6 +135,34 @@ describe('rate limits', () => {
     expect(limitKey('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
     expect(limitKey('64:ff9b::203.0.113.7')).toBe('64:ff9b:0:0::/64');
     expect(limitKey('not an ip')).toBe('not an ip');
+  });
+
+  it('also counts an IPv6 client by its /48, looser than by its /64', async () => {
+    expect(wideKey('2001:db8:1:2::/64')).toBe('2001:db8:1::/48');
+    expect(wideKey('203.0.113.7')).toBeUndefined();
+    expect(wideKey('203.0.113.7|a@example.test')).toBeUndefined();
+    expect(wideKey('2001:db8:1:2::/64|a@example.test')).toBeUndefined();
+    const net = (i: number) => limitKey(`2001:db8:1:${i.toString(16)}::1`);
+    const shared = new SharedLimiter(new MemoryCounter(), 'w', 2, 60_000);
+    const throttle = new LoginThrottle(new MemoryCounter(), 'w', 2, 60_000);
+    for (const limiter of [shared, throttle]) {
+      // Each /64 gets its own two, until the /48 has had WIDE_FACTOR times that.
+      for (let i = 0; i < WIDE_FACTOR; i++)
+        expect([await limiter.take(net(i)), await limiter.take(net(i))]).toEqual([true, true]);
+      expect(await limiter.take(net(WIDE_FACTOR))).toBe(false);
+      expect(await limiter.take(net(0xffff))).toBe(false);
+      // Another /48 and IPv4 aren't affected.
+      expect(await limiter.take(limitKey('2001:db8:2:1::1'))).toBe(true);
+      expect(await limiter.take('203.0.113.7')).toBe(true);
+    }
+    expect(await throttle.blocked(net(WIDE_FACTOR))).toBe(true);
+    // A refused take isn't counted, a refund gives the /48's back too.
+    await throttle.refund(net(0));
+    expect(await throttle.blocked(net(WIDE_FACTOR))).toBe(false);
+    expect(await throttle.take(net(WIDE_FACTOR))).toBe(true);
+    // One success starts the /64's count over, not the /48's.
+    await throttle.succeed(net(0));
+    expect(await throttle.take(net(0))).toBe(false);
   });
 
   it('throttles: take counts before the check, refund gives it back', async () => {
@@ -456,5 +486,71 @@ describe('writes with the session cookie from other pages', () => {
       body: JSON.stringify({ errors: [] }),
     });
     expect(cross.status).toBe(403);
+  });
+});
+
+describe('login device tokens', () => {
+  const counter = new MemoryCounter();
+  const withCounter = createApp({ config: testConfig, sql, counter });
+  const login = (mail: string, password: string, ip: string, device?: string) =>
+    withCounter.request('http://app.test/api/auth/password/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+      body: JSON.stringify({ email: mail, password, ...(device ? { device } : {}) }),
+    });
+  /** Failed logins spread over many addresses have used up the address's limit. */
+  const lockedOut = (mail: string) => counter.add(`login-email:${mail}`, 60 * 60_000, 100);
+
+  it('let a device that signed in before past the per-address limit on failed logins', async () => {
+    const mail = email();
+    const up = await new Client(withCounter).json('/api/auth/password/signup', 'POST', {
+      email: mail,
+      password: 'hunter22',
+    });
+    const { device } = (await up.json()) as { device: string };
+    expect(device).toEqual(expect.any(String));
+    await lockedOut(mail);
+    expect((await login(mail, 'hunter22', '203.0.113.30')).status).toBe(429);
+    const ok = await login(mail, 'hunter22', '203.0.113.31', device);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ device });
+    // Not a made-up token, nor another address's.
+    const other = email();
+    await new Client(withCounter).json('/api/auth/password/signup', 'POST', {
+      email: other,
+      password: 'hunter22',
+    });
+    await lockedOut(other);
+    for (const token of [device, `${device.split('.')[0]}.x`, 'x'])
+      expect((await login(other, 'hunter22', '203.0.113.32', token)).status).toBe(429);
+  });
+
+  it('gives a device its token at login, and still counts its failures per address and IP', async () => {
+    const mail = email();
+    await new Client(withCounter).json('/api/auth/password/signup', 'POST', {
+      email: mail,
+      password: 'hunter22',
+    });
+    const { device } = (await (await login(mail, 'hunter22', '203.0.113.33')).json()) as {
+      device: string;
+    };
+    for (let i = 0; i < 10; i++)
+      expect((await login(mail, 'wrong-pass', '203.0.113.34', device)).status).toBe(401);
+    expect((await login(mail, 'hunter22', '203.0.113.34', device)).status).toBe(429);
+    await lockedOut(mail);
+    expect((await login(mail, 'hunter22', '203.0.113.35', device)).status).toBe(200);
+  });
+
+  it("counts a device's failed logins per token, from anywhere", async () => {
+    const mail = email();
+    const up = await new Client(withCounter).json('/api/auth/password/signup', 'POST', {
+      email: mail,
+      password: 'hunter22',
+    });
+    const { device } = (await up.json()) as { device: string };
+    await lockedOut(mail);
+    for (let i = 0; i < 20; i++)
+      expect((await login(mail, 'wrong-pass', `198.51.100.${i + 100}`, device)).status).toBe(401);
+    expect((await login(mail, 'hunter22', '198.51.100.200', device)).status).toBe(429);
   });
 });

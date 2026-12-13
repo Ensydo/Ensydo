@@ -76,6 +76,7 @@ import {
   verifyLogin,
 } from '../passwords';
 import { clearSessionCookie, setSessionCookie } from '../session-cookie';
+import { isLoginDevice, newLoginDevice } from '../login-devices';
 import { ANDROID_PACKAGE, discoveryOn, provesEmails } from '../config';
 import { emailLookup, withEmails } from '../data-key';
 import type { Sql } from '../db';
@@ -162,11 +163,14 @@ const PasswordLoginSchema = v.object({
   oldPassword: v.optional(v.pipe(v.string(), v.maxLength(1024))),
   /** The Android app: answer with the token instead of a cookie. */
   app: v.optional(v.boolean()),
+  /** This device's token for the address (login-devices.ts), from an earlier login or sign-up */
+  device: v.optional(v.pipe(v.string(), v.maxLength(128))),
 });
 const SignupSchema = v.object({
   ...PasswordLoginSchema.entries,
   password: NewPasswordSchema,
   oldPassword: v.optional(v.never()),
+  device: v.optional(v.never()),
   kdf: v.optional(LoginKdfSchema),
   /** The language of the confirmation email */
   locale: v.optional(LocaleSchema),
@@ -333,6 +337,8 @@ export function authRoutes({
   };
   const ipFailures = new LoginThrottle(counter, 'login-ip', 50, 15 * 60_000);
   const emailFailures = new LoginThrottle(counter, 'login-email', 100, HOUR);
+  /** Failed logins per device token (login-devices.ts), from anywhere: in place of emailFailures */
+  const deviceFailures = new LoginThrottle(counter, 'login-device', 20, HOUR);
   /** Two-step codes per account, across its login attempts: 10 per 15 minutes (nLGOWYoo) */
   const codeFailures = new LoginThrottle(counter, 'two-step-code');
   /** Code emails per address and per account (nLGOWYoo): a few, not a way to flood an inbox. */
@@ -418,9 +424,6 @@ export function authRoutes({
   const passkeysOn =
     config.appUrl.protocol === 'https:' ||
     (config.passkeyRpId ?? config.appUrl.hostname) === 'localhost';
-
-  const sessionResponse = (c: Context, token: string, app: boolean | undefined) =>
-    c.json(sessionAnswer(c, token, app, secure), 200);
 
   /**
    * Where an app's sign-in through the browser goes afterwards: the Android app, the browser
@@ -549,7 +552,10 @@ export function authRoutes({
             c.req.header('user-agent') ?? null,
             fromExtension(c.req.header('origin')),
           );
-          return sessionResponse(c, token, app);
+          return c.json(
+            { ...sessionAnswer(c, token, app, secure), device: newLoginDevice(email) },
+            200,
+          );
         },
       )
 
@@ -604,24 +610,24 @@ export function authRoutes({
           )
             return c.json({ error: 'too_many_attempts' }, 429);
           const lang = locale ?? 'en';
-          // After the answer (setImmediate): how long building and sending a mail takes
-          // shouldn't tell whether the account exists.
-          if (await findPasswordUser(sql, email))
-            setImmediate(
-              () =>
-                void emailHaveAccount(mail, config.appUrl, email, lang).catch((err: unknown) =>
-                  console.warn('have-account email failed:', (err as Error).message),
+          // After the answer (setImmediate): how long storing a code and building and sending a
+          // mail take shouldn't tell whether the account exists. Both ways only look it up first.
+          const exists = !!(await findPasswordUser(sql, email));
+          setImmediate(
+            () =>
+              void (
+                exists
+                  ? emailHaveAccount(mail, config.appUrl, email, lang)
+                  : createEmailCode(sql, 'signup', email, null).then((code) =>
+                      emailCode(mail, config.appUrl, email, code, 'signup', lang),
+                    )
+              ).catch((err: unknown) =>
+                console.warn(
+                  `${exists ? 'have-account' : 'code'} email failed:`,
+                  (err as Error).message,
                 ),
-            );
-          else {
-            const code = await createEmailCode(sql, 'signup', email, null);
-            setImmediate(
-              () =>
-                void emailCode(mail, config.appUrl, email, code, 'signup', lang).catch(
-                  (err: unknown) => console.warn('code email failed:', (err as Error).message),
-                ),
-            );
-          }
+              ),
+          );
           return c.body(null, 204);
         },
       )
@@ -695,16 +701,20 @@ export function authRoutes({
         bodyLimit({ maxSize: 4096 }),
         vValidator('json', PasswordLoginSchema),
         async (c) => {
-          const { email, password, oldPassword, app } = c.req.valid('json');
+          const { email, password, oldPassword, app, device } = c.req.valid('json');
           const ip = clientIp(c) ?? 'unknown';
           const pair = `${ip}|${email}`;
           // Counted before argon2 runs (each take counts first, then checks): concurrent requests
           // can't all get past the check before the first failure lands. A success gives it back.
-          const limits = [
+          // A device that signed in to the address before counts its failures per device token
+          // instead of per address, so failures from elsewhere can't lock its owner out
+          // (login-devices.ts).
+          const known = isLoginDevice(email, device);
+          const limits: [LoginThrottle, string][] = [
             [throttle, pair],
             [ipFailures, ip],
-            [emailFailures, email],
-          ] as const;
+            known && device ? [deviceFailures, device] : [emailFailures, email],
+          ];
           const taken = await Promise.all(limits.map(([t, key]) => t.take(key)));
           const refund = () =>
             Promise.all(limits.map(([t, key], i) => (taken[i] ? t.refund(key) : undefined)));
@@ -727,15 +737,17 @@ export function authRoutes({
           await throttle.succeed(pair);
           // Two-step sign-in on (nLGOWYoo): no session yet, the code comes first (POST
           // /auth/two-step with this token).
+          // The password was right: this device gets a token for the address either way.
+          const fresh = known && device ? device : newLoginDevice(email);
           if (await twoStepOn(sql, user.id))
-            return c.json({ twoStep: await createChallenge(sql, user.id) }, 200);
+            return c.json({ twoStep: await createChallenge(sql, user.id), device: fresh }, 200);
           const token = await createSession(
             sql,
             user.id,
             c.req.header('user-agent') ?? null,
             fromExtension(c.req.header('origin')),
           );
-          return sessionResponse(c, token, app);
+          return c.json({ ...sessionAnswer(c, token, app, secure), device: fresh }, 200);
         },
       )
 

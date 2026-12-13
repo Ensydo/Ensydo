@@ -562,6 +562,46 @@ function storedSignupRef(): string | undefined {
   }
 }
 
+/** Where the login device tokens are kept: `{ [email]: token }` (newest last, a few). */
+const DEVICES_KEY = 'ensydo:login-devices';
+
+/**
+ * This device's token for `email` from an earlier login or sign-up: with it, failed logins from
+ * elsewhere can't lock this device out of the account (the server's login-devices.ts).
+ */
+function loginDevice(email: string): string | undefined {
+  try {
+    const all = JSON.parse(localStorage.getItem(DEVICES_KEY) ?? '{}') as Record<string, unknown>;
+    const token = all[email.toLowerCase()];
+    return typeof token === 'string' ? token : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Drops `email`'s device token (its account was deleted). */
+export function forgetLoginDevice(email: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DEVICES_KEY) ?? '{}') as Record<string, string>;
+    delete all[email.toLowerCase()];
+    localStorage.setItem(DEVICES_KEY, JSON.stringify(all));
+  } catch {
+    // Nothing kept.
+  }
+}
+
+function keepLoginDevice(email: string, token: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DEVICES_KEY) ?? '{}') as Record<string, string>;
+    delete all[email.toLowerCase()];
+    all[email.toLowerCase()] = token;
+    const kept = Object.entries(all).slice(-5);
+    localStorage.setItem(DEVICES_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // No storage: the per-address limit applies, as on a new device.
+  }
+}
+
 /**
  * Logs in (or signs up) with email and password. On the web the server sets the session cookie;
  * the app gets its token back. Returns why it failed, if it did; `params` are what the account's
@@ -596,6 +636,7 @@ export async function passwordLogin(
     if (typeof fresh === 'string') return fresh;
     const { keys, kdf } = fresh;
     return sent(
+      email,
       client.api.auth.password.signup.$post({
         json: {
           email,
@@ -612,15 +653,18 @@ export async function passwordLogin(
       params,
     );
   }
+  const device = loginDevice(email);
   for (let attempt = 0; ; attempt++) {
     const keys = await loginKeysInWorker(email, password, params);
     const result = await sent(
+      email,
       client.api.auth.password.login.$post({
         json: {
           email,
           password: keys.authKey,
           ...(isBundled ? { app: true } : {}),
           ...(keys.old ? { oldPassword: keys.old.authKey } : {}),
+          ...(device ? { device } : {}),
         },
       }),
       keys,
@@ -638,6 +682,7 @@ export async function passwordLogin(
 
 /** A sign-up's or login's answer, with the keys it was made with. */
 async function sent(
+  email: string,
   request: Promise<Response>,
   keys: LoginKeys,
   params: LoginParams,
@@ -647,7 +692,13 @@ async function sent(
   try {
     const res: Response = await call(request);
     if (!res.ok) return passwordError(res);
-    return { ...((await res.json()) as { token?: string; twoStep?: string }), keys, params };
+    const { device, ...answer } = (await res.json()) as {
+      token?: string;
+      twoStep?: string;
+      device?: string;
+    };
+    if (device) keepLoginDevice(email, device);
+    return { ...answer, keys, params };
   } catch (err) {
     if (err instanceof NetworkError) return 'unreachable';
     throw err;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config';
-import { MemoryCounter } from '../src/limits';
+import { clientIp, MemoryCounter, parseNetworks } from '../src/limits';
 import {
   MODEL_LINK_SECONDS,
   MODEL_LINKS_PER_DAY,
@@ -28,9 +28,21 @@ function fakeBucket() {
   return bucket;
 }
 
-function routes(bucket: ModelBucket | null = fakeBucket()) {
-  const config = { ...testConfig, models: {} };
-  return modelRoutes({ config, counter: new MemoryCounter() }, bucket ? { bucket } : {});
+function routes(bucket: ModelBucket | null = fakeBucket(), trustedProxies?: string) {
+  const config = {
+    ...testConfig,
+    models: {},
+    ...(trustedProxies ? { trustedProxies: parseNetworks(trustedProxies) } : {}),
+  };
+  return modelRoutes(
+    {
+      config,
+      counter: new MemoryCounter(),
+      // As createRouteContext does.
+      clientIp: (c) => clientIp(c, config.trustedProxies),
+    },
+    bucket ? { bucket } : {},
+  );
 }
 
 const from = (ip: string) => ({ headers: { 'x-forwarded-for': ip } });
@@ -85,6 +97,16 @@ describe('model downloads from a private bucket (wDz2u6d2)', () => {
     expect((await app.request(`/models/${FILE}`, from('203.0.113.5'))).status).toBe(429);
     // Another address isn't affected.
     expect((await app.request(`/models/${FILE}`, from('203.0.113.6'))).status).toBe(302);
+  });
+
+  it('tells clients apart behind the proxies TRUSTED_PROXIES names', async () => {
+    // A gateway from the shared range (100.64.0.0/10), which isn't private by default.
+    const app = routes(fakeBucket(), '100.64.0.0/10');
+    const via = (ip: string) => from(`${ip}, 100.64.0.9`);
+    for (let i = 0; i < MODEL_LINKS_PER_DAY; i++)
+      expect((await app.request(`/models/${FILE}`, via('203.0.113.5'))).status).toBe(302);
+    expect((await app.request(`/models/${FILE}`, via('203.0.113.5'))).status).toBe(429);
+    expect((await app.request(`/models/${FILE}`, via('198.51.100.7'))).status).toBe(302);
   });
 
   it('counts requests without a known address together, not unlimited', async () => {

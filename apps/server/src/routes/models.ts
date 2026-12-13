@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { clientIp, SharedLimiter } from '../limits';
+import { SharedLimiter } from '../limits';
 import { S3Store } from '../storage';
 import type { RouteContext } from './context';
 
@@ -45,7 +45,7 @@ const MODEL_PREFIX = 'models/';
  * 404 when the server has no downloads bucket.
  */
 export function modelRoutes(
-  { config, counter }: Pick<RouteContext, 'config' | 'counter'>,
+  { config, counter, clientIp }: Pick<RouteContext, 'config' | 'counter' | 'clientIp'>,
   deps: { bucket?: ModelBucket } = {},
 ) {
   const s3 = config.downloads;

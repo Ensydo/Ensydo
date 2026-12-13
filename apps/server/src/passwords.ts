@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
-import type { Counter } from './limits';
+import { type Counter, WIDE_FACTOR, wideKey } from './limits';
 
 /** Login passwords, hashed with argon2id (the library's defaults; PHC strings, so stronger parameters still verify old hashes). */
 
@@ -97,26 +97,48 @@ export class LoginThrottle {
   ) {}
 
   private key = (key: string) => `${this.name}:${key}`;
+  /** An IPv6 client's /48 too (limits.ts, wideKey), at WIDE_FACTOR times the limit. */
+  private wide = (key: string) => {
+    const wide = wideKey(key);
+    return wide && this.key(wide);
+  };
 
   async blocked(key: string): Promise<boolean> {
-    return (await this.counter.get(this.key(key), this.windowMs)) >= this.max;
+    const wide = this.wide(key);
+    return (
+      (await this.counter.get(this.key(key), this.windowMs)) >= this.max ||
+      (!!wide && (await this.counter.get(wide, this.windowMs)) >= this.max * WIDE_FACTOR)
+    );
   }
 
   /** Counts an attempt; false (and not counted) when it's blocked. */
   async take(key: string): Promise<boolean> {
-    if ((await this.counter.add(this.key(key), this.windowMs)) <= this.max) return true;
-    await this.counter.sub(this.key(key));
-    return false;
+    if ((await this.counter.add(this.key(key), this.windowMs)) > this.max) {
+      await this.counter.sub(this.key(key));
+      return false;
+    }
+    const wide = this.wide(key);
+    if (wide && (await this.counter.add(wide, this.windowMs)) > this.max * WIDE_FACTOR) {
+      await Promise.all([this.counter.sub(wide), this.counter.sub(this.key(key))]);
+      return false;
+    }
+    return true;
   }
 
-  refund(key: string): Promise<void> {
-    return this.counter.sub(this.key(key));
+  async refund(key: string): Promise<void> {
+    const wide = this.wide(key);
+    await Promise.all([this.counter.sub(this.key(key)), wide && this.counter.sub(wide)]);
   }
 
   async fail(key: string): Promise<void> {
-    await this.counter.add(this.key(key), this.windowMs);
+    const wide = this.wide(key);
+    await Promise.all([
+      this.counter.add(this.key(key), this.windowMs),
+      wide && this.counter.add(wide, this.windowMs),
+    ]);
   }
 
+  /** Starts the key's count over; not its /48's, which one success shouldn't reset. */
   succeed(key: string): Promise<void> {
     return this.counter.clear(this.key(key));
   }

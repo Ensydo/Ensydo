@@ -4,7 +4,15 @@ import { createApp } from '../src/app';
 import { MemoryCounter } from '../src/limits';
 import { testConfig } from './env';
 import { emailLookup, openEmail, sealEmail } from '../src/data-key';
-import { Client, mailedCodes, noteCode, setupApp, signUp } from './helpers';
+import {
+  Client,
+  forgetMail,
+  mailedCodes,
+  noteCode,
+  setupApp,
+  signUp,
+  waitForMail,
+} from './helpers';
 
 const { app, sql } = setupApp();
 const sent: { to: string; subject: string; text: string }[] = [];
@@ -53,7 +61,7 @@ describe('sign-up codes', () => {
     const mail = email();
     const c = new Client(withMail);
     expect((await c.json('/api/auth/signup/code', 'POST', { email: mail })).status).toBe(204);
-    await settle();
+    await waitForMail(mail);
     const code = mailedCodes.get(mail)!;
     expect(sent.findLast((m) => m.to === mail)!.subject).toBe(`${code} is your Ensydo code`);
     const up = (body: object) =>
@@ -74,19 +82,38 @@ describe('sign-up codes', () => {
 
   it('answers the same for an address with an account, and mails that instead of a code', async () => {
     const { mail } = await signedUp();
-    mailedCodes.delete(mail);
+    forgetMail(mail);
     const res = await new Client(withMail).json('/api/auth/signup/code', 'POST', { email: mail });
     expect(res.status).toBe(204);
-    await settle();
+    await waitForMail(mail);
     expect(mailedCodes.get(mail)).toBeUndefined();
     expect(sent.findLast((m) => m.to === mail)!.subject).toBe('You already have an Ensydo account');
+  });
+
+  it('answers before storing the code, as for an address with an account (no timing tell)', async () => {
+    const mail = email();
+    const c = new Client(withMail);
+    // While the codes table can't be written, the answer still comes; the code follows.
+    let answered: number | 'waiting' = 'waiting';
+    await sql.begin(async (tx) => {
+      await tx`lock table email_codes in exclusive mode`;
+      const res = c.json('/api/auth/signup/code', 'POST', { email: mail });
+      answered = await Promise.race([
+        res.then((r) => r.status),
+        new Promise<'waiting'>((r) => setTimeout(() => r('waiting'), 1000)),
+      ]);
+      expect(mailedCodes.get(mail)).toBeUndefined();
+    });
+    expect(answered).toBe(204);
+    await waitForMail(mail);
+    expect(mailedCodes.get(mail)).toMatch(/^\d{6}$/);
   });
 
   it('takes five wrong codes, then a new one is needed', async () => {
     const mail = email();
     const c = new Client(withMail);
     await c.json('/api/auth/signup/code', 'POST', { email: mail });
-    await settle();
+    await waitForMail(mail);
     const code = mailedCodes.get(mail)!;
     const wrong = code === '000000' ? '000001' : '000000';
     for (let i = 0; i < 5; i++)
@@ -99,7 +126,7 @@ describe('sign-up codes', () => {
     const [a, b] = [email(), email()];
     const c = new Client(withMail);
     await c.json('/api/auth/signup/code', 'POST', { email: a });
-    await settle();
+    await waitForMail(a);
     const res = await c.json('/api/auth/password/signup', 'POST', {
       email: b,
       password: 'hunter22',
@@ -129,7 +156,8 @@ describe('sign-up codes', () => {
         204,
       );
       expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('cap on auth mails'));
-      await settle();
+      // The code and the "already have an account" mail; a reset to nobody sends none.
+      await vi.waitFor(() => expect(to).toHaveLength(2));
       const before = to.length;
       // Fresh addresses, each far below its own limit: the server's cap answers.
       for (const path of ['/api/auth/signup/code', '/api/auth/password/forgot']) {

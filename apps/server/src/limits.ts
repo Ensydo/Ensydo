@@ -154,8 +154,16 @@ export class SharedLimiter {
     private readonly windowMs: number,
   ) {}
 
+  /** Also counts an IPv6 client's wider network (`wideKey`), at WIDE_FACTOR times the limit. */
   async take(key: string, cost = 1): Promise<boolean> {
-    return (await this.counter.add(`${this.name}:${key}`, this.windowMs, cost)) <= this.max;
+    if ((await this.counter.add(`${this.name}:${key}`, this.windowMs, cost)) > this.max)
+      return false;
+    const wide = wideKey(key);
+    return (
+      !wide ||
+      (await this.counter.add(`${this.name}:${wide}`, this.windowMs, cost)) <=
+        this.max * WIDE_FACTOR
+    );
   }
 }
 
@@ -241,7 +249,22 @@ export function limitKey(ip: string): string {
 }
 
 /**
- * The client's address as a rate-limit key (`limitKey`: IPv6 by its /64). X-Forwarded-For counts
+ * How many /64s of one /48 together get the limit of one /64 times this. A /48 is one site's
+ * allocation (a home, an office, a carrier's pool): counting it too keeps one site from
+ * multiplying its limit across its /64s. It gets more than one /64's, as many people may share
+ * one IPv4 address behind a carrier's NAT too.
+ */
+export const WIDE_FACTOR = 8;
+
+/** The /48 an IPv6 limit key (`limitKey`: `a:b:c:d::/64`) is in, as a key; else undefined. */
+export function wideKey(key: string): string | undefined {
+  const m = /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):[0-9a-f]{1,4}::\/64$/.exec(key);
+  return m ? `${m[1]}::/48` : undefined;
+}
+
+/**
+ * The client's address as a rate-limit key (`limitKey`: IPv6 by its /64; the limiters count its
+ * /48 as well, `wideKey`). X-Forwarded-For counts
  * only from a trusted proxy (TRUSTED_PROXIES; private addresses when unset): then the client is
  * the nearest address in it that isn't a trusted proxy too, as each proxy appends the address it
  * got the request from (a client can only forge the entries before that). From anyone else the
