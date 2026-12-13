@@ -36,6 +36,12 @@ unused-allowed-license = "allow"
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
+# Exceptions to one-version-per-crate, each with its reason.
+skip = [
+  # UniFFI's proc macros (ensydo-trial-uniffi) are still on syn 2, the rest on syn 3. Build time
+  # only: nothing of syn ends up in a binary.
+  { crate = "syn@2", reason = "UniFFI's proc macros are still on syn 2 (build time only)" },
+]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason
 # in its pull request.

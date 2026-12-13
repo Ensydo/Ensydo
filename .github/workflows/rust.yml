@@ -19,12 +19,14 @@ on:
     paths:
       - 'crates/**'
       - '.github/workflows/rust.yml'
+      - 'packages/core/src/rust-trial.test.ts'
   pull_request:
     branches:
       - main
     paths:
       - 'crates/**'
       - '.github/workflows/rust.yml'
+      - 'packages/core/src/rust-trial.test.ts'
   workflow_dispatch:
 
 defaults:
@@ -133,3 +135,69 @@ jobs:
           # The canary's violations are the point: only the script's own checks decide.
           RUSTFLAGS: ''
         run: dev/guardrails.sh
+
+  # The core-pattern trial's web shell (crates/docs/adr-001-core-pattern.md): both Rust cores
+  # built with wasm-bindgen, driven by a vitest test against the TS MemoryStorage.
+  trial-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: trial-web
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # The CLI must be the wasm-bindgen version in Cargo.lock.
+      - name: Install wasm-bindgen-cli
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          wasm-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "wasm-bindgen-cli@$version"
+
+      - name: Build the web binding
+        run: dev/trial-wasm.sh
+
+      - name: Install
+        working-directory: .
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@ensydo/core...'
+
+      - name: The web shell's test
+        working-directory: packages/core
+        env:
+          RUST_TRIAL: '1'
+        run: pnpm exec vitest run --project core src/rust-trial.test.ts
+
+  # The trial's native shell: both cores through UniFFI, driven by a Kotlin test on the JVM.
+  trial-kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: trial-kotlin
+
+      # The generator must be the uniffi version in Cargo.lock.
+      - name: Install uniffi-bindgen
+        run: |
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      - name: The Kotlin shell's test
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          dev/trial-kotlin.sh
