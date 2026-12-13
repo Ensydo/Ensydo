@@ -31,7 +31,13 @@ apps/desktop/windows/test/test.sh <old dir> <new dir> # install, update, uninsta
 
 electron-updater (src/updates.ts), only if the build has an update URL: `ENSYDO_DESKTOP_UPDATE_URL`
 puts `resources\app-update.yml` into the app (electron-updater's generic provider: a folder with
-`latest.yml`, the installer and its `.blockmap`, all three from `windows/out`). **Unset for now**:
+`latest.yml`, the installer and its `.blockmap`, all three from `windows/out`). Only over https and
+only with signed installers: the build refuses a URL without `ENSYDO_WINDOWS_PUBLISHER` (the
+signing certificate's subject name, which goes into `app-update.yml` as `publisherName`), and the
+app refuses an `app-update.yml` without both, so it installs only updates signed by that
+publisher. Unsigned, electron-updater would trust whatever the update host serves (its
+`latest.yml` holds the checksum too). A feed on `127.0.0.1`/`localhost` (the Wine test below) needs
+neither. **Unset for now**:
 where updates are hosted is undecided, so released apps never
 check. Wiring it up is still open (Qoksx6dy; the same question for the Flatpak remote).
 
@@ -42,8 +48,8 @@ in the background (`hiddenOnce`). An open window is never closed under the user.
 ## Signing
 
 None. Windows SmartScreen shows "Windows protected your PC" on the first start of each new
-installer until it has a reputation (More info → Run anyway); updates through electron-updater
-aren't checked against a publisher either (no `publisherName`). Options for when Ensydo goes public:
+installer until it has a reputation (More info → Run anyway), and updates stay off until it is
+signed (above). Options:
 
 - **Azure Trusted Signing** (Microsoft's "Artifact Signing"): about 10 $/month, no hardware token,
   signs from CI via a service principal; electron-builder supports it (`win.azureSignOptions`).
