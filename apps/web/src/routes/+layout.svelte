@@ -116,9 +116,18 @@
       'serviceWorker' in navigator &&
       !(import.meta.env.DEV && navigator.webdriver)
     ) {
-      void navigator.serviceWorker.register('/service-worker.js', {
-        type: 'module',
-      });
+      // Once the start is through (`ensydo:start-done`: the app's first sync done, or a screen
+      // before the app shown; other pages after 10 s): its install fetches and caches the app's
+      // ~360 files and the browser compiles the scripts, which took the network and the CPU from
+      // a first start's own (an e2e test's waited ~0.5 s longer for its Inbox).
+      let registered = false;
+      const register = () => {
+        if (registered) return;
+        registered = true;
+        void navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
+      };
+      addEventListener('ensydo:start-done', register, { once: true });
+      setTimeout(register, 10_000);
       // A minute in, once the page is idle, the worker caches what it left out of its install
       // (Mermaid's chunks, Wg6OcCgl; the drawing editor, XHNK3oSe: ~12 MB), once per page load.
       // Not right after the start: Chrome compiles the scripts it caches, and asked at once that
