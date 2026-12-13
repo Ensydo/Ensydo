@@ -89,52 +89,54 @@ const underGlass = (page: Page) =>
   });
 
 for (const phone of [false, true])
-  test(`${phone ? 'phone' : 'desktop'}: at its top, nothing of a view sits under the glass`, async ({
-    browser,
-  }) => {
-    test.setTimeout(180_000);
-    const ctx = await browser.newContext(
-      phone
-        ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
-        : { viewport: { width: 1280, height: 800 } },
-    );
-    await started(ctx);
-    const a = await ctx.newPage();
-    let list = '';
-    let board = '';
-    await setUp(a, `e2e-glass-top-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
-      await s.tasks(s.inbox, [{ title: 'Call mum' }]);
-      const l = await s.list('Projects', {
-        description: 'Work around the house',
-        sections: ['Doing'],
-        tasks: [{ title: 'First' }, { title: 'Second', section: 'Doing' }],
+  test(
+    `${phone ? 'phone' : 'desktop'}: at its top, nothing of a view sits under the glass`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      test.setTimeout(180_000);
+      const ctx = await browser.newContext(
+        phone
+          ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
+          : { viewport: { width: 1280, height: 800 } },
+      );
+      await started(ctx);
+      const a = await ctx.newPage();
+      let list = '';
+      let board = '';
+      await setUp(a, `e2e-glass-top-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
+        await s.tasks(s.inbox, [{ title: 'Call mum' }]);
+        const l = await s.list('Projects', {
+          description: 'Work around the house',
+          sections: ['Doing'],
+          tasks: [{ title: 'First' }, { title: 'Second', section: 'Doing' }],
+        });
+        const b = await s.list('Board', {
+          layout: 'board',
+          sections: ['Todo', 'Doing'],
+          tasks: [{ title: 'A card', section: 'Todo' }],
+        });
+        list = l.path;
+        board = b.path;
       });
-      const b = await s.list('Board', {
-        layout: 'board',
-        sections: ['Todo', 'Doing'],
-        tasks: [{ title: 'A card', section: 'Todo' }],
-      });
-      list = l.path;
-      board = b.path;
-    });
-    if (phone) await touchAgain(a);
-    await expect(a.locator('html')).toHaveAttribute('data-glass', '');
-    // The calendar on Week, whose hours scroll under the glass (it opens on Month the first
-    // time, with nothing that scrolls: calendar-pass.spec.ts)
-    await a.evaluate(() => {
-      localStorage.setItem('ensydo:calendar-range', '"week"');
-      localStorage.setItem('ensydo:calendar-phone-range', '"week"');
-    });
-    const found: Record<string, string[]> = {};
-    for (const path of ['/', list, board, ...PATHS]) {
-      await a.goto(path);
+      if (phone) await touchAgain(a);
       await expect(a.locator('html')).toHaveAttribute('data-glass', '');
-      await expect(a.locator('[data-glass-scroller]')).toHaveCount(1);
-      // (Its content in: what comes in after the first frame is what the glass must not cover.)
-      await a.waitForTimeout(500);
-      const r = await underGlass(a);
-      if (r.under.length) found[path] = r.under;
-    }
-    expect(found).toEqual({});
-    await ctx.close();
-  });
+      // The calendar on Week, whose hours scroll under the glass (it opens on Month the first
+      // time, with nothing that scrolls: calendar-pass.spec.ts)
+      await a.evaluate(() => {
+        localStorage.setItem('ensydo:calendar-range', '"week"');
+        localStorage.setItem('ensydo:calendar-phone-range', '"week"');
+      });
+      const found: Record<string, string[]> = {};
+      for (const path of ['/', list, board, ...PATHS]) {
+        await a.goto(path);
+        await expect(a.locator('html')).toHaveAttribute('data-glass', '');
+        await expect(a.locator('[data-glass-scroller]')).toHaveCount(1);
+        // (Its content in: what comes in after the first frame is what the glass must not cover.)
+        await a.waitForTimeout(500);
+        const r = await underGlass(a);
+        if (r.under.length) found[path] = r.under;
+      }
+      expect(found).toEqual({});
+      await ctx.close();
+    },
+  );

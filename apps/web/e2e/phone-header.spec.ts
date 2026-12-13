@@ -206,60 +206,66 @@ test('touch screens: the empty sidebar points at New below, no T beside Add a ta
   await tab.close();
 });
 
-test('desktop sidebar: a long list name stays on one line, the ⋯ goes over its end on hover', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-sidebar-names-${Date.now()}`, async (s) =>
-    s.open(await s.list('Weekend trip to the mountains')),
-  );
-  const row = a.getByTestId('list').filter({ hasText: 'Weekend trip' });
-  const name = row.getByTestId('list-name');
-  const line = async () =>
-    name.evaluate((el) => ({
-      height: el.getBoundingClientRect().height,
-      width: el.getBoundingClientRect().width,
-      lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 20,
-    }));
-  await a.mouse.move(900, 600);
-  const rest = await line();
-  expect(rest.height).toBeLessThanOrEqual(rest.lineHeight + 1);
-  await expect(row.getByRole('link')).toHaveAttribute('title', 'Weekend trip to the mountains');
-  // Hovered (and selected: it is), the ⋯ comes and the name keeps its size: no wrap, no jump.
-  await row.hover();
-  await expect(row.getByRole('button', { name: 'List menu' })).toBeVisible();
-  await shot(a, 'desktop-sidebar-hover');
-  expect(await line()).toEqual(rest);
-  await ctx.close();
-});
+test(
+  'desktop sidebar: a long list name stays on one line, the ⋯ goes over its end on hover',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-sidebar-names-${Date.now()}`, async (s) =>
+      s.open(await s.list('Weekend trip to the mountains')),
+    );
+    const row = a.getByTestId('list').filter({ hasText: 'Weekend trip' });
+    const name = row.getByTestId('list-name');
+    const line = async () =>
+      name.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        width: el.getBoundingClientRect().width,
+        lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 20,
+      }));
+    await a.mouse.move(900, 600);
+    const rest = await line();
+    expect(rest.height).toBeLessThanOrEqual(rest.lineHeight + 1);
+    await expect(row.getByRole('link')).toHaveAttribute('title', 'Weekend trip to the mountains');
+    // Hovered (and selected: it is), the ⋯ comes and the name keeps its size: no wrap, no jump.
+    await row.hover();
+    await expect(row.getByRole('button', { name: 'List menu' })).toBeVisible();
+    await shot(a, 'desktop-sidebar-hover');
+    expect(await line()).toEqual(rest);
+    await ctx.close();
+  },
+);
 
-test("Today's date starts where its title does, at every width", async ({ browser }) => {
-  // (nBrV7WgH: on phones it sat a sidebar button's width to the right of the title; the button
-  // is only there between 640 and 767 px.)
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-today-date-${Date.now()}`);
-  await a.goto('/today');
-  const title = a.locator('[data-page-title]');
-  const date = a.getByTestId('today-date');
-  for (const width of [390, 700, 1280]) {
-    await a.setViewportSize({ width, height: 800 });
-    await expect(title).toHaveText('Today');
-    await expect(date).toBeVisible();
-    // The text's own left edge: the title's glyphs, the date's padding box (it fills the line).
-    // (Polled: resized, the header's title glides to its new place.)
-    const left = (l: typeof title) =>
-      l.evaluate((el) => {
-        const r = document.createRange();
-        r.selectNodeContents(el);
-        return Math.round(r.getBoundingClientRect().left);
-      });
-    await expect
-      .poll(async () => Math.abs((await left(date)) - (await left(title))), {
-        message: `${width} px: the date starts where the title does`,
-      })
-      .toBeLessThan(2);
-  }
-  await ctx.close();
-});
+test(
+  "Today's date starts where its title does, at every width",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // (nBrV7WgH: on phones it sat a sidebar button's width to the right of the title; the button
+    // is only there between 640 and 767 px.)
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-today-date-${Date.now()}`);
+    await a.goto('/today');
+    const title = a.locator('[data-page-title]');
+    const date = a.getByTestId('today-date');
+    for (const width of [390, 700, 1280]) {
+      await a.setViewportSize({ width, height: 800 });
+      await expect(title).toHaveText('Today');
+      await expect(date).toBeVisible();
+      // The text's own left edge: the title's glyphs, the date's padding box (it fills the line).
+      // (Polled: resized, the header's title glides to its new place.)
+      const left = (l: typeof title) =>
+        l.evaluate((el) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return Math.round(r.getBoundingClientRect().left);
+        });
+      await expect
+        .poll(async () => Math.abs((await left(date)) - (await left(title))), {
+          message: `${width} px: the date starts where the title does`,
+        })
+        .toBeLessThan(2);
+    }
+    await ctx.close();
+  },
+);

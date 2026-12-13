@@ -152,68 +152,72 @@ const placed = (a: Page) =>
   });
 
 for (const details of ['panel', 'inline'] as const)
-  test(`sidebar, tasks open ${details === 'panel' ? 'in the panel' : 'in place'}: dragging its edge resizes it live, the list following, no snap on release`, async ({
-    browser,
-  }) => {
-    // (The islands place the list themselves: right after the island, at the window's left, with
-    // View options › Alignment Left; centred, it'd follow by half, IcS9gLDL)
-    const ctx = await browser.newContext({ viewport: { width: 1920, height: 900 } });
-    await ctx.addInitScript((details) => {
-      localStorage.setItem('ensydo:task-details', JSON.stringify(details));
-      localStorage.setItem('ensydo:list-defaults', JSON.stringify({ align: 'left' }));
-    }, details);
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-sidebar-live-${details}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Live', { tasks: [{ title: 'One' }, { title: 'Two' }] }));
-    });
-    await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-    await expect(a.getByTestId('sidebar-resize')).toBeVisible();
-    if (details === 'panel') {
-      await a.getByTestId('task').filter({ hasText: 'Two' }).first().click();
-      await expect(a.getByTestId('detail-panel')).toBeVisible();
-    }
-    // (The islands' layout)
-    await expect(a.locator('html')).toHaveAttribute('data-islands-centred', '');
-    // (Once things rest: the panel coming out, the islands laying it out)
-    let before = await placed(a);
-    await expect
-      .poll(async () => {
-        const was = JSON.stringify(before);
-        before = await placed(a);
-        return JSON.stringify(before) === was;
-      })
-      .toBe(true);
-    expect(before.width).toBe(D);
-    // The handle sits on the island's edge; the list a gap after it
-    const onEdge = before.handle - before.right;
-    const gap = before.rowLeft - before.right;
+  test(
+    `sidebar, tasks open ${details === 'panel' ? 'in the panel' : 'in place'}: dragging its edge resizes it live, the list following, no snap on release`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      // (The islands place the list themselves: right after the island, at the window's left, with
+      // View options › Alignment Left; centred, it'd follow by half, IcS9gLDL)
+      const ctx = await browser.newContext({ viewport: { width: 1920, height: 900 } });
+      await ctx.addInitScript((details) => {
+        localStorage.setItem('ensydo:task-details', JSON.stringify(details));
+        localStorage.setItem('ensydo:list-defaults', JSON.stringify({ align: 'left' }));
+      }, details);
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-sidebar-live-${details}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Live', { tasks: [{ title: 'One' }, { title: 'Two' }] }));
+      });
+      await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+      await expect(a.getByTestId('sidebar-resize')).toBeVisible();
+      if (details === 'panel') {
+        await a.getByTestId('task').filter({ hasText: 'Two' }).first().click();
+        await expect(a.getByTestId('detail-panel')).toBeVisible();
+      }
+      // (The islands' layout)
+      await expect(a.locator('html')).toHaveAttribute('data-islands-centred', '');
+      // (Once things rest: the panel coming out, the islands laying it out)
+      let before = await placed(a);
+      await expect
+        .poll(async () => {
+          const was = JSON.stringify(before);
+          before = await placed(a);
+          return JSON.stringify(before) === was;
+        })
+        .toBe(true);
+      expect(before.width).toBe(D);
+      // The handle sits on the island's edge; the list a gap after it
+      const onEdge = before.handle - before.right;
+      const gap = before.rowLeft - before.right;
 
-    // A slow hand: 5 px a step, looked at every 20 px before letting go
-    const box = (await a.getByTestId('sidebar-resize').boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await a.mouse.move(x, y);
-    await a.mouse.down();
-    let last = before;
-    for (let dx = 20; dx <= 120; dx += 20) {
-      await a.mouse.move(x + dx, y, { steps: 4 });
-      const now = await placed(a);
-      const where = `${dx} px into the drag: ${JSON.stringify(now)}, before ${JSON.stringify(before)}`;
-      // The island is as wide as the pointer says, its edge (and the handle) under the pointer
-      expect(now.width, where).toBe(D + dx);
-      expect(Math.abs(now.handle - now.right - onEdge), where).toBeLessThanOrEqual(1);
-      // The list follows at the same gap; the task panel stays open, in the window
-      expect(Math.abs(now.rowLeft - now.right - gap), where).toBeLessThanOrEqual(1);
-      if (before.panel) {
-        expect(now.panel, where).not.toBeNull();
-        expect(now.panel!.left, where).toBeGreaterThan(now.rowLeft);
-        expect(now.panel!.right, where).toBeLessThanOrEqual(1920);
-      } else expect(now.panel, where).toBeNull();
-      last = now;
-    }
-    await a.mouse.up();
-    // Let go: everything stays where the drag left it (no snap), and the width is kept
-    const after = await placed(a);
-    expect(after).toEqual(last);
-    expect(await a.evaluate(() => localStorage.getItem('ensydo:sidebar-w'))).toBe(String(D + 120));
-    await ctx.close();
-  });
+      // A slow hand: 5 px a step, looked at every 20 px before letting go
+      const box = (await a.getByTestId('sidebar-resize').boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await a.mouse.move(x, y);
+      await a.mouse.down();
+      let last = before;
+      for (let dx = 20; dx <= 120; dx += 20) {
+        await a.mouse.move(x + dx, y, { steps: 4 });
+        const now = await placed(a);
+        const where = `${dx} px into the drag: ${JSON.stringify(now)}, before ${JSON.stringify(before)}`;
+        // The island is as wide as the pointer says, its edge (and the handle) under the pointer
+        expect(now.width, where).toBe(D + dx);
+        expect(Math.abs(now.handle - now.right - onEdge), where).toBeLessThanOrEqual(1);
+        // The list follows at the same gap; the task panel stays open, in the window
+        expect(Math.abs(now.rowLeft - now.right - gap), where).toBeLessThanOrEqual(1);
+        if (before.panel) {
+          expect(now.panel, where).not.toBeNull();
+          expect(now.panel!.left, where).toBeGreaterThan(now.rowLeft);
+          expect(now.panel!.right, where).toBeLessThanOrEqual(1920);
+        } else expect(now.panel, where).toBeNull();
+        last = now;
+      }
+      await a.mouse.up();
+      // Let go: everything stays where the drag left it (no snap), and the width is kept
+      const after = await placed(a);
+      expect(after).toEqual(last);
+      expect(await a.evaluate(() => localStorage.getItem('ensydo:sidebar-w'))).toBe(
+        String(D + 120),
+      );
+      await ctx.close();
+    },
+  );

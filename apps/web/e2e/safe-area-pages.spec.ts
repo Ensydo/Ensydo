@@ -85,54 +85,58 @@ function drawnUnder(page: Page, edge: 'top' | 'bottom'): Promise<string[]> {
   );
 }
 
-test('phones with system bars: the screens before the app keep everything clear of both bars', async ({
-  browser,
-}) => {
-  const a = await phone(browser);
-  await a.goto('/');
-  const screens: [string, () => Promise<void>][] = [
-    ['start', async () => {}],
-    ['log in', () => haveAccount(a)],
-    ['sign up', () => a.getByTestId('tab-signup').click()],
-    [
-      'forgot password',
-      async () => {
-        await a.getByTestId('tab-login').click();
-        await a.getByTestId('login-forgot').click();
-      },
-    ],
-  ];
-  for (const [name, open] of screens) {
-    await open();
-    await expect(a.getByTestId(name === 'start' ? 'start-screen' : 'auth-card')).toBeVisible();
-    await settled(a);
-    expect(await underBars(a, true), name).toEqual([]);
-  }
-  // The Back that couldn't be seen: below the status bar, whole
-  const back = (await a.getByRole('button', { name: 'Back' }).boundingBox())!;
-  expect(back.y).toBeGreaterThanOrEqual(STATUS);
-  await a.context().close();
-});
+test(
+  'phones with system bars: the screens before the app keep everything clear of both bars',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser);
+    await a.goto('/');
+    const screens: [string, () => Promise<void>][] = [
+      ['start', async () => {}],
+      ['log in', () => haveAccount(a)],
+      ['sign up', () => a.getByTestId('tab-signup').click()],
+      [
+        'forgot password',
+        async () => {
+          await a.getByTestId('tab-login').click();
+          await a.getByTestId('login-forgot').click();
+        },
+      ],
+    ];
+    for (const [name, open] of screens) {
+      await open();
+      await expect(a.getByTestId(name === 'start' ? 'start-screen' : 'auth-card')).toBeVisible();
+      await settled(a);
+      expect(await underBars(a, true), name).toEqual([]);
+    }
+    // The Back that couldn't be seen: below the status bar, whole
+    const back = (await a.getByRole('button', { name: 'Back' }).boundingBox())!;
+    expect(back.y).toBeGreaterThanOrEqual(STATUS);
+    await a.context().close();
+  },
+);
 
 // (A guard: the app's own pages already kept their tops clear. Their bottoms scroll under the bar
 // by design; its bar and sheets are safe-area-bottom.spec.ts.)
-test("phones with system bars: the app's pages keep their tops clear of the status bar", async ({
-  browser,
-}) => {
-  const a = await phone(browser);
-  await setUp(a, `e2e-safe-pages-${Date.now()}`, async (s) => {
-    s.open(await s.list('Home', { tasks: ['Call the plumber'] }));
-  });
-  await touchAgain(a);
-  const pages: [string, () => Promise<void>][] = [
-    ['list', async () => {}],
-    ['habits', () => a.goto('/routines').then(() => {})],
-    ['settings', () => a.goto('/settings').then(() => {})],
-  ];
-  for (const [name, open] of pages) {
-    await open();
-    await settled(a);
-    expect(await underBars(a, false), name).toEqual([]);
-  }
-  await a.context().close();
-});
+test(
+  "phones with system bars: the app's pages keep their tops clear of the status bar",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await phone(browser);
+    await setUp(a, `e2e-safe-pages-${Date.now()}`, async (s) => {
+      s.open(await s.list('Home', { tasks: ['Call the plumber'] }));
+    });
+    await touchAgain(a);
+    const pages: [string, () => Promise<void>][] = [
+      ['list', async () => {}],
+      ['habits', () => a.goto('/routines').then(() => {})],
+      ['settings', () => a.goto('/settings').then(() => {})],
+    ];
+    for (const [name, open] of pages) {
+      await open();
+      await settled(a);
+      expect(await underBars(a, false), name).toEqual([]);
+    }
+    await a.context().close();
+  },
+);

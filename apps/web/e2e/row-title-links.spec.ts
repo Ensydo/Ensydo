@@ -56,31 +56,33 @@ async function linkInk(a: Page) {
 }
 
 for (const scheme of ['light', 'dark'] as const)
-  test(`phone, ${scheme}: a link wrapping onto a cut title's last line keeps its colour there`, async ({
-    browser,
-  }) => {
-    const ctx = await phone(browser, scheme);
-    const a = await ctx.newPage();
-    await setUp(
-      a,
-      `e2e-cut-link-${scheme}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      async (s) => {
-        const list = await s.list('Cut', {
-          tasks: [{ title: TITLE, tags: ['home', 'errand', 'call', 'later'] }, 'Short one'],
-        });
-        s.open(list);
-      },
-    );
-    const row = tasks(a).filter({ hasText: 'Neu drucken' });
-    // The link starts on the first line and goes on past the cut.
-    await expect(row.getByTestId('title-link')).toHaveAttribute('href', LINK);
-    await expect(row.locator('[data-cut-text]')).toHaveAttribute('data-cut-text', /…$/);
-    // (Polled: the rows may still be fading in.)
-    await expect
-      .poll(() => linkInk(a), { message: 'link-coloured pixels on the cut line' })
-      .toBeGreaterThan(40);
-    await ctx.close();
-  });
+  test(
+    `phone, ${scheme}: a link wrapping onto a cut title's last line keeps its colour there`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await phone(browser, scheme);
+      const a = await ctx.newPage();
+      await setUp(
+        a,
+        `e2e-cut-link-${scheme}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        async (s) => {
+          const list = await s.list('Cut', {
+            tasks: [{ title: TITLE, tags: ['home', 'errand', 'call', 'later'] }, 'Short one'],
+          });
+          s.open(list);
+        },
+      );
+      const row = tasks(a).filter({ hasText: 'Neu drucken' });
+      // The link starts on the first line and goes on past the cut.
+      await expect(row.getByTestId('title-link')).toHaveAttribute('href', LINK);
+      await expect(row.locator('[data-cut-text]')).toHaveAttribute('data-cut-text', /…$/);
+      // (Polled: the rows may still be fading in.)
+      await expect
+        .poll(() => linkInk(a), { message: 'link-coloured pixels on the cut line' })
+        .toBeGreaterThan(40);
+      await ctx.close();
+    },
+  );
 
 test('phone: a tap on a link in a row opens the task, not the link', async ({ browser }) => {
   const ctx = await phone(browser, 'light');

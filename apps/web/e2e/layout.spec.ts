@@ -427,181 +427,194 @@ test("layout: the sidebar's tools, tasks open in place or in the side panel, pho
   await ctx.close();
 });
 
-test('in place in a short window: an opened card comes into view, a closed one leaves its row in view and lit', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 520 } });
-  const a = await ctx.newPage();
-  await a.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  await setUp(a, `e2e-in-view-${Date.now()}`, (s) =>
-    s.tasks(
-      s.inbox,
-      Array.from({ length: 30 }, (_, i) => `Task ${30 - i}`),
-    ),
-  );
-  const card = a.getByTestId('inline-detail');
-  const row = (n: number) =>
-    tasks(a).filter({ has: a.getByTestId('task-title').getByText(`Task ${n}`, { exact: true }) });
+test(
+  'in place in a short window: an opened card comes into view, a closed one leaves its row in view and lit',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 520 } });
+    const a = await ctx.newPage();
+    await a.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
+    await setUp(a, `e2e-in-view-${Date.now()}`, (s) =>
+      s.tasks(
+        s.inbox,
+        Array.from({ length: 30 }, (_, i) => `Task ${30 - i}`),
+      ),
+    );
+    const card = a.getByTestId('inline-detail');
+    const row = (n: number) =>
+      tasks(a).filter({ has: a.getByTestId('task-title').getByText(`Task ${n}`, { exact: true }) });
 
-  // Opened at the window's bottom edge: the whole card shows (2c: it rises to fit, over the list).
-  // (The newest is on top: the n-th row from the top is Task 31 - n.)
-  await settled(a);
-  const inView = await tasks(a).evaluateAll(
-    (els) => els.filter((e) => e.getBoundingClientRect().bottom <= innerHeight).length,
-  );
-  const lowN = 31 - inView;
-  const low = row(lowN);
-  await expect(low).toBeInViewport({ ratio: 1 });
-  expect((await low.boundingBox())!.y).toBeGreaterThan(400);
-  await low.getByTestId('task-title').click();
-  await expect(card).toBeInViewport({ ratio: 1 });
+    // Opened at the window's bottom edge: the whole card shows (2c: it rises to fit, over the list).
+    // (The newest is on top: the n-th row from the top is Task 31 - n.)
+    await settled(a);
+    const inView = await tasks(a).evaluateAll(
+      (els) => els.filter((e) => e.getBoundingClientRect().bottom <= innerHeight).length,
+    );
+    const lowN = 31 - inView;
+    const low = row(lowN);
+    await expect(low).toBeInViewport({ ratio: 1 });
+    expect((await low.boundingBox())!.y).toBeGreaterThan(400);
+    await low.getByTestId('task-title').click();
+    await expect(card).toBeInViewport({ ratio: 1 });
 
-  // Tall, and the list scrolled past its top: once closed, its row is back in view, lit for a
-  // moment.
-  const body = card.locator('[contenteditable=true]').first();
-  await body.click();
-  for (let i = 0; i < 20; i++) await a.keyboard.press('Enter');
-  // However tall, it fits in the list; scrolled inside, its title (stuck at the top, cut to its
-  // first line) and its bottom row stay.
-  await expect(card).toBeInViewport({ ratio: 1 });
-  const scroller = (await a
-    .getByTestId('section-tasks')
-    .first()
-    .evaluate((el) => el.closest('.overflow-y-auto')!.getBoundingClientRect().top))!;
-  await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThanOrEqual(scroller);
-  await card.getByTestId('inline-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await expect(card.getByRole('textbox', { name: 'Title' })).toBeInViewport();
-  await expect(card.getByTestId('detail-more')).toBeInViewport({ ratio: 1 });
-  await a.getByTestId('section-tasks').evaluate((el) => {
-    const list = el.closest<HTMLElement>('.overflow-y-auto')!;
-    list.scrollTop = list.scrollHeight;
-  });
-  await a.getByRole('heading', { level: 1 }).click();
-  await expect(card).toHaveCount(0);
-  await expect(row(lowN).getByTestId('row-flash')).toBeVisible();
-  await expect(row(lowN)).toBeInViewport({ ratio: 1 });
-  await expect(row(lowN).getByTestId('row-flash')).toHaveCount(0);
-  await ctx.close();
-});
-
-test('in place: a card closing lights its own row only, not the rows below that close the gap', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await a.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  await setUp(a, `e2e-lit-${Date.now()}`, (s) => s.tasks(s.inbox, ['Gamma', 'Beta', 'Alpha']));
-  await settled(a);
-  // Every row lit from now on, by title.
-  const watchLit = () =>
-    a.evaluate(() => {
-      const w = window as unknown as { lit: Set<string> };
-      w.lit = new Set();
-      const look = () => {
-        for (const f of document.querySelectorAll('main [data-testid=row-flash]'))
-          w.lit.add(
-            f
-              .closest('[data-testid=task]')!
-              .querySelector('[data-testid=task-title]')!
-              .textContent!.trim(),
-          );
-      };
-      new MutationObserver(look).observe(document.querySelector('main')!, {
-        childList: true,
-        subtree: true,
-      });
+    // Tall, and the list scrolled past its top: once closed, its row is back in view, lit for a
+    // moment.
+    const body = card.locator('[contenteditable=true]').first();
+    await body.click();
+    for (let i = 0; i < 20; i++) await a.keyboard.press('Enter');
+    // However tall, it fits in the list; scrolled inside, its title (stuck at the top, cut to its
+    // first line) and its bottom row stay.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    const scroller = (await a
+      .getByTestId('section-tasks')
+      .first()
+      .evaluate((el) => el.closest('.overflow-y-auto')!.getBoundingClientRect().top))!;
+    await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThanOrEqual(scroller);
+    await card.getByTestId('inline-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(card.getByRole('textbox', { name: 'Title' })).toBeInViewport();
+    await expect(card.getByTestId('detail-more')).toBeInViewport({ ratio: 1 });
+    await a.getByTestId('section-tasks').evaluate((el) => {
+      const list = el.closest<HTMLElement>('.overflow-y-auto')!;
+      list.scrollTop = list.scrollHeight;
     });
-  const lit = () => a.evaluate(() => [...(window as unknown as { lit: Set<string> }).lit].sort());
+    await a.getByRole('heading', { level: 1 }).click();
+    await expect(card).toHaveCount(0);
+    await expect(row(lowN).getByTestId('row-flash')).toBeVisible();
+    await expect(row(lowN)).toBeInViewport({ ratio: 1 });
+    await expect(row(lowN).getByTestId('row-flash')).toHaveCount(0);
+    await ctx.close();
+  },
+);
 
-  // A new task written between Beta and Alpha (N over Beta): only it is lit, not Alpha, which
-  // the card pushed far down and which slides back up as it shrinks into its row
-  // (YLUHeiCU).
-  await tasks(a).filter({ hasText: 'Beta' }).hover();
-  await a.keyboard.press('t');
-  const card = a.getByTestId('new-task-card');
-  await card.getByLabel('Title').fill('Delta');
-  await a.mouse.move(1, 1);
-  await settled(a);
-  await watchLit();
-  await card.getByLabel('Title').press('Enter');
-  await expect(card).toHaveCount(0);
-  await expect(tasks(a).getByTestId('task-title')).toHaveText(['Gamma', 'Beta', 'Delta', 'Alpha']);
-  await expect.poll(lit).toEqual(['Delta']);
-  await a.waitForTimeout(1500);
-  expect(await lit()).toEqual(['Delta']);
+test(
+  'in place: a card closing lights its own row only, not the rows below that close the gap',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await a.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
+    await setUp(a, `e2e-lit-${Date.now()}`, (s) => s.tasks(s.inbox, ['Gamma', 'Beta', 'Alpha']));
+    await settled(a);
+    // Every row lit from now on, by title.
+    const watchLit = () =>
+      a.evaluate(() => {
+        const w = window as unknown as { lit: Set<string> };
+        w.lit = new Set();
+        const look = () => {
+          for (const f of document.querySelectorAll('main [data-testid=row-flash]'))
+            w.lit.add(
+              f
+                .closest('[data-testid=task]')!
+                .querySelector('[data-testid=task-title]')!
+                .textContent!.trim(),
+            );
+        };
+        new MutationObserver(look).observe(document.querySelector('main')!, {
+          childList: true,
+          subtree: true,
+        });
+      });
+    const lit = () => a.evaluate(() => [...(window as unknown as { lit: Set<string> }).lit].sort());
 
-  // A task's card closing: its row is lit, the two below it aren't.
-  await tasks(a).filter({ hasText: 'Beta' }).getByTestId('task-title').click();
-  await expect(a.getByTestId('inline-detail')).toBeVisible();
-  await settled(a);
-  await watchLit();
-  await a.getByRole('heading', { level: 1 }).click();
-  await expect(a.getByTestId('inline-detail')).toHaveCount(0);
-  await expect.poll(lit).toEqual(['Beta']);
-  await a.waitForTimeout(1500);
-  expect(await lit()).toEqual(['Beta']);
+    // A new task written between Beta and Alpha (N over Beta): only it is lit, not Alpha, which
+    // the card pushed far down and which slides back up as it shrinks into its row
+    // (YLUHeiCU).
+    await tasks(a).filter({ hasText: 'Beta' }).hover();
+    await a.keyboard.press('t');
+    const card = a.getByTestId('new-task-card');
+    await card.getByLabel('Title').fill('Delta');
+    await a.mouse.move(1, 1);
+    await settled(a);
+    await watchLit();
+    await card.getByLabel('Title').press('Enter');
+    await expect(card).toHaveCount(0);
+    await expect(tasks(a).getByTestId('task-title')).toHaveText([
+      'Gamma',
+      'Beta',
+      'Delta',
+      'Alpha',
+    ]);
+    await expect.poll(lit).toEqual(['Delta']);
+    await a.waitForTimeout(1500);
+    expect(await lit()).toEqual(['Delta']);
 
-  // A task open while a new one is added: its card gives way to the new task's, unlit, and only
-  // the new task is lit once it's added.
-  await tasks(a).filter({ hasText: 'Gamma' }).getByTestId('task-title').click();
-  await expect(a.getByTestId('inline-detail')).toBeVisible();
-  await settled(a);
-  await watchLit();
-  // Its card's close slowed down, so the new task is added and gone before it lands, as on a
-  // busy machine: still unlit (jG4rVvFl, release 7080).
-  const cdp = await ctx.newCDPSession(a);
-  await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
-  // (From the header's +: the open card's bottom row lies over the list's own Add row.)
-  await a.getByTestId('header-add').click();
-  await a.getByTestId('header-add-task').click();
-  await card.getByLabel('Title').fill('Epsilon');
-  await card.getByLabel('Title').press('Enter');
-  await expect(card).toHaveCount(0);
-  await expect(a.getByTestId('inline-detail')).toHaveCount(0, { timeout: 15_000 });
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
-  await expect.poll(lit).toEqual(['Epsilon']);
-  await a.waitForTimeout(1500);
-  expect(await lit()).toEqual(['Epsilon']);
+    // A task's card closing: its row is lit, the two below it aren't.
+    await tasks(a).filter({ hasText: 'Beta' }).getByTestId('task-title').click();
+    await expect(a.getByTestId('inline-detail')).toBeVisible();
+    await settled(a);
+    await watchLit();
+    await a.getByRole('heading', { level: 1 }).click();
+    await expect(a.getByTestId('inline-detail')).toHaveCount(0);
+    await expect.poll(lit).toEqual(['Beta']);
+    await a.waitForTimeout(1500);
+    expect(await lit()).toEqual(['Beta']);
 
-  // A press on a checkbox beside a card open in place only closes the card: nothing is ticked.
-  // With nothing open, it ticks as usual.
-  await tasks(a).filter({ hasText: 'Alpha' }).getByTestId('task-title').click();
-  await expect(a.getByTestId('inline-detail')).toBeVisible();
-  const other = tasks(a).filter({ hasText: 'Gamma' }).getByRole('checkbox');
-  await other.click();
-  await expect(a.getByTestId('inline-detail')).toHaveCount(0);
-  await expect(other).toHaveAttribute('aria-checked', 'false');
-  await other.click();
-  await expect(other).toHaveAttribute('aria-checked', 'true');
-  await ctx.close();
-});
+    // A task open while a new one is added: its card gives way to the new task's, unlit, and only
+    // the new task is lit once it's added.
+    await tasks(a).filter({ hasText: 'Gamma' }).getByTestId('task-title').click();
+    await expect(a.getByTestId('inline-detail')).toBeVisible();
+    await settled(a);
+    await watchLit();
+    // Its card's close slowed down, so the new task is added and gone before it lands, as on a
+    // busy machine: still unlit (jG4rVvFl, release 7080).
+    const cdp = await ctx.newCDPSession(a);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+    // (From the header's +: the open card's bottom row lies over the list's own Add row.)
+    await a.getByTestId('header-add').click();
+    await a.getByTestId('header-add-task').click();
+    await card.getByLabel('Title').fill('Epsilon');
+    await card.getByLabel('Title').press('Enter');
+    await expect(card).toHaveCount(0);
+    await expect(a.getByTestId('inline-detail')).toHaveCount(0, { timeout: 15_000 });
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await expect.poll(lit).toEqual(['Epsilon']);
+    await a.waitForTimeout(1500);
+    expect(await lit()).toEqual(['Epsilon']);
 
-test('a reload shows the tasks without an empty list in between, long lists in full', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  // More than the first screen renders before it's painted (FIRST_ROWS).
-  await setUp(a, `e2e-load-${Date.now()}`, (s) =>
-    s.tasks(
-      s.inbox,
-      Array.from({ length: 30 }, (_, i) => `Task ${i}`),
-    ),
-  );
-  await expect(tasks(a)).toHaveCount(30);
-  await a.addInitScript(() => {
-    const w = window as unknown as { sawEmpty: boolean };
-    w.sawEmpty = false;
-    new MutationObserver(() => {
-      if (document.querySelector('[data-testid=empty-list]')) w.sawEmpty = true;
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
-  await a.reload();
-  await expect(tasks(a)).toHaveCount(30);
-  expect(await a.evaluate(() => (window as unknown as { sawEmpty: boolean }).sawEmpty)).toBe(false);
-  await ctx.close();
-});
+    // A press on a checkbox beside a card open in place only closes the card: nothing is ticked.
+    // With nothing open, it ticks as usual.
+    await tasks(a).filter({ hasText: 'Alpha' }).getByTestId('task-title').click();
+    await expect(a.getByTestId('inline-detail')).toBeVisible();
+    const other = tasks(a).filter({ hasText: 'Gamma' }).getByRole('checkbox');
+    await other.click();
+    await expect(a.getByTestId('inline-detail')).toHaveCount(0);
+    await expect(other).toHaveAttribute('aria-checked', 'false');
+    await other.click();
+    await expect(other).toHaveAttribute('aria-checked', 'true');
+    await ctx.close();
+  },
+);
+
+test(
+  'a reload shows the tasks without an empty list in between, long lists in full',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    // More than the first screen renders before it's painted (FIRST_ROWS).
+    await setUp(a, `e2e-load-${Date.now()}`, (s) =>
+      s.tasks(
+        s.inbox,
+        Array.from({ length: 30 }, (_, i) => `Task ${i}`),
+      ),
+    );
+    await expect(tasks(a)).toHaveCount(30);
+    await a.addInitScript(() => {
+      const w = window as unknown as { sawEmpty: boolean };
+      w.sawEmpty = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid=empty-list]')) w.sawEmpty = true;
+      }).observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    await a.reload();
+    await expect(tasks(a)).toHaveCount(30);
+    expect(await a.evaluate(() => (window as unknown as { sawEmpty: boolean }).sawEmpty)).toBe(
+      false,
+    );
+    await ctx.close();
+  },
+);
 
 test("a task's link opens it in place in the middle of the screen, wherever it is in the list", async ({
   browser,
@@ -980,233 +993,239 @@ test('Settings › Help adds the showcase project: a list with lists inside, sec
   await ctx.close();
 });
 
-test('list progress pies: off by default; switched on, they sit on whole pixels in one column, lists under an area heading too', async ({
-  browser,
-}) => {
-  // Loads the showcase: past 60 s on a loaded runner (twice in full e2e runs).
-  test.slow();
-  /** Each pie's box beside its row's, and whether all lie on whole pixels in one column. */
-  const check = async (pies: Locator, row: string) => {
-    const boxes = await pies.evaluateAll(
-      (els, row) =>
-        els.map((el) => {
-          const p = el.getBoundingClientRect();
-          const r = el.closest(row)!.getBoundingClientRect();
-          return {
-            x: p.x,
-            y: p.y,
-            w: p.width,
-            h: p.height,
-            top: p.y - r.y,
-            bottom: r.bottom - p.bottom,
-            // The list's own icon (the row's first) and how far the pie's centre is off its line.
-            ...((i) => ({ ix: i.x, iy: i.y, mid: p.y + p.height / 2 - (i.y + i.height / 2) }))(
-              el.closest(row)!.querySelector('svg')!.getBoundingClientRect(),
-            ),
-          };
-        }),
-      row,
-    );
-    expect(boxes.length).toBeGreaterThan(5);
-    for (const b of boxes) {
-      for (const v of [b.x, b.y, b.w, b.h, b.ix, b.iy]) expect(v % 1).toBe(0);
-      expect(b.mid).toBe(0);
-      // Centred in its row.
-      expect(Math.abs(b.top - b.bottom)).toBeLessThanOrEqual(1);
-    }
-    // One column: the pies of the lists under an area heading line up with the others.
-    expect(new Set(boxes.map((b) => b.x + b.w)).size).toBe(1);
-  };
+test(
+  'list progress pies: off by default; switched on, they sit on whole pixels in one column, lists under an area heading too',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // Loads the showcase: past 60 s on a loaded runner (twice in full e2e runs).
+    test.slow();
+    /** Each pie's box beside its row's, and whether all lie on whole pixels in one column. */
+    const check = async (pies: Locator, row: string) => {
+      const boxes = await pies.evaluateAll(
+        (els, row) =>
+          els.map((el) => {
+            const p = el.getBoundingClientRect();
+            const r = el.closest(row)!.getBoundingClientRect();
+            return {
+              x: p.x,
+              y: p.y,
+              w: p.width,
+              h: p.height,
+              top: p.y - r.y,
+              bottom: r.bottom - p.bottom,
+              // The list's own icon (the row's first) and how far the pie's centre is off its line.
+              ...((i) => ({ ix: i.x, iy: i.y, mid: p.y + p.height / 2 - (i.y + i.height / 2) }))(
+                el.closest(row)!.querySelector('svg')!.getBoundingClientRect(),
+              ),
+            };
+          }),
+        row,
+      );
+      expect(boxes.length).toBeGreaterThan(5);
+      for (const b of boxes) {
+        for (const v of [b.x, b.y, b.w, b.h, b.ix, b.iy]) expect(v % 1).toBe(0);
+        expect(b.mid).toBe(0);
+        // Centred in its row.
+        expect(Math.abs(b.top - b.bottom)).toBeLessThanOrEqual(1);
+      }
+      // One column: the pies of the lists under an area heading line up with the others.
+      expect(new Set(boxes.map((b) => b.x + b.w)).size).toBe(1);
+    };
 
-  for (const deviceScaleFactor of [1, 2]) {
-    const ctx = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      deviceScaleFactor,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-pies-${deviceScaleFactor}-${Date.now()}`);
-    await openSettings(a);
-    await settingsTab(a, 'Help');
-    await a.getByTestId('settings-add-showcase').click();
-    await expect(a.getByRole('heading', { name: 'Tour', exact: true })).toBeVisible(TOUR);
-    const lists = a.getByTestId('list');
-    const pies = lists.getByTestId('list-progress');
-    await expect(lists.filter({ hasText: 'Dates & reminders' })).toBeVisible();
-    if (deviceScaleFactor === 1) {
-      // Off by default; Settings › General › Sidebar shows them.
-      await expect(pies).toHaveCount(0);
+    for (const deviceScaleFactor of [1, 2]) {
+      const ctx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-pies-${deviceScaleFactor}-${Date.now()}`);
       await openSettings(a);
-      await settingsTab(a, 'General');
-      const toggle = a.getByLabel('Show list progress in the sidebar');
-      await expect(toggle).not.toBeChecked();
-      await toggle.click();
-      await a.keyboard.press('Escape');
-      // (Their address goes a moment after: a reload before that opens them again.)
-      await expect(a).not.toHaveURL(/settings/);
-    } else {
-      await a.evaluate(() => localStorage.setItem('ensydo:show-progress', 'true'));
-      await a.reload();
-    }
-    for (const size of ['small', 'normal', 'large']) {
-      await a.setViewportSize({ width: 1440, height: 900 });
-      await a.evaluate((s) => localStorage.setItem('ensydo:text-size', JSON.stringify(s)), size);
-      // (Once Browse, closed just before, has left its entry: its Back cancelled the reload.)
-      await reload(a);
+      await settingsTab(a, 'Help');
+      await a.getByTestId('settings-add-showcase').click();
+      await expect(a.getByRole('heading', { name: 'Tour', exact: true })).toBeVisible(TOUR);
+      const lists = a.getByTestId('list');
+      const pies = lists.getByTestId('list-progress');
       await expect(lists.filter({ hasText: 'Dates & reminders' })).toBeVisible();
-      await expect(pies).not.toHaveCount(0);
-      await settled(a);
-      await check(pies, '[data-testid=list]');
+      if (deviceScaleFactor === 1) {
+        // Off by default; Settings › General › Sidebar shows them.
+        await expect(pies).toHaveCount(0);
+        await openSettings(a);
+        await settingsTab(a, 'General');
+        const toggle = a.getByLabel('Show list progress in the sidebar');
+        await expect(toggle).not.toBeChecked();
+        await toggle.click();
+        await a.keyboard.press('Escape');
+        // (Their address goes a moment after: a reload before that opens them again.)
+        await expect(a).not.toHaveURL(/settings/);
+      } else {
+        await a.evaluate(() => localStorage.setItem('ensydo:show-progress', 'true'));
+        await a.reload();
+      }
+      for (const size of ['small', 'normal', 'large']) {
+        await a.setViewportSize({ width: 1440, height: 900 });
+        await a.evaluate((s) => localStorage.setItem('ensydo:text-size', JSON.stringify(s)), size);
+        // (Once Browse, closed just before, has left its entry: its Back cancelled the reload.)
+        await reload(a);
+        await expect(lists.filter({ hasText: 'Dates & reminders' })).toBeVisible();
+        await expect(pies).not.toHaveCount(0);
+        await settled(a);
+        await check(pies, '[data-testid=list]');
 
-      // The phone's Browse.
-      await a.setViewportSize({ width: 390, height: 800 });
-      const quick = await allLists(a);
-      await expect(
-        quick.getByTestId('list').filter({ hasText: 'Dates & reminders' }),
-      ).toBeVisible();
-      await settled(a);
-      await check(quick.getByTestId('list-progress'), '[data-testid=list]');
-      await a.keyboard.press('Escape');
+        // The phone's Browse.
+        await a.setViewportSize({ width: 390, height: 800 });
+        const quick = await allLists(a);
+        await expect(
+          quick.getByTestId('list').filter({ hasText: 'Dates & reminders' }),
+        ).toBeVisible();
+        await settled(a);
+        await check(quick.getByTestId('list-progress'), '[data-testid=list]');
+        await a.keyboard.press('Escape');
+      }
+      await ctx.close();
     }
-    await ctx.close();
-  }
-});
+  },
+);
 
-test('whole pixels at rest at every text size: the header, the sticky bars and a row scrolled under them', async ({
-  browser,
-}) => {
-  // Rem sizes at 14/15/17/18/19 px text land on quarter pixels: the header, the sticky headings
-  // and the rows have to rest on whole ones anyway, so a row scrolled up to a sticky edge meets it
-  // exactly (ENQAlKFk, docs/motion.md).
-  test.setTimeout(180_000);
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-whole-px-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Sections', {
-        sections: ['One', 'Two'],
-        tasks: ['One', 'Two'].flatMap((section) =>
-          Array.from({ length: 8 }, (_, i) => ({ title: `${section} ${i + 1}`, section })),
-        ),
-      }),
-    ),
-  );
-  await expect(tasks(a)).toHaveCount(16);
+test(
+  'whole pixels at rest at every text size: the header, the sticky bars and a row scrolled under them',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // Rem sizes at 14/15/17/18/19 px text land on quarter pixels: the header, the sticky headings
+    // and the rows have to rest on whole ones anyway, so a row scrolled up to a sticky edge meets it
+    // exactly (ENQAlKFk, docs/motion.md).
+    test.setTimeout(180_000);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-whole-px-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Sections', {
+          sections: ['One', 'Two'],
+          tasks: ['One', 'Two'].flatMap((section) =>
+            Array.from({ length: 8 }, (_, i) => ({ title: `${section} ${i + 1}`, section })),
+          ),
+        }),
+      ),
+    );
+    await expect(tasks(a)).toHaveCount(16);
 
-  for (const size of ['small', 'normal', 'large']) {
-    // Desktop: nothing sticks over the rows (the outline is in the margin, B6UPcQs4); phones:
-    // each section's heading over its rows.
-    for (const viewport of [
-      { width: 1280, height: 420 },
-      { width: 390, height: 480 },
-    ]) {
-      await a.setViewportSize(viewport);
-      await a.evaluate((s) => localStorage.setItem('ensydo:text-size', JSON.stringify(s)), size);
-      // (Once Browse, closed just before, has left its entry: its Back cancelled the reload.)
-      await reload(a);
-      await expect(tasks(a)).toHaveCount(16);
-      await settled(a);
-      const at = `${size} at ${viewport.width} px`;
-      for (const n of [0, 1, 4]) {
-        const rest = await a.evaluate((n) => {
-          const rows = [...document.querySelectorAll<HTMLElement>('[data-testid=task]')];
-          const list = rows[0]!.closest<HTMLElement>('.overflow-y-auto')!;
-          // (Phones' headings don't stick under the islands' header pill, BOuZt1bm)
-          const first = document.querySelector('[data-sticky-heading]');
-          const heading = first && getComputedStyle(first).position === 'sticky' ? first : null;
-          // Row n of the first section up to the sticky edge (n = 0: the list at its top).
-          // (Where its view starts: below the glass header laid over it, lib/glass.ts.)
-          const view =
-            list.getBoundingClientRect().top +
-            (parseFloat(getComputedStyle(list).scrollPaddingTop) || 0);
-          if (n) {
-            const edge = view + (heading?.getBoundingClientRect().height ?? 0);
-            list.scrollTop += rows[n]!.getBoundingClientRect().top - edge;
-          }
-          const box = (el: Element | null) => {
-            if (!el) return null;
-            const r = el.getBoundingClientRect();
-            return { top: r.top, bottom: r.bottom };
-          };
-          // Scrolled, the islands' header pill moves the header up by its translate (BOuZt1bm):
-          // the view starts below the header as drawn (phones, lib/glass.ts measures it there) or
-          // where it rests (desktops).
-          const header = document.querySelector('main header');
-          const lift = header
-            ? parseFloat(getComputedStyle(header).translate.split(' ')[1] ?? '')
-            : 0;
-          return {
-            header: box(header),
-            rests: lift ? (box(header)?.bottom ?? 0) - lift : null,
-            list: { top: view, bottom: list.getBoundingClientRect().bottom },
-            sticky: box(heading),
-            row: box(rows[n]!),
-            rows: rows.map(box),
-            headings: [...document.querySelectorAll('[data-section-heading]')].map(box),
-          };
-        }, n);
-        // (Not the header while the pill moves it: it glides there)
-        const fractions = [
-          rest.rests === null ? rest.header : null,
-          rest.list,
-          rest.sticky,
-          ...rest.rows,
-          ...rest.headings,
-        ]
-          .filter((b) => b && (b.top % 1 || b.bottom % 1))
-          .map((b) => `${b!.top}..${b!.bottom}`);
-        expect(fractions, `${at}, row ${n} at the top`).toEqual([]);
-        expect([rest.header!.bottom, rest.rests ?? rest.header!.bottom], at).toContain(
-          rest.list!.top,
-        );
-        if (n && rest.sticky) {
-          // Stuck at the list's top, and the row right under it: none of it hidden.
-          expect(rest.sticky.top, at).toBe(rest.list!.top);
-          expect(rest.row!.top, `${at}, row ${n}`).toBe(rest.sticky.bottom);
-        } else if (n) expect(rest.row!.top, `${at}, row ${n}`).toBe(rest.list!.top);
-        // Nothing sticky (desktop: B6UPcQs4; phones: the islands' pill, BOuZt1bm).
-        expect(!!rest.sticky, at).toBe(false);
+    for (const size of ['small', 'normal', 'large']) {
+      // Desktop: nothing sticks over the rows (the outline is in the margin, B6UPcQs4); phones:
+      // each section's heading over its rows.
+      for (const viewport of [
+        { width: 1280, height: 420 },
+        { width: 390, height: 480 },
+      ]) {
+        await a.setViewportSize(viewport);
+        await a.evaluate((s) => localStorage.setItem('ensydo:text-size', JSON.stringify(s)), size);
+        // (Once Browse, closed just before, has left its entry: its Back cancelled the reload.)
+        await reload(a);
+        await expect(tasks(a)).toHaveCount(16);
+        await settled(a);
+        const at = `${size} at ${viewport.width} px`;
+        for (const n of [0, 1, 4]) {
+          const rest = await a.evaluate((n) => {
+            const rows = [...document.querySelectorAll<HTMLElement>('[data-testid=task]')];
+            const list = rows[0]!.closest<HTMLElement>('.overflow-y-auto')!;
+            // (Phones' headings don't stick under the islands' header pill, BOuZt1bm)
+            const first = document.querySelector('[data-sticky-heading]');
+            const heading = first && getComputedStyle(first).position === 'sticky' ? first : null;
+            // Row n of the first section up to the sticky edge (n = 0: the list at its top).
+            // (Where its view starts: below the glass header laid over it, lib/glass.ts.)
+            const view =
+              list.getBoundingClientRect().top +
+              (parseFloat(getComputedStyle(list).scrollPaddingTop) || 0);
+            if (n) {
+              const edge = view + (heading?.getBoundingClientRect().height ?? 0);
+              list.scrollTop += rows[n]!.getBoundingClientRect().top - edge;
+            }
+            const box = (el: Element | null) => {
+              if (!el) return null;
+              const r = el.getBoundingClientRect();
+              return { top: r.top, bottom: r.bottom };
+            };
+            // Scrolled, the islands' header pill moves the header up by its translate (BOuZt1bm):
+            // the view starts below the header as drawn (phones, lib/glass.ts measures it there) or
+            // where it rests (desktops).
+            const header = document.querySelector('main header');
+            const lift = header
+              ? parseFloat(getComputedStyle(header).translate.split(' ')[1] ?? '')
+              : 0;
+            return {
+              header: box(header),
+              rests: lift ? (box(header)?.bottom ?? 0) - lift : null,
+              list: { top: view, bottom: list.getBoundingClientRect().bottom },
+              sticky: box(heading),
+              row: box(rows[n]!),
+              rows: rows.map(box),
+              headings: [...document.querySelectorAll('[data-section-heading]')].map(box),
+            };
+          }, n);
+          // (Not the header while the pill moves it: it glides there)
+          const fractions = [
+            rest.rests === null ? rest.header : null,
+            rest.list,
+            rest.sticky,
+            ...rest.rows,
+            ...rest.headings,
+          ]
+            .filter((b) => b && (b.top % 1 || b.bottom % 1))
+            .map((b) => `${b!.top}..${b!.bottom}`);
+          expect(fractions, `${at}, row ${n} at the top`).toEqual([]);
+          expect([rest.header!.bottom, rest.rests ?? rest.header!.bottom], at).toContain(
+            rest.list!.top,
+          );
+          if (n && rest.sticky) {
+            // Stuck at the list's top, and the row right under it: none of it hidden.
+            expect(rest.sticky.top, at).toBe(rest.list!.top);
+            expect(rest.row!.top, `${at}, row ${n}`).toBe(rest.sticky.bottom);
+          } else if (n) expect(rest.row!.top, `${at}, row ${n}`).toBe(rest.list!.top);
+          // Nothing sticky (desktop: B6UPcQs4; phones: the islands' pill, BOuZt1bm).
+          expect(!!rest.sticky, at).toBe(false);
+        }
       }
     }
-  }
-  await ctx.close();
-});
+    await ctx.close();
+  },
+);
 
-test("a phone opening a list with a description: the tasks don't move when the editor has loaded", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  // Every layout shift without input, from the page's start (CLS counts these).
-  await a.addInitScript(() => {
-    const w = window as unknown as { shifts: number[] };
-    w.shifts = [];
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & { value: number })[])
-        w.shifts.push(e.value);
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
-  await setUp(a, `e2e-description-shift-${Date.now()}`, async (s) =>
-    s.open(await s.list('Described', { tasks: ['One', 'Two', 'Three'] })),
-  );
-  // The list's description, a few paragraphs and a list (typed in, as people do).
-  await a.getByLabel('List description').click();
-  await a.keyboard.type(
-    'A long description with a link to https://example.com/docs/notes.md and more.\n\nA second paragraph, long enough to wrap over a few lines on a phone.\n\n- one\n- two\n\nThe last paragraph.',
-  );
-  await a.waitForTimeout(800);
-  const url = a.url();
-  await a.setViewportSize({ width: 412, height: 840 });
-  // Opened afresh, the description shows as the editor will before the editor has loaded.
-  await a.goto(url);
-  await expect(tasks(a).first()).toBeVisible();
-  await expect(a.getByRole('textbox', { name: 'List description' })).toBeVisible();
-  await a.waitForTimeout(1500);
-  const total = await a.evaluate(() =>
-    (window as unknown as { shifts: number[] }).shifts.reduce((n, v) => n + v, 0),
-  );
-  expect(total).toBeLessThan(0.01);
-  await ctx.close();
-});
+test(
+  "a phone opening a list with a description: the tasks don't move when the editor has loaded",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    // Every layout shift without input, from the page's start (CLS counts these).
+    await a.addInitScript(() => {
+      const w = window as unknown as { shifts: number[] };
+      w.shifts = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & { value: number })[])
+          w.shifts.push(e.value);
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await setUp(a, `e2e-description-shift-${Date.now()}`, async (s) =>
+      s.open(await s.list('Described', { tasks: ['One', 'Two', 'Three'] })),
+    );
+    // The list's description, a few paragraphs and a list (typed in, as people do).
+    await a.getByLabel('List description').click();
+    await a.keyboard.type(
+      'A long description with a link to https://example.com/docs/notes.md and more.\n\nA second paragraph, long enough to wrap over a few lines on a phone.\n\n- one\n- two\n\nThe last paragraph.',
+    );
+    await a.waitForTimeout(800);
+    const url = a.url();
+    await a.setViewportSize({ width: 412, height: 840 });
+    // Opened afresh, the description shows as the editor will before the editor has loaded.
+    await a.goto(url);
+    await expect(tasks(a).first()).toBeVisible();
+    await expect(a.getByRole('textbox', { name: 'List description' })).toBeVisible();
+    await a.waitForTimeout(1500);
+    const total = await a.evaluate(() =>
+      (window as unknown as { shifts: number[] }).shifts.reduce((n, v) => n + v, 0),
+    );
+    expect(total).toBeLessThan(0.01);
+    await ctx.close();
+  },
+);
 
 test("the sidebar's tools, views and lists are links: Ctrl+click and the list's Open in new tab open a tab, a click stays", async ({
   browser,
@@ -1258,74 +1277,76 @@ test("the sidebar's tools, views and lists are links: Ctrl+click and the list's 
   expect(opened).toBe(2);
 });
 
-test("a sectioned list opened afresh holds still: the sections below don't move down as the rest of the rows come in, the list doesn't move aside for the details card", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1461 } });
-  const a = await ctx.newPage();
-  // Every layout shift without input, from the page's start (CLS counts these), with what moved.
-  // The first rows came 25 for all sections together (lib/first-rows.ts), short of a desktop's
-  // window: the next section's header showed below them, then went down when the rest came in.
-  // And the details card was drawn at its narrowest in the first frame, then at a third of the
-  // pane, so the list beside it moved 96 px aside (BFgYhAQH, CLS up to 0.46 in telemetry).
-  await a.addInitScript(() => {
-    const w = window as unknown as { shifts: number[]; moved: string[] };
-    w.shifts = [];
-    w.moved = [];
-    const name = (n: Node | null) => {
-      const path: string[] = [];
-      for (let el = n as Element | null; el && path.length < 4; el = el.parentElement)
-        path.unshift(
-          el.tagName.toLowerCase() +
-            (el.getAttribute('data-testid') ? `#${el.getAttribute('data-testid')}` : ''),
-        );
-      return path.join('>');
-    };
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & {
-        value: number;
-        hadRecentInput: boolean;
-        sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
-      })[]) {
-        if (e.hadRecentInput) continue;
-        w.shifts.push(e.value);
-        for (const s of e.sources)
-          w.moved.push(
-            `${Math.round(e.startTime)}ms ${e.value.toFixed(3)} ${name(s.node)} x ${s.previousRect.x}→${s.currentRect.x} w ${s.previousRect.width}→${s.currentRect.width} y ${s.previousRect.y}→${s.currentRect.y} h ${s.previousRect.height}→${s.currentRect.height}`,
+test(
+  "a sectioned list opened afresh holds still: the sections below don't move down as the rest of the rows come in, the list doesn't move aside for the details card",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1461 } });
+    const a = await ctx.newPage();
+    // Every layout shift without input, from the page's start (CLS counts these), with what moved.
+    // The first rows came 25 for all sections together (lib/first-rows.ts), short of a desktop's
+    // window: the next section's header showed below them, then went down when the rest came in.
+    // And the details card was drawn at its narrowest in the first frame, then at a third of the
+    // pane, so the list beside it moved 96 px aside (BFgYhAQH, CLS up to 0.46 in telemetry).
+    await a.addInitScript(() => {
+      const w = window as unknown as { shifts: number[]; moved: string[] };
+      w.shifts = [];
+      w.moved = [];
+      const name = (n: Node | null) => {
+        const path: string[] = [];
+        for (let el = n as Element | null; el && path.length < 4; el = el.parentElement)
+          path.unshift(
+            el.tagName.toLowerCase() +
+              (el.getAttribute('data-testid') ? `#${el.getAttribute('data-testid')}` : ''),
           );
-      }
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
-  let url = '';
-  await setUp(a, `e2e-sections-shift-${Date.now()}`, async (s) => {
-    const list = await s.list('Projects', {
-      sections: ['Backlog', 'Todo'],
-      tasks: (
-        [
-          ['Backlog', 40],
-          ['Todo', 5],
-        ] as const
-      ).flatMap(([section, n]) =>
-        Array.from({ length: n }, (_, i) => ({ title: `${section} ${i + 1}`, section })),
-      ),
+        return path.join('>');
+      };
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+          sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
+        })[]) {
+          if (e.hadRecentInput) continue;
+          w.shifts.push(e.value);
+          for (const s of e.sources)
+            w.moved.push(
+              `${Math.round(e.startTime)}ms ${e.value.toFixed(3)} ${name(s.node)} x ${s.previousRect.x}→${s.currentRect.x} w ${s.previousRect.width}→${s.currentRect.width} y ${s.previousRect.y}→${s.currentRect.y} h ${s.previousRect.height}→${s.currentRect.height}`,
+            );
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
     });
-    url = list.path;
-    s.open(list);
-  });
-  await expect(tasks(a)).toHaveCount(45);
-  for (const size of [
-    { width: 1920, height: 1461 },
-    { width: 432, height: 936 },
-  ]) {
-    await a.setViewportSize(size);
-    await a.goto(url);
+    let url = '';
+    await setUp(a, `e2e-sections-shift-${Date.now()}`, async (s) => {
+      const list = await s.list('Projects', {
+        sections: ['Backlog', 'Todo'],
+        tasks: (
+          [
+            ['Backlog', 40],
+            ['Todo', 5],
+          ] as const
+        ).flatMap(([section, n]) =>
+          Array.from({ length: n }, (_, i) => ({ title: `${section} ${i + 1}`, section })),
+        ),
+      });
+      url = list.path;
+      s.open(list);
+    });
     await expect(tasks(a)).toHaveCount(45);
-    await a.waitForTimeout(1500);
-    const total = await a.evaluate(() =>
-      (window as unknown as { shifts: number[] }).shifts.reduce((n, v) => n + v, 0),
-    );
-    const moved = await a.evaluate(() => (window as unknown as { moved: string[] }).moved);
-    expect(total, `${size.width}x${size.height}: ${moved.join('\n')}`).toBeLessThan(0.01);
-  }
-  await ctx.close();
-});
+    for (const size of [
+      { width: 1920, height: 1461 },
+      { width: 432, height: 936 },
+    ]) {
+      await a.setViewportSize(size);
+      await a.goto(url);
+      await expect(tasks(a)).toHaveCount(45);
+      await a.waitForTimeout(1500);
+      const total = await a.evaluate(() =>
+        (window as unknown as { shifts: number[] }).shifts.reduce((n, v) => n + v, 0),
+      );
+      const moved = await a.evaluate(() => (window as unknown as { moved: string[] }).moved);
+      expect(total, `${size.width}x${size.height}: ${moved.join('\n')}`).toBeLessThan(0.01);
+    }
+    await ctx.close();
+  },
+);

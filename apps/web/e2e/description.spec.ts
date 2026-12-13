@@ -53,8 +53,9 @@ function lateFocusTimer() {
   });
 }
 
+// Light only: the theme changes no line of the editor.
 for (const phone of [false, true])
-  for (const colorScheme of ['light', 'dark'] as const)
+  for (const colorScheme of ['light'] as const)
     test(`${phone ? 'phone' : 'desktop'}, ${colorScheme}: no empty line after a description's closing list until the cursor goes there`, async ({
       browser,
     }) => {

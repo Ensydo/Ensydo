@@ -82,41 +82,44 @@ async function offsets(a: Page, dpr: number) {
   );
 }
 
+// Light only: the theme moves no label; the pixel ratio can.
 for (const [theme, dpr] of [
   ['light', 1],
-  ['dark', 1],
   ['light', 2],
-  ['dark', 2],
 ] as const)
-  test(`menu labels are centred on their icons (${theme}, ${dpr}x)`, async ({ browser }) => {
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 900 },
-      deviceScaleFactor: dpr,
-      colorScheme: theme,
-    });
-    const a = await ctx.newPage();
-    await setUp(
-      a,
-      `e2e-menu-labels-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      async (s) => s.open(await s.list('Project')),
-    );
-    const seen: string[] = [];
-    for (const size of ['small', 'normal', 'large']) {
-      await a.evaluate((s) => (document.documentElement.dataset.text = s), size);
-      await a.getByRole('button', { name: 'List menu' }).last().click();
-      const items = await offsets(a, dpr);
-      expect(items.length, size).toBeGreaterThan(5);
-      for (const x of items) {
-        const off = Math.round((x.icon - x.text) * 100) / 100;
-        seen.push(`${size} ${off}`);
-        // Icons still sit in the middle of their item.
-        expect(Math.abs(x.icon - x.item), `${size}: icon of an item`).toBeLessThanOrEqual(0.5);
-        // + is a label higher than its icon.
-        expect(Math.abs(off), `${size}: ${seen.join(', ')}`).toBeLessThanOrEqual(0.6);
+  test(
+    `menu labels are centred on their icons (${theme}, ${dpr}x)`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        deviceScaleFactor: dpr,
+        colorScheme: theme,
+      });
+      const a = await ctx.newPage();
+      await setUp(
+        a,
+        `e2e-menu-labels-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        async (s) => s.open(await s.list('Project')),
+      );
+      const seen: string[] = [];
+      for (const size of ['small', 'normal', 'large']) {
+        await a.evaluate((s) => (document.documentElement.dataset.text = s), size);
+        await a.getByRole('button', { name: 'List menu' }).last().click();
+        const items = await offsets(a, dpr);
+        expect(items.length, size).toBeGreaterThan(5);
+        for (const x of items) {
+          const off = Math.round((x.icon - x.text) * 100) / 100;
+          seen.push(`${size} ${off}`);
+          // Icons still sit in the middle of their item.
+          expect(Math.abs(x.icon - x.item), `${size}: icon of an item`).toBeLessThanOrEqual(0.5);
+          // + is a label higher than its icon.
+          expect(Math.abs(off), `${size}: ${seen.join(', ')}`).toBeLessThanOrEqual(0.6);
+        }
+        await a.keyboard.press('Escape');
+        await expect(a.getByRole('menu')).toHaveCount(0);
       }
-      await a.keyboard.press('Escape');
-      await expect(a.getByRole('menu')).toHaveCount(0);
-    }
-    console.log(theme, dpr, seen.join(', '));
-    await ctx.close();
-  });
+      console.log(theme, dpr, seen.join(', '));
+      await ctx.close();
+    },
+  );

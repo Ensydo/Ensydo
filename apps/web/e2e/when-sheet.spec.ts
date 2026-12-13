@@ -21,60 +21,64 @@ async function openWhen(page: Page, user: string) {
   return menu;
 }
 
-test('phone: a day picked in the shown month stays put; only another month slides in (2vuEaFFg)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  const menu = await openWhen(a, 'e2e-when-day');
-  const days = menu.getByTestId('calendar-days');
-  const slides = () => days.evaluate((el) => el.getAnimations().length);
-  const heading = await menu.locator('[data-calendar-heading]').textContent();
+test(
+  'phone: a day picked in the shown month stays put; only another month slides in (2vuEaFFg)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    const menu = await openWhen(a, 'e2e-when-day');
+    const days = menu.getByTestId('calendar-days');
+    const slides = () => days.evaluate((el) => el.getAnimations().length);
+    const heading = await menu.locator('[data-calendar-heading]').textContent();
 
-  // A day of this month (not today, which may be picked by nothing yet but marks the month)
-  await days.locator('[data-bits-day]:not([data-outside-month]):not([data-today])').first().tap();
-  await expect(days.locator('[data-bits-day][data-selected]')).toHaveCount(1);
-  expect(await slides()).toBe(0);
-  await expect(menu.locator('[data-calendar-heading]')).toHaveText(heading!);
+    // A day of this month (not today, which may be picked by nothing yet but marks the month)
+    await days.locator('[data-bits-day]:not([data-outside-month]):not([data-today])').first().tap();
+    await expect(days.locator('[data-bits-day][data-selected]')).toHaveCount(1);
+    expect(await slides()).toBe(0);
+    await expect(menu.locator('[data-calendar-heading]')).toHaveText(heading!);
 
-  // The next month does slide in (what the test above would see)
-  await menu.locator('[data-calendar-next-button]').tap();
-  await expect.poll(slides).toBeGreaterThan(0);
-  await ctx.close();
-});
+    // The next month does slide in (what the test above would see)
+    await menu.locator('[data-calendar-next-button]').tap();
+    await expect.poll(slides).toBeGreaterThan(0);
+    await ctx.close();
+  },
+);
 
-test('phone: turning to a page of the When sheet never makes it scroll sideways (2vuEaFFg)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  const menu = await openWhen(a, 'e2e-when-page');
-  // Every frame of the page change and after it: can it be scrolled sideways (a scrollbar)?
-  await a.evaluate(() => {
-    const w = window as unknown as { sideways: string[]; done: boolean };
-    w.sideways = [];
-    w.done = false;
-    const t0 = performance.now();
-    const f = () => {
-      for (const el of document.querySelectorAll<HTMLElement>(
-        '[data-testid=due-editor], [data-testid=due-editor] *',
-      )) {
-        const x = getComputedStyle(el).overflowX;
-        if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth)
-          w.sideways.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
-      }
-      if (performance.now() - t0 < 1200) requestAnimationFrame(f);
-      else w.done = true;
-    };
-    requestAnimationFrame(f);
-  });
-  await menu.getByRole('button', { name: /^Reminder/ }).tap();
-  await expect(menu.getByRole('button', { name: 'Back' })).toBeVisible();
-  await a.waitForFunction(() => (window as unknown as { done: boolean }).done);
-  const sideways = await a.evaluate(() => (window as unknown as { sideways: string[] }).sideways);
-  expect(sideways).toEqual([]);
-  await ctx.close();
-});
+test(
+  'phone: turning to a page of the When sheet never makes it scroll sideways (2vuEaFFg)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    const menu = await openWhen(a, 'e2e-when-page');
+    // Every frame of the page change and after it: can it be scrolled sideways (a scrollbar)?
+    await a.evaluate(() => {
+      const w = window as unknown as { sideways: string[]; done: boolean };
+      w.sideways = [];
+      w.done = false;
+      const t0 = performance.now();
+      const f = () => {
+        for (const el of document.querySelectorAll<HTMLElement>(
+          '[data-testid=due-editor], [data-testid=due-editor] *',
+        )) {
+          const x = getComputedStyle(el).overflowX;
+          if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth)
+            w.sideways.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
+        }
+        if (performance.now() - t0 < 1200) requestAnimationFrame(f);
+        else w.done = true;
+      };
+      requestAnimationFrame(f);
+    });
+    await menu.getByRole('button', { name: /^Reminder/ }).tap();
+    await expect(menu.getByRole('button', { name: 'Back' })).toBeVisible();
+    await a.waitForFunction(() => (window as unknown as { done: boolean }).done);
+    const sideways = await a.evaluate(() => (window as unknown as { sideways: string[] }).sideways);
+    expect(sideways).toEqual([]);
+    await ctx.close();
+  },
+);
 
 test('phone: a picked day tapped again stays picked; turning to Start time never hops the sheet; Start time is all day or at a time, a set tile says what it is and its × clears it (2vuEaFFg)', async ({
   browser,
@@ -162,27 +166,29 @@ test('phone: the deadline page sets a day in one tap and its reminders are a pag
   await ctx.close();
 });
 
-test('desktop: a page beside the When menu grows smoothly as its content changes (2vuEaFFg)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ ...withMotion, locale: 'en-GB' });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-when-grow-${Date.now()}`);
-  await addTask(a, 'Water plants');
-  await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
-  await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
-  await a.locator('[data-row=repeat]').click();
-  const page = a.locator('[data-due-panel]');
-  await expect(page.getByTestId('repeat-unit')).toBeVisible();
-  // The menu's own edge (its surface's clip), not what moves inside it (the switch's glide, colours)
-  const playing = () =>
-    page.evaluate((el) => el.querySelector('[data-due-menu]')!.getAnimations().length);
-  await expect.poll(playing).toBe(0);
-  // Never → Day: the day's details come in; the menu's edge moves, no jump
-  await page.getByTestId('repeat-unit').getByRole('radio', { name: 'Day' }).click();
-  await expect.poll(playing).toBeGreaterThan(0);
-  await ctx.close();
-});
+test(
+  'desktop: a page beside the When menu grows smoothly as its content changes (2vuEaFFg)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, locale: 'en-GB' });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-when-grow-${Date.now()}`);
+    await addTask(a, 'Water plants');
+    await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
+    await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+    await a.locator('[data-row=repeat]').click();
+    const page = a.locator('[data-due-panel]');
+    await expect(page.getByTestId('repeat-unit')).toBeVisible();
+    // The menu's own edge (its surface's clip), not what moves inside it (the switch's glide, colours)
+    const playing = () =>
+      page.evaluate((el) => el.querySelector('[data-due-menu]')!.getAnimations().length);
+    await expect.poll(playing).toBe(0);
+    // Never → Day: the day's details come in; the menu's edge moves, no jump
+    await page.getByTestId('repeat-unit').getByRole('radio', { name: 'Day' }).click();
+    await expect.poll(playing).toBeGreaterThan(0);
+    await ctx.close();
+  },
+);
 
 test('desktop: a time wheel moves when dragged with the mouse, not only scrolled (2vuEaFFg)', async ({
   browser,

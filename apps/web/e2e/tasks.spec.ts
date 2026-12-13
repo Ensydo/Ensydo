@@ -427,150 +427,187 @@ async function expectOnTop(what: Locator) {
   return one;
 }
 
-test('phone: a note without Undo shows over the task sheet, above its bottom row', async ({
-  browser,
-}) => {
-  // zh0FfGks: with the sheet up the bar's pill (where notes show) is under it, its ends folded
-  // away. A reminder due meanwhile (no notifications allowed: a note) had nowhere to show.
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  const at = (h: number, min = 0) => {
-    const d = new Date();
-    d.setHours(h, min, 0, 0);
-    return d;
-  };
-  await a.clock.install({ time: at(8) });
-  await setUp(a, `e2e-sheet-note-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await touchAgain(a);
-  await a.getByRole('button', { name: 'Add a task' }).tap();
-  const title = a.getByTestId('new-task-sheet').getByLabel('Title');
-  await title.fill('Call the dentist today 9am');
-  await title.press('Enter');
-  await expect(tasks(a).filter({ hasText: 'Call the dentist' })).toBeVisible();
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-sheet')).toHaveCount(0);
-  await tasks(a).filter({ hasText: 'Call the dentist' }).getByTestId('task-title').tap();
-  const sheet = a.getByTestId('task-sheet');
-  await expect(sheet.getByTestId('task-detail')).toBeVisible();
+test(
+  'phone: a note without Undo shows over the task sheet, above its bottom row',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // zh0FfGks: with the sheet up the bar's pill (where notes show) is under it, its ends folded
+    // away. A reminder due meanwhile (no notifications allowed: a note) had nowhere to show.
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    const at = (h: number, min = 0) => {
+      const d = new Date();
+      d.setHours(h, min, 0, 0);
+      return d;
+    };
+    await a.clock.install({ time: at(8) });
+    await setUp(a, `e2e-sheet-note-${Date.now()}`);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await touchAgain(a);
+    await a.getByRole('button', { name: 'Add a task' }).tap();
+    const title = a.getByTestId('new-task-sheet').getByLabel('Title');
+    await title.fill('Call the dentist today 9am');
+    await title.press('Enter');
+    await expect(tasks(a).filter({ hasText: 'Call the dentist' })).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-sheet')).toHaveCount(0);
+    await tasks(a).filter({ hasText: 'Call the dentist' }).getByTestId('task-title').tap();
+    const sheet = a.getByTestId('task-sheet');
+    await expect(sheet.getByTestId('task-detail')).toBeVisible();
 
-  // 9:00 comes while the sheet is up.
-  await a.clock.setSystemTime(at(9, 0));
-  await a.clock.runFor(16_000);
-  const dock = a.locator('[data-testid=undo-dock]:not(nav [data-testid=undo-dock])');
-  await expect(dock).toContainText('Call the dentist');
-  await expectOnTop(dock);
-  // Right above the sheet's bottom row, not over it.
-  const row = (await sheet.getByTestId('detail-save').boundingBox())!;
-  const note = (await dock.locator(':scope > div').boundingBox())!;
-  expect(note.y + note.height).toBeLessThanOrEqual(row.y);
-  expect(note.y + note.height).toBeGreaterThan(row.y - 40);
-  await expect.poll(() => clippedEdges(a, '[data-testid=task-detail]')).toEqual([]);
+    // 9:00 comes while the sheet is up.
+    await a.clock.setSystemTime(at(9, 0));
+    await a.clock.runFor(16_000);
+    const dock = a.locator('[data-testid=undo-dock]:not(nav [data-testid=undo-dock])');
+    await expect(dock).toContainText('Call the dentist');
+    await expectOnTop(dock);
+    // Right above the sheet's bottom row, not over it.
+    const row = (await sheet.getByTestId('detail-save').boundingBox())!;
+    const note = (await dock.locator(':scope > div').boundingBox())!;
+    expect(note.y + note.height).toBeLessThanOrEqual(row.y);
+    expect(note.y + note.height).toBeGreaterThan(row.y - 40);
+    await expect.poll(() => clippedEdges(a, '[data-testid=task-detail]')).toEqual([]);
 
-  // Closed, it's on the bar's shelf (bJcSv1Do), above its buttons, not over the list.
-  await a.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
-  await expect(a.getByTestId('feedback-status')).toContainText('Call the dentist');
-  const shelf = a.locator('nav [data-testid=undo-dock]');
-  await expect(shelf).toContainText('Call the dentist');
-  await expect(dock).toHaveCount(0);
-  await expect
-    .poll(async () => {
-      const [box, pill] = [
-        (await shelf.boundingBox())!,
-        (await a.getByTestId('nav-bar').boundingBox())!,
-      ];
-      return box.y + box.height <= pill.y;
-    })
-    .toBe(true);
-  await ctx.close();
-});
+    // Closed, it's on the bar's shelf (bJcSv1Do), above its buttons, not over the list.
+    await a.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(a.getByTestId('feedback-status')).toContainText('Call the dentist');
+    const shelf = a.locator('nav [data-testid=undo-dock]');
+    await expect(shelf).toContainText('Call the dentist');
+    await expect(dock).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const [box, pill] = [
+          (await shelf.boundingBox())!,
+          (await a.getByTestId('nav-bar').boundingBox())!,
+        ];
+        return box.y + box.height <= pill.y;
+      })
+      .toBe(true);
+    await ctx.close();
+  },
+);
 
-test('checklist mode: from the description, add, reorder, check, delete with Undo, back', async ({
+test('checklist mode: from the description, add, reorder, check, delete with Undo, back; off right after typing keeps every line, and on again brings them back', async ({
   browser,
 }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
   await setUp(a, `e2e-checklist-${Date.now()}`);
-  const detail = a.getByTestId('task-detail');
-  await addTask(a, 'Shopping');
-  await tasks(a).filter({ hasText: 'Shopping' }).getByTestId('task-title').click();
-  // Tab in the title goes on to the description.
-  await detail.getByLabel('Title', { exact: true }).click({ position: { x: 6, y: 8 } });
-  await a.keyboard.press('Tab');
-  await expect(detail.getByLabel('Description')).toBeFocused();
-  // Typed as Markdown: "[ ] " starts a checkbox line.
-  await detail.getByLabel('Description').click();
-  await a.keyboard.type('At the market\n[ ] milk\neggs');
-  await detail.locator('.tiptap li[data-checked]').nth(1).getByRole('checkbox').check();
-  await detail.getByLabel('Description').blur();
+  await test.step('checklist mode: from the description, add, reorder, check, delete with Undo, back', async () => {
+    const detail = a.getByTestId('task-detail');
+    await addTask(a, 'Shopping');
+    await tasks(a).filter({ hasText: 'Shopping' }).getByTestId('task-title').click();
+    // Tab in the title goes on to the description.
+    await detail.getByLabel('Title', { exact: true }).click({ position: { x: 6, y: 8 } });
+    await a.keyboard.press('Tab');
+    await expect(detail.getByLabel('Description')).toBeFocused();
+    // Typed as Markdown: "[ ] " starts a checkbox line.
+    await detail.getByLabel('Description').click();
+    await a.keyboard.type('At the market\n[ ] milk\neggs');
+    await detail.locator('.tiptap li[data-checked]').nth(1).getByRole('checkbox').check();
+    await detail.getByLabel('Description').blur();
 
-  // Checkbox lines of the description become the checklist; the rest stays.
-  await detail.getByTestId('checklist-toggle').click();
-  const items = detail.getByTestId('checklist-item');
-  const texts = async () =>
-    (await items
-      .locator('textarea')
-      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))) as string[];
-  // Completed is open at first; its heading folds it away and back.
-  await expect.poll(texts).toEqual(['milk', 'eggs']);
-  await expect(detail.getByLabel('Description')).toHaveText('At the market');
-  await expect(detail.getByTestId('checklist-done')).toHaveText('Done (1)');
-  await detail.getByTestId('checklist-done').click();
-  await expect.poll(texts).toEqual(['milk']);
-  await detail.getByTestId('checklist-done').click();
-  await expect.poll(texts).toEqual(['milk', 'eggs']);
+    // Checkbox lines of the description become the checklist; the rest stays.
+    await detail.getByTestId('checklist-toggle').click();
+    const items = detail.getByTestId('checklist-item');
+    const texts = async () =>
+      (await items
+        .locator('textarea')
+        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))) as string[];
+    // Completed is open at first; its heading folds it away and back.
+    await expect.poll(texts).toEqual(['milk', 'eggs']);
+    await expect(detail.getByLabel('Description')).toHaveText('At the market');
+    await expect(detail.getByTestId('checklist-done')).toHaveText('Done (1)');
+    await detail.getByTestId('checklist-done').click();
+    await expect.poll(texts).toEqual(['milk']);
+    await detail.getByTestId('checklist-done').click();
+    await expect.poll(texts).toEqual(['milk', 'eggs']);
 
-  // Adding at the end; Enter in a line adds one below it.
-  await detail.getByTestId('checklist-add').fill('bread');
-  await detail.getByTestId('checklist-add').press('Enter');
-  await expect.poll(texts).toEqual(['milk', 'bread', 'eggs']);
-  await items.first().getByLabel('Checklist item').press('Enter');
-  await a.keyboard.type('butter');
-  await a.keyboard.press('Tab');
-  await expect.poll(texts).toEqual(['milk', 'butter', 'bread', 'eggs']);
-  await expect(tasks(a).getByTestId('checklist-count')).toHaveText('1/4');
-  // How far it is: a ring at the end of the title row (style H), in the row the same ring.
-  await expect(ring(detail)).toHaveAttribute('aria-valuenow', '1');
-  await expect(ring(detail)).toHaveAttribute('aria-valuemax', '4');
-  await expect(tasks(a).getByTestId('checklist-count').getByTestId('progress-ring')).toBeVisible();
-  await expectRingByTitle(detail);
-  await expectLineText(items);
+    // Adding at the end; Enter in a line adds one below it.
+    await detail.getByTestId('checklist-add').fill('bread');
+    await detail.getByTestId('checklist-add').press('Enter');
+    await expect.poll(texts).toEqual(['milk', 'bread', 'eggs']);
+    await items.first().getByLabel('Checklist item').press('Enter');
+    await a.keyboard.type('butter');
+    await a.keyboard.press('Tab');
+    await expect.poll(texts).toEqual(['milk', 'butter', 'bread', 'eggs']);
+    await expect(tasks(a).getByTestId('checklist-count')).toHaveText('1/4');
+    // How far it is: a ring at the end of the title row (style H), in the row the same ring.
+    await expect(ring(detail)).toHaveAttribute('aria-valuenow', '1');
+    await expect(ring(detail)).toHaveAttribute('aria-valuemax', '4');
+    await expect(
+      tasks(a).getByTestId('checklist-count').getByTestId('progress-ring'),
+    ).toBeVisible();
+    await expectRingByTitle(detail);
+    await expectLineText(items);
 
-  // Dragging "bread" to the top by its grip at the right.
-  await items.nth(2).hover();
-  await items.nth(2).getByRole('button', { name: 'Drag to reorder' }).hover();
-  await a.mouse.down();
-  const top = (await items.first().boundingBox())!;
-  await a.mouse.move(top.x + 30, top.y + 2, { steps: 15 });
-  await a.mouse.up();
-  await expect.poll(texts).toEqual(['bread', 'milk', 'butter', 'eggs']);
+    // Dragging "bread" to the top by its grip at the right.
+    await items.nth(2).hover();
+    await items.nth(2).getByRole('button', { name: 'Drag to reorder' }).hover();
+    await a.mouse.down();
+    const top = (await items.first().boundingBox())!;
+    await a.mouse.move(top.x + 30, top.y + 2, { steps: 15 });
+    await a.mouse.up();
+    await expect.poll(texts).toEqual(['bread', 'milk', 'butter', 'eggs']);
 
-  // Checking moves a line to Completed; the red x deletes it, Undo brings it back.
-  await items.nth(1).getByRole('checkbox').click();
-  await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
-  await items.nth(1).hover();
-  await items.nth(1).getByTestId('checklist-delete').click();
-  await expect.poll(texts).toEqual(['bread', 'milk', 'eggs']);
-  await toast(a, 'Checklist item deleted').getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
+    // Checking moves a line to Completed; the red x deletes it, Undo brings it back.
+    await items.nth(1).getByRole('checkbox').click();
+    await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
+    await items.nth(1).hover();
+    await items.nth(1).getByTestId('checklist-delete').click();
+    await expect.poll(texts).toEqual(['bread', 'milk', 'eggs']);
+    await toast(a, 'Checklist item deleted').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
 
-  // Survives a reload; back to text, the lines go to the end of the description.
-  await a.reload();
-  await tasks(a).filter({ hasText: 'Shopping' }).getByTestId('task-title').click();
-  await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
-  await detail.getByTestId('checklist-toggle').click();
-  await expect(detail.getByLabel('Description').locator('> p').first()).toHaveText('At the market');
-  const lines = detail.locator('.tiptap li[data-checked]');
-  await expect(lines.locator('> div')).toHaveText(['bread', 'butter', 'milk', 'eggs']);
-  expect(await lines.evaluateAll((els) => els.map((e) => e.getAttribute('data-checked')))).toEqual([
-    'false',
-    'false',
-    'true',
-    'true',
-  ]);
-  await expect(detail.getByTestId('checklist')).toHaveCount(0);
+    // Survives a reload; back to text, the lines go to the end of the description.
+    await a.reload();
+    await tasks(a).filter({ hasText: 'Shopping' }).getByTestId('task-title').click();
+    await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
+    await detail.getByTestId('checklist-toggle').click();
+    await expect(detail.getByLabel('Description').locator('> p').first()).toHaveText(
+      'At the market',
+    );
+    const lines = detail.locator('.tiptap li[data-checked]');
+    await expect(lines.locator('> div')).toHaveText(['bread', 'butter', 'milk', 'eggs']);
+    expect(
+      await lines.evaluateAll((els) => els.map((e) => e.getAttribute('data-checked'))),
+    ).toEqual(['false', 'false', 'true', 'true']);
+    await expect(detail.getByTestId('checklist')).toHaveCount(0);
+  });
+  await test.step('checklist mode off right after typing keeps every line, and on again brings them back', async () => {
+    const detail = a.getByTestId('task-detail');
+    await addTask(a, 'Groceries');
+    await tasks(a).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
+    const toggle = detail.getByTestId('checklist-toggle');
+    const items = detail.getByTestId('checklist-item');
+    const texts = async () =>
+      (await items
+        .locator('textarea')
+        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))) as string[];
+    const boxes = detail.getByLabel('Description').locator('li[data-checked] > div');
 
+    await toggle.click();
+    const add = detail.getByTestId('checklist-add');
+    await add.fill('milk');
+    await add.press('Enter');
+    await expect.poll(texts).toEqual(['milk']);
+    // A line edited, an empty one below it, a line typed but not added: off at once.
+    await items.first().getByLabel('Checklist item').click();
+    await a.keyboard.type(' and honey');
+    await a.keyboard.press('Enter');
+    await expect.poll(texts).toEqual(['milk and honey', '']);
+    await add.fill('eggs');
+    await toggle.click();
+    await expect(boxes).toHaveText(['milk and honey', 'eggs']);
+
+    // On again: the same lines, nothing more.
+    await toggle.click();
+    await expect.poll(texts).toEqual(['milk and honey', 'eggs']);
+    await expect(detail.getByLabel('Description')).toHaveText('');
+    await toggle.click();
+    await expect(boxes).toHaveText(['milk and honey', 'eggs']);
+  });
   await ctx.close();
 });
 
@@ -684,47 +721,6 @@ test('phone checklist: tap to edit, hold to drag, swipe left to delete, Complete
   await ctx.close();
 });
 
-test('checklist mode off right after typing keeps every line, and on again brings them back', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-checklist-back-${Date.now()}`);
-  const detail = a.getByTestId('task-detail');
-  await addTask(a, 'Groceries');
-  await tasks(a).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
-  const toggle = detail.getByTestId('checklist-toggle');
-  const items = detail.getByTestId('checklist-item');
-  const texts = async () =>
-    (await items
-      .locator('textarea')
-      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))) as string[];
-  const boxes = detail.getByLabel('Description').locator('li[data-checked] > div');
-
-  await toggle.click();
-  const add = detail.getByTestId('checklist-add');
-  await add.fill('milk');
-  await add.press('Enter');
-  await expect.poll(texts).toEqual(['milk']);
-  // A line edited, an empty one below it, a line typed but not added: off at once.
-  await items.first().getByLabel('Checklist item').click();
-  await a.keyboard.type(' and honey');
-  await a.keyboard.press('Enter');
-  await expect.poll(texts).toEqual(['milk and honey', '']);
-  await add.fill('eggs');
-  await toggle.click();
-  await expect(boxes).toHaveText(['milk and honey', 'eggs']);
-
-  // On again: the same lines, nothing more.
-  await toggle.click();
-  await expect.poll(texts).toEqual(['milk and honey', 'eggs']);
-  await expect(detail.getByLabel('Description')).toHaveText('');
-  await toggle.click();
-  await expect(boxes).toHaveText(['milk and honey', 'eggs']);
-
-  await ctx.close();
-});
-
 test('pins, links in titles, Markdown descriptions, drag right to make a subtask', async ({
   browser,
 }) => {
@@ -785,39 +781,43 @@ test('pins, links in titles, Markdown descriptions, drag right to make a subtask
   await ctx.close();
 });
 
-test('long titles wrap in rows, details and on the board', async ({ browser }) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-wrap-${Date.now()}`);
-  const long =
-    'A very long task title that goes on and on so that it cannot possibly fit on one line of the list, not even on a wide screen, and certainly not on a board card';
-  await addTask(a, 'Short one');
-  await addTask(a, long);
-  const row = tasks(a).filter({ hasText: 'goes on and on' });
-  const short = tasks(a).filter({ hasText: 'Short one' });
-  await expect(row.getByTestId('task-title')).toHaveText(long);
-  const height = async (l: Locator) => (await l.boundingBox())!.height;
-  // At least two lines (desktop text is a little smaller, so it may need only two). Polled: a
-  // task just added slides in.
-  await expect.poll(async () => (await height(row)) / (await height(short))).toBeGreaterThan(1.3);
+test(
+  'long titles wrap in rows, details and on the board',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-wrap-${Date.now()}`);
+    const long =
+      'A very long task title that goes on and on so that it cannot possibly fit on one line of the list, not even on a wide screen, and certainly not on a board card';
+    await addTask(a, 'Short one');
+    await addTask(a, long);
+    const row = tasks(a).filter({ hasText: 'goes on and on' });
+    const short = tasks(a).filter({ hasText: 'Short one' });
+    await expect(row.getByTestId('task-title')).toHaveText(long);
+    const height = async (l: Locator) => (await l.boundingBox())!.height;
+    // At least two lines (desktop text is a little smaller, so it may need only two). Polled: a
+    // task just added slides in.
+    await expect.poll(async () => (await height(row)) / (await height(short))).toBeGreaterThan(1.3);
 
-  // The details' title wraps too, and stays one line: Enter finishes it.
-  await row.getByTestId('task-title').click();
-  const title = a.getByTestId('task-detail').getByLabel('Title');
-  await expect(title).toHaveValue(long);
-  expect(await height(title)).toBeGreaterThan(40);
-  await a.screenshot({ path: test.info().outputPath('list.png') });
-  await a.getByTestId('task-detail').getByTestId('detail-close').click();
+    // The details' title wraps too, and stays one line: Enter finishes it.
+    await row.getByTestId('task-title').click();
+    const title = a.getByTestId('task-detail').getByLabel('Title');
+    await expect(title).toHaveValue(long);
+    expect(await height(title)).toBeGreaterThan(40);
+    await a.screenshot({ path: test.info().outputPath('list.png') });
+    await a.getByTestId('task-detail').getByTestId('detail-close').click();
 
-  await setLayout(a, 'Board');
-  await expect(a.getByTestId('column')).toHaveCount(1);
-  // Two lines, then cut (the view option's default; view-rows.spec has the others).
-  await expect.poll(async () => (await height(row)) / (await height(short))).toBeGreaterThan(1.3);
-  await expect(row.locator('[data-title-area]')).toHaveAttribute('data-clamped');
-  await a.screenshot({ path: test.info().outputPath('board.png') });
+    await setLayout(a, 'Board');
+    await expect(a.getByTestId('column')).toHaveCount(1);
+    // Two lines, then cut (the view option's default; view-rows.spec has the others).
+    await expect.poll(async () => (await height(row)) / (await height(short))).toBeGreaterThan(1.3);
+    await expect(row.locator('[data-title-area]')).toHaveAttribute('data-clamped');
+    await a.screenshot({ path: test.info().outputPath('board.png') });
 
-  await ctx.close();
-});
+    await ctx.close();
+  },
+);
 
 test('selecting several tasks: Ctrl- and Shift-click, then act on all of them', async ({
   browser,
@@ -1169,148 +1169,154 @@ test('selected tasks dragged into another section move together; the bar sets ta
   await ctx.close();
 });
 
-test("rows: details beside a one-line title, after a wrapped title's last line", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 700 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-inline-meta-${Date.now()}`);
-  const long =
-    'Renew the passport before the trip, the appointment needs the old one and two photos, and the form from the website printed out';
-  // Four short ones and the long one: under half the list needs a line of its own, so each row
-  // decides for itself (half or more and all of them would go below).
-  for (const t of ['Buy stamps', 'Call Anna', 'Water the plants', 'Pay rent'])
-    await addTask(a, `${t} tomorrow`);
-  await addTask(a, `${long} tomorrow #admin`);
-  await viewOptions(a);
-  await viewMore(a);
-  await a.getByTestId('view-options-menu').getByTestId('title-lines-0').click();
-  await a.keyboard.press('Escape');
-  const place = (name: string) =>
-    tasks(a)
-      .filter({ hasText: name })
-      .evaluate((li) => {
-        const title = li.querySelector('[data-testid=task-title]')!;
-        const t = title.getBoundingClientRect();
-        const last = [...title.getClientRects()].at(-1)!;
-        const d = li.querySelector('[data-testid=due]')!.getBoundingClientRect();
-        return {
-          title: { left: t.left, right: t.right, top: t.top, bottom: t.bottom },
-          last: { right: last.right, top: last.top, bottom: last.bottom },
-          due: d,
-        };
-      });
-  // A short title has its date beside it, on its line; the long one wraps on a phone, its
-  // details go after its last line, which has the room (details-place.ts).
-  await a.setViewportSize({ width: 1280, height: 700 });
-  await expect(async () => {
-    const { title, due } = await place('Buy stamps');
-    expect(due.left).toBeGreaterThan(title.right);
-    expect(Math.abs(due.top + due.height / 2 - (title.top + title.bottom) / 2)).toBeLessThan(6);
-  }).toPass({ timeout: 5_000 });
-  await a.setViewportSize({ width: 390, height: 700 });
-  await expect(async () => {
-    const { title, last, due } = await place('Renew');
-    const short = await place('Buy stamps');
-    expect(short.due.left).toBeGreaterThan(short.title.right);
-    expect(last.top).toBeGreaterThan(title.top + 1);
-    expect(due.left).toBeGreaterThan(last.right);
-    expect(Math.abs(due.top + due.height / 2 - (last.top + last.bottom) / 2)).toBeLessThan(6);
-  }).toPass({ timeout: 5_000 });
-  await ctx.close();
-});
-
-test("rows: details that don't fit after the title go to a line of their own, flush left, on one line", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-meta-wrap-${Date.now()}`);
-  await addTask(a, 'Is there a version format that obtainium knows tomorrow #agents #android');
-  await addTask(
-    a,
-    'Many details tomorrow #alpha #bravo #charlie #delta #echo #foxtrot #golf #hotel #india',
-  );
-  // A narrow phone.
-  await a.setViewportSize({ width: 360, height: 740 });
-  for (const name of ['obtainium', 'Many details']) {
-    const row = tasks(a).filter({ hasText: name });
-    await expect(row.getByTestId('due')).toBeVisible();
+test(
+  "rows: details beside a one-line title, after a wrapped title's last line",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 700 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-inline-meta-${Date.now()}`);
+    const long =
+      'Renew the passport before the trip, the appointment needs the old one and two photos, and the form from the website printed out';
+    // Four short ones and the long one: under half the list needs a line of its own, so each row
+    // decides for itself (half or more and all of them would go below).
+    for (const t of ['Buy stamps', 'Call Anna', 'Water the plants', 'Pay rent'])
+      await addTask(a, `${t} tomorrow`);
+    await addTask(a, `${long} tomorrow #admin`);
+    await viewOptions(a);
+    await viewMore(a);
+    await a.getByTestId('view-options-menu').getByTestId('title-lines-0').click();
+    await a.keyboard.press('Escape');
+    const place = (name: string) =>
+      tasks(a)
+        .filter({ hasText: name })
+        .evaluate((li) => {
+          const title = li.querySelector('[data-testid=task-title]')!;
+          const t = title.getBoundingClientRect();
+          const last = [...title.getClientRects()].at(-1)!;
+          const d = li.querySelector('[data-testid=due]')!.getBoundingClientRect();
+          return {
+            title: { left: t.left, right: t.right, top: t.top, bottom: t.bottom },
+            last: { right: last.right, top: last.top, bottom: last.bottom },
+            due: d,
+          };
+        });
+    // A short title has its date beside it, on its line; the long one wraps on a phone, its
+    // details go after its last line, which has the room (details-place.ts).
+    await a.setViewportSize({ width: 1280, height: 700 });
     await expect(async () => {
-      const { title, meta, parts, last } = await row.evaluate((li) => {
+      const { title, due } = await place('Buy stamps');
+      expect(due.left).toBeGreaterThan(title.right);
+      expect(Math.abs(due.top + due.height / 2 - (title.top + title.bottom) / 2)).toBeLessThan(6);
+    }).toPass({ timeout: 5_000 });
+    await a.setViewportSize({ width: 390, height: 700 });
+    await expect(async () => {
+      const { title, last, due } = await place('Renew');
+      const short = await place('Buy stamps');
+      expect(short.due.left).toBeGreaterThan(short.title.right);
+      expect(last.top).toBeGreaterThan(title.top + 1);
+      expect(due.left).toBeGreaterThan(last.right);
+      expect(Math.abs(due.top + due.height / 2 - (last.top + last.bottom) / 2)).toBeLessThan(6);
+    }).toPass({ timeout: 5_000 });
+    await ctx.close();
+  },
+);
+
+test(
+  "rows: details that don't fit after the title go to a line of their own, flush left, on one line",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-meta-wrap-${Date.now()}`);
+    await addTask(a, 'Is there a version format that obtainium knows tomorrow #agents #android');
+    await addTask(
+      a,
+      'Many details tomorrow #alpha #bravo #charlie #delta #echo #foxtrot #golf #hotel #india',
+    );
+    // A narrow phone.
+    await a.setViewportSize({ width: 360, height: 740 });
+    for (const name of ['obtainium', 'Many details']) {
+      const row = tasks(a).filter({ hasText: name });
+      await expect(row.getByTestId('due')).toBeVisible();
+      await expect(async () => {
+        const { title, meta, parts, last } = await row.evaluate((li) => {
+          const t = li.querySelector('[data-testid=task-title]')!;
+          const m = li.querySelector<HTMLElement>('[data-testid=task-meta]')!;
+          const box = (r: DOMRect) => ({
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+          });
+          return {
+            title: box(t.getClientRects()[0]!),
+            last: box([...t.getClientRects()].at(-1)!),
+            meta: box(m.getBoundingClientRect()),
+            parts: [...m.querySelectorAll('[data-testid=task-tags], [data-testid=due]')].map((el) =>
+              box(el.getBoundingClientRect()),
+            ),
+          };
+        });
+        // All of it on the screen.
+        for (const p of parts) expect(p.right).toBeLessThanOrEqual(360);
+        expect(meta.right).toBeLessThanOrEqual(360);
+        // Below the title's last line: as one block, starting where the title starts.
+        if (meta.top >= last.bottom - 2) expect(Math.abs(meta.left - title.left)).toBeLessThan(1);
+        // Beside it: after its last word.
+        else expect(meta.left).toBeGreaterThan(last.right);
+        // A block wraps in itself: its lines start at its left edge.
+        // (A part starts a line when it's below the one before it.)
+        const starts = parts.filter((p, i) => i === 0 || p.top >= parts[i - 1]!.bottom - 2);
+        for (const p of starts) expect(Math.abs(p.left - meta.left)).toBeLessThan(1);
+      }).toPass({ timeout: 5_000 });
+    }
+    // Nine tags: the first and "+8", the label names them all, and the details stay on one line.
+    const many = tasks(a).filter({ hasText: 'Many details' }).getByTestId('task-meta');
+    await expect(many.getByTestId('task-tags')).toHaveCount(1);
+    await expect(many.getByTestId('task-tags')).toHaveAttribute(
+      'aria-label',
+      /^Tags: (\S+, ){8}\S+$/,
+    );
+    expect((await many.boundingBox())!.height).toBeLessThanOrEqual(24);
+    // No ring or border of a tag cut by the row.
+    expect(await clippedEdges(a, '[data-testid=task]')).toEqual([]);
+    await ctx.close();
+  },
+);
+
+test(
+  'rows: a task without details has no empty line under its title, whatever the width',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // jE1JhQfg: the empty details block came after the title's last word; when that line was
+    // full, it took a line of its own.
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-meta-empty-${Date.now()}`, (s) =>
+      s.tasks(s.inbox, ['i think the new shelf in the hallway is wayyy too high for the kids']),
+    );
+    const row = tasks(a).filter({ hasText: 'wayyy' });
+    await expect(row).toBeVisible();
+    for (let width = 300; width <= 520; width++) {
+      await a.setViewportSize({ width, height: 740 });
+      const { lines, area, meta } = await row.evaluate((li) => {
         const t = li.querySelector('[data-testid=task-title]')!;
         const m = li.querySelector<HTMLElement>('[data-testid=task-meta]')!;
-        const box = (r: DOMRect) => ({
-          left: r.left,
-          right: r.right,
-          top: r.top,
-          bottom: r.bottom,
-        });
+        const area = t.closest('[data-title-area]')!.getBoundingClientRect();
         return {
-          title: box(t.getClientRects()[0]!),
-          last: box([...t.getClientRects()].at(-1)!),
-          meta: box(m.getBoundingClientRect()),
-          parts: [...m.querySelectorAll('[data-testid=task-tags], [data-testid=due]')].map((el) =>
-            box(el.getBoundingClientRect()),
-          ),
+          lines: [...t.getClientRects()].at(-1)!.bottom,
+          area: area.bottom,
+          meta: m.getClientRects().length,
         };
       });
-      // All of it on the screen.
-      for (const p of parts) expect(p.right).toBeLessThanOrEqual(360);
-      expect(meta.right).toBeLessThanOrEqual(360);
-      // Below the title's last line: as one block, starting where the title starts.
-      if (meta.top >= last.bottom - 2) expect(Math.abs(meta.left - title.left)).toBeLessThan(1);
-      // Beside it: after its last word.
-      else expect(meta.left).toBeGreaterThan(last.right);
-      // A block wraps in itself: its lines start at its left edge.
-      // (A part starts a line when it's below the one before it.)
-      const starts = parts.filter((p, i) => i === 0 || p.top >= parts[i - 1]!.bottom - 2);
-      for (const p of starts) expect(Math.abs(p.left - meta.left)).toBeLessThan(1);
-    }).toPass({ timeout: 5_000 });
-  }
-  // Nine tags: the first and "+8", the label names them all, and the details stay on one line.
-  const many = tasks(a).filter({ hasText: 'Many details' }).getByTestId('task-meta');
-  await expect(many.getByTestId('task-tags')).toHaveCount(1);
-  await expect(many.getByTestId('task-tags')).toHaveAttribute(
-    'aria-label',
-    /^Tags: (\S+, ){8}\S+$/,
-  );
-  expect((await many.boundingBox())!.height).toBeLessThanOrEqual(24);
-  // No ring or border of a tag cut by the row.
-  expect(await clippedEdges(a, '[data-testid=task]')).toEqual([]);
-  await ctx.close();
-});
-
-test('rows: a task without details has no empty line under its title, whatever the width', async ({
-  browser,
-}) => {
-  // jE1JhQfg: the empty details block came after the title's last word; when that line was
-  // full, it took a line of its own.
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-meta-empty-${Date.now()}`, (s) =>
-    s.tasks(s.inbox, ['i think the new shelf in the hallway is wayyy too high for the kids']),
-  );
-  const row = tasks(a).filter({ hasText: 'wayyy' });
-  await expect(row).toBeVisible();
-  for (let width = 300; width <= 520; width++) {
-    await a.setViewportSize({ width, height: 740 });
-    const { lines, area, meta } = await row.evaluate((li) => {
-      const t = li.querySelector('[data-testid=task-title]')!;
-      const m = li.querySelector<HTMLElement>('[data-testid=task-meta]')!;
-      const area = t.closest('[data-title-area]')!.getBoundingClientRect();
-      return {
-        lines: [...t.getClientRects()].at(-1)!.bottom,
-        area: area.bottom,
-        meta: m.getClientRects().length,
-      };
-    });
-    expect(meta, `details block at ${width}px`).toBe(0);
-    // The paragraph ends with the title (its padding below).
-    expect(area - lines, `space under the title at ${width}px`).toBeLessThan(12);
-  }
-  await ctx.close();
-});
+      expect(meta, `details block at ${width}px`).toBe(0);
+      // The paragraph ends with the title (its padding below).
+      expect(area - lines, `space under the title at ${width}px`).toBeLessThan(12);
+    }
+    await ctx.close();
+  },
+);
 
 test('copy link: the details menu copies a link that opens the task', async ({ browser }) => {
   const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -1646,75 +1652,77 @@ test("desktop: a chip's x clears the date, deadline or priority", async ({ brows
   await ctx.close();
 });
 
-test("a task dragged into another section doesn't stay faded once it has landed", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-drop-fade-${Date.now()}`, async (s) => s.open(await s.list('Sections')));
-  for (const name of ['Alpha', 'Bravo']) {
-    await headerAdd(a, 'section');
-    await a.getByLabel('Section name').fill(name);
-    await a.getByLabel('Section name').press('Enter');
-    for (const n of [1, 2]) {
-      await a.getByRole('button', { name: `Add a task to ${name}` }).click();
-      await a.keyboard.type(`${name} ${n}`);
-      await a.keyboard.press('Enter');
-      await a.keyboard.press('Escape');
+test(
+  "a task dragged into another section doesn't stay faded once it has landed",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-drop-fade-${Date.now()}`, async (s) => s.open(await s.list('Sections')));
+    for (const name of ['Alpha', 'Bravo']) {
+      await headerAdd(a, 'section');
+      await a.getByLabel('Section name').fill(name);
+      await a.getByLabel('Section name').press('Enter');
+      for (const n of [1, 2]) {
+        await a.getByRole('button', { name: `Add a task to ${name}` }).click();
+        await a.keyboard.type(`${name} ${n}`);
+        await a.keyboard.press('Enter');
+        await a.keyboard.press('Escape');
+      }
     }
-  }
-  const opacity = (title: string) =>
-    tasks(a)
-      .filter({ hasText: title })
-      .evaluate((row) => {
-        let op = 1;
-        for (let e: Element | null = row; e; e = e.parentElement)
-          op *= parseFloat(getComputedStyle(e).opacity);
-        return op;
+    const opacity = (title: string) =>
+      tasks(a)
+        .filter({ hasText: title })
+        .evaluate((row) => {
+          let op = 1;
+          for (let e: Element | null = row; e; e = e.parentElement)
+            op *= parseFloat(getComputedStyle(e).opacity);
+          return op;
+        });
+    // (The last new card still closing: Bravo 2 measured mid-way, the drop could miss Bravo.)
+    await settled(a);
+    await tasks(a).filter({ hasText: 'Alpha 1' }).getByTestId('task-title').hover();
+    await a.mouse.down();
+    // Measured once the drag is on (it starts after 5 px), where the rows are while it lasts.
+    const start = (await tasks(a).filter({ hasText: 'Alpha 1' }).boundingBox())!;
+    await a.mouse.move(start.x + 60, start.y + start.height / 2 + 10, { steps: 3 });
+    const to = (await tasks(a).filter({ hasText: 'Bravo 2' }).boundingBox())!;
+    await a.mouse.move(to.x + 60, to.y + to.height - 4, { steps: 20 });
+    // Held there until dnd-kit has found Bravo under it (under load the drop could come first).
+    await expect(a.getByTestId('section-tasks').last()).toContainText('Alpha 1');
+    // How many rows `tasks` finds for it on every change from the drop on: never two (the copy
+    // stays in dnd-kit's overlay, hidden, a moment after it has landed: no5wAZD6).
+    await a.evaluate((rows) => {
+      const w = window as unknown as { rowsSeen: number };
+      w.rowsSeen = 0;
+      const count = () =>
+        (w.rowsSeen = Math.max(
+          w.rowsSeen,
+          [...document.querySelectorAll(rows)].filter((r) => r.textContent?.includes('Alpha 1'))
+            .length,
+        ));
+      new MutationObserver(count).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
       });
-  // (The last new card still closing: Bravo 2 measured mid-way, the drop could miss Bravo.)
-  await settled(a);
-  await tasks(a).filter({ hasText: 'Alpha 1' }).getByTestId('task-title').hover();
-  await a.mouse.down();
-  // Measured once the drag is on (it starts after 5 px), where the rows are while it lasts.
-  const start = (await tasks(a).filter({ hasText: 'Alpha 1' }).boundingBox())!;
-  await a.mouse.move(start.x + 60, start.y + start.height / 2 + 10, { steps: 3 });
-  const to = (await tasks(a).filter({ hasText: 'Bravo 2' }).boundingBox())!;
-  await a.mouse.move(to.x + 60, to.y + to.height - 4, { steps: 20 });
-  // Held there until dnd-kit has found Bravo under it (under load the drop could come first).
-  await expect(a.getByTestId('section-tasks').last()).toContainText('Alpha 1');
-  // How many rows `tasks` finds for it on every change from the drop on: never two (the copy
-  // stays in dnd-kit's overlay, hidden, a moment after it has landed: no5wAZD6).
-  await a.evaluate((rows) => {
-    const w = window as unknown as { rowsSeen: number };
-    w.rowsSeen = 0;
-    const count = () =>
-      (w.rowsSeen = Math.max(
-        w.rowsSeen,
-        [...document.querySelectorAll(rows)].filter((r) => r.textContent?.includes('Alpha 1'))
-          .length,
-      ));
-    new MutationObserver(count).observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-    });
-  }, TASK_ROWS);
-  await a.mouse.up();
-  // Into Bravo, the last section: a new row there.
-  await expect(a.getByTestId('section-tasks').last()).toContainText('Alpha 1');
-  await expect.poll(() => opacity('Alpha 1')).toBe(1);
-  await expect(a.locator('[data-dnd-overlay] [data-testid=task]')).toHaveCount(0);
-  expect(await a.evaluate(() => (window as unknown as { rowsSeen: number }).rowsSeen)).toBe(1);
-  // The next drag's copy shows under the pointer (the landing hid the overlay it's shown in).
-  await tasks(a).filter({ hasText: 'Bravo 1' }).getByTestId('task-title').hover();
-  await a.mouse.down();
-  await a.mouse.move(to.x + 60, to.y - 40, { steps: 10 });
-  const copy = a.locator('.drag-lift').filter({ hasText: 'Bravo 1' });
-  await expect(copy).toBeVisible();
-  await a.mouse.up();
-  await ctx.close();
-});
+    }, TASK_ROWS);
+    await a.mouse.up();
+    // Into Bravo, the last section: a new row there.
+    await expect(a.getByTestId('section-tasks').last()).toContainText('Alpha 1');
+    await expect.poll(() => opacity('Alpha 1')).toBe(1);
+    await expect(a.locator('[data-dnd-overlay] [data-testid=task]')).toHaveCount(0);
+    expect(await a.evaluate(() => (window as unknown as { rowsSeen: number }).rowsSeen)).toBe(1);
+    // The next drag's copy shows under the pointer (the landing hid the overlay it's shown in).
+    await tasks(a).filter({ hasText: 'Bravo 1' }).getByTestId('task-title').hover();
+    await a.mouse.down();
+    await a.mouse.move(to.x + 60, to.y - 40, { steps: 10 });
+    const copy = a.locator('.drag-lift').filter({ hasText: 'Bravo 1' });
+    await expect(copy).toBeVisible();
+    await a.mouse.up();
+    await ctx.close();
+  },
+);
 
 /** The cursors over a grid of points across `el` (what the mouse would show there). */
 const cursorsOver = (el: Locator) =>
@@ -1732,45 +1740,49 @@ const cursorsOver = (el: Locator) =>
     return [...seen].sort();
   });
 
-test('desktop: all of a task row shows the pointer, in a list, on a board and in the calendar', async ({
-  browser,
-}) => {
-  const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  await setUp(a, `e2e-cursor-${Date.now()}`);
-  await inNewList(a);
-  await addTask(a, 'Pay rent today #home !1');
-  await a.mouse.move(5, 5);
-  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
-  const row = tasks(a).filter({ hasText: 'Pay rent' });
-  await expect(row.getByTestId('task-tags')).toHaveAttribute('aria-label', 'Tags: home');
-  await expect.poll(() => cursorsOver(row)).toEqual(['pointer', 'pointer (checkbox)']);
-  // Rows that can't be dragged too (no sortable [role=button] around them): Completed's.
-  await addTask(a, 'Done one');
-  await tasks(a).filter({ hasText: 'Done one' }).getByRole('checkbox').click();
-  const doneChip = a.getByTestId('done-filter-chip');
-  await expect(doneChip).toHaveText(/Completed\s*1/);
-  await doneChip.click();
-  await doneChip.click();
-  const done = a.getByTestId('completed-list').getByTestId('task');
-  await expect(done).toHaveCount(1);
-  await expect.poll(() => cursorsOver(done)).toEqual(['pointer', 'pointer (checkbox)']);
+test(
+  'desktop: all of a task row shows the pointer, in a list, on a board and in the calendar',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await (
+      await browser.newContext({ viewport: { width: 1400, height: 900 } })
+    ).newPage();
+    await setUp(a, `e2e-cursor-${Date.now()}`);
+    await inNewList(a);
+    await addTask(a, 'Pay rent today #home !1');
+    await a.mouse.move(5, 5);
+    await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
+    const row = tasks(a).filter({ hasText: 'Pay rent' });
+    await expect(row.getByTestId('task-tags')).toHaveAttribute('aria-label', 'Tags: home');
+    await expect.poll(() => cursorsOver(row)).toEqual(['pointer', 'pointer (checkbox)']);
+    // Rows that can't be dragged too (no sortable [role=button] around them): Completed's.
+    await addTask(a, 'Done one');
+    await tasks(a).filter({ hasText: 'Done one' }).getByRole('checkbox').click();
+    const doneChip = a.getByTestId('done-filter-chip');
+    await expect(doneChip).toHaveText(/Completed\s*1/);
+    await doneChip.click();
+    await doneChip.click();
+    const done = a.getByTestId('completed-list').getByTestId('task');
+    await expect(done).toHaveCount(1);
+    await expect.poll(() => cursorsOver(done)).toEqual(['pointer', 'pointer (checkbox)']);
 
-  await setLayout(a, 'Board');
-  const card = tasks(a).filter({ hasText: 'Pay rent' });
-  await expect(card).toBeVisible();
-  await expect.poll(() => cursorsOver(card)).toEqual(['pointer', 'pointer (checkbox)']);
+    await setLayout(a, 'Board');
+    const card = tasks(a).filter({ hasText: 'Pay rent' });
+    await expect(card).toBeVisible();
+    await expect.poll(() => cursorsOver(card)).toEqual(['pointer', 'pointer (checkbox)']);
 
-  await a.getByTestId('tool-calendar').click();
-  const chip = a.getByTestId('calendar-task').filter({ hasText: 'Pay rent' });
-  await expect(chip).toBeVisible();
-  await expect.poll(() => cursorsOver(chip)).toEqual(['pointer', 'pointer (checkbox)']);
-  // A click beside its title opens it, as the pointer says. Measured once the calendar stands:
-  // the lists sidebar folds away and it glides left meanwhile.
-  await settled(a);
-  const box = (await chip.boundingBox())!;
-  await a.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
-  await expect(a.getByTestId('task-detail')).toBeVisible();
-});
+    await a.getByTestId('tool-calendar').click();
+    const chip = a.getByTestId('calendar-task').filter({ hasText: 'Pay rent' });
+    await expect(chip).toBeVisible();
+    await expect.poll(() => cursorsOver(chip)).toEqual(['pointer', 'pointer (checkbox)']);
+    // A click beside its title opens it, as the pointer says. Measured once the calendar stands:
+    // the lists sidebar folds away and it glides left meanwhile.
+    await settled(a);
+    const box = (await chip.boundingBox())!;
+    await a.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
+    await expect(a.getByTestId('task-detail')).toBeVisible();
+  },
+);
 
 test("a change the device can't store says so", async ({ page }) => {
   await setUp(page, `e2e-save-failed-${Date.now()}`, async (s) => {

@@ -137,7 +137,8 @@ test('desktop: the empty Inbox asks for a task only; then one step at a time, th
   await ctx.close();
 });
 
-for (const phone of [true, false])
+// The phone's: the desktop places the card with the same code (MainPane, ListView, SmartView).
+for (const phone of [true])
   test(`${phone ? 'phone' : 'desktop'}: Get started is atop the Inbox and Today only, not in other lists or views (7PC9CFC9)`, async ({
     browser,
   }) => {
@@ -349,41 +350,43 @@ test('local mode in a browser: no backup step, not even weeks later (the web onl
 });
 
 for (const phone of [true, false])
-  test(`${phone ? 'phone' : 'desktop'}: Get started scrolls away with the tasks, it doesn't stick (WgBVGppR)`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext(
-      phone
-        ? { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }
-        : { viewport: { width: 1280, height: 800 } },
-    );
-    await shown(ctx);
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-start-scroll-${phone}-${stamp()}`, async (s) => {
-      const errands = Array.from({ length: 40 }, (_, i) => ({
-        title: `Errand ${i + 1}`,
-        start: { date: localDay(0), time: null },
-      }));
-      await s.tasks(s.inbox, errands);
-    });
-    // The Inbox's card, and Today's.
-    for (const where of ['inbox', 'today']) {
-      if (where === 'today') await a.goto('/today');
-      const start = a
-        .locator('[data-testid=start-card],[data-testid=start-row]')
-        .locator('xpath=..');
-      await expect(start).toBeInViewport();
-      // The view's own scroller holds it: scrolled down, it's gone with the first rows.
-      await start.evaluate((el) => {
-        let s = el.parentElement;
-        while (s && getComputedStyle(s).overflowY !== 'auto') s = s.parentElement;
-        if (!s) throw new Error('Get started is outside the scrolled content');
-        s.scrollTop = 1500;
+  test(
+    `${phone ? 'phone' : 'desktop'}: Get started scrolls away with the tasks, it doesn't stick (WgBVGppR)`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext(
+        phone
+          ? { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }
+          : { viewport: { width: 1280, height: 800 } },
+      );
+      await shown(ctx);
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-start-scroll-${phone}-${stamp()}`, async (s) => {
+        const errands = Array.from({ length: 40 }, (_, i) => ({
+          title: `Errand ${i + 1}`,
+          start: { date: localDay(0), time: null },
+        }));
+        await s.tasks(s.inbox, errands);
       });
-      await expect(start).not.toBeInViewport();
-    }
-    await ctx.close();
-  });
+      // The Inbox's card, and Today's.
+      for (const where of ['inbox', 'today']) {
+        if (where === 'today') await a.goto('/today');
+        const start = a
+          .locator('[data-testid=start-card],[data-testid=start-row]')
+          .locator('xpath=..');
+        await expect(start).toBeInViewport();
+        // The view's own scroller holds it: scrolled down, it's gone with the first rows.
+        await start.evaluate((el) => {
+          let s = el.parentElement;
+          while (s && getComputedStyle(s).overflowY !== 'auto') s = s.parentElement;
+          if (!s) throw new Error('Get started is outside the scrolled content');
+          s.scrollTop = 1500;
+        });
+        await expect(start).not.toBeInViewport();
+      }
+      await ctx.close();
+    },
+  );
 
 test('notifications allowed, but the browser refuses push (Brave): the reminders step is not open, and Settings says why', async ({
   browser,

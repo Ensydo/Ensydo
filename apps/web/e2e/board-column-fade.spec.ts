@@ -63,34 +63,36 @@ async function watchFade(page: Page, id: string) {
     });
 }
 
-test("board: deleting a column's last card, or closing a new card there, fades nothing above it (g0ZFKi4A)", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1400, height: 900 } });
-  const a = await ctx.newPage();
-  const column = await board(a, 'e2e-board-fade');
-  const scroller = column.locator('[data-column-scroll]');
-  await expect(scroller).not.toHaveAttribute('data-fade-bottom');
-  const id = (await column.getAttribute('data-column-section'))!;
-  await still(column);
+test(
+  "board: deleting a column's last card, or closing a new card there, fades nothing above it (g0ZFKi4A)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ ...withMotion, viewport: { width: 1400, height: 900 } });
+    const a = await ctx.newPage();
+    const column = await board(a, 'e2e-board-fade');
+    const scroller = column.locator('[data-column-scroll]');
+    await expect(scroller).not.toHaveAttribute('data-fade-bottom');
+    const id = (await column.getAttribute('data-column-section'))!;
+    await still(column);
 
-  // Deleted at the bottom: the card above it never fades.
-  let faded = await watchFade(a, id);
-  await tasks(a).filter({ hasText: 'Water the plants' }).click({ button: 'right' });
-  await a.getByRole('menuitem', { name: 'Delete' }).click();
-  await expect(tasks(a).filter({ hasText: 'Water the plants' })).toHaveCount(0);
-  await still(column);
-  expect(await faded()).toBe(0);
+    // Deleted at the bottom: the card above it never fades.
+    let faded = await watchFade(a, id);
+    await tasks(a).filter({ hasText: 'Water the plants' }).click({ button: 'right' });
+    await a.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(tasks(a).filter({ hasText: 'Water the plants' })).toHaveCount(0);
+    await still(column);
+    expect(await faded()).toBe(0);
 
-  // A new card closed at the bottom, empty: the same.
-  await column.hover();
-  await a.getByRole('button', { name: 'Add a task to Doing' }).click();
-  await expect(a.getByTestId('new-task-card').getByLabel('Title')).toBeFocused();
-  await still(column);
-  faded = await watchFade(a, id);
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
-  await still(column);
-  expect(await faded()).toBe(0);
-  await ctx.close();
-});
+    // A new card closed at the bottom, empty: the same.
+    await column.hover();
+    await a.getByRole('button', { name: 'Add a task to Doing' }).click();
+    await expect(a.getByTestId('new-task-card').getByLabel('Title')).toBeFocused();
+    await still(column);
+    faded = await watchFade(a, id);
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+    await still(column);
+    expect(await faded()).toBe(0);
+    await ctx.close();
+  },
+);
