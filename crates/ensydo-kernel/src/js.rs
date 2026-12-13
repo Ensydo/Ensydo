@@ -322,3 +322,16 @@ mod number_tests {
         }
     }
 }
+
+/// JS truthiness of a JSON value (`None`: `undefined`): `false`, `0`, `NaN`, `""` and `null` are
+/// falsy, every object and array truthy.
+#[must_use]
+pub fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
