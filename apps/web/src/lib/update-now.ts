@@ -60,13 +60,12 @@ async function updateAndroid() {
     .then((p) => p.checkPlayUpdate({ alwaysImmediate: false }))
     .catch(() => 'failed' as const);
   if (play === 'started') return;
-  // Play's update offered, else the APK outside Play (as at start, native/index.ts).
-  if (!feedback.update) {
+  // Play's update offered, else the APK outside Play: only for an app Play didn't install (as
+  // checkForUpdate in native/update.ts; `failed` is a Play install whose Play didn't answer).
+  if (!feedback.update && play === 'unavailable') {
     const { App } = await import('@capacitor/app');
     const { checkAppUpdate } = await import('./native/update');
-    await checkAppUpdate((await App.getInfo()).build, true, { apk: play === 'unavailable' }).catch(
-      () => 'none' as const,
-    );
+    await checkAppUpdate((await App.getInfo()).build, true).catch(() => 'none' as const);
   }
   if (feedback.update) return void (await feedback.update.run());
   // Nothing found here (offline, Play not answering, a release not out yet): the download page.

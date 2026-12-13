@@ -164,20 +164,26 @@ describe('the Android app', () => {
   it('else asks its releases now (the APK outside Play) and takes what it found', async () => {
     release.found = true;
     await updateNow();
-    expect(checkAppUpdate).toHaveBeenCalledWith('900', true, { apk: true });
+    expect(checkAppUpdate).toHaveBeenCalledWith('900', true);
     expect(releaseRun).toHaveBeenCalledTimes(1);
-    // From Play without a Play update: no APK offered.
-    vi.clearAllMocks();
-    feedback.update = null;
-    play.answer = 'none';
-    await updateNow();
-    expect(checkAppUpdate).toHaveBeenCalledWith('900', true, { apk: false });
   });
 
+  it.each(['none', 'failed'])(
+    "never asks the releases from a Play install (Play said '%s'): the download instead",
+    async (answer) => {
+      Object.assign(play, { answer });
+      release.found = true;
+      await updateNow();
+      expect(checkAppUpdate).not.toHaveBeenCalled();
+      expect(releaseRun).not.toHaveBeenCalled();
+      expect(openSite).toHaveBeenCalledWith('https://ensydo.com/download/#android');
+      expect(reloadPage).not.toHaveBeenCalled();
+    },
+  );
+
   it('opens the download when nothing newer could be found here', async () => {
-    play.answer = 'failed';
     await updateNow();
+    expect(checkAppUpdate).toHaveBeenCalledTimes(1);
     expect(openSite).toHaveBeenCalledWith('https://ensydo.com/download/#android');
-    expect(reloadPage).not.toHaveBeenCalled();
   });
 });
