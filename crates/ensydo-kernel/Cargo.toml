@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 ensydo-types = { path = "../ensydo-types" }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 blake2.workspace = true
 chacha20poly1305.workspace = true
@@ -23,6 +23,7 @@ base64ct.workspace = true
 base16ct.workspace = true
 data-encoding.workspace = true
 unicode-normalization.workspace = true
+ryu-js.workspace = true
 
 [lints]
 workspace = true
