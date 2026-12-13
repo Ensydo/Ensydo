@@ -1,6 +1,6 @@
 [package]
-name = "ensydo-trial-wasm"
-description = "The core-pattern trial's web binding (wasm-bindgen): both cores as JS classes, for the vitest shell test"
+name = "ensydo-core-wasm"
+description = "The core's web binding (wasm-bindgen): ensydo-core as a JS class, for the web shell"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ensydo-trial = { path = "../ensydo-trial" }
+ensydo-core = { path = "../ensydo-core" }
+ensydo-types = { path = "../ensydo-types" }
 wasm-bindgen.workspace = true
 
 [lints]

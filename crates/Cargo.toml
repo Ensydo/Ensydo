@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-trial", "ensydo-trial-uniffi", "ensydo-trial-wasm", "ensydo-core"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi"]
 
 [workspace.package]
 version = "0.0.0"
@@ -58,11 +58,8 @@ wasm-bindgen = "0.2.130"
 js-sys = "0.3.107"
 serde-wasm-bindgen = "0.6.5"
 tsify = { version = "0.5.8", default-features = false, features = ["js"] }
-# The core-pattern trial (ensydo-trial, docs/adr-001-core-pattern.md). Without its default
-# `crux_macros`: proc-macro-error pulls a second `syn`, which deny.toml refuses.
-crux_core = { version = "0.20.0", default-features = false }
-# The native binding (ensydo-trial-uniffi): Rust as Kotlin (and later Swift) classes, for the
-# trial's JVM shell test. Only the scaffolding macros: the bindings generator runs as a tool.
+# The native binding (ensydo-core-uniffi): Rust as Kotlin (and later Swift) classes, for the
+# Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [workspace.lints.rust]

@@ -1,6 +1,6 @@
 [package]
-name = "ensydo-trial-uniffi"
-description = "The core-pattern trial's native binding (UniFFI): both cores as Kotlin classes, for the JVM shell test"
+name = "ensydo-core-uniffi"
+description = "The core's native binding (UniFFI): ensydo-core as a Kotlin class, for the Android shell"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ensydo-trial = { path = "../ensydo-trial" }
+ensydo-core = { path = "../ensydo-core" }
+ensydo-types = { path = "../ensydo-types" }
 uniffi.workspace = true
 thiserror.workspace = true
 

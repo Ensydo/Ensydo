@@ -34,7 +34,7 @@
   "workspaces": {
     ".": {
       // The Rust shim's runner (crates/ensydo-wasm/shim, run by rust.yml and by hand), and
-      // crates/dev/trial-bench.mjs, the core-pattern trial's timings, run by hand (its ADR).
+      // crates/dev/core-bench.mjs, the core's timings, run by hand.
       "entry": ["dev/*.ts", "crates/ensydo-wasm/shim/*.ts", "crates/dev/*.mjs"],
     },
     "apps/android": {
