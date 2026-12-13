@@ -10,27 +10,43 @@ use crate::boundary::{
 use crate::logic::{self, MAX_ATTEMPTS, Model};
 use crate::{ResolveError, TrialCore};
 
-/// What an open request is for: the rest of its feature, as data.
-#[derive(Debug)]
-enum Waiting {
-    /// The items of `space_id`.
-    List { space_id: String },
-    /// The record to complete, read for the `attempt`th time.
-    Read { done: Done, attempt: u32 },
-    /// `record` written over `base_rev`.
-    Write {
+/// What an open request is for: the rest of its feature, as data that a test or a replay can
+/// compare and print ([`OwnCore::waiting`]).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "for", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Waiting {
+    /// The items of a list.
+    List {
+        /// The list.
+        space_id: String,
+    },
+    /// The record to complete.
+    Read {
+        /// The completion.
         done: Done,
+        /// Which read this is (1 to `MAX_ATTEMPTS`).
         attempt: u32,
+    },
+    /// The completed record's compare-and-set.
+    Write {
+        /// The completion.
+        done: Done,
+        /// Which try this is.
+        attempt: u32,
+        /// What was written.
         record: Box<Record>,
     },
 }
 
 /// A completion's inputs, kept across its round trips.
-#[derive(Debug, Clone)]
-struct Done {
-    id: String,
-    now: String,
-    stamp: String,
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Done {
+    /// The item.
+    pub id: String,
+    /// The completion time.
+    pub now: String,
+    /// The field's HLC stamp.
+    pub stamp: String,
 }
 
 /// The slice's core in our own pattern.
@@ -48,6 +64,11 @@ impl OwnCore {
     /// A core with nothing open.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The open requests and what each is for.
+    pub fn waiting(&self) -> &BTreeMap<u32, Waiting> {
+        &self.waiting
     }
 
     fn ask(&mut self, op: StorageOp, then: Waiting) -> Request {
@@ -102,6 +123,12 @@ impl TrialCore for OwnCore {
             self.model.loading = self.model.loading.saturating_sub(1);
         }
         if let StorageOutput::Failed { message } = output {
+            // A list opened meanwhile wins, its errors too.
+            if let Waiting::List { space_id } = &waiting
+                && self.model.space_id.as_ref() != Some(space_id)
+            {
+                return Ok(vec![]);
+            }
             return Ok(self.fail(message));
         }
         Ok(match (waiting, output) {
