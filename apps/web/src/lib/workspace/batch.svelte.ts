@@ -48,6 +48,33 @@ export class BatchActions {
     undoable(message, () => data.updateItems(tasks.map((t) => ({ id: t.id, changes: back(t) }))));
   }
 
+  /** Those of `tasks` no other one of them is above (the rest go along with those) */
+  #roots(tasks: Task[]): Task[] {
+    const ids = new Set(tasks.map((t) => t.id));
+    const all = this.#ws.data.view.tasks;
+    return tasks.filter((t) => {
+      const seen = new Set<string>();
+      for (let up = t.parent; up && !seen.has(up); up = all.get(up)?.parent ?? null) {
+        if (ids.has(up)) return false;
+        seen.add(up);
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Those of `tasks` that turn into `kind`: open ones of the other kind (notes in a notebook stay
+   * notes: 1Gbh2nbZ).
+   */
+  convertible(tasks: Task[], kind: 'task' | 'note'): Task[] {
+    return tasks.filter(
+      (t) =>
+        t.kind !== kind &&
+        !t.completedAt &&
+        !(kind === 'task' && this.#ws.nav.isNotebook(t.listId)),
+    );
+  }
+
   /** The bar's handlers, spread onto it. */
   readonly actions = {
     onclear: () => this.#ws.sel.picked.clear(),
@@ -56,6 +83,21 @@ export class BatchActions {
       const tasks = pickedTasks;
       picked.clear();
       void this.#ws.act.completeAll(tasks);
+    },
+    /** Closes the open tasks as "Won't do" (a repeating one: this occurrence), one Undo. */
+    onwontdo: () => {
+      const { picked, pickedTasks } = this.#ws.sel;
+      const tasks = pickedTasks.filter((t) => t.kind === 'task' && !t.cancelled);
+      picked.clear();
+      void this.#ws.act.wontDoAll(tasks);
+    },
+    /** Duplicates them, each below itself; a subtask whose parent is picked goes along with it. */
+    onduplicate: () => {
+      void this.#ws.act.duplicateAll(this.#roots(this.#ws.sel.pickedTasks));
+    },
+    /** The subtasks among them become tasks of their own. */
+    onunnest: () => {
+      void this.#ws.act.unnestAll(this.#ws.sel.pickedTasks.filter((t) => t.parent));
     },
     onpin: () => {
       const { pickedTasks } = this.#ws.sel;
@@ -172,13 +214,7 @@ export class BatchActions {
     /** Tasks into notes or back (open ones only, like a task's own menu); the rest stay as they are. */
     onkind: async (kind: 'task' | 'note') => {
       const { data } = this.#ws;
-      // (Notes in a notebook stay notes: 1Gbh2nbZ.)
-      const tasks = this.#ws.sel.pickedTasks.filter(
-        (t) =>
-          t.kind !== kind &&
-          !t.completedAt &&
-          !(kind === 'task' && this.#ws.nav.isNotebook(t.listId)),
-      );
+      const tasks = this.convertible(this.#ws.sel.pickedTasks, kind);
       if (!tasks.length) return;
       await data.updateItems(tasks.map((t) => ({ id: t.id, changes: { kind } })));
       undoable(

@@ -38,6 +38,11 @@
    * as it opens, so it stays that menu while it fades out (Done or Delete empty the selection).
    */
   let many = $state(false);
+  /**
+   * The tasks it opened for, when for several: Done and Delete empty the selection while the
+   * menu still fades out, and it's read again then (r20e5ZqR: it threw on no tasks at all).
+   */
+  let manyTasks: Task[] = [];
   $effect(() => {
     const current = taskMenu.current;
     if (!current) return;
@@ -48,6 +53,7 @@
         !ws.shell.phone &&
         ws.sel.picked.size > 1 &&
         ws.sel.picked.has(current.task.id);
+      manyTasks = many ? ws.sel.pickedTasks : [];
     });
   });
   const isOpen = () => taskMenu.current !== null;
@@ -171,20 +177,28 @@
 
   /** The same menu for the tasks selected (the selection bar's actions) */
   function manyModel(): TaskMenuModel {
-    const picked = ws.sel.pickedTasks;
+    const picked = ws.sel.pickedTasks.length ? ws.sel.pickedTasks : manyTasks;
     const all = ws.batch.actions;
     const same = <T,>(f: (t: Task) => T): T | undefined => {
-      const first = f(picked[0]!);
-      return picked.every((t) => f(t) === first) ? first : undefined;
+      const [first, ...rest] = picked;
+      if (!first) return undefined;
+      const value = f(first);
+      return rest.every((t) => f(t) === value) ? value : undefined;
     };
     const day = same((t) => dayOf(t.start, t.evening));
     const start = same((t) => t.start?.date ?? null);
     const deadline = same((t) => t.deadline?.date ?? null);
     const priority = same((t) => t.priority);
     const members = ws.sel.pickedMembers;
+    const note = picked.every((t) => t.kind === 'note');
+    const listId = same((t) => t.listId);
+    const sections = listId && ws.data.view.lists.find((l) => l.id === listId)?.sections;
+    const links = picked.map((t) => shareUrl(ws.data.view.links, t.listId, t.id));
+    // What the menu for one does, for all of them where it can (x3qFzmv0): only what's about one
+    // task (its Add tiles, Suggest steps, Add to calendar) stays with the menu for one.
     return {
       count: picked.length,
-      note: false,
+      note,
       when: {
         day: day ?? null,
         label:
@@ -228,6 +242,21 @@
         current: same((t) => t.listId) ?? null,
         pick: all.onmove,
       },
+      link: links.every((l) => l) ? links.join('\n') : undefined,
+      duplicate: all.onduplicate,
+      wontdo: picked.some((t) => t.kind === 'task' && !t.cancelled) ? all.onwontdo : undefined,
+      convert: ws.batch.convertible(picked, note ? 'task' : 'note').length
+        ? () => void all.onkind(note ? 'task' : 'note')
+        : undefined,
+      sections:
+        listId && sections && sections.length
+          ? {
+              list: sections,
+              current: same((t) => t.section),
+              pick: (section) => void all.onmove(listId, section),
+            }
+          : undefined,
+      unnest: picked.every((t) => t.parent) ? all.onunnest : undefined,
       remove: { label: m.menu_delete_many({ count: picked.length }), run: all.ondelete },
     };
   }

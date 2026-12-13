@@ -1555,6 +1555,51 @@
       }
     }
   ],
+  "toast_batch_wontdo": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} task closed as won’t do",
+        "countPlural=other": "{count} tasks closed as won’t do"
+      }
+    }
+  ],
+  "toast_batch_duplicated": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} task duplicated",
+        "countPlural=other": "{count} tasks duplicated"
+      }
+    }
+  ],
+  "toast_batch_unnested": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} task no longer a subtask",
+        "countPlural=other": "{count} tasks no longer subtasks"
+      }
+    }
+  ],
   "toast_batch_trashed": [
     {
       "declarations": [
