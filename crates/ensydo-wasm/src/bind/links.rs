@@ -46,7 +46,7 @@ fn ids(iterable: &JsValue) -> Vec<String> {
 }
 
 /// The JS iterables an index reads.
-struct JsSource {
+pub(crate) struct JsSource {
     tasks: JsValue,
     lists: JsValue,
     filters: JsValue,
@@ -71,15 +71,65 @@ pub fn link_code(id: &str) -> String {
     links::link_code(id)
 }
 
+/// What an index reads: JS iterables, or a view's tasks, lists and filters (`view.links`).
+pub(crate) enum Source {
+    /// Given to `new LinkIndex`.
+    Js(JsSource),
+    /// A `ViewBuilder`'s view, set anew by each view it works out.
+    View(std::rc::Rc<ensydo_kernel::view::ViewData>),
+}
+
+impl LinkSource for Source {
+    fn tasks(&self) -> Vec<LinkTask> {
+        match self {
+            Self::Js(s) => s.tasks(),
+            Self::View(v) => v.tasks(),
+        }
+    }
+    fn lists(&self) -> Vec<String> {
+        match self {
+            Self::Js(s) => s.lists(),
+            Self::View(v) => v.lists(),
+        }
+    }
+    fn filters(&self) -> Vec<String> {
+        match self {
+            Self::Js(s) => s.filters(),
+            Self::View(v) => v.filters(),
+        }
+    }
+}
+
+/// An index and what it reads.
+pub(crate) struct State {
+    /// The kernel's index.
+    pub(crate) inner: links::LinkIndex,
+    /// What it reads.
+    pub(crate) source: Source,
+}
+
 /// `links.ts` `LinkIndex`
 #[wasm_bindgen(js_name = "links__LinkIndex")]
 pub struct LinkIndex {
-    inner: links::LinkIndex,
-    source: JsSource,
+    state: std::rc::Rc<std::cell::RefCell<State>>,
 }
 
 fn or_null(id: Option<String>) -> JsValue {
     id.map_or(JsValue::NULL, JsValue::from)
+}
+
+impl LinkIndex {
+    /// An index on a state its maker keeps too (`view.links`, which each view sets anew).
+    pub(crate) fn shared(state: std::rc::Rc<std::cell::RefCell<State>>) -> Self {
+        Self { state }
+    }
+
+    /// Runs `f` on the index and what it reads.
+    fn with<T>(&self, f: impl FnOnce(&mut links::LinkIndex, &Source) -> T) -> T {
+        let mut state = self.state.borrow_mut();
+        let State { inner, source } = &mut *state;
+        f(inner, source)
+    }
 }
 
 #[wasm_bindgen(js_class = "links__LinkIndex")]
@@ -88,73 +138,80 @@ impl LinkIndex {
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new(tasks: JsValue, lists: JsValue, filters: Option<js_sys::Object>) -> Self {
-        Self {
+        Self::shared(std::rc::Rc::new(std::cell::RefCell::new(State {
             inner: links::LinkIndex::new(),
-            source: JsSource {
+            source: Source::Js(JsSource {
                 tasks,
                 lists,
                 filters: filters.map_or_else(|| js_sys::Array::new().into(), JsValue::from),
-            },
-        }
+            }),
+        })))
     }
 
     /// `changeTask(before, after)`
     #[wasm_bindgen(js_name = "changeTask")]
     pub fn change_task(&mut self, before: &JsValue, after: &JsValue) {
-        self.inner
-            .change_task(link_task(before).as_ref(), link_task(after).as_ref());
+        self.with(|inner, _| {
+            inner.change_task(link_task(before).as_ref(), link_task(after).as_ref());
+        });
     }
 
-    /// `setLists(lists)`
+    /// `setLists(lists)` (on `view.links`: read again from the view)
     #[wasm_bindgen(js_name = "setLists")]
     pub fn set_lists(&mut self, lists: JsValue) {
-        self.source.lists = lists;
-        self.inner.set_lists();
+        let mut state = self.state.borrow_mut();
+        if let Source::Js(s) = &mut state.source {
+            s.lists = lists;
+        }
+        state.inner.set_lists();
     }
 
-    /// `setFilters(filters)`
+    /// `setFilters(filters)` (on `view.links`: read again from the view)
     #[wasm_bindgen(js_name = "setFilters")]
     pub fn set_filters(&mut self, filters: JsValue) {
-        self.source.filters = filters;
-        self.inner.set_filters();
+        let mut state = self.state.borrow_mut();
+        if let Source::Js(s) = &mut state.source {
+            s.filters = filters;
+        }
+        state.inner.set_filters();
     }
 
     /// `taskCode(id)`
     #[wasm_bindgen(js_name = "taskCode")]
     pub fn task_code(&mut self, id: &str) -> String {
-        self.inner.task_code(id, &self.source)
+        self.with(|inner, source| inner.task_code(id, source))
     }
 
     /// `listCode(id)`
     #[wasm_bindgen(js_name = "listCode")]
     pub fn list_code(&mut self, id: &str) -> String {
-        self.inner.list_code(id, &self.source)
+        self.with(|inner, source| inner.list_code(id, source))
     }
 
     /// `filterCode(id)`
     #[wasm_bindgen(js_name = "filterCode")]
     pub fn filter_code(&mut self, id: &str) -> String {
-        self.inner.filter_code(id, &self.source)
+        self.with(|inner, source| inner.filter_code(id, source))
     }
 
     /// `task(code)`
     pub fn task(&mut self, code: &str) -> JsValue {
-        or_null(self.inner.task(code, &self.source))
+        or_null(self.with(|inner, source| inner.task(code, source)))
     }
 
     /// `list(code)`
     pub fn list(&mut self, code: &str) -> JsValue {
-        or_null(self.inner.list(code, &self.source))
+        or_null(self.with(|inner, source| inner.list(code, source)))
     }
 
     /// `filter(code)`
     pub fn filter(&mut self, code: &str) -> JsValue {
-        or_null(self.inner.filter(code, &self.source))
+        or_null(self.with(|inner, source| inner.filter(code, source)))
     }
 
     /// `listOf(taskId)`
     #[wasm_bindgen(js_name = "listOf")]
     pub fn list_of(&mut self, task: &str) -> JsValue {
-        or_null(self.inner.list_of(task, &self.source))
+        or_null(self.with(|inner, source| inner.list_of(task, source)))
     }
 }
