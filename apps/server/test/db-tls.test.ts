@@ -13,7 +13,7 @@ describe('the database connection with DATABASE_CA', () => {
     const chain = databaseTls(URL_REQUIRE, CA)!;
     expect(chain).toMatchObject({ ca: CA, rejectUnauthorized: true });
     // An address the certificate may not name: the chain decides, as libpq's verify-ca.
-    expect(chain.checkServerIdentity?.('10.0.0.5', {} as never)).toBeUndefined();
+    expect(chain.checkServerIdentity?.()).toBeUndefined();
     const full = databaseTls(URL_REQUIRE.replace('require', 'verify-full'), CA)!;
     expect(full).toEqual({ ca: CA, rejectUnauthorized: true });
   });
