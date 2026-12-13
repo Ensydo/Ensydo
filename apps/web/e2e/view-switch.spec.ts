@@ -20,24 +20,26 @@ const shapes = (sw: Locator) =>
     };
   });
 
-test("the Routines page's view switcher: rounded rectangles, not pills, also once another is picked", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await setUp(page, `e2e-view-switch-${Date.now()}`, async (s) => {
-    await createHabit(s.engine, { name: 'Drink water', order: 'a0', startDate: localDay(-3) });
-    s.open('/routines');
-  });
-  const sw = page.getByTestId('habits-view-switch');
-  await expect(sw.getByRole('radio')).toHaveCount(4);
-  expect(await shapes(sw)).toEqual({ track: true, choices: [true, true, true, true] });
-  await sw.getByRole('radio', { name: 'Week' }).click();
-  await expect(sw.getByRole('radio', { name: 'Week' })).toHaveAttribute('aria-checked', 'true');
-  expect(await shapes(sw)).toEqual({ track: true, choices: [true, true, true, true] });
+test(
+  "the Routines page's view switcher: rounded rectangles, not pills, also once another is picked",
+  { tag: '@visual' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setUp(page, `e2e-view-switch-${Date.now()}`, async (s) => {
+      await createHabit(s.engine, { name: 'Drink water', order: 'a0', startDate: localDay(-3) });
+      s.open('/routines');
+    });
+    const sw = page.getByTestId('habits-view-switch');
+    await expect(sw.getByRole('radio')).toHaveCount(4);
+    expect(await shapes(sw)).toEqual({ track: true, choices: [true, true, true, true] });
+    await sw.getByRole('radio', { name: 'Week' }).click();
+    await expect(sw.getByRole('radio', { name: 'Week' })).toHaveAttribute('aria-checked', 'true');
+    expect(await shapes(sw)).toEqual({ track: true, choices: [true, true, true, true] });
 
-  // The calendar's ranges are the same switcher.
-  await page.getByTestId('tool-calendar').click();
-  const ranges = page.getByTestId('calendar-range-switch');
-  await expect(ranges).toBeVisible();
-  expect((await shapes(ranges)).choices.every(Boolean)).toBe(true);
-});
+    // The calendar's ranges are the same switcher.
+    await page.getByTestId('tool-calendar').click();
+    const ranges = page.getByTestId('calendar-range-switch');
+    await expect(ranges).toBeVisible();
+    expect((await shapes(ranges)).choices.every(Boolean)).toBe(true);
+  },
+);

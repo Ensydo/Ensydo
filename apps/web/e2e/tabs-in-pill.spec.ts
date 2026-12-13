@@ -72,73 +72,75 @@ const settled = (page: Page) =>
   );
 
 for (const phone of [false, true])
-  test(`${phone ? 'phone' : 'desktop'}: Updates' tabs go into the header's pill once scrolled`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext(
-      phone
-        ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
-        : { viewport: { width: 1280, height: 800 } },
-    );
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-tabs-pill-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Long', { tasks: many }));
-    });
-    if (phone) await touchAgain(a);
-    await a.goto('/activity');
-    const html = a.locator('html');
-    await expect(a.getByTestId('updates-tab-activity')).toHaveAttribute('data-state', 'active');
-    // (Enough to scroll well past the threshold)
-    await expect
-      .poll(() => scroller(a).evaluate((s) => s.scrollHeight - s.clientHeight))
-      .toBeGreaterThan(600);
+  test(
+    `${phone ? 'phone' : 'desktop'}: Updates' tabs go into the header's pill once scrolled`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext(
+        phone
+          ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } }
+          : { viewport: { width: 1280, height: 800 } },
+      );
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-tabs-pill-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Long', { tasks: many }));
+      });
+      if (phone) await touchAgain(a);
+      await a.goto('/activity');
+      const html = a.locator('html');
+      await expect(a.getByTestId('updates-tab-activity')).toHaveAttribute('data-state', 'active');
+      // (Enough to scroll well past the threshold)
+      await expect
+        .poll(() => scroller(a).evaluate((s) => s.scrollHeight - s.clientHeight))
+        .toBeGreaterThan(600);
 
-    // At the top: under the header, as before
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await settled(a);
-    const rest = await boxes(a);
-    expect(rest.list.top).toBeGreaterThanOrEqual(rest.header - 1);
+      // At the top: under the header, as before
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await settled(a);
+      const rest = await boxes(a);
+      expect(rest.list.top).toBeGreaterThanOrEqual(rest.header - 1);
 
-    // Scrolled: inside the pill, the title's row above them (phones) or beside them (desktops)
-    await scrollTo(a, 400);
-    await expect(html).toHaveAttribute('data-islands-scrolled', '');
-    await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
-    const { list, title } = await boxes(a);
-    if (phone) expect(list.top).toBeGreaterThanOrEqual(title.bottom);
-    else {
-      expect(list.left).toBeGreaterThan(title.right);
-      // (On the title's line)
-      expect(list.top).toBeLessThan(title.bottom);
-      expect(list.bottom).toBeGreaterThan(title.top);
-    }
-    // What's at a tab's middle is that tab (the pill and the header don't cover it)
-    const reminders = a.getByTestId('updates-tab-reminders');
-    const at = (await reminders.boundingBox())!;
-    const hit = await a.evaluate(
-      ([x, y]) =>
-        document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'),
-      [at.x + at.width / 2, at.y + at.height / 2],
-    );
-    expect(hit).toBe('updates-tab-reminders');
+      // Scrolled: inside the pill, the title's row above them (phones) or beside them (desktops)
+      await scrollTo(a, 400);
+      await expect(html).toHaveAttribute('data-islands-scrolled', '');
+      await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
+      const { list, title } = await boxes(a);
+      if (phone) expect(list.top).toBeGreaterThanOrEqual(title.bottom);
+      else {
+        expect(list.left).toBeGreaterThan(title.right);
+        // (On the title's line)
+        expect(list.top).toBeLessThan(title.bottom);
+        expect(list.bottom).toBeGreaterThan(title.top);
+      }
+      // What's at a tab's middle is that tab (the pill and the header don't cover it)
+      const reminders = a.getByTestId('updates-tab-reminders');
+      const at = (await reminders.boundingBox())!;
+      const hit = await a.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'),
+        [at.x + at.width / 2, at.y + at.height / 2],
+      );
+      expect(hit).toBe('updates-tab-reminders');
 
-    // Back at the top: under the header again (how the pill fades out round them going back is
-    // motion:check's, tabs-pill)
-    await scrollTo(a, 0);
-    await expect(html).not.toHaveAttribute('data-islands-scrolled');
-    await expect
-      .poll(async () => {
-        await settled(a);
-        const b = await boxes(a);
-        return b.list.top >= b.header - 1;
-      })
-      .toBe(true);
+      // Back at the top: under the header again (how the pill fades out round them going back is
+      // motion:check's, tabs-pill)
+      await scrollTo(a, 0);
+      await expect(html).not.toHaveAttribute('data-islands-scrolled');
+      await expect
+        .poll(async () => {
+          await settled(a);
+          const b = await boxes(a);
+          return b.list.top >= b.header - 1;
+        })
+        .toBe(true);
 
-    // They switch the view from inside the pill too
-    await scrollTo(a, 400);
-    await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
-    if (phone) await reminders.tap();
-    else await reminders.click();
-    await expect(reminders).toHaveAttribute('data-state', 'active');
-    await expect(a).toHaveURL(/\/reminders/);
-    await ctx.close();
-  });
+      // They switch the view from inside the pill too
+      await scrollTo(a, 400);
+      await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
+      if (phone) await reminders.tap();
+      else await reminders.click();
+      await expect(reminders).toHaveAttribute('data-state', 'active');
+      await expect(a).toHaveURL(/\/reminders/);
+      await ctx.close();
+    },
+  );

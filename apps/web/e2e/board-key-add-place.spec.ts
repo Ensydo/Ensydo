@@ -76,39 +76,46 @@ async function newCard(a: Page) {
   return (await card.boundingBox())!;
 }
 
-test('desktop board: T below a short column’s card writes in that column', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
-  const a = await ctx.newPage();
-  await board(a);
-  const todo = a.getByTestId('column').filter({ hasText: 'Only one' });
-  const col = (await todo.boundingBox())!;
-  // Down the board, well below the column's one card and its New task.
-  await a.mouse.move(col.x + col.width / 2, col.y + col.height + 200);
-  const card = await newCard(a);
-  // In the column: across its width (give or take the card's edge round it).
-  const now = (await todo.boundingBox())!;
-  expect(card.x).toBeGreaterThan(now.x - 40);
-  expect(card.x + card.width).toBeLessThan(now.x + now.width + 40);
-  await ctx.close();
-});
-
-test('desktop board: T with no column under the pointer writes in the first column in sight', async ({
+test('desktop board: T writes in the column under the pointer, else in the first one in sight', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   const a = await ctx.newPage();
   const sheet = await board(a);
-  // Over the header, beside the list's name.
-  await a.mouse.move(sheet.x + sheet.width / 2, sheet.y + 30);
-  const scrolled = () => a.getByTestId('board').evaluate((b) => b.scrollLeft);
-  const left = await scrolled();
-  const card = await newCard(a);
-  // Where you are: the board isn't scrolled back to its first column for it…
-  expect(Math.abs((await scrolled()) - left)).toBeLessThan(2);
-  // Wholly on the list's sheet as it's drawn now, not out of sight under the sidebar.
-  const now = await sheetBox(a);
-  expect(card.x).toBeGreaterThanOrEqual(now.x);
-  expect(card.x + card.width).toBeLessThanOrEqual(now.x + now.width);
-  expect(card.y + card.height).toBeLessThanOrEqual(now.y + now.height);
+
+  await test.step('desktop board: T below a short column’s card writes in that column', async () => {
+    const todo = a.getByTestId('column').filter({ hasText: 'Only one' });
+    const col = (await todo.boundingBox())!;
+    // Down the board, well below the column's one card and its New task.
+    await a.mouse.move(col.x + col.width / 2, col.y + col.height + 200);
+    const card = await newCard(a);
+    // In the column: across its width (give or take the card's edge round it).
+    const now = (await todo.boundingBox())!;
+    expect(card.x).toBeGreaterThan(now.x - 40);
+    expect(card.x + card.width).toBeLessThan(now.x + now.width + 40);
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+  });
+
+  await test.step('desktop board: T with no column under the pointer writes in the first column in sight', async () => {
+    // (Still scrolled to its last column after step one: the first one out of sight on the left.)
+    const first = (await a
+      .getByTestId('column')
+      .filter({ hasText: 'Fix the hinge' })
+      .boundingBox())!;
+    expect(first.x).toBeLessThan((await sheetBox(a)).x);
+    // Over the header, beside the list's name.
+    await a.mouse.move(sheet.x + sheet.width / 2, sheet.y + 30);
+    const scrolled = () => a.getByTestId('board').evaluate((b) => b.scrollLeft);
+    const left = await scrolled();
+    const card = await newCard(a);
+    // Where you are: the board isn't scrolled back to its first column for it…
+    expect(Math.abs((await scrolled()) - left)).toBeLessThan(2);
+    // Wholly on the list's sheet as it's drawn now, not out of sight under the sidebar.
+    const now = await sheetBox(a);
+    expect(card.x).toBeGreaterThanOrEqual(now.x);
+    expect(card.x + card.width).toBeLessThanOrEqual(now.x + now.width);
+    expect(card.y + card.height).toBeLessThanOrEqual(now.y + now.height);
+  });
   await ctx.close();
 });

@@ -786,38 +786,42 @@ test('sidebar views: archive a list, completed, group and sort', async ({ browse
   await ctx.close();
 });
 
-test('sections: the last task dragged out of No section, the list moves as it lands, not when it is stored (PwNspcTo)', async ({
-  page: a,
-}) => {
-  await setUp(
-    a,
-    `e2e-sections-flat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    async (s) => s.open(await s.list('Project', { tasks: ['Loose end'] })),
-  );
-  await expect(tasks(a).filter({ hasText: 'Loose end' })).toBeVisible();
-  await headerAdd(a, 'section');
-  await a.getByLabel('Section name').fill('Home');
-  await a.getByLabel('Section name').press('Enter');
-  await expect(a.getByTestId('section-name')).toHaveText(['Home']);
-  await saved(a);
-  const heading = a.getByTestId('section').filter({ hasText: 'Home' });
-  // The drop is stored late (a busy device): the list keeps its place meanwhile.
-  const release = await holdWrites(a);
-  await tasks(a).filter({ hasText: 'Loose end' }).getByTestId('task-title').hover();
-  await a.mouse.down();
-  const into = (await a.getByTestId('section-tasks').nth(1).boundingBox())!;
-  await a.mouse.move(into.x + 20, into.y + into.height / 2, { steps: 15 });
-  await a.mouse.up();
-  await expect(a.getByTestId('section-tasks').nth(1).getByTestId('task')).toHaveText(['Loose end']);
-  await landed(a);
-  await settled(a);
-  const dropped = (await heading.boundingBox())!.y;
-  await release();
-  await saved(a);
-  await settled(a);
-  // (No section, now empty, takes no room above the first heading, from the drop on.)
-  expect((await heading.boundingBox())!.y).toBe(dropped);
-});
+test(
+  'sections: the last task dragged out of No section, the list moves as it lands, not when it is stored (PwNspcTo)',
+  { tag: '@visual' },
+  async ({ page: a }) => {
+    await setUp(
+      a,
+      `e2e-sections-flat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      async (s) => s.open(await s.list('Project', { tasks: ['Loose end'] })),
+    );
+    await expect(tasks(a).filter({ hasText: 'Loose end' })).toBeVisible();
+    await headerAdd(a, 'section');
+    await a.getByLabel('Section name').fill('Home');
+    await a.getByLabel('Section name').press('Enter');
+    await expect(a.getByTestId('section-name')).toHaveText(['Home']);
+    await saved(a);
+    const heading = a.getByTestId('section').filter({ hasText: 'Home' });
+    // The drop is stored late (a busy device): the list keeps its place meanwhile.
+    const release = await holdWrites(a);
+    await tasks(a).filter({ hasText: 'Loose end' }).getByTestId('task-title').hover();
+    await a.mouse.down();
+    const into = (await a.getByTestId('section-tasks').nth(1).boundingBox())!;
+    await a.mouse.move(into.x + 20, into.y + into.height / 2, { steps: 15 });
+    await a.mouse.up();
+    await expect(a.getByTestId('section-tasks').nth(1).getByTestId('task')).toHaveText([
+      'Loose end',
+    ]);
+    await landed(a);
+    await settled(a);
+    const dropped = (await heading.boundingBox())!.y;
+    await release();
+    await saved(a);
+    await settled(a);
+    // (No section, now empty, takes no room above the first heading, from the drop on.)
+    expect((await heading.boundingBox())!.y).toBe(dropped);
+  },
+);
 
 test('sections: add, rename, move tasks in, drag between, collapse, delete with Undo', async ({
   browser,
@@ -1861,36 +1865,40 @@ test('a link to a completed task shows Completed and opens the task', async ({ b
   await ctx.close();
 });
 
-test('a section folded and unfolded at once keeps its rows in the layout', async ({ browser }) => {
-  // The rows' outro was cut short by their coming back: Svelte sent no outroend, so they stayed
-  // lifted out (absolute), taking no room, with the next heading laid over them (VKG1C5sL).
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-refold-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        sections: ['Trip', 'Later'],
-        tasks: [
-          { title: 'Passport', section: 'Trip' },
-          { title: 'Tickets', section: 'Trip' },
-          { title: 'Postcards', section: 'Later' },
-        ],
-      }),
-    ),
-  );
-  const trip = a.getByTestId('section-tasks').nth(1).getByTestId('task');
-  await expect(trip).toHaveCount(2);
+test(
+  'a section folded and unfolded at once keeps its rows in the layout',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The rows' outro was cut short by their coming back: Svelte sent no outroend, so they stayed
+    // lifted out (absolute), taking no room, with the next heading laid over them (VKG1C5sL).
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-refold-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Project', {
+          sections: ['Trip', 'Later'],
+          tasks: [
+            { title: 'Passport', section: 'Trip' },
+            { title: 'Tickets', section: 'Trip' },
+            { title: 'Postcards', section: 'Later' },
+          ],
+        }),
+      ),
+    );
+    const trip = a.getByTestId('section-tasks').nth(1).getByTestId('task');
+    await expect(trip).toHaveCount(2);
 
-  const toggle = a.getByRole('button', { name: 'Show or hide Trip' });
-  await toggle.click();
-  await toggle.click();
-  await expect(trip).toHaveCount(2);
-  await expect(a.locator('main [data-leaving-row]')).toHaveCount(0);
-  const last = await trip.last().boundingBox();
-  const later = await a.getByTestId('section-name').filter({ hasText: 'Later' }).boundingBox();
-  expect(later!.y).toBeGreaterThanOrEqual(last!.y + last!.height - 1);
-  await ctx.close();
-});
+    const toggle = a.getByRole('button', { name: 'Show or hide Trip' });
+    await toggle.click();
+    await toggle.click();
+    await expect(trip).toHaveCount(2);
+    await expect(a.locator('main [data-leaving-row]')).toHaveCount(0);
+    const last = await trip.last().boundingBox();
+    const later = await a.getByTestId('section-name').filter({ hasText: 'Later' }).boundingBox();
+    expect(later!.y).toBeGreaterThanOrEqual(last!.y + last!.height - 1);
+    await ctx.close();
+  },
+);
 
 test("a pinned task doesn't show its section; deleting that section keeps it pinned (FPCGJqIc)", async ({
   browser,

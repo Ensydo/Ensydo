@@ -46,23 +46,31 @@ async function openBoth(page: Page) {
   return { menu, dialog };
 }
 
-test('reduced motion: the kit’s dialogs and menus fade without zoom or slide', async ({ page }) => {
-  await page.addInitScript(record);
-  await setUp(page, `e2e-kit-reduced-${Date.now()}`);
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
-  const { menu, dialog } = await openBoth(page);
-  expect(menu).toEqual({ zoom: false, fades: true });
-  expect(dialog).toEqual({ zoom: false, fades: true });
-});
+test(
+  'reduced motion: the kit’s dialogs and menus fade without zoom or slide',
+  { tag: '@visual' },
+  async ({ page }) => {
+    await page.addInitScript(record);
+    await setUp(page, `e2e-kit-reduced-${Date.now()}`);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+    const { menu, dialog } = await openBoth(page);
+    expect(menu).toEqual({ zoom: false, fades: true });
+    expect(dialog).toEqual({ zoom: false, fades: true });
+  },
+);
 
-test('full motion: the kit’s dialogs and menus still zoom in', async ({ browser }) => {
-  const ctx = await browser.newContext(withMotion);
-  const page = await ctx.newPage();
-  await page.addInitScript(record);
-  await setUp(page, `e2e-kit-full-${Date.now()}`);
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
-  const { menu, dialog } = await openBoth(page);
-  expect(menu).toEqual({ zoom: true, fades: true });
-  expect(dialog).toEqual({ zoom: true, fades: true });
-  await ctx.close();
-});
+test(
+  'full motion: the kit’s dialogs and menus still zoom in',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext(withMotion);
+    const page = await ctx.newPage();
+    await page.addInitScript(record);
+    await setUp(page, `e2e-kit-full-${Date.now()}`);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
+    const { menu, dialog } = await openBoth(page);
+    expect(menu).toEqual({ zoom: true, fades: true });
+    expect(dialog).toEqual({ zoom: true, fades: true });
+    await ctx.close();
+  },
+);

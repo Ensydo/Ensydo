@@ -65,51 +65,55 @@ const bottom = async (a: Page, testId: string) => {
 /** The page resized for the keyboard (app.html's `interactive-widget=resizes-content`) */
 const keyboardUp = (a: Page) => a.setViewportSize({ width: 390, height: KEYBOARD_TOP });
 
-test("phone: a new task's card opens on the coming keyboard and doesn't move", async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'e2e-inline-kb-new');
-  await sample(a, 'new-task-card');
-  await a.getByTestId('fab-add').tap();
-  const card = a.getByTestId('new-task-card');
-  await expect(card).toBeVisible();
-  await a.waitForTimeout(700);
-  const frames = await seen(a);
-  // From its first frame on: right above where the keyboard will start, never anywhere else.
-  expect(frames.length).toBeGreaterThan(3);
-  expect(frames[0]!).toBeGreaterThan(KEYBOARD_TOP - 24);
-  expect(frames[0]!).toBeLessThanOrEqual(KEYBOARD_TOP);
-  expect(Math.max(...frames) - Math.min(...frames)).toBeLessThan(2);
-  // The keyboard up: it stays.
-  await keyboardUp(a);
-  await a.waitForTimeout(500);
-  expect(Math.abs((await bottom(a, 'new-task-card')) - frames[0]!)).toBeLessThan(2);
-  await ctx.close();
-});
+test(
+  "phone: a new task's card opens on the coming keyboard and doesn't move",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'e2e-inline-kb-new');
+    await sample(a, 'new-task-card');
+    await a.getByTestId('fab-add').tap();
+    const card = a.getByTestId('new-task-card');
+    await expect(card).toBeVisible();
+    await a.waitForTimeout(700);
+    const frames = await seen(a);
+    // From its first frame on: right above where the keyboard will start, never anywhere else.
+    expect(frames.length).toBeGreaterThan(3);
+    expect(frames[0]!).toBeGreaterThan(KEYBOARD_TOP - 24);
+    expect(frames[0]!).toBeLessThanOrEqual(KEYBOARD_TOP);
+    expect(Math.max(...frames) - Math.min(...frames)).toBeLessThan(2);
+    // The keyboard up: it stays.
+    await keyboardUp(a);
+    await a.waitForTimeout(500);
+    expect(Math.abs((await bottom(a, 'new-task-card')) - frames[0]!)).toBeLessThan(2);
+    await ctx.close();
+  },
+);
 
-test("phone: an open task's card goes onto the keyboard as its field takes the focus", async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser, 'e2e-inline-kb-edit');
-  await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
-  const card = a.getByTestId('inline-detail');
-  await expect(card).toBeVisible();
-  await a.waitForTimeout(800);
-  // Opened over its row, near the list's top, without the keyboard.
-  expect(await bottom(a, 'inline-detail')).toBeLessThan(KEYBOARD_TOP - 60);
+test(
+  "phone: an open task's card goes onto the keyboard as its field takes the focus",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser, 'e2e-inline-kb-edit');
+    await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
+    const card = a.getByTestId('inline-detail');
+    await expect(card).toBeVisible();
+    await a.waitForTimeout(800);
+    // Opened over its row, near the list's top, without the keyboard.
+    expect(await bottom(a, 'inline-detail')).toBeLessThan(KEYBOARD_TOP - 60);
 
-  await card.locator('[data-detail-title]').tap();
-  // Before the page has resized: already on its way to where the keyboard will start, and there.
-  await expect
-    .poll(() => bottom(a, 'inline-detail'), { timeout: 900 })
-    .toBeGreaterThan(KEYBOARD_TOP - 24);
-  // (Where it ends: the poll can catch it in its last frames, a px or two short.)
-  await settled(a);
-  const there = await bottom(a, 'inline-detail');
-  expect(there).toBeLessThanOrEqual(KEYBOARD_TOP);
-  // The keyboard up: it stays.
-  await keyboardUp(a);
-  await a.waitForTimeout(500);
-  expect(Math.abs((await bottom(a, 'inline-detail')) - there)).toBeLessThan(2);
-  await ctx.close();
-});
+    await card.locator('[data-detail-title]').tap();
+    // Before the page has resized: already on its way to where the keyboard will start, and there.
+    await expect
+      .poll(() => bottom(a, 'inline-detail'), { timeout: 900 })
+      .toBeGreaterThan(KEYBOARD_TOP - 24);
+    // (Where it ends: the poll can catch it in its last frames, a px or two short.)
+    await settled(a);
+    const there = await bottom(a, 'inline-detail');
+    expect(there).toBeLessThanOrEqual(KEYBOARD_TOP);
+    // The keyboard up: it stays.
+    await keyboardUp(a);
+    await a.waitForTimeout(500);
+    expect(Math.abs((await bottom(a, 'inline-detail')) - there)).toBeLessThan(2);
+    await ctx.close();
+  },
+);

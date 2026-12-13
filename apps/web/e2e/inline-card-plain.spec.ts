@@ -79,59 +79,62 @@ const still = (page: Page) =>
     .toBe(0);
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`desktop, ${theme}: a task open in place, enlarged, is the task panel, pixel for pixel`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      colorScheme: theme,
-    });
-    // (The e2e helpers open tasks in the panel unless told otherwise)
-    await ctx.addInitScript(() => {
-      if (!sessionStorage.getItem('panel')) localStorage.setItem('ensydo:task-details', '"inline"');
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-inline-plain-d-${theme}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Long', { sections: ['Later'], tasks: many }));
-    });
-    await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-    await tasks(a).filter({ hasText: 'Task 3' }).first().click();
-    const card = a.getByTestId('inline-detail');
-    await expect(card).toBeVisible();
-    await still(a);
+  test(
+    `desktop, ${theme}: a task open in place, enlarged, is the task panel, pixel for pixel`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        colorScheme: theme,
+      });
+      // (The e2e helpers open tasks in the panel unless told otherwise)
+      await ctx.addInitScript(() => {
+        if (!sessionStorage.getItem('panel'))
+          localStorage.setItem('ensydo:task-details', '"inline"');
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-inline-plain-d-${theme}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Long', { sections: ['Later'], tasks: many }));
+      });
+      await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+      await tasks(a).filter({ hasText: 'Task 3' }).first().click();
+      const card = a.getByTestId('inline-detail');
+      await expect(card).toBeVisible();
+      await still(a);
 
-    // Enlarged: the task panel apart (the redesign's G2, 1Gbh2nbZ)
-    await card.getByRole('button', { name: 'Open in side panel' }).click();
-    await expect(card).toBeHidden();
-    await expect(a.getByTestId('detail-panel')).toBeVisible();
-    // (The pointer off anything it lights: between the sidebar and the list)
-    await a.mouse.move(290, 600);
-    await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await still(a);
-    const enlarged = await a.screenshot({ caret: 'hide', animations: 'disabled' });
+      // Enlarged: the task panel apart (the redesign's G2, 1Gbh2nbZ)
+      await card.getByRole('button', { name: 'Open in side panel' }).click();
+      await expect(card).toBeHidden();
+      await expect(a.getByTestId('detail-panel')).toBeVisible();
+      // (The pointer off anything it lights: between the sidebar and the list)
+      await a.mouse.move(290, 600);
+      await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await still(a);
+      const enlarged = await a.screenshot({ caret: 'hide', animations: 'disabled' });
 
-    // The task panel itself, the same task, the list as it was
-    await a.keyboard.press('Escape');
-    await expect(a.getByTestId('detail-panel')).toBeHidden();
-    await a.evaluate(() => {
-      sessionStorage.setItem('panel', '1');
-      localStorage.setItem('ensydo:task-details', '"panel"');
-    });
-    await a.reload();
-    await tasks(a).filter({ hasText: 'Task 3' }).first().click();
-    await expect(a.getByTestId('detail-panel')).toBeVisible();
-    await a.mouse.move(290, 600);
-    await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await still(a);
-    const real = await a.screenshot({ caret: 'hide', animations: 'disabled' });
+      // The task panel itself, the same task, the list as it was
+      await a.keyboard.press('Escape');
+      await expect(a.getByTestId('detail-panel')).toBeHidden();
+      await a.evaluate(() => {
+        sessionStorage.setItem('panel', '1');
+        localStorage.setItem('ensydo:task-details', '"panel"');
+      });
+      await a.reload();
+      await tasks(a).filter({ hasText: 'Task 3' }).first().click();
+      await expect(a.getByTestId('detail-panel')).toBeVisible();
+      await a.mouse.move(290, 600);
+      await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await still(a);
+      const real = await a.screenshot({ caret: 'hide', animations: 'disabled' });
 
-    // (The list and the panel: the sidebar's sync badge comes and goes on its own)
-    const { sizes, differ, where } = await compare(a, enlarged, real, 290, 8);
-    expect(sizes.slice(0, 2)).toEqual(sizes.slice(2));
-    expect(
-      differ,
-      `pixels unlike the task panel's, in ${JSON.stringify(where)}`,
-    ).toBeLessThanOrEqual(50);
-    await ctx.close();
-  });
+      // (The list and the panel: the sidebar's sync badge comes and goes on its own)
+      const { sizes, differ, where } = await compare(a, enlarged, real, 290, 8);
+      expect(sizes.slice(0, 2)).toEqual(sizes.slice(2));
+      expect(
+        differ,
+        `pixels unlike the task panel's, in ${JSON.stringify(where)}`,
+      ).toBeLessThanOrEqual(50);
+      await ctx.close();
+    },
+  );
 }

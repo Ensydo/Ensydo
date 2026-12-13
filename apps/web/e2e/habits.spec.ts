@@ -188,33 +188,35 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
 // A release run once: on Saturday the 31st today's day sat in the month's last column, at the
 // sheet scroller's edge, and the scroller cut its ring. Any day in that column (weeks from Sunday)
 // will do; the week strip always ends with today.
-test("habits on a phone: today's ring in the last column of the sheet isn't cut", async ({
-  browser,
-}) => {
-  test.skip(shifted, 'pins its own clock');
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, locale: 'en-US' });
-  const a = await ctx.newPage();
-  const saturday = new Date();
-  saturday.setHours(12, 0, 0, 0);
-  while (saturday.getDay() !== 6) saturday.setDate(saturday.getDate() + 1);
-  await a.clock.install({ time: saturday });
-  await setUp(a, `e2e-habits-ring-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await a.goto('/routines');
-  await a.getByRole('navigation').getByRole('button', { name: 'New routine' }).click();
-  const editor = a.getByTestId('habit-editor');
-  await editor.getByLabel('Name').fill('Read');
-  await editor.getByRole('button', { name: 'Create routine' }).click();
-  await a.getByTestId('habit').filter({ hasText: 'Read' }).getByTestId('habit-name').click();
-  const sheet = a.getByTestId('habit-sheet');
-  const today = sheet
-    .getByTestId('habit-month')
-    .locator(`[data-date="${saturday.toLocaleDateString('sv')}"]`);
-  await expect(today).toBeVisible();
-  await settled(a);
-  expect(await clippedEdges(a, '[data-testid="habit-sheet"]')).toEqual([]);
-  await ctx.close();
-});
+test(
+  "habits on a phone: today's ring in the last column of the sheet isn't cut",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.skip(shifted, 'pins its own clock');
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, locale: 'en-US' });
+    const a = await ctx.newPage();
+    const saturday = new Date();
+    saturday.setHours(12, 0, 0, 0);
+    while (saturday.getDay() !== 6) saturday.setDate(saturday.getDate() + 1);
+    await a.clock.install({ time: saturday });
+    await setUp(a, `e2e-habits-ring-${Date.now()}`);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await a.goto('/routines');
+    await a.getByRole('navigation').getByRole('button', { name: 'New routine' }).click();
+    const editor = a.getByTestId('habit-editor');
+    await editor.getByLabel('Name').fill('Read');
+    await editor.getByRole('button', { name: 'Create routine' }).click();
+    await a.getByTestId('habit').filter({ hasText: 'Read' }).getByTestId('habit-name').click();
+    const sheet = a.getByTestId('habit-sheet');
+    const today = sheet
+      .getByTestId('habit-month')
+      .locator(`[data-date="${saturday.toLocaleDateString('sv')}"]`);
+    await expect(today).toBeVisible();
+    await settled(a);
+    expect(await clippedEdges(a, '[data-testid="habit-sheet"]')).toEqual([]);
+    await ctx.close();
+  },
+);
 
 // A release run once: yesterday was in last month, and the month calendar kept the
 // month the previous habit's details showed, so 'Previous month' went one month too far.
@@ -784,77 +786,81 @@ test('a key just after the habit editor closes is a shortcut: / opens search whi
   await ctx.close();
 });
 for (const phone of [false, true])
-  test(`yellow habits (${phone ? 'phone' : 'desktop'}): the check, the icon's box and done days stay bright on white, like the icon`, async ({
-    browser,
-  }) => {
-    const shots = process.env.SHOTS;
-    const ctx = await browser.newContext(
-      phone ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } } : {},
-    );
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-habits-yellow-${phone ? 'p' : 'd'}-${Date.now()}`);
-    // The week's cards (phones open in Table until a view is picked).
-    if (phone)
-      await a.evaluate(() =>
-        localStorage.setItem('ensydo:habits-view-phone', JSON.stringify('week')),
+  test(
+    `yellow habits (${phone ? 'phone' : 'desktop'}): the check, the icon's box and done days stay bright on white, like the icon`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const shots = process.env.SHOTS;
+      const ctx = await browser.newContext(
+        phone ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } } : {},
       );
-    await a.goto('/routines');
-    await (
-      phone
-        ? a.getByRole('navigation').getByRole('button', { name: 'New routine' })
-        : a.getByRole('button', { name: 'New routine' }).first()
-    ).click();
-    const editor = a.getByTestId('habit-editor');
-    await editor.getByLabel('Name').fill('Sunny');
-    await editor.getByRole('button', { name: 'Icon and colour' }).click();
-    await a
-      .getByRole('radiogroup', { name: 'Colour' })
-      .getByRole('radio', { name: 'Amber' })
-      .click();
-    if (phone) await editor.getByRole('button', { name: 'Back' }).click();
-    else await a.keyboard.press('Escape');
-    await editor.getByRole('button', { name: 'Create routine' }).click();
-    const card = a.getByTestId('habit').filter({ hasText: 'Sunny' });
-    const check = card.getByTestId('habit-check');
-    const colours = () =>
-      card.evaluate((el) => {
-        const icon = el.querySelector('svg')!;
-        const check = el.querySelector('[data-testid=habit-check]')!;
-        const day = el.querySelector('[data-testid=habit-week] [data-state=done]');
-        return {
-          icon: getComputedStyle(icon).color,
-          box: getComputedStyle(icon.parentElement!).color,
-          check: getComputedStyle(check).borderTopColor,
-          fill: getComputedStyle(check).backgroundColor,
-          day: day && getComputedStyle(day).backgroundColor,
-          card: getComputedStyle(el).color,
-        };
-      });
-    const before = await colours();
-    // The card's own text colour is the dark ink on white…
-    expect(before.card).not.toBe(before.icon);
-    // …but the check's ring and the icon's box are marks: the bright fill, like the icon.
-    expect(before.check).toBe(before.icon);
-    expect(before.box).toBe(before.icon);
-    await check.click();
-    await expect(check).toHaveAttribute('data-done', 'true');
-    await expect.poll(async () => (await colours()).fill).toBe(before.icon);
-    // Today in the week's days, where the card shows them
-    const day = (await colours()).day;
-    if (day) expect(day).toBe(before.icon);
-    if (shots) await card.screenshot({ path: `${shots}/${phone ? 'phone' : 'desktop'}-light.png` });
-    // Dark: the yellows' text is bright already; the marks stay the icon's colour too.
-    await a.emulateMedia({ colorScheme: 'dark' });
-    await expect(a.locator('html')).toHaveClass(/dark/);
-    await expect
-      .poll(async () => {
-        const c = await colours();
-        return c.check === c.icon && c.fill === c.icon;
-      })
-      .toBe(true);
-    if (shots) await card.screenshot({ path: `${shots}/${phone ? 'phone' : 'desktop'}-dark.png` });
-    await ctx.close();
-  });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-habits-yellow-${phone ? 'p' : 'd'}-${Date.now()}`);
+      // The week's cards (phones open in Table until a view is picked).
+      if (phone)
+        await a.evaluate(() =>
+          localStorage.setItem('ensydo:habits-view-phone', JSON.stringify('week')),
+        );
+      await a.goto('/routines');
+      await (
+        phone
+          ? a.getByRole('navigation').getByRole('button', { name: 'New routine' })
+          : a.getByRole('button', { name: 'New routine' }).first()
+      ).click();
+      const editor = a.getByTestId('habit-editor');
+      await editor.getByLabel('Name').fill('Sunny');
+      await editor.getByRole('button', { name: 'Icon and colour' }).click();
+      await a
+        .getByRole('radiogroup', { name: 'Colour' })
+        .getByRole('radio', { name: 'Amber' })
+        .click();
+      if (phone) await editor.getByRole('button', { name: 'Back' }).click();
+      else await a.keyboard.press('Escape');
+      await editor.getByRole('button', { name: 'Create routine' }).click();
+      const card = a.getByTestId('habit').filter({ hasText: 'Sunny' });
+      const check = card.getByTestId('habit-check');
+      const colours = () =>
+        card.evaluate((el) => {
+          const icon = el.querySelector('svg')!;
+          const check = el.querySelector('[data-testid=habit-check]')!;
+          const day = el.querySelector('[data-testid=habit-week] [data-state=done]');
+          return {
+            icon: getComputedStyle(icon).color,
+            box: getComputedStyle(icon.parentElement!).color,
+            check: getComputedStyle(check).borderTopColor,
+            fill: getComputedStyle(check).backgroundColor,
+            day: day && getComputedStyle(day).backgroundColor,
+            card: getComputedStyle(el).color,
+          };
+        });
+      const before = await colours();
+      // The card's own text colour is the dark ink on white…
+      expect(before.card).not.toBe(before.icon);
+      // …but the check's ring and the icon's box are marks: the bright fill, like the icon.
+      expect(before.check).toBe(before.icon);
+      expect(before.box).toBe(before.icon);
+      await check.click();
+      await expect(check).toHaveAttribute('data-done', 'true');
+      await expect.poll(async () => (await colours()).fill).toBe(before.icon);
+      // Today in the week's days, where the card shows them
+      const day = (await colours()).day;
+      if (day) expect(day).toBe(before.icon);
+      if (shots)
+        await card.screenshot({ path: `${shots}/${phone ? 'phone' : 'desktop'}-light.png` });
+      // Dark: the yellows' text is bright already; the marks stay the icon's colour too.
+      await a.emulateMedia({ colorScheme: 'dark' });
+      await expect(a.locator('html')).toHaveClass(/dark/);
+      await expect
+        .poll(async () => {
+          const c = await colours();
+          return c.check === c.icon && c.fill === c.icon;
+        })
+        .toBe(true);
+      if (shots)
+        await card.screenshot({ path: `${shots}/${phone ? 'phone' : 'desktop'}-dark.png` });
+      await ctx.close();
+    },
+  );
 
 // (It ran in both colour schemes; nothing it checks depends on them, its picture takes both.)
 test('habits beside tasks on a phone: details after the name, swipes check in and skip, headings with icons', async ({

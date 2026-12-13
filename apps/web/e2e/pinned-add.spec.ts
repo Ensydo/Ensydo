@@ -65,25 +65,17 @@ test("desktop: Pinned's Add a task adds a pinned task at its end", async ({ page
       .filter({ has: a.locator('[data-section-heading]', { hasText: 'Trip' }) })
       .getByTestId('task-title'),
   ).toHaveText(['Book flights', 'Sunscreen']);
-});
 
-test("desktop: a folded Pinned unfolds for its Add a task's new task", async ({ page: a }) => {
-  await setUp(a, `e2e-pinned-add-fold-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        tasks: [{ title: 'Packing list', pinnedAt: '2026-01-01T00:00:00.000Z' }, 'Loose end'],
-      }),
-    ),
-  );
-  const pinned = a.getByTestId('pinned-group');
-  await pinned.locator('[data-section-toggle]').click();
-  await expect(pinnedTitles(a)).toHaveCount(0);
-  await sectionAdd(a, 'Pinned').click();
-  await a.keyboard.type('Renew passport');
-  await a.keyboard.press('Enter');
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
-  await expect(pinnedTitles(a)).toHaveText(['Packing list', 'Renew passport']);
+  await test.step("desktop: a folded Pinned unfolds for its Add a task's new task", async () => {
+    await a.getByTestId('pinned-group').locator('[data-section-toggle]').click();
+    await expect(pinnedTitles(a)).toHaveCount(0);
+    await sectionAdd(a, 'Pinned').click();
+    await a.keyboard.type('Visa');
+    await a.keyboard.press('Enter');
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+    await expect(pinnedTitles(a)).toHaveText(['Packing list', 'Renew passport', 'Charger', 'Visa']);
+  });
 });
 
 // bMqfyM8p: T over a pinned task (or Pinned's heading) opened a card beside it in its section,
@@ -211,28 +203,15 @@ test('desktop Today: Pinned has its own Add a task, like the other groups, addin
   await a.reload();
   await expect(pinnedTitles).toHaveText(all);
   await expect(view.getByTestId('task-title')).toHaveText([...all, 'Inbox one']);
-});
 
-// xjJHQeZp: grouped by priority no other group keeps a new task, so one Add a task ends the view
-// (UHUnulWx); Pinned keeps its own (a pinned task stays pinned), and the end's stays for the rest.
-test('desktop Today grouped by priority: Pinned has its Add a task, the view still ends in one', async ({
-  page: a,
-}) => {
-  await a.setViewportSize({ width: 1280, height: 900 });
-  const today = { date: localDay(0), time: null };
-  await setUp(a, `e2e-pinned-add-prio-${Date.now()}`, async (s) => {
-    await s.tasks(s.inbox, [
-      { title: 'Packing list', start: today, pinnedAt: '2026-01-01T00:00:00.000Z' },
-      { title: 'Urgent one', priority: 3, start: today },
-    ]);
-    s.open('/today');
+  // xjJHQeZp: grouped by priority no other group keeps a new task, so one Add a task ends the view
+  // (UHUnulWx); Pinned keeps its own (a pinned task stays pinned), and the end's stays for the rest.
+  await test.step('desktop Today grouped by priority: Pinned has its Add a task, the view still ends in one', async () => {
+    await viewOptions(a);
+    await viewChoice(a, 'Group', 'Priority');
+    await a.keyboard.press('Escape');
+    await expect(view.getByTestId('group-part')).toHaveCount(1);
+    await expect(view.locator('[data-group-key=pinned][data-testid=group-part]')).toHaveCount(1);
+    await expect(view.locator(':scope > [data-add-row][data-fallback]')).toHaveCount(1);
   });
-  const view = a.getByTestId('smart-view');
-  await expect(view.getByTestId('task')).toHaveCount(2);
-  await viewOptions(a);
-  await viewChoice(a, 'Group', 'Priority');
-  await a.keyboard.press('Escape');
-  await expect(view.getByTestId('group-part')).toHaveCount(1);
-  await expect(view.locator('[data-group-key=pinned][data-testid=group-part]')).toHaveCount(1);
-  await expect(view.locator(':scope > [data-add-row][data-fallback]')).toHaveCount(1);
 });

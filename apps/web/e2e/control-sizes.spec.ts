@@ -68,7 +68,7 @@ async function context(browser: Browser, phone: boolean, touchScreen: boolean) {
   });
 }
 
-test('touch phone: every control is finger-sized', async ({ browser }) => {
+test('touch phone: every control is finger-sized', { tag: '@visual' }, async ({ browser }) => {
   const ctx = await context(browser, true, true);
   const a = await ctx.newPage();
   await setUp(a, `e2e-control-touch-${Date.now()}`, seed);
@@ -87,48 +87,54 @@ test('touch phone: every control is finger-sized', async ({ browser }) => {
   await ctx.close();
 });
 
-test('touch, wide screen (a tablet): controls stay finger-sized', async ({ browser }) => {
-  const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-control-tablet-${Date.now()}`, seed);
-  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
-  await touch(a, 'list');
+test(
+  'touch, wide screen (a tablet): controls stay finger-sized',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-control-tablet-${Date.now()}`, seed);
+    await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
+    await touch(a, 'list');
 
-  await a.getByTestId('sidebar-account').tap();
-  await a.getByTestId('open-settings').tap();
-  await expect(a.getByRole('dialog').locator('[data-settings]')).toBeVisible();
-  await touch(a, 'settings');
-  await ctx.close();
-});
+    await a.getByTestId('sidebar-account').tap();
+    await a.getByTestId('open-settings').tap();
+    await expect(a.getByRole('dialog').locator('[data-settings]')).toBeVisible();
+    await touch(a, 'settings');
+    await ctx.close();
+  },
+);
 
 for (const phone of [true, false]) {
-  test(`mouse, ${phone ? 'narrow' : 'wide'} window: no control is touch-sized`, async ({
-    browser,
-  }) => {
-    const ctx = await context(browser, phone, false);
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-control-mouse-${phone}-${Date.now()}`, seed);
-    await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
-    await mouse(a, 'list');
+  test(
+    `mouse, ${phone ? 'narrow' : 'wide'} window: no control is touch-sized`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await context(browser, phone, false);
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-control-mouse-${phone}-${Date.now()}`, seed);
+      await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
+      await mouse(a, 'list');
 
-    await tasks(a).getByRole('button', { name: 'Water the plants' }).click();
-    await expect(
-      a
-        .locator(`[data-testid=task-detail]${NOT_WARM}:visible, [data-testid=task-sheet]:visible`)
-        .first(),
-    ).toBeVisible();
-    await mouse(a, 'task');
-    await a.keyboard.press('Escape');
+      await tasks(a).getByRole('button', { name: 'Water the plants' }).click();
+      await expect(
+        a
+          .locator(`[data-testid=task-detail]${NOT_WARM}:visible, [data-testid=task-sheet]:visible`)
+          .first(),
+      ).toBeVisible();
+      await mouse(a, 'task');
+      await a.keyboard.press('Escape');
 
-    if (!phone) {
-      await openSettings(a);
-      await expect(a.getByRole('dialog').locator('[data-settings]')).toBeVisible();
-      await mouse(a, 'settings');
-    }
-    await ctx.close();
-  });
+      if (!phone) {
+        await openSettings(a);
+        await expect(a.getByRole('dialog').locator('[data-settings]')).toBeVisible();
+        await mouse(a, 'settings');
+      }
+      await ctx.close();
+    },
+  );
 }

@@ -133,53 +133,54 @@ test('a comment link in another task opens that task at the comment', async ({ b
 // daw3ajxG: links to tasks in a table's column show as chips, cut short at ~14 letters; the
 // column was as wide as their whole titles (a chip's max-width: min(…, 100%) counts as none
 // when a table works out its columns' widths).
-test('a table column of task links is as wide as its chips, not their whole titles', async ({
-  page: a,
-  baseURL,
-}) => {
-  const titles = [
-    'Find out which of the three venues still has a free weekend in the spring',
-    'Ask the caterer whether they can also bring chairs and tables for everyone',
-  ];
-  const origin = new URL(baseURL!).origin;
-  await setUp(a, `e2e-clink-table-${Date.now()}`, async (s) => {
-    await s.tasks(s.inbox, [...titles, 'Has the table']);
-    // As the CLI writes them: the task's code as the link's text.
-    const rows = titles.map((t) => {
-      const code = linkCode(s.inbox.tasks[t]!);
-      return `| [${code}](${origin}/t/${code}) | Yes |`;
+test(
+  'a table column of task links is as wide as its chips, not their whole titles',
+  { tag: '@visual' },
+  async ({ page: a, baseURL }) => {
+    const titles = [
+      'Find out which of the three venues still has a free weekend in the spring',
+      'Ask the caterer whether they can also bring chairs and tables for everyone',
+    ];
+    const origin = new URL(baseURL!).origin;
+    await setUp(a, `e2e-clink-table-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, [...titles, 'Has the table']);
+      // As the CLI writes them: the task's code as the link's text.
+      const rows = titles.map((t) => {
+        const code = linkCode(s.inbox.tasks[t]!);
+        return `| [${code}](${origin}/t/${code}) | Yes |`;
+      });
+      await createComment(s.engine, s.inbox.tasks['Has the table']!, {
+        body: ['| Task | Now? |', '| --- | --- |', ...rows].join('\n'),
+        author: s.userId,
+      });
     });
-    await createComment(s.engine, s.inbox.tasks['Has the table']!, {
-      body: ['| Task | Now? |', '| --- | --- |', ...rows].join('\n'),
-      author: s.userId,
-    });
-  });
-  expect(new URL(a.url()).origin).toBe(origin);
-  const detail = a.getByTestId('task-detail').filter({ visible: true });
-  await tasks(a).filter({ hasText: 'Has the table' }).getByTestId('task-title').click();
-  const cells = detail.getByTestId('comment-body').locator('td:first-child');
-  await expect(cells).toHaveCount(2);
-  await expect(cells.first().locator('.task-link')).toHaveText(titles[0]!);
-  const sizes = await cells.evaluateAll((tds) =>
-    tds.map((td) => {
-      const chip = td.querySelector('.task-link')!;
-      const style = getComputedStyle(td);
-      const inner =
-        td.getBoundingClientRect().width -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight) -
-        parseFloat(style.borderLeftWidth) -
-        parseFloat(style.borderRightWidth);
-      return {
-        inner,
-        chip: chip.getBoundingClientRect().width,
-        cut: chip.scrollWidth > chip.clientWidth + 4,
-      };
-    }),
-  );
-  for (const s of sizes) {
-    // Cut short, and the column no wider than the widest chip.
-    expect(s.cut).toBe(true);
-    expect(s.inner).toBeLessThanOrEqual(Math.max(...sizes.map((x) => x.chip)) + 1);
-  }
-});
+    expect(new URL(a.url()).origin).toBe(origin);
+    const detail = a.getByTestId('task-detail').filter({ visible: true });
+    await tasks(a).filter({ hasText: 'Has the table' }).getByTestId('task-title').click();
+    const cells = detail.getByTestId('comment-body').locator('td:first-child');
+    await expect(cells).toHaveCount(2);
+    await expect(cells.first().locator('.task-link')).toHaveText(titles[0]!);
+    const sizes = await cells.evaluateAll((tds) =>
+      tds.map((td) => {
+        const chip = td.querySelector('.task-link')!;
+        const style = getComputedStyle(td);
+        const inner =
+          td.getBoundingClientRect().width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth);
+        return {
+          inner,
+          chip: chip.getBoundingClientRect().width,
+          cut: chip.scrollWidth > chip.clientWidth + 4,
+        };
+      }),
+    );
+    for (const s of sizes) {
+      // Cut short, and the column no wider than the widest chip.
+      expect(s.cut).toBe(true);
+      expect(s.inner).toBeLessThanOrEqual(Math.max(...sizes.map((x) => x.chip)) + 1);
+    }
+  },
+);

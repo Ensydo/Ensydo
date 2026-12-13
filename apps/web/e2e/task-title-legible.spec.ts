@@ -81,62 +81,66 @@ const scrollUnder = async (page: Page, row: Locator) => {
 };
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`desktop, ${theme}: the task panel's title row hides what scrolls under it`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
-      colorScheme: theme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-title-legible-d-${theme}-${Date.now()}`, async (s) => {
-      s.open(
-        await s.list('Long', {
-          tasks: [{ title: 'Read me', body }, ...Array.from({ length: 30 }, (_, i) => `T ${i}`)],
-        }),
-      );
-    });
-    await expect(a.locator('html')).toHaveAttribute('data-glass', '');
-    if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
-    const panel = a.getByTestId('detail-panel');
+  test(
+    `desktop, ${theme}: the task panel's title row hides what scrolls under it`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        colorScheme: theme,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-title-legible-d-${theme}-${Date.now()}`, async (s) => {
+        s.open(
+          await s.list('Long', {
+            tasks: [{ title: 'Read me', body }, ...Array.from({ length: 30 }, (_, i) => `T ${i}`)],
+          }),
+        );
+      });
+      await expect(a.locator('html')).toHaveAttribute('data-glass', '');
+      if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
+      const panel = a.getByTestId('detail-panel');
 
-    await tasks(a).filter({ hasText: 'Read me' }).first().click();
-    const row = panel.getByTestId('detail-title-row');
-    await expect(row).toBeVisible();
-    await expect(panel.getByText('Line 30:')).toBeAttached();
-    await scrollUnder(a, row);
-    expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
-    await ctx.close();
-  });
+      await tasks(a).filter({ hasText: 'Read me' }).first().click();
+      const row = panel.getByTestId('detail-title-row');
+      await expect(row).toBeVisible();
+      await expect(panel.getByText('Line 30:')).toBeAttached();
+      await scrollUnder(a, row);
+      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
+      await ctx.close();
+    },
+  );
 
-  test(`phone, ${theme}: the task card's title row hides what scrolls under it`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      hasTouch: true,
-      isMobile: true,
-      deviceScaleFactor: 2.625,
-      viewport: { width: 390, height: 800 },
-      colorScheme: theme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-title-legible-p-${theme}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Long', { tasks: [{ title: 'Read me', body }, 'Other'] }));
-    });
-    await touchAgain(a);
-    await expect(a.locator('html')).toHaveAttribute('data-glass', '');
-    await tasks(a).filter({ hasText: 'Read me' }).first().tap();
-    const row = a.getByTestId('detail-title-row').filter({ visible: true }).first();
-    await expect(row).toBeVisible();
-    await expect(a.getByText('Line 30:').first()).toBeAttached();
-    // (Opened half way: pulled up all the way, its details scroll.)
-    const sheet = a.locator('[data-sheet]').filter({ has: row });
-    await expect(sheet).toHaveAttribute('data-half');
-    await sheet.evaluate((el) => el.dispatchEvent(new Event('sheetexpand')));
-    await expect(sheet).not.toHaveAttribute('data-half');
-    await scrollUnder(a, row);
-    expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
-    await ctx.close();
-  });
+  test(
+    `phone, ${theme}: the task card's title row hides what scrolls under it`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2.625,
+        viewport: { width: 390, height: 800 },
+        colorScheme: theme,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-title-legible-p-${theme}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Long', { tasks: [{ title: 'Read me', body }, 'Other'] }));
+      });
+      await touchAgain(a);
+      await expect(a.locator('html')).toHaveAttribute('data-glass', '');
+      await tasks(a).filter({ hasText: 'Read me' }).first().tap();
+      const row = a.getByTestId('detail-title-row').filter({ visible: true }).first();
+      await expect(row).toBeVisible();
+      await expect(a.getByText('Line 30:').first()).toBeAttached();
+      // (Opened half way: pulled up all the way, its details scroll.)
+      const sheet = a.locator('[data-sheet]').filter({ has: row });
+      await expect(sheet).toHaveAttribute('data-half');
+      await sheet.evaluate((el) => el.dispatchEvent(new Event('sheetexpand')));
+      await expect(sheet).not.toHaveAttribute('data-half');
+      await scrollUnder(a, row);
+      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
+      await ctx.close();
+    },
+  );
 }

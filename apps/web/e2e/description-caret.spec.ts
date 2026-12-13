@@ -34,38 +34,40 @@ const intoFade = (page: Page) =>
   });
 
 for (const phone of [false, true])
-  test(`${phone ? 'phone' : 'desktop'}: the line typed at the end of a long description stays above the bottom fade`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext(phone ? { hasTouch: true, isMobile: true } : {});
-    const page = await ctx.newPage();
-    await setUp(page, `e2e-caret-${phone ? 'p' : 'd'}-${Date.now()}`, (s) =>
-      s.tasks(s.inbox, [{ title: 'Long', body: BODY }]),
-    );
-    if (phone) await page.setViewportSize({ width: 390, height: 600 });
-    else await page.setViewportSize({ width: 1280, height: 600 });
-    const row = tasks(page).filter({ hasText: 'Long' }).getByTestId('task-title');
-    if (phone) await row.tap();
-    else await row.click();
-    const description = page.getByTestId('task-detail').getByLabel('Description');
-    await expect(description).toBeVisible();
-    await description.locator('li').first().click();
-    await expect(description).toBeFocused();
-    // (Keys don't take the caret there: ProseMirror's selection follows the page's.)
-    await description.evaluate((el) => {
-      const r = document.createRange();
-      r.selectNodeContents([...el.querySelectorAll('li')].pop()!);
-      r.collapse(false);
-      getSelection()!.removeAllRanges();
-      getSelection()!.addRange(r);
-    });
-    for (let i = 0; i < 6; i++) {
-      await page.keyboard.press('Enter');
-      await page.keyboard.type(`typed ${i}`);
-      // (The scroll to the caret and the fade's measuring are a frame each.)
-      await expect
-        .poll(async () => (await intoFade(page)).over, { message: `after line ${i}` })
-        .toBeLessThanOrEqual(3);
-    }
-    await ctx.close();
-  });
+  test(
+    `${phone ? 'phone' : 'desktop'}: the line typed at the end of a long description stays above the bottom fade`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext(phone ? { hasTouch: true, isMobile: true } : {});
+      const page = await ctx.newPage();
+      await setUp(page, `e2e-caret-${phone ? 'p' : 'd'}-${Date.now()}`, (s) =>
+        s.tasks(s.inbox, [{ title: 'Long', body: BODY }]),
+      );
+      if (phone) await page.setViewportSize({ width: 390, height: 600 });
+      else await page.setViewportSize({ width: 1280, height: 600 });
+      const row = tasks(page).filter({ hasText: 'Long' }).getByTestId('task-title');
+      if (phone) await row.tap();
+      else await row.click();
+      const description = page.getByTestId('task-detail').getByLabel('Description');
+      await expect(description).toBeVisible();
+      await description.locator('li').first().click();
+      await expect(description).toBeFocused();
+      // (Keys don't take the caret there: ProseMirror's selection follows the page's.)
+      await description.evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents([...el.querySelectorAll('li')].pop()!);
+        r.collapse(false);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(r);
+      });
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press('Enter');
+        await page.keyboard.type(`typed ${i}`);
+        // (The scroll to the caret and the fade's measuring are a frame each.)
+        await expect
+          .poll(async () => (await intoFade(page)).over, { message: `after line ${i}` })
+          .toBeLessThanOrEqual(3);
+      }
+      await ctx.close();
+    },
+  );
