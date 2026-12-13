@@ -135,7 +135,8 @@ export type HeldActivity = { id: string; at: number; title?: string } | null;
 
 /**
  * Sorts tasks. 'manual' is the dragged order: by list (in the sidebar's order), then the task's
- * order. Ties fall back to the manual order, so sorting is stable everywhere.
+ * order. Ties fall back to `tie` (if given), then the manual order, so sorting is stable
+ * everywhere.
  */
 export function sortTasks(
   tasks: Task[],
@@ -143,6 +144,7 @@ export function sortTasks(
   dir: 'asc' | 'desc',
   lists: List[],
   held: HeldActivity = null,
+  tie: (a: Task, b: Task) => number = () => 0,
 ) {
   const activity = (t: Task) => (t.id === held?.id ? held.at : lastActivity(t));
   const titleOf = (t: Task) => plainTitle(t.id === held?.id ? (held.title ?? t.title) : t.title);
@@ -163,7 +165,7 @@ export function sortTasks(
   const sign = dir === 'desc' ? -1 : 1;
   return [...tasks].sort((a, b) => {
     if (sort === 'due' && !whenOf(a) !== !whenOf(b)) return whenOf(a) ? -1 : 1;
-    return sign * by[sort](a, b) || manual(a, b);
+    return sign * by[sort](a, b) || tie(a, b) || manual(a, b);
   });
 }
 
@@ -192,7 +194,8 @@ export const EVENING = 'evening';
 
 /**
  * Today's tasks arranged: pinned ones first, then "Overdue" (started on an earlier day or past
- * the deadline, longest overdue first, whatever the grouping), the day's part as
+ * the deadline, in one group whatever the grouping, sorted as the view says; by date or
+ * dragged order longest overdue first), the day's part as
  * `config` says, then "This Evening" (the tasks with the evening flag, sorted the same way, in
  * one group).
  */
@@ -210,15 +213,16 @@ export function arrangeToday(
   const groups = arrange([...pinned, ...day], config, ctx);
   let overdue: TaskGroup | null = null;
   if (late.length) {
-    const listIndex = new Map(ctx.lists.map((l, i) => [l.id, i]));
-    const sorted = [...late].sort(
-      (a, b) =>
-        compareDue(overdueSince(a), overdueSince(b)) ||
-        b.priority - a.priority ||
-        (listIndex.get(a.listId) ?? 0) - (listIndex.get(b.listId) ?? 0) ||
-        cmp(a.order, b.order) ||
-        cmp(a.id, b.id),
-    );
+    // Sorted as the view says: by priority, title or last change with ties longest overdue
+    // first; by date by how long it's overdue (longest first, or last when descending); in the
+    // dragged order, which overdue tasks from many lists don't share, longest overdue first.
+    const longest = (a: Task, b: Task) => compareDue(overdueSince(a), overdueSince(b));
+    const sign = config.sort === 'due' && config.dir === 'desc' ? -1 : 1;
+    const byDate = config.sort === 'due' || config.sort === 'manual';
+    const sorted = byDate
+      ? // By date, then by priority (a stable sort keeps that order on ties).
+        sortTasks(late, 'priority', 'asc', ctx.lists, ctx.held).sort((a, b) => sign * longest(a, b))
+      : sortTasks(late, config.sort, config.dir, ctx.lists, ctx.held, longest);
     const group = { key: OVERDUE, label: m.overdue(), tasks: sorted, warn: true };
     // At the bottom: after the evening too, so it's the last thing in the view.
     if (config.overdue === 'bottom') overdue = group;

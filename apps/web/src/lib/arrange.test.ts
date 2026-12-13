@@ -8,6 +8,8 @@ import {
   groupings,
   listView,
   newestNote,
+  OVERDUE,
+  type Sorting,
   sortings,
   sortTasks,
 } from './arrange';
@@ -235,6 +237,28 @@ describe('arrangeToday', () => {
       { lists, today },
     );
     expect(groups.map((g) => g.key)).toEqual(['a', 'evening', 'overdue']);
+  });
+
+  it('sorts Overdue as the view says, ties longest overdue first (vPWNX9aK)', () => {
+    const ts = [
+      task('low old', { deadline: { date: '2026-10-01', time: null }, priority: 0 }),
+      task('high new', { start: { date: '2026-10-12', time: null }, priority: 3 }),
+      task('mid new', { deadline: { date: '2026-10-11', time: null }, priority: 2 }),
+      task('mid old', { deadline: { date: '2026-10-05', time: null }, priority: 2 }),
+    ];
+    const overdue = (sort: Sorting, dir: 'asc' | 'desc' = 'asc') =>
+      titles(
+        arrangeToday(ts, { group: 'list', sort, dir }, { lists, today }).find(
+          (g) => g.key === OVERDUE,
+        )!.tasks,
+      );
+    expect(overdue('priority')).toEqual(['high new', 'mid old', 'mid new', 'low old']);
+    expect(overdue('priority', 'desc')).toEqual(['low old', 'mid old', 'mid new', 'high new']);
+    expect(overdue('title')).toEqual(['high new', 'low old', 'mid new', 'mid old']);
+    // By date by how long it's overdue; in the dragged order longest overdue first.
+    expect(overdue('due')).toEqual(['low old', 'mid old', 'mid new', 'high new']);
+    expect(overdue('due', 'desc')).toEqual(['high new', 'mid new', 'mid old', 'low old']);
+    expect(overdue('manual')).toEqual(['low old', 'mid old', 'mid new', 'high new']);
   });
 });
 
