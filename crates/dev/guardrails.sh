@@ -213,6 +213,7 @@ expect "deny: sources" "a git dependency" "git source|source.*not.*allow|unknown
 # The fixtures: a copy of ensydo-types whose list fixture has its keys in another order.
 mkdir -p "$tmp/types"
 cp -r "$crates"/{Cargo.toml,Cargo.lock,clippy.toml,rust-toolchain.toml,ensydo-types} "$tmp/types/"
+sed -i 's/^members = .*/members = ["ensydo-types"]/' "$tmp/types/Cargo.toml"
 fixture="$tmp/types/ensydo-types/fixtures/json/payload.list-full.json"
 sed -i 's/"name":"Work","inbox":false,/"inbox":false,"name":"Work",/' "$fixture"
 expect "fixture parity" "a fixture TS wrote in another order" "payload.list-full.json" \

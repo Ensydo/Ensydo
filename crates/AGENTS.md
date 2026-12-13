@@ -12,6 +12,9 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 - `clippy.toml`, `deny.toml`, `rustfmt.toml`: the guardrails below.
 - `ensydo-types/`: records, payloads and protocol messages, typed (`src/protocol.rs`, `keys.rs`,
   `payload/`), with fixtures from TS in `fixtures/`.
+- `ensydo-kernel/`: the kernel ported from `packages/core`, one module per TS module (`keys.rs`,
+  `legacy_labels.rs`; `sodium.rs` is libsodium's calls on RustCrypto), with fixtures from TS in
+  `fixtures/`. Randomness comes in through `random::Random`.
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
 
@@ -110,7 +113,12 @@ The fixtures are written by TS, never by hand:
 - After changing a schema or a sample: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-fixtures` in
   `packages/core`, then `cargo test` here.
 - A new fixture type: add its sample in TS and its line in `round_trip` (`tests/fixtures.rs`).
-- Prettier leaves the fixtures alone (`.prettierignore`) and git doesn't touch their line ends
+- The kernel's (`ensydo-kernel/fixtures/keys.json`): `packages/core/src/rust-kernel-fixtures.test.ts`
+  computes them in TS (libsodium's primitives, keys.ts's derivations, and slots it sealed) and
+  checks the file still holds that; `ensydo-kernel/tests/keys.rs` must compute the same and open
+  what TS sealed. After changing keys.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-kernel`,
+  then `pnpm format` (Prettier formats this one; the test compares values, not bytes).
+- Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
 ## Adding a crate
