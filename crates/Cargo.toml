@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types"]
+members = ["ensydo-types", "ensydo-kernel"]
 
 [workspace.package]
 version = "0.0.0"
@@ -23,6 +23,29 @@ rmp-serde = "1.3.1"
 serde_bytes = "0.11.19"
 # Error types; the core returns errors, never panics.
 thiserror = "2.0.21"
+# Crypto of the kernel (ensydo-kernel), byte for byte as libsodium (crates/AGENTS.md, "Crypto"):
+# BLAKE2b for crypto_generichash and crypto_kdf_derive_from_key (salt and personal).
+blake2 = { version = "0.11.0", features = ["zeroize"] }
+# XChaCha20-Poly1305 (crypto_aead_xchacha20poly1305_ietf), every key slot and sealed key.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+# Argon2id v1.3 (crypto_pwhash), passphrase and login password stretching.
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+# X25519 (crypto_box_seed_keypair): RustCrypto has no X25519 of its own and points to dalek.
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
+# SHA-512 of crypto_box_seed_keypair's seed.
+sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+# Key material is wiped when dropped.
+zeroize = "1.9.2"
+# Constant-time comparisons (sodium.memcmp).
+subtle = { version = "2.6.1", default-features = false }
+# Base64 of keys and ciphertexts (libsodium's ORIGINAL and URLSAFE_NO_PADDING), constant time.
+base64ct = { version = "1.8.3", features = ["alloc"] }
+# Hex of hashes (sodium.to_hex), constant time.
+base16ct = { version = "1.0.0", features = ["alloc"] }
+# Crockford base32 of recovery keys (@scure/base base32crockford).
+data-encoding = "2.11.1"
+# Passphrases are NFKC-normalized before Argon2id, as String.prototype.normalize.
+unicode-normalization = "0.1.26"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
