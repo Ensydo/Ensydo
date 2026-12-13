@@ -16,6 +16,9 @@
  * exceptions (reword the commit). The pre-push hook passes the pushed range, CI the PR's.
  *
  * Exit 0 clean, 1 hits (each as path:line: text, or commit field: text), 2 a bad allow file or range.
+ * A hit's text is printed masked: what a pattern matched shows as `<private pattern #N>` (the Nth
+ * pattern of `PUBLIC_CHECK_PATTERNS`), `<local pattern #N>` (of the local file) or `<LAN address>`,
+ * never the value itself, since CI's logs are public.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -28,13 +31,25 @@ export interface Pattern {
 /** What may never appear, in anyone's checkout. */
 export const GENERIC: Pattern[] = [{ name: 'LAN address', re: /\b192\.168\.\d{1,3}\.\d{1,3}\b/ }];
 
-/** The maintainers' patterns in `src`: one regex per line, `#` comments and blank lines skipped. */
-export function parsePatterns(src: string): Pattern[] {
+/**
+ * The maintainers' patterns in `src`: one regex per line, `#` comments and blank lines skipped.
+ * Each is named `<label> #N`, N counting the patterns from 1, so a report can say which one hit
+ * without printing what it matched.
+ */
+export function parsePatterns(src: string, label = 'private pattern'): Pattern[] {
   return src
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'))
-    .map((l) => ({ name: 'private name', re: new RegExp(l, 'i') }));
+    .map((l, i) => ({ name: `${label} #${i + 1}`, re: new RegExp(l, 'i') }));
+}
+
+/** `text` with whatever `patterns` match replaced by `<pattern name>`: what a report may print. */
+export function mask(text: string, patterns: Pattern[]): string {
+  return patterns.reduce(
+    (t, p) => t.replace(new RegExp(p.re.source, `${p.re.flags.replace('g', '')}g`), `<${p.name}>`),
+    text,
+  );
 }
 
 /** The generic patterns plus `PUBLIC_CHECK_PATTERNS` and the local file's, if there are any. */
@@ -42,7 +57,9 @@ export function loadPatterns(env: NodeJS.ProcessEnv, localFile: string): Pattern
   return [
     ...GENERIC,
     ...parsePatterns(env.PUBLIC_CHECK_PATTERNS ?? ''),
-    ...(existsSync(localFile) ? parsePatterns(readFileSync(localFile, 'utf8')) : []),
+    ...(existsSync(localFile)
+      ? parsePatterns(readFileSync(localFile, 'utf8'), 'local pattern')
+      : []),
   ];
 }
 
@@ -92,6 +109,7 @@ export function globRe(glob: string): RegExp {
 export interface Hit {
   path: string;
   line: number;
+  /** The line, masked */
   text: string;
   pattern: string;
 }
@@ -115,7 +133,7 @@ export function check(
     if (!p) continue;
     const ok = res.find((r) => r.re.test(path) && (!r.a.text || text.includes(r.a.text)));
     if (ok) ok.used = true;
-    else hits.push({ path, line: Number(n), text: text.trim(), pattern: p.name });
+    else hits.push({ path, line: Number(n), text: mask(text.trim(), patterns), pattern: p.name });
   }
   return { hits, unused: res.filter((r) => !r.used).map((r) => r.a) };
 }
@@ -127,6 +145,7 @@ export interface CommitHit {
   sha: string;
   /** `author`, `committer` or `message` */
   field: string;
+  /** The field or message line, masked */
   text: string;
   pattern: string;
 }
@@ -146,7 +165,7 @@ export function checkCommits(log: string, patterns: Pattern[] = GENERIC): Commit
     ];
     for (const [field, text] of fields) {
       const p = patterns.find((x) => x.re.test(text));
-      if (p) hits.push({ sha, field, text: text.trim(), pattern: p.name });
+      if (p) hits.push({ sha, field, text: mask(text.trim(), patterns), pattern: p.name });
     }
   }
   return hits;
