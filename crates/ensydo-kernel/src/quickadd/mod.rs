@@ -277,10 +277,8 @@ fn parts(date: &str) -> [f64; 3] {
 
 /// `monthEnd(date)` (`repeat.ts`): the last day of its month
 fn month_end(date: &str) -> String {
-    let [y, m, _] = parts(date);
-    // lastDay: Date.UTC(y, m, 0)'s day
-    let last = jsdate::utc_day(y, m, 0.0);
-    format!("{}{}", date.get(..8).unwrap_or(date), pad2(last))
+    // Quick add asks only of the local dates it made itself
+    crate::repeat::month_end(date).unwrap_or_else(|_| date.to_owned())
 }
 
 /// `Number(s)` of digits
