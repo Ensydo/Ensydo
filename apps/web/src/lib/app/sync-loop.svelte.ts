@@ -859,11 +859,13 @@ export class SyncLoop {
       await this.account.bindIfNeeded();
       // With calm on (calm.ts): what it pulls is merged and stored here, on the main thread,
       // which took the frames of whatever moved meanwhile. It waits for the motion (at most 800 ms).
-      // Not the start's first sync: the start screen fading out (260 ms) held its pull back, and
-      // a new device's lists waited for it with nothing to show (an e2e test ~0.3 s for its Inbox).
-      // Its merge still waits for the app's own motion (beforeMerge's holdForMotion).
-      if (this.startSync) this.startSync = false;
-      else await afterMotion();
+      // Not a new device's first sync (`firstSync`: nothing here yet): the start screen fading out
+      // (260 ms) held its pull back, and its lists waited for it with nothing to show (an e2e
+      // test ~0.3 s for its Inbox). Its merge still waits for the app's own motion (beforeMerge's
+      // holdForMotion). A device with lists shows them at once, and a press on one goes first.
+      const start = this.startSync;
+      this.startSync = false;
+      if (!start || !this.app.firstSync) await afterMotion();
       // Not at the same time as the Android app's background page (native/background.ts).
       if (native.available) await navigator.locks.request('ensydo:sync', () => engine.sync());
       else await engine.sync();
