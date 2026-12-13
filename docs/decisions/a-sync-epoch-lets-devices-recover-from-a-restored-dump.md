@@ -1,5 +1,7 @@
 # A sync epoch lets devices recover from a restored dump
 
+> **Superseded in part** by [2026-12-12: Self-hosters dump the database themselves; no backup image](2026-12-12-self-hosters-dump-the-database-themselves.md): there are no server dumps any more, so `new-epoch` is a step of every restore.
+
 How it works is in [sync](../architecture/sync.md) ("Sync epoch").
 
 - **The server keeps a random sync epoch and returns it in every pull; a new one makes a client re-merge everything and push what the server lost**, instead of the user resetting devices. **Why:** after restoring a dump, `seq` restarts below what devices hold: new writes weren't pulled by other devices and dirty records conflicted on every sync, so their edits never landed. Re-pushing keeps changes made after the dump on whichever device still has them.

@@ -45,7 +45,7 @@ cp .env.example .env    # set POSTGRES_PASSWORD, ENSYDO_DATA_KEY and ENSYDO_APP_
 docker compose -f compose.example.yaml up -d --build
 ```
 
-Point your reverse proxy at port 8080 on the same machine (the compose file publishes it on `127.0.0.1` only; see the comment there for a proxy elsewhere), open `ENSYDO_APP_URL` and sign up: the first account becomes the server's admin. `compose.example.yaml` also runs daily database dumps.
+Point your reverse proxy at port 8080 on the same machine (the compose file publishes it on `127.0.0.1` only; see the comment there for a proxy elsewhere), open `ENSYDO_APP_URL` and sign up: the first account becomes the server's admin. Back up the database and the `files` volume yourself ([backups](https://ensydo.com/docs/self-hosting/backups/)).
 
 The [self-hosting guide](https://ensydo.com/docs/self-hosting/quick-start/) covers the rest: [every setting](https://ensydo.com/docs/self-hosting/configuration/), the reverse proxy, sign-in, users and admins, backups and upgrading. It's also in this repo, under [apps/site/src/content/docs/docs/self-hosting](apps/site/src/content/docs/docs/self-hosting).
 
