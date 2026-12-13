@@ -17,6 +17,7 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 30000,
+    setupFiles: [join(import.meta.dirname, 'setup.ts')],
     reporters: ['default', join(import.meta.dirname, 'reporter.ts')],
   },
 });
