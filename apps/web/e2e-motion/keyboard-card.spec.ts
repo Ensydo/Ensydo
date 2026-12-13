@@ -252,6 +252,9 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
+    // (The added task's card landing in its row played out first, as after a dropped show: + tapped
+    // while it still played opened no card.)
+    await stage.settled();
 
     // Next time: right where the keyboard ended, before the page has resized; nothing moves
     // once it has. Every frame is judged, not one look: Brave's resize events come at its own
