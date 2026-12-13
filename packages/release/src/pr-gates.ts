@@ -141,8 +141,8 @@ export function plan(
 
 /**
  * A push to main: the merge queue ran the browser gates on this exact commit (its group's head),
- * so main's run keeps only the always-on jobs, which also warm the build caches pull requests
- * read (a merge group's caches sit under its own ref, which nothing reads again).
+ * so main's run keeps only the always-on jobs. Only when ci.yml's `reuse` found no passed run of
+ * the commit (the queue bypassed, GitHub's API failing): otherwise nothing runs but `warm`.
  */
 function pushPlan(): Plan {
   const why = "main's push: the merge queue checked this commit";
@@ -183,8 +183,9 @@ export function parseArgs(argv: string[]): {
 /**
  * ci.yml's `gate`: the jobs it waits for (`toJSON(needs)`) are green when each passed or was
  * skipped by the plan; plan, check and image never skip, so skipped there means they didn't run.
- * Except in a merge group whose files its pull request's run already passed (`reuse` names that
- * run, same-tree.ts): then everything else may skip, but nothing may fail. `reuse` runs on every
+ * Except in a merge group whose files its pull request's run already passed, or main's push whose
+ * commit its merge group's run passed (`reuse` names that run, same-tree.ts): then everything else
+ * may skip, but nothing may fail. `reuse` runs on every
  * event and must pass: had it failed, every job below plan, check and image would have skipped.
  */
 export function verdict(
@@ -209,7 +210,7 @@ export function verdictMain(env: NodeJS.ProcessEnv = process.env): number {
   if (!Object.keys(needs).length) bad.push('no jobs given (RESULTS)');
   if (bad.length) console.log(`::error::red or not run: ${bad.join(', ')}`);
   else if (needs.reuse?.outputs?.pr_run)
-    console.log(`all green: pull request run ${needs.reuse.outputs.pr_run} passed these files`);
+    console.log(`all green: run ${needs.reuse.outputs.pr_run} passed these files`);
   else console.log('all green');
   return bad.length ? 1 : 0;
 }

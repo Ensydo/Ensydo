@@ -1,0 +1,53 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { main, missing, parseKeys } from './cache-warm.ts';
+import { fakeFetch } from './fake-fetch.ts';
+
+// A0PReBJ8: main's skipped push writes only the caches main doesn't have yet.
+
+const REPO = 'Ensydo/Ensydo';
+const list = (key: string) =>
+  `GET /repos/Ensydo/Ensydo/actions/caches?ref=refs/heads/main&key=${encodeURIComponent(key)}&per_page=100`;
+
+describe('main’s caches to warm', () => {
+  it('reads `name key` lines', () => {
+    expect(parseKeys('pnpm pnpm-abc\n\n  app warm-app-1-2 \nbroken\n')).toEqual([
+      ['pnpm', 'pnpm-abc'],
+      ['app', 'warm-app-1-2'],
+    ]);
+  });
+
+  it('a key counts only as itself, not as a prefix of a longer one', async () => {
+    const { f } = fakeFetch({
+      [list('pnpm-abc')]: [200, { actions_caches: [{ key: 'pnpm-abc' }] }],
+      [list('pnpm-site-abc')]: [200, { actions_caches: [{ key: 'pnpm-site-abcdef' }] }],
+    });
+    expect(await missing(f, 't', REPO, ['pnpm-abc', 'pnpm-site-abc'])).toEqual(
+      new Set(['pnpm-site-abc']),
+    );
+  });
+
+  it('writes each name’s answer; GitHub failing means warm everything, never red', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cache-warm-'));
+    const env = (out: string) => ({
+      GITHUB_OUTPUT: join(dir, out),
+      GITHUB_REPOSITORY: REPO,
+      GH_TOKEN: 't',
+      KEYS: 'pnpm pnpm-abc\napp warm-app-1',
+    });
+    const { f } = fakeFetch({
+      [list('pnpm-abc')]: [200, { actions_caches: [{ key: 'pnpm-abc' }] }],
+      [list('warm-app-1')]: [200, { actions_caches: [] }],
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await main(env('ok'), f)).toBe(0);
+    const failing = (() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
+    expect(await main(env('broken'), failing)).toBe(0);
+    expect(log.mock.calls.flat().join('\n')).toMatch(/::warning::.*offline/);
+    log.mockRestore();
+    expect(readFileSync(join(dir, 'ok'), 'utf8')).toBe('pnpm=false\napp=true\n');
+    expect(readFileSync(join(dir, 'broken'), 'utf8')).toBe('pnpm=true\napp=true\n');
+  });
+});

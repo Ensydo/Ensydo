@@ -14,7 +14,10 @@
  *                               (src/pr-gates.ts; --push: main's push after the merge queue)
  *   gate-verdict                ci.yml's `gate`: env RESULTS = toJSON(needs), exit 1 unless green
  *   same-tree                   ci.yml's `reuse`: a merge group whose tree its pull request's run
- *                               already passed (src/same-tree.ts; env GITHUB_*, GH_TOKEN)
+ *                               already passed, main's push whose commit its merge group's run did
+ *                               (src/same-tree.ts; env GITHUB_*, GH_TOKEN)
+ *   cache-missing               ci.yml's `warm`: which of main's caches (env KEYS) aren't there
+ *                               (src/cache-warm.ts; env GITHUB_*, GH_TOKEN)
  *   shard-timings <out> <log>…  what each test took in a full run's gate logs (src/shards.ts)
  *   shard-list <n> <of> <timings> <out> -- <playwright args>
  *                               shard n's tests, packed by those durations, as a --test-list file
@@ -65,6 +68,8 @@ export async function main(argv: string[]): Promise<number> {
       return (await import('./pr-gates.ts')).verdictMain();
     case 'same-tree':
       return (await import('./same-tree.ts')).main();
+    case 'cache-missing':
+      return (await import('./cache-warm.ts')).main();
     case 'shard-timings':
       return (await import('./shards.ts')).timingsMain(a);
     case 'shard-list':

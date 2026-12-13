@@ -26,8 +26,14 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
   (`ANDROID_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
-- **main's pushes** run only the always-on part: the merge queue already ran the rest on the same
-  commit.
+- **main's pushes check nothing the merge queue already passed.** The queue merges its group's
+  commit as it is, so main's new head is the commit a merge-group run checked: when that run (or,
+  with the queue bypassed, a pull request's run of the same tree) passed, `reuse` skips every job
+  and `gate` passes on it. Only `warm` runs: it writes the caches pull requests read from main
+  (theirs and the queue's stay under their own refs), and only those main doesn't have yet
+  (`packages/release/src/cache-warm.ts`): the pnpm stores by the lockfile, the app image's build
+  cache by the build's sources (`dev/build-sources.sh`), the site image's by its dependencies.
+  Without such a run, the always-on part runs.
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
   `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge
   group's `reuse` job (`packages/release/src/same-tree.ts`) looks for it: when the group's tree is
@@ -48,7 +54,9 @@ workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, 
 `motion-results` as the run's artifact.
 
 `android-unit.yml` runs the Android app's Robolectric tests when `apps/android` changed
-([apps/android/README.md](../apps/android/README.md)).
+([apps/android/README.md](../apps/android/README.md)). A green pull-request run leaves
+`android-unit-pass-<key>` (apps/android's tree, the workflow and the lockfile); main's push with the
+same key skips the tests, once main has their Gradle and pnpm caches.
 
 ## Every night
 

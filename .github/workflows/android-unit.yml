@@ -31,7 +31,74 @@ on:
   workflow_dispatch:
 
 jobs:
+  # main's push whose Android files a pull request's run already passed (A0PReBJ8): the same tests
+  # on the same files, so they don't run again (packages/release src/same-tree.ts). The key, as the
+  # `test` job's marker names it: apps/android, this workflow, what the install reads (the lockfile,
+  # the workspace, patches, packages/core) and apps/desktop's serve.ts (`cap sync`'s CSP). Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
+  # when main already has `test`'s Gradle and pnpm caches for these files (pull requests read
+  # main's): else the push runs to write them (packages/release src/cache-warm.ts).
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pr_run: ${{ steps.same.outputs.pr_run }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        if: github.event_name == 'push'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: The Android files' key
+        if: github.event_name == 'push'
+        id: key
+        run: echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/core HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+
+      # As `test` works out its Gradle key.
+      - name: The caches' keys
+        if: github.event_name == 'push'
+        id: caches
+        env:
+          LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
+        run: |
+          files=$(find apps/android/android \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' -o -name gradle-wrapper.properties \) -not -path '*/build/*' | sort)
+          # shellcheck disable=SC2086 # one file per word
+          gradle="android-unit-$(cat $files | sha256sum | cut -c1-32)"
+          {
+            echo 'list<<EOF'
+            echo "gradle $gradle"
+            echo "pnpm pnpm-android-$LOCK"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Missing on main
+        if: github.event_name == 'push'
+        id: missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYS: ${{ steps.caches.outputs.list }}
+        run: node packages/release/src/cli.ts cache-missing
+
+      - name: Same files as a passed run?
+        id: same
+        if: github.event_name == 'push' && steps.missing.outputs.gradle == 'false' && steps.missing.outputs.pnpm == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAME_WORKFLOW: .github/workflows/android-unit.yml
+          SAME_MARK: android-unit-pass
+          SAME_TREE: ${{ steps.key.outputs.key }}
+        run: node packages/release/src/cli.ts same-tree
+
   test:
+    needs: reuse
+    if: needs.reuse.outputs.pr_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -134,4 +201,21 @@ jobs:
           name: android-unit-reports
           path: apps/android/android/app/build/reports/tests
           if-no-files-found: ignore
+          retention-days: 7
+
+      # A pull request's pass, by its Android files' key (`reuse`): main's push with the same
+      # files skips. The last steps, so only green tests leave it.
+      - name: These Android files passed
+        if: github.event_name == 'pull_request'
+        id: key
+        run: |
+          echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/core HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+          echo ok > android-unit-pass.txt
+
+      - name: Mark these Android files as passed
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unit-pass-${{ steps.key.outputs.key }}
+          path: android-unit-pass.txt
           retention-days: 7
