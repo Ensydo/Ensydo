@@ -6,6 +6,9 @@ hlc.test.ts
 links.test.ts
 merge.property.test.ts
 merge.test.ts
+quickadd-titles.test.ts
+quickadd.property.test.ts
+quickadd.test.ts
 record-crypto.test.ts
 repeat.test.ts
 short-id.test.ts
