@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { hashToken } from './auth';
-import { openTotpSecret, sealTotpSecret } from './data-key';
+import { dataKey, openTotpSecret, sealTotpSecret } from './data-key';
 import type { Sql } from './db';
 
 /**
@@ -91,7 +91,15 @@ export function newBackupCode(): string {
 }
 /** Typed in any case, with or without the dash or spaces */
 export const normalizeBackupCode = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, '');
-const backupHash = (code: string) => hashToken(`ensydo backup code\0${normalizeBackupCode(code)}`);
+/**
+ * What totp_backup_codes keeps of a code: an HMAC with the data key, bound to its user, so a dump
+ * alone can't try the ~50-bit codes of every user in one pass.
+ */
+const backupHash = (userId: string, code: string) =>
+  dataKey().lookup('backup', `${userId}\0${normalizeBackupCode(code)}`);
+/** What codes made before backupHash had: a plain SHA-256, still taken until used or renewed. */
+const oldBackupHash = (code: string) =>
+  hashToken(`ensydo backup code\0${normalizeBackupCode(code)}`);
 
 export interface TwoStepState {
   on: boolean;
@@ -162,7 +170,7 @@ export async function confirmSetup(
     if (!rows.length) return false;
     await tx`delete from totp_backup_codes where user_id = ${userId}`;
     for (const c of codes)
-      await tx`insert into totp_backup_codes (user_id, code_hash) values (${userId}, ${backupHash(c)})`;
+      await tx`insert into totp_backup_codes (user_id, code_hash) values (${userId}, ${backupHash(userId, c)})`;
     return true;
   });
   return done ? codes : undefined;
@@ -175,7 +183,7 @@ export async function renewBackupCodes(sql: Sql, userId: string): Promise<string
   await sql.begin(async (tx) => {
     await tx`delete from totp_backup_codes where user_id = ${userId}`;
     for (const c of codes)
-      await tx`insert into totp_backup_codes (user_id, code_hash) values (${userId}, ${backupHash(c)})`;
+      await tx`insert into totp_backup_codes (user_id, code_hash) values (${userId}, ${backupHash(userId, c)})`;
   });
   return codes;
 }
@@ -216,7 +224,8 @@ export async function checkCode(
   }
   if (normalizeBackupCode(code).length !== 10) return false;
   const used = await sql`
-    delete from totp_backup_codes where user_id = ${userId} and code_hash = ${backupHash(code)}
+    delete from totp_backup_codes where user_id = ${userId}
+      and code_hash in (${backupHash(userId, code)}, ${oldBackupHash(code)})
     returning user_id`;
   return used.length ? 'backup' : false;
 }
