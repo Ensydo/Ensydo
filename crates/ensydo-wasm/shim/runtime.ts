@@ -4,11 +4,15 @@
  */
 import { readFileSync } from 'node:fs';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
+import * as host from '../../../packages/core/src/host.ts';
 import { portName } from './plugin.ts';
 
 wasm.initSync({
   module: readFileSync(new URL('../../target/shim-pkg/ensydo_wasm_bg.wasm', import.meta.url)),
 });
+
+// The same module instance the tests import (plugin.ts SHELL), so their setHost reaches Rust.
+wasm.installHost(host);
 
 const ports = wasm as unknown as Record<string, unknown>;
 
