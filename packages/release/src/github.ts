@@ -29,6 +29,8 @@ export interface GhRelease {
   body: string;
   prerelease: boolean;
   draft: boolean;
+  /** The commit (or branch) its tag is made on when it's published; a draft has no tag yet */
+  target_commitish?: string;
   assets: GhAsset[];
 }
 
@@ -202,6 +204,11 @@ export class GitHub {
   /** The (published) release of a tag, or null. */
   release(tag: string): Promise<GhRelease | null> {
     return this.find<GhRelease>(`/releases/tags/${encodeURIComponent(tag)}`);
+  }
+
+  /** The drafts (GitHub lists them only to a token that may push), newest first. */
+  async drafts(): Promise<GhRelease[]> {
+    return (await this.releases()).filter((r) => r.draft);
   }
 
   /** The commit a tag names, or null (annotated tags are followed to theirs). */

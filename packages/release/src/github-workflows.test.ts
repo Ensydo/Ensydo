@@ -366,8 +366,8 @@ describe('the release workflow (P0eiKjae)', () => {
       /^ {4}if: github\.event_name != 'schedule' \|\| vars\.RELEASE_SCHEDULE == 'on'$/m,
     );
   });
-  it('tags only after the whole e2e suite and the site passed', () => {
-    expect(job('tag')).toMatch(/^ {4}needs: \[version, e2e, site\]$/m);
+  it('decides the release (its draft) only after the whole e2e suite and the site passed', () => {
+    expect(job('draft')).toMatch(/^ {4}needs: \[version, e2e, site\]$/m);
     expect(job('e2e')).not.toMatch(/affected/);
     // The one thing it leaves out: the @visual tests, which every nightly runs (below).
     expect(job('e2e').replace('--grep-invert @visual ', '')).not.toMatch(/--grep/);
@@ -385,15 +385,52 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('images')).not.toMatch(/build-push-action|docker buildx build/);
     expect(job('images')).toMatch(/FROM ensydo:ci\\nENV ENSYDO_VERSION/);
   });
-  // XKrr5gi5: builds run beside the gates; signing waits for the tag, so a commit the gates turn
-  // down gets no signed app and uses up no AMO version.
-  it('signs only after the tag', () => {
+  // XKrr5gi5: builds run beside the gates; signing waits for them (`draft`), so a commit the gates
+  // turn down gets no signed app and uses up no AMO version.
+  it('signs only after the gates', () => {
     for (const name of ['android-sign', 'extension-sign']) {
-      expect(job(name), name).toMatch(/^ {4}needs: \[[^\]]*\btag\b[^\]]*\]$/m);
+      expect(job(name), name).toMatch(/^ {4}needs: \[[^\]]*\bdraft\b[^\]]*\]$/m);
       expect(job(name), name).toMatch(
-        /^ {4}if: \$\{\{ !cancelled\(\) && needs\.tag\.result == 'success' && /m,
+        /^ {4}if: (?:>-\n {6})?\$\{\{ !cancelled\(\) && needs\.draft\.result == 'success' && /m,
       );
     }
+    // AMO takes a version once: the extension is signed only when no other build can still turn
+    // the run red (and the next run repeat the version).
+    for (const other of ['android-sign', 'cli', 'desktop', 'windows'])
+      expect(job('extension-sign'), other).toContain(`needs.${other}.result == 'success'`);
+  });
+  // gGCekgZA: the release appears only at the very end, complete; a red run leaves no tag, so the
+  // next run releases the same version (gh-release.test.ts, "no version is skipped").
+  it('tags once every file is on the draft, then the images, then publishes last', () => {
+    const needs = (name: string) =>
+      (/^ {4}needs: \[([^\]]*)\]$/m.exec(job(name))?.[1] ?? '').split(', ');
+    expect(needs('attach')).toContain('draft');
+    expect(needs('tag')).toContain('attach');
+    expect(job('tag')).toMatch(
+      /if: \$\{\{ !cancelled\(\) && needs\.attach\.result == 'success' \}\}/,
+    );
+    // No image of a version before its tag: a run red before it may see the version go to
+    // another commit.
+    expect(needs('images')).toContain('tag');
+    expect(job('images')).toMatch(/needs\.tag\.result == 'success'/);
+    expect(needs('publish')).toEqual(expect.arrayContaining(['tag', 'images']));
+    expect(job('publish')).toMatch(
+      /needs\.tag\.result == 'success' && needs\.images\.result == 'success'/,
+    );
+    for (const after of ['play', 'extension-publish']) {
+      expect(needs(after), after).toContain('publish');
+      expect(job(after), after).toMatch(/needs\.publish\.result == 'success'/);
+    }
+    const only = (cmd: string) =>
+      jobsOf(code)
+        .filter((j) => j.includes(`gh-release.ts ${cmd} `))
+        .map((j) => j.slice(2, j.indexOf(':')));
+    expect(only('tag')).toEqual(['tag']);
+    expect(only('publish')).toEqual(['publish']);
+    expect(only('extension')).toEqual(['extension-publish']);
+    expect(only('draft')).toEqual(['draft']);
+    // The release text and the files: the draft's, never a published release's before the end.
+    for (const gone of ['notes', 'latest']) expect(job(gone), gone).toBe('');
   });
   it("builds the extension as this release's version, before the tag exists", () => {
     const build = job('extension');

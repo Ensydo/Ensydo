@@ -1,0 +1,12 @@
+# A release appears only complete, and never skips a version
+
+Task gGCekgZA. `release.yml` makes the GitHub release as a draft once the gates pass, puts every file on it, then tags the commit, pushes the images, and publishes the release as GitHub's latest (`publish`, the run's last write). Before this, the tag came right after the gates and the release right after the tag, and the files followed one by one.
+
+- **The release is a draft until every file is on it and the images are pushed.**
+  **Why:** a draft is seen by nobody: not the site, not the server's APK offer (`apps/server/src/releases.ts` leaves drafts out), not GitHub's release list for visitors. A release that appeared before its files (or stayed without them when a build went red) showed people a version they couldn't install.
+- **The tag comes once every file is on the draft, before the images and publishing, not after the gates.**
+  **Why:** the version comes from the latest tag. A tag made by a run that went red afterwards used up its version, and the next run released the one after it. Without a tag, the next run works out the next unreleased version again (normally the same, for its newest qualifying commit) and replaces the old draft. The images come after the tag, so no image is pushed for a version that the next run may give another commit.
+- **A latest tag without a release is finished by the next run, on the tagged commit** (`gh-release.ts` `version`); a commit given by hand is refused until then, and so is the tagged commit when its release tool differs from the workflow's (the refusal says to delete the tag and its draft).
+  **Why:** a run can stop between the tag and publishing (an API error, a cancel, a red image push). Releasing a newer commit as the next version would skip the tagged one, and deleting the tag by hand is a step someone forgets. An older tool under a newer workflow would fail at a step every run instead.
+- **Signing waits for the gates (`draft`), not for the tag; the extension's also for every other build.**
+  **Why:** a commit the gates turn down still gets no signed app and uses up no AMO version. Mozilla takes a version once, so a run that goes red after signing and is then repeated can't sign that version again: that release keeps the unsigned Firefox zip and the rolling `extension` its earlier `.xpi`. Signing last among the builds leaves only the short jobs after them (attach, tag, images, publish) to cause that: rare and visible, while a skipped version is neither.

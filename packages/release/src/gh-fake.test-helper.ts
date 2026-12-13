@@ -22,6 +22,7 @@ interface Body {
   body: string;
   target_commitish: string;
   prerelease?: boolean;
+  draft?: boolean;
   /** 'true', 'false' or 'legacy' (GitHub's own default) */
   make_latest?: string;
   ref: string;
@@ -71,7 +72,8 @@ export function fakeGitHub(repo = 'o/r') {
       return r ? json(200, r) : json(404, { message: 'Not Found' });
     }
     if (p === '/releases' && method === 'POST') {
-      if (state.releases.some((r) => r.tag_name === body.tag_name))
+      // Drafts may share a tag name (they have no tag yet); a published release may not.
+      if (!body.draft && state.releases.some((r) => r.tag_name === body.tag_name && !r.draft))
         return json(422, { message: 'Validation Failed', errors: [{ code: 'already_exists' }] });
       const r: GhRelease & { make_latest?: string } = {
         id: nextId++,
@@ -79,13 +81,14 @@ export function fakeGitHub(repo = 'o/r') {
         name: body.name,
         body: body.body,
         prerelease: !!body.prerelease,
-        draft: false,
+        draft: !!body.draft,
+        target_commitish: body.target_commitish,
         assets: [],
         ...(body.make_latest ? { make_latest: body.make_latest } : {}),
       };
       state.releases.unshift(r);
-      const t = `refs/tags/${body.tag_name}`;
-      state.refs[t] ??= body.target_commitish;
+      // A published release makes its tag when there's none yet; a draft has no tag.
+      if (!r.draft) state.refs[`refs/tags/${body.tag_name}`] ??= body.target_commitish;
       return json(201, r);
     }
     if ((m = /^\/releases\/(\d+)$/.exec(p))) {
@@ -95,8 +98,10 @@ export function fakeGitHub(repo = 'o/r') {
         state.releases.splice(i, 1);
         return new Response(null, { status: 204 });
       }
-      Object.assign(state.releases[i]!, body);
-      return json(200, state.releases[i]);
+      const r = state.releases[i]!;
+      Object.assign(r, body);
+      if (!r.draft) state.refs[`refs/tags/${r.tag_name}`] ??= r.target_commitish ?? '';
+      return json(200, r);
     }
     if ((m = /^\/releases\/(\d+)\/assets$/.exec(p))) {
       const r = state.releases.find((x) => x.id === Number(m![1]));

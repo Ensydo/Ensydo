@@ -27,10 +27,10 @@ describe('the Google Play upload (RDNowZFa)', () => {
   const steps = stepsOf('play');
   const step = (name: string) => steps.find((s) => s.name === name)!.text;
 
-  it('runs once the Android app is signed and attached, and nothing waits for it', () => {
-    expect(jobs.get('play')).toMatch(/needs: \[version, attach\]/);
-    // What attach attached, not "attach ran": a red step before it leaves no bundle to upload.
-    expect(jobs.get('play')).toMatch(/needs\.attach\.outputs\.android == 'true'/);
+  it('runs once the release is published (every file on it), and nothing waits for it', () => {
+    expect(jobs.get('play')).toMatch(/needs: \[version, publish\]/);
+    // Published, not "publish ran": a release that isn't out has no bundle to read (gGCekgZA).
+    expect(jobs.get('play')).toMatch(/needs\.publish\.result == 'success'/);
     for (const [name, text] of jobs)
       if (name !== 'play') expect(text.slice(0, 400), name).not.toMatch(/\bplay\b/);
   });

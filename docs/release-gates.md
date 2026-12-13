@@ -2,7 +2,7 @@
 
 What GitHub Actions run on a pull request, on `main` and in a release. The rules of use are in
 [AGENTS.md](../AGENTS.md) (Testing and releases); how a change gets to main is in
-[landing.md](landing.md); the release run's steps after the gates (images, notes, migrations) are
+[landing.md](landing.md); the release run's steps after the gates (draft, files, images, publish, migrations) are
 in [deploy/README.md](../deploy/README.md#releases). The workflows are in
 `.github/workflows/`: `ci.yml`, `nightly.yml`, `release.yml` and `android-unit.yml`; each one's
 header says what it runs and why.
@@ -96,10 +96,13 @@ variable `RELEASE_SCHEDULE` is `on`) or by hand:
   same image; the test container's image is built once for all of them (`test-image`). The
   `@visual` tests, the screenshots, motion, the emulator and the desktop e2e come from the commit's
   pull-request and merge-queue runs and from the nightly.
-- **Then** the tag `vX.Y.Z` (only once every gate is green, so a red run leaves no tag), the images
-  on ghcr.io, the GitHub release with its notes, the APK and App Bundles, the CLI, the extensions,
-  the Flatpak and the Windows installer, and Google Play's internal tracks
-  ([deploy/README.md](../deploy/README.md#releases)).
+- **Then**, once every gate is green: the GitHub release as a draft that nobody sees, the APK
+  and App Bundles, the CLI, the extensions, the Flatpak and the Windows installer onto it, the
+  tag `vX.Y.Z`, the images on ghcr.io, and last the release published (and GitHub's latest);
+  after it the rolling `extension` and Google Play's internal tracks
+  ([deploy/README.md](../deploy/README.md#releases)). A run red before the tag leaves no tag, no
+  image and no release, and the next run releases the next unreleased version; one that stopped
+  after the tag is finished by the next run: no version is ever skipped.
 
 What failed in a Playwright gate runs again alone; only what fails there too makes the gate red
 (the rest counts as flaky; `dev/gate.sh`).
