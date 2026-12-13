@@ -1,0 +1,600 @@
+//! Port of the sync loop of `packages/core/src/sync/engine.ts`: `sync`, `pull`, restarting after
+//! a server restore, and the file checks.
+
+use std::collections::BTreeSet;
+
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{Purge, SpaceInfo, SpaceRole};
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::{EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, meta};
+use crate::sync::shell::{Shell, SyncStatus};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::{FileRef, Transport};
+
+/// A queue entry of `META_SPACE_DELETE_LOG` (`{ id }`).
+#[derive(Deserialize)]
+struct IdOnly {
+    id: String,
+}
+
+/// Milliseconds as the `number` TS keeps them.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a time in ms is far below 2^53, as in JS"
+)]
+fn ms(n: i64) -> f64 {
+    n as f64
+}
+
+/// JS truthiness of a JSON value (`!a.deletedAt`).
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Some(_) => true,
+    }
+}
+
+/// `Date.parse` of an ISO 8601 date or date-time (`2024-05-01`, `2024-05-01T10:00:00.000Z`,
+/// `…+02:00`): what `toISOString` writes. A time without an offset counts as UTC (JS: local
+/// time; the shell's zone isn't the kernel's to know). Anything else is `None` (JS: `NaN`).
+fn parse_iso_ms(s: &str) -> Option<f64> {
+    let num = |a: usize, b: usize| -> Option<i64> {
+        let part = s.get(a..b)?;
+        if part.bytes().all(|c| c.is_ascii_digit()) {
+            part.parse().ok()
+        } else {
+            None
+        }
+    };
+    let at = |i: usize| s.as_bytes().get(i).copied();
+    let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    if at(4) != Some(b'-')
+        || at(7) != Some(b'-')
+        || !(1..=12).contains(&m)
+        || !(1..=31).contains(&d)
+    {
+        return None;
+    }
+    let (mut h, mut mi, mut sec, mut milli, mut offset) = (0, 0, 0, 0, 0);
+    let mut i = 10;
+    if at(i) == Some(b'T') {
+        h = num(11, 13)?;
+        if at(13) != Some(b':') {
+            return None;
+        }
+        mi = num(14, 16)?;
+        i = 16;
+        if at(i) == Some(b':') {
+            sec = num(17, 19)?;
+            i = 19;
+            if at(i) == Some(b'.') {
+                let digits = s.get(20..)?.bytes().take_while(u8::is_ascii_digit).count();
+                if digits == 0 {
+                    return None;
+                }
+                let three = format!("{:0<3}", s.get(20..20 + digits.min(3))?);
+                milli = three.parse().ok()?;
+                i = 20 + digits;
+            }
+        }
+        if h > 24 || mi > 59 || sec > 59 {
+            return None;
+        }
+        match at(i) {
+            Some(b'Z') if i + 1 == s.len() => {}
+            Some(sign @ (b'+' | b'-')) => {
+                let (oh, om) = (num(i + 1, i + 3)?, num(i + 4, i + 6)?);
+                if at(i + 3) != Some(b':') || i + 6 != s.len() {
+                    return None;
+                }
+                offset = (oh * 60 + om) * if sign == b'+' { 1 } else { -1 };
+            }
+            None => {}
+            Some(_) => return None,
+        }
+    } else if i != s.len() {
+        return None;
+    }
+    // Days since 1970-01-01 (the proleptic Gregorian calendar).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(ms((days * 86_400 + h * 3600 + mi * 60 + sec) * 1000
+        + milli
+        - offset * 60_000))
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `sync`: pulls, then pushes until nothing is left. Calls during a sync fold into one
+    /// follow-up run.
+    ///
+    /// Divergence: TS hands a caller that comes in during a sync the running promise, so it gets
+    /// that run's error too. Here it waits for the lock and returns `Ok`: the running sync's
+    /// extra round (`again`) covers its call, and the error, if any, goes to the first caller.
+    ///
+    /// # Errors
+    /// [`EngineError::Locked`] without a master key, or what a pull or push fails with.
+    pub async fn sync(&self) -> Result<()> {
+        if self.sync_lock.is_held() {
+            self.st().again = true;
+            let _done = self.sync_lock.lock().await;
+            return Ok(());
+        }
+        if self.locked() {
+            return Err(EngineError::Locked);
+        }
+        let _running = self.sync_lock.lock().await;
+        self.shell.on_status(SyncStatus::Syncing, None);
+        match self.sync_rounds().await {
+            Ok(()) => {
+                self.shell.on_status(SyncStatus::Idle, None);
+                Ok(())
+            }
+            Err(err) => {
+                self.shell
+                    .on_status(SyncStatus::Error, Some(&err.to_string()));
+                Err(err)
+            }
+        }
+    }
+
+    /// The body of `sync`'s run: rounds of pull and push while something asks for another.
+    async fn sync_rounds(&self) -> Result<()> {
+        {
+            let mut st = self.st();
+            st.paused_spaces.clear();
+            st.held_purges.clear();
+            st.full_spaces.clear();
+        }
+        self.personal_rekeyed().await?;
+        loop {
+            self.st().again = false;
+            self.pull().await?;
+            // Key records moved to their keyed IDs: once more, so what waited for them is read
+            // (a first pull stores them under the old IDs, where keyFor doesn't look).
+            let lists_moved = self.rekey_lists().await?;
+            if self.rekey_received().await? || lists_moved {
+                self.st().again = true;
+            }
+            self.rejoin_moved().await?;
+            self.push().await?;
+            // A push that found records purged: once more, so their changes go where they went.
+            if !self.st().moves_to_check.is_empty() {
+                self.st().again = true;
+            }
+            if !self.st().again {
+                break;
+            }
+        }
+        let (paused, full) = {
+            let st = self.st();
+            (
+                st.paused_spaces.iter().cloned().collect::<Vec<_>>(),
+                st.full_spaces.iter().cloned().collect::<Vec<_>>(),
+            )
+        };
+        self.shell.on_paused(&paused);
+        self.shell.on_full(&full);
+        Ok(())
+    }
+
+    /// `hasChangesToPush`: whether a sync would push something: edits, history, purges or list
+    /// deletions made here. Not records of lists the last sync found paused or full, nor of
+    /// lists the user may only view (`push_targets`), nor history it holds back still.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn has_changes_to_push(&self) -> Result<bool> {
+        self.history_written().await?;
+        if !self.queue::<Value>(meta::PURGES).await?.is_empty()
+            || !self.queue::<Value>(meta::SPACE_DELETES).await?.is_empty()
+        {
+            return Ok(true);
+        }
+        let now = self.wall();
+        let dirty = self.storage.dirty().await?;
+        let targets = self.push_targets(&dirty).await?;
+        let (flush_next, hold) = (self.st().flush_next, self.history_hold_ms());
+        for r in &dirty {
+            if self.held(&r.space_id) {
+                continue;
+            }
+            // Not records in a list the user may only view; a sync settles the unsure ones.
+            if !targets.writable(&r.space_id) && !targets.unsure.contains(&r.space_id) {
+                continue;
+            }
+            let unflushed_log = r.seq == 0
+                && !flush_next
+                && r.payload
+                    .as_ref()
+                    .and_then(|p| p.get("type"))
+                    .and_then(Value::as_str)
+                    == Some("log");
+            let ripe = match (&r.payload, unflushed_log) {
+                (Some(p), true) => crate::history::chunk_ripe(p, now, hold),
+                _ => false,
+            };
+            if !unflushed_log || ripe {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// `pull`: pulls every page the server has, merging each in and dropping spaces that are gone.
+    async fn pull(&self) -> Result<()> {
+        let mut cursors: Record<u64> = match self.storage.get_meta(meta::CURSORS).await? {
+            Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
+            _ => Record::default(),
+        };
+        let mut known: Vec<String> = cursors.0.iter().map(|(k, _)| k.clone()).collect();
+        let mut epoch = self.storage.get_meta(meta::EPOCH).await?;
+        let mut spaces: Vec<String>;
+        let mut started_over = false;
+        loop {
+            let page = self.transport().pull(&cursors.0, epoch.as_deref()).await?;
+            if page.trash == Some(true) {
+                self.st().server_marks = true;
+            }
+            if page.restart.is_some() && !started_over {
+                // Same epoch, but the server is behind this device: start over, this device only.
+                started_over = true;
+                known = self.restart(&page.spaces, false).await?;
+                cursors = Record::default();
+                continue;
+            }
+            if let Some(new_epoch) = page.epoch.as_ref().filter(|e| !e.is_empty())
+                && epoch.as_ref() != Some(new_epoch)
+            {
+                // The first epoch this device hears of: its cursors are from it (servers had
+                // one all along, they just didn't say). A new one: the database went back
+                // in time.
+                let restarted = epoch.is_some();
+                if restarted {
+                    known = self.restart(&page.spaces, true).await?;
+                    cursors = Record::default();
+                }
+                epoch = Some(new_epoch.clone());
+                self.storage.set_meta(meta::EPOCH, new_epoch).await?;
+                // That page answered cursors from before: ask again from the start.
+                if restarted {
+                    continue;
+                }
+            }
+            let (began, held) = (self.wall(), self.st().held_ms);
+            self.receive(&page.records).await?;
+            let purges = self.drop_purged(&page.purged).await?;
+            self.log_purges(&purges).await?;
+            let held_since = self.st().held_ms - held;
+            let applied = (ms(self.wall() - began) - held_since).max(0.0);
+            {
+                let mut st = self.st();
+                let p = &mut st.pulled;
+                p.pages += 1;
+                if page.records.is_empty() {
+                    p.empty += 1;
+                }
+                p.records += u64::try_from(page.records.len()).unwrap_or(u64::MAX);
+                p.apply_ms += applied;
+                p.apply_max_ms = p.apply_max_ms.max(applied);
+            }
+            // Every page lists all the spaces the user is in. One this device knew (had a cursor
+            // for) and that's gone now was deleted, or the user left or was removed: dropped
+            // before this page's cursors, which no longer name it, are saved. So a pull that
+            // breaks off on a later page, or a drop that fails, still finds it gone next time
+            // (0pTdpHbX). Owned ones were deleted (an owner can't leave): remembered in case a
+            // restore brings them back.
+            spaces = page.spaces.iter().map(|s| s.id.clone()).collect();
+            let gone: Vec<String> = known
+                .iter()
+                .filter(|id| !spaces.contains(id))
+                .cloned()
+                .collect();
+            if !gone.is_empty() {
+                let owned: BTreeSet<String> = self
+                    .spaces()
+                    .await?
+                    .into_iter()
+                    .filter(|s| s.role == SpaceRole::Owner)
+                    .map(|s| s.id)
+                    .collect();
+                for id in &gone {
+                    self.drop_space(id, true).await?;
+                }
+                let deleted: Vec<String> =
+                    gone.into_iter().filter(|id| owned.contains(id)).collect();
+                self.log_space_deletes(&deleted).await?;
+            }
+            self.storage
+                .set_meta(meta::SPACES, &serde_json::to_string(&page.spaces)?)
+                .await?;
+            // A server without the tag (rolled back) must not leave an old one behind.
+            self.storage
+                .set_meta(meta::SHARES, &serde_json::to_string(&page.shares)?)
+                .await?;
+            // Never back down: a server that says an older generation would keep a silent key
+            // swap in reserve for every pin made meanwhile.
+            let identity = page.identity.unwrap_or(1).max(self.identity_epoch().await?);
+            self.storage
+                .set_meta(meta::IDENTITY, &identity.to_string())
+                .await?;
+            // The server returns a cursor for every space the user is in; spaces left drop out.
+            let more = page.more;
+            cursors = page.cursors;
+            self.storage
+                .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
+                .await?;
+            known = cursors.0.iter().map(|(k, _)| k.clone()).collect();
+            if !more {
+                break;
+            }
+        }
+        self.storage.set_meta(meta::PULLED, "1").await?;
+        // Deletions queued for spaces the user isn't in (any more) can't go out, and needn't.
+        self.unqueue_deletions(|space| !spaces.iter().any(|s| s == space))
+            .await?;
+        self.retry_pending().await?;
+        Ok(())
+    }
+
+    /// `restart`: the server's database went back in time (a restored dump, docs/architecture.md
+    /// "Sync epoch"): its seqs and the cursors here no longer match. Every record here starts
+    /// over at seq 0 and dirty, so the next pull merges the server's version in (by the fields'
+    /// HLC times, not the old synced base, which the server's older text would undo) and what the
+    /// server lost or has older goes out again; what's the same comes out clean. Spaces the
+    /// server doesn't list: kept here (pushed again, which creates them) where this user owned
+    /// them, else dropped (their owner pushes them again). Returns the spaces that a pull may
+    /// drop as gone (none).
+    async fn restart(&self, listed: &[SpaceInfo], new_epoch: bool) -> Result<Vec<String>> {
+        let before = self.spaces().await?;
+        let now: BTreeSet<&str> = listed.iter().map(|s| s.id.as_str()).collect();
+        // What was changed in them here and never synced is kept (Rescued), as with any drop the
+        // server's word makes.
+        for s in &before {
+            if !now.contains(s.id.as_str()) && s.role != SpaceRole::Owner {
+                self.drop_space(&s.id, true).await?;
+            }
+        }
+        // Seen (and looked) marks hold seqs of the old history, above the new one's
+        // (zDck8KMp): deleted for good, here and on the server, so news below them isn't taken
+        // as seen. The new epoch's marks get other IDs (seenRecordId). Not on a restart within
+        // an epoch: its marks would keep their IDs.
+        if new_epoch {
+            let seen: Vec<String> = self
+                .storage
+                .all()
+                .await?
+                .into_iter()
+                .filter(|r| {
+                    matches!(
+                        r.payload
+                            .as_ref()
+                            .and_then(|p| p.get("type"))
+                            .and_then(Value::as_str),
+                        Some("seen" | "looked")
+                    )
+                })
+                .map(|r| r.id)
+                .collect();
+            if !seen.is_empty() {
+                self.purge(&seen, &[], &[]).await?;
+            }
+        }
+        let ids: Vec<String> = self
+            .storage
+            .all()
+            .await?
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        self.storage
+            .modify(&ids, &mut |cur: Option<LocalRecord>, _id: &str| {
+                cur.map(|cur| LocalRecord {
+                    seq: 0,
+                    synced: None,
+                    dirty: cur.payload.is_some() || cur.dirty,
+                    rev: cur.rev + 1,
+                    ..cur
+                })
+            })
+            .await?;
+        self.storage.set_meta(meta::CURSORS, "{}").await?;
+        // The dump still has what was deleted for good since: queue it all again, so the pull
+        // leaves it out and the next push deletes it once more (refused ones are just dropped).
+        let purges = self.deletion_log::<Purge>(meta::PURGE_LOG).await?;
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            let queued: BTreeSet<String> = queue.iter().map(|p| p.purge.id.clone()).collect();
+            queue.extend(
+                purges
+                    .iter()
+                    .filter(|p| !queued.contains(&p.id))
+                    .map(|p| QueuedPurge {
+                        purge: Purge {
+                            space_id: p.space_id.clone(),
+                            id: p.id.clone(),
+                            base_seq: None,
+                        },
+                        copies: None,
+                    }),
+            );
+            queue
+        })
+        .await?;
+        let deletes: Vec<String> = self
+            .deletion_log::<IdOnly>(meta::SPACE_DELETE_LOG)
+            .await?
+            .into_iter()
+            .map(|d| d.id)
+            .collect();
+        self.update_queue::<String>(meta::SPACE_DELETES, |mut queue| {
+            let more: Vec<String> = deletes
+                .iter()
+                .filter(|id| !queue.contains(id))
+                .cloned()
+                .collect();
+            queue.extend(more);
+            queue
+        })
+        .await?;
+        // Legacy derived IDs the dump may have again come in the full pull and are moved and
+        // forgotten once more, at the seqs it has now; so are its tombstones under them.
+        self.storage.set_meta(meta::FORGETS, "[]").await?;
+        self.storage.set_meta(meta::FORGET_TOMBSTONES, "1").await?;
+        // The dump has no row for files uploaded since: they 404 until a device uploads them
+        // again.
+        self.storage
+            .set_meta(meta::FILES_AFTER_RESTART, "1")
+            .await?;
+        // The server's reminder schedule is the dump's: upload it again (gP07sTwa).
+        self.storage.set_meta(meta::REMINDERS_UPLOADED, "").await?;
+        Ok(Vec::new())
+    }
+
+    /// `epoch`: the server's sync epoch this device's seqs belong to; `None` before it heard of
+    /// one.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn epoch(&self) -> Result<Option<String>> {
+        Ok(self
+            .storage
+            .get_meta(meta::EPOCH)
+            .await?
+            .filter(|e| !e.is_empty()))
+    }
+
+    /// `filesAfterRestart`: whether attachments may be missing on the server since a restart
+    /// (`restoreFiles`, repo.ts).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn files_after_restart(&self) -> Result<bool> {
+        Ok(self
+            .storage
+            .get_meta(meta::FILES_AFTER_RESTART)
+            .await?
+            .as_deref()
+            == Some("1"))
+    }
+
+    /// `filesRestored`: the attachments `restoreFiles` could upload are back on the server.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn files_restored(&self) -> Result<()> {
+        self.storage.set_meta(meta::FILES_AFTER_RESTART, "").await?;
+        Ok(())
+    }
+
+    /// `filesToCheck`: files whose record reached the server late, to look for there
+    /// (`META_FILES_TO_CHECK`).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn files_to_check(&self) -> Result<Vec<FileCheck>> {
+        self.queue(meta::FILES_TO_CHECK).await
+    }
+
+    /// `filesChecked`: these files were looked for (`restoreFiles`): off the list.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn files_checked(&self, ids: &[String]) -> Result<()> {
+        self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
+            queue
+                .into_iter()
+                .filter(|f| !ids.contains(&f.file.id))
+                .collect()
+        })
+        .await
+    }
+
+    /// `checkFilesOf`: after a push the server took: the files of records it got for the first
+    /// time whose attachments were added a while ago (`FILE_CHECK_AFTER_MS`). Uploaded before
+    /// their record, they were on the server without one all that time (a refused or paused
+    /// push, a list at its quota, an app too old to sync) and its cleanup may have deleted them
+    /// (hlkvLLvN).
+    pub(crate) async fn check_files_of(&self, pushed: &[LocalRecord]) -> Result<()> {
+        let before = ms(self.wall()) - FILE_CHECK_AFTER_MS;
+        let mut checks: Vec<FileCheck> = Vec::new();
+        for r in pushed {
+            let Some(p) = &r.payload else { continue };
+            if r.seq != 0
+                || !matches!(
+                    p.get("type").and_then(Value::as_str),
+                    Some("item" | "comment")
+                )
+            {
+                continue;
+            }
+            let attachments = p
+                .get("fields")
+                .and_then(|f| f.get("attachments"))
+                .and_then(Value::as_object);
+            for (id, att) in attachments.into_iter().flatten() {
+                let a = att.get("fields");
+                let added = a
+                    .and_then(|a| a.get("addedAt"))
+                    .and_then(Value::as_str)
+                    .and_then(parse_iso_ms);
+                let deleted = truthy(a.and_then(|a| a.get("deletedAt")));
+                if !deleted && !added.is_some_and(|added| added > before) {
+                    checks.push(FileCheck {
+                        file: FileRef {
+                            space: r.space_id.clone(),
+                            id: id.clone(),
+                        },
+                        item: r.id.clone(),
+                    });
+                }
+            }
+        }
+        if checks.is_empty() {
+            return Ok(());
+        }
+        let ids: BTreeSet<&str> = checks.iter().map(|c| c.file.id.as_str()).collect();
+        self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
+            let mut next: Vec<FileCheck> = queue
+                .into_iter()
+                .filter(|f| !ids.contains(f.file.id.as_str()))
+                .collect();
+            next.extend(checks.iter().cloned());
+            next
+        })
+        .await
+    }
+
+    /// `knowSpaces`: gives spaces without a cursor one at 0 (the same pull as none): a list this
+    /// push made on the server is then known to the next pull, which drops it should it be
+    /// deleted before (0pTdpHbX).
+    pub(crate) async fn know_spaces(&self, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.storage
+            .update_meta(meta::CURSORS, &mut |saved| {
+                let mut cursors: Record<u64> = match saved.as_deref() {
+                    Some(s) if !s.is_empty() => serde_json::from_str(s).ok()?,
+                    _ => Record::default(),
+                };
+                let added: Vec<&String> =
+                    ids.iter().filter(|id| cursors.get(id).is_none()).collect();
+                if added.is_empty() {
+                    return None;
+                }
+                for id in added {
+                    cursors.insert(id.clone(), 0);
+                }
+                serde_json::to_string(&cursors).ok()
+            })
+            .await?;
+        Ok(())
+    }
+}

@@ -11,12 +11,16 @@
 
 pub mod diff3;
 pub mod encoding;
+pub mod history;
+pub mod hlc;
 pub mod ids;
 pub mod js;
 pub mod keys;
 pub mod legacy_labels;
 pub mod merge;
+pub mod moved;
 pub mod random;
 pub mod record_crypto;
+pub mod rekey;
 pub mod sodium;
 pub mod sync;

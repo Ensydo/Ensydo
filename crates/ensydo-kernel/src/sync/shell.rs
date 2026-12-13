@@ -60,6 +60,10 @@ pub trait Shell {
     async fn before_merge(&self, held_ms: i64);
     /// `pauseForPage`: lets the app's main thread draw between steps of a big merge.
     async fn pause_for_page(&self);
+    /// `repo/moved.ts` `rejoinMoved(engine, ids)`: brings what a move left behind over to where
+    /// it went. The repo layer's, so the shell's (it calls the engine back). `ids`: only around
+    /// these (`None`: everything).
+    async fn rejoin_moved(&self, ids: Option<&[String]>) -> Result<(), String>;
 }
 
 /// [`Shell::fill_random`] as the kernel's [`crate::random::Random`].

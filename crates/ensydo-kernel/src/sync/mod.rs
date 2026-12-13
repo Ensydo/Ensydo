@@ -2,6 +2,8 @@
 //! storage ([`storage::StorageAdapter`]), the server ([`transport::Transport`]) and the rest
 //! ([`shell::Shell`]); the kernel names no async runtime.
 
+pub mod engine;
+pub mod gate;
 pub mod open;
 pub mod shell;
 pub mod storage;

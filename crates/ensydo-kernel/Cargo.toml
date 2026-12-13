@@ -25,6 +25,7 @@ data-encoding.workspace = true
 unicode-normalization.workspace = true
 ryu-js.workspace = true
 zlib-rs.workspace = true
+indexmap.workspace = true
 
 [lints]
 workspace = true

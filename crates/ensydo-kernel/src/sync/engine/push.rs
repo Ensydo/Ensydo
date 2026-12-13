@@ -1,0 +1,497 @@
+//! Port of the push side of `packages/core/src/sync/engine.ts`: `push`, forgetting records moved
+//! off legacy IDs, choosing and encrypting what goes out, and handling the server's answer.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_types::protocol::{
+    ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PUSH_BYTES, MAX_PUSH_RECORDS,
+    PushRecord, PushRequest, SpaceRole,
+};
+use indexmap::IndexMap;
+use serde_json::Value;
+
+use super::{
+    EngineError, Forget, MAX_PUSH_ROUNDS, MoveBase, QueuedPurge, Result, SyncEngine, meta,
+    parse_key_id,
+};
+use crate::merge::merge_base;
+use crate::record_crypto::{RecordAddress, encrypt_json};
+use crate::sync::shell::{Shell, ShellRandom};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::{Transport, TransportError};
+use crate::sync::trash_mark::{trash_mark, trash_parent_id};
+
+/// `isOldDerivedId`: a derived record ID of an earlier generation (UUIDv8 with variant bits 10
+/// or 111: `isLegacyDerivedId`, `isOldKeyedId`).
+fn is_old_derived_id(id: &str) -> bool {
+    id.chars().nth(14) == Some('8') && id.chars().nth(19).is_some_and(|c| "89abef".contains(c))
+}
+
+/// What `pushTargets` returns: which spaces a push may send dirty records of.
+pub(crate) struct PushTargets {
+    personal: String,
+    listed: IndexMap<String, SpaceRole>,
+    fresh: IndexMap<String, bool>,
+    /// Spaces neither listed nor new here: for the next pull to say whether they're still there.
+    pub unsure: Vec<String>,
+}
+
+impl PushTargets {
+    /// `writable`
+    pub(crate) fn writable(&self, id: &str) -> bool {
+        id == self.personal
+            || match self.listed.get(id) {
+                Some(role) => *role != SpaceRole::Viewer,
+                None => self.fresh.get(id) == Some(&true),
+            }
+    }
+}
+
+fn type_of(p: Option<&crate::merge::Obj>) -> Option<&str> {
+    p.and_then(|p| p.get("type")).and_then(Value::as_str)
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `push`: sends what changed here: records, purges, deletions and forgets.
+    pub(crate) async fn push(&self) -> Result<()> {
+        self.history_written().await?;
+        let flush = self.st().flush_next;
+        self.push_records(flush).await?;
+        if flush {
+            self.st().flush_next = false;
+        }
+        self.push_forgets().await
+    }
+
+    /// `pushForgets`: deletes records moved off legacy IDs (rekey) on the server, once their
+    /// replacements are there (pushed: a seq and nothing unsent), and once the personal space's
+    /// tombstones under legacy IDs up to this device's cursor. A record written since the seq
+    /// this device saw comes back as a conflict and is moved again (its changes go to the new
+    /// record too).
+    ///
+    /// Divergence: TS returns at once when the transport has no `forget`; here that shows on
+    /// the first call (`None`), after the queue was read.
+    async fn push_forgets(&self) -> Result<()> {
+        let queue: Vec<Forget> = self.queue(meta::FORGETS).await?;
+        let to_ids: Vec<String> = queue.iter().filter_map(|f| f.to.clone()).collect();
+        let targets: BTreeMap<String, LocalRecord> = self
+            .storage
+            .get_many(&to_ids)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|r| (r.id.clone(), r))
+            .collect();
+        let mut ready: Vec<Forget> = queue
+            .into_iter()
+            .filter(|f| match &f.to {
+                None => true,
+                // Gone here (purged since, or its space): nothing to wait for.
+                Some(to) => targets.get(to).is_none_or(|r| r.seq > 0 && !r.dirty),
+            })
+            .collect();
+        let mut tombstones = self
+            .storage
+            .get_meta(meta::FORGET_TOMBSTONES)
+            .await?
+            .as_deref()
+            == Some("1");
+        while !ready.is_empty() || tombstones {
+            let take = ready.len().min(MAX_PUSH_RECORDS);
+            let batch: Vec<Forget> = ready.drain(..take).collect();
+            let cursor = self
+                .cursors()
+                .await?
+                .get(self.personal_space())
+                .and_then(Value::as_u64)
+                .filter(|c| *c != 0);
+            let request = ForgetRequest {
+                protocol: None,
+                records: batch
+                    .iter()
+                    .map(|f| ForgetRecord {
+                        space_id: f.space_id.clone(),
+                        id: f.id.clone(),
+                        seq: f.seq,
+                    })
+                    .collect(),
+                tombstones: if tombstones { cursor } else { None },
+            };
+            let res = match self.transport().forget(&request).await {
+                // No forget on this transport.
+                None => return Ok(()),
+                Some(Ok(res)) => res,
+                // A server from before forgetting (a release's app can come out before its
+                // server is deployed): the old records stay there and in the queue, for when it
+                // can.
+                Some(Err(TransportError::Http { status: 404, .. })) => return Ok(()),
+                Some(Err(err)) => return Err(err.into()),
+            };
+            let done: BTreeSet<&str> = res
+                .forgotten
+                .iter()
+                .map(|f| f.id.as_str())
+                .chain(res.conflicts.iter().map(|c| c.id.as_str()))
+                .collect();
+            self.update_queue::<Forget>(meta::FORGETS, |q| {
+                q.into_iter()
+                    .filter(|f| !done.contains(f.id.as_str()))
+                    .collect()
+            })
+            .await?;
+            if tombstones {
+                self.storage.set_meta(meta::FORGET_TOMBSTONES, "").await?;
+                tombstones = false;
+            }
+            // Written since: back here, moved again with its changes, and forgotten in another
+            // round.
+            if !res.conflicts.is_empty() {
+                self.receive(&res.conflicts).await?;
+                self.rekey_received().await?;
+                self.st().again = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// `pushTargets`: which spaces a push may send dirty records of: the personal space, the
+    /// spaces the last pull listed (not those the user may only view), and lists made here that
+    /// never reached the server (nothing in them came from it). The server refuses a push with a
+    /// record in a space the user can't write as a whole (403), so one stray record would stop
+    /// every change from syncing. A space neither listed nor new here holds records from the
+    /// server (a list deleted, or one the user was removed from, that a pull broken off before
+    /// 0pTdpHbX's fix left behind; or one pushed since the last pull): `unsure`, for the next
+    /// pull to say whether it's still there.
+    pub(crate) async fn push_targets(&self, dirty: &[LocalRecord]) -> Result<PushTargets> {
+        let listed: IndexMap<String, SpaceRole> = self
+            .spaces()
+            .await?
+            .into_iter()
+            .map(|s| (s.id, s.role))
+            .collect();
+        let mut fresh: IndexMap<String, bool> = IndexMap::new();
+        for r in dirty {
+            if r.space_id != self.personal_space()
+                && !listed.contains_key(&r.space_id)
+                && !fresh.contains_key(&r.space_id)
+            {
+                let none_synced = !self
+                    .storage
+                    .by_space(&r.space_id)
+                    .await?
+                    .iter()
+                    .any(|x| x.seq > 0);
+                fresh.insert(r.space_id.clone(), none_synced);
+            }
+        }
+        let unsure = fresh
+            .iter()
+            .filter(|(_, is_new)| !**is_new)
+            .map(|(id, _)| id.clone())
+            .collect();
+        Ok(PushTargets {
+            personal: self.personal_space().to_owned(),
+            listed,
+            fresh,
+            unsure,
+        })
+    }
+
+    /// `held`: whether the server left this space's records out in this sync (paused or full):
+    /// they wait.
+    pub(crate) fn held(&self, space_id: &str) -> bool {
+        let st = self.st();
+        st.paused_spaces.contains(space_id) || st.full_spaces.contains(space_id)
+    }
+
+    /// `pushRecords`: backfills trash marks, sends the queued deletions, the dirty records in
+    /// rounds, then the deletions that waited for their copies.
+    async fn push_records(&self, flush: bool) -> Result<()> {
+        self.backfill_trash_marks().await?;
+        self.push_deletions().await?;
+        self.push_record_rounds(flush).await?;
+        // Moves' purges that waited for their copies, pushed just now.
+        self.push_deletions().await
+    }
+
+    /// `pushRecordRounds`: rounds of encrypting what's dirty and sending it in batches, until a
+    /// round has nothing to send (or `MAX_PUSH_ROUNDS`).
+    async fn push_record_rounds(&self, flush: bool) -> Result<()> {
+        let now = self.wall();
+        let hold = self.history_hold_ms();
+        for _ in 0..MAX_PUSH_ROUNDS {
+            let mut dirty = self.storage.dirty().await?;
+            if self.rekey_dirty(&dirty).await {
+                dirty = self.storage.dirty().await?;
+            }
+            let targets = self.push_targets(&dirty).await?;
+            if !targets.unsure.is_empty() {
+                // Known to the pull that follows within this sync: it drops them if they're
+                // gone, and lists them (so they go out) if not.
+                self.know_spaces(&targets.unsure).await?;
+                self.st().again = true;
+            }
+            let mut prepared: Vec<(PushRecord, LocalRecord)> = Vec::new();
+            let mut key_ready: BTreeMap<String, bool> = BTreeMap::new();
+            let mut newest: BTreeMap<String, Option<String>> = BTreeMap::new();
+            // Comments' tasks and habit records' habits, for their trash mark.
+            let dirty_by_id: BTreeMap<&str, &LocalRecord> =
+                dirty.iter().map(|r| (r.id.as_str(), r)).collect();
+            for local in &dirty {
+                if self.held(&local.space_id) || !targets.writable(&local.space_id) {
+                    continue;
+                }
+                // One rekeyDirty couldn't move: the server would refuse the whole push for it.
+                if local.space_id == self.personal_space() && is_old_derived_id(&local.id) {
+                    continue;
+                }
+                let key_id = self.push_key_id(local, &mut newest).await?;
+                let ready = match key_ready.get(&key_id) {
+                    Some(ready) => *ready,
+                    None => {
+                        let ready = self.key_on_server(&key_id).await?;
+                        key_ready.insert(key_id.clone(), ready);
+                        ready
+                    }
+                };
+                if !ready {
+                    continue;
+                }
+                // Activity history waits on the device a while, so it goes as a few records a
+                // day.
+                let p = local.payload.as_ref();
+                if type_of(p) == Some("log") && local.seq == 0 && !flush {
+                    if !p.is_some_and(|p| crate::history::chunk_ripe(p, now, hold)) {
+                        continue;
+                    }
+                    let mut st = self.st();
+                    if st.open_chunks.get(&local.space_id) == Some(&local.id) {
+                        st.open_chunks.remove(&local.space_id);
+                    }
+                }
+                let parent = match trash_parent_id(p) {
+                    Some(of) => match dirty_by_id.get(of) {
+                        Some(r) => Some((*r).clone()),
+                        None => self.storage.get(of).await?,
+                    },
+                    None => None,
+                };
+                let trashed = trash_mark(local, parent.as_ref());
+                if let Some(record) = self.encrypt_for_push(local, &key_id, trashed).await? {
+                    prepared.push((record, local.clone()));
+                }
+            }
+            // Only records whose list key is unknown yet are left: nothing to do until a pull
+            // brings it.
+            if prepared.is_empty() {
+                return Ok(());
+            }
+            // Split by count and by size, so no request exceeds the server's limits.
+            let mut batch: Vec<(PushRecord, LocalRecord)> = Vec::new();
+            let mut bytes = 0usize;
+            for item in prepared {
+                let size = item.0.ciphertext.len();
+                if !batch.is_empty()
+                    && (batch.len() >= MAX_PUSH_RECORDS || bytes + size > MAX_PUSH_BYTES)
+                {
+                    self.push_batch(&batch).await?;
+                    batch.clear();
+                    bytes = 0;
+                }
+                batch.push(item);
+                bytes += size;
+            }
+            if !batch.is_empty() {
+                self.push_batch(&batch).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `pushKeyId`: the key a record goes out under: the newest version of its list's key this
+    /// device has, once that one is on the server, where the record was written or pulled under
+    /// an older one (a device that wrote offline before a rotation, or merged an older version
+    /// from the server and pushes the result), so nothing goes back under a key a former member
+    /// holds (YVQr8X52). Never an older version than its own; the personal space's records keep
+    /// the master key.
+    async fn push_key_id(
+        &self,
+        r: &LocalRecord,
+        newest: &mut BTreeMap<String, Option<String>>,
+    ) -> Result<String> {
+        if r.space_id == self.personal_space() {
+            return Ok(r.key_id.clone());
+        }
+        if !newest.contains_key(&r.space_id) {
+            let key_id = self.current_key_id(&r.space_id).await?;
+            let on_server = match &key_id {
+                Some(key_id) => self.key_on_server(key_id).await?,
+                None => false,
+            };
+            newest.insert(r.space_id.clone(), key_id.filter(|_| on_server));
+        }
+        let Some(key_id) = newest.get(&r.space_id).cloned().flatten() else {
+            return Ok(r.key_id.clone());
+        };
+        let newest_version = parse_key_id(&key_id)
+            .map(|(_, version)| version)
+            .ok_or_else(|| EngineError::Other("Invalid key ID".into()))?;
+        if let Some((space, version)) = parse_key_id(&r.key_id)
+            && space == r.space_id
+            && version >= newest_version
+        {
+            return Ok(r.key_id.clone());
+        }
+        Ok(key_id)
+    }
+
+    /// `encryptForPush`: the record as the server takes it; `None` for records that can't be
+    /// pushed (yet).
+    async fn encrypt_for_push(
+        &self,
+        r: &LocalRecord,
+        key_id: &str,
+        trashed: bool,
+    ) -> Result<Option<PushRecord>> {
+        let Some(key) = self.key_for(key_id).await? else {
+            return Ok(None); // list key not known yet; retried later
+        };
+        let payload = r.payload.clone().map_or(Value::Null, Value::Object);
+        let address = RecordAddress {
+            space_id: &r.space_id,
+            id: &r.id,
+            key_id,
+        };
+        let ciphertext = encrypt_json(
+            &mut ShellRandom(&self.shell),
+            &address,
+            key.as_slice(),
+            &payload,
+        )
+        .map_err(|e| EngineError::Other(e.to_string()))?;
+        if ciphertext.len() > MAX_CIPHERTEXT_BYTES {
+            // Can't happen for records written through write(); skip it so it can't block the
+            // rest.
+            self.shell
+                .warn(&format!("record {} is too large to push", r.id));
+            return Ok(None);
+        }
+        Ok(Some(PushRecord {
+            space_id: r.space_id.clone(),
+            id: r.id.clone(),
+            key_id: key_id.to_owned(),
+            ciphertext,
+            base_seq: r.seq,
+            // Keys are never overwritten on the server (docs/decisions.md).
+            create_only: (type_of(r.payload.as_ref()) == Some("key")).then_some(true),
+            trashed: trashed.then_some(true),
+        }))
+    }
+
+    /// `pushBatch`: sends one request and takes the server's answer in: seqs, conflicts, spaces
+    /// paused, full or deleted.
+    async fn push_batch(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<()> {
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let request = PushRequest {
+            protocol: None,
+            records: batch.iter().map(|(record, _)| record.clone()).collect(),
+            purges: Vec::new(),
+            delete_spaces: Vec::new(),
+        };
+        let res = self.transport().push(&request).await?;
+        {
+            let mut st = self.st();
+            for id in res.paused.iter().flatten() {
+                st.paused_spaces.insert(id.clone());
+            }
+            for id in res.full.iter().flatten() {
+                st.full_spaces.insert(id.clone());
+            }
+        }
+        let sent: BTreeMap<&str, &(PushRecord, LocalRecord)> =
+            batch.iter().map(|b| (b.0.id.as_str(), b)).collect();
+        let seqs: IndexMap<String, u64> =
+            res.accepted.iter().map(|a| (a.id.clone(), a.seq)).collect();
+        // The merge bases, worked out before the transaction (`mergeBase` inside it in TS).
+        let mut bases: BTreeMap<&str, Option<crate::merge::Obj>> = BTreeMap::new();
+        for id in seqs.keys() {
+            if let Some((_, pushed)) = sent.get(id.as_str()) {
+                let base = match &pushed.payload {
+                    Some(p) => Some(merge_base(p)?),
+                    None => None,
+                };
+                bases.insert(id, base);
+            }
+        }
+        let ids: Vec<String> = seqs.keys().cloned().collect();
+        self.storage
+            .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
+                let (record, pushed) = sent.get(id)?;
+                let cur = cur?;
+                let unchanged = cur.rev == pushed.rev;
+                Some(LocalRecord {
+                    // The key it went out under (pushKeyId), which the server's copy has now
+                    key_id: record.key_id.clone(),
+                    seq: seqs.get(id).copied()?,
+                    synced: bases.get(id).cloned().flatten(),
+                    dirty: if unchanged { false } else { cur.dirty },
+                    ..cur
+                })
+            })
+            .await?;
+        self.base_moved_on(&seqs).await?;
+        let accepted: Vec<LocalRecord> = batch
+            .iter()
+            .filter(|(record, _)| seqs.contains_key(&record.id))
+            .map(|(_, local)| local.clone())
+            .collect();
+        self.check_files_of(&accepted).await?;
+        let spaces: Vec<String> = res.accepted.iter().map(|a| a.space_id.clone()).collect();
+        self.know_spaces(&spaces).await?;
+        self.receive(&res.conflicts).await?;
+        self.drop_deleted(&res, &[]).await
+    }
+
+    /// `baseMovedOn`: a move here copied some of the records a push just stored, while that push
+    /// was on its way (`MoveBase.seq` 0, a purge without `base_seq`): the version stored is the
+    /// one it copied, so the purge goes only of that one from now on. Newer versions other
+    /// devices write come back to the copy (keepForMoved), rather than going with an
+    /// unconditional purge.
+    async fn base_moved_on(&self, seqs: &IndexMap<String, u64>) -> Result<()> {
+        let early: Vec<MoveBase> = self
+            .queue::<MoveBase>(meta::MOVE_BASES)
+            .await?
+            .into_iter()
+            .filter(|b| b.seq == 0 && seqs.contains_key(&b.id))
+            .collect();
+        if early.is_empty() {
+            return Ok(());
+        }
+        let ids: BTreeSet<&str> = early.iter().map(|b| b.id.as_str()).collect();
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+            list.into_iter()
+                .map(|b| match seqs.get(&b.id) {
+                    Some(seq) if b.seq == 0 && ids.contains(b.id.as_str()) => {
+                        MoveBase { seq: *seq, ..b }
+                    }
+                    _ => b,
+                })
+                .collect()
+        })
+        .await?;
+        self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+            queue
+                .into_iter()
+                .map(|mut p| {
+                    if ids.contains(p.purge.id.as_str()) && p.purge.base_seq.is_none() {
+                        p.purge.base_seq = seqs.get(&p.purge.id).copied();
+                    }
+                    p
+                })
+                .collect()
+        })
+        .await
+    }
+}

@@ -1,0 +1,633 @@
+//! Port of part of `packages/core/src/sync/engine.ts`: creating the engine, local writes
+//! (`write`, `writeMany`), following the trash, and the activity history those writes queue.
+
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::MAX_PAYLOAD_BYTES;
+use indexmap::IndexMap;
+use serde_json::Value;
+
+use super::{
+    EngineError, HistoryChange, LOCAL_FORMAT, LOG_STEP, Options, RecordRef, Rescued, Result, State,
+    SyncEngine, meta,
+};
+use crate::history::{
+    HISTORY_HOLD_MS, append_entries, chunk_open, item_entries, list_entries, with_via,
+};
+use crate::hlc::Hlc;
+use crate::js::stringify;
+use crate::merge::{Obj, max_t, normalize, payloads_equal};
+use crate::sync::gate::{Gate, Lock};
+use crate::sync::shell::{Shell, ShellRandom};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::Transport;
+use crate::sync::trash_mark::trash_flipped;
+
+/// `DEVICE_ID_LENGTH`: length of a device ID: 10 base-36 digits, about 52 random bits.
+const DEVICE_ID_LENGTH: usize = 10;
+
+/// `newDeviceId`: a random device ID used in HLC timestamps. It only breaks ties between
+/// timestamps of the same millisecond and counter, but must not repeat among the devices of
+/// everyone sharing a list.
+fn new_device_id(shell: &impl Shell) -> String {
+    use crate::random::Random as _;
+    let n = u64::from_be_bytes(ShellRandom(shell).array::<8>());
+    // 36^10
+    let mut n = n % 3_656_158_440_062_976;
+    let mut digits = [b'0'; DEVICE_ID_LENGTH];
+    for d in digits.iter_mut().rev() {
+        let digit = (n % 36) as u8;
+        *d = if digit < 10 {
+            b'0' + digit
+        } else {
+            b'a' + (digit - 10)
+        };
+        n /= 36;
+    }
+    String::from_utf8_lossy(&digits).into_owned()
+}
+
+/// `PERSONAL_ONLY` / `isPersonalOnly`: types that belong in the personal space only.
+fn is_personal_only(kind: &str) -> bool {
+    matches!(
+        kind,
+        "key"
+            | "settings"
+            | "contact"
+            | "agent"
+            | "placement"
+            | "owner"
+            | "invited"
+            | "expected"
+            | "viewLink"
+            | "read"
+            | "follow"
+            | "seen"
+            | "looked"
+            | "reminderSeen"
+            | "device"
+            | "notify"
+            | "habitPrefs"
+            | "habitCategory"
+            | "calendar"
+            | "filter"
+            | "template"
+    )
+}
+
+fn kind_of(p: &Obj) -> &str {
+    p.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `SyncEngine.create`: opens the engine on local storage.
+    ///
+    /// # Errors
+    /// `NewerData` for local data of a newer schema; storage and merge failures.
+    pub async fn create(storage: St, transport: T, shell: Sh, opts: Options) -> Result<Self> {
+        // Local data from before schema 4 (a device not opened until the old formats were
+        // dropped) can't be read any more: start over from the server. Data of a newer schema
+        // (an older build opened after a newer one) isn't this build's to delete: its edits may
+        // not have reached a server yet (0pTdpHbX).
+        // (TS reads these in one round, `Promise.all`; one after the other here.)
+        let stored = storage.get_meta(meta::SCHEMA).await?;
+        let format = storage.get_meta(meta::LOCAL_FORMAT).await?;
+        let stored_device = storage.get_meta(meta::DEVICE).await?;
+        let stored_clock = storage.get_meta(meta::CLOCK).await?;
+        let rescued = storage.get_meta(meta::RESCUED).await?;
+        if let Some(stored) = &stored {
+            let schema = crate::js::number(stored);
+            #[expect(clippy::cast_precision_loss, reason = "a small schema number")]
+            if schema > PAYLOAD_SCHEMA as f64 {
+                return Err(EngineError::NewerData { schema });
+            }
+        }
+        let mut saved = stored_clock;
+        if stored.as_deref() != Some(PAYLOAD_SCHEMA.to_string().as_str()) {
+            let old: Vec<String> = storage.all().await?.into_iter().map(|r| r.id).collect();
+            if !old.is_empty() {
+                storage.remove(&old).await?;
+                storage.set_meta(meta::CURSORS, "{}").await?;
+                storage.set_meta(meta::CLOCK, "").await?;
+                saved = Some(String::new());
+            }
+            storage
+                .set_meta(meta::SCHEMA, &PAYLOAD_SCHEMA.to_string())
+                .await?;
+        }
+        if format.as_deref() != Some(LOCAL_FORMAT) {
+            let ids: Vec<String> = storage
+                .all()
+                .await?
+                .into_iter()
+                .filter(|r| {
+                    r.payload
+                        .as_ref()
+                        .is_some_and(|p| matches!(kind_of(p), "item" | "template"))
+                })
+                .map(|r| r.id)
+                .collect();
+            // TS throws from inside the callback, which aborts the transaction; here the first
+            // error is kept, the rest are left as they are, and it's returned after.
+            let mut failed: Option<EngineError> = None;
+            storage
+                .modify(&ids, &mut |cur, _| {
+                    if failed.is_some() {
+                        return None;
+                    }
+                    let cur = cur?;
+                    let current = cur.payload.as_ref()?;
+                    match normalize(current) {
+                        Ok(payload) if payloads_equal(&payload, current) => None,
+                        Ok(payload) => Some(LocalRecord {
+                            payload: Some(payload),
+                            ..cur
+                        }),
+                        Err(e) => {
+                            failed = Some(e.into());
+                            None
+                        }
+                    }
+                })
+                .await?;
+            if let Some(e) = failed {
+                return Err(e);
+            }
+            storage.set_meta(meta::LOCAL_FORMAT, LOCAL_FORMAT).await?;
+        }
+        let device = match stored_device {
+            Some(d) if d.encode_utf16().count() == DEVICE_ID_LENGTH => d,
+            _ => {
+                let d = new_device_id(&shell);
+                storage.set_meta(meta::DEVICE, &d).await?;
+                d
+            }
+        };
+        let mut hlc = Hlc::new(&device).map_err(|e| EngineError::Other(e.to_string()))?;
+        let physical = u64::try_from(shell.wall()).unwrap_or(0);
+        let receive = |hlc: &mut Hlc, remote: &str| {
+            hlc.receive(remote, physical)
+                .map_err(|e| EngineError::Other(e.to_string()))
+        };
+        // Never issue timestamps below ones already stored locally.
+        match saved.as_deref().filter(|s| !s.is_empty()) {
+            Some(saved) => receive(&mut hlc, saved)?,
+            None => {
+                for r in storage.all().await? {
+                    if let Some(p) = &r.payload {
+                        receive(&mut hlc, &max_t(p)?)?;
+                    }
+                }
+            }
+        }
+        let mut state = State {
+            master_key: opts.master_key,
+            ..State::default()
+        };
+        // (Stored already: written again only once it moved on.)
+        if let Some(saved) = saved.filter(|s| !s.is_empty()) {
+            state.saved_clock = Some(saved);
+        }
+        // Kept records not brought over yet (repo/moved.ts): looked at again with the first sync.
+        let kept: Vec<Rescued> = match rescued.as_deref() {
+            Some(r) if !r.is_empty() => serde_json::from_str(r)?,
+            _ => Vec::new(),
+        };
+        state
+            .moves_to_check
+            .extend(crate::moved::rescued_ids(&kept));
+        let engine = Self {
+            storage,
+            transport,
+            shell,
+            hlc: std::cell::RefCell::new(hlc),
+            user_id: opts.user_id,
+            history_hold_ms: opts.history_hold_ms.unwrap_or(HISTORY_HOLD_MS),
+            via: opts.via,
+            state: std::cell::RefCell::new(state),
+            sync_lock: Lock::default(),
+            log_lock: Lock::default(),
+            rekeyed: Gate::default(),
+        };
+        // TS starts `personalRekeyed = rekeyPersonal()` here for an unlocked engine; here
+        // keyring's `personal_rekeyed()` starts it lazily with the first call that waits for it.
+        engine.save_clock().await?;
+        Ok(engine)
+    }
+
+    /// `write`: applies a local change: `f` gets the current payload (`None` if new) and returns
+    /// the new one.
+    ///
+    /// # Errors
+    /// What `f` fails with, "Record … is in another space", `RecordTooLarge`, storage failures.
+    pub async fn write(
+        &self,
+        r: &RecordRef,
+        mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
+    ) -> Result<()> {
+        self.write_many(std::slice::from_ref(r), |cur, _| f(cur), true)
+            .await
+    }
+
+    /// `writeMany`: like `write` for several records, in one storage transaction: either all
+    /// changes land or none. `history: false`: not in the activity history (a fix-up nobody
+    /// made, run on every device).
+    ///
+    /// Divergence: TS throws from inside the storage callback, which aborts the transaction;
+    /// here the first error is kept, later records are left alone, and it's returned after
+    /// `modify`.
+    ///
+    /// # Errors
+    /// As [`SyncEngine::write`].
+    pub async fn write_many(
+        &self,
+        refs: &[RecordRef],
+        mut f: impl FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
+        history: bool,
+    ) -> Result<()> {
+        let by_id: IndexMap<&str, &RecordRef> = refs.iter().map(|r| (r.id.as_str(), r)).collect();
+        let ids: Vec<String> = by_id.keys().map(|id| (*id).to_owned()).collect();
+        // What changed in tasks and lists, for the activity history; by ID, as a retried
+        // transaction calls back again.
+        let mut changes: IndexMap<String, HistoryChange> = IndexMap::new();
+        let at = self.wall();
+        let mut keys_touched = false;
+        // Tasks and habits this write takes into the trash or out of it (by ID: may run twice).
+        let mut flipped: IndexMap<String, (String, String)> = IndexMap::new();
+        let mut failed: Option<EngineError> = None;
+        let personal = self.personal_space();
+        let via = self.via.as_deref();
+        let mut step = |stored: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>> {
+            let Some(r) = by_id.get(id) else {
+                return Ok(None);
+            };
+            let (space_id, key_id) = (&r.space_id, &r.key_id);
+            let mut cur = stored;
+            // Someone else's record under the ID of one of the user's own (a derived ID,
+            // squatted from a shared list): the user's own record takes its place here (see
+            // mergeIncoming).
+            let squatted =
+                cur.as_ref().is_some_and(|c| c.space_id != *space_id) && space_id == personal;
+            if squatted {
+                cur = None;
+            }
+            if cur.as_ref().is_some_and(|c| c.space_id != *space_id) {
+                return Err(EngineError::Other(format!(
+                    "Record {id} is in another space"
+                )));
+            }
+            let current = cur.as_ref().and_then(|c| c.payload.as_ref());
+            let payload = normalize(&f(current, r)?)?;
+            let kind = kind_of(&payload).to_owned();
+            if kind == "key" || kind == "contact" {
+                keys_touched = true;
+            }
+            if squatted && !is_personal_only(&kind) {
+                return Err(EngineError::Other(format!(
+                    "Record {id} is in another space"
+                )));
+            }
+            if space_id != personal && is_personal_only(&kind) {
+                return Err(EngineError::Other(format!(
+                    "A {kind} record belongs in the personal space"
+                )));
+            }
+            // Reject here rather than at push time: a record the server refuses would fail
+            // every sync.
+            let value = Value::Object(payload);
+            let bytes = stringify(&value).len();
+            let Value::Object(payload) = value else {
+                return Ok(None);
+            };
+            if bytes > MAX_PAYLOAD_BYTES {
+                return Err(EngineError::RecordTooLarge { bytes });
+            }
+            let before = cur.as_ref().and_then(|c| c.payload.as_ref());
+            if trash_flipped(before, &payload) {
+                flipped.insert(id.to_owned(), (kind.clone(), space_id.clone()));
+            } else {
+                flipped.shift_remove(id);
+            }
+            if !history {
+                // Not in the history.
+            } else if kind == "item" {
+                let entries = with_via(item_entries(id, before, &payload, at), via);
+                let moved_from = if before.is_none() {
+                    payload
+                        .get("fields")
+                        .and_then(|f| f.get("formerIds"))
+                        .and_then(Value::as_array)
+                        .and_then(|former| former.last())
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                } else {
+                    None
+                };
+                if !entries.is_empty() {
+                    changes.insert(
+                        id.to_owned(),
+                        HistoryChange {
+                            space_id: space_id.clone(),
+                            entries,
+                            moved_from,
+                        },
+                    );
+                }
+            } else if kind == "list" {
+                let entries = with_via(list_entries(id, before, &payload, at), via);
+                if !entries.is_empty() {
+                    changes.insert(
+                        id.to_owned(),
+                        HistoryChange {
+                            space_id: space_id.clone(),
+                            entries,
+                            moved_from: None,
+                        },
+                    );
+                }
+            }
+            Ok(Some(LocalRecord {
+                id: id.to_owned(),
+                space_id: space_id.clone(),
+                key_id: key_id.clone(),
+                payload: Some(payload),
+                seq: cur.as_ref().map_or(0, |c| c.seq),
+                dirty: true,
+                rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
+                synced: cur.as_ref().and_then(|c| c.synced.clone()),
+                pending: cur.and_then(|c| c.pending),
+            }))
+        };
+        self.storage
+            .modify(&ids, &mut |stored, id| {
+                if failed.is_some() {
+                    return None;
+                }
+                match step(stored, id) {
+                    Ok(record) => record,
+                    Err(e) => {
+                        failed = Some(e);
+                        None
+                    }
+                }
+            })
+            .await?;
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        self.save_clock().await?;
+        if keys_touched {
+            self.keys_changed();
+        }
+        if !flipped.is_empty() {
+            self.trash_follow(&flipped).await?;
+        }
+        // Written behind the edit (the app animates what it did right after): purges, syncs and
+        // flushes wait for it (`history_written`, which the shell starts after each write).
+        if !changes.is_empty() {
+            self.st().history.push(changes.into_values().collect());
+        }
+        Ok(())
+    }
+
+    /// `touch`: marks records to be pushed again as they are (synced ones with a payload, in
+    /// puts of 49).
+    pub(crate) async fn touch(&self, ids: &[String]) -> Result<()> {
+        for chunk in ids.chunks(49) {
+            self.storage
+                .modify(chunk, &mut |cur, _| {
+                    cur.filter(|c| c.payload.is_some() && !c.dirty)
+                        .map(|c| LocalRecord {
+                            dirty: true,
+                            rev: c.rev + 1,
+                            ..c
+                        })
+                })
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// `backfillTrashMarks`: once per device, its trash goes out with the trash mark
+    /// ([`SyncEngine::trash_backfill`]). (`trashSync`'s lazy import has no meaning here.)
+    pub(crate) async fn backfill_trash_marks(&self) -> Result<()> {
+        if self.state.borrow().trash_backfilled {
+            return Ok(());
+        }
+        if self
+            .storage
+            .get_meta(meta::TRASH_MARKS)
+            .await?
+            .is_none_or(|s| s.is_empty())
+        {
+            self.trash_backfill().await?;
+            self.storage.set_meta(meta::TRASH_MARKS, "1").await?;
+        }
+        self.st().trash_backfilled = true;
+        Ok(())
+    }
+
+    /// `startFrom`: gives a record made here and never synced the last synced version of the
+    /// record it was made from (a move's copy), as what text merges against. Copies other
+    /// devices make of the same record under the same ID (repo/moved.ts) then merge line by
+    /// line, not last write wins.
+    ///
+    /// # Errors
+    /// Storage failures.
+    pub async fn start_from(&self, id: &str, synced: Option<&Obj>) -> Result<()> {
+        let Some(synced) = synced else {
+            return Ok(());
+        };
+        self.storage
+            .modify(&[id.to_owned()], &mut |cur, _| {
+                cur.filter(|c| {
+                    c.seq == 0
+                        && c.synced.is_none()
+                        && c.payload
+                            .as_ref()
+                            .is_some_and(|p| kind_of(p) == kind_of(synced))
+                })
+                .map(|c| LocalRecord {
+                    synced: Some(synced.clone()),
+                    ..c
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// `flushHistory`: has the next sync push the activity history waiting on this device (the
+    /// app goes away). Whether there is any.
+    ///
+    /// # Errors
+    /// Storage failures.
+    pub async fn flush_history(&self) -> Result<bool> {
+        self.history_written().await?;
+        let held = self
+            .storage
+            .dirty()
+            .await?
+            .iter()
+            .any(|r| r.payload.as_ref().is_some_and(|p| kind_of(p) == "log") && r.seq == 0);
+        if held {
+            let mut st = self.st();
+            st.flush_next = true;
+            st.open_chunks.clear();
+        }
+        Ok(held)
+    }
+
+    /// `historyWritten`: resolves once the history of the edits so far is stored: writes what
+    /// `write_many` queued (`void this.log(…)` in TS), in order. Failures are warned about, never
+    /// returned.
+    ///
+    /// # Errors
+    /// None today; kept `Result` for the callers' `?`.
+    pub async fn history_written(&self) -> Result<()> {
+        let _held = self.log_lock.lock().await;
+        loop {
+            let batch = {
+                let mut st = self.st();
+                if st.history.is_empty() {
+                    break;
+                }
+                st.history.remove(0)
+            };
+            self.log(&batch).await;
+        }
+        Ok(())
+    }
+
+    /// `log`: appends entries to the lists' log chunks (history.ts). Never fails the edit it's
+    /// about. Runs with `log_lock` held (`history_written`).
+    async fn log(&self, changes: &[HistoryChange]) {
+        if let Err(e) = self.log_changes(changes).await {
+            self.shell
+                .warn(&format!("activity history not written {e}"));
+        }
+    }
+
+    async fn log_changes(&self, changes: &[HistoryChange]) -> Result<()> {
+        let mut by_space: IndexMap<String, Vec<Value>> = IndexMap::new();
+        for c in changes {
+            // A moved task is a new record with the old ID in formerIds: "moved" here, "moved
+            // out" there (the old record is still here: it's purged after the copy is made).
+            let old = match &c.moved_from {
+                Some(from) => self.storage.get(from).await?,
+                None => None,
+            };
+            for e in &c.entries {
+                match &old {
+                    Some(old)
+                        if old.space_id != c.space_id
+                            && e.get("k").and_then(Value::as_str) == Some("created") =>
+                    {
+                        let mut moved = e.clone();
+                        if let Value::Object(m) = &mut moved {
+                            m.insert("k".into(), "moved".into());
+                            m.insert("from".into(), old.space_id.clone().into());
+                        }
+                        by_space.entry(c.space_id.clone()).or_default().push(moved);
+                        let mut out = e.clone();
+                        if let Value::Object(m) = &mut out {
+                            m.insert("item".into(), old.id.clone().into());
+                            m.insert("k".into(), "movedOut".into());
+                            m.insert("to".into(), c.space_id.clone().into());
+                        }
+                        by_space.entry(old.space_id.clone()).or_default().push(out);
+                    }
+                    _ => by_space
+                        .entry(c.space_id.clone())
+                        .or_default()
+                        .push(e.clone()),
+                }
+            }
+        }
+        // In steps, so a big change (an import) fills several chunks, none too big to push.
+        for (space_id, entries) in &by_space {
+            for step in entries.chunks(LOG_STEP) {
+                self.append_log(space_id, step).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `appendLog`: appends entries to the open log chunk of a list (or starts one).
+    async fn append_log(&self, space_id: &str, entries: &[Value]) -> Result<()> {
+        let Some(key_id) = self.current_key_id(space_id).await? else {
+            return Ok(());
+        };
+        for _attempt in 0..3 {
+            let id = {
+                let mut st = self.st();
+                if let Some(id) = st.open_chunks.get(space_id) {
+                    id.clone()
+                } else {
+                    let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
+                    st.open_chunks.insert(space_id.to_owned(), id.clone());
+                    id
+                }
+            };
+            let mut full = false;
+            let mut empty = false;
+            self.storage
+                .modify(std::slice::from_ref(&id), &mut |cur, _| {
+                    full = false;
+                    empty = false;
+                    let prev = cur.as_ref().and_then(|c| c.payload.as_ref());
+                    let is_log = prev.is_some_and(|p| kind_of(p) == "log");
+                    // Pushed (never changed after), or full: start another.
+                    if let Some(c) = &cur
+                        && (c.seq > 0 || !prev.is_some_and(|p| is_log && chunk_open(p)))
+                    {
+                        full = true;
+                        return None;
+                    }
+                    let mut next = match prev {
+                        Some(p) if is_log => p.clone(),
+                        _ => {
+                            let mut base = Obj::new();
+                            base.insert("type".into(), "log".into());
+                            base.insert("schema".into(), PAYLOAD_SCHEMA.into());
+                            base.insert("by".into(), self.user_id.clone().into());
+                            base.insert("entries".into(), Value::Array(Vec::new()));
+                            base.insert("t".into(), self.now().into());
+                            base
+                        }
+                    };
+                    let kept = next
+                        .get("entries")
+                        .and_then(Value::as_array)
+                        .map_or(&[][..], Vec::as_slice);
+                    let appended = append_entries(kept, entries);
+                    if appended.is_empty() {
+                        empty = true;
+                        return None;
+                    }
+                    next.insert("entries".into(), Value::Array(appended));
+                    Some(LocalRecord {
+                        id: id.clone(),
+                        space_id: space_id.to_owned(),
+                        key_id: cur
+                            .as_ref()
+                            .map_or_else(|| key_id.clone(), |c| c.key_id.clone()),
+                        payload: Some(next),
+                        seq: 0,
+                        dirty: true,
+                        rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
+                        synced: None,
+                        pending: None,
+                    })
+                })
+                .await?;
+            // Everything in it cancelled out (ticked and unticked): nothing to keep.
+            if empty {
+                self.storage.remove(std::slice::from_ref(&id)).await?;
+            }
+            if !full {
+                return Ok(());
+            }
+            self.st().open_chunks.remove(space_id);
+        }
+        Ok(())
+    }
+}
