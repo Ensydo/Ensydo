@@ -12,6 +12,9 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 - `clippy.toml`, `deny.toml`, `rustfmt.toml`: the guardrails below.
 - `ensydo-types/`: records, payloads and protocol messages, typed (`src/protocol.rs`, `keys.rs`,
   `payload/`), with fixtures from TS in `fixtures/`.
+- `ensydo-hlc/`: the hybrid logical clock (`hlc.ts`), the first kernel port.
+- `ensydo-wasm/`: the WASM shim, the kernel under the TS core's API (below), with its runner in
+  `shim/`.
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
 
@@ -112,6 +115,31 @@ The fixtures are written by TS, never by hand:
 - A new fixture type: add its sample in TS and its line in `round_trip` (`tests/fixtures.rs`).
 - Prettier leaves the fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
+
+## The WASM shim
+
+`packages/core`'s vitest tests run against the Rust kernel too: the same test files, with each
+core export swapped for its port in `ensydo-wasm`, or for a stub that throws `NotPorted` where
+there's none yet. That's the target for every port, from day one.
+
+- **Run it:** `ensydo-wasm/shim/run.sh [vitest args]` from anywhere, e.g.
+  `run.sh sync/engine hlc` for some test files. It builds the WASM first; that needs
+  `wasm-bindgen-cli` at the version `Cargo.lock` pins (`build.sh` says which).
+- **The number:** `node crates/ensydo-wasm/shim/pass-share.ts` prints how many core tests pass on
+  Rust, per file, and the unported functions that fail the most tests first. rust.yml's `shim`
+  job writes it into its summary. A number, not a gate (yet).
+- **Porting a function** is exporting it from `ensydo-wasm` under the JS name
+  `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
+  as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
+  a class). Tests that only need ported code then pass, without a change to them. The logic goes
+  in a kernel crate; `ensydo-wasm` only converts values (`tsify::Ts` for objects) and reads the
+  host (the clock).
+- **What's swapped** (`shim/plugin.ts`): only what a test file or a test helper (`HELPERS`:
+  `test-world.ts`, `fuzz.ts`, …) imports; the real TS a stand-in imports stays TS. Constants and
+  schemas pass through as data, so a few tests pass with nothing ported. `SHELL` lists what stays
+  TS because the shell does it in the end (the fake server, `MemoryStorage`, loading libsodium).
+- `ensydo-wasm` is a binding crate, but `forbid(unsafe_code)` holds for it too: what wasm-bindgen
+  generates passes the lint.
 
 ## Adding a crate
 

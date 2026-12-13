@@ -34,6 +34,10 @@ unused-allowed-license = "allow"
 
 [bans]
 multiple-versions = "deny"
+# Exceptions, each with its reason. Build-time only: neither ends up in a binary.
+skip = [
+  { crate = "syn@2", reason = "tsify's derive macro (ensydo-wasm) is still on syn 2; the rest is on 3" },
+]
 wildcards = "deny"
 allow-wildcard-paths = true
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
