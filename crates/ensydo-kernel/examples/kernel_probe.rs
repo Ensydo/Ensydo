@@ -44,5 +44,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     black_box(record_ids::settings(id_key.as_slice())?);
     black_box(keys::fingerprint(black_box("cHVi"), None)?);
     black_box(keys::derive_login_keys("a@b.c", "pw", &kdf)?);
+    // Merging two versions of a record (merge.rs, diff3.rs, js.rs).
+    let a: serde_json::Value = serde_json::from_str(black_box(
+        r#"{"type":"item","t":"1","fields":{"title":"a","body":"x\ny","checklist":{}}}"#,
+    ))?;
+    let b: serde_json::Value = serde_json::from_str(black_box(
+        r#"{"type":"item","t":"2","fields":{"title":"b","body":"x\nz"}}"#,
+    ))?;
+    if let (Some(a), Some(b)) = (a.as_object(), b.as_object()) {
+        let merged = ensydo_kernel::merge::merge_payloads(a, b, Some(a))?;
+        black_box(ensydo_kernel::js::canonical_json(
+            &serde_json::Value::Object(merged),
+        ));
+    }
     Ok(())
 }

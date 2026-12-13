@@ -1,0 +1,1069 @@
+//! Port of `packages/core/src/merge.ts`: per-field merging of record payloads (HLC last-write-wins,
+//! `entries`, `text`, `max`), the stamped form and setting values. Fixtures:
+//! `fixtures/merge.fixture.json`, made by `packages/core/src/rust-merge-fixtures.test.ts` from random
+//! payloads run through the TS functions.
+//!
+//! Payloads are JSON objects (`serde_json::Value` with `preserve_order`), and key order follows
+//! the TS object spreads, so `canonicalJson` and `JSON.stringify` of a result match TS byte for
+//! byte. An absent key is JS `undefined` (JSON has no other).
+//!
+//! Objects built here get JS's key order ([`js_order`]: array-index keys first).
+//!
+//! Payloads the schemas reject may come out differently from TS (they never reach a merge:
+//! `open.ts` validates every record): an `entries` field that isn't an object of objects, or a
+//! record type without merge strategies, is a [`MergeError`]; a non-string time counts as
+//! absent; a non-number `occurrence` as 0; a `repeat` that isn't an object as none; a record
+//! without `t` gets `"t":""`.
+
+use std::cmp::Ordering;
+
+use serde_json::{Map, Value};
+
+use crate::diff3::{Block, diff3_merge};
+use crate::js::{canonical_ge, canonical_json, cmp_utf16, js_order};
+
+/// JSON object.
+pub type Obj = Map<String, Value>;
+
+/// How a field merges (`Strategy`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strategy {
+    /// Last write wins, ties by canonical JSON.
+    Lww,
+    /// Entry by entry, each entry property last-write-wins.
+    Entries,
+    /// Line by line against the synced base (`mergeText`).
+    Text,
+    /// The larger number.
+    Max,
+}
+
+/// Why a merge failed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum MergeError {
+    /// `mergePayloads` of two record types: TS's message.
+    #[error("Cannot merge records of different types")]
+    DifferentTypes,
+    /// A record type `MERGE_STRATEGIES` doesn't know (TS throws a `TypeError`).
+    #[error("no merge strategies for record type {0:?}")]
+    UnknownType(String),
+    /// A payload or `entries` value that isn't an object where one must be.
+    #[error("malformed payload: {0}")]
+    Malformed(&'static str),
+}
+
+use Strategy::{Entries as E, Lww as L, Max as M, Text as T};
+
+/// `MERGE_STRATEGIES`: the merge strategy of each field, per record type. A field not listed
+/// merges last-write-wins.
+pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
+    (
+        "list",
+        &[
+            ("name", L),
+            ("inbox", L),
+            ("order", L),
+            ("deletedAt", L),
+            ("color", L),
+            ("icon", L),
+            ("tint", L),
+            ("layout", L),
+            ("archivedAt", L),
+            ("parent", L),
+            ("kind", L),
+            ("view", L),
+            ("description", T),
+        ],
+    ),
+    (
+        "item",
+        &[
+            ("kind", L),
+            ("title", L),
+            ("body", T),
+            ("completedAt", L),
+            ("order", L),
+            ("deletedAt", L),
+            ("start", L),
+            ("due", L),
+            ("reminders", L),
+            ("snoozedUntil", L),
+            ("repeat", L),
+            ("repeatEnd", L),
+            ("priority", L),
+            ("tags", L),
+            ("section", L),
+            ("parent", L),
+            ("checklistMode", L),
+            ("checklist", E),
+            ("pinnedAt", L),
+            ("assignee", L),
+            ("attachments", E),
+            ("formerIds", L),
+            ("duration", L),
+            ("evening", L),
+            ("createdBy", L),
+            ("assignedBy", L),
+            ("completedBy", L),
+            ("occurrence", L),
+        ],
+    ),
+    ("section", &[("name", L), ("order", L), ("deletedAt", L)]),
+    (
+        "settings",
+        &[
+            ("accent", L),
+            ("tagColors", L),
+            ("timeFormat", L),
+            ("dateFormat", L),
+            ("weekStart", L),
+            ("showCounts", L),
+            ("showProgress", L),
+            ("swipeRight", L),
+            ("swipeLeft", L),
+            ("showDone", L),
+            ("doneSection", L),
+            ("notifyAssigned", L),
+            ("notifyComments", L),
+            ("notifyCompleted", L),
+            ("notifyAll", L),
+            ("notifyOwnDevices", L),
+            ("linkTitles", L),
+            ("defaultReminder", L),
+            ("ownAvatar", L),
+            ("providerAvatar", L),
+            ("detailActions", L),
+            ("tips", L),
+            ("tipsSeen", L),
+            ("showcases", L),
+            ("started", L),
+            ("calendarHidden", L),
+            ("planHours", L),
+            ("habitsHidden", L),
+            ("lightBackground", L),
+            ("darkBackground", L),
+        ],
+    ),
+    (
+        "contact",
+        &[
+            ("userId", L),
+            ("email", L),
+            ("publicKey", L),
+            ("kemPublicKey", L),
+            ("verified", L),
+            ("profile", L),
+            ("keyEpoch", L),
+            ("profileApart", L),
+        ],
+    ),
+    (
+        "profile",
+        &[
+            ("name", L),
+            ("initials", L),
+            ("color", L),
+            ("avatar", L),
+            ("nameFromOidc", L),
+            ("avatarFromOidc", L),
+            ("avatarHash", L),
+        ],
+    ),
+    ("placement", &[("list", L), ("parent", L)]),
+    (
+        "owner",
+        &[("list", L), ("user", L), ("next", L), ("prior", L)],
+    ),
+    (
+        "invited",
+        &[("list", L), ("email", L), ("at", L), ("done", L)],
+    ),
+    (
+        "expected",
+        &[
+            ("list", L),
+            ("from", L),
+            ("publicKey", L),
+            ("at", L),
+            ("done", L),
+        ],
+    ),
+    (
+        "viewLink",
+        &[
+            ("list", L),
+            ("link", L),
+            ("token", L),
+            ("secret", L),
+            ("expiresAt", L),
+            ("off", L),
+            ("rekeyed", L),
+        ],
+    ),
+    (
+        "member",
+        &[
+            ("user", L),
+            ("publicKey", L),
+            ("removed", L),
+            ("keyVersion", M),
+            ("keyEpoch", L),
+        ],
+    ),
+    (
+        "agent",
+        &[("agentId", L), ("name", L), ("key", L), ("deletedAt", L)],
+    ),
+    (
+        "comment",
+        &[
+            ("item", L),
+            ("body", L),
+            ("author", L),
+            ("createdAt", L),
+            ("editedAt", L),
+            ("deletedAt", L),
+            ("attachments", E),
+        ],
+    ),
+    ("read", &[("item", L), ("at", L)]),
+    ("follow", &[("item", L), ("on", L)]),
+    ("notify", &[("list", L), ("level", L)]),
+    ("seen", &[("space", L), ("seq", M)]),
+    ("looked", &[("space", L), ("seq", M)]),
+    ("reminderSeen", &[("item", L), ("at", M)]),
+    ("device", &[("device", L), ("ua", L)]),
+    (
+        "habit",
+        &[
+            ("name", L),
+            ("description", L),
+            ("icon", L),
+            ("color", L),
+            ("goal", L),
+            ("reminders", L),
+            ("order", L),
+            ("startDate", L),
+            ("archivedAt", L),
+            ("deletedAt", L),
+            ("checkins", E),
+            ("category", L),
+            ("mode", L),
+            ("joined", E),
+            ("kind", L),
+            ("often", L),
+            ("amount", L),
+            ("who", L),
+        ],
+    ),
+    (
+        "habitLog",
+        &[("habit", L), ("user", L), ("year", L), ("days", E)],
+    ),
+    (
+        "habitPrefs",
+        &[
+            ("habit", L),
+            ("reminders", L),
+            ("order", L),
+            ("category", L),
+            ("archivedAt", L),
+        ],
+    ),
+    (
+        "habitCategory",
+        &[("name", L), ("order", L), ("deletedAt", L)],
+    ),
+    (
+        "calendar",
+        &[
+            ("name", L),
+            ("color", L),
+            ("source", L),
+            ("hidden", L),
+            ("inToday", L),
+            ("viaServer", L),
+            ("order", L),
+            ("deletedAt", L),
+        ],
+    ),
+    (
+        "filter",
+        &[
+            ("name", L),
+            ("icon", L),
+            ("order", L),
+            ("rules", L),
+            ("deletedAt", L),
+        ],
+    ),
+    (
+        "template",
+        &[
+            ("name", L),
+            ("icon", L),
+            ("order", L),
+            ("content", L),
+            ("deletedAt", L),
+        ],
+    ),
+];
+
+type Strategies = &'static [(&'static str, Strategy)];
+
+/// No strategies: an entry's properties, all last-write-wins.
+const NONE: Strategies = &[];
+
+/// `MERGE_STRATEGIES[type]`.
+fn strategies_of(record_type: &str) -> Result<Strategies, MergeError> {
+    MERGE_STRATEGIES
+        .iter()
+        .find(|(t, _)| *t == record_type)
+        .map(|(_, s)| *s)
+        .ok_or_else(|| MergeError::UnknownType(record_type.to_owned()))
+}
+
+/// `strategies[name] ?? 'lww'`.
+fn strategy(strategies: Strategies, name: &str) -> Strategy {
+    strategies
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or(Strategy::Lww, |(_, s)| *s)
+}
+
+fn is_entries(strategies: Strategies, name: &str) -> bool {
+    strategy(strategies, name) == Strategy::Entries
+}
+
+/// `p.type`.
+fn type_of(p: &Obj) -> &str {
+    p.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+/// Key and log records have no stamped fields.
+fn is_whole(p: &Obj) -> bool {
+    matches!(type_of(p), "key" | "log")
+}
+
+fn t_of(s: &Obj) -> &str {
+    s.get("t").and_then(Value::as_str).unwrap_or("")
+}
+
+fn fields_of(s: &Obj) -> Result<&Obj, MergeError> {
+    match s.get("fields") {
+        Some(Value::Object(f)) => Ok(f),
+        _ => Err(MergeError::Malformed("fields is not an object")),
+    }
+}
+
+fn ts_of(s: &Obj) -> Option<&Obj> {
+    s.get("ts").and_then(Value::as_object)
+}
+
+fn object(v: &Value) -> Result<&Obj, MergeError> {
+    v.as_object()
+        .ok_or(MergeError::Malformed("entries are not objects"))
+}
+
+/// `a > b` on strings, as JS compares them.
+fn gt(a: &str, b: &str) -> bool {
+    cmp_utf16(a, b) == Ordering::Greater
+}
+
+/// `a === b` for JSON values: primitives by value; objects and arrays never (they're distinct
+/// references wherever merge.ts compares them, and where they aren't the result is the same).
+fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (None, None) | (Some(Value::Null), Some(Value::Null)) => true,
+        (Some(Value::Bool(x)), Some(Value::Bool(y))) => x == y,
+        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
+        (Some(Value::String(x)), Some(Value::String(y))) => x == y,
+        _ => false,
+    }
+}
+
+/// `canonicalJson(a) === canonicalJson(b)`, `undefined` included.
+fn canonical_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => canonical_json(x) == canonical_json(y),
+        _ => false,
+    }
+}
+
+/// `timeOf`: the time of a value, its `ts` or the record's `t`; '' for one never set.
+#[must_use]
+pub fn time_of(s: &Obj, name: &str) -> String {
+    let set = s
+        .get("fields")
+        .and_then(Value::as_object)
+        .is_some_and(|f| f.contains_key(name));
+    if !set {
+        return String::new();
+    }
+    ts_of(s)
+        .and_then(|ts| ts.get(name))
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| t_of(s))
+        .to_owned()
+}
+
+/// `oldProfileName`: the profile space a contact names the old way, if any.
+#[must_use]
+pub fn old_profile_name(p: &Obj) -> Option<String> {
+    let fields = p.get("fields").and_then(Value::as_object)?;
+    let profile = fields
+        .get("profile")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())?;
+    let apart = fields.get("profileApart");
+    let same = apart.and_then(Value::as_str) == Some(profile)
+        && time_of(p, "profile") == time_of(p, "profileApart");
+    (!same).then(|| profile.to_owned())
+}
+
+/// `stamp`: values with their times in stamped form; `t` is the most common time (the newest of
+/// those), `ts` the others.
+fn stamp(fields: Obj, times: &[(String, String)], fallback: &str) -> Obj {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for (_, time) in times {
+        match counts.iter_mut().find(|(t, _)| *t == time.as_str()) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((time, 1)),
+        }
+    }
+    let mut t = "";
+    let mut most = 0;
+    for (time, n) in counts {
+        if n > most || (n == most && gt(time, t)) {
+            t = time;
+            most = n;
+        }
+    }
+    if t.is_empty() {
+        t = fallback;
+    }
+    let mut ts = Obj::new();
+    for (name, time) in times {
+        if time != t {
+            ts.insert(name.clone(), Value::String(time.clone()));
+        }
+    }
+    js_order(&mut ts);
+    let mut fields = fields;
+    js_order(&mut fields);
+    let mut out = Obj::new();
+    out.insert("t".to_owned(), Value::String(t.to_owned()));
+    if !ts.is_empty() {
+        out.insert("ts".to_owned(), Value::Object(ts));
+    }
+    out.insert("fields".to_owned(), Value::Object(fields));
+    out
+}
+
+/// `{ ...rest, t, ts, fields }` with `rest` = `p` without `ts`: `t` and `fields` keep their
+/// places, `ts` goes last.
+fn with_stamped(p: &Obj, stamped: Obj) -> Obj {
+    let mut out = p.clone();
+    out.shift_remove("ts");
+    for (k, v) in stamped {
+        out.insert(k, v);
+    }
+    js_order(&mut out);
+    out
+}
+
+/// Fields that times are kept for, in order: a time-table insert that keeps a key's place.
+fn set_time(times: &mut Vec<(String, String)>, name: &str, time: String) {
+    match times.iter_mut().find(|(n, _)| n == name) {
+        Some((_, t)) => *t = time,
+        None => times.push((name.to_owned(), time)),
+    }
+}
+
+/// `normalizeStamped`: a record or entry in its stamped form, entries included.
+fn normalize_stamped(s: &Obj, strategies: Strategies) -> Result<Obj, MergeError> {
+    let mut fields = Obj::new();
+    let mut times = Vec::new();
+    for (name, value) in fields_of(s)? {
+        if is_entries(strategies, name) {
+            let mut entries = Obj::new();
+            for (id, e) in object(value)? {
+                entries.insert(
+                    id.clone(),
+                    Value::Object(normalize_stamped(object(e)?, NONE)?),
+                );
+            }
+            js_order(&mut entries);
+            fields.insert(name.clone(), Value::Object(entries));
+        } else {
+            fields.insert(name.clone(), value.clone());
+            times.push((name.clone(), time_of(s, name)));
+        }
+    }
+    Ok(stamp(fields, &times, t_of(s)))
+}
+
+/// `foldStart`: an item's `due` (the old name of `start`) folded into `start` when written later.
+fn fold_start(s: &Obj) -> Result<Obj, MergeError> {
+    let fields = fields_of(s)?;
+    let Some(value) = fields.get("due") else {
+        return Ok(s.clone());
+    };
+    let mut fields = fields.clone();
+    fields.shift_remove("due");
+    let mut ts = ts_of(s).cloned().unwrap_or_default();
+    let time = ts.shift_remove("due");
+    let time = time
+        .as_ref()
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| t_of(s))
+        .to_owned();
+    let mut out = Obj::new();
+    out.insert("t".to_owned(), s.get("t").cloned().unwrap_or(Value::Null));
+    if !(fields.contains_key("start") && !gt(&time, &time_of(s, "start"))) {
+        ts.insert("start".to_owned(), Value::String(time));
+        fields.insert("start".to_owned(), value.clone());
+    }
+    out.insert("ts".to_owned(), Value::Object(ts));
+    out.insert("fields".to_owned(), Value::Object(fields));
+    Ok(out)
+}
+
+/// `foldTemplateStarts`: a template's tasks with `start` only; a `due` there wins.
+fn fold_template_starts(fields: &Obj) -> Obj {
+    let tasks = fields
+        .get("content")
+        .and_then(Value::as_object)
+        .and_then(|c| c.get("tasks"))
+        .and_then(Value::as_array);
+    let has_due = |task: &Value| {
+        task.get("fields")
+            .and_then(Value::as_object)
+            .is_some_and(|f| f.contains_key("due"))
+    };
+    let Some(tasks) = tasks.filter(|tasks| tasks.iter().any(has_due)) else {
+        return fields.clone();
+    };
+    let tasks: Vec<Value> = tasks
+        .iter()
+        .map(|task| {
+            let (Some(t), Some(f)) = (
+                task.as_object(),
+                task.get("fields").and_then(Value::as_object),
+            ) else {
+                return task.clone();
+            };
+            let Some(start) = f.get("due") else {
+                return task.clone();
+            };
+            let mut f = f.clone();
+            let start = start.clone();
+            f.shift_remove("due");
+            f.insert("start".to_owned(), start);
+            let mut t = t.clone();
+            t.insert("fields".to_owned(), Value::Object(f));
+            Value::Object(t)
+        })
+        .collect();
+    let mut out = fields.clone();
+    if let Some(Value::Object(content)) = out.get_mut("content") {
+        content.insert("tasks".to_owned(), Value::Array(tasks));
+    }
+    out
+}
+
+/// `normalize`: a payload in its stamped form; writes and merges always produce it.
+///
+/// # Errors
+/// An unknown record type or a malformed `entries` field.
+pub fn normalize(p: &Obj) -> Result<Obj, MergeError> {
+    if is_whole(p) {
+        return Ok(p.clone());
+    }
+    let strategies = strategies_of(type_of(p))?;
+    let s = match type_of(p) {
+        "item" => fold_start(p)?,
+        "template" => {
+            let mut s = p.clone();
+            let fields = fold_template_starts(fields_of(p)?);
+            s.insert("fields".to_owned(), Value::Object(fields));
+            s
+        }
+        _ => p.clone(),
+    };
+    Ok(with_stamped(p, normalize_stamped(&s, strategies)?))
+}
+
+/// A value with its time (`Timed`); `None` is `undefined`.
+#[derive(Clone)]
+struct Timed<'v> {
+    value: Option<&'v Value>,
+    time: String,
+}
+
+/// A merged value: borrowed from a side, or a merged text.
+enum Won<'v> {
+    Side(Timed<'v>),
+    Text(String, String),
+}
+
+/// `lww`: last write wins, equal times by canonical JSON.
+fn lww<'v>(a: &Timed<'v>, b: &Timed<'v>) -> Timed<'v> {
+    if lww_picks_a(a, b) {
+        a.clone()
+    } else {
+        b.clone()
+    }
+}
+
+/// `max`: the larger number; anything else as last-write-wins.
+fn max<'v>(a: &Timed<'v>, b: &Timed<'v>) -> Timed<'v> {
+    if let (Some(Value::Number(x)), Some(Value::Number(y))) = (a.value, b.value) {
+        let (x, y) = (x.as_f64(), y.as_f64());
+        if x != y {
+            return if x > y { a.clone() } else { b.clone() };
+        }
+    }
+    lww(a, b)
+}
+
+/// `text`: a three-way merge against the synced base.
+fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
+    let Some(Value::String(base)) = base else {
+        return Won::Side(lww(a, b));
+    };
+    if strict_eq(a.value, b.value) {
+        return Won::Side(lww(a, b));
+    }
+    let is_base = |v: Option<&Value>| v.and_then(Value::as_str) == Some(base.as_str());
+    if is_base(a.value) {
+        return Won::Side(if !gt(&a.time, &b.time) {
+            b.clone()
+        } else {
+            a.clone()
+        });
+    }
+    if is_base(b.value) {
+        return Won::Side(if !gt(&b.time, &a.time) {
+            a.clone()
+        } else {
+            b.clone()
+        });
+    }
+    let (Some(Value::String(_)), Some(Value::String(_))) = (a.value, b.value) else {
+        return Won::Side(lww(a, b));
+    };
+    let newer = lww(a, b);
+    // `newer === b`: lww returns one of its arguments.
+    let newer_is_b = !lww_picks_a(a, b);
+    let (first, second) = if newer_is_b { (a, b) } else { (b, a) };
+    let (Some(Value::String(first)), Some(Value::String(second))) = (first.value, second.value)
+    else {
+        return Won::Side(newer);
+    };
+    Won::Text(merge_text(first, base, second), newer.time)
+}
+
+/// Whether `lww(a, b)` returns `a`.
+fn lww_picks_a(a: &Timed<'_>, b: &Timed<'_>) -> bool {
+    if a.time != b.time {
+        return gt(&a.time, &b.time);
+    }
+    match (a.value, b.value) {
+        (Some(x), Some(y)) => canonical_ge(x, y),
+        // `undefined >= …` is false in JS.
+        _ => false,
+    }
+}
+
+/// `mergeText`: two versions of a text that both changed from `base`, merged line by line
+/// (node-diff3, [`crate::diff3`]); where both changed the same lines, the older's come first.
+#[must_use]
+pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
+    if older == newer || older == base {
+        return newer.to_owned();
+    }
+    if newer == base {
+        return older.to_owned();
+    }
+    let a: Vec<&str> = older.split('\n').collect();
+    let o: Vec<&str> = base.split('\n').collect();
+    let b: Vec<&str> = newer.split('\n').collect();
+    let mut lines: Vec<&str> = Vec::new();
+    for block in diff3_merge(&a, &o, &b) {
+        match block {
+            Block::Ok(ok) => lines.extend(ok),
+            Block::Conflict { a, b, .. } => {
+                lines.extend(a);
+                lines.extend(b);
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+/// `mergeStamped`: two versions of a record or entry, value by value.
+fn merge_stamped(
+    a: &Obj,
+    b: &Obj,
+    strategies: Strategies,
+    base: Option<&Obj>,
+) -> Result<Obj, MergeError> {
+    let (fa, fb) = (fields_of(a)?, fields_of(b)?);
+    let mut fields = Obj::new();
+    let mut times: Vec<(String, String)> = Vec::new();
+    let names = fa.keys().chain(fb.keys().filter(|k| !fa.contains_key(*k)));
+    let empty = Obj::new();
+    for name in names {
+        let (x, y) = (fa.get(name), fb.get(name));
+        let strategy = strategy(strategies, name);
+        if strategy == Strategy::Entries {
+            let ea = x.map_or(Ok(&empty), object)?;
+            let eb = y.map_or(Ok(&empty), object)?;
+            let mut merged = Obj::new();
+            for id in ea.keys().chain(eb.keys().filter(|k| !ea.contains_key(*k))) {
+                let e = match (ea.get(id), eb.get(id)) {
+                    (Some(x), Some(y)) => merge_stamped(object(x)?, object(y)?, NONE, None)?,
+                    (Some(e), None) | (None, Some(e)) => normalize_stamped(object(e)?, NONE)?,
+                    (None, None) => continue,
+                };
+                merged.insert(id.clone(), Value::Object(e));
+            }
+            js_order(&mut merged);
+            fields.insert(name.clone(), Value::Object(merged));
+            continue;
+        }
+        let tx = Timed {
+            value: x,
+            time: time_of(a, name),
+        };
+        let ty = Timed {
+            value: y,
+            time: time_of(b, name),
+        };
+        // A text field missing from the synced base had its default, ''.
+        let empty_text = Value::String(String::new());
+        let was = base.map(|base| match base.get(name) {
+            None | Some(Value::Null) => &empty_text,
+            Some(v) => v,
+        });
+        let won = if x.is_none() {
+            Won::Side(ty)
+        } else if y.is_none() {
+            Won::Side(tx)
+        } else {
+            match strategy {
+                Strategy::Text => text(&tx, &ty, was),
+                Strategy::Max => Won::Side(max(&tx, &ty)),
+                _ => Won::Side(lww(&tx, &ty)),
+            }
+        };
+        let (value, time) = match won {
+            Won::Side(Timed { value, time }) => (value.cloned(), time),
+            Won::Text(text, time) => (Some(Value::String(text)), time),
+        };
+        if let Some(value) = value {
+            fields.insert(name.clone(), value);
+        }
+        set_time(&mut times, name, time);
+    }
+    let t = if gt(t_of(a), t_of(b)) {
+        t_of(a)
+    } else {
+        t_of(b)
+    };
+    Ok(stamp(fields, &times, t))
+}
+
+/// `mergeEntry`: two versions of an entry (a checklist line, an attachment), property by property.
+///
+/// # Errors
+/// A malformed entry.
+pub fn merge_entry(a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
+    merge_stamped(a, b, NONE, None)
+}
+
+/// `maxT`: the newest HLC timestamp in a payload.
+///
+/// # Errors
+/// An unknown record type or a malformed `entries` field.
+pub fn max_t(p: &Obj) -> Result<String, MergeError> {
+    if is_whole(p) {
+        return Ok(t_of(p).to_owned());
+    }
+    newest(p, strategies_of(type_of(p))?)
+}
+
+fn newest(s: &Obj, strategies: Strategies) -> Result<String, MergeError> {
+    let mut max = t_of(s).to_owned();
+    for time in ts_of(s)
+        .into_iter()
+        .flat_map(|ts| ts.values())
+        .filter_map(Value::as_str)
+    {
+        if gt(time, &max) {
+            max = time.to_owned();
+        }
+    }
+    for (name, value) in fields_of(s)? {
+        if is_entries(strategies, name) && truthy(value) {
+            for e in object(value)?.values() {
+                let m = newest(object(e)?, NONE)?;
+                if gt(&m, &max) {
+                    max = m;
+                }
+            }
+        }
+    }
+    Ok(max)
+}
+
+/// JS truthiness of a JSON value.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// `mergePayloads`: two versions of a record, field by field. Commutative, associative and
+/// idempotent; `base` is the version both started from (for `text` fields).
+///
+/// # Errors
+/// Different record types, an unknown one, or a malformed `entries` field.
+pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, MergeError> {
+    if type_of(a) != type_of(b) {
+        return Err(MergeError::DifferentTypes);
+    }
+    if type_of(a) == "log" {
+        let len = |p: &Obj| {
+            p.get("entries")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len)
+        };
+        if len(a) != len(b) {
+            return Ok(if len(a) > len(b) { a } else { b }.clone());
+        }
+    }
+    let (va, vb) = (Value::Object(a.clone()), Value::Object(b.clone()));
+    if is_whole(a) {
+        return Ok(if canonical_ge(&va, &vb) { a } else { b }.clone());
+    }
+    let base_fields = base
+        .filter(|base| type_of(base) == type_of(a))
+        .and_then(|base| base.get("fields"))
+        .and_then(Value::as_object);
+    let mut merged = merge_stamped(a, b, strategies_of(type_of(a))?, base_fields)?;
+    if type_of(a) == "contact" {
+        merged = verified_with_key(merged, a, b)?;
+    }
+    let (ta, tb) = (max_t(a)?, max_t(b)?);
+    let top = if ta != tb {
+        if gt(&ta, &tb) { a } else { b }
+    } else if canonical_ge(&va, &vb) {
+        a
+    } else {
+        b
+    };
+    normalize(&with_stamped(top, merged))
+}
+
+/// `verifiedWithKey`: a contact's `verified` comes from the side whose key won.
+fn verified_with_key(merged: Obj, a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
+    let (fa, fb, fm) = (fields_of(a)?, fields_of(b)?, fields_of(&merged)?);
+    if strict_eq(fa.get("publicKey"), fb.get("publicKey")) {
+        return Ok(merged);
+    }
+    let from = if strict_eq(fm.get("publicKey"), fa.get("publicKey")) {
+        a
+    } else {
+        b
+    };
+    let mut fields = fm.clone();
+    // `times[name] = …` in TS: for `__proto__` that's the prototype setter, so its time is lost.
+    let mut times: Vec<(String, String)> = fields
+        .keys()
+        .filter(|name| name.as_str() != "__proto__")
+        .map(|name| (name.clone(), time_of(&merged, name)))
+        .collect();
+    match fields_of(from)?.get("verified") {
+        None => {
+            fields.shift_remove("verified");
+            times.retain(|(n, _)| n != "verified");
+        }
+        Some(v) => {
+            fields.insert("verified".to_owned(), v.clone());
+            set_time(&mut times, "verified", time_of(from, "verified"));
+        }
+    }
+    Ok(stamp(fields, &times, t_of(&merged)))
+}
+
+/// `MOVES_ON`: a repeating task's values that move on to the next occurrence together.
+const MOVES_ON: [&str; 4] = ["occurrence", "start", "deadline", "repeatEnd"];
+
+/// `keepMovedOn`: after merging two versions of a repeating task, sets the values of the one that
+/// had moved on further back, stamped newer (`clock`, called only then).
+///
+/// # Errors
+/// A malformed payload.
+#[expect(clippy::float_cmp, reason = "JS `===` on the occurrence counts")]
+pub fn keep_moved_on<N: FnMut(&str) -> String>(
+    merged: Obj,
+    a: &Obj,
+    b: &Obj,
+    clock: impl FnOnce() -> N,
+) -> Result<Obj, MergeError> {
+    if type_of(&merged) != "item" || type_of(a) != "item" || type_of(b) != "item" {
+        return Ok(merged);
+    }
+    let occurrence = |p: &Obj| -> Result<f64, MergeError> {
+        Ok(fields_of(p)?
+            .get("occurrence")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0))
+    };
+    let (ca, cb) = (occurrence(a)?, occurrence(b)?);
+    if ca == cb {
+        return Ok(merged);
+    }
+    let ahead = fields_of(if ca > cb { a } else { b })?;
+    let fields = fields_of(&merged)?;
+    let mut changes: Vec<(String, Option<Value>)> = MOVES_ON
+        .iter()
+        .filter_map(|name| {
+            let v = ahead.get(*name)?;
+            (!canonical_eq(Some(v), fields.get(*name)))
+                .then(|| ((*name).to_owned(), Some(v.clone())))
+        })
+        .collect();
+    // Only the rule's day of month comes back.
+    if let (Some(Value::Object(ar)), Some(Value::Object(mr))) =
+        (ahead.get("repeat"), fields.get("repeat"))
+        && !strict_eq(ar.get("day"), mr.get("day"))
+    {
+        let rest = |r: &Obj| {
+            let mut r = r.clone();
+            r.shift_remove("day");
+            canonical_json(&Value::Object(r))
+        };
+        if rest(ar) == rest(mr) {
+            changes.push(("repeat".to_owned(), Some(Value::Object(ar.clone()))));
+        }
+    }
+    if changes.is_empty() {
+        return Ok(merged);
+    }
+    let mut next = clock();
+    set_fields(&merged, &changes, &mut next)
+}
+
+/// `setStamped`.
+fn set_stamped(
+    s: &Obj,
+    changes: &[(String, Option<Value>)],
+    next: &mut dyn FnMut(&str) -> String,
+    strategies: Strategies,
+) -> Result<Obj, MergeError> {
+    // TS takes an object: a name once, the last value, in the place of the first.
+    let mut unique: Vec<(&String, &Option<Value>)> = Vec::new();
+    for (name, value) in changes {
+        match unique.iter_mut().find(|(n, _)| *n == name) {
+            Some(slot) => slot.1 = value,
+            None => unique.push((name, value)),
+        }
+    }
+    let mut fields = fields_of(s)?.clone();
+    let mut changed: Vec<(String, String)> = Vec::new();
+    // TS reads `fields[name]`: without an own `__proto__`, that's `Object.prototype`, as JSON `{}`.
+    let prototype = Value::Object(Map::new());
+    for (name, value) in unique {
+        let current = fields
+            .get(name)
+            .or_else(|| (name == "__proto__").then_some(&prototype));
+        if canonical_eq(current, value.as_ref()) {
+            continue;
+        }
+        if !is_entries(strategies, name) {
+            let time = next(&time_of(s, name));
+            set_time(&mut changed, name, time);
+        }
+        match value {
+            None => {
+                fields.shift_remove(name);
+            }
+            Some(v) => {
+                fields.insert(name.clone(), v.clone());
+            }
+        }
+    }
+    let times: Vec<(String, String)> = fields
+        .keys()
+        .filter(|name| !is_entries(strategies, name))
+        .map(|name| {
+            let time = changed
+                .iter()
+                .find(|(n, _)| n == name)
+                .map_or_else(|| time_of(s, name), |(_, t)| t.clone());
+            (name.clone(), time)
+        })
+        .collect();
+    Ok(with_stamped(s, stamp(fields, &times, t_of(s))))
+}
+
+/// `setFields`: sets values of a record with fresh times from `next` (given the value's previous
+/// time, '' if none); unchanged values are skipped, `None` removes one.
+///
+/// # Errors
+/// An unknown record type or a payload without fields.
+pub fn set_fields(
+    p: &Obj,
+    changes: &[(String, Option<Value>)],
+    next: &mut dyn FnMut(&str) -> String,
+) -> Result<Obj, MergeError> {
+    set_stamped(p, changes, next, strategies_of(type_of(p))?)
+}
+
+/// `setEntry`: [`set_fields`] for an entry.
+///
+/// # Errors
+/// An entry without fields.
+pub fn set_entry(
+    e: &Obj,
+    changes: &[(String, Option<Value>)],
+    next: &mut dyn FnMut(&str) -> String,
+) -> Result<Obj, MergeError> {
+    set_stamped(e, changes, next, NONE)
+}
+
+/// `mergeBase`: what a record keeps of its last synced version (its `text` fields, `t` the
+/// newest time in it).
+///
+/// # Errors
+/// An unknown record type or a malformed `entries` field.
+pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
+    if is_whole(p) {
+        return Ok(p.clone());
+    }
+    let strategies = strategies_of(type_of(p))?;
+    let fields: Obj = fields_of(p)?
+        .iter()
+        .filter(|(k, _)| strategy(strategies, k) == Strategy::Text)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut out = p.clone();
+    out.shift_remove("ts");
+    out.insert("t".to_owned(), Value::String(max_t(p)?));
+    out.insert("fields".to_owned(), Value::Object(fields));
+    Ok(out)
+}
+
+/// `payloadsEqual`.
+#[must_use]
+pub fn payloads_equal(a: &Obj, b: &Obj) -> bool {
+    canonical_json(&Value::Object(a.clone())) == canonical_json(&Value::Object(b.clone()))
+}

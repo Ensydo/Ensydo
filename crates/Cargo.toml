@@ -46,6 +46,8 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 data-encoding = "2.11.1"
 # Passphrases are NFKC-normalized before Argon2id, as String.prototype.normalize.
 unicode-normalization = "0.1.26"
+# ECMAScript Number#toString (ties to even, as JS writes numbers in JSON): merge parity.
+ryu-js = { version = "1.0.4", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

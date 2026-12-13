@@ -9,9 +9,12 @@
 //! The shell hands in time and randomness ([`random::Random`]); nothing here reads a clock or the
 //! OS's random source.
 
+pub mod diff3;
 pub mod encoding;
 pub mod ids;
+pub mod js;
 pub mod keys;
 pub mod legacy_labels;
+pub mod merge;
 pub mod random;
 pub mod sodium;
