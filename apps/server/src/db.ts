@@ -5,8 +5,28 @@ import { traceQueries } from './db-trace';
 
 export type Sql = postgres.Sql;
 
-export function connect(url: string): Sql {
+/**
+ * TLS to the database checked against `ca` (DATABASE_CA, PEM), as libpq does with a root
+ * certificate: the chain always, the host name too with `sslmode=verify-full` in the URL. Without
+ * a CA the URL's sslmode alone decides (`require` encrypts but takes any certificate).
+ */
+export function databaseTls(url: string, ca: string | undefined) {
+  if (!ca) return undefined;
+  let mode: string | null = null;
+  try {
+    mode = new URL(url).searchParams.get('sslmode');
+  } catch {
+    // Not a URL (a bare connection string): the chain check alone.
+  }
+  return mode === 'verify-full'
+    ? { ca, rejectUnauthorized: true }
+    : { ca, rejectUnauthorized: true, checkServerIdentity: () => undefined };
+}
+
+export function connect(url: string, ca?: string): Sql {
+  const ssl = databaseTls(url, ca);
   const sql = postgres(url, {
+    ...(ssl ? { ssl } : {}),
     onnotice: () => {},
     // bigint (seq) as a JS number; safe up to 2^53.
     types: {

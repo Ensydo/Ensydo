@@ -14,6 +14,8 @@ import type { FcmConfig } from './wake';
  */
 export interface Config {
   databaseUrl: string;
+  /** DATABASE_CA: the database's TLS certificate (PEM) to check its connections against. */
+  databaseCa?: string;
   /** Public URL of the app, e.g. https://app.ensydo.com. */
   appUrl: URL;
   /**
@@ -435,6 +437,17 @@ function envFlag(env: Record<string, string | undefined>, name: string, fallback
   throw new ConfigError(`${name} must be true or false: ${env[name]}`);
 }
 
+/** DATABASE_CA, when set: one or more PEM certificates. */
+export function databaseCaOf(env: Env): string | undefined {
+  const ca = env.DATABASE_CA?.trim();
+  if (!ca) return undefined;
+  if (
+    !/^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----$/.test(ca.replace(/\r/g, ''))
+  )
+    throw new ConfigError('DATABASE_CA must be a PEM certificate (-----BEGIN CERTIFICATE----- …)');
+  return ca;
+}
+
 export function loadConfig(raw: Env = process.env): Config {
   const { env } = appEnv(raw);
   hostedProfile(env);
@@ -483,6 +496,7 @@ export function loadConfig(raw: Env = process.env): Config {
     throw new ConfigError(`VAPID_SUBJECT must be a mailto: or https: URL: ${env.VAPID_SUBJECT}`);
   return withTrialQuota({
     databaseUrl: env.DATABASE_URL!,
+    databaseCa: databaseCaOf(env),
     appUrl,
     vapidSubject,
     passwordSignup: signupValue('PASSWORD_SIGNUP', env.PASSWORD_SIGNUP),

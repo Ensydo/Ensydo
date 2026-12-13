@@ -34,6 +34,12 @@ export const ENV_REFERENCE: EnvGroup[] = [
           'Postgres connection URL, e.g. `postgres://ensydo:secret@db:5432/ensydo`. The example compose file builds it from `POSTGRES_PASSWORD`.',
       },
       {
+        names: ['ENSYDO_DATABASE_CA'],
+        required: 'no',
+        description:
+          'The database server’s TLS certificate or its CA (PEM), for a database reached over a network: connections are then checked against it, the host name too with `sslmode=verify-full` in `DATABASE_URL`. Without it `sslmode=require` encrypts but accepts any certificate.',
+      },
+      {
         names: ['ENSYDO_DATA_KEY'],
         required: 'yes',
         description:

@@ -56,7 +56,7 @@ if (config.files) {
 const telemetry =
   config.telemetry && startTelemetry(config.telemetry, appSetting('VERSION') ?? 'dev');
 
-const sql = connect(config.databaseUrl);
+const sql = connect(config.databaseUrl, config.databaseCa);
 // Two migrations with one number (parallel branches): refuse to start rather than skip one. The
 // dump before migrating is the deployment's (self-hosting docs, "Backups").
 if (config.migrateOnStart) {
