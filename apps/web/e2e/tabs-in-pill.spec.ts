@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { setUp, test, touchAgain } from './helpers';
 
 /**
- * History's (and Updates') tabs once the view is scrolled (lib/islands.ts tabsInPill,
+ * Updates' (and History's) tabs once the view is scrolled (lib/islands.ts tabsInPill,
  * routes/islands.css): the header's pill takes them in, one glass pill, so the rows no longer run
  * under bare tabs. Phones: right under the pill's row; desktops: in its row, right of the title.
  * They still switch the view from there, and back at the top they sit under the header again.
@@ -23,7 +23,7 @@ const boxes = (page: Page) =>
     const header = document.querySelector<HTMLElement>(
       '[data-list-pane] > [data-page-top] > header',
     )!;
-    const list = document.querySelector('[data-testid=history-tabs]')!.getBoundingClientRect();
+    const list = document.querySelector('[data-testid=updates-tabs]')!.getBoundingClientRect();
     // The pill is the header's ::before: its place in the header, less its counter-move
     const h = header.getBoundingClientRect();
     const cs = getComputedStyle(header, '::before');
@@ -72,7 +72,7 @@ const settled = (page: Page) =>
   );
 
 for (const phone of [false, true])
-  test(`${phone ? 'phone' : 'desktop'}: History's tabs go into the header's pill once scrolled`, async ({
+  test(`${phone ? 'phone' : 'desktop'}: Updates' tabs go into the header's pill once scrolled`, async ({
     browser,
   }) => {
     const ctx = await browser.newContext(
@@ -112,14 +112,14 @@ for (const phone of [false, true])
       expect(list.bottom).toBeGreaterThan(title.top);
     }
     // What's at a tab's middle is that tab (the pill and the header don't cover it)
-    const completed = a.getByTestId('history-tab-completed');
-    const at = (await completed.boundingBox())!;
+    const reminders = a.getByTestId('updates-tab-reminders');
+    const at = (await reminders.boundingBox())!;
     const hit = await a.evaluate(
       ([x, y]) =>
         document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'),
       [at.x + at.width / 2, at.y + at.height / 2],
     );
-    expect(hit).toBe('history-tab-completed');
+    expect(hit).toBe('updates-tab-reminders');
 
     // Back at the top: under the header again (how the pill fades out round them going back is
     // motion:check's, tabs-pill)
@@ -136,9 +136,9 @@ for (const phone of [false, true])
     // They switch the view from inside the pill too
     await scrollTo(a, 400);
     await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
-    if (phone) await completed.tap();
-    else await completed.click();
-    await expect(completed).toHaveAttribute('data-state', 'active');
-    await expect(a).toHaveURL(/\/completed/);
+    if (phone) await reminders.tap();
+    else await reminders.click();
+    await expect(reminders).toHaveAttribute('data-state', 'active');
+    await expect(a).toHaveURL(/\/reminders/);
     await ctx.close();
   });
