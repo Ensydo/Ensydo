@@ -52,6 +52,15 @@ ryu-js = { version = "1.0.4", default-features = false }
 zlib-rs = { version = "0.6.9", default-features = false, features = ["rust-allocator"] }
 # Insertion-ordered maps and sets, as JS's Map and Set iterate (the sync engine); serde_json's already.
 indexmap = { version = "2.15.0", default-features = false, features = ["std", "serde"] }
+# Quick add (ensydo-kernel quickadd): chrono-node's patterns need lookarounds, which `regex`
+# lacks; built on regex-automata, without its default features or Unicode tables.
+fancy-regex = { version = "0.21.0", default-features = false }
+# fancy-regex's parser: only the Unicode tables JS patterns use, case folding for `i` and
+# general categories for `\p{L}` (the full set costs ~40 KB gzipped in WASM).
+regex-syntax = { version = "0.8.10", default-features = false, features = ["unicode-case", "unicode-gencat"] }
+# Time zone offsets from the IANA database, for native hosts and the kernel's tests only (the
+# web asks the host's Intl, so no zone data goes into the WASM).
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # The WASM shim (ensydo-wasm): the kernel under the TS core's API in JS, its values as JS
 # objects with TS types, so the core's vitest tests run against Rust.
 wasm-bindgen = "0.2.130"

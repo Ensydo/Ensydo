@@ -19,6 +19,7 @@ pub mod keys;
 pub mod legacy_labels;
 pub mod merge;
 pub mod moved;
+pub mod quickadd;
 pub mod random;
 pub mod record_crypto;
 pub mod rekey;

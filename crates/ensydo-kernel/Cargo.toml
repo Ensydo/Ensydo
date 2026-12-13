@@ -26,6 +26,16 @@ unicode-normalization.workspace = true
 ryu-js.workspace = true
 zlib-rs.workspace = true
 indexmap.workspace = true
+fancy-regex.workspace = true
+regex-syntax.workspace = true
+jiff = { workspace = true, optional = true, features = ["tz-system", "tzdb-zoneinfo"] }
+
+[features]
+# Time zones from the system's IANA database (`quickadd::tzdb`), for native hosts.
+jiff-zone = ["dep:jiff"]
+
+[dev-dependencies]
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 
 [lints]
 workspace = true
