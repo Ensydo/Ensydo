@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: api-${{ github.ref }}
+  # The night's run has its own group, so a merge at that hour doesn't cancel it.
+  group: api-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -22,6 +23,10 @@ on:
       - 'packages/core/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
+      - 'dev/stack-logs.sh'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
       - '.github/workflows/api.yml'
   pull_request:
     branches:
@@ -31,6 +36,10 @@ on:
       - 'packages/core/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
+      - 'dev/stack-logs.sh'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
       - '.github/workflows/api.yml'
   schedule:
     - cron: '17 2 * * *'
