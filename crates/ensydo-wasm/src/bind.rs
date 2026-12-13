@@ -1,14 +1,20 @@
 //! The bindings of the kernel's modules, one file per TS module (crates/AGENTS.md, "The WASM
 //! shim"), so the slices that port different modules don't touch the same lines.
 
+mod cold_path;
 mod encoding;
+mod file_types;
 mod history;
 mod ids;
 mod keys;
 mod legacy_labels;
+mod links;
 mod merge;
 mod moved;
 mod record_crypto;
 mod rekey;
+mod repeat;
 mod schema;
 mod sync;
+mod task_tree;
+mod view;
