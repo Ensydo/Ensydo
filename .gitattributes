@@ -1,0 +1,2 @@
+# The Rust types' fixtures are compared byte for byte (crates/AGENTS.md)
+crates/ensydo-types/fixtures/** -text

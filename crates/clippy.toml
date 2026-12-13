@@ -1,0 +1,39 @@
+# The core is deterministic and pure (AGENTS.md): the shell hands it the time, randomness and
+# storage, so the same inputs give the same output on every platform and in replayed tests.
+msrv = "1.100"
+
+# Tests may unwrap: a panic there is a failed test, not a crash in someone's app.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "the clock is an input: take the time from the shell" },
+  { path = "std::time::Instant::now", reason = "the clock is an input: take the time from the shell" },
+  { path = "std::env::var", reason = "the environment differs per machine: take settings as inputs" },
+  { path = "std::env::var_os", reason = "the environment differs per machine: take settings as inputs" },
+  { path = "std::fs::read", reason = "the core does no IO: the shell reads and passes bytes" },
+  { path = "std::fs::read_to_string", reason = "the core does no IO: the shell reads and passes bytes" },
+  { path = "std::fs::read_dir", reason = "the core does no IO: the shell reads and passes bytes" },
+  { path = "std::fs::write", reason = "the core does no IO: return an effect for the shell" },
+  { path = "std::fs::remove_file", reason = "the core does no IO: return an effect for the shell" },
+  { path = "std::fs::create_dir_all", reason = "the core does no IO: return an effect for the shell" },
+  { path = "rand::thread_rng", reason = "randomness is an input: take bytes or a seeded RNG from the shell", allow-invalid = true },
+  { path = "rand::rng", reason = "randomness is an input: take bytes or a seeded RNG from the shell", allow-invalid = true },
+  { path = "rand::random", reason = "randomness is an input: take bytes or a seeded RNG from the shell", allow-invalid = true },
+  { path = "getrandom::getrandom", reason = "randomness is an input: take bytes from the shell", allow-invalid = true },
+  { path = "getrandom::fill", reason = "randomness is an input: take bytes from the shell", allow-invalid = true },
+]
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "random iteration order makes output differ between runs: use BTreeMap" },
+  { path = "std::collections::HashSet", reason = "random iteration order makes output differ between runs: use BTreeSet" },
+  { path = "std::time::Instant", reason = "the clock is an input: take the time from the shell" },
+  { path = "std::fs::File", reason = "the core does no IO: the shell reads and passes bytes" },
+  { path = "std::fs::OpenOptions", reason = "the core does no IO: the shell reads and passes bytes" },
+  { path = "std::net::TcpStream", reason = "the core does no IO: return an effect for the shell" },
+  { path = "std::net::TcpListener", reason = "the core does no IO: return an effect for the shell" },
+  { path = "std::net::UdpSocket", reason = "the core does no IO: return an effect for the shell" },
+  { path = "std::process::Command", reason = "the core runs no processes" },
+]

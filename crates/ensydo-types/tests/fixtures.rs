@@ -1,0 +1,132 @@
+//! The fixtures TS writes (`packages/core/src/rust-fixtures.test.ts`) parse and come back byte
+//! for byte. A file's name says its type: `<type>.<case>.<json|msgpack>`.
+
+use std::path::PathBuf;
+
+use ensydo_types::keys::{KeysResponse, LoginParams};
+use ensydo_types::payload::{PAYLOAD_TYPES, Payload, parse_payload};
+use ensydo_types::protocol::{
+    ForgetRequest, ForgetResponse, PullRequest, PullResponse, PushRequest, PushResponse,
+};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+type Error = Box<dyn std::error::Error>;
+
+fn json<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(serde_json::to_vec(&serde_json::from_slice::<T>(bytes)?)?)
+}
+
+fn msgpack<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(rmp_serde::to_vec_named(&rmp_serde::from_slice::<T>(
+        bytes,
+    )?)?)
+}
+
+/// Parses a fixture as its type and writes it again.
+fn round_trip(name: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+    let kind = name.split('.').next().unwrap_or_default();
+    match kind {
+        "payload" => Ok(serde_json::to_vec(&parse_payload(std::str::from_utf8(
+            bytes,
+        )?)?)?),
+        "KeysResponse" => json::<KeysResponse>(bytes),
+        "LoginParams" => json::<LoginParams>(bytes),
+        "PullRequest" => msgpack::<PullRequest>(bytes),
+        "PullResponse" => msgpack::<PullResponse>(bytes),
+        "PushRequest" => msgpack::<PushRequest>(bytes),
+        "PushResponse" => msgpack::<PushResponse>(bytes),
+        "ForgetRequest" => msgpack::<ForgetRequest>(bytes),
+        "ForgetResponse" => msgpack::<ForgetResponse>(bytes),
+        _ => Err(format!("no type for fixture {name}: add it to round_trip").into()),
+    }
+}
+
+#[expect(clippy::disallowed_methods, reason = "a test reads its fixture files")]
+fn read_fixtures() -> std::io::Result<Vec<(String, Vec<u8>)>> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let mut out = Vec::new();
+    for kind in ["json", "msgpack"] {
+        for entry in std::fs::read_dir(dir.join(kind))? {
+            let path = entry?.path();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            out.push((name, std::fs::read(&path)?));
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn shown(name: &str, bytes: &[u8]) -> String {
+    if name.ends_with(".json") {
+        String::from_utf8_lossy(bytes).into_owned()
+    } else {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+#[test]
+fn every_fixture_comes_back_byte_for_byte() {
+    let all = read_fixtures().unwrap();
+    assert!(
+        all.len() > 60,
+        "the fixtures are missing: run the TS test with UPDATE_RUST_FIXTURES=1"
+    );
+    let mut wrong = Vec::new();
+    for (name, bytes) in &all {
+        match round_trip(name, bytes) {
+            Ok(out) if out == *bytes => {}
+            Ok(out) => wrong.push(format!(
+                "{name}\n  TS:   {}\n  Rust: {}",
+                shown(name, bytes),
+                shown(name, &out)
+            )),
+            Err(e) => wrong.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn every_payload_type_has_a_fixture() {
+    let all = read_fixtures().unwrap();
+    let missing: Vec<_> = PAYLOAD_TYPES
+        .iter()
+        .filter(|t| {
+            !all.iter().any(|(name, bytes)| {
+                name.starts_with("payload.")
+                    && serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["type"] == **t
+            })
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "payload types without a fixture: {missing:?}"
+    );
+}
+
+/// The check above can fail: a payload whose keys came in another order is written in the
+/// schema's order, unknown keys last.
+#[test]
+fn key_order_counts() {
+    let swapped =
+        r#"{"type":"list","schema":4,"t":"x","fields":{"later":1,"order":"a","name":"n"}}"#;
+    let out = serde_json::to_string(&parse_payload(swapped).unwrap()).unwrap();
+    assert_eq!(
+        out,
+        r#"{"type":"list","schema":4,"t":"x","fields":{"name":"n","order":"a","later":1}}"#
+    );
+}
+
+#[test]
+fn payload_enum_reads_what_parse_payload_reads() {
+    for (name, bytes) in read_fixtures().unwrap() {
+        if name.starts_with("payload.") {
+            let typed: Payload = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(serde_json::to_vec(&typed).unwrap(), bytes, "{name}");
+        }
+    }
+}
