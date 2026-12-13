@@ -57,4 +57,20 @@ describe('style cost', () => {
     });
     expect(found).toEqual([]);
   });
+
+  // A `:has()` over a row's own parts (its title, details, description) is in every row: Chrome
+  // tied each row's details to it and restyled them all on any click in the list, ~3,000 elements
+  // per interaction on a 300-card board (2nbjFpRo, e2e-perf/big-list-cost.spec.ts). Mark the row
+  // with an attribute from its own state instead (TaskRow's `data-described`).
+  it('uses no :has() over a row’s parts', () => {
+    const src = join(import.meta.dirname, '..');
+    const found = sources(src).flatMap((file) =>
+      [
+        ...readFileSync(file, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .matchAll(/:has\([^)]*task-(?:description|meta|title)[^)]*\)/g),
+      ].map((m) => `${file.slice(src.length + 1)}: ${m[0]}`),
+    );
+    expect(found).toEqual([]);
+  });
 });

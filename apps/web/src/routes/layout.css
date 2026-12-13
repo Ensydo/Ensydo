@@ -490,9 +490,10 @@ html[data-text='large'] {
   order: 2;
 }
 /* A notebook's and the Notes view's notes (GiCPzQ4c): their details (the list's chip, tags) a
-   step apart from their text, so the two don't read as one block. */
-[data-details-own-line][data-details-below]:has(> [data-testid='task-description'])
-  > [data-testid='task-meta'] {
+   step apart from their text, so the two don't read as one block. `data-described` (TaskRow), not
+   :has() over the description: Chrome restyled every row's details through that on any click in
+   a big list or board (2nbjFpRo, style-cost.test.ts). */
+[data-details-own-line][data-details-below][data-described] > [data-testid='task-meta'] {
   margin-top: 0.375rem;
 }
 /* Details kept in the title's row (details-place.ts `placing.mode`, only /dev/row-wrap tries them):
