@@ -1,0 +1,162 @@
+/**
+ * The shim's Vite plugin (crates/AGENTS.md, "The WASM shim"): `packages/core`'s tests import the
+ * core's modules as usual, and get each export from the Rust kernel (ensydo-wasm, named
+ * `<module>__<export>`) where it's ported, or a stub that throws "not ported" where it isn't.
+ *
+ * Only what a test file (or a test helper, HELPERS) imports is swapped. The modules a stand-in
+ * imports keep importing the real TS, which is what non-function exports (constants, schemas)
+ * come from: data, not behaviour. SHELL lists what stays TS for the tests: what the shell, not
+ * the kernel, does in the end (the server stand-in, storage, loading libsodium).
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import type { Plugin } from 'vitest/config';
+
+const here = dirname(fileURLToPath(import.meta.url));
+/** packages/core/src */
+export const coreSrc = resolve(here, '../../../packages/core/src');
+const runtime = resolve(here, 'runtime.ts');
+
+/** Test code that isn't in a `.test.ts` file: not swapped, and what it imports is. */
+const HELPERS = [/^test-world\.ts$/, /^fuzz\.ts$/, /^sync\/storage-cases\.ts$/, /^rust-fixtures\//];
+/** Modules, or `module#export`s, that stay TS: the shell's part, or the test's stand-ins. */
+const SHELL = [/^sodium\.ts$/, /^sync\/fake-server\.ts$/, /^sync\/storage\.ts#MemoryStorage$/];
+
+/**
+ * Test files whose subject stays TS (SHELL) or that only write fixtures: not run on the shim, and
+ * not counted in its pass share.
+ */
+export const NOT_KERNEL_TESTS = [
+  'sync/fake-server.test.ts',
+  'sync/storage.test.ts',
+  'rust-fixtures.test.ts',
+  'rust-kernel-fixtures.test.ts',
+  'rust-merge-fixtures.test.ts',
+  'rust-record-fixtures.test.ts',
+];
+
+const REAL = 'ensydo-real:';
+const STUB = '\0ensydo-shim:';
+
+const rel = (file: string) => relative(coreSrc, file).replaceAll('\\', '/');
+const isCore = (file: string) =>
+  file.startsWith(`${coreSrc}/`) && file.endsWith('.ts') && !file.endsWith('.d.ts');
+const isTest = (file: string) =>
+  file.endsWith('.test.ts') || HELPERS.some((re) => re.test(rel(file)));
+const isShell = (module: string, name?: string) =>
+  SHELL.some((re) => re.test(module) || (name !== undefined && re.test(`${module}#${name}`)));
+
+/** The JS name of a module's export in ensydo-wasm: `sync/engine.ts` `applyPush` → `sync_engine__applyPush`. */
+export const portName = (module: string, name: string) =>
+  `${module.replace(/\.ts$/, '').replace(/[/-]/g, '_')}__${name}`;
+
+interface Exports {
+  /** Value exports declared or imported in the module itself */
+  own: string[];
+  /** `export … from` statements, as written */
+  from: string[];
+}
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
+  ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some((m) => m.kind === kind);
+
+/** A module's value exports (types left out), read from its source. */
+export function exportsOf(file: string): Exports {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+  const own: string[] = [];
+  const from: string[] = [];
+  const types = new Set<string>();
+  for (const s of source.statements)
+    if (ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) types.add(s.name.text);
+  for (const s of source.statements) {
+    if (ts.isExportDeclaration(s)) {
+      if (s.isTypeOnly) continue;
+      if (s.moduleSpecifier) {
+        // Written again as JS: without the type-only names.
+        const spec = s.moduleSpecifier.getText(source);
+        const clause = s.exportClause;
+        if (!clause) from.push(`export * from ${spec};`);
+        else if (ts.isNamespaceExport(clause))
+          from.push(`export * as ${clause.name.getText(source)} from ${spec};`);
+        else {
+          const names = clause.elements
+            .filter((e) => !e.isTypeOnly)
+            .map(
+              (e) =>
+                (e.propertyName ? `${e.propertyName.getText(source)} as ` : '') +
+                e.name.getText(source),
+            );
+          if (names.length) from.push(`export { ${names.join(', ')} } from ${spec};`);
+        }
+        continue;
+      }
+      if (s.exportClause && ts.isNamedExports(s.exportClause))
+        for (const e of s.exportClause.elements)
+          if (!e.isTypeOnly && !types.has((e.propertyName ?? e.name).getText(source)))
+            own.push(e.name.getText(source));
+      continue;
+    }
+    if (ts.isExportAssignment(s)) {
+      own.push('default');
+      continue;
+    }
+    if (
+      !hasModifier(s, ts.SyntaxKind.ExportKeyword) ||
+      hasModifier(s, ts.SyntaxKind.DeclareKeyword)
+    )
+      continue;
+    const name = hasModifier(s, ts.SyntaxKind.DefaultKeyword) ? 'default' : undefined;
+    if (ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s))
+      own.push(name ?? s.name!.text);
+    else if (ts.isVariableStatement(s))
+      for (const d of s.declarationList.declarations)
+        if (ts.isIdentifier(d.name)) own.push(d.name.text);
+        else throw new Error(`${rel(file)}: destructured exports aren't supported by the shim`);
+  }
+  return { own: [...new Set(own)], from };
+}
+
+/** The stand-in for a core module: each export from the WASM, the real TS, or a stub. */
+function standIn(file: string): string {
+  const module = rel(file);
+  const { own, from } = exportsOf(file);
+  const lines = [
+    `import { port } from ${JSON.stringify(runtime)};`,
+    `import * as real from ${JSON.stringify(REAL + file)};`,
+    ...from,
+  ];
+  for (const name of own) {
+    const value = isShell(module, name)
+      ? `real[${JSON.stringify(name)}]`
+      : `port(${JSON.stringify(module)}, ${JSON.stringify(name)}, real[${JSON.stringify(name)}])`;
+    lines.push(
+      name === 'default'
+        ? `export default ${value};`
+        : `const $shim$${name} = ${value};\nexport { $shim$${name} as ${name} };`,
+    );
+  }
+  return lines.join('\n');
+}
+
+export function shim(): Plugin {
+  return {
+    name: 'ensydo-shim',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (source.startsWith(REAL)) return source.slice(REAL.length);
+      if (!importer) return null;
+      const from = importer.startsWith(STUB) ? importer.slice(STUB.length) : importer;
+      const resolved = await this.resolve(source, from, { ...options, skipSelf: true });
+      if (!resolved || resolved.external) return resolved;
+      const file = resolved.id.split('?')[0];
+      if (!isCore(file) || isTest(file) || isShell(rel(file))) return resolved;
+      // Only a test, a helper or a stand-in (`export … from`) gets the stand-in.
+      return importer.startsWith(STUB) || isTest(importer) ? STUB + file : resolved;
+    },
+    load(id) {
+      return id.startsWith(STUB) ? standIn(id.slice(STUB.length)) : null;
+    },
+  };
+}

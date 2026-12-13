@@ -19,12 +19,16 @@ on:
     paths:
       - 'crates/**'
       - '.github/workflows/rust.yml'
+      # The shim runs the core's tests (job `shim`).
+      - 'packages/core/src/**'
   pull_request:
     branches:
       - main
     paths:
       - 'crates/**'
       - '.github/workflows/rust.yml'
+      # The shim runs the core's tests (job `shim`).
+      - 'packages/core/src/**'
   workflow_dispatch:
 
 defaults:
@@ -133,3 +137,57 @@ jobs:
           # The canary's violations are the point: only the script's own checks decide.
           RUSTFLAGS: ''
         run: dev/guardrails.sh
+
+  # packages/core's tests against the Rust kernel through the WASM shim (crates/AGENTS.md, "The
+  # WASM shim"): prints the pass share in the job summary. A number, not a gate: red only when it
+  # can't be measured.
+  shim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        id: pnpm
+        working-directory: .
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-shim-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-shim-
+
+      - name: Install
+        working-directory: .
+        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: shim
+
+      # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
+      - name: Install wasm-bindgen-cli
+        run: |
+          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
+            cargo install --locked --force wasm-bindgen-cli --version "$want"
+
+      - name: Shim pass share
+        working-directory: .
+        run: node crates/ensydo-wasm/shim/pass-share.ts
+
+      - name: The shim's own tests
+        working-directory: .
+        run: pnpm exec vitest run --root crates/ensydo-wasm/shim
