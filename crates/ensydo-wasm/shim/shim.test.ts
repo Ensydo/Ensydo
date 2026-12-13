@@ -1,0 +1,119 @@
+/**
+ * The shim itself: which exports it swaps, how it names them, and what a stand-in does. Needs
+ * the WASM built (`build.sh`). Run with `pnpm exec vitest run --root crates/ensydo-wasm/shim`.
+ */
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { exportsOf, portName } from './plugin.ts';
+import { NotPorted, port } from './runtime.ts';
+
+const source = (text: string) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'shim-test-')), 'm.ts');
+  writeFileSync(file, text);
+  return file;
+};
+
+describe('the shim', () => {
+  it('names a port after its module and export', () => {
+    expect(portName('hlc.ts', 'compareHlc')).toBe('hlc__compareHlc');
+    expect(portName('sync/engine.ts', 'SyncEngine')).toBe('sync_engine__SyncEngine');
+    expect(portName('share-requests.ts', 'x')).toBe('share_requests__x');
+  });
+
+  it("swaps a module's value exports, leaves its types, and keeps re-exports as JS", () => {
+    const file = source(`
+      import { b } from './b';
+      export function f() {}
+      export async function g() {}
+      export class C {}
+      export enum E { A }
+      export const x = 1, y = 2;
+      export let z = 3;
+      export interface I {}
+      export type T = string;
+      declare const hidden: number;
+      export declare const ambient: number;
+      const local = 4;
+      type L = number;
+      export { local as renamed, b, type L as LL };
+      export type { T as T2 };
+      export { type I as I2, m, n as o } from './m';
+      export type { Q } from './q';
+      export * from './star';
+      export * as ns from './ns';
+      export default function () {}
+    `);
+    const { own, from } = exportsOf(file);
+    expect(own.sort()).toEqual(['C', 'E', 'b', 'default', 'f', 'g', 'renamed', 'x', 'y', 'z']);
+    expect(from).toEqual([
+      "export { m, n as o } from './m';",
+      "export * from './star';",
+      "export * as ns from './ns';",
+    ]);
+  });
+
+  it('gives a test the WASM where a function is ported', () => {
+    const ts = (a: string, b: string) => (a < b ? -1 : 1);
+    const stand = port('hlc.ts', 'compareHlc', ts) as typeof ts;
+    expect(stand).not.toBe(ts);
+    expect(stand('a', 'b')).toBe(-1);
+  });
+
+  it("throws NotPorted where it isn't, also for a class and its static methods", () => {
+    class Engine {
+      static create() {
+        return new Engine();
+      }
+    }
+    const fn = port('sync/engine.ts', 'applyPush', () => 1) as () => number;
+    const cls = port('sync/engine.ts', 'SyncEngine', Engine) as typeof Engine;
+    expect(() => fn()).toThrow(NotPorted);
+    expect(() => fn()).toThrow('Not ported to Rust yet: sync/engine.ts applyPush');
+    expect(() => new cls()).toThrow(NotPorted);
+    expect(() => cls.create()).toThrow('sync/engine.ts SyncEngine.create');
+    // What tools look for on any value stays undefined: a stub isn't a promise.
+    expect((cls as unknown as { then?: unknown }).then).toBeUndefined();
+  });
+
+  it("keeps the core's error classes, so toThrow(X) checks what a port throws", () => {
+    class LockedError extends Error {}
+    expect(port('sync/engine.ts', 'LockedError', LockedError)).toBe(LockedError);
+  });
+
+  it('swaps each function of an object of functions', () => {
+    const ids = port('legacy-labels.ts', 'oldDerivedIds', { moved: () => 'x' }) as {
+      moved: () => string;
+    };
+    expect(() => ids.moved()).toThrow('legacy-labels.ts oldDerivedIds.moved');
+  });
+
+  it('names what a partly ported class lacks: a method or a static member the TS has', () => {
+    class Hlc {
+      constructor(readonly device: string) {}
+      now() {
+        return '';
+      }
+      extra() {
+        return 1;
+      }
+      static make() {
+        return new Hlc('aa');
+      }
+    }
+    const Ported = port('hlc.ts', 'Hlc', Hlc) as typeof Hlc;
+    const hlc = new Ported('aa', () => 1000);
+    expect(hlc.now()).toBe('0000000rs000aa');
+    expect(hlc.device).toBe('aa');
+    expect(hlc).toBeInstanceOf(Ported);
+    expect(() => hlc.extra()).toThrow('hlc.ts Hlc.extra');
+    expect(() => Ported.make()).toThrow('hlc.ts Hlc.make');
+  });
+
+  it('passes data through: constants and schemas', () => {
+    const schema = { kind: 'schema' };
+    expect(port('protocol.ts', 'MAX', 5)).toBe(5);
+    expect(port('protocol.ts', 'Schema', schema)).toBe(schema);
+  });
+});
