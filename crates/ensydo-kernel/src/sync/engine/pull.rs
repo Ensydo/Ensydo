@@ -81,7 +81,7 @@ fn parse_iso_ms(s: &str) -> Option<f64> {
                 i = 20 + digits;
             }
         }
-        if h > 24 || mi > 59 || sec > 59 {
+        if h > 24 || mi > 59 || sec > 59 || (h == 24 && (mi, sec, milli) != (0, 0, 0)) {
             return None;
         }
         match at(i) {
@@ -396,13 +396,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect();
         self.storage
             .modify(&ids, &mut |cur: Option<LocalRecord>, _id: &str| {
-                cur.map(|cur| LocalRecord {
+                Ok(cur.map(|cur| LocalRecord {
                     seq: 0,
                     synced: None,
                     dirty: cur.payload.is_some() || cur.dirty,
                     rev: cur.rev + 1,
                     ..cur
-                })
+                }))
             })
             .await?;
         self.storage.set_meta(meta::CURSORS, "{}").await?;
@@ -578,10 +578,19 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if ids.is_empty() {
             return Ok(());
         }
+        // JSON.parse throwing inside the update: kept and returned after it (the callback can't).
+        let mut failed: Option<EngineError> = None;
         self.storage
             .update_meta(meta::CURSORS, &mut |saved| {
+                failed = None;
                 let mut cursors: Record<u64> = match saved.as_deref() {
-                    Some(s) if !s.is_empty() => serde_json::from_str(s).ok()?,
+                    Some(s) if !s.is_empty() => match serde_json::from_str(s) {
+                        Ok(cursors) => cursors,
+                        Err(e) => {
+                            failed = Some(e.into());
+                            return None;
+                        }
+                    },
                     _ => Record::default(),
                 };
                 let added: Vec<&String> =
@@ -592,9 +601,42 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 for id in added {
                     cursors.insert(id.clone(), 0);
                 }
-                serde_json::to_string(&cursors).ok()
+                match serde_json::to_string(&cursors) {
+                    Ok(next) => Some(next),
+                    Err(e) => {
+                        failed = Some(e.into());
+                        None
+                    }
+                }
             })
             .await?;
-        Ok(())
+        failed.map_or(Ok(()), Err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_iso_ms;
+
+    #[test]
+    fn parses_iso_as_date_parse() {
+        assert_eq!(parse_iso_ms("1970-01-01T00:00:00.000Z"), Some(0.0));
+        assert_eq!(parse_iso_ms("2024-05-01"), Some(1_714_521_600_000.0));
+        assert_eq!(
+            parse_iso_ms("2024-05-01T10:00:00.123Z"),
+            Some(1_714_557_600_123.0)
+        );
+        assert_eq!(
+            parse_iso_ms("2024-05-01T12:00+02:00"),
+            Some(1_714_557_600_000.0)
+        );
+        assert_eq!(
+            parse_iso_ms("2024-05-01T24:00:00Z"),
+            Some(1_714_608_000_000.0)
+        );
+        assert_eq!(parse_iso_ms("2024-05-01T24:01:00Z"), None);
+        assert_eq!(parse_iso_ms("2024-13-01"), None);
+        assert_eq!(parse_iso_ms("nope"), None);
+        assert_eq!(parse_iso_ms(""), None);
     }
 }

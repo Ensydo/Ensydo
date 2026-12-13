@@ -237,10 +237,15 @@ pub fn list_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
     if old != new {
         let mut e = entry(at, id, true, "set", None);
         e.insert("f".into(), "name".into());
-        let (old, new) = (old.unwrap_or(Value::Null), new.unwrap_or(Value::Null));
-        if small(&old) && small(&new) {
-            e.insert("old".into(), old);
-            e.insert("new".into(), new);
+        // A missing name is `undefined` in TS: `small` sees null, and JSON leaves the key out.
+        let null = Value::Null;
+        if small(old.as_ref().unwrap_or(&null)) && small(new.as_ref().unwrap_or(&null)) {
+            if let Some(old) = old {
+                e.insert("old".into(), old);
+            }
+            if let Some(new) = new {
+                e.insert("new".into(), new);
+            }
         }
         out.push(Value::Object(e));
     }
@@ -251,7 +256,8 @@ pub fn list_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
 /// without one.
 #[must_use]
 pub fn with_via(entries: Vec<Value>, via: Option<&str>) -> Vec<Value> {
-    let Some(via) = via else {
+    // (`via ? …`: an empty one is none.)
+    let Some(via) = via.filter(|v| !v.is_empty()) else {
         return entries;
     };
     entries
@@ -493,6 +499,25 @@ mod tests {
             format!(
                 r#"[{{"at":{AT},"item":"x","k":"completed"}},{{"at":{AT},"item":"x","k":"set","f":"title","old":"A","new":"B"}}]"#
             )
+        );
+    }
+
+    #[test]
+    fn empty_via_is_none() {
+        let e = vec![json!({ "at": AT, "item": "a", "k": "created" })];
+        assert_eq!(with_via(e.clone(), Some("")), e);
+    }
+
+    #[test]
+    fn list_named_without_a_name_before_keeps_no_old() {
+        // TS sets `old: undefined`, which JSON leaves out.
+        let before = json!({ "type": "list", "fields": {} });
+        let after = json!({ "type": "list", "fields": { "name": "Home" } });
+        let (b, a) = (before.as_object().cloned(), after.as_object().cloned());
+        let out = list_entries("l", b.as_ref(), &a.unwrap_or_default(), AT);
+        assert_eq!(
+            stringify(&Value::Array(out)),
+            format!(r#"[{{"at":{AT},"item":"l","on":"list","k":"set","f":"name","new":"Home"}}]"#)
         );
     }
 

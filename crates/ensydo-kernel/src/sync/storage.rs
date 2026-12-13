@@ -39,10 +39,26 @@ pub struct LocalRecord {
 #[error("storage: {0}")]
 pub struct StorageError(pub String);
 
-/// `fn` of `modify`: the record as stored (or `None`) and its ID, to what to store (`None`
-/// leaves it as it is; removing is [`StorageAdapter::remove`]). Called again when the shell
-/// retries a transaction: the last call counts.
-pub type Modify<'f> = &'f mut dyn FnMut(Option<LocalRecord>, &str) -> Option<LocalRecord>;
+impl StorageError {
+    /// What `modify` fails with when its callback returned [`Abort`] (the storage's own
+    /// implementation may fail with the exception the abort threw instead).
+    #[must_use]
+    pub fn aborted() -> Self {
+        Self("transaction aborted".to_owned())
+    }
+}
+
+/// What a [`Modify`] callback returns to abort its transaction: TS's throw inside `modify`'s
+/// `fn`. The callback keeps the reason itself; the storage stores nothing of the transaction and
+/// fails the call ([`StorageError::aborted`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Abort;
+
+/// `fn` of `modify`: the record as stored (or `None`) and its ID, to what to store (`Ok(None)`
+/// leaves it as it is, removing is [`StorageAdapter::remove`]; `Err(Abort)` aborts the transaction). Called again when the shell retries
+/// a transaction: the last call counts.
+pub type Modify<'f> =
+    &'f mut dyn FnMut(Option<LocalRecord>, &str) -> Result<Option<LocalRecord>, Abort>;
 
 /// `StorageAdapter`: what the engine asks of local storage. Every read returns records through
 /// [`with_start`].
@@ -67,10 +83,14 @@ pub trait StorageAdapter {
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `pending`: records with a server version waiting.
     async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError>;
-    /// `modify`: all or nothing, like a transaction.
+    /// `modify`: all or nothing, like a transaction. When `f` returns `Err(Abort)` (TS's throw
+    /// inside `fn`), nothing of this transaction is stored, `f` isn't called again for it, and
+    /// this returns `Err` (e.g. [`StorageError::aborted`]).
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError>;
-    /// `modifyInSteps`, where the storage has it: `modify` in steps, `pause` between them.
-    /// `None`: it hasn't (the engine calls `modify`).
+    /// `modifyInSteps`, where the storage has it: `modify` in steps, `pause` between them, each
+    /// step written in a transaction of its own. When `f` returns `Err(Abort)`, nothing of the
+    /// step it's in is stored (steps written before stay, as in TS), no later step runs, and
+    /// this returns `Some(Err(…))`. `None`: it hasn't (the engine calls `modify`).
     async fn modify_in_steps(
         &self,
         ids: &[String],

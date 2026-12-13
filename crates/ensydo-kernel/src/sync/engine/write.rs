@@ -16,9 +16,9 @@ use crate::history::{
 use crate::hlc::Hlc;
 use crate::js::stringify;
 use crate::merge::{Obj, max_t, normalize, payloads_equal};
-use crate::sync::gate::{Gate, Lock};
+use crate::sync::gate::{self, Gate, Lock};
 use crate::sync::shell::{Shell, ShellRandom};
-use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::sync::trash_mark::trash_flipped;
 
@@ -88,12 +88,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // dropped) can't be read any more: start over from the server. Data of a newer schema
         // (an older build opened after a newer one) isn't this build's to delete: its edits may
         // not have reached a server yet (0pTdpHbX).
-        // (TS reads these in one round, `Promise.all`; one after the other here.)
-        let stored = storage.get_meta(meta::SCHEMA).await?;
-        let format = storage.get_meta(meta::LOCAL_FORMAT).await?;
-        let stored_device = storage.get_meta(meta::DEVICE).await?;
-        let stored_clock = storage.get_meta(meta::CLOCK).await?;
-        let rescued = storage.get_meta(meta::RESCUED).await?;
+        // In one round, as TS's `Promise.all`: a cold start waits for one storage read (2Qf6W0KK).
+        type Read = core::result::Result<Option<String>, crate::sync::storage::StorageError>;
+        let reads: Vec<gate::Boxed<'_, Read>> = [
+            meta::SCHEMA,
+            meta::LOCAL_FORMAT,
+            meta::DEVICE,
+            meta::CLOCK,
+            meta::RESCUED,
+        ]
+        .into_iter()
+        .map(|key| Box::pin(storage.get_meta(key)) as gate::Boxed<'_, Read>)
+        .collect();
+        let mut read = gate::all(reads).await.into_iter();
+        let mut next = || -> Result<Option<String>> { Ok(read.next().transpose()?.flatten()) };
+        let stored = next()?;
+        let format = next()?;
+        let stored_device = next()?;
+        let stored_clock = next()?;
+        let rescued = next()?;
         if let Some(stored) = &stored {
             let schema = crate::js::number(stored);
             #[expect(clippy::cast_precision_loss, reason = "a small schema number")]
@@ -126,32 +139,34 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 })
                 .map(|r| r.id)
                 .collect();
-            // TS throws from inside the callback, which aborts the transaction; here the first
-            // error is kept, the rest are left as they are, and it's returned after.
+            // TS throws from inside the callback, which aborts the transaction: the error is
+            // kept, the transaction aborted, and the error returned rather than the abort's.
             let mut failed: Option<EngineError> = None;
-            storage
+            let done = storage
                 .modify(&ids, &mut |cur, _| {
-                    if failed.is_some() {
-                        return None;
-                    }
-                    let cur = cur?;
-                    let current = cur.payload.as_ref()?;
+                    let Some(cur) = cur else {
+                        return Ok(None);
+                    };
+                    let Some(current) = cur.payload.as_ref() else {
+                        return Ok(None);
+                    };
                     match normalize(current) {
-                        Ok(payload) if payloads_equal(&payload, current) => None,
-                        Ok(payload) => Some(LocalRecord {
+                        Ok(payload) if payloads_equal(&payload, current) => Ok(None),
+                        Ok(payload) => Ok(Some(LocalRecord {
                             payload: Some(payload),
                             ..cur
-                        }),
+                        })),
                         Err(e) => {
                             failed = Some(e.into());
-                            None
+                            Err(Abort)
                         }
                     }
                 })
-                .await?;
+                .await;
             if let Some(e) = failed {
                 return Err(e);
             }
+            done?;
             storage.set_meta(meta::LOCAL_FORMAT, LOCAL_FORMAT).await?;
         }
         let device = match stored_device {
@@ -163,8 +178,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         };
         let mut hlc = Hlc::new(&device).map_err(|e| EngineError::Other(e.to_string()))?;
-        let physical = u64::try_from(shell.wall()).unwrap_or(0);
+        // The clock is read on each receive, as TS's `Hlc` reads `opts.clock` there.
         let receive = |hlc: &mut Hlc, remote: &str| {
+            let physical = u64::try_from(shell.wall()).unwrap_or(0);
             hlc.receive(remote, physical)
                 .map_err(|e| EngineError::Other(e.to_string()))
         };
@@ -187,14 +203,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if let Some(saved) = saved.filter(|s| !s.is_empty()) {
             state.saved_clock = Some(saved);
         }
-        // Kept records not brought over yet (repo/moved.ts): looked at again with the first sync.
-        let kept: Vec<Rescued> = match rescued.as_deref() {
-            Some(r) if !r.is_empty() => serde_json::from_str(r)?,
-            _ => Vec::new(),
-        };
-        state
-            .moves_to_check
-            .extend(crate::moved::rescued_ids(&kept));
         let engine = Self {
             storage,
             transport,
@@ -211,6 +219,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // TS starts `personalRekeyed = rekeyPersonal()` here for an unlocked engine; here
         // keyring's `personal_rekeyed()` starts it lazily with the first call that waits for it.
         engine.save_clock().await?;
+        // Kept records not brought over yet (repo/moved.ts): looked at again with the first sync.
+        // (After the clock is saved, as in TS, so a bad value fails create with it stored.)
+        let kept: Vec<Rescued> = match rescued.as_deref() {
+            Some(r) if !r.is_empty() => serde_json::from_str(r)?,
+            _ => Vec::new(),
+        };
+        engine
+            .st()
+            .moves_to_check
+            .extend(crate::moved::rescued_ids(&kept));
         Ok(engine)
     }
 
@@ -229,12 +247,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `writeMany`: like `write` for several records, in one storage transaction: either all
-    /// changes land or none. `history: false`: not in the activity history (a fix-up nobody
-    /// made, run on every device).
-    ///
-    /// Divergence: TS throws from inside the storage callback, which aborts the transaction;
-    /// here the first error is kept, later records are left alone, and it's returned after
-    /// `modify`.
+    /// changes land or none (an error of one aborts it: [`Abort`]). `history: false`: not in
+    /// the activity history (a fix-up nobody made, run on every device).
     ///
     /// # Errors
     /// As [`SyncEngine::write`].
@@ -357,23 +371,22 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 pending: cur.and_then(|c| c.pending),
             }))
         };
-        self.storage
-            .modify(&ids, &mut |stored, id| {
-                if failed.is_some() {
-                    return None;
-                }
-                match step(stored, id) {
-                    Ok(record) => record,
-                    Err(e) => {
-                        failed = Some(e);
-                        None
-                    }
+        // TS throws from inside the callback, which aborts the transaction: the error is kept
+        // and returned rather than the abort's.
+        let done = self
+            .storage
+            .modify(&ids, &mut |stored, id| match step(stored, id) {
+                Ok(record) => Ok(record),
+                Err(e) => {
+                    failed = Some(e);
+                    Err(Abort)
                 }
             })
-            .await?;
+            .await;
         if let Some(e) = failed {
             return Err(e);
         }
+        done?;
         self.save_clock().await?;
         if keys_touched {
             self.keys_changed();
@@ -395,12 +408,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         for chunk in ids.chunks(49) {
             self.storage
                 .modify(chunk, &mut |cur, _| {
-                    cur.filter(|c| c.payload.is_some() && !c.dirty)
+                    Ok(cur
+                        .filter(|c| c.payload.is_some() && !c.dirty)
                         .map(|c| LocalRecord {
                             dirty: true,
                             rev: c.rev + 1,
                             ..c
-                        })
+                        }))
                 })
                 .await?;
         }
@@ -439,17 +453,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         };
         self.storage
             .modify(&[id.to_owned()], &mut |cur, _| {
-                cur.filter(|c| {
-                    c.seq == 0
-                        && c.synced.is_none()
-                        && c.payload
-                            .as_ref()
-                            .is_some_and(|p| kind_of(p) == kind_of(synced))
-                })
-                .map(|c| LocalRecord {
-                    synced: Some(synced.clone()),
-                    ..c
-                })
+                Ok(cur
+                    .filter(|c| {
+                        c.seq == 0
+                            && c.synced.is_none()
+                            && c.payload
+                                .as_ref()
+                                .is_some_and(|p| kind_of(p) == kind_of(synced))
+                    })
+                    .map(|c| LocalRecord {
+                        synced: Some(synced.clone()),
+                        ..c
+                    }))
             })
             .await?;
         Ok(())
@@ -511,7 +526,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         for c in changes {
             // A moved task is a new record with the old ID in formerIds: "moved" here, "moved
             // out" there (the old record is still here: it's purged after the copy is made).
-            let old = match &c.moved_from {
+            // (`c.movedFrom ? …`: an empty ID is none.)
+            let old = match c.moved_from.as_deref().filter(|f| !f.is_empty()) {
                 Some(from) => self.storage.get(from).await?,
                 None => None,
             };
@@ -580,7 +596,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         && (c.seq > 0 || !prev.is_some_and(|p| is_log && chunk_open(p)))
                     {
                         full = true;
-                        return None;
+                        return Ok(None);
                     }
                     let mut next = match prev {
                         Some(p) if is_log => p.clone(),
@@ -601,10 +617,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let appended = append_entries(kept, entries);
                     if appended.is_empty() {
                         empty = true;
-                        return None;
+                        return Ok(None);
                     }
                     next.insert("entries".into(), Value::Array(appended));
-                    Some(LocalRecord {
+                    Ok(Some(LocalRecord {
                         id: id.clone(),
                         space_id: space_id.to_owned(),
                         key_id: cur
@@ -616,7 +632,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
                         synced: None,
                         pending: None,
-                    })
+                    }))
                 })
                 .await?;
             // Everything in it cancelled out (ticked and unticked): nothing to keep.
@@ -629,5 +645,252 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.st().open_chunks.remove(space_id);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    use ensydo_types::protocol::{
+        ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+    };
+    use serde_json::json;
+
+    use super::*;
+    use crate::sync::shell::{Received, SyncStatus};
+    use crate::sync::storage::{Modify, Steps, StorageError};
+    use crate::sync::transport::{FileRef, FileTransport, TransportError};
+
+    /// Runs a future whose awaits are all immediate (the fakes below never wait).
+    fn run<F: Future>(f: F) -> F::Output {
+        let mut f = pin!(f);
+        let mut cx = Context::from_waker(Waker::noop());
+        for _ in 0..1_000 {
+            if let Poll::Ready(out) = f.as_mut().poll(&mut cx) {
+                return out;
+            }
+        }
+        panic!("the future never finished");
+    }
+
+    /// `MemoryStorage`'s `modify`: written only once every call returned.
+    #[derive(Default)]
+    struct Memory {
+        records: RefCell<BTreeMap<String, LocalRecord>>,
+        meta: RefCell<BTreeMap<String, String>>,
+    }
+
+    impl StorageAdapter for Memory {
+        async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError> {
+            Ok(self.records.borrow().get(id).cloned())
+        }
+        async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
+            let records = self.records.borrow();
+            Ok(ids.iter().map(|id| records.get(id).cloned()).collect())
+        }
+        async fn all(&self) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(self.records.borrow().values().cloned().collect())
+        }
+        async fn by_space(&self, _: &str) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn children_of(&self, _: &[String]) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+            let mut next = Vec::new();
+            for id in ids {
+                let cur = self.records.borrow().get(id).cloned();
+                match f(cur, id) {
+                    Ok(r) => next.push((id, r)),
+                    Err(Abort) => return Err(StorageError::aborted()),
+                }
+            }
+            let mut records = self.records.borrow_mut();
+            for (id, r) in next {
+                if let Some(r) = r {
+                    records.insert(id.clone(), r);
+                }
+            }
+            Ok(())
+        }
+        async fn modify_in_steps(
+            &self,
+            _: &[String],
+            _: Modify<'_>,
+            _: &mut impl Steps,
+        ) -> Option<Result<(), StorageError>> {
+            None
+        }
+        async fn remove(&self, _: &[String]) -> Result<(), StorageError> {
+            Ok(())
+        }
+        async fn remove_unchanged(&self, _: &[(String, u64)]) -> Result<Vec<String>, StorageError> {
+            Ok(Vec::new())
+        }
+        async fn get_meta(&self, key: &str) -> Result<Option<String>, StorageError> {
+            Ok(self.meta.borrow().get(key).cloned())
+        }
+        async fn set_meta(&self, key: &str, value: &str) -> Result<(), StorageError> {
+            self.meta
+                .borrow_mut()
+                .insert(key.to_owned(), value.to_owned());
+            Ok(())
+        }
+        async fn update_meta(
+            &self,
+            key: &str,
+            f: &mut dyn FnMut(Option<String>) -> Option<String>,
+        ) -> Result<(), StorageError> {
+            let cur = self.meta.borrow().get(key).cloned();
+            if let Some(next) = f(cur) {
+                self.meta.borrow_mut().insert(key.to_owned(), next);
+            }
+            Ok(())
+        }
+        async fn clear(&self) -> Result<(), StorageError> {
+            Ok(())
+        }
+    }
+
+    struct Offline;
+
+    impl FileTransport for Offline {
+        async fn copy(
+            &self,
+            _: &FileRef,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<(), TransportError> {
+            Err(TransportError::Other("offline".into()))
+        }
+        async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+            None
+        }
+    }
+
+    impl Transport for Offline {
+        async fn pull(
+            &self,
+            _: &[(String, u64)],
+            _: Option<&str>,
+        ) -> Result<PullResponse, TransportError> {
+            Err(TransportError::Other("offline".into()))
+        }
+        async fn push(&self, _: &PushRequest) -> Result<PushResponse, TransportError> {
+            Err(TransportError::Other("offline".into()))
+        }
+        async fn forget(
+            &self,
+            _: &ForgetRequest,
+        ) -> Option<Result<ForgetResponse, TransportError>> {
+            None
+        }
+        type Files = Self;
+        fn files(&self) -> Option<&Self> {
+            None
+        }
+    }
+
+    struct Quiet;
+
+    impl Shell for Quiet {
+        fn wall(&self) -> i64 {
+            1_700_000_000_000
+        }
+        fn fill_random(&self, dest: &mut [u8]) {
+            dest.fill(7);
+        }
+        fn on_status(&self, _: SyncStatus, _: Option<&str>) {}
+        fn on_received(&self, _: &[Received]) {}
+        fn on_paused(&self, _: &[String]) {}
+        fn on_full(&self, _: &[String]) {}
+        fn warn(&self, _: &str) {}
+        async fn before_merge(&self, _: i64) {}
+        async fn pause_for_page(&self) {}
+        async fn rejoin_moved(&self, _: Option<&[String]>) -> core::result::Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn title(engine: &SyncEngine<Memory, Offline, Quiet>, id: &str) -> Option<Value> {
+        let r = run(engine.storage.get(id)).ok().flatten()?;
+        r.payload?.get("fields")?.get("title").cloned()
+    }
+
+    #[test]
+    fn write_many_is_all_or_nothing() {
+        let opts = Options {
+            user_id: "u".into(),
+            master_key: None,
+            history_hold_ms: None,
+            via: None,
+        };
+        let engine = run(SyncEngine::create(Memory::default(), Offline, Quiet, opts)).unwrap();
+        let at = |id: &str| RecordRef {
+            space_id: "u".into(),
+            id: id.into(),
+            key_id: "master".into(),
+        };
+        let refs = [at("a"), at("b")];
+        let item = |title: &str| match json!({"type": "item", "t": "1", "fields": {"title": title}})
+        {
+            Value::Object(p) => p,
+            _ => Obj::new(),
+        };
+        run(engine.write_many(&refs, |_, r| Ok(item(&r.id)), false)).unwrap();
+        // The second record is too large: the first one's change isn't stored either, and the
+        // error is the write's, not the storage's abort.
+        let big = "x".repeat(MAX_PAYLOAD_BYTES);
+        let res = run(engine.write_many(
+            &refs,
+            |_, r| Ok(item(if r.id == "a" { "a2" } else { &big })),
+            false,
+        ));
+        assert!(
+            matches!(res, Err(EngineError::RecordTooLarge { .. })),
+            "{res:?}"
+        );
+        assert_eq!(
+            [title(&engine, "a"), title(&engine, "b")],
+            [Some(json!("a")), Some(json!("b"))]
+        );
+        // An error of `f` itself aborts it as well.
+        let res = run(engine.write_many(
+            &refs,
+            |_, r| {
+                if r.id == "b" {
+                    Err(EngineError::Other("nope".into()))
+                } else {
+                    Ok(item("a3"))
+                }
+            },
+            false,
+        ));
+        assert!(
+            matches!(res, Err(EngineError::Other(ref m)) if m == "nope"),
+            "{res:?}"
+        );
+        assert_eq!(title(&engine, "a"), Some(json!("a")));
+        run(engine.write_many(&refs, |_, r| Ok(item(&format!("{}2", r.id))), false)).unwrap();
+        assert_eq!(
+            [title(&engine, "a"), title(&engine, "b")],
+            [Some(json!("a2")), Some(json!("b2"))]
+        );
     }
 }
