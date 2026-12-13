@@ -67,64 +67,69 @@ const showThrough = async (page: Page, boxes: Box[]) => {
   }, shots);
 };
 
-for (const theme of ['light', 'dark'] as const)
-  test(`phone, ${theme}: the open nav pill is the header pill's material`, async ({ browser }) => {
-    const ctx = await browser.newContext({
-      hasTouch: true,
-      isMobile: true,
-      deviceScaleFactor: 2.625,
-      viewport: { width: 390, height: 800 },
-      colorScheme: theme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-glass-pill-${theme}-${Date.now()}`, async (s) => {
-      s.open(await s.list('Long', { tasks: many }));
-    });
-    await touchAgain(a);
-    await expect(a.locator('html')).toHaveAttribute('data-glass', '');
-    if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
-    // Scrolled: the header is a pill (at the list's top there's none)
-    await a.locator('[data-glass-scroller]').evaluate((e) => (e.scrollTop = 200));
-    await expect(a.locator('html')).toHaveAttribute('data-islands-scrolled', '');
-    const head = a.locator('[data-list-pane] > [data-page-top] > header');
-    await expect
-      .poll(() => head.evaluate((h) => getComputedStyle(h, '::before').opacity))
-      .toBe('1');
+// (Light only: both surfaces are solid, the same material in either theme.)
+for (const theme of ['light'] as ('light' | 'dark')[])
+  test(
+    `phone, ${theme}: the open nav pill is the header pill's material`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2.625,
+        viewport: { width: 390, height: 800 },
+        colorScheme: theme,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-glass-pill-${theme}-${Date.now()}`, async (s) => {
+        s.open(await s.list('Long', { tasks: many }));
+      });
+      await touchAgain(a);
+      await expect(a.locator('html')).toHaveAttribute('data-glass', '');
+      if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
+      // Scrolled: the header is a pill (at the list's top there's none)
+      await a.locator('[data-glass-scroller]').evaluate((e) => (e.scrollTop = 200));
+      await expect(a.locator('html')).toHaveAttribute('data-islands-scrolled', '');
+      const head = a.locator('[data-list-pane] > [data-page-top] > header');
+      await expect
+        .poll(() => head.evaluate((h) => getComputedStyle(h, '::before').opacity))
+        .toBe('1');
 
-    // (A place's card, not +'s hold menu: + has aria-expanded too, FFDjCKKn.)
-    await a
-      .locator('[data-testid=nav-bar] [aria-expanded]:not([data-testid=fab-add])')
-      .first()
-      .tap();
-    await expect(a.locator('[data-testid=nav-bar] [aria-expanded=true]')).toBeVisible();
-    const shape = a.locator('[data-testid=nav-bar] .pill-shape');
-    await expect(shape).not.toHaveAttribute('data-rest');
-    // (Grown all the way: its box is the menu's.)
-    const surface = a.locator('[data-testid=nav-bar] .pill-surface-clip');
-    await expect
-      .poll(() => surface.evaluate((e) => getComputedStyle(e).clipPath))
-      .toMatch(/^inset\(1px/);
+      // (A place's card, not +'s hold menu: + has aria-expanded too, FFDjCKKn.)
+      await a
+        .locator('[data-testid=nav-bar] [aria-expanded]:not([data-testid=fab-add])')
+        .first()
+        .tap();
+      await expect(a.locator('[data-testid=nav-bar] [aria-expanded=true]')).toBeVisible();
+      const shape = a.locator('[data-testid=nav-bar] .pill-shape');
+      await expect(shape).not.toHaveAttribute('data-rest');
+      // (Grown all the way: its box is the menu's.)
+      const surface = a.locator('[data-testid=nav-bar] .pill-surface-clip');
+      await expect
+        .poll(() => surface.evaluate((e) => getComputedStyle(e).clipPath))
+        .toMatch(/^inset\(1px/);
 
-    // What's under it shows through as little as under the header pill (the rim's hairline
-    // aside): nothing, both solid (Ir5myzEx). In a strip of the pill between its
-    // title and its ⋯, and all over the menu
-    const strip = await head.evaluate((h) => {
-      const r = h.getBoundingClientRect();
-      const c = getComputedStyle(h, '::before');
-      const top = r.top + parseFloat(c.top) + parseFloat(c.translate.split(' ')[1] ?? '0');
-      const left = r.left + parseFloat(c.left);
-      const width = parseFloat(c.width);
-      return { x: left + 0.55 * width, y: top + 12, width: 0.3 * width - 40, height: 20 };
-    });
-    const menu = (await surface.boundingBox())!;
-    const [pill, open] = await showThrough(a, [strip, menu]);
-    // As much shows through the open menu as through the header pill (it was far more, zSQMs5AG)
-    expect(pill!, 'under the header pill').toBeLessThanOrEqual(0.02);
-    expect(open, `under the menu (the header pill: ${pill})`).toBeGreaterThanOrEqual(
-      0.85 * pill! - 0.02,
-    );
-    expect(open, `under the menu (the header pill: ${pill})`).toBeLessThanOrEqual(
-      1.1 * pill! + 0.02,
-    );
-    await ctx.close();
-  });
+      // What's under it shows through as little as under the header pill (the rim's hairline
+      // aside): nothing, both solid (Ir5myzEx). In a strip of the pill between its
+      // title and its ⋯, and all over the menu
+      const strip = await head.evaluate((h) => {
+        const r = h.getBoundingClientRect();
+        const c = getComputedStyle(h, '::before');
+        const top = r.top + parseFloat(c.top) + parseFloat(c.translate.split(' ')[1] ?? '0');
+        const left = r.left + parseFloat(c.left);
+        const width = parseFloat(c.width);
+        return { x: left + 0.55 * width, y: top + 12, width: 0.3 * width - 40, height: 20 };
+      });
+      const menu = (await surface.boundingBox())!;
+      const [pill, open] = await showThrough(a, [strip, menu]);
+      // As much shows through the open menu as through the header pill (it was far more, zSQMs5AG)
+      expect(pill!, 'under the header pill').toBeLessThanOrEqual(0.02);
+      expect(open, `under the menu (the header pill: ${pill})`).toBeGreaterThanOrEqual(
+        0.85 * pill! - 0.02,
+      );
+      expect(open, `under the menu (the header pill: ${pill})`).toBeLessThanOrEqual(
+        1.1 * pill! + 0.02,
+      );
+      await ctx.close();
+    },
+  );

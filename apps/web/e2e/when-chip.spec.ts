@@ -36,43 +36,45 @@ async function chipColours(a: Page, title: string) {
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`the When chip: late, today and later read apart, whatever the accent (${scheme})`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      colorScheme: scheme,
-      viewport: { width: 1280, height: 800 },
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-when-chip-${scheme}-${Date.now()}`, async (s) => {
-      await s.tasks(s.inbox, [
-        { title: 'Started yesterday', start: at(localDay(-1)) },
-        { title: 'Starts today', start: at(localDay(0)) },
-        { title: 'Starts next week', start: at(localDay(7)) },
-        { title: 'Due today', deadline: at(localDay(0)) },
-        { title: 'Later with a deadline', start: at(localDay(7)), deadline: at(localDay(14)) },
-      ]);
-    });
-    const late = await chipColours(a, 'Started yesterday');
-    const today = await chipColours(a, 'Starts today');
-    const later = await chipColours(a, 'Starts next week');
-    const due = await chipColours(a, 'Due today');
-    const withDeadline = await chipColours(a, 'Later with a deadline');
+  test(
+    `the When chip: late, today and later read apart, whatever the accent (${scheme})`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        colorScheme: scheme,
+        viewport: { width: 1280, height: 800 },
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-when-chip-${scheme}-${Date.now()}`, async (s) => {
+        await s.tasks(s.inbox, [
+          { title: 'Started yesterday', start: at(localDay(-1)) },
+          { title: 'Starts today', start: at(localDay(0)) },
+          { title: 'Starts next week', start: at(localDay(7)) },
+          { title: 'Due today', deadline: at(localDay(0)) },
+          { title: 'Later with a deadline', start: at(localDay(7)), deadline: at(localDay(14)) },
+        ]);
+      });
+      const late = await chipColours(a, 'Started yesterday');
+      const today = await chipColours(a, 'Starts today');
+      const later = await chipColours(a, 'Starts next week');
+      const due = await chipColours(a, 'Due today');
+      const withDeadline = await chipColours(a, 'Later with a deadline');
 
-    for (const c of [late, today, later, due, withDeadline]) {
-      // Not following the accent.
-      for (const accent of ACCENTS) expect(c[accent]).toEqual(c.orange);
-    }
-    const { orange: l } = late;
-    const { orange: t } = today;
-    const { orange: p } = later;
-    expect(new Set([l.text, t.text, p.text]).size, 'three different text colours').toBe(3);
-    expect(l.fill, 'late and today on different fills').not.toBe(t.fill);
-    // A deadline today is late, as in its row.
-    expect(due.orange.text).toBe(l.text);
-    // A later deadline in a plain chip: plain, its deadline in the chip's colour.
-    expect(withDeadline.orange.text).toBe(p.text);
-    expect(withDeadline.orange.deadline).toBe(p.text);
-    await ctx.close();
-  });
+      for (const c of [late, today, later, due, withDeadline]) {
+        // Not following the accent.
+        for (const accent of ACCENTS) expect(c[accent]).toEqual(c.orange);
+      }
+      const { orange: l } = late;
+      const { orange: t } = today;
+      const { orange: p } = later;
+      expect(new Set([l.text, t.text, p.text]).size, 'three different text colours').toBe(3);
+      expect(l.fill, 'late and today on different fills').not.toBe(t.fill);
+      // A deadline today is late, as in its row.
+      expect(due.orange.text).toBe(l.text);
+      // A later deadline in a plain chip: plain, its deadline in the chip's colour.
+      expect(withDeadline.orange.text).toBe(p.text);
+      expect(withDeadline.orange.deadline).toBe(p.text);
+      await ctx.close();
+    },
+  );
 }

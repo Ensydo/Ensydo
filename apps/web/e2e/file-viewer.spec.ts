@@ -27,133 +27,180 @@ async function webm(a: Page): Promise<Buffer> {
   return Buffer.from(data, 'base64');
 }
 
-test('PDFs and videos open in the app: pages drawn, zoom, Back and Escape close only the viewer', async ({
+test("files open in the app: PDFs and videos in the viewer, a comment's files, audio in the task", async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ acceptDownloads: true });
   const a = await ctx.newPage();
-  await setUp(a, `e2e-fileviewer-${Date.now()}`, (s) => s.tasks(s.inbox, ['Papers']));
-  await tasks(a).filter({ hasText: 'Papers' }).getByTestId('task-title').click();
-  const detail = a.getByTestId('task-detail');
-  await detail.getByTestId('attach-input').setInputFiles([
-    { name: 'contract.pdf', mimeType: 'application/pdf', buffer: pdf(3) },
-    { name: 'clip.webm', mimeType: 'video/webm', buffer: await webm(a) },
-  ]);
-  await expect(detail.getByRole('button', { name: 'Open clip.webm' })).toBeVisible();
-
-  // Previews made on this device: the PDF's first page and page count, the video's frame and
-  // length.
-  const items = detail.getByTestId('attachment');
-  const card = items.filter({ hasText: 'contract.pdf' });
-  await expect(card).toContainText('3 pages');
-  await expect
-    .poll(() => card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBeGreaterThan(100);
-  const tile = items.filter({ has: a.getByRole('button', { name: 'Open clip.webm' }) });
-  await expect(tile.locator('img')).toHaveCount(1);
-  await expect(tile).toContainText(/0:0\d/);
-
-  // The PDF: its pages, drawn, and which one is in view.
-  await detail.getByRole('button', { name: 'Open contract.pdf' }).click();
-  const viewer = a.getByTestId('file-viewer');
-  await expect(viewer.getByRole('heading', { name: 'contract.pdf' })).toBeVisible();
-  await expect(viewer.getByTestId('pdf-page')).toHaveCount(3);
-  await expect(viewer.getByTestId('pdf-page-count')).toHaveText('1 / 3');
-  const drawn = () =>
-    viewer
-      .getByTestId('pdf-page')
-      .first()
-      .locator('canvas')
-      .evaluate((c: HTMLCanvasElement) => {
-        if (!c.width) return 0;
-        // Some dark pixels: the text was drawn (with the bundled font).
-        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height / 4).data;
-        let dark = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i]! < 100) dark++;
-        return dark;
-      });
-  await expect.poll(drawn).toBeGreaterThan(100);
-  const width = async () => (await viewer.getByTestId('pdf-page').first().boundingBox())!.width;
-  const before = await width();
-  await viewer.getByRole('button', { name: 'Zoom in' }).click();
-  await expect.poll(width).toBeGreaterThan(before * 1.2);
-  await viewer.getByTestId('pdf-pages').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-  await expect(viewer.getByTestId('pdf-page-count')).toHaveText('3 / 3');
-
-  // Download from the viewer.
-  const download = a.waitForEvent('download');
-  await viewer.getByRole('button', { name: 'Download' }).click();
-  expect((await download).suggestedFilename()).toBe('contract.pdf');
-
-  // Escape closes the viewer, not the task's details.
-  await a.keyboard.press('Escape');
-  await expect(viewer).toHaveCount(0);
-  await expect(detail).toBeVisible();
-
-  // The video plays in the browser's player.
-  await detail.getByRole('button', { name: 'Open clip.webm' }).click();
-  const video = viewer.getByTestId('viewer-video');
-  await expect(video).toBeVisible();
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
-    .toBeGreaterThanOrEqual(2);
-  await viewer.getByRole('button', { name: 'Close' }).click();
-  await expect(viewer).toHaveCount(0);
-  await ctx.close();
-});
-
-test("a comment's files open as the task's: a video stored without a type plays, JSON opens as text (vTZ504EZ)", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ acceptDownloads: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-comment-files-${Date.now()}`, (s) => s.tasks(s.inbox, ['Recordings']));
-  await tasks(a).filter({ hasText: 'Recordings' }).getByTestId('task-title').click();
-  const detail = a.getByTestId('task-detail');
-  await fromMore(a, 'add-comment');
-  const bar = detail.getByTestId('comment-bar');
-  // Without a type, as the CLI stored them before (and a browser that doesn't know the ending).
-  const clip = (await webm(a)).toString('base64');
-  await bar.getByLabel('Add a comment').evaluate((el, clip) => {
-    const dt = new DataTransfer();
-    const bytes = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0));
-    dt.items.add(new File([bytes], 'clip.webm', { type: '' }));
-    dt.items.add(new File(['{"median":16,"n":19}'], 'frames.json', { type: '' }));
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
-  }, clip);
-  await expect(bar.getByTestId('comment-file')).toHaveCount(2);
-  await bar.getByLabel('Add a comment').fill('Recorded');
-  await bar.getByRole('button', { name: 'Send comment' }).click();
-  const comment = detail.getByTestId('comments').getByTestId('comment');
-  await expect(comment.getByTestId('comment-body')).toHaveText('Recorded');
-
-  // The video is a tile with its frame and length, as on the task, and plays.
-  const tile = comment
-    .getByTestId('attachment')
-    .filter({ has: a.getByRole('button', { name: 'Open clip.webm' }) });
-  await expect(tile.locator('img')).toHaveCount(1);
-  await expect(tile).toContainText(/0:0\d/);
-  await comment.getByRole('button', { name: 'Open clip.webm' }).click();
-  const viewer = a.getByTestId('file-viewer');
-  const video = viewer.getByTestId('viewer-video');
-  await expect(video).toBeVisible();
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
-    .toBeGreaterThanOrEqual(2);
-  await a.keyboard.press('Escape');
-  await expect(viewer).toHaveCount(0);
-
-  // The JSON opens as text, indented; Download saves the file as it was.
-  await comment.getByRole('button', { name: 'Open frames.json' }).click();
-  await expect(viewer.getByTestId('viewer-text')).toHaveText(
-    JSON.stringify({ median: 16, n: 19 }, null, 2),
+  await setUp(a, `e2e-fileviewer-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, ['Papers', 'Recordings', 'Memo']),
   );
-  const download = a.waitForEvent('download');
-  await viewer.getByRole('button', { name: 'Download' }).click();
-  expect((await download).suggestedFilename()).toBe('frames.json');
-  await a.keyboard.press('Escape');
-  await expect(viewer).toHaveCount(0);
-  await expect(detail).toBeVisible();
+  const open = async (title: string) => {
+    await expect(async () => {
+      await a.keyboard.press('Escape');
+      await expect(a.getByTestId('task-detail').filter({ visible: true })).toHaveCount(0, {
+        timeout: 500,
+      });
+    }).toPass();
+    await tasks(a).filter({ hasText: title }).getByTestId('task-title').click();
+    await expect(
+      a.getByTestId('task-detail').getByRole('textbox', { name: 'Title', exact: true }),
+    ).toHaveValue(title);
+  };
+
+  await test.step('PDFs and videos open in the app: pages drawn, zoom, Back and Escape close only the viewer', async () => {
+    await open('Papers');
+    const detail = a.getByTestId('task-detail');
+    await detail.getByTestId('attach-input').setInputFiles([
+      { name: 'contract.pdf', mimeType: 'application/pdf', buffer: pdf(3) },
+      { name: 'clip.webm', mimeType: 'video/webm', buffer: await webm(a) },
+    ]);
+    await expect(detail.getByRole('button', { name: 'Open clip.webm' })).toBeVisible();
+
+    // Previews made on this device: the PDF's first page and page count, the video's frame and
+    // length.
+    const items = detail.getByTestId('attachment');
+    const card = items.filter({ hasText: 'contract.pdf' });
+    await expect(card).toContainText('3 pages');
+    await expect
+      .poll(() => card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(100);
+    const tile = items.filter({ has: a.getByRole('button', { name: 'Open clip.webm' }) });
+    await expect(tile.locator('img')).toHaveCount(1);
+    await expect(tile).toContainText(/0:0\d/);
+
+    // The PDF: its pages, drawn, and which one is in view.
+    await detail.getByRole('button', { name: 'Open contract.pdf' }).click();
+    const viewer = a.getByTestId('file-viewer');
+    await expect(viewer.getByRole('heading', { name: 'contract.pdf' })).toBeVisible();
+    await expect(viewer.getByTestId('pdf-page')).toHaveCount(3);
+    await expect(viewer.getByTestId('pdf-page-count')).toHaveText('1 / 3');
+    const drawn = () =>
+      viewer
+        .getByTestId('pdf-page')
+        .first()
+        .locator('canvas')
+        .evaluate((c: HTMLCanvasElement) => {
+          if (!c.width) return 0;
+          // Some dark pixels: the text was drawn (with the bundled font).
+          const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height / 4).data;
+          let dark = 0;
+          for (let i = 0; i < d.length; i += 4) if (d[i]! < 100) dark++;
+          return dark;
+        });
+    await expect.poll(drawn).toBeGreaterThan(100);
+    const width = async () => (await viewer.getByTestId('pdf-page').first().boundingBox())!.width;
+    const before = await width();
+    await viewer.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(width).toBeGreaterThan(before * 1.2);
+    await viewer.getByTestId('pdf-pages').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect(viewer.getByTestId('pdf-page-count')).toHaveText('3 / 3');
+
+    // Download from the viewer.
+    const download = a.waitForEvent('download');
+    await viewer.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toBe('contract.pdf');
+
+    // Escape closes the viewer, not the task's details.
+    await a.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(detail).toBeVisible();
+
+    // The video plays in the browser's player.
+    await detail.getByRole('button', { name: 'Open clip.webm' }).click();
+    const video = viewer.getByTestId('viewer-video');
+    await expect(video).toBeVisible();
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThanOrEqual(2);
+    await viewer.getByRole('button', { name: 'Close' }).click();
+    await expect(viewer).toHaveCount(0);
+  });
+
+  await test.step("a comment's files open as the task's: a video stored without a type plays, JSON opens as text (vTZ504EZ)", async () => {
+    await open('Recordings');
+    const detail = a.getByTestId('task-detail');
+    await fromMore(a, 'add-comment');
+    const bar = detail.getByTestId('comment-bar');
+    // Without a type, as the CLI stored them before (and a browser that doesn't know the ending).
+    const clip = (await webm(a)).toString('base64');
+    await bar.getByLabel('Add a comment').evaluate((el, clip) => {
+      const dt = new DataTransfer();
+      const bytes = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0));
+      dt.items.add(new File([bytes], 'clip.webm', { type: '' }));
+      dt.items.add(new File(['{"median":16,"n":19}'], 'frames.json', { type: '' }));
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    }, clip);
+    await expect(bar.getByTestId('comment-file')).toHaveCount(2);
+    await bar.getByLabel('Add a comment').fill('Recorded');
+    await bar.getByRole('button', { name: 'Send comment' }).click();
+    const comment = detail.getByTestId('comments').getByTestId('comment');
+    await expect(comment.getByTestId('comment-body')).toHaveText('Recorded');
+
+    // The video is a tile with its frame and length, as on the task, and plays.
+    const tile = comment
+      .getByTestId('attachment')
+      .filter({ has: a.getByRole('button', { name: 'Open clip.webm' }) });
+    await expect(tile.locator('img')).toHaveCount(1);
+    await expect(tile).toContainText(/0:0\d/);
+    await comment.getByRole('button', { name: 'Open clip.webm' }).click();
+    const viewer = a.getByTestId('file-viewer');
+    const video = viewer.getByTestId('viewer-video');
+    await expect(video).toBeVisible();
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThanOrEqual(2);
+    await a.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+
+    // The JSON opens as text, indented; Download saves the file as it was.
+    await comment.getByRole('button', { name: 'Open frames.json' }).click();
+    await expect(viewer.getByTestId('viewer-text')).toHaveText(
+      JSON.stringify({ median: 16, n: 19 }, null, 2),
+    );
+    const download = a.waitForEvent('download');
+    await viewer.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toBe('frames.json');
+    await a.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(detail).toBeVisible();
+  });
+
+  await test.step('audio plays in the task with its waveform; other files show their type', async () => {
+    await open('Memo');
+    const detail = a.getByTestId('task-detail');
+    await detail.getByTestId('attach-input').setInputFiles([
+      { name: 'memo.wav', mimeType: 'audio/wav', buffer: wav(3) },
+      { name: 'track.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from('<gpx/>') },
+    ]);
+    const items = detail.getByTestId('attachment');
+    await expect(items).toHaveCount(2);
+    // Others: a row with their type's badge.
+    await expect(items.filter({ hasText: 'track.gpx' })).toContainText('GPX');
+
+    // The memo: its length and waveform from the preview, before it's played.
+    const time = detail.getByTestId('audio-time');
+    await expect(time).toHaveText('0:03');
+    const heights = () =>
+      detail
+        .getByTestId('audio-wave')
+        .locator('span')
+        .evaluateAll((bars) => bars.map((b) => parseFloat((b as HTMLElement).style.height)));
+    await expect.poll(async () => (await heights()).at(-1)).toBe(100);
+    expect((await heights())[0]).toBeLessThan(30);
+
+    // Plays in place; pauses.
+    await detail.getByRole('button', { name: 'Play memo.wav' }).click();
+    await expect(detail.getByRole('button', { name: 'Pause memo.wav' })).toBeVisible();
+    await expect(time).toHaveText(/0:0[12]/, { timeout: 5000 });
+    await detail.getByRole('button', { name: 'Pause memo.wav' }).click();
+    await expect(detail.getByRole('button', { name: 'Play memo.wav' })).toBeVisible();
+    // A tap on the waveform jumps there.
+    const wave = detail.getByTestId('audio-wave');
+    const box = (await wave.boundingBox())!;
+    await a.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+    await expect(wave).toHaveAttribute('aria-valuenow', /[23]/);
+  });
   await ctx.close();
 });
 
@@ -236,48 +283,6 @@ function wav(seconds: number): Buffer {
     );
   return out;
 }
-
-test('audio plays in the task with its waveform; other files show their type', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ acceptDownloads: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-audio-${Date.now()}`, (s) => s.tasks(s.inbox, ['Memo']));
-  await tasks(a).filter({ hasText: 'Memo' }).getByTestId('task-title').click();
-  const detail = a.getByTestId('task-detail');
-  await detail.getByTestId('attach-input').setInputFiles([
-    { name: 'memo.wav', mimeType: 'audio/wav', buffer: wav(3) },
-    { name: 'track.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from('<gpx/>') },
-  ]);
-  const items = detail.getByTestId('attachment');
-  await expect(items).toHaveCount(2);
-  // Others: a row with their type's badge.
-  await expect(items.filter({ hasText: 'track.gpx' })).toContainText('GPX');
-
-  // The memo: its length and waveform from the preview, before it's played.
-  const time = detail.getByTestId('audio-time');
-  await expect(time).toHaveText('0:03');
-  const heights = () =>
-    detail
-      .getByTestId('audio-wave')
-      .locator('span')
-      .evaluateAll((bars) => bars.map((b) => parseFloat((b as HTMLElement).style.height)));
-  await expect.poll(async () => (await heights()).at(-1)).toBe(100);
-  expect((await heights())[0]).toBeLessThan(30);
-
-  // Plays in place; pauses.
-  await detail.getByRole('button', { name: 'Play memo.wav' }).click();
-  await expect(detail.getByRole('button', { name: 'Pause memo.wav' })).toBeVisible();
-  await expect(time).toHaveText(/0:0[12]/, { timeout: 5000 });
-  await detail.getByRole('button', { name: 'Pause memo.wav' }).click();
-  await expect(detail.getByRole('button', { name: 'Play memo.wav' })).toBeVisible();
-  // A tap on the waveform jumps there.
-  const wave = detail.getByTestId('audio-wave');
-  const box = (await wave.boundingBox())!;
-  await a.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
-  await expect(wave).toHaveAttribute('aria-valuenow', /[23]/);
-  await ctx.close();
-});
 
 /**
  * Built-ins pdf.js 6 uses that browsers before Chrome 140 lack (the emulator's WebView 133; the

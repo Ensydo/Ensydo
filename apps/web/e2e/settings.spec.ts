@@ -141,54 +141,137 @@ test('settings: sections, the brand accent for everyone, density and text size p
   await ctxB.close();
 });
 
-test('import from TickTick: preview, names you already have, lists and tasks', async ({
-  browser,
-}) => {
+test('import: the sources, TickTick, pasted Markdown', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
   await setUp(a, `e2e-import-${Date.now()}`);
-  await newList(a);
-  await a.getByRole('dialog').getByLabel('Name', { exact: true }).fill('Groceries');
-  await a.getByRole('dialog').getByLabel('Name', { exact: true }).press('Enter');
-  // (Opened before the task is written: on a slow machine T wrote it in the Inbox's card, which
-  // the list opening then took away.)
-  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Groceries');
-  await addTask(a, 'Eggs');
-
-  const csv = [
-    '"Date: 2026-10-14+0000"',
-    '"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"',
-    '"","Groceries","Milk","TEXT","","","N","","","","","5","0","","","1","UTC","false","false","","","list","t1",""',
-    '"Home","Chores","Vacuum","TEXT","","","N","","","","","0","0","","","1","UTC","false","false","","","list","t2",""',
-  ].join('\n');
-  await account(a, 'Settings');
-  await settingsTab(a, 'Import');
-  await a.getByTestId('import-source-ticktick').click();
-  const file = a.getByTestId('import-file');
-  await file.setInputFiles({
-    name: 'x.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from('a,b\n1,2'),
+  await test.step('import: the source first, then a page with only its controls and the preview', async () => {
+    await account(a, 'Settings');
+    await settingsTab(a, 'Import');
+    const sources = a.getByTestId('import-sources');
+    // What each source's page has (the file inputs are hidden, so attached, not visible).
+    const controls = {
+      ticktick: 'import-file',
+      google: 'import-google-file',
+      todoist: 'import-todoist-token',
+      ics: 'import-ics-file',
+      pasted: 'import-pasted-text',
+    };
+    await expect(sources.getByRole('button')).toHaveText([
+      'TickTick',
+      'Google Tasks',
+      'Todoist',
+      'Calendar tasks (.ics)',
+      'Text or Markdown',
+    ]);
+    for (const id of Object.values(controls)) await expect(a.getByTestId(id)).toHaveCount(0);
+    for (const [source, control] of Object.entries(controls)) {
+      await sources.getByTestId(`import-source-${source}`).click();
+      await expect(sources).toHaveCount(0);
+      for (const [other, id] of Object.entries(controls))
+        await expect(a.getByTestId(id)).toHaveCount(other === source ? 1 : 0);
+      await a.getByTestId('import-back').click();
+      await expect(a.getByTestId(control)).toHaveCount(0);
+    }
+    // The preview is on the source's page.
+    await sources.getByTestId('import-source-pasted').click();
+    await a.getByTestId('import-pasted-text').fill('- Pack\n- Tickets');
+    await expect(a.getByTestId('import-pasted-preview')).toContainText('2 tasks');
+    await a.getByTestId('import-back').click();
+    await expect(a.getByTestId('import-pasted-preview')).toHaveCount(0);
+    await expect(sources).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(sources).toHaveCount(0);
   });
-  await expect(a.getByRole('alert')).toContainText("doesn't look like a TickTick backup");
-  await file.setInputFiles({ name: 'backup.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  const preview = a.getByTestId('import-preview');
-  await expect(preview).toContainText('Found 2 lists with 2 tasks.');
-  await preview.getByRole('radio', { name: 'Add to mine' }).click();
-  await preview.getByRole('button', { name: 'Import' }).click();
-  // (The folder is an area: not a list to count.)
-  await expect(a.getByTestId('import-done')).toHaveText('Imported: 1 new list, 2 tasks.');
-  await a.keyboard.press('Escape');
 
-  // Groceries got Milk; the folder became an area with Chores in it.
-  await expect(tasks(a)).toHaveText([/Eggs|Milk/, /Eggs|Milk/]);
-  await expect(a.getByTestId('list').filter({ hasText: 'Groceries' })).toHaveCount(1);
-  const home = a.getByTestId('area').filter({ has: a.getByTestId('area-name').getByText('Home') });
-  await expect(home.locator('xpath=following-sibling::*[1]').getByTestId('list-name')).toHaveText([
-    'Chores',
-  ]);
-  await a.getByTestId('list').filter({ hasText: 'Chores' }).click();
-  await expect(tasks(a)).toHaveText(['Vacuum']);
+  await test.step('import from TickTick: preview, names you already have, lists and tasks', async () => {
+    await newList(a);
+    await a.getByRole('dialog').getByLabel('Name', { exact: true }).fill('Groceries');
+    await a.getByRole('dialog').getByLabel('Name', { exact: true }).press('Enter');
+    // (Opened before the task is written: on a slow machine T wrote it in the Inbox's card, which
+    // the list opening then took away.)
+    await expect(a.getByRole('heading', { level: 1 })).toHaveText('Groceries');
+    await addTask(a, 'Eggs');
+
+    const csv = [
+      '"Date: 2026-10-14+0000"',
+      '"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"',
+      '"","Groceries","Milk","TEXT","","","N","","","","","5","0","","","1","UTC","false","false","","","list","t1",""',
+      '"Home","Chores","Vacuum","TEXT","","","N","","","","","0","0","","","1","UTC","false","false","","","list","t2",""',
+    ].join('\n');
+    await account(a, 'Settings');
+    await settingsTab(a, 'Import');
+    await a.getByTestId('import-source-ticktick').click();
+    const file = a.getByTestId('import-file');
+    await file.setInputFiles({
+      name: 'x.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('a,b\n1,2'),
+    });
+    await expect(a.getByRole('alert')).toContainText("doesn't look like a TickTick backup");
+    await file.setInputFiles({
+      name: 'backup.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    });
+    const preview = a.getByTestId('import-preview');
+    await expect(preview).toContainText('Found 2 lists with 2 tasks.');
+    await preview.getByRole('radio', { name: 'Add to mine' }).click();
+    await preview.getByRole('button', { name: 'Import' }).click();
+    // (The folder is an area: not a list to count.)
+    await expect(a.getByTestId('import-done')).toHaveText('Imported: 1 new list, 2 tasks.');
+    await a.keyboard.press('Escape');
+
+    // Groceries got Milk; the folder became an area with Chores in it.
+    await expect(tasks(a)).toHaveText([/Eggs|Milk/, /Eggs|Milk/]);
+    await expect(a.getByTestId('list').filter({ hasText: 'Groceries' })).toHaveCount(1);
+    const home = a
+      .getByTestId('area')
+      .filter({ has: a.getByTestId('area-name').getByText('Home') });
+    await expect(home.locator('xpath=following-sibling::*[1]').getByTestId('list-name')).toHaveText(
+      ['Chores'],
+    );
+    await a.getByTestId('list').filter({ hasText: 'Chores' }).click();
+    await expect(tasks(a)).toHaveText(['Vacuum']);
+  });
+
+  await test.step('import pasted Markdown: preview, into a new list or one you have', async () => {
+    await account(a, 'Settings');
+    await settingsTab(a, 'Import');
+    await a.getByTestId('import-source-pasted').click();
+    const text = a.getByTestId('import-pasted-text');
+    await text.fill('# Trip\n## Before\n- [ ] Pack\n  - [x] Adapter\n## There\n- Tram 28 #fun');
+    const preview = a.getByTestId('import-pasted-preview');
+    await expect(preview).toContainText('3 tasks · 2 sections');
+    await expect(preview.getByTestId('import-pasted-rows').locator('li')).toHaveText([
+      'Before',
+      'Pack',
+      'Adapter',
+      'There',
+      /Tram 28\s*#fun/,
+    ]);
+    // The title heading names the new list.
+    await expect(a.getByTestId('import-pasted-name')).toHaveAttribute('placeholder', 'Trip');
+    await preview.getByRole('button', { name: 'Add 3 tasks' }).click();
+    await expect(a.getByTestId('import-pasted-done')).toHaveText('Added 3 tasks to Trip.');
+    await expect(text).toHaveValue('');
+
+    // Into a list you have: the Inbox.
+    await text.fill('Call the plumber\nWater the plants');
+    await a.getByTestId('import-pasted-target').click();
+    await a.getByRole('option', { name: 'Inbox' }).click();
+    await expect(a.getByTestId('import-pasted-name')).toHaveCount(0);
+    await a.getByRole('button', { name: 'Add 2 tasks' }).click();
+    await expect(a.getByTestId('import-pasted-done')).toHaveText('Added 2 tasks to Inbox.');
+    await a.keyboard.press('Escape');
+
+    await a.getByTestId('list').filter({ hasText: 'Inbox' }).click();
+    await expect(tasks(a)).toHaveText(['Call the plumber', 'Water the plants']);
+    await a.getByTestId('list').filter({ hasText: 'Trip' }).click();
+    await expect(a.getByRole('heading', { level: 1 })).toHaveText('Trip');
+    // Pack with its done subtask Adapter (1 of 1 done).
+    await expect(tasks(a).first()).toHaveText(/Pack\s*1\/1/);
+  });
   await ctx.close();
 });
 
@@ -373,116 +456,7 @@ const SYNC = {
   reminders: [],
 };
 
-test('import pasted Markdown: preview, into a new list or one you have', async ({ browser }) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-import-text-${Date.now()}`);
-  await account(a, 'Settings');
-  await settingsTab(a, 'Import');
-  await a.getByTestId('import-source-pasted').click();
-  const text = a.getByTestId('import-pasted-text');
-  await text.fill('# Trip\n## Before\n- [ ] Pack\n  - [x] Adapter\n## There\n- Tram 28 #fun');
-  const preview = a.getByTestId('import-pasted-preview');
-  await expect(preview).toContainText('3 tasks · 2 sections');
-  await expect(preview.getByTestId('import-pasted-rows').locator('li')).toHaveText([
-    'Before',
-    'Pack',
-    'Adapter',
-    'There',
-    /Tram 28\s*#fun/,
-  ]);
-  // The title heading names the new list.
-  await expect(a.getByTestId('import-pasted-name')).toHaveAttribute('placeholder', 'Trip');
-  await preview.getByRole('button', { name: 'Add 3 tasks' }).click();
-  await expect(a.getByTestId('import-pasted-done')).toHaveText('Added 3 tasks to Trip.');
-  await expect(text).toHaveValue('');
-
-  // Into a list you have: the Inbox.
-  await text.fill('Call the plumber\nWater the plants');
-  await a.getByTestId('import-pasted-target').click();
-  await a.getByRole('option', { name: 'Inbox' }).click();
-  await expect(a.getByTestId('import-pasted-name')).toHaveCount(0);
-  await a.getByRole('button', { name: 'Add 2 tasks' }).click();
-  await expect(a.getByTestId('import-pasted-done')).toHaveText('Added 2 tasks to Inbox.');
-  await a.keyboard.press('Escape');
-
-  await expect(tasks(a)).toHaveText(['Call the plumber', 'Water the plants']);
-  await a.getByTestId('list').filter({ hasText: 'Trip' }).click();
-  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Trip');
-  // Pack with its done subtask Adapter (1 of 1 done).
-  await expect(tasks(a).first()).toHaveText(/Pack\s*1\/1/);
-  await ctx.close();
-});
-
-test('import: the source first, then a page with only its controls and the preview', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-import-sources-${Date.now()}`);
-  await account(a, 'Settings');
-  await settingsTab(a, 'Import');
-  const sources = a.getByTestId('import-sources');
-  // What each source's page has (the file inputs are hidden, so attached, not visible).
-  const controls = {
-    ticktick: 'import-file',
-    google: 'import-google-file',
-    todoist: 'import-todoist-token',
-    ics: 'import-ics-file',
-    pasted: 'import-pasted-text',
-  };
-  await expect(sources.getByRole('button')).toHaveText([
-    'TickTick',
-    'Google Tasks',
-    'Todoist',
-    'Calendar tasks (.ics)',
-    'Text or Markdown',
-  ]);
-  for (const id of Object.values(controls)) await expect(a.getByTestId(id)).toHaveCount(0);
-  for (const [source, control] of Object.entries(controls)) {
-    await sources.getByTestId(`import-source-${source}`).click();
-    await expect(sources).toHaveCount(0);
-    for (const [other, id] of Object.entries(controls))
-      await expect(a.getByTestId(id)).toHaveCount(other === source ? 1 : 0);
-    await a.getByTestId('import-back').click();
-    await expect(a.getByTestId(control)).toHaveCount(0);
-  }
-  // The preview is on the source's page.
-  await sources.getByTestId('import-source-pasted').click();
-  await a.getByTestId('import-pasted-text').fill('- Pack\n- Tickets');
-  await expect(a.getByTestId('import-pasted-preview')).toContainText('2 tasks');
-  await a.getByTestId('import-back').click();
-  await expect(a.getByTestId('import-pasted-preview')).toHaveCount(0);
-  await expect(sources).toBeVisible();
-  await ctx.close();
-});
-
-test('phone import: Back goes from a source to the sources, then to the settings list', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-import-phone-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Inbox');
-  await phoneTool(a, 'settings');
-  const settings = a.getByTestId('settings-sheet');
-  const title = settings.getByTestId('settings-title');
-  await settings.getByRole('tab', { name: 'Import' }).click();
-  await expect(title).toHaveText('Import');
-  await settings.getByTestId('import-source-todoist').click();
-  await expect(settings.getByTestId('import-todoist-token')).toBeVisible();
-  await expect(settings.getByTestId('import-sources')).toHaveCount(0);
-  await a.goBack();
-  await expect(settings.getByTestId('import-sources')).toBeVisible();
-  await expect(settings.getByTestId('import-todoist-token')).toHaveCount(0);
-  await expect(title).toHaveText('Import');
-  await a.goBack();
-  await expect(title).toHaveText('Settings');
-  await ctx.close();
-});
-
-test('phone settings: a sheet; Back goes from a section to the list, then out; × closes from anywhere', async ({
+test("phone settings: a sheet, Back and × close it; Import's Back goes from a source to the sources", async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
@@ -490,47 +464,66 @@ test('phone settings: a sheet; Back goes from a section to the list, then out; �
   await setUp(a, `e2e-settings-phone-${Date.now()}`);
   await a.setViewportSize({ width: 390, height: 800 });
   await phoneView(a, 'Inbox');
-  const settings = a.getByTestId('settings-sheet');
-  const open = async () => {
+  await test.step('phone settings: a sheet; Back goes from a section to the list, then out; × closes from anywhere', async () => {
+    const settings = a.getByTestId('settings-sheet');
+    const open = async () => {
+      await phoneTool(a, 'settings');
+      await expect(settings).toBeVisible();
+    };
+    const title = settings.getByTestId('settings-title');
+    await open();
+    await expect(title).toHaveText('Settings');
+    await expect(a).toHaveURL(/\/settings$/);
+    // The profile on top, the sections in groups.
+    await expect(settings.getByTestId('settings-profile-card')).toBeVisible();
+    await expect(settings.getByRole('tablist', { name: 'App' }).getByRole('tab')).toHaveText([
+      /General/,
+      'Appearance',
+      /Notifications/,
+      // Search by meaning (n232y15P), named Assist since K3ehW9jX
+      /Assist/,
+    ]);
+    await settings.getByRole('tab', { name: 'Appearance' }).click();
+    await expect(title).toHaveText('Appearance');
+    await expect(a).toHaveURL(/\/settings\/appearance$/);
+    // Back: to the list, then out of the settings.
+    await a.goBack();
+    await expect(title).toHaveText('Settings');
+    await expect(a).toHaveURL(/\/settings$/);
+    await a.goBack();
+    await expect(settings).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+    await expect(a).not.toHaveURL(/settings/);
+    // The back arrow goes to the list; × closes from a section at once, leaving no history behind.
+    await open();
+    await settings.getByRole('tab', { name: /General/ }).click();
+    await expect(title).toHaveText('General');
+    await settings.getByTestId('settings-back').click();
+    await expect(title).toHaveText('Settings');
+    await settings.getByRole('tab', { name: /General/ }).click();
+    await expect(title).toHaveText('General');
+    await settings.getByTestId('settings-close').click();
+    await expect(settings).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+    await expect(a).not.toHaveURL(/settings/);
+  });
+
+  await test.step('phone import: Back goes from a source to the sources, then to the settings list', async () => {
     await phoneTool(a, 'settings');
-    await expect(settings).toBeVisible();
-  };
-  const title = settings.getByTestId('settings-title');
-  await open();
-  await expect(title).toHaveText('Settings');
-  await expect(a).toHaveURL(/\/settings$/);
-  // The profile on top, the sections in groups.
-  await expect(settings.getByTestId('settings-profile-card')).toBeVisible();
-  await expect(settings.getByRole('tablist', { name: 'App' }).getByRole('tab')).toHaveText([
-    /General/,
-    'Appearance',
-    /Notifications/,
-    // Search by meaning (n232y15P), named Assist since K3ehW9jX
-    /Assist/,
-  ]);
-  await settings.getByRole('tab', { name: 'Appearance' }).click();
-  await expect(title).toHaveText('Appearance');
-  await expect(a).toHaveURL(/\/settings\/appearance$/);
-  // Back: to the list, then out of the settings.
-  await a.goBack();
-  await expect(title).toHaveText('Settings');
-  await expect(a).toHaveURL(/\/settings$/);
-  await a.goBack();
-  await expect(settings).toHaveCount(0);
-  await expect.poll(() => layers(a)).toBe(0);
-  await expect(a).not.toHaveURL(/settings/);
-  // The back arrow goes to the list; × closes from a section at once, leaving no history behind.
-  await open();
-  await settings.getByRole('tab', { name: /General/ }).click();
-  await expect(title).toHaveText('General');
-  await settings.getByTestId('settings-back').click();
-  await expect(title).toHaveText('Settings');
-  await settings.getByRole('tab', { name: /General/ }).click();
-  await expect(title).toHaveText('General');
-  await settings.getByTestId('settings-close').click();
-  await expect(settings).toHaveCount(0);
-  await expect.poll(() => layers(a)).toBe(0);
-  await expect(a).not.toHaveURL(/settings/);
+    const settings = a.getByTestId('settings-sheet');
+    const title = settings.getByTestId('settings-title');
+    await settings.getByRole('tab', { name: 'Import' }).click();
+    await expect(title).toHaveText('Import');
+    await settings.getByTestId('import-source-todoist').click();
+    await expect(settings.getByTestId('import-todoist-token')).toBeVisible();
+    await expect(settings.getByTestId('import-sources')).toHaveCount(0);
+    await a.goBack();
+    await expect(settings.getByTestId('import-sources')).toBeVisible();
+    await expect(settings.getByTestId('import-todoist-token')).toHaveCount(0);
+    await expect(title).toHaveText('Import');
+    await a.goBack();
+    await expect(title).toHaveText('Settings');
+  });
   await ctx.close();
 });
 
@@ -917,34 +910,36 @@ test('task details: the bottom row shows the actions chosen in Settings, the res
   await ctx.close();
 });
 
-test("phone: a switch's knob sits at its track's end when on, as it does when off (XX8uN9L4)", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-switch-phone-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Inbox');
-  await phoneTool(a, 'settings');
-  const settings = a.getByTestId('settings-sheet');
-  await expect(settings).toBeVisible();
-  // (setUp's clicks moved a mouse; a phone has only a finger.)
-  await a.evaluate(() => {
-    document.documentElement.dataset.pointer = 'touch';
-    dispatchEvent(new Event('ensydo:pointer'));
-  });
-  await settings.getByRole('tab', { name: 'Notifications' }).click();
-  const on = settings.getByRole('switch', { checked: true }).first();
-  await expect(on).toBeVisible();
-  await expect
-    .poll(() => on.locator('[data-slot=switch-thumb]').evaluate((e) => e.getAnimations().length))
-    .toBe(0);
-  // The knob is at the right end, the track's 2 px ring all round (not in the middle).
-  const gaps = await on.evaluate((e) => {
-    const t = e.getBoundingClientRect();
-    const k = e.querySelector('[data-slot=switch-thumb]')!.getBoundingClientRect();
-    return { start: k.left - t.left, end: t.right - k.right };
-  });
-  expect(gaps.end, JSON.stringify(gaps)).toBeLessThan(3.5);
-  await ctx.close();
-});
+test(
+  "phone: a switch's knob sits at its track's end when on, as it does when off (XX8uN9L4)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-switch-phone-${Date.now()}`);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await phoneView(a, 'Inbox');
+    await phoneTool(a, 'settings');
+    const settings = a.getByTestId('settings-sheet');
+    await expect(settings).toBeVisible();
+    // (setUp's clicks moved a mouse; a phone has only a finger.)
+    await a.evaluate(() => {
+      document.documentElement.dataset.pointer = 'touch';
+      dispatchEvent(new Event('ensydo:pointer'));
+    });
+    await settings.getByRole('tab', { name: 'Notifications' }).click();
+    const on = settings.getByRole('switch', { checked: true }).first();
+    await expect(on).toBeVisible();
+    await expect
+      .poll(() => on.locator('[data-slot=switch-thumb]').evaluate((e) => e.getAnimations().length))
+      .toBe(0);
+    // The knob is at the right end, the track's 2 px ring all round (not in the middle).
+    const gaps = await on.evaluate((e) => {
+      const t = e.getBoundingClientRect();
+      const k = e.querySelector('[data-slot=switch-thumb]')!.getBoundingClientRect();
+      return { start: k.left - t.left, end: t.right - k.right };
+    });
+    expect(gaps.end, JSON.stringify(gaps)).toBeLessThan(3.5);
+    await ctx.close();
+  },
+);

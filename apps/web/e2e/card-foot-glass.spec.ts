@@ -12,11 +12,15 @@ import { settled, setUp, test } from './helpers';
 const many = Array.from({ length: 30 }, (_, i) => `Task ${i + 1}`);
 const shots = process.env.FOOT_SHOTS;
 
-for (const phone of [false, true])
-  for (const theme of ['light', 'dark'] as const)
-    test(`${phone ? 'phone' : 'desktop'}, ${theme}: a new task's bottom row is the card's glass`, async ({
-      browser,
-    }) => {
+// (Each layout once, one in each theme: the rule is the same in both.)
+for (const [phone, theme] of [
+  [false, 'light'],
+  [true, 'dark'],
+] as const)
+  test(
+    `${phone ? 'phone' : 'desktop'}, ${theme}: a new task's bottom row is the card's glass`,
+    { tag: '@visual' },
+    async ({ browser }) => {
       const ctx = await browser.newContext({
         colorScheme: theme,
         ...(phone
@@ -59,4 +63,5 @@ for (const phone of [false, true])
         'the bottom row paints no band of its own',
       ).toEqual([]);
       await ctx.close();
-    });
+    },
+  );

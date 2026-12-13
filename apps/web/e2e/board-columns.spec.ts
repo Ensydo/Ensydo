@@ -3,7 +3,7 @@ import { saved, setUp, tasks, test, viewOptions } from './helpers';
 
 /** A desktop board's columns: their New task, their ⋯ menu, and the Completed column (G6). */
 
-test("board: a column's New task shows with the pointer anywhere in the column's height, also below its cards (HU4IkxNz)", async ({
+test("board: a column's New task shows over all its height; Completed hidden keeps its chip", async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -16,25 +16,57 @@ test("board: a column's New task shows with the pointer anywhere in the column's
         tasks: [
           { title: 'Plan the week', section: 'Doing' },
           { title: 'Call the bank', section: 'Done' },
+          { title: 'Pay the rent', section: 'Doing' },
         ],
       }),
     ),
   );
-  const add = a.getByRole('button', { name: 'Add a task to Doing' });
-  const slot = a.locator(':has(> [data-board-column] + [data-testid=column-below])').filter({
-    has: a.getByRole('button', { name: 'Add a task to Doing' }),
+  await test.step("a column's New task shows with the pointer anywhere in the column's height, also below its cards (HU4IkxNz)", async () => {
+    const add = a.getByRole('button', { name: 'Add a task to Doing' });
+    const slot = a.locator(':has(> [data-board-column] + [data-testid=column-below])').filter({
+      has: a.getByRole('button', { name: 'Add a task to Doing' }),
+    });
+    await a.mouse.move(5, 5);
+    await expect(add).toHaveCSS('opacity', '0');
+    // Over the room far below the column's cards and its New task.
+    const box = (await slot.boundingBox())!;
+    const below = (await add.boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(below.y + below.height + 200);
+    await a.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
+    await expect(add).toHaveCSS('opacity', '1');
+    // Over the next column: only that one's.
+    await a.getByTestId('task-title').filter({ hasText: 'Call the bank' }).hover();
+    await expect(add).toHaveCSS('opacity', '0');
   });
-  await a.mouse.move(5, 5);
-  await expect(add).toHaveCSS('opacity', '0');
-  // Over the room far below the column's cards and its New task.
-  const box = (await slot.boundingBox())!;
-  const below = (await add.boundingBox())!;
-  expect(box.y + box.height).toBeGreaterThan(below.y + below.height + 200);
-  await a.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
-  await expect(add).toHaveCSS('opacity', '1');
-  // Over the next column: only that one's.
-  await a.getByTestId('task-title').filter({ hasText: 'Call the bank' }).hover();
-  await expect(add).toHaveCSS('opacity', '0');
+
+  await test.step('with Completed hidden in View options, the filter bar still has the Completed chip, and it shows the column (Nd78SGCk)', async () => {
+    await tasks(a).filter({ hasText: 'Pay the rent' }).getByRole('checkbox').click();
+    const done = a.getByTestId('completed-column');
+    await expect(done).toHaveCount(1);
+    await boardDone(a, 'Hidden');
+    await a.keyboard.press('Escape');
+    await expect(a.getByRole('menu')).toHaveCount(0);
+    await expect(done).toHaveCount(0);
+    // The chip is there all the same: on, the column shows with its tasks; off, it's gone again.
+    const chip = a.getByTestId('done-filter-chip');
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip).toContainText('1');
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(done.getByTestId('task-title')).toHaveText(['Pay the rent']);
+    await chip.click();
+    await expect(done).toHaveCount(0);
+    // Hidden picked while the column shows (the chip on): it goes, the chip turns off.
+    await boardDone(a, 'Last column');
+    await a.keyboard.press('Escape');
+    await expect(a.getByRole('menu')).toHaveCount(0);
+    await chip.click();
+    await expect(done.getByTestId('task-title')).toHaveText(['Pay the rent']);
+    await boardDone(a, 'Hidden');
+    await a.keyboard.press('Escape');
+    await expect(done).toHaveCount(0);
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  });
   await ctx.close();
 });
 
@@ -91,49 +123,3 @@ async function boardDone(a: Page, choice: 'Hidden' | 'Last column') {
   if (!(await radio.isVisible())) await a.getByTestId('view-more').click();
   await radio.click();
 }
-
-test('board: with Completed hidden in View options, the filter bar still has the Completed chip, and it shows the column (Nd78SGCk)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-board-done-hidden-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        layout: 'board',
-        sections: ['Doing'],
-        tasks: [
-          { title: 'Plan the week', section: 'Doing' },
-          { title: 'Call the bank', section: 'Doing' },
-        ],
-      }),
-    ),
-  );
-  await tasks(a).filter({ hasText: 'Call the bank' }).getByRole('checkbox').click();
-  const done = a.getByTestId('completed-column');
-  await expect(done).toHaveCount(1);
-  await boardDone(a, 'Hidden');
-  await a.keyboard.press('Escape');
-  await expect(a.getByRole('menu')).toHaveCount(0);
-  await expect(done).toHaveCount(0);
-  // The chip is there all the same: on, the column shows with its tasks; off, it's gone again.
-  const chip = a.getByTestId('done-filter-chip');
-  await expect(chip).toHaveAttribute('aria-pressed', 'false');
-  await expect(chip).toContainText('1');
-  await chip.click();
-  await expect(chip).toHaveAttribute('aria-pressed', 'true');
-  await expect(done.getByTestId('task-title')).toHaveText(['Call the bank']);
-  await chip.click();
-  await expect(done).toHaveCount(0);
-  // Hidden picked while the column shows (the chip on): it goes, the chip turns off.
-  await boardDone(a, 'Last column');
-  await a.keyboard.press('Escape');
-  await expect(a.getByRole('menu')).toHaveCount(0);
-  await chip.click();
-  await expect(done.getByTestId('task-title')).toHaveText(['Call the bank']);
-  await boardDone(a, 'Hidden');
-  await a.keyboard.press('Escape');
-  await expect(done).toHaveCount(0);
-  await expect(chip).toHaveAttribute('aria-pressed', 'false');
-  await ctx.close();
-});

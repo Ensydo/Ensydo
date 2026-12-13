@@ -62,29 +62,34 @@ async function inkRows(page: Page, button: Locator) {
   );
 }
 
-for (const scheme of ['light', 'dark'] as const)
-  test(`desktop batch bar: icons and labels share a middle (${scheme})`, async ({ browser }) => {
-    const ctx = await browser.newContext({ colorScheme: scheme, deviceScaleFactor: 2 });
-    const a = await ctx.newPage();
-    await a.setViewportSize({ width: 1920, height: 1000 });
-    await setUp(a, `e2e-batch-centred-${Date.now()}`, (s) => s.tasks(s.inbox, ['Two', 'One']));
-    const row = (t: string) => tasks(a).filter({ hasText: t }).getByTestId('task-title');
-    await row('One').click({ modifiers: ['ControlOrMeta'] });
-    await row('Two').click({ modifiers: ['ControlOrMeta'] });
-    const bar = a.getByTestId('batch-bar');
-    await expect(bar.getByTestId('batch-count')).toHaveText('2');
-    await a.mouse.move(0, 0);
-    // Every button with an icon and a label in sight (Done, Move, Date, Tag, Priority, Delete)
-    const buttons = bar.locator('button:has(svg)');
-    const off: Record<string, number> = {};
-    for (const b of await buttons.all()) {
-      const name = (await b.innerText()).trim();
-      if (!name) continue;
-      const { icon, letter } = await inkRows(a, b);
-      off[name] = +((icon[0]! + icon[1]!) / 2 - (letter[0]! + letter[1]!) / 2).toFixed(2);
-    }
-    expect(Object.keys(off)).toHaveLength(6);
-    for (const [name, d] of Object.entries(off))
-      expect(Math.abs(d), `${name}: icon middle − capitals' middle`).toBeLessThanOrEqual(0.5);
-    await ctx.close();
-  });
+// (Light only: where the ink sits doesn't depend on the theme.)
+for (const scheme of ['light'] as const)
+  test(
+    `desktop batch bar: icons and labels share a middle (${scheme})`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({ colorScheme: scheme, deviceScaleFactor: 2 });
+      const a = await ctx.newPage();
+      await a.setViewportSize({ width: 1920, height: 1000 });
+      await setUp(a, `e2e-batch-centred-${Date.now()}`, (s) => s.tasks(s.inbox, ['Two', 'One']));
+      const row = (t: string) => tasks(a).filter({ hasText: t }).getByTestId('task-title');
+      await row('One').click({ modifiers: ['ControlOrMeta'] });
+      await row('Two').click({ modifiers: ['ControlOrMeta'] });
+      const bar = a.getByTestId('batch-bar');
+      await expect(bar.getByTestId('batch-count')).toHaveText('2');
+      await a.mouse.move(0, 0);
+      // Every button with an icon and a label in sight (Done, Move, Date, Tag, Priority, Delete)
+      const buttons = bar.locator('button:has(svg)');
+      const off: Record<string, number> = {};
+      for (const b of await buttons.all()) {
+        const name = (await b.innerText()).trim();
+        if (!name) continue;
+        const { icon, letter } = await inkRows(a, b);
+        off[name] = +((icon[0]! + icon[1]!) / 2 - (letter[0]! + letter[1]!) / 2).toFixed(2);
+      }
+      expect(Object.keys(off)).toHaveLength(6);
+      for (const [name, d] of Object.entries(off))
+        expect(Math.abs(d), `${name}: icon middle − capitals' middle`).toBeLessThanOrEqual(0.5);
+      await ctx.close();
+    },
+  );

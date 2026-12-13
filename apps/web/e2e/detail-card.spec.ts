@@ -110,45 +110,47 @@ test('details card: floats over the board, keeps the open card in sight, resizes
   await ctx.close();
 });
 
-test('side panel: a wrapped title sits on tight lines, its first line on the checkbox', async ({
-  browser,
-}) => {
-  // Y2XIVXLl: 15 px on 24 px lines spread a wrapped title out more than the text under it.
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-detail-title-${Date.now()}`);
-  const long =
-    'Sort the garage shelves by season: give away tools that are now unused, then label the boxes and put winter things on their own shelf';
-  await addTask(a, long);
-  await viewOptions(a);
-  await a
-    .getByRole('radiogroup', { name: 'Tasks open' })
-    .getByRole('radio', { name: 'Side panel' })
-    .click();
-  await a.keyboard.press('Escape');
-  await tasks(a).first().getByTestId('task-title').click();
-  const panel = a.getByTestId('detail-panel');
-  const title = panel.getByLabel('Title', { exact: true });
-  await expect(title).toHaveValue(long);
-  const check = (await panel.getByRole('checkbox', { name: 'Mark as done' }).boundingBox())!;
-  for (const scheme of ['light', 'dark'] as const) {
-    await a.emulateMedia({ colorScheme: scheme });
-    const m = await title.evaluate((el) => {
-      const s = getComputedStyle(el);
-      const lh = parseFloat(s.lineHeight);
-      const t = el.getBoundingClientRect();
-      const top = t.top + parseFloat(s.paddingTop);
-      return {
-        lh,
-        size: parseFloat(s.fontSize),
-        lines: Math.round((t.bottom - parseFloat(s.paddingBottom) - top) / lh),
-        firstMid: top + lh / 2,
-      };
-    });
-    expect(m.lines).toBeGreaterThan(1);
-    // The first line's middle is the checkbox's, as before (and as in a row).
-    expect(Math.abs(m.firstMid - (check.y + check.height / 2))).toBeLessThanOrEqual(1);
-  }
-  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-title.png` });
-  await ctx.close();
-});
+test(
+  'side panel: a wrapped title sits on tight lines, its first line on the checkbox',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // Y2XIVXLl: 15 px on 24 px lines spread a wrapped title out more than the text under it.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-detail-title-${Date.now()}`);
+    const long =
+      'Sort the garage shelves by season: give away tools that are now unused, then label the boxes and put winter things on their own shelf';
+    await addTask(a, long);
+    await viewOptions(a);
+    await a
+      .getByRole('radiogroup', { name: 'Tasks open' })
+      .getByRole('radio', { name: 'Side panel' })
+      .click();
+    await a.keyboard.press('Escape');
+    await tasks(a).first().getByTestId('task-title').click();
+    const panel = a.getByTestId('detail-panel');
+    const title = panel.getByLabel('Title', { exact: true });
+    await expect(title).toHaveValue(long);
+    const check = (await panel.getByRole('checkbox', { name: 'Mark as done' }).boundingBox())!;
+    for (const scheme of ['light', 'dark'] as const) {
+      await a.emulateMedia({ colorScheme: scheme });
+      const m = await title.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const lh = parseFloat(s.lineHeight);
+        const t = el.getBoundingClientRect();
+        const top = t.top + parseFloat(s.paddingTop);
+        return {
+          lh,
+          size: parseFloat(s.fontSize),
+          lines: Math.round((t.bottom - parseFloat(s.paddingBottom) - top) / lh),
+          firstMid: top + lh / 2,
+        };
+      });
+      expect(m.lines).toBeGreaterThan(1);
+      // The first line's middle is the checkbox's, as before (and as in a row).
+      expect(Math.abs(m.firstMid - (check.y + check.height / 2))).toBeLessThanOrEqual(1);
+    }
+    if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-title.png` });
+    await ctx.close();
+  },
+);

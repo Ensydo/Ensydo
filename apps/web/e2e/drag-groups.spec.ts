@@ -151,55 +151,59 @@ test('a board grouped by priority: a column per priority, a card dropped into an
   await ctx.close();
 });
 
-test('a list grouped by priority: an empty group a task is dragged into keeps its height as it lands (2rqOkqIl)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-drag-into-empty-${Date.now()}`, async (s) =>
-    s.open(await s.list('Project', { tasks: ['Plain one', { title: 'High one', priority: 3 }] })),
-  );
-  await viewOptions(a);
-  await viewChoice(a, 'Group', 'Priority');
-  await a.keyboard.press('Escape');
-  const groups = a.getByTestId('group');
-  await expect(groups).toHaveText([/^\s*High/, /^\s*No priority/]);
+test(
+  'a list grouped by priority: an empty group a task is dragged into keeps its height as it lands (2rqOkqIl)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-drag-into-empty-${Date.now()}`, async (s) =>
+      s.open(await s.list('Project', { tasks: ['Plain one', { title: 'High one', priority: 3 }] })),
+    );
+    await viewOptions(a);
+    await viewChoice(a, 'Group', 'Priority');
+    await a.keyboard.press('Escape');
+    const groups = a.getByTestId('group');
+    await expect(groups).toHaveText([/^\s*High/, /^\s*No priority/]);
 
-  const plain = tasks(a).filter({ hasText: 'Plain one' });
-  const start = (await plain.getByTestId('task-title').boundingBox())!;
-  await a.mouse.move(start.x + 10, start.y + start.height / 2);
-  await a.mouse.down();
-  await a.mouse.move(start.x + 10, start.y + start.height / 2 - 10, { steps: 3 });
-  await expect(groups).toHaveText([/^\s*High/, /^\s*Medium/, /^\s*Low/, /^\s*No priority/]);
-  const medium = a.locator('[data-group-drop]', {
-    has: a.getByTestId('group').filter({ hasText: 'Medium' }),
-  });
-  const heading = (await medium.getByTestId('group').boundingBox())!;
-  await a.mouse.move(start.x + 10, heading.y + heading.height + 4, { steps: 10 });
-  await expect(medium.getByTestId('task')).toHaveText(/Plain one/);
-  await settled(a);
-  // The group's height from here on, every frame until the drop has landed: the dragged task took
-  // the empty group's room as it came in, so nothing below it steps as the data lands (an 8 px
-  // jump in one frame, motion:check phone-drag-grouped).
-  const during = await medium.evaluate((el) => el.getBoundingClientRect().height);
-  await medium.evaluate((el) => {
-    const heights: number[] = [];
-    (window as unknown as { heights: number[] }).heights = heights;
-    const frame = () => {
-      heights.push(el.isConnected ? el.getBoundingClientRect().height : -1);
-      if (heights.length < 60) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
-  await a.mouse.up();
-  await expect(toast(a, 'Priority: Medium')).toBeVisible();
-  await expect(groups).toHaveText([/^\s*High/, /^\s*Medium/]);
-  // (60 frames: past the glide; the Undo toast's ring never settles.)
-  await a.waitForFunction(() => (window as unknown as { heights: number[] }).heights.length >= 60);
-  const heights = await a.evaluate(() => (window as unknown as { heights: number[] }).heights);
-  expect([...new Set(heights)]).toEqual([during]);
-  await ctx.close();
-});
+    const plain = tasks(a).filter({ hasText: 'Plain one' });
+    const start = (await plain.getByTestId('task-title').boundingBox())!;
+    await a.mouse.move(start.x + 10, start.y + start.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(start.x + 10, start.y + start.height / 2 - 10, { steps: 3 });
+    await expect(groups).toHaveText([/^\s*High/, /^\s*Medium/, /^\s*Low/, /^\s*No priority/]);
+    const medium = a.locator('[data-group-drop]', {
+      has: a.getByTestId('group').filter({ hasText: 'Medium' }),
+    });
+    const heading = (await medium.getByTestId('group').boundingBox())!;
+    await a.mouse.move(start.x + 10, heading.y + heading.height + 4, { steps: 10 });
+    await expect(medium.getByTestId('task')).toHaveText(/Plain one/);
+    await settled(a);
+    // The group's height from here on, every frame until the drop has landed: the dragged task took
+    // the empty group's room as it came in, so nothing below it steps as the data lands (an 8 px
+    // jump in one frame, motion:check phone-drag-grouped).
+    const during = await medium.evaluate((el) => el.getBoundingClientRect().height);
+    await medium.evaluate((el) => {
+      const heights: number[] = [];
+      (window as unknown as { heights: number[] }).heights = heights;
+      const frame = () => {
+        heights.push(el.isConnected ? el.getBoundingClientRect().height : -1);
+        if (heights.length < 60) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await a.mouse.up();
+    await expect(toast(a, 'Priority: Medium')).toBeVisible();
+    await expect(groups).toHaveText([/^\s*High/, /^\s*Medium/]);
+    // (60 frames: past the glide; the Undo toast's ring never settles.)
+    await a.waitForFunction(
+      () => (window as unknown as { heights: number[] }).heights.length >= 60,
+    );
+    const heights = await a.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    expect([...new Set(heights)]).toEqual([during]);
+    await ctx.close();
+  },
+);
 
 test('a list sorted by priority: a task dropped into another section changes only its section (P5T0rBpB)', async ({
   browser,

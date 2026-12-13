@@ -102,46 +102,51 @@ const BARS = [
   { name: '3-button navigation', top: 28, bottom: 48 },
 ];
 
-for (const theme of ['light', 'dark'] as const)
+// (Light only: the fade is the page's own colour whatever the theme; the bars are what differ.)
+for (const theme of ['light'] as ('light' | 'dark')[])
   for (const bars of BARS)
-    test(`phone, ${theme}, ${bars.name}: the page fades into the bars`, async ({ browser }) => {
-      const ctx = await browser.newContext({
-        hasTouch: true,
-        isMobile: true,
-        deviceScaleFactor: 2.625,
-        viewport: { width: 390, height: 800 },
-        colorScheme: theme,
-      });
-      const a = await ctx.newPage();
-      if (bars.top)
-        await (
-          await ctx.newCDPSession(a)
-        ).send(
-          'Emulation.setSafeAreaInsetsOverride' as never,
-          { insets: { top: bars.top, bottom: bars.bottom } } as never,
+    test(
+      `phone, ${theme}, ${bars.name}: the page fades into the bars`,
+      { tag: '@visual' },
+      async ({ browser }) => {
+        const ctx = await browser.newContext({
+          hasTouch: true,
+          isMobile: true,
+          deviceScaleFactor: 2.625,
+          viewport: { width: 390, height: 800 },
+          colorScheme: theme,
+        });
+        const a = await ctx.newPage();
+        if (bars.top)
+          await (
+            await ctx.newCDPSession(a)
+          ).send(
+            'Emulation.setSafeAreaInsetsOverride' as never,
+            { insets: { top: bars.top, bottom: bars.bottom } } as never,
+          );
+        await setUp(
+          a,
+          `e2e-islands-bars-${theme}-${bars.top}-${bars.bottom}-${Date.now()}`,
+          async (s) => {
+            s.open(await s.list('Long', { tasks: many }));
+          },
         );
-      await setUp(
-        a,
-        `e2e-islands-bars-${theme}-${bars.top}-${bars.bottom}-${Date.now()}`,
-        async (s) => {
-          s.open(await s.list('Long', { tasks: many }));
-        },
-      );
-      await touchAgain(a);
-      await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-      await expect(a.locator('html')).toHaveAttribute('data-glass-phone', '');
-      if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
-      // The view runs from the window's top; its header starts below the status bar
-      const top = await a
-        .locator('[data-list-pane]')
-        .evaluate((p) => [
-          p.getBoundingClientRect().top,
-          p.querySelector(':scope > [data-page-top] > header')!.getBoundingClientRect().top,
-        ]);
-      expect(top[0]).toBe(0);
-      expect(top[1]).toBeGreaterThanOrEqual(bars.top);
-      const { rows, page, under } = await column(a);
-      fades(rows, bars.top, page, under, 'top');
-      fades([...rows].reverse(), bars.bottom, page, under, 'bottom');
-      await ctx.close();
-    });
+        await touchAgain(a);
+        await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+        await expect(a.locator('html')).toHaveAttribute('data-glass-phone', '');
+        if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
+        // The view runs from the window's top; its header starts below the status bar
+        const top = await a
+          .locator('[data-list-pane]')
+          .evaluate((p) => [
+            p.getBoundingClientRect().top,
+            p.querySelector(':scope > [data-page-top] > header')!.getBoundingClientRect().top,
+          ]);
+        expect(top[0]).toBe(0);
+        expect(top[1]).toBeGreaterThanOrEqual(bars.top);
+        const { rows, page, under } = await column(a);
+        fades(rows, bars.top, page, under, 'top');
+        fades([...rows].reverse(), bars.bottom, page, under, 'bottom');
+        await ctx.close();
+      },
+    );

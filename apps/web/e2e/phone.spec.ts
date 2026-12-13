@@ -227,52 +227,54 @@ test("phone: while a card is open in place, rows and the card don't swipe", asyn
 // edge, not under the title (Tv8GwbVg; an audit had moved them under the title once). In the
 // card in place and in the sheet.
 for (const details of ['inline', 'sheet'] as const) {
-  test(`phone: an open task's description and comments start at its checkbox (${details})`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-    const a = await ctx.newPage();
-    await a.addInitScript(
-      (v) => localStorage.setItem('ensydo:phone-details', JSON.stringify(v)),
-      details,
-    );
-    await setUp(a, `e2e-body-width-${details}-${Date.now()}`);
-    await a.setViewportSize({ width: 390, height: 800 });
-    const draft = a.getByTestId(details === 'inline' ? 'new-task-card' : 'new-task-sheet');
-    await a.getByRole('button', { name: 'Add a task' }).click();
-    await draft.getByLabel('Title').fill('Wide');
-    await draft.getByLabel('Title').press('Enter');
-    await expect(tasks(a).filter({ hasText: 'Wide' })).toBeVisible();
-    await a.keyboard.press('Escape');
-    await expect(draft).toHaveCount(0);
-    await tasks(a).filter({ hasText: 'Wide' }).getByTestId('task-title').tap();
-    const card = a.getByTestId(details === 'inline' ? 'inline-detail' : 'task-sheet');
-    await expect(card.getByLabel('Title')).toHaveValue('Wide');
-    await settled(a);
-    const box = async (l: Locator) => (await l.boundingBox())!;
-    const head = card.getByTestId(details === 'inline' ? 'inline-title' : 'detail-title-row');
-    const check = await box(head.getByRole('checkbox', { name: 'Mark as done' }));
-    const title = await box(card.getByLabel('Title'));
-    // A comment, as in a phone screenshot (the field is behind ⋯ → Add a comment).
-    await fromMore(a, 'add-comment');
-    const input = card.getByRole('textbox', { name: 'Add a comment' });
-    await input.fill('Looks good');
-    await card.getByRole('button', { name: 'Send comment' }).click();
-    await input.blur();
-    await expect(card.getByTestId('comment')).toHaveCount(1);
-    for (const part of [
-      card.getByLabel('Description'),
-      card.getByTestId('description-rest'),
-      card.getByTestId('comments'),
-    ]) {
-      const b = await box(part);
-      // From the checkbox's left edge (a few pixels in at most), well left of the title.
-      expect(b.x).toBeGreaterThanOrEqual(check.x - 2);
-      expect(b.x).toBeLessThan(check.x + check.width / 2);
-      expect(b.x).toBeLessThan(title.x - check.width / 2);
-    }
-    await ctx.close();
-  });
+  test(
+    `phone: an open task's description and comments start at its checkbox (${details})`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+      const a = await ctx.newPage();
+      await a.addInitScript(
+        (v) => localStorage.setItem('ensydo:phone-details', JSON.stringify(v)),
+        details,
+      );
+      await setUp(a, `e2e-body-width-${details}-${Date.now()}`);
+      await a.setViewportSize({ width: 390, height: 800 });
+      const draft = a.getByTestId(details === 'inline' ? 'new-task-card' : 'new-task-sheet');
+      await a.getByRole('button', { name: 'Add a task' }).click();
+      await draft.getByLabel('Title').fill('Wide');
+      await draft.getByLabel('Title').press('Enter');
+      await expect(tasks(a).filter({ hasText: 'Wide' })).toBeVisible();
+      await a.keyboard.press('Escape');
+      await expect(draft).toHaveCount(0);
+      await tasks(a).filter({ hasText: 'Wide' }).getByTestId('task-title').tap();
+      const card = a.getByTestId(details === 'inline' ? 'inline-detail' : 'task-sheet');
+      await expect(card.getByLabel('Title')).toHaveValue('Wide');
+      await settled(a);
+      const box = async (l: Locator) => (await l.boundingBox())!;
+      const head = card.getByTestId(details === 'inline' ? 'inline-title' : 'detail-title-row');
+      const check = await box(head.getByRole('checkbox', { name: 'Mark as done' }));
+      const title = await box(card.getByLabel('Title'));
+      // A comment, as in a phone screenshot (the field is behind ⋯ → Add a comment).
+      await fromMore(a, 'add-comment');
+      const input = card.getByRole('textbox', { name: 'Add a comment' });
+      await input.fill('Looks good');
+      await card.getByRole('button', { name: 'Send comment' }).click();
+      await input.blur();
+      await expect(card.getByTestId('comment')).toHaveCount(1);
+      for (const part of [
+        card.getByLabel('Description'),
+        card.getByTestId('description-rest'),
+        card.getByTestId('comments'),
+      ]) {
+        const b = await box(part);
+        // From the checkbox's left edge (a few pixels in at most), well left of the title.
+        expect(b.x).toBeGreaterThanOrEqual(check.x - 2);
+        expect(b.x).toBeLessThan(check.x + check.width / 2);
+        expect(b.x).toBeLessThan(title.x - check.width / 2);
+      }
+      await ctx.close();
+    },
+  );
 }
 
 test('phone task sheet: swipe up to full, down to half, away (slow or flicked), and open again', async ({
@@ -944,75 +946,77 @@ test('phone: a long press selects a task (no menu), taps add or remove, the bar 
   await ctx.close();
 });
 
-test('phone: the batch bar has 44 px buttons within the screen, Move to among them', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-batchbar-${Date.now()}`, async (s) => s.open(await s.list('Elsewhere')));
-  await a.getByTestId('list').filter({ hasText: 'Inbox' }).click();
-  for (const title of ['Third', 'Second', 'First']) await addTask(a, title);
-  await touchAgain(a);
-  await a.setViewportSize({ width: 360, height: 760 });
-  const cdp = await ctx.newCDPSession(a);
-  const press = async (title: string, ms: number) => {
-    const box = (await tasks(a)
-      .filter({ hasText: title })
-      .getByTestId('task-title')
-      .boundingBox())!;
-    const point = [{ x: box.x + 20, y: box.y + box.height / 2 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
-    await a.waitForTimeout(ms);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  };
-  await holdToSelect(a, tasks(a).filter({ hasText: 'First' }).getByTestId('task-title'));
-  await press('Second', 50);
-  const bar = a.getByTestId('batch-bar');
-  await expect(bar.getByTestId('batch-count')).toHaveText('2');
-  await settled(a);
-  const barBox = (await bar.boundingBox())!;
-  expect(barBox.x).toBeGreaterThanOrEqual(0);
-  expect(barBox.x + barBox.width).toBeLessThanOrEqual(360);
-  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  for (const button of await bar.getByRole('button').all()) {
-    const box = (await button.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-  }
-  expect(await clippedEdges(a, '[data-testid="batch-bar"]')).toEqual([]);
-  if (process.env.BAR_SHOT) await a.screenshot({ path: process.env.BAR_SHOT });
-  // Move to is on the bar (a sheet of the lists), not in ⋯.
-  await bar.getByTestId('batch-move').tap();
-  const sheet = a.getByTestId('batch-move-sheet');
-  await expect(sheet).toBeVisible();
-  if (process.env.SHEET_SHOT) await a.screenshot({ path: process.env.SHEET_SHOT });
-  await sheet.getByText('Elsewhere').tap();
-  await expect(sheet).toHaveCount(0);
-  await expect(tasks(a)).toHaveText(['Third']);
-  await expect(bar).toHaveCount(0);
-  await expect.poll(() => layers(a)).toBe(0);
-  await holdToSelect(a, tasks(a).filter({ hasText: 'Third' }).getByTestId('task-title'));
-  await bar.getByTestId('batch-more').tap();
-  await expect(a.getByRole('menuitem', { name: 'Mark as done' })).toBeVisible();
-  await expect(a.getByRole('menuitem', { name: 'Move to' })).toHaveCount(0);
-  // Back and Escape close only ⋯, the selection stays.
-  await expect.poll(() => layers(a)).toBe(2);
-  await a.goBack();
-  await expect(a.getByRole('menu')).toHaveCount(0);
-  await expect(bar.getByTestId('batch-count')).toHaveText('1');
-  await expect.poll(() => layers(a)).toBe(1);
-  await bar.getByTestId('batch-more').tap();
-  await expect(a.getByRole('menu')).toBeVisible();
-  await a.keyboard.press('Escape');
-  await expect(a.getByRole('menu')).toHaveCount(0);
-  await expect(bar.getByTestId('batch-count')).toHaveText('1');
-  await expect.poll(() => layers(a)).toBe(1);
-  // An item: the menu's entry and the selection's both go.
-  await bar.getByTestId('batch-more').tap();
-  await a.getByRole('menuitem', { name: 'Mark as done' }).tap();
-  await expect(bar).toHaveCount(0);
-  await expect.poll(() => layers(a)).toBe(0);
-  await ctx.close();
-});
+test(
+  'phone: the batch bar has 44 px buttons within the screen, Move to among them',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-batchbar-${Date.now()}`, async (s) => s.open(await s.list('Elsewhere')));
+    await a.getByTestId('list').filter({ hasText: 'Inbox' }).click();
+    for (const title of ['Third', 'Second', 'First']) await addTask(a, title);
+    await touchAgain(a);
+    await a.setViewportSize({ width: 360, height: 760 });
+    const cdp = await ctx.newCDPSession(a);
+    const press = async (title: string, ms: number) => {
+      const box = (await tasks(a)
+        .filter({ hasText: title })
+        .getByTestId('task-title')
+        .boundingBox())!;
+      const point = [{ x: box.x + 20, y: box.y + box.height / 2 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
+      await a.waitForTimeout(ms);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await holdToSelect(a, tasks(a).filter({ hasText: 'First' }).getByTestId('task-title'));
+    await press('Second', 50);
+    const bar = a.getByTestId('batch-bar');
+    await expect(bar.getByTestId('batch-count')).toHaveText('2');
+    await settled(a);
+    const barBox = (await bar.boundingBox())!;
+    expect(barBox.x).toBeGreaterThanOrEqual(0);
+    expect(barBox.x + barBox.width).toBeLessThanOrEqual(360);
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const button of await bar.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    expect(await clippedEdges(a, '[data-testid="batch-bar"]')).toEqual([]);
+    if (process.env.BAR_SHOT) await a.screenshot({ path: process.env.BAR_SHOT });
+    // Move to is on the bar (a sheet of the lists), not in ⋯.
+    await bar.getByTestId('batch-move').tap();
+    const sheet = a.getByTestId('batch-move-sheet');
+    await expect(sheet).toBeVisible();
+    if (process.env.SHEET_SHOT) await a.screenshot({ path: process.env.SHEET_SHOT });
+    await sheet.getByText('Elsewhere').tap();
+    await expect(sheet).toHaveCount(0);
+    await expect(tasks(a)).toHaveText(['Third']);
+    await expect(bar).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+    await holdToSelect(a, tasks(a).filter({ hasText: 'Third' }).getByTestId('task-title'));
+    await bar.getByTestId('batch-more').tap();
+    await expect(a.getByRole('menuitem', { name: 'Mark as done' })).toBeVisible();
+    await expect(a.getByRole('menuitem', { name: 'Move to' })).toHaveCount(0);
+    // Back and Escape close only ⋯, the selection stays.
+    await expect.poll(() => layers(a)).toBe(2);
+    await a.goBack();
+    await expect(a.getByRole('menu')).toHaveCount(0);
+    await expect(bar.getByTestId('batch-count')).toHaveText('1');
+    await expect.poll(() => layers(a)).toBe(1);
+    await bar.getByTestId('batch-more').tap();
+    await expect(a.getByRole('menu')).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(a.getByRole('menu')).toHaveCount(0);
+    await expect(bar.getByTestId('batch-count')).toHaveText('1');
+    await expect.poll(() => layers(a)).toBe(1);
+    // An item: the menu's entry and the selection's both go.
+    await bar.getByTestId('batch-more').tap();
+    await a.getByRole('menuitem', { name: 'Mark as done' }).tap();
+    await expect(bar).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+    await ctx.close();
+  },
+);
 
 test("phone: holding a task that can't be dragged selects it, not its text, and moving on says why", async ({
   browser,
@@ -1052,69 +1056,71 @@ test("phone: holding a task that can't be dragged selects it, not its text, and 
   await ctx.close();
 });
 
-test('phone details: a long description pushes the comments down instead of running into them', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-longdesc-${Date.now()}`, (s) => s.tasks(s.inbox, ['Long one']));
-  await a.setViewportSize({ width: 390, height: 800 });
-  await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
-  const detail = a.getByTestId('task-detail');
-  const description = detail.getByLabel('Description');
-  await description.fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n'));
-  // No comments yet: the field is behind ⋯ → Add a comment.
-  await expect(detail.getByTestId('comments')).toHaveCount(0);
-  await fromMore(a, 'add-comment');
-  const comments = detail.getByTestId('comments');
-  // Back up to the top (the title row stays in sight: sticky).
-  const toTop = () =>
-    detail.locator('[data-sheet-scroll]').evaluate((el) => el.scrollTo({ top: 0 }));
-  const below = async () => {
-    const d = (await description.boundingBox())!;
-    const c = (await comments.boundingBox())!;
-    return c.y - (d.y + d.height);
-  };
-  await expect.poll(below).toBeGreaterThanOrEqual(0);
-  // The comment field can be reached and typed into.
-  const input = detail.getByRole('textbox', { name: 'Add a comment' });
-  await input.scrollIntoViewIfNeeded();
-  await input.fill('Looks good');
-  await expect(input).toHaveText('Looks good');
-  await detail.getByRole('button', { name: 'Send comment' }).click();
-  // Done writing (while writing, the field sticks to the bottom instead: comment-bar.spec).
-  await input.blur();
-  // A chip says there's a comment; nothing new, a tap goes down to it and the reply field
-  // (dz8wcSxX).
-  const jump = detail.getByTestId('comments-jump');
-  await expect(jump).toHaveText('1');
-  await toTop();
-  await jump.click();
-  await expect(input).toBeFocused();
-  await expect(detail.getByTestId('comment')).toBeInViewport();
-  await input.blur();
-  // Scrolled up, the latest comment sticks to the bottom; a tap shows it.
-  await toTop();
-  const latest = detail.getByTestId('comments-latest');
-  await expect(latest).toBeVisible();
-  await expect(latest).toContainText('Looks good');
-  await latest.click();
-  await expect(detail.getByTestId('comment')).toBeInViewport();
-  await expect(latest).toHaveCount(0);
+test(
+  'phone details: a long description pushes the comments down instead of running into them',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-longdesc-${Date.now()}`, (s) => s.tasks(s.inbox, ['Long one']));
+    await a.setViewportSize({ width: 390, height: 800 });
+    await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
+    const detail = a.getByTestId('task-detail');
+    const description = detail.getByLabel('Description');
+    await description.fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n'));
+    // No comments yet: the field is behind ⋯ → Add a comment.
+    await expect(detail.getByTestId('comments')).toHaveCount(0);
+    await fromMore(a, 'add-comment');
+    const comments = detail.getByTestId('comments');
+    // Back up to the top (the title row stays in sight: sticky).
+    const toTop = () =>
+      detail.locator('[data-sheet-scroll]').evaluate((el) => el.scrollTo({ top: 0 }));
+    const below = async () => {
+      const d = (await description.boundingBox())!;
+      const c = (await comments.boundingBox())!;
+      return c.y - (d.y + d.height);
+    };
+    await expect.poll(below).toBeGreaterThanOrEqual(0);
+    // The comment field can be reached and typed into.
+    const input = detail.getByRole('textbox', { name: 'Add a comment' });
+    await input.scrollIntoViewIfNeeded();
+    await input.fill('Looks good');
+    await expect(input).toHaveText('Looks good');
+    await detail.getByRole('button', { name: 'Send comment' }).click();
+    // Done writing (while writing, the field sticks to the bottom instead: comment-bar.spec).
+    await input.blur();
+    // A chip says there's a comment; nothing new, a tap goes down to it and the reply field
+    // (dz8wcSxX).
+    const jump = detail.getByTestId('comments-jump');
+    await expect(jump).toHaveText('1');
+    await toTop();
+    await jump.click();
+    await expect(input).toBeFocused();
+    await expect(detail.getByTestId('comment')).toBeInViewport();
+    await input.blur();
+    // Scrolled up, the latest comment sticks to the bottom; a tap shows it.
+    await toTop();
+    const latest = detail.getByTestId('comments-latest');
+    await expect(latest).toBeVisible();
+    await expect(latest).toContainText('Looks good');
+    await latest.click();
+    await expect(detail.getByTestId('comment')).toBeInViewport();
+    await expect(latest).toHaveCount(0);
 
-  // Open in place in the list, the comments are just below in the card: nothing sticks to the
-  // bottom of the list (it floated over the description there).
-  await a.goBack();
-  await a.evaluate(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
-  await a.reload();
-  await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
-  const card = a.getByTestId('inline-detail');
-  await expect(card.getByTestId('comments')).toHaveCount(1);
-  await card.getByLabel('Title').scrollIntoViewIfNeeded();
-  await expect(card.getByTestId('comment')).not.toBeInViewport();
-  await expect(a.getByTestId('comments-latest')).toHaveCount(0);
-  await ctx.close();
-});
+    // Open in place in the list, the comments are just below in the card: nothing sticks to the
+    // bottom of the list (it floated over the description there).
+    await a.goBack();
+    await a.evaluate(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+    await a.reload();
+    await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
+    const card = a.getByTestId('inline-detail');
+    await expect(card.getByTestId('comments')).toHaveCount(1);
+    await card.getByLabel('Title').scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('comment')).not.toBeInViewport();
+    await expect(a.getByTestId('comments-latest')).toHaveCount(0);
+    await ctx.close();
+  },
+);
 
 test("phone: a long press doesn't open the browser's menu, except in fields", async ({
   browser,
@@ -1218,41 +1224,43 @@ test('phone task sheet: the title shows above a long description; a tap in the e
   await ctx.close();
 });
 
-test('phone task sheet, half open: nothing of the details shows through the bottom row over them', async ({
-  browser,
-}) => {
-  // jnl3cJF3: half open, the bottom row stays at the screen's bottom over the details, which ran
-  // under its buttons, in the sheet's glass.
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, colorScheme: 'dark' });
-  const a = await ctx.newPage();
-  const body = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} with some words in it`).join(
-    '\n\n',
-  );
-  await setUp(a, `e2e-sheet-foot-${Date.now()}`, (s) =>
-    s.tasks(s.inbox, [{ title: 'Long one', body }]),
-  );
-  await a.setViewportSize({ width: 390, height: 800 });
-  await touchAgain(a);
-  const sheet = a.locator('[data-sheet]').filter({ has: a.getByTestId('detail-title-row') });
-  await tasks(a).filter({ hasText: 'Long one' }).first().tap();
-  await expect(a.getByText('Line 30 with').first()).toBeAttached();
-  await expect(sheet).toHaveAttribute('data-half');
-  await settled(a);
-  const footer = sheet.locator('[data-sheet-footer]');
-  const scroller = sheet.locator('[data-sheet-scroll]');
-  // The details reach under the bottom row
-  const f = (await footer.boundingBox())!;
-  const s = (await scroller.boundingBox())!;
-  expect(s.y + s.height).toBeGreaterThan(f.y + f.height / 2);
-  // (From its band down: above it, what scrolls fades out under the row, fIfRS3I6.)
-  const band = footer.locator('[data-place-band]');
-  const shot = () => band.screenshot({ animations: 'disabled', caret: 'hide' });
-  const over = await shot();
-  await scroller.evaluate((el) => (el.style.visibility = 'hidden'));
-  const bare = await shot();
-  expect(over.equals(bare), 'the details show through the bottom row').toBe(true);
-  await ctx.close();
-});
+test(
+  'phone task sheet, half open: nothing of the details shows through the bottom row over them',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // jnl3cJF3: half open, the bottom row stays at the screen's bottom over the details, which ran
+    // under its buttons, in the sheet's glass.
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, colorScheme: 'dark' });
+    const a = await ctx.newPage();
+    const body = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} with some words in it`).join(
+      '\n\n',
+    );
+    await setUp(a, `e2e-sheet-foot-${Date.now()}`, (s) =>
+      s.tasks(s.inbox, [{ title: 'Long one', body }]),
+    );
+    await a.setViewportSize({ width: 390, height: 800 });
+    await touchAgain(a);
+    const sheet = a.locator('[data-sheet]').filter({ has: a.getByTestId('detail-title-row') });
+    await tasks(a).filter({ hasText: 'Long one' }).first().tap();
+    await expect(a.getByText('Line 30 with').first()).toBeAttached();
+    await expect(sheet).toHaveAttribute('data-half');
+    await settled(a);
+    const footer = sheet.locator('[data-sheet-footer]');
+    const scroller = sheet.locator('[data-sheet-scroll]');
+    // The details reach under the bottom row
+    const f = (await footer.boundingBox())!;
+    const s = (await scroller.boundingBox())!;
+    expect(s.y + s.height).toBeGreaterThan(f.y + f.height / 2);
+    // (From its band down: above it, what scrolls fades out under the row, fIfRS3I6.)
+    const band = footer.locator('[data-place-band]');
+    const shot = () => band.screenshot({ animations: 'disabled', caret: 'hide' });
+    const over = await shot();
+    await scroller.evaluate((el) => (el.style.visibility = 'hidden'));
+    const bare = await shot();
+    expect(over.equals(bare), 'the details show through the bottom row').toBe(true);
+    await ctx.close();
+  },
+);
 
 test('phone: a search result in another list, or a list from Go to, leaves no entry of the sheet behind', async ({
   browser,
@@ -1939,88 +1947,92 @@ test('phone: Ctrl+Enter adds a new task, the Move button opens the place sheet, 
   await ctx.close();
 });
 
-test('phone: + dragged from a section heading onto its first task keeps the same room', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-fab-heading-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        sections: ['Doing'],
-        tasks: ['Idea', { title: 'First', section: 'Doing' }],
-      }),
-    ),
-  );
-  await expect(tasks(a).filter({ hasText: 'First' })).toBeVisible();
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Project');
+test(
+  'phone: + dragged from a section heading onto its first task keeps the same room',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-fab-heading-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Project', {
+          sections: ['Doing'],
+          tasks: ['Idea', { title: 'First', section: 'Doing' }],
+        }),
+      ),
+    );
+    await expect(tasks(a).filter({ hasText: 'First' })).toBeVisible();
+    await a.setViewportSize({ width: 390, height: 800 });
+    await phoneView(a, 'Project');
 
-  const heading = (await a.getByTestId('section').boundingBox())!;
-  const first = (await tasks(a).filter({ hasText: 'First' }).boundingBox())!;
-  const add = (await a.getByTestId('fab-add').boundingBox())!;
-  await a.mouse.move(add.x + add.width / 2, add.y + add.height / 2);
-  await a.mouse.down();
-  await a.mouse.move(200, heading.y + heading.height / 2, { steps: 8 });
-  const ghost = a.getByTestId('add-drop-line');
-  await expect(ghost).toBeVisible();
-  await a.waitForTimeout(400);
-  // Marked, to see whether it's still the same outline (not taken away and brought in again).
-  await ghost.evaluate((el) => (el.dataset.mark = '1'));
-  const at = (await ghost.boundingBox())!;
-  // Onto the top of where the section's first task was (the outline's now): the same room,
-  // nothing moves.
-  await a.mouse.move(200, first.y + first.height / 4, { steps: 4 });
-  await a.waitForTimeout(100);
-  await expect(ghost).toHaveAttribute('data-mark', '1');
-  expect((await ghost.boundingBox())!.y).toBeCloseTo(at.y, 0);
-  await a.mouse.move(200, heading.y + heading.height / 2, { steps: 4 });
-  await a.waitForTimeout(100);
-  await expect(ghost).toHaveAttribute('data-mark', '1');
-  expect((await ghost.boundingBox())!.y).toBeCloseTo(at.y, 0);
-  await a.mouse.up();
-  await ctx.close();
-});
+    const heading = (await a.getByTestId('section').boundingBox())!;
+    const first = (await tasks(a).filter({ hasText: 'First' }).boundingBox())!;
+    const add = (await a.getByTestId('fab-add').boundingBox())!;
+    await a.mouse.move(add.x + add.width / 2, add.y + add.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(200, heading.y + heading.height / 2, { steps: 8 });
+    const ghost = a.getByTestId('add-drop-line');
+    await expect(ghost).toBeVisible();
+    await a.waitForTimeout(400);
+    // Marked, to see whether it's still the same outline (not taken away and brought in again).
+    await ghost.evaluate((el) => (el.dataset.mark = '1'));
+    const at = (await ghost.boundingBox())!;
+    // Onto the top of where the section's first task was (the outline's now): the same room,
+    // nothing moves.
+    await a.mouse.move(200, first.y + first.height / 4, { steps: 4 });
+    await a.waitForTimeout(100);
+    await expect(ghost).toHaveAttribute('data-mark', '1');
+    expect((await ghost.boundingBox())!.y).toBeCloseTo(at.y, 0);
+    await a.mouse.move(200, heading.y + heading.height / 2, { steps: 4 });
+    await a.waitForTimeout(100);
+    await expect(ghost).toHaveAttribute('data-mark', '1');
+    expect((await ghost.boundingBox())!.y).toBeCloseTo(at.y, 0);
+    await a.mouse.up();
+    await ctx.close();
+  },
+);
 
-test('debug: Animation speed slows every animation down (a new task card unfolding)', async ({
-  browser,
-}) => {
-  // (With motion: it checks an animation.)
-  const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await a.addInitScript(() => {
-    localStorage.setItem('ensydo:animation-speed', '"0.25"');
-    localStorage.setItem('ensydo:phone-details', '"inline"');
-  });
-  await setUp(a, `e2e-anim-speed-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Inbox');
-  // How long the card keeps growing after + is tapped (normally 360 ms; four times that here).
-  // Its height, or what's cut off it: the compositor variant (on by default now) lays
-  // the card out whole at once and unfolds it with a clip-path.
-  const grown = a.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        const t0 = performance.now();
-        let last = '';
-        let since = t0;
-        const step = () => {
-          const card = document.querySelector<HTMLElement>('[data-testid=new-task-card]');
-          const h = card && `${card.offsetHeight} ${getComputedStyle(card).clipPath}`;
-          if (h && h !== last) {
-            last = h;
-            since = performance.now();
-          }
-          if (performance.now() - since > 400 && last) done(since - t0);
-          else requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }),
-  );
-  await a.getByTestId('fab-add').click();
-  expect(await grown).toBeGreaterThan(1000);
-  await ctx.close();
-});
+test(
+  'debug: Animation speed slows every animation down (a new task card unfolding)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // (With motion: it checks an animation.)
+    const ctx = await browser.newContext({ ...withMotion, hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await a.addInitScript(() => {
+      localStorage.setItem('ensydo:animation-speed', '"0.25"');
+      localStorage.setItem('ensydo:phone-details', '"inline"');
+    });
+    await setUp(a, `e2e-anim-speed-${Date.now()}`);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await phoneView(a, 'Inbox');
+    // How long the card keeps growing after + is tapped (normally 360 ms; four times that here).
+    // Its height, or what's cut off it: the compositor variant (on by default now) lays
+    // the card out whole at once and unfolds it with a clip-path.
+    const grown = a.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const t0 = performance.now();
+          let last = '';
+          let since = t0;
+          const step = () => {
+            const card = document.querySelector<HTMLElement>('[data-testid=new-task-card]');
+            const h = card && `${card.offsetHeight} ${getComputedStyle(card).clipPath}`;
+            if (h && h !== last) {
+              last = h;
+              since = performance.now();
+            }
+            if (performance.now() - since > 400 && last) done(since - t0);
+            else requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+    await a.getByTestId('fab-add').click();
+    expect(await grown).toBeGreaterThan(1000);
+    await ctx.close();
+  },
+);
 
 test('phone: + dragged down a list ticks once for each spot the new task can go', async ({
   browser,
@@ -2119,35 +2131,7 @@ test('phone: + dragged to the Inbox target never targets the list on the way, an
   await ctx.close();
 });
 
-test('phone: Search tapped again (for the keyboard) ticks once, as the first tap did (mjX6FMyu)', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await a.addInitScript(() => {
-    const w = window as unknown as { ticks: number };
-    w.ticks = 0;
-    Object.defineProperty(navigator, 'vibrate', { value: () => (w.ticks++, true) });
-  });
-  await setUp(a, `e2e-search-ticks-${Date.now()}`);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await phoneView(a, 'Inbox');
-  const ticks = () => a.evaluate(() => (window as unknown as { ticks: number }).ticks);
-  const go = a.getByTestId('fab-go');
-  await a.evaluate(() => ((window as unknown as { ticks: number }).ticks = 0));
-  await go.tap();
-  await expect(a.getByTestId('nav-menu-go')).toBeVisible();
-  expect(await ticks(), 'the first tap: one tick').toBe(1);
-  await go.tap();
-  // (Search itself, its field taking the keyboard.)
-  await expect(a.getByTestId('fs-input')).toBeFocused();
-  expect(await ticks(), 'the second tap: one more tick, not two').toBe(2);
-  await ctx.close();
-});
-
-test("phone: Inbox and Today picked in Browse are felt as the bar's own buttons are (5xveSMrt)", async ({
-  browser,
-}) => {
+test("phone: Search and Browse are felt as the bar's buttons are", async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
   // Each buzz's length: a browser's stand-in for the phone's effects (lib/haptics.ts: `press`
@@ -2159,26 +2143,45 @@ test("phone: Inbox and Today picked in Browse are felt as the bar's own buttons 
       value: (ms: number) => (w.buzzes.push(ms), true),
     });
   });
-  await setUp(a, `e2e-browse-press-${Date.now()}`);
+  await setUp(a, `e2e-bar-buzzes-${Date.now()}`);
   await a.setViewportSize({ width: 390, height: 800 });
   await phoneView(a, 'Inbox');
   const buzzes = () => a.evaluate(() => (window as unknown as { buzzes: number[] }).buzzes);
-  for (const [name, url] of [
-    ['Today', /\/today$/],
-    ['Inbox', /\/$/],
-  ] as const) {
-    await a.evaluate(() => ((window as unknown as { buzzes: number[] }).buzzes = []));
-    await a.getByTestId('fab-places').tap();
-    const browse = a.getByTestId('nav-menu-places');
-    await expect(browse).toBeVisible();
-    await browse
-      .getByRole('link', { name: new RegExp(`^${name}`) })
-      .first()
-      .tap();
-    await expect(a).toHaveURL(url);
-    await expect(browse).toHaveCount(0);
-    expect(await buzzes(), `Browse, then ${name}: two presses`).toEqual([14, 14]);
-  }
+  const none = () => a.evaluate(() => ((window as unknown as { buzzes: number[] }).buzzes = []));
+
+  await test.step('phone: Search tapped again (for the keyboard) ticks once, as the first tap did (mjX6FMyu)', async () => {
+    const ticks = async () => (await buzzes()).length;
+    const go = a.getByTestId('fab-go');
+    await none();
+    await go.tap();
+    await expect(a.getByTestId('nav-menu-go')).toBeVisible();
+    expect(await ticks(), 'the first tap: one tick').toBe(1);
+    await go.tap();
+    // (Search itself, its field taking the keyboard.)
+    await expect(a.getByTestId('fs-input')).toBeFocused();
+    expect(await ticks(), 'the second tap: one more tick, not two').toBe(2);
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('nav-menu-go')).toHaveCount(0);
+  });
+
+  await test.step("phone: Inbox and Today picked in Browse are felt as the bar's own buttons are (5xveSMrt)", async () => {
+    for (const [name, url] of [
+      ['Today', /\/today$/],
+      ['Inbox', /\/$/],
+    ] as const) {
+      await none();
+      await a.getByTestId('fab-places').tap();
+      const browse = a.getByTestId('nav-menu-places');
+      await expect(browse).toBeVisible();
+      await browse
+        .getByRole('link', { name: new RegExp(`^${name}`) })
+        .first()
+        .tap();
+      await expect(a).toHaveURL(url);
+      await expect(browse).toHaveCount(0);
+      expect(await buzzes(), `Browse, then ${name}: two presses`).toEqual([14, 14]);
+    }
+  });
   await ctx.close();
 });
 
@@ -2377,163 +2380,167 @@ test('phone: a sheet opened while a closed one is still leaving its entry gets i
   expect(errors).toEqual([]);
 });
 
-test('phone: + over a section heading has the spot above its first task, lined up with its rows; Completed as a section is inset like them', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-fab-heading-drop-${Date.now()}`, async (s) =>
-    s.open(
-      await s.list('Project', {
-        sections: ['Todo'],
-        tasks: ['Loose', ...['Sweep', 'Mop'].map((title) => ({ title, section: 'Todo' }))],
-      }),
-    ),
-  );
-  await expect(tasks(a)).toHaveCount(3);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await a.reload();
-  await expect(tasks(a)).toHaveCount(3);
-  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
-  const ghost = a.getByTestId('add-drop-line');
-  const sweep = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
-  const heading = (await a.getByTestId('section').boundingBox())!;
-  const add = (await a.getByTestId('fab-add').boundingBox())!;
-  // Touch (a mouse would make it a mouse page).
-  const cdp = await ctx.newCDPSession(a);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
-    });
-  let at = { x: add.x + add.width / 2, y: add.y + add.height / 2 };
-  const slide = async (x: number, y: number, steps: number) => {
-    const from = at;
-    for (let i = 1; i <= steps; i++)
-      await touch(
-        'touchMove',
-        from.x + ((x - from.x) * i) / steps,
-        from.y + ((y - from.y) * i) / steps,
-      );
-    at = { x, y };
-  };
-  await touch('touchStart', at.x, at.y);
-  // Over the heading, then over the top of where its first task was (the outline is there now):
-  // one and the same spot, inset as the section's rows are.
-  await slide(200, heading.y + heading.height / 2, 10);
-  await expect(ghost).toBeVisible();
-  await a.waitForTimeout(500);
-  const onHeading = (await ghost.boundingBox())!;
-  const row = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
-  await slide(200, sweep.y + 4, 4);
-  await a.waitForTimeout(500);
-  const onRow = (await ghost.boundingBox())!;
-  expect(row.x).toBe(sweep.x);
-  expect(Math.abs(onHeading.x - sweep.x)).toBeLessThan(1);
-  expect(Math.abs(onHeading.width - sweep.width)).toBeLessThan(1);
-  expect(Math.abs(onRow.x - onHeading.x)).toBeLessThan(1);
-  expect(Math.abs(onRow.y - onHeading.y)).toBeLessThan(1);
-  // Let go there: the new task's sheet; closed empty, no task.
-  await touch('touchEnd');
-  await expect(a.getByTestId('new-task-sheet')).toBeVisible();
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-sheet')).toHaveCount(0);
-  await expect(tasks(a)).toHaveCount(3);
-
-  // Completed as a section is inset like the other sections.
-  await tasks(a).filter({ hasText: 'Mop' }).getByRole('checkbox').tap();
-  await expect(tasks(a)).toHaveCount(2);
-  // Completed: in their places, then a section of its own.
-  await a.getByTestId('done-filter-chip').tap();
-  await expect(tasks(a)).toHaveCount(3);
-  await a.getByTestId('done-filter-chip').tap();
-  const done = a.getByTestId('completed-list').getByTestId('task');
-  await expect(done).toHaveCount(1);
-  const open = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
-  await expect(async () => {
-    const box = (await done.boundingBox())!;
-    expect(Math.abs(box.x - open.x)).toBeLessThan(1);
-    expect(Math.abs(box.width - open.width)).toBeLessThan(1);
-  }).toPass();
-  await ctx.close();
-});
-
-test("phone: an open card's checkbox sits on its title's first line as the row's does", async ({
-  browser,
-}) => {
-  // The card's bigger box sat lower than the row's (hILmi7XO).
-  const ctx = await browser.newContext({ hasTouch: true });
-  const a = await ctx.newPage();
-  await a.addInitScript(() => {
-    localStorage.setItem('ensydo:phone-details', '"inline"');
-  });
-  await setUp(a, `e2e-phone-edges-${Date.now()}`, async (s) => s.open(await s.list('Project')));
-  await headerAdd(a, 'section');
-  await a.getByLabel('Section name').fill('Todo');
-  await a.getByLabel('Section name').press('Enter');
-  await a.getByRole('button', { name: 'Add a task to Todo' }).click();
-  await a.getByTestId('new-task-card').getByLabel('Title').fill('Sweep tomorrow !high');
-  await a.getByTestId('new-task-card').getByLabel('Title').press('Enter');
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
-  await a.setViewportSize({ width: 390, height: 800 });
-  await expect(tasks(a).filter({ hasText: 'Sweep' })).toHaveCount(1);
-  await reload(a);
-  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
-  const row = tasks(a).filter({ hasText: 'Sweep' });
-  // The checkbox's middle against its title's first line, as the row has it (centred on the
-  // capitals); the card's bigger box sat lower.
-  const onLine = async (box: Locator, title: Locator) => {
-    const b = (await box.boundingBox())!;
-    // The text's first line (its glyphs' box), whatever padding the title has.
-    const mid = await title.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const r = range.getClientRects()[0];
-      if (r) return r.top + r.height / 2;
-      // A field (the card's title) has no text to measure: the same text in a copy of it,
-      // where it is. Not its line box's middle: with a whole-pixel line (20 px over 15 px text,
-      // ENQAlKFk) the glyphs sit half a pixel above it, in the row as in the card.
-      const field = el as HTMLTextAreaElement;
-      const cs = getComputedStyle(field);
-      const at = field.getBoundingClientRect();
-      const copy = document.createElement('div');
-      for (const p of [
-        'font',
-        'letterSpacing',
-        'lineHeight',
-        'padding',
-        'border',
-        'boxSizing',
-      ] as const)
-        copy.style[p] = cs[p];
-      Object.assign(copy.style, {
-        position: 'fixed',
-        left: `${at.left}px`,
-        top: `${at.top}px`,
-        width: `${at.width}px`,
-        visibility: 'hidden',
+test(
+  'phone: + over a section heading has the spot above its first task, lined up with its rows; Completed as a section is inset like them',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-fab-heading-drop-${Date.now()}`, async (s) =>
+      s.open(
+        await s.list('Project', {
+          sections: ['Todo'],
+          tasks: ['Loose', ...['Sweep', 'Mop'].map((title) => ({ title, section: 'Todo' }))],
+        }),
+      ),
+    );
+    await expect(tasks(a)).toHaveCount(3);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await a.reload();
+    await expect(tasks(a)).toHaveCount(3);
+    await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
+    const ghost = a.getByTestId('add-drop-line');
+    const sweep = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
+    const heading = (await a.getByTestId('section').boundingBox())!;
+    const add = (await a.getByTestId('fab-add').boundingBox())!;
+    // Touch (a mouse would make it a mouse page).
+    const cdp = await ctx.newCDPSession(a);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
       });
-      const text = copy.appendChild(document.createElement('span'));
-      text.textContent = field.value;
-      document.body.append(copy);
-      const line = text.getClientRects()[0]!;
-      copy.remove();
-      return line.top + line.height / 2;
+    let at = { x: add.x + add.width / 2, y: add.y + add.height / 2 };
+    const slide = async (x: number, y: number, steps: number) => {
+      const from = at;
+      for (let i = 1; i <= steps; i++)
+        await touch(
+          'touchMove',
+          from.x + ((x - from.x) * i) / steps,
+          from.y + ((y - from.y) * i) / steps,
+        );
+      at = { x, y };
+    };
+    await touch('touchStart', at.x, at.y);
+    // Over the heading, then over the top of where its first task was (the outline is there now):
+    // one and the same spot, inset as the section's rows are.
+    await slide(200, heading.y + heading.height / 2, 10);
+    await expect(ghost).toBeVisible();
+    await a.waitForTimeout(500);
+    const onHeading = (await ghost.boundingBox())!;
+    const row = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
+    await slide(200, sweep.y + 4, 4);
+    await a.waitForTimeout(500);
+    const onRow = (await ghost.boundingBox())!;
+    expect(row.x).toBe(sweep.x);
+    expect(Math.abs(onHeading.x - sweep.x)).toBeLessThan(1);
+    expect(Math.abs(onHeading.width - sweep.width)).toBeLessThan(1);
+    expect(Math.abs(onRow.x - onHeading.x)).toBeLessThan(1);
+    expect(Math.abs(onRow.y - onHeading.y)).toBeLessThan(1);
+    // Let go there: the new task's sheet; closed empty, no task.
+    await touch('touchEnd');
+    await expect(a.getByTestId('new-task-sheet')).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-sheet')).toHaveCount(0);
+    await expect(tasks(a)).toHaveCount(3);
+
+    // Completed as a section is inset like the other sections.
+    await tasks(a).filter({ hasText: 'Mop' }).getByRole('checkbox').tap();
+    await expect(tasks(a)).toHaveCount(2);
+    // Completed: in their places, then a section of its own.
+    await a.getByTestId('done-filter-chip').tap();
+    await expect(tasks(a)).toHaveCount(3);
+    await a.getByTestId('done-filter-chip').tap();
+    const done = a.getByTestId('completed-list').getByTestId('task');
+    await expect(done).toHaveCount(1);
+    const open = (await tasks(a).filter({ hasText: 'Sweep' }).boundingBox())!;
+    await expect(async () => {
+      const box = (await done.boundingBox())!;
+      expect(Math.abs(box.x - open.x)).toBeLessThan(1);
+      expect(Math.abs(box.width - open.width)).toBeLessThan(1);
+    }).toPass();
+    await ctx.close();
+  },
+);
+
+test(
+  "phone: an open card's checkbox sits on its title's first line as the row's does",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The card's bigger box sat lower than the row's (hILmi7XO).
+    const ctx = await browser.newContext({ hasTouch: true });
+    const a = await ctx.newPage();
+    await a.addInitScript(() => {
+      localStorage.setItem('ensydo:phone-details', '"inline"');
     });
-    return b.y + b.height / 2 - mid;
-  };
-  const inRow = await onLine(row.getByRole('checkbox'), row.getByTestId('task-title'));
-  await row.getByTestId('task-title').tap();
-  const card = a.getByTestId('inline-detail');
-  await expect(card.getByLabel('Title')).toHaveValue('Sweep');
-  await expect(async () => {
-    const title = card.getByLabel('Title');
-    const inCard = await onLine(card.getByRole('checkbox').first(), title);
-    expect(Math.abs(inCard - inRow)).toBeLessThan(0.5);
-  }).toPass();
-  await ctx.close();
-});
+    await setUp(a, `e2e-phone-edges-${Date.now()}`, async (s) => s.open(await s.list('Project')));
+    await headerAdd(a, 'section');
+    await a.getByLabel('Section name').fill('Todo');
+    await a.getByLabel('Section name').press('Enter');
+    await a.getByRole('button', { name: 'Add a task to Todo' }).click();
+    await a.getByTestId('new-task-card').getByLabel('Title').fill('Sweep tomorrow !high');
+    await a.getByTestId('new-task-card').getByLabel('Title').press('Enter');
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+    await a.setViewportSize({ width: 390, height: 800 });
+    await expect(tasks(a).filter({ hasText: 'Sweep' })).toHaveCount(1);
+    await reload(a);
+    await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
+    const row = tasks(a).filter({ hasText: 'Sweep' });
+    // The checkbox's middle against its title's first line, as the row has it (centred on the
+    // capitals); the card's bigger box sat lower.
+    const onLine = async (box: Locator, title: Locator) => {
+      const b = (await box.boundingBox())!;
+      // The text's first line (its glyphs' box), whatever padding the title has.
+      const mid = await title.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getClientRects()[0];
+        if (r) return r.top + r.height / 2;
+        // A field (the card's title) has no text to measure: the same text in a copy of it,
+        // where it is. Not its line box's middle: with a whole-pixel line (20 px over 15 px text,
+        // ENQAlKFk) the glyphs sit half a pixel above it, in the row as in the card.
+        const field = el as HTMLTextAreaElement;
+        const cs = getComputedStyle(field);
+        const at = field.getBoundingClientRect();
+        const copy = document.createElement('div');
+        for (const p of [
+          'font',
+          'letterSpacing',
+          'lineHeight',
+          'padding',
+          'border',
+          'boxSizing',
+        ] as const)
+          copy.style[p] = cs[p];
+        Object.assign(copy.style, {
+          position: 'fixed',
+          left: `${at.left}px`,
+          top: `${at.top}px`,
+          width: `${at.width}px`,
+          visibility: 'hidden',
+        });
+        const text = copy.appendChild(document.createElement('span'));
+        text.textContent = field.value;
+        document.body.append(copy);
+        const line = text.getClientRects()[0]!;
+        copy.remove();
+        return line.top + line.height / 2;
+      });
+      return b.y + b.height / 2 - mid;
+    };
+    const inRow = await onLine(row.getByRole('checkbox'), row.getByTestId('task-title'));
+    await row.getByTestId('task-title').tap();
+    const card = a.getByTestId('inline-detail');
+    await expect(card.getByLabel('Title')).toHaveValue('Sweep');
+    await expect(async () => {
+      const title = card.getByLabel('Title');
+      const inCard = await onLine(card.getByRole('checkbox').first(), title);
+      expect(Math.abs(inCard - inRow)).toBeLessThan(0.5);
+    }).toPass();
+    await ctx.close();
+  },
+);
 
 test('phone: completed tasks leave their places when Completed moves to a section or goes', async ({
   browser,

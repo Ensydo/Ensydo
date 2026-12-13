@@ -97,43 +97,49 @@ const fling = (scroller: Locator, frames: number, screens: number, back?: string
     { frames, screens, back },
   );
 
-test('desktop: rows are there right after a fling through a long list with sections', async ({
-  browser,
-}) => {
-  test.setTimeout(180_000);
-  const { ctx, scroller } = await longList(browser, { viewport: { width: 1280, height: 800 } });
-  const results = [];
-  for (const [frames, screens] of FLINGS) results.push(await fling(scroller, frames, screens));
-  // The frame after landing may still show what the observer hadn't reported; the one after it
-  // must have the rows.
-  const late = results.map((r) => r.late);
-  expect(Math.max(...late), `frames after landing with empty space: ${late}`).toBeLessThanOrEqual(
-    1,
-  );
+test(
+  'desktop: rows are there right after a fling through a long list with sections',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { ctx, scroller } = await longList(browser, { viewport: { width: 1280, height: 800 } });
+    const results = [];
+    for (const [frames, screens] of FLINGS) results.push(await fling(scroller, frames, screens));
+    // The frame after landing may still show what the observer hadn't reported; the one after it
+    // must have the rows.
+    const late = results.map((r) => r.late);
+    expect(Math.max(...late), `frames after landing with empty space: ${late}`).toBeLessThanOrEqual(
+      1,
+    );
 
-  // Back to rows it showed before (where the first fling landed, far from where it is), in one
-  // jump: a desktop keeps them built, so none is an empty box again, not even for a frame.
-  const first = results[0]!.row;
-  expect(first).toMatch(/^\w+ \d+$/);
-  const back = await fling(scroller, 1, 0, first);
-  expect(back.late, `frames with empty space back at ${first}`).toBe(0);
-  await ctx.close();
-});
+    // Back to rows it showed before (where the first fling landed, far from where it is), in one
+    // jump: a desktop keeps them built, so none is an empty box again, not even for a frame.
+    const first = results[0]!.row;
+    expect(first).toMatch(/^\w+ \d+$/);
+    const back = await fling(scroller, 1, 0, first);
+    expect(back.late, `frames with empty space back at ${first}`).toBe(0);
+    await ctx.close();
+  },
+);
 
 // Scrolling a little over a screen a frame (a quick swipe), each chunk comes near a frame before
 // it's in sight: it's queued then, and was built only in its turn behind those queued before it,
 // so a screen of empty space went by (iUmzdQDR). Now it's built the moment it's in sight: as the
 // scroll that brings it there happens, not a frame later when an observer reports it (each chunk
 // was empty for a frame as it came in, 2–3 frames running at the start, 0RgR2UO2).
-test('phone: a quick swipe shows rows, not empty space, as it goes', async ({ browser }) => {
-  test.setTimeout(180_000);
-  const { ctx, scroller } = await longList(browser, {
-    viewport: { width: 412, height: 915 },
-    isMobile: true,
-    hasTouch: true,
-  });
-  const swipe = await fling(scroller, 11, 1.2);
-  expect(swipe.during, `frames with empty space while scrolling: ${swipe.frames}`).toBe(0);
-  expect(swipe.late, 'frames with empty space after it').toBeLessThanOrEqual(1);
-  await ctx.close();
-});
+test(
+  'phone: a quick swipe shows rows, not empty space, as it goes',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { ctx, scroller } = await longList(browser, {
+      viewport: { width: 412, height: 915 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const swipe = await fling(scroller, 11, 1.2);
+    expect(swipe.during, `frames with empty space while scrolling: ${swipe.frames}`).toBe(0);
+    expect(swipe.late, 'frames with empty space after it').toBeLessThanOrEqual(1);
+    await ctx.close();
+  },
+);

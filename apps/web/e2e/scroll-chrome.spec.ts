@@ -11,74 +11,76 @@ import { localDay, openNavMenu, setLayout, setUp, tasks, test, touchAgain } from
 
 const many = Array.from({ length: 40 }, (_, i) => `Task ${i + 1}`);
 
-test('phone: the header and the bar fade while a finger scrolls, and come back', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({
-    hasTouch: true,
-    isMobile: true,
-    viewport: { width: 390, height: 800 },
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-scroll-chrome-${Date.now()}`, async (s) => {
-    s.open(await s.list('Long', { tasks: many }));
-  });
-  await touchAgain(a);
-  const html = a.locator('html');
-  await expect(tasks(a).first()).toBeVisible();
-  // Every time the chrome went (the attribute coming on), from here
-  await a.evaluate(() => {
-    const w = window as unknown as { faded: number };
-    w.faded = 0;
-    new MutationObserver(() => {
-      if (document.documentElement.hasAttribute('data-chrome-moving')) w.faded++;
-    }).observe(document.documentElement, { attributeFilter: ['data-chrome-moving'] });
-  });
-  const faded = () => a.evaluate(() => (window as unknown as { faded: number }).faded);
-  const opacity = (sel: string) =>
-    a
-      .locator(sel)
-      .first()
-      .evaluate((e) => +getComputedStyle(e).opacity);
-  const header = '[data-list-pane] > [data-page-top] > header';
-  const pill = '[data-testid=nav-bar] > .pill-row';
-
-  // A finger drags the list up, slowly, and holds
-  const cdp = await ctx.newCDPSession(a);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: y === undefined ? [] : [{ x: 200, y }],
+test(
+  'phone: the header and the bar fade while a finger scrolls, and come back',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 800 },
     });
-  await touch('touchStart', 650);
-  for (let i = 1; i <= 20; i++) {
-    await touch('touchMove', 650 - i * 15);
-    await a.waitForTimeout(16);
-  }
-  await expect(html).toHaveAttribute('data-chrome-moving', '');
-  await expect.poll(() => opacity(header)).toBeLessThan(0.5);
-  await expect.poll(() => opacity(pill)).toBeLessThan(0.5);
-  const filter = () =>
-    a.getByTestId('jump-menu-button').evaluate((e) => getComputedStyle(e).filter);
-  await expect.poll(filter).toBe('opacity(0.4)');
-  // The finger holds still, well past the hold: still away
-  await a.waitForTimeout(300);
-  await expect(html).toHaveAttribute('data-chrome-moving', '');
-  // Let go: back
-  await touch('touchEnd');
-  await expect(html).not.toHaveAttribute('data-chrome-moving');
-  await expect.poll(() => opacity(header)).toBe(1);
-  await expect.poll(() => opacity(pill)).toBe(1);
-  await expect.poll(filter).toBe('none');
-  expect(await faded()).toBe(1);
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-scroll-chrome-${Date.now()}`, async (s) => {
+      s.open(await s.list('Long', { tasks: many }));
+    });
+    await touchAgain(a);
+    const html = a.locator('html');
+    await expect(tasks(a).first()).toBeVisible();
+    // Every time the chrome went (the attribute coming on), from here
+    await a.evaluate(() => {
+      const w = window as unknown as { faded: number };
+      w.faded = 0;
+      new MutationObserver(() => {
+        if (document.documentElement.hasAttribute('data-chrome-moving')) w.faded++;
+      }).observe(document.documentElement, { attributeFilter: ['data-chrome-moving'] });
+    });
+    const faded = () => a.evaluate(() => (window as unknown as { faded: number }).faded);
+    const opacity = (sel: string) =>
+      a
+        .locator(sel)
+        .first()
+        .evaluate((e) => +getComputedStyle(e).opacity);
+    const header = '[data-list-pane] > [data-page-top] > header';
+    const pill = '[data-testid=nav-bar] > .pill-row';
 
-  // A tap on a row opens it in place: the list scrolls for it, the chrome stays
-  await tasks(a).filter({ hasText: 'Task 12' }).getByText('Task 12', { exact: true }).tap();
-  await expect(a.getByRole('dialog', { name: 'Task details' })).toBeVisible();
-  await a.waitForTimeout(400);
-  expect(await faded()).toBe(1);
-  await ctx.close();
-});
+    // A finger drags the list up, slowly, and holds
+    const cdp = await ctx.newCDPSession(a);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: 200, y }],
+      });
+    await touch('touchStart', 650);
+    for (let i = 1; i <= 20; i++) {
+      await touch('touchMove', 650 - i * 15);
+      await a.waitForTimeout(16);
+    }
+    await expect(html).toHaveAttribute('data-chrome-moving', '');
+    await expect.poll(() => opacity(header)).toBeLessThan(0.5);
+    await expect.poll(() => opacity(pill)).toBeLessThan(0.5);
+    const filter = () =>
+      a.getByTestId('jump-menu-button').evaluate((e) => getComputedStyle(e).filter);
+    await expect.poll(filter).toBe('opacity(0.4)');
+    // The finger holds still, well past the hold: still away
+    await a.waitForTimeout(300);
+    await expect(html).toHaveAttribute('data-chrome-moving', '');
+    // Let go: back
+    await touch('touchEnd');
+    await expect(html).not.toHaveAttribute('data-chrome-moving');
+    await expect.poll(() => opacity(header)).toBe(1);
+    await expect.poll(() => opacity(pill)).toBe(1);
+    await expect.poll(filter).toBe('none');
+    expect(await faded()).toBe(1);
+
+    // A tap on a row opens it in place: the list scrolls for it, the chrome stays
+    await tasks(a).filter({ hasText: 'Task 12' }).getByText('Task 12', { exact: true }).tap();
+    await expect(a.getByRole('dialog', { name: 'Task details' })).toBeVisible();
+    await a.waitForTimeout(400);
+    expect(await faded()).toBe(1);
+    await ctx.close();
+  },
+);
 
 test('phone: the jump menu, one button for up, down and the sections', async ({ browser }) => {
   const ctx = await browser.newContext({

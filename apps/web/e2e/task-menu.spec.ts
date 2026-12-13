@@ -35,59 +35,72 @@ const comment = (a: Page) =>
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("a row's menu and the open task's ⋯ are the same menu", async ({ page: a }) => {
+  test("one task menu: a row's and the open task's ⋯, its Add tiles, its keys", async ({
+    page: a,
+  }) => {
     await open(a, ['Pack the kitchen', 'Book the van']);
-    await row(a, 'Book the van').getByTestId('task-title').click({ button: 'right' });
-    const rowMenu = a.getByTestId('task-menu');
-    await expect(rowMenu.getByTestId('menu-add')).toBeVisible();
-    const fromRow = await entries(rowMenu);
-    await a.keyboard.press('Escape');
-    await expect(rowMenu).toBeHidden();
+    /** Every menu and the open task closed (Escape until nothing is open) */
+    const closeAll = () =>
+      expect(async () => {
+        await a.keyboard.press('Escape');
+        await expect(a.getByTestId('task-detail').filter({ visible: true })).toHaveCount(0, {
+          timeout: 500,
+        });
+      }).toPass();
 
-    await row(a, 'Book the van').getByTestId('task-title').click();
-    await a.getByTestId('task-detail').getByTestId('detail-more').click();
-    const detailMenu = a.getByTestId('more-menu');
-    await expect(detailMenu.getByTestId('menu-add')).toBeVisible();
-    expect(await entries(detailMenu)).toEqual(fromRow);
-    // Everything there: add, set, the task, More, Delete last.
-    for (const part of [
-      'add-comment',
-      'more-due',
-      'menu-today',
-      'menu-done',
-      'more-move',
-      'more-expand',
-    ])
-      expect(fromRow, part).toContain(part);
-    expect(fromRow.at(-1)).toBe('detail-delete');
-  });
+    await test.step("a row's menu and the open task's ⋯ are the same menu", async () => {
+      await row(a, 'Book the van').getByTestId('task-title').click({ button: 'right' });
+      const rowMenu = a.getByTestId('task-menu');
+      await expect(rowMenu.getByTestId('menu-add')).toBeVisible();
+      const fromRow = await entries(rowMenu);
+      await a.keyboard.press('Escape');
+      await expect(rowMenu).toBeHidden();
 
-  test("a row's Add tile opens the task with that part started", async ({ page: a }) => {
-    await open(a, ['Pack the kitchen', 'Book the van']);
-    await row(a, 'Book the van').getByTestId('task-title').click({ button: 'right' });
-    await a.getByTestId('task-menu').getByTestId('add-comment').click();
-    await expect(a.getByTestId('task-detail')).toBeVisible();
-    await expect(comment(a)).toBeFocused();
-  });
+      await row(a, 'Book the van').getByTestId('task-title').click();
+      await a.getByTestId('task-detail').getByTestId('detail-more').click();
+      const detailMenu = a.getByTestId('more-menu');
+      await expect(detailMenu.getByTestId('menu-add')).toBeVisible();
+      expect(await entries(detailMenu)).toEqual(fromRow);
+      // Everything there: add, set, the task, More, Delete last.
+      for (const part of [
+        'add-comment',
+        'more-due',
+        'menu-today',
+        'menu-done',
+        'more-move',
+        'more-expand',
+      ])
+        expect(fromRow, part).toContain(part);
+      expect(fromRow.at(-1)).toBe('detail-delete');
+    });
+    await closeAll();
 
-  test('keys: with the menu open, and on the open task', async ({ page: a }) => {
-    await open(a, ['Pack the kitchen', 'Book the van']);
-    const van = row(a, 'Book the van');
-    // Menu open: 3 is High, and the menu closes as after a click.
-    await van.getByTestId('task-title').click({ button: 'right' });
-    await expect(a.getByTestId('task-menu')).toBeVisible();
-    await a.keyboard.press('3');
-    await expect(a.getByTestId('task-menu')).toBeHidden();
-    await expect(van.locator('[data-priority]')).toHaveAttribute('data-priority', '3');
+    await test.step("a row's Add tile opens the task with that part started", async () => {
+      await row(a, 'Book the van').getByTestId('task-title').click({ button: 'right' });
+      await a.getByTestId('task-menu').getByTestId('add-comment').click();
+      await expect(a.getByTestId('task-detail')).toBeVisible();
+      await expect(comment(a)).toBeFocused();
+    });
+    await closeAll();
 
-    // The open task, its menu closed: P pins it, R starts a comment.
-    await row(a, 'Pack the kitchen').getByTestId('task-title').click();
-    await expect(a.getByTestId('task-detail')).toBeVisible();
-    await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await a.keyboard.press('p');
-    await expect(a.getByTestId('pinned-group')).toContainText('Pack the kitchen');
-    await a.keyboard.press('r');
-    await expect(comment(a)).toBeFocused();
+    await test.step('keys: with the menu open, and on the open task', async () => {
+      const van = row(a, 'Book the van');
+      // Menu open: 3 is High, and the menu closes as after a click.
+      await van.getByTestId('task-title').click({ button: 'right' });
+      await expect(a.getByTestId('task-menu')).toBeVisible();
+      await a.keyboard.press('3');
+      await expect(a.getByTestId('task-menu')).toBeHidden();
+      await expect(van.locator('[data-priority]')).toHaveAttribute('data-priority', '3');
+
+      // The open task, its menu closed: P pins it, R starts a comment.
+      await row(a, 'Pack the kitchen').getByTestId('task-title').click();
+      await expect(a.getByTestId('task-detail')).toBeVisible();
+      await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await a.keyboard.press('p');
+      await expect(a.getByTestId('pinned-group')).toContainText('Pack the kitchen');
+      await a.keyboard.press('r');
+      await expect(comment(a)).toBeFocused();
+    });
   });
 
   test('a right-click inside a selection deletes all of it, the menu fading out without a crash (r20e5ZqR)', async ({
