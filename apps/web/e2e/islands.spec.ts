@@ -180,7 +180,7 @@ test('phone: section headings don’t stick under the pill', async ({ browser })
 
 // (Phones have no "to the bottom": the jump menu's ↓, scroll-chrome.spec.ts)
 for (const phone of [false])
-  test(`${phone ? 'phone' : 'desktop'}: "to the bottom" while rows lie below, centred under them (EhHzs5GI)`, async ({
+  test(`${phone ? 'phone' : 'desktop'}: "to the bottom" while rows lie below, under "to the top" at the bottom right (EhHzs5GI, 7V1oveiy)`, async ({
     browser,
   }) => {
     const ctx = await browser.newContext(
@@ -197,11 +197,13 @@ for (const phone of [false])
     const toBottom = a.getByTestId('to-bottom');
     const end = () => scroller(a).evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop);
 
-    // At the top of a long list: there, under the middle of the rows, beside nothing else
+    // At the top of a long list: there, at the view's bottom right, beside nothing else
     await expect(toBottom).toBeVisible();
     const row = (await tasks(a).first().boundingBox())!;
     const box = (await toBottom.boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - (row.x + row.width / 2))).toBeLessThanOrEqual(2);
+    const pane = (await a.locator('[data-list-pane]').first().boundingBox())!;
+    expect(box.x).toBeGreaterThan(row.x + row.width / 2);
+    expect(pane.y + pane.height - (box.y + box.height)).toBeLessThan(3 * box.height);
     const hit = await toBottom.evaluate((b) => {
       const r = b.getBoundingClientRect();
       return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -227,7 +229,33 @@ for (const phone of [false])
     await scrollTo(a, max - 12 * row.height);
     await expect(toBottom).toBeVisible();
 
-    // Not while Undo is up: it sits in that place
+    // With "to the top" there too: one stack, the same size, "to the bottom" right below it
+    // (7V1oveiy: they were two sizes in two places)
+    const toTop = a.getByTestId('to-top');
+    await expect(toTop).toBeVisible();
+    const [up, down] = await Promise.all(
+      [toTop, toBottom].map((b) =>
+        b.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          // (Its own size, without the appear animation's scale)
+          return {
+            x: r.x,
+            y: r.y,
+            right: r.right,
+            bottom: r.bottom,
+            w: (e as HTMLElement).offsetWidth,
+            h: (e as HTMLElement).offsetHeight,
+          };
+        }),
+      ),
+    );
+    expect(down!.w).toBe(up!.w);
+    expect(down!.h).toBe(up!.h);
+    expect(Math.abs(down!.right - up!.right)).toBeLessThanOrEqual(1);
+    expect(down!.y).toBeGreaterThanOrEqual(up!.bottom);
+    expect(down!.y - up!.bottom).toBeLessThan(up!.h);
+
+    // Not while Undo is up (it and the batch bar reach the corner in a narrow pane)
     await scrollTo(a, 0);
     await expect(toBottom).toBeVisible();
     const box2 = tasks(a).filter({ has: a.getByText('Task 2', { exact: true }) });
