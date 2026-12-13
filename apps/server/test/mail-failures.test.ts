@@ -46,9 +46,12 @@ describe('a mail server that fails', () => {
     expect((await c.json('/api/auth/email/code', 'POST', { purpose: 'confirm' })).status).toBe(204);
     await settle();
 
-    const logged = warn.mock.calls.map((args) => args.join(' '));
-    for (const what of ['code email', 'have-account email', 'reset email'])
-      expect(logged.some((line) => line.startsWith(`${what} failed: SMTP is down`))).toBe(true);
-    expect(logged.join('\n')).not.toContain('@example.test');
+    const logged = () => warn.mock.calls.map((args) => args.join(' '));
+    // The code is stored after the answer, then mailed.
+    await vi.waitFor(() => {
+      for (const what of ['code email', 'have-account email', 'reset email'])
+        expect(logged().some((line) => line.startsWith(`${what} failed: SMTP is down`))).toBe(true);
+    });
+    expect(logged().join('\n')).not.toContain('@example.test');
   });
 });

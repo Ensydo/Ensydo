@@ -748,10 +748,12 @@ class App {
     // As in logout: a sync's 401 once the account is gone doesn't start the page over before this.
     this.leaving = true;
     try {
+      const email = this.me?.email;
       const res = await api.deleteAccount({ ...proof, lists });
       if (typeof res === 'string') return res;
       this.stop();
       localStorage.removeItem(LAST_EMAIL_KEY);
+      if (email) api.forgetLoginDevice(email);
       this.accountDeleted = true;
       await this.forget(false, 'deleted');
       return null;

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { SYNC_PROTOCOL } from '@ensydo/core/protocol';
 import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
-import { afterAll } from 'vitest';
+import { afterAll, vi } from 'vitest';
 import { runCli } from '../src/admin-cli';
 import { createApp } from '../src/app';
 import { createPasswordUser } from '../src/auth';
@@ -152,12 +152,32 @@ function convert(value: unknown, fn: (c: unknown) => unknown): unknown {
 
 /** The last code each address was mailed (nLGOWYoo), noted by the tests' mail functions. */
 export const mailedCodes = new Map<string, string>();
+/** Every address noteCode saw a mail to */
+const mailed = new Set<string>();
 
 /** For a test's mail function: notes a code mail's code ("<code> is your Ensydo code"). */
 export function noteCode(to: string, subject: string) {
+  mailed.add(to);
   const code = /^(\d{6}) /.exec(subject)?.[1];
   if (code) mailedCodes.set(to, code);
 }
+
+/**
+ * Waits for a mail to `to` that noteCode sees: the auth routes store codes and send mail after
+ * answering. Forget an earlier one with `forgetMail`.
+ */
+export const waitForMail = (to: string) =>
+  vi.waitFor(
+    () => {
+      if (!mailed.has(to)) throw new Error(`no mail to ${to} yet`);
+    },
+    { timeout: 5000, interval: 5 },
+  );
+
+export const forgetMail = (to: string) => {
+  mailed.delete(to);
+  mailedCodes.delete(to);
+};
 
 /**
  * Signs up like the app: on a server with email, asks for the code first and sends it along
@@ -168,18 +188,19 @@ export async function signUp(
   body: { email: string; password: string; [key: string]: unknown },
 ): Promise<Response> {
   const email = body.email.trim().toLowerCase();
-  mailedCodes.delete(email);
+  forgetMail(email);
   // An invitation sent to this same address is the proof: no code (as the join page does).
   if (body.invite) {
     const peek = await c.json('/api/auth/invitation', 'POST', { token: body.invite });
     const invited = peek.ok ? ((await peek.json()) as { email: string }).email : null;
     if (invited?.toLowerCase() === email) return c.json('/api/auth/password/signup', 'POST', body);
   }
-  await c.json('/api/auth/signup/code', 'POST', {
+  const asked = await c.json('/api/auth/signup/code', 'POST', {
     email,
     ...(body.invite ? { invite: body.invite } : {}),
   });
-  await new Promise((r) => setTimeout(r, 10)); // sending isn't awaited
+  // A code, or a mail that the address has an account already.
+  if (asked.status === 204) await waitForMail(email);
   const code = mailedCodes.get(email);
   return c.json('/api/auth/password/signup', 'POST', { ...body, ...(code ? { code } : {}) });
 }

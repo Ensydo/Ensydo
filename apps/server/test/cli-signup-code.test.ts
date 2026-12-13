@@ -66,7 +66,14 @@ describe('cli signup on a server with email', () => {
 
   it('says so when the code is wrong', async () => {
     const email = `cs-${randomUUID()}@example.test`;
-    const r = await signup(email, async () => '000000');
+    // As a person would: after the mail came (the server stores the code after answering).
+    const r = await signup(email, () =>
+      vi.waitFor(() => {
+        const code = mailedCodes.get(email);
+        if (!code) throw new Error('not mailed yet');
+        return code === '000000' ? '000001' : '000000';
+      }),
+    );
     expect(r.status).not.toBe(0);
     expect(r.err).toMatch(/Sign-up failed: (wrong|invalid)_code/);
   });
