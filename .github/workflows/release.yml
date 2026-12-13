@@ -149,9 +149,65 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  # The release gate: the WHOLE e2e suite on the image, in shards (as ci.yml's e2e).
+  # The test container's image (dev/e2e.Dockerfile), built once for the e2e shards and the site
+  # instead of in each of them (as ci.yml's `test-image`), and the shard timings of main's last full
+  # run, so the shards split by measured time (dev/gate.sh SHARD_TIMINGS; without them, by count).
+  test-image:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/e2e.Dockerfile
+          tags: ensydo-e2e-runner
+          outputs: type=docker,dest=test-image.tar
+          cache-from: type=gha,scope=e2e
+
+      - name: Upload the test image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-image
+          path: test-image.tar
+          retention-days: 1
+          compression-level: 0
+
+      - name: Shard timings from main's last full run
+        id: timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if dev/ci-main-artifact.sh e2e-timings; then echo "found=true" >> "$GITHUB_OUTPUT"
+          else echo "no shard timings, the shards split by count"; fi
+
+      - name: Upload the shard timings
+        if: steps.timings.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-timings
+          path: e2e-timings.json
+          retention-days: 1
+
+  # The release gate: the whole e2e suite on the image, in shards (as ci.yml's e2e), except the
+  # tests tagged @visual (how it looks: pixels, layout, motion). Those run on every pull request
+  # they can see and every night (ci.yml), and a red nightly holds back the commits it ran on.
   e2e:
-    needs: [version, image]
+    needs: [version, image, test-image]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -182,30 +238,36 @@ jobs:
         with:
           name: release-images
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build the test image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      # Built once by `test-image`: compose finds it (`mock` and `e2e` are ensydo-e2e-runner).
+      # (The steps of .github/actions/stack, written out: code scanning flags a local action that
+      # runs after checking out a computed commit in a scheduled workflow.)
+      - name: Download the test image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          context: .
-          file: dev/e2e.Dockerfile
-          load: true
-          tags: ensydo-e2e-runner
-          cache-from: type=gha,scope=e2e
+          name: test-image
 
       - name: Start the stack
         run: |
+          docker load -i test-image.tar
+          rm test-image.tar
           gunzip -c images.tar.gz | docker load
           rm images.tar.gz
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
           $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
 
+      # Missing when main had no full run with timings: the shards split by count then.
+      - name: Download the shard timings
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shard-timings
+
       - name: Run the suite
         env:
           LIMIT: 45
           SHARD: ${{ matrix.shard }}
-        run: dev/gate.sh e2e "e2e-$SHARD" -- --shard="$SHARD/4"
+          SHARD_TIMINGS: e2e-timings.json
+        run: dev/gate.sh e2e "e2e-$SHARD" -- --grep-invert @visual --shard="$SHARD/4"
 
       - name: Collect the test results
         if: ${{ failure() }}
@@ -222,7 +284,7 @@ jobs:
 
   # The website with this release's pictures (`pnpm marketing:shots`' scenes on the image): a scene that fails stops the release before the tag, like the gates.
   site:
-    needs: [version, image]
+    needs: [version, image, test-image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -241,29 +303,36 @@ jobs:
       - name: Free disk space
         uses: ./.github/actions/free-disk
 
+      # The stack's CPU shares and Playwright's workers from the runner's CPUs (JOB_CPUS & co.):
+      # 4 on a public repo's ubuntu-latest, 2 on a private one's, where 4 makes compose refuse
+      # (lSFYxBRg's rehearsal release).
+      - name: CPUs
+        run: dev/runner-cpus.sh >> "$GITHUB_ENV"
+
       - name: Download the images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-images
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build the test image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      # Built once by `test-image`: compose finds it (`mock` and `e2e` are ensydo-e2e-runner).
+      # (The steps of .github/actions/stack, written out: code scanning flags a local action that
+      # runs after checking out a computed commit in a scheduled workflow.)
+      - name: Download the test image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          context: .
-          file: dev/e2e.Dockerfile
-          load: true
-          tags: ensydo-e2e-runner
-          cache-from: type=gha,scope=e2e
+          name: test-image
 
       - name: Start the stack
         run: |
+          docker load -i test-image.tar
+          rm test-image.tar
           gunzip -c images.tar.gz | docker load
           rm images.tar.gz
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
           $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Pictures
         env:

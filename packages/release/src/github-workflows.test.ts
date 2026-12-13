@@ -260,7 +260,18 @@ describe('the release workflow (P0eiKjae)', () => {
   });
   it('tags only after the whole e2e suite and the site passed', () => {
     expect(job('tag')).toMatch(/^ {4}needs: \[version, e2e, site\]$/m);
-    expect(job('e2e')).not.toMatch(/--grep|affected/);
+    expect(job('e2e')).not.toMatch(/affected/);
+    // The one thing it leaves out: the @visual tests, which every nightly runs (below).
+    expect(job('e2e').replace('--grep-invert @visual ', '')).not.toMatch(/--grep/);
+  });
+  it('leaves @visual tests only to a nightly that runs them', () => {
+    const ci = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    expect(ci).not.toMatch(/@visual|--grep-invert/);
+  });
+  it('builds the test image once, for the shards and the site', () => {
+    expect(job('e2e')).not.toMatch(/build-push-action/);
+    expect(job('site')).not.toMatch(/e2e\.Dockerfile/);
+    expect(job('test-image')).toMatch(/file: dev\/e2e\.Dockerfile/);
   });
   it('publishes the images the gates tested, not a rebuild', () => {
     expect(job('images')).not.toMatch(/build-push-action|docker buildx build/);
