@@ -24,6 +24,74 @@ pub fn number_to_string(n: f64) -> String {
     ryu_js::Buffer::new().format(n).to_owned()
 }
 
+/// JS `Number(s)` of a string (`StringToNumber`, ECMA-262 7.1.4.1.1): trimmed of white space,
+/// empty is 0, `0x`/`0o`/`0b` integers, `Infinity` with a sign, else a decimal literal; NaN for
+/// anything else (where Rust's parser is more lenient: `inf`, `nan`, `1_0`).
+#[must_use]
+pub fn number(s: &str) -> f64 {
+    let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return 0.0;
+    }
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0o", 8),
+        ("0O", 8),
+        ("0b", 2),
+        ("0B", 2),
+    ] {
+        if let Some(digits) = t.strip_prefix(prefix) {
+            if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+                return f64::NAN;
+            }
+            return digits
+                .chars()
+                .filter_map(|c| c.to_digit(radix))
+                .fold(0.0, |n, d| n * f64::from(radix) + f64::from(d));
+        }
+    }
+    let (sign, unsigned) = match t.as_bytes().first() {
+        Some(b'-') => (-1.0, t.get(1..).unwrap_or_default()),
+        Some(b'+') => (1.0, t.get(1..).unwrap_or_default()),
+        _ => (1.0, t),
+    };
+    if unsigned == "Infinity" {
+        return sign * f64::INFINITY;
+    }
+    // A StrDecimalLiteral: digits, at most one dot with digits on a side, an optional exponent.
+    let bytes = unsigned.as_bytes();
+    let mut i = 0;
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while bytes.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i - start
+    };
+    let mut mantissa = digits(&mut i);
+    if bytes.get(i) == Some(&b'.') {
+        i += 1;
+        mantissa += digits(&mut i);
+    }
+    if mantissa == 0 {
+        return f64::NAN;
+    }
+    if matches!(bytes.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(bytes.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if digits(&mut i) == 0 {
+            return f64::NAN;
+        }
+    }
+    if i != bytes.len() {
+        return f64::NAN;
+    }
+    unsigned.parse::<f64>().map_or(f64::NAN, |n| sign * n)
+}
+
 /// JSON.stringify's quoting of a string (`QuoteJSONString`): `"`, `\` and control characters
 /// escaped, `\b \f \n \r \t` by name, the rest as `\u00xx` in lower case.
 fn quote(s: &str, out: &mut String) {
@@ -213,5 +281,44 @@ mod tests {
             canonical_json(&v),
             "{\"a\":[1e+21,\"\\u0001\\n\u{2028}\"],\"b\":1,\"\u{1f600}\":null,\"\u{ffff}\":true}"
         );
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::number;
+
+    #[test]
+    fn reads_strings_as_js_number_does() {
+        let cases: [(&str, f64); 12] = [
+            ("", 0.0),
+            ("  4 ", 4.0),
+            ("0x1f", 31.0),
+            ("-Infinity", f64::NEG_INFINITY),
+            ("1e3", 1000.0),
+            (".5", 0.5),
+            ("5.", 5.0),
+            ("-0.25", -0.25),
+            ("+7", 7.0),
+            ("\u{feff}2", 2.0),
+            ("0b101", 5.0),
+            ("0o17", 15.0),
+        ];
+        for (s, n) in cases {
+            assert_eq!(number(s).to_bits(), n.to_bits(), "{s:?}");
+        }
+        for s in [
+            "inf",
+            "nan",
+            "1_0",
+            "abc",
+            "1e",
+            ".",
+            "-0x1",
+            "0x",
+            "Infinityx",
+        ] {
+            assert!(number(s).is_nan(), "{s:?}");
+        }
     }
 }

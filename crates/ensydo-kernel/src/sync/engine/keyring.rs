@@ -1,0 +1,1007 @@
+//! Port of the parts of `packages/core/src/sync/engine.ts` about keys: the ID key, the identity,
+//! the space keys, the key records and the move of records to their keyed IDs (`rekey`); plus
+//! `reencrypt` and what it needs.
+//!
+//! Left out: `kemIdentity` and `shareIdentity`. They need the post-quantum KEM
+//! (`deriveKemIdentity`), which the kernel doesn't have; the shell keeps that part.
+//!
+//! Derivations TS caches as promises (`idKey`, `identity`, `reminderKey`) are cached as values in
+//! [`State`](super::State). Only what reads storage is `async`.
+
+use std::collections::BTreeMap;
+
+use indexmap::{IndexMap, IndexSet};
+use serde_json::Value;
+use zeroize::Zeroizing;
+
+use ensydo_types::protocol::{Purge, SpaceRole};
+
+use super::{
+    EngineError, Forget, KEYED_IDS, QueuedPurge, RecordRef, Result, SyncEngine, meta, parse_key_id,
+    space_key_id,
+};
+use crate::encoding::{from_base64, to_base64};
+use crate::keys::{self, Identity, record_ids};
+use crate::legacy_labels::derive_old_id_key;
+use crate::merge::{Obj, merge_payloads, payloads_equal, set_fields};
+use crate::rekey::{
+    CanonicalId, ListKey, ListKeyMap, RekeyContext, canonical_id, is_old_derived_id, may_need_rekey,
+};
+use crate::sodium::Key;
+use crate::sync::gate::Gate;
+use crate::sync::shell::{Shell, ShellRandom};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::Transport;
+
+/// `KEY_BYTES`.
+const KEY_BYTES: usize = 32;
+
+/// `mayWrite`'s closure: which spaces this device may write.
+pub struct MayWrite {
+    personal_space: String,
+    /// Spaces the last pull listed, `true` where the role is viewer.
+    listed: BTreeMap<String, bool>,
+}
+
+impl MayWrite {
+    /// The personal space, lists the last pull listed with write access, and lists the server
+    /// never listed (made here; one deleted or left is refused there).
+    #[must_use]
+    pub fn can(&self, space_id: &str) -> bool {
+        space_id == self.personal_space || !self.listed.get(space_id).copied().unwrap_or(false)
+    }
+}
+
+/// Opens the `rekeyed` gate when dropped, so a cancelled rekey never leaves readers waiting.
+struct OpenOnDrop<'g>(&'g Gate);
+
+impl Drop for OpenOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+fn type_of(p: &Obj) -> Option<&str> {
+    p.get("type").and_then(Value::as_str)
+}
+
+fn p_str<'p>(p: &'p Obj, name: &str) -> Option<&'p str> {
+    p.get(name).and_then(Value::as_str)
+}
+
+fn key_from(bytes: Vec<u8>) -> Result<Key> {
+    <[u8; KEY_BYTES]>::try_from(bytes)
+        .map(Zeroizing::new)
+        .map_err(|_| EngineError::Other("The ID key kept here has the wrong length".into()))
+}
+
+fn list_key(key: &[u8]) -> ListKey {
+    Zeroizing::new(key.to_vec())
+}
+
+/// `restoreOne` (engine.ts, a module function the backup restore uses too): a version of a
+/// record merged into the one here; `None` where that changes nothing. New ones are dirty with
+/// seq 0, so they're pushed like records made offline. A merge that fails is put in `failed`.
+fn restore_one(
+    cur: Option<LocalRecord>,
+    space_id: &str,
+    key_id: &str,
+    payload: &Obj,
+    id: &str,
+    failed: &mut Option<EngineError>,
+) -> Option<LocalRecord> {
+    // Another space's record under the same ID: leave it be (see mergeIncoming).
+    if cur.as_ref().is_some_and(|c| c.space_id != space_id) {
+        return None;
+    }
+    let Some(cur) = cur else {
+        return Some(LocalRecord {
+            id: id.to_owned(),
+            space_id: space_id.to_owned(),
+            key_id: key_id.to_owned(),
+            payload: Some(payload.clone()),
+            seq: 0,
+            dirty: true,
+            rev: 1,
+            synced: None,
+            pending: None,
+        });
+    };
+    let Some(here) = &cur.payload else {
+        let (seq, rev) = (cur.seq, cur.rev);
+        return Some(LocalRecord {
+            id: id.to_owned(),
+            space_id: space_id.to_owned(),
+            key_id: key_id.to_owned(),
+            payload: Some(payload.clone()),
+            seq,
+            dirty: true,
+            rev: rev + 1,
+            synced: cur.synced,
+            pending: cur.pending,
+        });
+    };
+    if type_of(here) != type_of(payload) {
+        return None;
+    }
+    // The key here may be the one in use on the server; a key never changes (see mergeIncoming).
+    if type_of(payload) == Some("key") {
+        return None;
+    }
+    let merged = match merge_payloads(here, payload, cur.synced.as_ref()) {
+        Ok(m) => m,
+        Err(e) => {
+            *failed = Some(e.into());
+            return None;
+        }
+    };
+    if payloads_equal(&merged, here) {
+        return None;
+    }
+    Some(LocalRecord {
+        payload: Some(merged),
+        dirty: true,
+        rev: cur.rev + 1,
+        ..cur
+    })
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `idKey`: the key the personal space's derived record IDs are made with
+    /// (`deriveIdKey`): from the master key, or the copy kept here (`META_ID_KEY`) while locked.
+    ///
+    /// # Errors
+    /// `Locked` without both; when storage fails.
+    pub async fn id_key(&self) -> Result<Key> {
+        if let Some(key) = self.st().id_key.clone() {
+            return Ok(key);
+        }
+        let master_key = self.st().master_key.clone();
+        let Some(master_key) = master_key else {
+            // Not cached: unlocking later has the master key.
+            return match self.storage.get_meta(meta::ID_KEY).await? {
+                Some(value) if !value.is_empty() => {
+                    key_from(from_base64(&value).map_err(|e| EngineError::Other(e.to_string()))?)
+                }
+                _ => Err(EngineError::Locked),
+            };
+        };
+        let key = keys::derive_id_key(master_key.as_slice())?;
+        let value = to_base64(key.as_slice());
+        if self.storage.get_meta(meta::ID_KEY).await?.as_deref() != Some(value.as_str()) {
+            self.storage.set_meta(meta::ID_KEY, &value).await?;
+        }
+        self.st().id_key = Some(key.clone());
+        Ok(key)
+    }
+
+    /// `oldIdKey`: the ID key from before (todo's labels, `deriveOldIdKey`), for finding what
+    /// was made with it and never moves (areas: their IDs are spaces'). `None` while locked.
+    ///
+    /// # Errors
+    /// For a master key of the wrong length.
+    pub fn old_id_key(&self) -> Result<Option<Key>> {
+        let master_key = self.st().master_key.clone();
+        Ok(match master_key {
+            Some(mk) => Some(derive_old_id_key(mk.as_slice())?),
+            None => None,
+        })
+    }
+
+    /// `listIdKey`: a list's ID key (`ListFields.idKey`): what its member and habit log record
+    /// IDs are keyed with. With `create`, one is set where the list has none yet and this device
+    /// may write it, made from this user's ID key and the list's ID, so their devices set the
+    /// same one (members racing to set different ones end up with the newer, and rekey moves
+    /// what used the other). `None`: no list record here, or none set (and `create` couldn't).
+    ///
+    /// # Errors
+    /// When storage fails, or `create` has to write and that fails.
+    pub async fn list_id_key(&self, list_id: &str, create: bool) -> Result<Option<ListKey>> {
+        let read = async || -> Result<Option<String>> {
+            let r = self.storage.get(list_id).await?;
+            Ok(r.filter(|r| r.space_id == list_id)
+                .and_then(|r| r.payload)
+                .filter(|p| type_of(p) == Some("list"))
+                .map(|p| {
+                    p.get("fields")
+                        .and_then(Value::as_object)
+                        .and_then(|f| f.get("idKey"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned()
+                }))
+        };
+        let decode = |text: &str| -> Result<ListKey> {
+            Ok(Zeroizing::new(
+                from_base64(text).map_err(|e| EngineError::Other(e.to_string()))?,
+            ))
+        };
+        // `None`: no list record; `Some("")`: a list without an ID key.
+        let Some(has) = read().await? else {
+            return Ok(None);
+        };
+        if !has.is_empty() {
+            return decode(&has).map(Some);
+        }
+        if !create || !self.may_write().await?.can(list_id) {
+            return Ok(None);
+        }
+        let Some(key_id) = self.current_key_id(list_id).await? else {
+            return Ok(None);
+        };
+        let id_key =
+            to_base64(keys::list_id_key_for(self.id_key().await?.as_slice(), list_id)?.as_slice());
+        let clock = self.edit_clock();
+        let target = RecordRef {
+            space_id: list_id.to_owned(),
+            id: list_id.to_owned(),
+            key_id,
+        };
+        self.write(&target, |cur: Option<&Obj>| match cur {
+            Some(cur)
+                if type_of(cur) == Some("list")
+                    && cur
+                        .get("fields")
+                        .and_then(Value::as_object)
+                        .and_then(|f| f.get("idKey"))
+                        .is_none_or(|v| v.is_null() || v.as_str() == Some("")) =>
+            {
+                Ok(set_fields(
+                    cur,
+                    &[("idKey".to_owned(), Some(Value::String(id_key.clone())))],
+                    &mut |previous: &str| clock(previous),
+                )?)
+            }
+            Some(cur) => Ok(cur.clone()),
+            // TS returns `cur!` (nothing); the record was just read, so it's there.
+            None => Err(EngineError::Other("The list record is gone".into())),
+        })
+        .await?;
+        match read().await? {
+            Some(now) if !now.is_empty() => decode(&now).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    /// `spaceIdKey`: a space's key for derived record IDs: the user's ID key, or the list's
+    /// ([`Self::list_id_key`]).
+    ///
+    /// # Errors
+    /// As the one it takes it from.
+    pub async fn space_id_key(&self, space_id: &str, create: bool) -> Result<Option<ListKey>> {
+        if space_id == self.personal_space() {
+            Ok(Some(list_key(self.id_key().await?.as_slice())))
+        } else {
+            self.list_id_key(space_id, create).await
+        }
+    }
+
+    /// `mayWrite`: which spaces this device may write: the personal one, lists the last pull
+    /// listed with write access, and lists the server never listed (made here; one deleted or
+    /// left is refused there). A [`MayWrite`] whose `can` is TS's closure.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn may_write(&self) -> Result<MayWrite> {
+        let listed = self
+            .spaces()
+            .await?
+            .into_iter()
+            .map(|s| (s.id, s.role == SpaceRole::Viewer))
+            .collect();
+        Ok(MayWrite {
+            personal_space: self.personal_space().to_owned(),
+            listed,
+        })
+    }
+
+    /// `identity`: the user's sharing key pair (derived from the master key); needs the engine
+    /// unlocked. (`kemIdentity` and `shareIdentity` aren't ported: see the module doc.)
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn identity(&self) -> Result<Identity> {
+        let master_key = self.master_key()?;
+        if let Some(identity) = self.st().identity.clone() {
+            return Ok(identity);
+        }
+        let identity = keys::derive_identity(master_key.as_slice())?;
+        self.st().identity = Some(identity.clone());
+        Ok(identity)
+    }
+
+    /// `reminderKey`: the key reminder tokens are made with (derived from the master key);
+    /// needs it unlocked.
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn reminder_key(&self) -> Result<Key> {
+        let master_key = self.master_key()?;
+        if let Some(key) = self.st().reminder_key.clone() {
+            return Ok(key);
+        }
+        let key = keys::derive_reminder_key(master_key.as_slice())?;
+        self.st().reminder_key = Some(key.clone());
+        Ok(key)
+    }
+
+    /// `oldReminderKey`: the one tokens were made with before (todo's): a push or an email link
+    /// sent before still names its task with it. Needs the engine unlocked.
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn old_reminder_key(&self) -> Result<Key> {
+        let master_key = self.master_key()?;
+        Ok(crate::legacy_labels::derive_old_reminder_key(
+            master_key.as_slice(),
+        )?)
+    }
+
+    /// `newApiKey`: a new API key for this user: the master key sealed under it, the name sealed
+    /// with the master key. Needs the engine unlocked.
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn new_api_key(&self, name: &str) -> Result<keys::NewApiKey> {
+        let master_key = self.master_key()?;
+        Ok(keys::new_api_key(
+            &mut ShellRandom(&self.shell),
+            self.personal_space(),
+            master_key.as_slice(),
+            name,
+        )?)
+    }
+
+    /// `apiKeyName`: an API key's name (`ApiKeyInfo.name`), or `None` if it doesn't open here.
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn api_key_name(&self, key_id: &str, sealed: &keys::SealedKey) -> Result<Option<String>> {
+        let master_key = self.master_key()?;
+        Ok(keys::open_api_key_name(
+            master_key.as_slice(),
+            key_id,
+            sealed,
+        ))
+    }
+
+    /// `spaceKey`: a space's key of a version, if this device has it (for passing it on to a new
+    /// member).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn space_key(&self, space_id: &str, version: u64) -> Result<Option<Key>> {
+        self.key_for(&space_key_id(space_id, version)).await
+    }
+
+    /// `keyRecordId`: the ID of a space key's record, by space and version (each is a hash,
+    /// cached).
+    pub(crate) async fn key_record_id(&self, space_id: &str, version: u64) -> Result<String> {
+        let k = (space_id.to_owned(), version);
+        if let Some(id) = self.st().key_record_ids.get(&k) {
+            return Ok(id.clone());
+        }
+        let id = record_ids::key(self.id_key().await?.as_slice(), space_id, version)?;
+        self.st().key_record_ids.insert(k, id.clone());
+        Ok(id)
+    }
+
+    /// `personalRekeyed`, as a method: starts the move of the personal space's records off
+    /// legacy IDs on the first call after [`unlock`](Self::unlock) (TS starts it in `unlock`),
+    /// and waits for it when it's running. Locked: nothing to wait for.
+    ///
+    /// TS's promise never rejects (`rekeyPersonal` catches), so this never fails either; the
+    /// `Result` is for callers' `?`.
+    pub(crate) async fn personal_rekeyed(&self) -> Result<()> {
+        let start = {
+            let mut st = self.st();
+            let start = st.master_key.is_some() && !st.rekey_started;
+            if start {
+                st.rekey_started = true;
+            }
+            start
+        };
+        if start {
+            self.rekeyed.shut();
+            let _open = OpenOnDrop(&self.rekeyed);
+            self.rekey_personal().await;
+        } else if self.rekeyed.is_shut() {
+            // `rekey_personal` itself never gets here: it only touches personal-space records
+            // (`rekey` reads no key records for them), so it never waits for itself.
+            self.rekeyed.wait().await;
+        }
+        Ok(())
+    }
+
+    /// `personalRecord`: a record of the personal space by ID (a derived one: `keyRecordId`,
+    /// `settingsRecordId`, ...), or `None` if there is none. Only the personal space's: before
+    /// IDs were keyed, a member of a shared list could predict them and squat one there
+    /// (docs/decisions.md). Waits for the records under legacy IDs to have moved
+    /// ([`Self::personal_rekeyed`]).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn personal_record(&self, id: &str) -> Result<Option<LocalRecord>> {
+        self.personal_rekeyed().await?;
+        let r = self.storage.get(id).await?;
+        Ok(r.filter(|r| r.space_id == self.personal_space()))
+    }
+
+    /// `currentKeyId`: the key ID new writes in a space use: its newest key version, if this
+    /// device knows it. The search starts at the version found last time (rotated lists needn't
+    /// go through every older key on each write), but still checks that it's there and that no
+    /// newer one is.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn current_key_id(&self, space_id: &str) -> Result<Option<String>> {
+        // Nothing is written with a key a profile share brought (keyFor, tD53bfvE).
+        if self.profile_sourced(space_id).await? {
+            return Ok(None);
+        }
+        let has = async |version: u64| -> Result<bool> {
+            let id = self.key_record_id(space_id, version).await?;
+            Ok(self
+                .personal_record(&id)
+                .await?
+                .and_then(|r| r.payload)
+                .is_some_and(|p| {
+                    type_of(&p) == Some("key") && p_str(&p, "from") != Some("profile")
+                }))
+        };
+        let known = self.st().key_versions.get(space_id).copied();
+        let mut found: Option<u64> = None;
+        let mut version = match known {
+            Some(known) if known > 0 && has(known).await? => known + 1,
+            _ => 1,
+        };
+        if version > 1 {
+            found = Some(version - 1);
+        }
+        while has(version).await? {
+            found = Some(version);
+            version += 1;
+        }
+        match found {
+            Some(found) => {
+                self.st().key_versions.insert(space_id.to_owned(), found);
+            }
+            None => {
+                self.st().key_versions.remove(space_id);
+            }
+        }
+        Ok(found.map(|v| space_key_id(space_id, v)))
+    }
+
+    // ---- moving records to their keyed IDs ----
+
+    /// `rekeyPersonal`: moves the personal space's records off legacy derived IDs, once (later
+    /// ones come in pulls: [`Self::rekey_received`]). Never fails: reads of the personal space
+    /// wait for it.
+    async fn rekey_personal(&self) {
+        let run = async || -> Result<()> {
+            if self.storage.get_meta(meta::KEYED_IDS).await?.as_deref() == Some(KEYED_IDS) {
+                return Ok(());
+            }
+            let records = self.storage.by_space(self.personal_space()).await?;
+            self.rekey(&records).await?;
+            Ok(())
+        };
+        if let Err(err) = run().await {
+            self.shell
+                .warn(&format!("moving records to keyed IDs failed: {err}"));
+        }
+    }
+
+    /// `rekeyLists`: the lists' member and habit log records too, once, after the first pull: a
+    /// list may have its ID key from another member's device already, which this one would
+    /// otherwise race.
+    pub(crate) async fn rekey_lists(&self) -> Result<bool> {
+        if self.storage.get_meta(meta::KEYED_IDS).await?.as_deref() == Some(KEYED_IDS) {
+            return Ok(false);
+        }
+        let all = self.storage.all().await?;
+        let moved_keys = self.rekey(&all).await?;
+        self.storage.set_meta(meta::KEYED_IDS, KEYED_IDS).await?;
+        // The personal space's tombstones under legacy IDs go too, once this device has pulled.
+        self.storage.set_meta(meta::FORGET_TOMBSTONES, "1").await?;
+        Ok(moved_keys)
+    }
+
+    /// `rekeyReceived`: the records a sync step brought that may belong elsewhere (`receive`):
+    /// under legacy IDs (from a device that hasn't moved them yet, or a forget that came back),
+    /// and the member and habit log records of lists whose ID key or such records came in (a
+    /// viewer's old copies go once the new ones are here).
+    pub(crate) async fn rekey_received(&self) -> Result<bool> {
+        let (ids, spaces) = {
+            let mut st = self.st();
+            if st.rekey_candidates.is_empty() && st.rekey_spaces.is_empty() {
+                return Ok(false);
+            }
+            let ids: Vec<String> = st.rekey_candidates.iter().cloned().collect();
+            let spaces: Vec<String> = st.rekey_spaces.iter().cloned().collect();
+            st.rekey_candidates.clear();
+            st.rekey_spaces.clear();
+            (ids, spaces)
+        };
+        let mut records: IndexMap<String, LocalRecord> = IndexMap::new();
+        for r in self.storage.get_many(&ids).await?.into_iter().flatten() {
+            records.insert(r.id.clone(), r);
+        }
+        for space in &spaces {
+            for r in self.storage.by_space(space).await? {
+                records.insert(r.id.clone(), r);
+            }
+        }
+        let records: Vec<LocalRecord> = records.into_values().collect();
+        self.rekey(&records).await
+    }
+
+    /// `rekey`: moves records to the IDs they belong under (`canonicalId`): those under legacy
+    /// derived IDs (unkeyed hashes of public values the server could work out and match between
+    /// people) to keyed ones, and a list's member and habit log records to where its ID key puts
+    /// them. Each is merged into the record there (written, if there's none), then removed here,
+    /// and deleted on the server for good once its replacement is there (`pushForgets`):
+    /// nothing goes before its content is in the new one. A tombstone would keep the old ID, so
+    /// those of earlier generations are forgotten, not purged. In lists this device may only
+    /// view, it writes nothing: an old copy goes once the new one has come from someone who may.
+    /// True if a key record moved (records waiting for its key can be read now).
+    pub(crate) async fn rekey(&self, records: &[LocalRecord]) -> Result<bool> {
+        let personal = self.personal_space().to_owned();
+        let todo: Vec<&LocalRecord> = records
+            .iter()
+            .filter(|r| r.payload.is_some() && may_need_rekey(&r.id, r.payload.as_ref()))
+            .collect();
+        if todo.is_empty() {
+            return Ok(false);
+        }
+        let mut moved_keys = false;
+        let lists: IndexSet<&str> = todo
+            .iter()
+            .filter(|r| r.space_id != personal)
+            .map(|r| r.space_id.as_str())
+            .collect();
+        let mut list_keys = ListKeyMap::default();
+        // Where member and habit log records still have legacy IDs, the list gets an ID key
+        // first.
+        for id in lists {
+            let legacy = todo
+                .iter()
+                .any(|r| r.space_id == id && is_old_derived_id(&r.id));
+            let key = self.list_id_key(id, legacy).await?;
+            list_keys.0.insert(id.to_owned(), key);
+        }
+        let master_key = self.master_key()?;
+        let id_key = self.id_key().await?;
+        let old_id_key = derive_old_id_key(master_key.as_slice())?;
+        let epoch = self.epoch().await?;
+        let ctx = RekeyContext {
+            personal_space: &personal,
+            id_key: id_key.as_slice(),
+            old_id_key: old_id_key.as_slice(),
+            epoch: epoch.as_deref(),
+            list_keys: &list_keys,
+        };
+        let writable = self.may_write().await?;
+        for r in todo {
+            let Some(payload) = &r.payload else {
+                continue;
+            };
+            let to = match canonical_id(&ctx, &r.space_id, &r.id, payload).await? {
+                CanonicalId::NotRekeyed => continue,
+                CanonicalId::To(to) if to == r.id => continue,
+                other => other,
+            };
+            let can_write = writable.can(&r.space_id);
+            if let CanonicalId::To(to) = &to {
+                if can_write {
+                    let key_id = if r.space_id == personal {
+                        r.key_id.clone()
+                    } else {
+                        self.current_key_id(&r.space_id)
+                            .await?
+                            .unwrap_or_else(|| r.key_id.clone())
+                    };
+                    let mut failed = None;
+                    self.storage
+                        .modify(std::slice::from_ref(to), &mut |cur, id| {
+                            restore_one(cur, &r.space_id, &key_id, payload, id, &mut failed)
+                        })
+                        .await?;
+                    if let Some(err) = failed {
+                        return Err(err);
+                    }
+                    if type_of(payload) == Some("key") {
+                        moved_keys = true;
+                    }
+                } else {
+                    let there = self.storage.get(to).await?;
+                    if !there.is_some_and(|t| t.space_id == r.space_id && t.seq > 0) {
+                        continue;
+                    }
+                }
+            }
+            if r.seq > 0 && can_write {
+                if is_old_derived_id(&r.id) {
+                    let forget = Forget {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: r.seq,
+                        to: match &to {
+                            CanonicalId::To(to) => Some(to.clone()),
+                            _ => None,
+                        },
+                    };
+                    self.update_queue::<Forget>(meta::FORGETS, |queue| {
+                        let mut next: Vec<Forget> =
+                            queue.into_iter().filter(|f| f.id != r.id).collect();
+                        next.push(forget.clone());
+                        next
+                    })
+                    .await?;
+                } else {
+                    self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+                        if !queue.iter().any(|q| q.purge.id == r.id) {
+                            queue.push(QueuedPurge {
+                                purge: Purge {
+                                    space_id: r.space_id.clone(),
+                                    id: r.id.clone(),
+                                    base_seq: None,
+                                },
+                                copies: None,
+                            });
+                        }
+                        queue
+                    })
+                    .await?;
+                }
+            }
+            self.storage.remove(std::slice::from_ref(&r.id)).await?;
+        }
+        self.save_clock().await?;
+        Ok(moved_keys)
+    }
+
+    /// `rekeyDirty`: moves dirty records under legacy derived IDs before a push: written after
+    /// this device moved its records ([`Self::rekey_personal`]), by a build from before keyed
+    /// IDs on the same storage (an old tab left open next to an updated one, DWeeKF6U). The
+    /// server refuses them in the personal space, which stopped every push for good; moved,
+    /// their changes go out under the keyed IDs. Never fails: one that can't move stays here,
+    /// and the push leaves it out. True if any moved.
+    pub(crate) async fn rekey_dirty(&self, dirty: &[LocalRecord]) -> bool {
+        // Only the personal space's: a list's wait for a pull (rekeyLists), and the server takes
+        // them.
+        let legacy: Vec<LocalRecord> = dirty
+            .iter()
+            .filter(|r| {
+                r.space_id == self.personal_space()
+                    && is_old_derived_id(&r.id)
+                    && may_need_rekey(&r.id, r.payload.as_ref())
+            })
+            .cloned()
+            .collect();
+        if legacy.is_empty() {
+            return false;
+        }
+        if let Err(err) = self.rekey(&legacy).await {
+            self.shell
+                .warn(&format!("moving records to keyed IDs failed: {err}"));
+        }
+        true
+    }
+
+    // ---- stale keys, key records ----
+
+    /// `staleRecords`: a list's records under an older version of its key than the newest this
+    /// device has (written before a key rotation, or pulled so), once the newest is on the
+    /// server: what `reencrypt` marks. Only records this device has read and has nothing unsent
+    /// or unopened of.
+    async fn stale_records(&self, space_id: &str) -> Result<Vec<LocalRecord>> {
+        if space_id == self.personal_space() {
+            return Ok(Vec::new());
+        }
+        let Some(key_id) = self.current_key_id(space_id).await? else {
+            return Ok(Vec::new());
+        };
+        let newest = parse_key_id(&key_id).map_or(0, |(_, v)| v);
+        if newest == 0 || !self.key_on_server(&key_id).await? {
+            return Ok(Vec::new());
+        }
+        Ok(self
+            .storage
+            .by_space(space_id)
+            .await?
+            .into_iter()
+            .filter(|r| {
+                let own = parse_key_id(&r.key_id);
+                r.space_id == space_id
+                    && r.payload.is_some()
+                    && r.pending.is_none()
+                    && !r.dirty
+                    && r.seq > 0
+                    && own.is_some_and(|(s, v)| s == space_id && v < newest)
+            })
+            .collect())
+    }
+
+    /// `staleKeyCount`: how many of a list's records are under an older key version than its
+    /// newest ([`Self::reencrypt`]).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn stale_key_count(&self, space_id: &str) -> Result<usize> {
+        Ok(self.stale_records(space_id).await?.len())
+    }
+
+    /// `reencrypt`: has the next sync push up to `max` of a list's records under older key
+    /// versions again, under the newest (YVQr8X52): after a key rotation, so nothing of the list
+    /// stays under a key a former member holds. The content doesn't change; each goes out with
+    /// the `base_seq` check like an edit, so a newer version from elsewhere is merged first. The
+    /// caller makes sure every member holds the newest key (nesting.ts `reencryptLists`).
+    /// Returns how many it marked. TS's default for `max` is
+    /// [`REENCRYPT_STEP`](super::REENCRYPT_STEP).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn reencrypt(&self, space_id: &str, max: usize) -> Result<usize> {
+        let key_id = self.current_key_id(space_id).await?;
+        let ids: Vec<String> = self
+            .stale_records(space_id)
+            .await?
+            .into_iter()
+            .take(max)
+            .map(|r| r.id)
+            .collect();
+        let Some(key_id) = key_id.filter(|_| !ids.is_empty()) else {
+            return Ok(0);
+        };
+        let newest = parse_key_id(&key_id).map_or(0, |(_, v)| v);
+        let mut marked: IndexSet<String> = IndexSet::new();
+        self.storage
+            .modify(&ids, &mut |cur, id| {
+                // As found above, unless a sync or an edit came in between. Called again when
+                // the shell retries: the last call counts.
+                marked.shift_remove(id);
+                let cur = cur?;
+                if cur.payload.is_none()
+                    || cur.dirty
+                    || cur.pending.is_some()
+                    || cur.space_id != space_id
+                {
+                    return None;
+                }
+                let own = parse_key_id(&cur.key_id);
+                if !own.is_some_and(|(s, v)| s == space_id && v < newest) {
+                    return None;
+                }
+                marked.insert(id.to_owned());
+                Some(LocalRecord {
+                    key_id: key_id.clone(),
+                    dirty: true,
+                    rev: cur.rev + 1,
+                    ..cur
+                })
+            })
+            .await?;
+        Ok(marked.len())
+    }
+
+    /// `keyReplaced`: the server had another key under a key record's ID than this device (both
+    /// made the same version before syncing): this device now uses the server's. What it wrote
+    /// under that key ID goes out again, encrypted with the new key (the plaintext is here), so
+    /// nothing it wrote is left under a key no other device has.
+    pub(crate) async fn key_replaced(&self, space_id: &str, version: u64) -> Result<()> {
+        let key_id = space_key_id(space_id, version);
+        self.st().space_keys.remove(&key_id);
+        let ids: Vec<String> = self
+            .storage
+            .by_space(space_id)
+            .await?
+            .into_iter()
+            .filter(|r| r.key_id == key_id && r.payload.is_some() && !r.dirty)
+            .map(|r| r.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.storage
+            .modify(&ids, &mut |cur, _| {
+                let cur = cur?;
+                (cur.payload.is_some() && cur.key_id == key_id && !cur.dirty).then(|| LocalRecord {
+                    dirty: true,
+                    rev: cur.rev + 1,
+                    ..cur
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// `keyOnServer`: whether a space key's record is on the server (pushed or pulled), so
+    /// records encrypted with it may go out: one under a key that may still lose to another
+    /// device's (see `mergeIncoming`) waits for the next round.
+    pub(crate) async fn key_on_server(&self, key_id: &str) -> Result<bool> {
+        if key_id == "master" {
+            return Ok(true);
+        }
+        let Some((space_id, version)) = parse_key_id(key_id) else {
+            return Ok(false);
+        };
+        let id = self.key_record_id(&space_id, version).await?;
+        Ok(self
+            .personal_record(&id)
+            .await?
+            .is_some_and(|r| r.seq > 0 && !r.dirty))
+    }
+
+    /// `keyFor`: the key of a list (or of this user's own profile) to read and write that
+    /// space's records with. Never one a profile share brought (tD53bfvE): those are stored
+    /// apart (`profileKeyRecordId`, [`Self::profile_key`]) and serve only to read a profile.
+    ///
+    /// # Errors
+    /// When storage fails, or a key record's key isn't base64.
+    pub(crate) async fn key_for(&self, key_id: &str) -> Result<Option<Key>> {
+        if key_id == "master" {
+            return Ok(self.st().master_key.clone());
+        }
+        if let Some(cached) = self.st().space_keys.get(key_id) {
+            return Ok(Some(cached.clone()));
+        }
+        let Some((space_id, version)) = parse_key_id(key_id) else {
+            return Ok(None);
+        };
+        let id = self.key_record_id(&space_id, version).await?;
+        let r = self.personal_record(&id).await?;
+        let key = self.key_in(r.as_ref(), &space_id, version)?;
+        // Brought by a profile share before such keys were stored apart (profileSourced).
+        let from_profile = r
+            .as_ref()
+            .and_then(|r| r.payload.as_ref())
+            .is_none_or(|p| type_of(p) != Some("key") || p_str(p, "from") == Some("profile"));
+        let Some(key) = key.filter(|_| !from_profile) else {
+            return Ok(None);
+        };
+        if self.profile_sourced(&space_id).await? {
+            return Ok(None);
+        }
+        self.st().space_keys.insert(key_id.to_owned(), key.clone());
+        Ok(Some(key))
+    }
+
+    /// `keyIn`: the key in a key record, if it's one for this space and version, of the right
+    /// length. (Sync here: the base64 decode needs no await.)
+    fn key_in(&self, r: Option<&LocalRecord>, space_id: &str, version: u64) -> Result<Option<Key>> {
+        let Some(r) = r else {
+            return Ok(None);
+        };
+        let p = r.payload.as_ref();
+        // The key record must say it's for this space and version: the server picks the record
+        // IDs it hands out, so don't trust the ID alone.
+        let Some(p) = p.filter(|p| {
+            r.space_id == self.personal_space()
+                && r.key_id == "master"
+                && type_of(p) == Some("key")
+                && p_str(p, "spaceId") == Some(space_id)
+                && p.get("version").and_then(Value::as_u64) == Some(version)
+        }) else {
+            return Ok(None);
+        };
+        let Some(text) = p_str(p, "key") else {
+            return Ok(None);
+        };
+        let bytes =
+            Zeroizing::new(from_base64(text).map_err(|e| EngineError::Other(e.to_string()))?);
+        // A key of another length (one a sender made up) would throw in every push: none
+        // instead, so only that list's records wait.
+        Ok(<[u8; KEY_BYTES]>::try_from(bytes.as_slice())
+            .ok()
+            .map(Zeroizing::new))
+    }
+
+    /// `profileKey`: the key a profile share brought for a space (account.ts `receiveShares`),
+    /// to read the profile record in it: the one stored apart (`profileKeyRecordId`), else, from
+    /// before those, the space's version 1 when a contact names the space as their profile
+    /// ([`Self::profile_sourced`]). The server picks the space a share names and holds the key
+    /// of a sender it made up, so such a key opens nothing but a profile record, in a space the
+    /// server lists as a profile, and nothing is written with it (tD53bfvE).
+    ///
+    /// # Errors
+    /// When storage fails, or a key record's key isn't base64.
+    pub async fn profile_key(&self, space_id: &str) -> Result<Option<Key>> {
+        let key_id = space_key_id(space_id, 1);
+        if let Some(cached) = self.st().profile_keys.get(&key_id) {
+            return Ok(Some(cached.clone()));
+        }
+        let apart_id = record_ids::profile_key(self.id_key().await?.as_slice(), space_id)?;
+        let apart = self.personal_record(&apart_id).await?;
+        let is_profile = apart
+            .as_ref()
+            .and_then(|a| a.payload.as_ref())
+            .is_some_and(|p| type_of(p) == Some("key") && p_str(p, "from") == Some("profile"));
+        let mut key = if is_profile {
+            self.key_in(apart.as_ref(), space_id, 1)?
+        } else {
+            None
+        };
+        if key.is_none() && self.profile_sourced(space_id).await? {
+            let id = self.key_record_id(space_id, 1).await?;
+            let first = self.personal_record(&id).await?;
+            key = self.key_in(first.as_ref(), space_id, 1)?;
+        }
+        if let Some(key) = &key {
+            self.st().profile_keys.insert(key_id, key.clone());
+        }
+        Ok(key)
+    }
+
+    /// `profileSourced`: whether this space's key records (where list keys are) may hold a key a
+    /// profile share brought: so before such keys were stored apart (tD53bfvE), and still on
+    /// devices with an app from before then. Told apart by the contact record that names the
+    /// space as their profile (`setContactProfile`, written only when a profile share is taken;
+    /// the server can't write the personal space) without saying its key was stored apart
+    /// (`oldProfileName`: one that says so may name a real list, which a fresh device the server
+    /// held this user's records back from took a profile share for, YfK36e1f), unless a profile
+    /// key stored apart for it differs from the space's version 1 (the share came later, and the
+    /// key records came another way: joining the list). A profile key stored apart that is the
+    /// same as version 1 means version 1 came with a profile share too (taken again since).
+    /// Such a space serves no list: its key can be the server's, of a sender it made up. Real
+    /// lists aren't named as profiles: an honest server refuses profile shares for them, and so
+    /// does `receiveShares` for the lists the device knows (`mayBeProfile`).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn profile_sourced(&self, space_id: &str) -> Result<bool> {
+        let cached = self.st().profile_spaces.clone();
+        let (named, apart) = match cached {
+            Some(found) => found,
+            None => {
+                let mut named = std::collections::BTreeSet::new();
+                let mut apart = std::collections::BTreeSet::new();
+                for r in self.storage.by_space(self.personal_space()).await? {
+                    let Some(p) = &r.payload else {
+                        continue;
+                    };
+                    // Named by an app from before profile keys were stored apart
+                    // (oldProfileName).
+                    if type_of(p) == Some("contact")
+                        && let Some(old) = crate::merge::old_profile_name(p)
+                    {
+                        named.insert(old);
+                    }
+                    if type_of(p) == Some("key")
+                        && p_str(p, "from") == Some("profile")
+                        && let Some(space) = p_str(p, "spaceId")
+                    {
+                        apart.insert(space.to_owned());
+                    }
+                }
+                self.st().profile_spaces = Some((named.clone(), apart.clone()));
+                (named, apart)
+            }
+        };
+        if !named.contains(space_id) && !apart.contains(space_id) {
+            return Ok(false);
+        }
+        let kept_id = record_ids::profile_key(self.id_key().await?.as_slice(), space_id)?;
+        let kept = self
+            .personal_record(&kept_id)
+            .await?
+            .and_then(|r| r.payload);
+        if let Some(kept) = kept
+            && type_of(&kept) == Some("key")
+            && p_str(&kept, "from") == Some("profile")
+        {
+            let first_id = self.key_record_id(space_id, 1).await?;
+            let first = self
+                .personal_record(&first_id)
+                .await?
+                .and_then(|r| r.payload);
+            return Ok(first.is_some_and(|f| {
+                type_of(&f) == Some("key")
+                    && f.get("key").is_some()
+                    && f.get("key") == kept.get("key")
+            }));
+        }
+        Ok(named.contains(space_id))
+    }
+}

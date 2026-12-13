@@ -40,7 +40,8 @@ pub struct LocalRecord {
 pub struct StorageError(pub String);
 
 /// `fn` of `modify`: the record as stored (or `None`) and its ID, to what to store (`None`
-/// leaves it as it is; removing is [`StorageAdapter::remove`]). Called again when the shell retries a transaction: the last call counts.
+/// leaves it as it is; removing is [`StorageAdapter::remove`]). Called again when the shell
+/// retries a transaction: the last call counts.
 pub type Modify<'f> = &'f mut dyn FnMut(Option<LocalRecord>, &str) -> Option<LocalRecord>;
 
 /// `StorageAdapter`: what the engine asks of local storage. Every read returns records through

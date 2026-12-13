@@ -1,0 +1,670 @@
+//! Port of `packages/core/src/sync/engine.ts`: [`SyncEngine`] keeps local records in sync with
+//! the server (pulls and merges, pushes with the `base_seq` check, merges and retries on
+//! conflicts). Each method names the TS method it ports; `sync/engine.test.ts` on the WASM shim
+//! checks them.
+//!
+//! How it maps:
+//! - Async methods take `&self`, as the JS shell calls the engine while a sync runs. State lives
+//!   in a `RefCell` ([`State`]), never borrowed across an `.await` (clippy
+//!   `await_holding_refcell_ref` is on). The kernel names no executor.
+//! - The promises TS keeps become [`crate::sync::gate`]: `running` is [`Lock`] `sync_lock`,
+//!   `logging` the `log_lock`, `personalRekeyed` the `rekeyed` [`Gate`].
+//! - What TS starts without awaiting (`void this.log(…)` in `writeMany`) is queued in [`State`]
+//!   and done by the next [`SyncEngine::history_written`], which every reader awaits first (as
+//!   TS's do); the shell (ensydo-wasm) starts it after each write, so it runs behind the edit as
+//!   in TS.
+//! - Payloads are JSON objects ([`Obj`]), as merge.rs takes them.
+//! - Derivations TS caches as promises (`idKey`, `identity`, `reminderKey`) are synchronous
+//!   here and cached as values.
+//! - What the engine calls in the repo layer (`repo/moved.ts`'s `rejoinMoved`) is the shell's:
+//!   [`Shell::rejoin_moved`](crate::sync::shell::Shell).
+
+mod backup;
+mod deletions;
+mod keyring;
+mod pull;
+mod push;
+mod receive;
+mod trash;
+mod write;
+
+use std::cell::{RefCell, RefMut};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, SpaceInfo};
+use serde::{Deserialize, Serialize};
+
+use crate::hlc::Hlc;
+use crate::merge::{MergeError, Obj};
+use crate::sodium::Key;
+use crate::sync::gate::{Gate, Lock};
+use crate::sync::shell::Shell;
+use crate::sync::storage::{StorageAdapter, StorageError};
+use crate::sync::transport::{FileRef, Transport, TransportError};
+
+/// `RecordTooLargeError`, `LockedError`, `NewerDataError` and what else a call fails with.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum EngineError {
+    /// `LockedError`: syncing needs the master key, which a locked engine doesn't have yet.
+    #[error("Locked")]
+    Locked,
+    /// `RecordTooLargeError`
+    #[error(
+        "Too large to save ({} KB, the limit is {} KB)",
+        bytes.div_ceil(1024),
+        MAX_PAYLOAD_BYTES / 1024
+    )]
+    RecordTooLarge {
+        /// The payload's size as JSON, in UTF-8 bytes.
+        bytes: usize,
+    },
+    /// `NewerDataError`
+    #[error(
+        "The data on this device is from a newer version of the app (schema {schema}): update the app to open it."
+    )]
+    NewerData {
+        /// The local data's payload schema.
+        schema: f64,
+    },
+    /// The storage threw.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    /// The transport threw (`HttpError` or anything else).
+    #[error(transparent)]
+    Transport(#[from] TransportError),
+    /// A payload merge refused its input.
+    #[error(transparent)]
+    Merge(#[from] MergeError),
+    /// A key derivation or sealing failed.
+    #[error(transparent)]
+    Key(#[from] crate::keys::KeyError),
+    /// Anything TS throws as a plain `Error`, with its message.
+    #[error("{0}")]
+    Other(String),
+}
+
+impl From<serde_json::Error> for EngineError {
+    fn from(err: serde_json::Error) -> Self {
+        // JSON.parse's SyntaxError, as far as a message goes.
+        Self::Other(err.to_string())
+    }
+}
+
+/// What engine calls return.
+pub type Result<T, E = EngineError> = core::result::Result<T, E>;
+
+/// `RecordRef`: where a record lives and which key encrypts it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordRef {
+    /// Its space.
+    pub space_id: String,
+    /// Its ID.
+    pub id: String,
+    /// Its key ID.
+    pub key_id: String,
+}
+
+/// `Rescued`: a record this device had changed, and not pushed yet, when the server said it was
+/// purged: kept instead of dropped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rescued {
+    /// Its ID.
+    pub id: String,
+    /// Its space.
+    pub space_id: String,
+    /// Its key ID.
+    pub key_id: String,
+    /// What it held here.
+    pub payload: Obj,
+    /// Its last synced version.
+    pub synced: Option<Obj>,
+    /// When it was kept (this device's clock, ms).
+    pub at: f64,
+    /// Kept as the task of a kept comment only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<bool>,
+    /// Only what other devices changed since a move here copied it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
+    /// A partial of what was changed here after a move copied it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<bool>,
+}
+
+/// `QueuedPurge`: a purge waiting to go out (`META_PURGES`), with the records a move copied
+/// them to (`copies`, local only).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueuedPurge {
+    /// The purge as the server takes it.
+    #[serde(flatten)]
+    pub purge: Purge,
+    /// The move's copies, which go out first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Vec<String>>,
+}
+
+/// `MoveBase`: a record a move here copied and purged, as it was then, and its server version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveBase {
+    /// Its ID.
+    pub id: String,
+    /// Its space.
+    pub space_id: String,
+    /// Its seq then.
+    pub seq: u64,
+    /// Its payload then.
+    pub payload: Obj,
+    /// Its last synced version.
+    pub synced: Option<Obj>,
+    /// The newest server version whose changes went to the copy already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Obj>,
+}
+
+/// `Forget`: a record moved off its legacy derived ID, to delete on the server (`META_FORGETS`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Forget {
+    /// Its space (snake case on the wire too: `ForgetRecord`).
+    pub space_id: String,
+    /// Its ID.
+    pub id: String,
+    /// The seq this device saw.
+    pub seq: u64,
+    /// Its new ID; none for one that just went.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// `FileCheck`: a file to look for on the server, and the record it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileCheck {
+    /// The file.
+    #[serde(flatten)]
+    pub file: FileRef,
+    /// Its record.
+    pub item: String,
+}
+
+/// `PullStats` (`SyncEngine.pulled`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PullStats {
+    /// Pages pulled.
+    pub pages: u64,
+    /// Pages that brought no records.
+    pub empty: u64,
+    /// Records pulled.
+    pub records: u64,
+    /// Storing and merging, ms.
+    pub apply_ms: f64,
+    /// The longest page's, ms.
+    pub apply_max_ms: f64,
+}
+
+/// A history change `writeMany` queues (`log`'s argument).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryChange {
+    /// The list.
+    pub space_id: String,
+    /// What changed.
+    pub entries: Vec<serde_json::Value>,
+    /// The ID a moved task had.
+    pub moved_from: Option<String>,
+}
+
+/// `SyncEngineOptions`, minus what the shell and storage are.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Also the ID of the user's personal space.
+    pub user_id: String,
+    /// Without it the engine starts locked.
+    pub master_key: Option<Key>,
+    /// `historyHoldMs` (default [`crate::history::HISTORY_HOLD_MS`]).
+    pub history_hold_ms: Option<i64>,
+    /// `via`
+    pub via: Option<String>,
+}
+
+/// The engine's mutable state: TS's private fields.
+#[derive(Default)]
+pub(crate) struct State {
+    pub master_key: Option<Key>,
+    pub again: bool,
+    pub paused_spaces: BTreeSet<String>,
+    pub held_purges: BTreeSet<String>,
+    pub full_spaces: BTreeSet<String>,
+    pub open_chunks: BTreeMap<String, String>,
+    pub flush_next: bool,
+    pub moves_to_check: BTreeSet<String>,
+    pub purged_here: BTreeSet<String>,
+    pub pulled: PullStats,
+    pub held_ms: f64,
+    pub saved_clock: Option<String>,
+    pub rekey_candidates: BTreeSet<String>,
+    pub rekey_spaces: BTreeSet<String>,
+    /// History `writeMany` queued, not written yet (`void this.log(…)`).
+    pub history: Vec<Vec<HistoryChange>>,
+    pub id_key: Option<Key>,
+    pub identity: Option<crate::keys::Identity>,
+    pub reminder_key: Option<Key>,
+    pub key_record_ids: BTreeMap<(String, u64), String>,
+    pub key_versions: BTreeMap<String, u64>,
+    pub unopenable: BTreeMap<String, Vec<u8>>,
+    pub told_unreadable: BTreeSet<String>,
+    pub space_keys: BTreeMap<String, Key>,
+    pub profile_keys: BTreeMap<String, Key>,
+    pub profile_spaces: Option<(BTreeSet<String>, BTreeSet<String>)>,
+    pub server_marks: bool,
+    pub trash_backfilled: bool,
+    /// `personalRekeyed` was started.
+    pub rekey_started: bool,
+}
+
+/// `SyncEngine`.
+pub struct SyncEngine<St, T, Sh> {
+    /// The local storage.
+    pub storage: St,
+    transport: T,
+    /// The app around it.
+    pub shell: Sh,
+    hlc: RefCell<Hlc>,
+    user_id: String,
+    history_hold_ms: i64,
+    /// `via`
+    pub via: Option<String>,
+    state: RefCell<State>,
+    /// `running`
+    sync_lock: Lock,
+    /// `logging`
+    log_lock: Lock,
+    /// `personalRekeyed`: shut while it runs.
+    rekeyed: Gate,
+}
+
+/// `META_*`: the storage's meta keys.
+pub mod meta {
+    /// `META_CURSORS`
+    pub const CURSORS: &str = "cursors";
+    /// `META_PULLED`
+    pub const PULLED: &str = "pulledAll";
+    /// `META_EPOCH`
+    pub const EPOCH: &str = "syncEpoch";
+    /// `META_SPACES`
+    pub const SPACES: &str = "spaces";
+    /// `META_SHARES`
+    pub const SHARES: &str = "sharesTag";
+    /// `META_IDENTITY`
+    pub const IDENTITY: &str = "identityEpoch";
+    /// `META_PURGES`
+    pub const PURGES: &str = "purges";
+    /// `META_SPACE_DELETES`
+    pub const SPACE_DELETES: &str = "spaceDeletes";
+    /// `META_PURGE_LOG`
+    pub const PURGE_LOG: &str = "purgeLog";
+    /// `META_SPACE_DELETE_LOG`
+    pub const SPACE_DELETE_LOG: &str = "spaceDeleteLog";
+    /// `META_RESCUED`
+    pub const RESCUED: &str = "rescued";
+    /// `META_MOVE_BASES`
+    pub const MOVE_BASES: &str = "moveBases";
+    /// `META_FILES_AFTER_RESTART`
+    pub const FILES_AFTER_RESTART: &str = "filesAfterRestart";
+    /// `META_FILES_TO_CHECK`
+    pub const FILES_TO_CHECK: &str = "filesToCheck";
+    /// `META_REMINDERS_UPLOADED`
+    pub const REMINDERS_UPLOADED: &str = "remindersUploaded";
+    /// `META_DEVICE`
+    pub const DEVICE: &str = "deviceId";
+    /// `META_MOVES`
+    pub const MOVES: &str = "backupMoves";
+    /// `META_CLOCK`
+    pub const CLOCK: &str = "clock";
+    /// `META_SCHEMA`
+    pub const SCHEMA: &str = "payloadSchema";
+    /// `META_LOCAL_FORMAT`
+    pub const LOCAL_FORMAT: &str = "localFormat";
+    /// `META_ID_KEY`
+    pub const ID_KEY: &str = "idKey2";
+    /// `META_KEYED_IDS`
+    pub const KEYED_IDS: &str = "keyedIds";
+    /// `META_FORGETS`
+    pub const FORGETS: &str = "forgets";
+    /// `META_TRASH_MARKS`
+    pub const TRASH_MARKS: &str = "trashMarks";
+    /// `META_FORGET_TOMBSTONES`
+    pub const FORGET_TOMBSTONES: &str = "forgetTombstones";
+}
+
+/// `LOCAL_FORMAT`
+pub const LOCAL_FORMAT: &str = "1";
+/// `KEYED_IDS`
+pub const KEYED_IDS: &str = "2";
+/// `OPEN_BATCH`: records per `openRecords` call.
+pub const OPEN_BATCH: usize = 500;
+/// `MERGE_IN_STEPS`: merging this many records or more goes in steps.
+pub const MERGE_IN_STEPS: usize = 100;
+/// `RESCUED_TYPES`: what people write.
+pub const RESCUED_TYPES: [&str; 3] = ["item", "comment", "habit"];
+/// `MAX_RESCUED`
+pub const MAX_RESCUED: usize = 500;
+/// `DELETION_LOG_MS`
+pub const DELETION_LOG_MS: f64 = 40.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// `FILE_CHECK_AFTER_MS`
+pub const FILE_CHECK_AFTER_MS: f64 = 60.0 * 60.0 * 1000.0;
+/// `MAX_PUSH_ROUNDS`
+pub const MAX_PUSH_ROUNDS: usize = 5;
+/// `REENCRYPT_STEP`
+pub const REENCRYPT_STEP: usize = 1000;
+/// `LOG_STEP`
+pub const LOG_STEP: usize = 50;
+
+/// `joinedMark`
+pub fn joined_mark(list_id: &str) -> String {
+    format!("joined:{list_id}")
+}
+
+/// `spaceKeyId`: `"<space id>:<version>"`.
+pub fn space_key_id(space_id: &str, version: u64) -> String {
+    format!("{space_id}:{version}")
+}
+
+/// `parseKeyId`: `/^(.+):(\d+)$/`.
+pub fn parse_key_id(key_id: &str) -> Option<(String, u64)> {
+    let (space, version) = key_id.rsplit_once(':')?;
+    if space.is_empty() || version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    // `Number("…")` of a long digit run: beyond u64 no key version goes.
+    Some((space.to_owned(), version.parse().ok()?))
+}
+
+/// Reads a JSON array kept in meta (`queue`, `storedSpaces`, …); `[]` when there's none.
+pub(crate) async fn meta_list<T: serde::de::DeserializeOwned>(
+    storage: &impl StorageAdapter,
+    key: &str,
+) -> Result<Vec<T>> {
+    Ok(match storage.get_meta(key).await? {
+        Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
+        _ => Vec::new(),
+    })
+}
+
+/// `storedSpaces`: the spaces as the last pull saw them, without an engine.
+///
+/// # Errors
+/// When storage fails or holds something else.
+pub async fn stored_spaces(storage: &impl StorageAdapter) -> Result<Vec<SpaceInfo>> {
+    meta_list(storage, meta::SPACES).await
+}
+
+/// `storedIdKey`: the ID key a device kept, without an engine.
+///
+/// # Errors
+/// When storage fails or holds something else.
+pub async fn stored_id_key(storage: &impl StorageAdapter) -> Result<Option<Vec<u8>>> {
+    match storage.get_meta(meta::ID_KEY).await? {
+        Some(v) if !v.is_empty() => Ok(Some(
+            crate::encoding::from_base64(&v).map_err(|e| EngineError::Other(e.to_string()))?,
+        )),
+        _ => Ok(None),
+    }
+}
+
+/// `unsyncedChanges`: how many changes here the server doesn't have yet.
+///
+/// # Errors
+/// When storage fails or holds something else.
+pub async fn unsynced_changes(storage: &impl StorageAdapter) -> Result<usize> {
+    let type_of = |p: &Option<Obj>| {
+        p.as_ref()
+            .and_then(|p| p.get("type"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let edits = storage
+        .dirty()
+        .await?
+        .iter()
+        .filter(|r| !matches!(type_of(&r.payload).as_deref(), Some("log" | "device")))
+        .count();
+    let drafts = meta_list::<Rescued>(storage, meta::RESCUED)
+        .await?
+        .iter()
+        .filter(|k| {
+            k.partial != Some(true)
+                && k.context != Some(true)
+                && matches!(
+                    k.payload.get("type").and_then(serde_json::Value::as_str),
+                    Some("item" | "comment")
+                )
+        })
+        .count();
+    let purges = meta_list::<serde_json::Value>(storage, meta::PURGES)
+        .await?
+        .len();
+    let deletes = meta_list::<serde_json::Value>(storage, meta::SPACE_DELETES)
+        .await?
+        .len();
+    Ok(edits + purges + deletes + drafts)
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// The state, for a moment: never held across an `.await`.
+    pub(crate) fn st(&self) -> RefMut<'_, State> {
+        self.state.borrow_mut()
+    }
+
+    /// `wall`: the shell's clock in ms.
+    pub(crate) fn wall(&self) -> i64 {
+        self.shell.wall()
+    }
+
+    fn physical(&self) -> u64 {
+        u64::try_from(self.wall()).unwrap_or(0)
+    }
+
+    /// The transport.
+    pub(crate) fn transport(&self) -> &T {
+        &self.transport
+    }
+
+    /// `personalSpace`: the user's personal space (key records, settings).
+    pub fn personal_space(&self) -> &str {
+        &self.user_id
+    }
+
+    /// `historyHoldMs`
+    pub(crate) fn history_hold_ms(&self) -> i64 {
+        self.history_hold_ms
+    }
+
+    /// `files`: attachments on the server.
+    ///
+    /// # Errors
+    /// "No file storage" where the transport has none.
+    pub fn files(&self) -> Result<&T::Files> {
+        self.transport
+            .files()
+            .ok_or_else(|| EngineError::Other("No file storage".into()))
+    }
+
+    /// `locked`
+    pub fn locked(&self) -> bool {
+        self.state.borrow().master_key.is_none()
+    }
+
+    /// The master key, or `LockedError`.
+    pub(crate) fn master_key(&self) -> Result<Key> {
+        self.state
+            .borrow()
+            .master_key
+            .clone()
+            .ok_or(EngineError::Locked)
+    }
+
+    /// `unlock`: the rekey of the personal space starts with the next call that waits for it
+    /// ([`SyncEngine::personal_rekeyed`]).
+    pub fn unlock(&self, master_key: Key) {
+        self.st().master_key = Some(master_key);
+    }
+
+    /// `hlc.now()`: a fresh HLC timestamp for a local edit.
+    pub fn now(&self) -> String {
+        let physical = self.physical();
+        self.hlc.borrow_mut().now(physical)
+    }
+
+    /// `after`: a timestamp for a local edit that overwrites a value stamped `previous`.
+    ///
+    /// # Errors
+    /// For a `previous` that isn't an HLC timestamp.
+    pub fn after(&self, previous: &str) -> Result<String> {
+        let physical = self.physical();
+        self.hlc
+            .borrow_mut()
+            .after(previous, physical)
+            .map_err(|e| EngineError::Other(e.to_string()))
+    }
+
+    /// `editClock`: timestamps for one edit, by the previous one of each value.
+    pub fn edit_clock(&self) -> impl Fn(&str) -> String + '_ {
+        let t = self.now();
+        move |previous: &str| {
+            if crate::js::cmp_utf16(previous, &t).is_lt() {
+                t.clone()
+            } else {
+                self.after(previous).unwrap_or_else(|_| t.clone())
+            }
+        }
+    }
+
+    /// `hlc.receive`
+    pub(crate) fn hlc_receive(&self, remote: &str) -> Result<()> {
+        let physical = self.physical();
+        self.hlc
+            .borrow_mut()
+            .receive(remote, physical)
+            .map_err(|e| EngineError::Other(e.to_string()))
+    }
+
+    /// `hlc.latest()`
+    pub fn hlc_latest(&self) -> Option<String> {
+        self.hlc.borrow().latest()
+    }
+
+    /// `hlc.device`
+    pub fn device(&self) -> String {
+        self.hlc.borrow().device().to_owned()
+    }
+
+    /// `pulled`: pulled pages since the last read (the shell reads and zeroes it).
+    pub fn take_pulled(&self) -> PullStats {
+        std::mem::take(&mut self.st().pulled)
+    }
+
+    /// `saveClock`: remembers the clock after local edits and merges.
+    pub(crate) async fn save_clock(&self) -> Result<()> {
+        let Some(latest) = self.hlc_latest() else {
+            return Ok(());
+        };
+        if self.state.borrow().saved_clock.as_deref() == Some(latest.as_str()) {
+            return Ok(());
+        }
+        self.st().saved_clock = Some(latest.clone());
+        self.storage.set_meta(meta::CLOCK, &latest).await?;
+        Ok(())
+    }
+
+    /// `spaces`: the spaces the user is in, as of the last sync.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn spaces(&self) -> Result<Vec<SpaceInfo>> {
+        stored_spaces(&self.storage).await
+    }
+
+    /// `sharesTag`
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn shares_tag(&self) -> Result<Option<String>> {
+        Ok(match self.storage.get_meta(meta::SHARES).await? {
+            Some(saved) if !saved.is_empty() => serde_json::from_str::<Option<String>>(&saved)?,
+            _ => None,
+        })
+    }
+
+    /// `identityEpoch`
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn identity_epoch(&self) -> Result<u32> {
+        let Some(saved) = self
+            .storage
+            .get_meta(meta::IDENTITY)
+            .await?
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(IDENTITY_EPOCH);
+        };
+        let n = crate::js::number(&saved);
+        let epoch = if n.fract() == 0.0 && n > 1.0 && n < f64::from(u32::MAX) {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "an integer in (1, 2^32), checked"
+            )]
+            let n = n as u32;
+            n
+        } else {
+            1
+        };
+        Ok(epoch.min(IDENTITY_EPOCH))
+    }
+
+    /// `pulledAll`
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn pulled_all(&self) -> Result<bool> {
+        Ok(self
+            .storage
+            .get_meta(meta::PULLED)
+            .await?
+            .is_some_and(|s| !s.is_empty()))
+    }
+
+    /// `cursors`: how far this device has pulled each space.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn cursors(&self) -> Result<serde_json::Map<String, serde_json::Value>> {
+        Ok(match self.storage.get_meta(meta::CURSORS).await? {
+            Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
+            _ => serde_json::Map::new(),
+        })
+    }
+
+    /// `queue`: a JSON array kept in meta.
+    pub(crate) async fn queue<Q: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Vec<Q>> {
+        meta_list(&self.storage, key).await
+    }
+
+    /// `rescued`: the records kept from purges (Drafts).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn rescued(&self) -> Result<Vec<Rescued>> {
+        self.queue(meta::RESCUED).await
+    }
+
+    /// `keysChanged`: a contact or key record changed.
+    pub(crate) fn keys_changed(&self) {
+        let mut st = self.st();
+        st.space_keys.clear();
+        st.profile_keys.clear();
+        st.profile_spaces = None;
+    }
+}

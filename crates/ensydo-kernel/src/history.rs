@@ -1,0 +1,514 @@
+//! Port of the writing half of `packages/core/src/history.ts`: the activity history entries the
+//! engine writes into `log` chunks (`itemEntries`, `listEntries`, `withVia`, `appendEntries`,
+//! `chunkRipe`, `chunkOpen`). Reading (`historyEvents`, `HistoryIndex`) stays in TS.
+//!
+//! Entries are JSON objects (`LogEntry`); their key order is TS's object literal order, as the
+//! records they end up in are compared byte for byte.
+
+use serde_json::{Map, Value};
+
+use crate::js::{canonical_json, stringify};
+use crate::merge::Obj;
+
+/// `HISTORY_HOLD_MS`: how long a chunk collects changes before it's pushed (unless flushed).
+pub const HISTORY_HOLD_MS: i64 = 15 * 60_000;
+/// `HISTORY_MAX_ENTRIES`: a chunk with this many entries is pushed and a new one started.
+pub const HISTORY_MAX_ENTRIES: usize = 200;
+/// `MAX_CHUNK_CHARS`: a chunk this big (JSON characters) is pushed and a new one started.
+const MAX_CHUNK_CHARS: usize = 64 * 1024;
+/// `COALESCE_MS`: changes of the same field by the same device within this time are one entry.
+const COALESCE_MS: f64 = 10.0 * 60_000.0;
+/// `CREATED_GRACE_MS`: changes right after creating a task are part of "created".
+const CREATED_GRACE_MS: f64 = 60_000.0;
+/// `MAX_VALUE_CHARS`: longer values (as JSON) aren't kept, only that the field changed.
+const MAX_VALUE_CHARS: usize = 200;
+/// `MAX_TITLE`: title snapshots are cut to this length.
+const MAX_TITLE: usize = 120;
+
+/// `TRACKED`: item fields whose changes are history, and whether their values are kept.
+const TRACKED: [(&str, bool); 14] = [
+    ("title", true),
+    ("start", true),
+    ("deadline", true),
+    ("priority", true),
+    ("tags", true),
+    ("assignee", true),
+    ("repeat", true),
+    ("section", true),
+    ("parent", true),
+    ("kind", true),
+    ("someday", true),
+    ("body", false),
+    ("checklist", false),
+    ("attachments", false),
+];
+
+/// `DEFAULTS[name] ?? null`.
+fn default_of(name: &str) -> Value {
+    match name {
+        "title" | "body" => Value::String(String::new()),
+        "priority" => Value::from(0),
+        "tags" => Value::Array(Vec::new()),
+        "kind" => Value::String("task".into()),
+        "someday" | "cancelled" => Value::Bool(false),
+        "checklist" | "attachments" => Value::Object(Map::new()),
+        _ => Value::Null,
+    }
+}
+
+/// JS truthiness of a JSON value.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// `same`: `canonicalJson(a ?? null) === canonicalJson(b ?? null)`.
+fn same(a: &Value, b: &Value) -> bool {
+    canonical_json(a) == canonical_json(b)
+}
+
+/// `valueOf`: a field's value, or its default.
+fn value_of(f: Option<&Obj>, name: &str) -> Value {
+    f.and_then(|f| f.get(name))
+        .cloned()
+        .unwrap_or_else(|| default_of(name))
+}
+
+/// `snapshot`: a title cut to [`MAX_TITLE`] UTF-16 units (`String.slice`); `None` for a
+/// non-string. A cut through a surrogate pair drops the half (a Rust string can't hold it).
+fn snapshot(title: Option<&Value>) -> Option<String> {
+    let s = title?.as_str()?;
+    let mut units = 0;
+    let mut out = String::new();
+    for c in s.chars() {
+        units += c.len_utf16();
+        if units > MAX_TITLE {
+            break;
+        }
+        out.push(c);
+    }
+    Some(out)
+}
+
+/// `small`: a value short enough (as canonical JSON, in UTF-16 units) to be kept.
+fn small(v: &Value) -> bool {
+    canonical_json(v).encode_utf16().count() <= MAX_VALUE_CHARS
+}
+
+fn kind_of(p: &Obj) -> &str {
+    p.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+fn fields_of(p: &Obj) -> Option<&Obj> {
+    p.get("fields").and_then(Value::as_object)
+}
+
+fn at_value(at: i64) -> Value {
+    Value::from(at)
+}
+
+/// `{ at, item, [on], k, [title] }`
+fn entry(at: i64, id: &str, on_list: bool, k: &str, title: Option<String>) -> Obj {
+    let mut e = Obj::new();
+    e.insert("at".into(), at_value(at));
+    e.insert("item".into(), id.into());
+    if on_list {
+        e.insert("on".into(), "list".into());
+    }
+    e.insert("k".into(), k.into());
+    if let Some(title) = title {
+        e.insert("title".into(), title.into());
+    }
+    e
+}
+
+/// `itemEntries`: the history entries of one local write of an item record (`before`: `None`
+/// when new). Moves come out as "created" with `formerIds`; the engine turns them into
+/// moved/movedOut.
+#[must_use]
+pub fn item_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec<Value> {
+    if kind_of(after) != "item" {
+        return Vec::new();
+    }
+    let a = fields_of(after);
+    let title = snapshot(a.and_then(|a| a.get("title")));
+    let Some(before) = before.filter(|b| kind_of(b) == "item") else {
+        // A repeating task's done occurrence is made done: that's its completion.
+        let completed = a.and_then(|a| a.get("completedAt")).is_some_and(truthy);
+        let cancelled = a.and_then(|a| a.get("cancelled")).is_some_and(truthy);
+        let k = if completed {
+            if cancelled { "cancelled" } else { "completed" }
+        } else {
+            "created"
+        };
+        return vec![Value::Object(entry(at, id, false, k, title))];
+    };
+    let b = fields_of(before);
+    let mut out = Vec::new();
+    let was = |name: &str| value_of(b, name);
+    let now = |name: &str| value_of(a, name);
+    // Closed as done or as won't do, or turned from one into the other while closed.
+    let closed = |f: &dyn Fn(&str) -> Value| -> Option<&'static str> {
+        truthy(&f("completedAt")).then(|| {
+            if truthy(&f("cancelled")) {
+                "cancelled"
+            } else {
+                "completed"
+            }
+        })
+    };
+    if !same(&was("completedAt"), &now("completedAt")) || closed(&was) != closed(&now) {
+        out.push(Value::Object(entry(
+            at,
+            id,
+            false,
+            closed(&now).unwrap_or("reopened"),
+            None,
+        )));
+    }
+    if !same(&was("deletedAt"), &now("deletedAt")) {
+        let k = if truthy(&now("deletedAt")) {
+            "deleted"
+        } else {
+            "restored"
+        };
+        out.push(Value::Object(entry(at, id, false, k, title)));
+    }
+    for (name, keep_values) in TRACKED {
+        let old = was(name);
+        let next = now(name);
+        if same(&old, &next) {
+            continue;
+        }
+        let mut e = entry(at, id, false, "set", None);
+        e.insert("f".into(), name.into());
+        if keep_values && small(&old) && small(&next) {
+            e.insert("old".into(), old);
+            e.insert("new".into(), next);
+        }
+        out.push(Value::Object(e));
+    }
+    out
+}
+
+/// `listEntries`: the history entries of one local write of a list record (`before`: `None`
+/// when new).
+#[must_use]
+pub fn list_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec<Value> {
+    if kind_of(after) != "list" {
+        return Vec::new();
+    }
+    let a = fields_of(after);
+    let get = |f: Option<&Obj>, name: &str| f.and_then(|f| f.get(name)).cloned();
+    let title = snapshot(a.and_then(|a| a.get("name")));
+    // The Inbox comes with the account.
+    let Some(before) = before.filter(|b| kind_of(b) == "list") else {
+        return if get(a, "inbox").as_ref().is_some_and(truthy) {
+            Vec::new()
+        } else {
+            vec![Value::Object(entry(at, id, true, "created", title))]
+        };
+    };
+    let b = fields_of(before);
+    let flag = |f: Option<&Obj>, name: &str| get(f, name).as_ref().is_some_and(truthy);
+    let mut out = Vec::new();
+    if flag(b, "deletedAt") != flag(a, "deletedAt") {
+        let k = if flag(a, "deletedAt") {
+            "deleted"
+        } else {
+            "restored"
+        };
+        out.push(Value::Object(entry(at, id, true, k, title.clone())));
+    }
+    if flag(b, "archivedAt") != flag(a, "archivedAt") {
+        let k = if flag(a, "archivedAt") {
+            "archived"
+        } else {
+            "unarchived"
+        };
+        out.push(Value::Object(entry(at, id, true, k, title)));
+    }
+    let (old, new) = (get(b, "name"), get(a, "name"));
+    if old != new {
+        let mut e = entry(at, id, true, "set", None);
+        e.insert("f".into(), "name".into());
+        let (old, new) = (old.unwrap_or(Value::Null), new.unwrap_or(Value::Null));
+        if small(&old) && small(&new) {
+            e.insert("old".into(), old);
+            e.insert("new".into(), new);
+        }
+        out.push(Value::Object(e));
+    }
+    out
+}
+
+/// `withVia`: the entries marked as coming through `via` (`SyncEngineOptions.via`); as they are
+/// without one.
+#[must_use]
+pub fn with_via(entries: Vec<Value>, via: Option<&str>) -> Vec<Value> {
+    let Some(via) = via else {
+        return entries;
+    };
+    entries
+        .into_iter()
+        .map(|mut e| {
+            if let Value::Object(o) = &mut e {
+                o.insert("via".into(), via.into());
+            }
+            e
+        })
+        .collect()
+}
+
+fn at_of(e: &Value) -> f64 {
+    e.get("at").and_then(Value::as_f64).unwrap_or(f64::NAN)
+}
+
+fn str_of<'v>(e: &'v Value, key: &str) -> Option<&'v str> {
+    e.get(key).and_then(Value::as_str)
+}
+
+/// `recent`: `x.item === e.item && x.via === e.via && e.at - x.at < ms`.
+fn recent(x: &Value, e: &Value, ms: f64) -> bool {
+    str_of(x, "item") == str_of(e, "item")
+        && x.get("via") == e.get("via")
+        && at_of(e) - at_of(x) < ms
+}
+
+fn last_index(out: &[Value], f: impl Fn(&Value) -> bool) -> Option<usize> {
+    out.iter().rposition(f)
+}
+
+/// `appendEntries`: turns entries that cancel out or repeat into fewer: what a chunk keeps. Only
+/// entries that came the same way (`via`) fold together, so an AI app's change never hides inside
+/// the person's own.
+#[must_use]
+pub fn append_entries(entries: &[Value], add: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = entries.to_vec();
+    for e in add {
+        let k = str_of(e, "k").unwrap_or("");
+        if k == "set" {
+            let f = str_of(e, "f");
+            // Edits right after creating it are part of creating it (a new title is its title),
+            // but assigning it is news of its own.
+            let made = if f == Some("assignee") {
+                None
+            } else {
+                last_index(&out, |x| {
+                    str_of(x, "k") == Some("created") && recent(x, e, CREATED_GRACE_MS)
+                })
+            };
+            if let Some(made) = made {
+                if matches!(f, Some("title" | "name"))
+                    && let Some(new) = e.get("new").filter(|n| n.is_string())
+                    && let Some(Value::Object(m)) = out.get_mut(made)
+                {
+                    match snapshot(Some(new)) {
+                        Some(t) => {
+                            m.insert("title".into(), t.into());
+                        }
+                        None => {
+                            m.shift_remove("title");
+                        }
+                    }
+                }
+                continue;
+            }
+            let found = last_index(&out, |x| {
+                str_of(x, "k") == Some("set") && str_of(x, "f") == f && recent(x, e, COALESCE_MS)
+            });
+            if let Some(i) = found {
+                let mut merged = out
+                    .get(i)
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                merged.insert("at".into(), e.get("at").cloned().unwrap_or(Value::Null));
+                if merged.contains_key("old") && e.get("new").is_some() {
+                    merged.insert("new".into(), e.get("new").cloned().unwrap_or(Value::Null));
+                } else {
+                    merged.shift_remove("old");
+                    merged.shift_remove("new");
+                }
+                // Changed back: nothing happened.
+                let back = match (merged.get("old"), merged.get("new")) {
+                    (Some(o), Some(n)) => same(o, n),
+                    _ => false,
+                };
+                if back {
+                    out.remove(i);
+                } else if let Some(slot) = out.get_mut(i) {
+                    *slot = Value::Object(merged);
+                }
+                continue;
+            }
+        }
+        // Ticked off, then turned into won't do (or back): one closing, the last one.
+        if k == "completed" || k == "cancelled" {
+            let found = last_index(&out, |x| {
+                matches!(str_of(x, "k"), Some("completed" | "cancelled"))
+                    && recent(x, e, COALESCE_MS)
+            });
+            if let Some(i) = found {
+                if let Some(Value::Object(m)) = out.get_mut(i) {
+                    m.insert("k".into(), k.into());
+                    m.insert("at".into(), e.get("at").cloned().unwrap_or(Value::Null));
+                }
+                continue;
+            }
+        }
+        // Ticked and unticked, deleted and undone: nothing happened.
+        let undoes: &[&str] = match k {
+            "reopened" => &["completed", "cancelled"],
+            "restored" => &["deleted"],
+            "unarchived" => &["archived"],
+            _ => &[],
+        };
+        if !undoes.is_empty() {
+            let found = last_index(&out, |x| {
+                str_of(x, "k").is_some_and(|xk| undoes.contains(&xk)) && recent(x, e, COALESCE_MS)
+            });
+            if let Some(i) = found {
+                out.remove(i);
+                continue;
+            }
+        }
+        out.push(e.clone());
+    }
+    out
+}
+
+fn entries_of(p: &Obj) -> &[Value] {
+    p.get("entries")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// `chunkRipe`: whether a chunk not pushed yet should go with the next push.
+#[must_use]
+pub fn chunk_ripe(p: &Obj, now: i64, hold_ms: i64) -> bool {
+    let entries = entries_of(p);
+    let Some(first) = entries.first() else {
+        return false;
+    };
+    if entries.len() >= HISTORY_MAX_ENTRIES {
+        return true;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "epoch ms and hold times are far below 2^53"
+    )]
+    let (now, hold) = (now as f64, hold_ms as f64);
+    now - at_of(first) >= hold
+}
+
+/// `chunkOpen`: whether a chunk can take more entries (else a new one is started).
+#[must_use]
+pub fn chunk_open(p: &Obj) -> bool {
+    let entries = entries_of(p);
+    entries.len() < HISTORY_MAX_ENTRIES
+        && stringify(&Value::Array(entries.to_vec()))
+            .encode_utf16()
+            .count()
+            < MAX_CHUNK_CHARS
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    const AT: i64 = 1_796_000_000_000;
+
+    fn title(old: &str, new: &str, ms: i64) -> Value {
+        json!({ "at": AT + ms, "item": "a", "k": "set", "f": "title", "old": old, "new": new })
+    }
+
+    fn olds(entries: &[Value]) -> Vec<(Option<String>, Option<String>, Option<String>)> {
+        let s = |e: &Value, k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
+        entries
+            .iter()
+            .map(|e| (s(e, "old"), s(e, "new"), s(e, "via")))
+            .collect()
+    }
+
+    #[test]
+    fn never_folds_via_into_own_changes() {
+        let mine = title("Milk", "Oat milk", 0);
+        let ai = with_via(vec![title("Oat milk", "Soy milk", 60_000)], Some("mcp"));
+        let back = title("Soy milk", "Oat milk", 120_000);
+        let out = append_entries(&append_entries(&[mine], &ai), &[back]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(
+            olds(&out),
+            vec![
+                (Some("Milk".into()), Some("Oat milk".into()), None),
+                (
+                    Some("Oat milk".into()),
+                    Some("Soy milk".into()),
+                    Some("mcp".into())
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn folds_changes_that_came_the_same_way() {
+        let ai = with_via(
+            vec![title("A", "B", 0), title("B", "C", 60_000)],
+            Some("mcp"),
+        );
+        assert_eq!(
+            olds(&append_entries(&[], &ai)),
+            vec![(Some("A".into()), Some("C".into()), Some("mcp".into()))]
+        );
+    }
+
+    #[test]
+    fn created_entry_keys_in_literal_order() {
+        let after = json!({ "type": "item", "fields": { "title": "Milk" } });
+        let after = after.as_object().cloned().unwrap_or_default();
+        let out = item_entries("x", None, &after, AT);
+        assert_eq!(
+            stringify(&Value::Array(out)),
+            format!(r#"[{{"at":{AT},"item":"x","k":"created","title":"Milk"}}]"#)
+        );
+    }
+
+    #[test]
+    fn changed_title_and_completion() {
+        let before = json!({ "type": "item", "fields": { "title": "A" } });
+        let after =
+            json!({ "type": "item", "fields": { "title": "B", "completedAt": "2026-01-01" } });
+        let (b, a) = (before.as_object().cloned(), after.as_object().cloned());
+        let out = item_entries("x", b.as_ref(), &a.clone().unwrap_or_default(), AT);
+        assert_eq!(
+            stringify(&Value::Array(out)),
+            format!(
+                r#"[{{"at":{AT},"item":"x","k":"completed"}},{{"at":{AT},"item":"x","k":"set","f":"title","old":"A","new":"B"}}]"#
+            )
+        );
+    }
+
+    #[test]
+    fn ticked_and_unticked_cancels_out() {
+        let done = json!({ "at": AT, "item": "a", "k": "completed" });
+        let reopen = json!({ "at": AT + 1000, "item": "a", "k": "reopened" });
+        assert!(append_entries(&[done], &[reopen]).is_empty());
+    }
+
+    #[test]
+    fn ripeness_and_openness() {
+        let p = json!({ "entries": [{ "at": AT, "item": "a", "k": "created" }] });
+        let p = p.as_object().cloned().unwrap_or_default();
+        assert!(!chunk_ripe(&p, AT + 1000, HISTORY_HOLD_MS));
+        assert!(chunk_ripe(&p, AT + HISTORY_HOLD_MS, HISTORY_HOLD_MS));
+        assert!(chunk_open(&p));
+    }
+}

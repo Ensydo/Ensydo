@@ -1,0 +1,816 @@
+//! Port of part of `packages/core/src/sync/engine.ts`: taking in what a pull brought. Decrypting
+//! (`decryptAll`), merging into what's stored (`mergeStored`, `mergeIncoming`), records a move
+//! left behind (`checkMoves`, `keepForMoved`) and the versions kept pending (`retryPending`).
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_types::protocol::{ServerRecord, SpaceKind};
+use indexmap::{IndexMap, IndexSet};
+use serde_json::Value;
+use zeroize::Zeroizing;
+
+use super::{
+    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, Rescued, Result, SyncEngine,
+    meta, parse_key_id, space_key_id,
+};
+use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
+use crate::sync::open::{OpenJob, OpenResult};
+use crate::sync::shell::{Received, Shell};
+use crate::sync::storage::{LocalRecord, Steps, StorageAdapter};
+use crate::sync::transport::Transport;
+
+/// What `mergeStored` takes: the server's record by ID, with its payload (`None`: can't be
+/// merged yet).
+pub(crate) type Ready = IndexMap<String, (ServerRecord, Option<Obj>)>;
+
+fn kind(p: &Obj) -> &str {
+    p.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+fn field<'p>(p: &'p Obj, name: &str) -> Option<&'p Value> {
+    p.get("fields")?.as_object()?.get(name)
+}
+
+/// A non-empty string, as JS's truthiness takes it.
+fn truthy_str(v: Option<&Value>) -> Option<&str> {
+    v.and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+/// `isPersonalOnly` (`schema.ts`): keys, settings and the like live only in the personal space.
+fn is_personal_only(kind: &str) -> bool {
+    matches!(
+        kind,
+        "key"
+            | "settings"
+            | "contact"
+            | "agent"
+            | "placement"
+            | "owner"
+            | "invited"
+            | "expected"
+            | "viewLink"
+            | "read"
+            | "follow"
+            | "seen"
+            | "looked"
+            | "reminderSeen"
+            | "device"
+            | "notify"
+            | "habitPrefs"
+            | "habitCategory"
+            | "calendar"
+            | "filter"
+            | "template"
+    )
+}
+
+fn space_kind_name(kind: SpaceKind) -> &'static str {
+    match kind {
+        SpaceKind::Personal => "personal",
+        SpaceKind::List => "list",
+        SpaceKind::Profile => "profile",
+    }
+}
+
+/// `pauseForPage().then(hold)`: what `modifyInSteps` does between its steps.
+struct HoldSteps<'e, St, T, Sh> {
+    engine: &'e SyncEngine<St, T, Sh>,
+    held: &'e Cell<i64>,
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> Steps for HoldSteps<'_, St, T, Sh> {
+    async fn pause(&mut self) {
+        self.engine.shell.pause_for_page().await;
+        self.engine.hold_for_merge(self.held).await;
+    }
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `hold` (in `mergeStored`): waits for the shell's `beforeMerge`, and counts how long.
+    async fn hold_for_merge(&self, held: &Cell<i64>) {
+        let began = self.wall();
+        self.shell.before_merge(held.get()).await;
+        let waited = (self.wall() - began).max(0);
+        held.set(held.get() + waited);
+        #[expect(clippy::cast_precision_loss, reason = "ms of waiting, far below 2^53")]
+        let waited_ms = waited as f64;
+        self.st().held_ms += waited_ms;
+    }
+
+    /// `mergeStored`: merges incoming records into what's stored, telling `onReceived` what
+    /// changed. Returns those left out as purged here meanwhile (`purgedHere`).
+    ///
+    /// Divergence: the storage callback can't throw here, so an error of a merge is kept and
+    /// returned after the storage call; the other records of that call are stored by then.
+    pub(crate) async fn merge_stored(&self, ready: &Ready) -> Result<IndexSet<String>> {
+        // By ID: a storage transaction that's retried calls back again.
+        let mut received: IndexMap<String, Received> = IndexMap::new();
+        let mut purged: IndexSet<String> = IndexSet::new();
+        let mut failed: Option<EngineError> = None;
+        let ids: Vec<String> = ready.keys().cloned().collect();
+        // (Before the merge reads what's stored: what's written meanwhile is merged with.)
+        let held = Cell::new(0_i64);
+        self.hold_for_merge(&held).await;
+        {
+            let mut merge = |cur: Option<LocalRecord>, id: &str| -> Option<LocalRecord> {
+                let (r, payload) = ready.get(id)?;
+                // (Called again for a record when its write is retried, or done again: the last
+                // counts.)
+                purged.shift_remove(id);
+                received.shift_remove(id);
+                failed = None;
+                // Purged here since this pull's records came (receive looked for queued purges
+                // before)
+                if cur.is_none() && self.st().purged_here.contains(id) {
+                    purged.insert(id.to_owned());
+                    return None;
+                }
+                let (next, fresh) = match self.merge_incoming(cur.as_ref(), r, payload.as_ref()) {
+                    Ok(Some(next)) => next,
+                    Ok(None) => return None,
+                    Err(e) => {
+                        failed = Some(e);
+                        return None;
+                    }
+                };
+                if fresh && let Some(after) = &next.payload {
+                    received.insert(
+                        id.to_owned(),
+                        Received {
+                            space_id: next.space_id.clone(),
+                            id: id.to_owned(),
+                            // Not what another space held under the same ID (a squatted one, see
+                            // mergeIncoming).
+                            before: cur
+                                .as_ref()
+                                .filter(|c| c.space_id == next.space_id)
+                                .and_then(|c| c.payload.clone()),
+                            after: after.clone(),
+                            seq: Some(r.seq),
+                        },
+                    );
+                }
+                Some(next)
+            };
+            // Many at once (a pulled page): in steps, so the app's main thread isn't held for the
+            // whole page (a0A0osC8: ~200 ms frames per page on a phone catching up). (Each step
+            // reads what's stored again as it writes: modifyInSteps.)
+            let mut done = None;
+            if ids.len() >= MERGE_IN_STEPS {
+                let mut steps = HoldSteps {
+                    engine: self,
+                    held: &held,
+                };
+                done = self
+                    .storage
+                    .modify_in_steps(&ids, &mut merge, &mut steps)
+                    .await;
+            }
+            match done {
+                Some(result) => result?,
+                None => self.storage.modify(&ids, &mut merge).await?,
+            }
+        }
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        let received: Vec<Received> = received.into_values().collect();
+        self.check_moves(&received).await?;
+        // Only against a server that says which records it has in the trash: against an older
+        // one every trashed record would look unmarked, and devices would push them to each
+        // other.
+        if !received.is_empty() && self.st().server_marks {
+            let marks: Vec<(Received, bool)> = received
+                .iter()
+                .map(|x| {
+                    let trashed = ready
+                        .get(&x.id)
+                        .is_some_and(|(r, _)| r.trashed == Some(true));
+                    (x.clone(), trashed)
+                })
+                .collect();
+            self.heal_trash_marks(&marks).await?;
+        }
+        for x in &received {
+            if crate::rekey::may_need_rekey(&x.id, Some(&x.after)) {
+                self.st().rekey_candidates.insert(x.id.clone());
+            }
+            // A list's ID key came (or changed), or someone's first member or habit log record:
+            // what this device holds of the list's under other IDs is looked at again.
+            let key_came = kind(&x.after) == "list"
+                && truthy_str(field(&x.after, "idKey")).is_some()
+                && x.before.as_ref().is_none_or(|b| {
+                    kind(b) != "list" || field(b, "idKey") != field(&x.after, "idKey")
+                });
+            if key_came || (x.before.is_none() && matches!(kind(&x.after), "member" | "habitLog")) {
+                self.st().rekey_spaces.insert(x.space_id.clone());
+            }
+        }
+        if received
+            .iter()
+            .any(|x| matches!(kind(&x.after), "key" | "contact"))
+        {
+            self.keys_changed();
+        }
+        for x in &received {
+            let replaced = kind(&x.after) == "key"
+                && x.before
+                    .as_ref()
+                    .is_some_and(|b| kind(b) == "key" && b.get("key") != x.after.get("key"));
+            if replaced
+                && let (Some(space), Some(version)) = (
+                    x.after.get("spaceId").and_then(Value::as_str),
+                    x.after.get("version").and_then(Value::as_u64),
+                )
+            {
+                self.key_replaced(space, version).await?;
+            }
+        }
+        if !received.is_empty() {
+            self.shell.on_received(&received);
+        }
+        Ok(purged)
+    }
+
+    /// `checkMoves`: whether records a sync brought need a look for what a move left behind
+    /// (`movesToCheck`): a moved task new here, or a comment or subtask new here whose task
+    /// isn't.
+    pub(crate) async fn check_moves(&self, received: &[Received]) -> Result<()> {
+        let mut refs: IndexSet<String> = IndexSet::new();
+        for Received {
+            before, after: p, ..
+        } in received
+        {
+            if before.is_some() {
+                continue;
+            }
+            if kind(p) == "item"
+                && let Some(former) = field(p, "formerIds").and_then(Value::as_array)
+            {
+                for id in former.iter().filter_map(Value::as_str) {
+                    self.st().moves_to_check.insert(id.to_owned());
+                }
+            }
+            let reference = match kind(p) {
+                "comment" => truthy_str(field(p, "item")),
+                "item" => truthy_str(field(p, "parent")),
+                _ => None,
+            };
+            if let Some(reference) = reference
+                && !self.st().moves_to_check.contains(reference)
+            {
+                refs.insert(reference.to_owned());
+            }
+        }
+        if refs.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<String> = refs.into_iter().collect();
+        let found = self.storage.get_many(&ids).await?;
+        for (id, r) in ids.iter().zip(found) {
+            if r.is_none() {
+                self.st().moves_to_check.insert(id.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// `receive`: decrypts server records and merges them into local storage.
+    pub(crate) async fn receive(&self, records: &[ServerRecord]) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        // Key records first: everything else needs them.
+        let mut ordered: Vec<&ServerRecord> = records.iter().collect();
+        ordered.sort_by_key(|r| r.key_id != "master");
+        let purging: BTreeSet<String> = self
+            .queue::<QueuedPurge>(meta::PURGES)
+            .await?
+            .into_iter()
+            .map(|p| p.purge.id)
+            .collect();
+        let deleting: BTreeSet<String> = self
+            .queue::<String>(meta::SPACE_DELETES)
+            .await?
+            .into_iter()
+            .collect();
+        // Deleted here, and the server doesn't know yet: don't bring it back.
+        let wanted: Vec<&ServerRecord> = ordered
+            .iter()
+            .copied()
+            .filter(|r| !purging.contains(&r.id) && !deleting.contains(&r.space_id))
+            .collect();
+        // (`&& r.ciphertext`: a Uint8Array is truthy even when empty, and a record here always
+        // has one.)
+        let purged_ones: Vec<ServerRecord> = ordered
+            .iter()
+            .copied()
+            .filter(|r| purging.contains(&r.id))
+            .cloned()
+            .collect();
+        self.keep_for_moved(&purged_ones).await?;
+        // Written per group (a big one in parts, mergeStored), not per record: each write makes
+        // the app re-read what it changed. Key records first: the others are decrypted with the
+        // keys in them.
+        let (master, others): (Vec<&ServerRecord>, Vec<&ServerRecord>) =
+            wanted.into_iter().partition(|r| r.key_id == "master");
+        self.merge_all(&master).await?;
+        self.merge_all(&others).await
+    }
+
+    /// `keepForMoved`: newer versions of records a move here purged, which the server still has:
+    /// what other devices changed since the version the move copied is kept (`Rescued`) for
+    /// `rejoinMoved` to bring to the copy, as if it had been changed here. Otherwise the purge
+    /// would throw it away. Returns those not readable here yet.
+    pub(crate) async fn keep_for_moved(
+        &self,
+        records: &[ServerRecord],
+    ) -> Result<IndexSet<String>> {
+        let mut unread: IndexSet<String> = IndexSet::new();
+        if records.is_empty() {
+            return Ok(unread);
+        }
+        let bases: BTreeMap<String, MoveBase> = self
+            .queue::<MoveBase>(meta::MOVE_BASES)
+            .await?
+            .into_iter()
+            .map(|b| (b.id.clone(), b))
+            .collect();
+        let newer: Vec<&ServerRecord> = records
+            .iter()
+            .filter(|r| {
+                bases
+                    .get(&r.id)
+                    .is_some_and(|base| base.space_id == r.space_id && r.seq > base.seq)
+            })
+            .collect();
+        if newer.is_empty() {
+            return Ok(unread);
+        }
+        let payloads = self.decrypt_all(&newer).await?;
+        #[expect(clippy::cast_precision_loss, reason = "a ms timestamp, far below 2^53")]
+        let at = self.wall() as f64;
+        // Changes still waiting to go to the copy are replaced by these: then from what was
+        // copied. What was changed here after the copy (local) stays apart.
+        let waiting: BTreeSet<String> = self
+            .rescued()
+            .await?
+            .into_iter()
+            .filter(|k| k.local != Some(true))
+            .map(|k| k.id)
+            .collect();
+        let mut kept: Vec<Rescued> = Vec::new();
+        let mut seen: BTreeMap<String, Obj> = BTreeMap::new();
+        for (r, payload) in newer.iter().zip(payloads) {
+            // Not readable here yet (written under a key version this device doesn't have yet):
+            // its purge waits until it is (heldPurges), or what was changed there would be lost.
+            let Some(payload) = payload else {
+                unread.insert(r.id.clone());
+                continue;
+            };
+            let Some(base) = bases.get(&r.id) else {
+                continue;
+            };
+            let from = if waiting.contains(&r.id) {
+                None
+            } else {
+                base.seen.as_ref()
+            };
+            let changed = match from {
+                Some(from) => {
+                    let from_base = merge_base(from)?;
+                    crate::moved::changed_since(&payload, from, Some(&from_base))?
+                }
+                None => crate::moved::changed_since(&payload, &base.payload, base.synced.as_ref())?,
+            };
+            seen.insert(r.id.clone(), payload);
+            if let Some(changed) = changed {
+                kept.push(Rescued {
+                    id: r.id.clone(),
+                    space_id: r.space_id.clone(),
+                    key_id: r.key_id.clone(),
+                    payload: changed.payload,
+                    synced: Some(changed.synced),
+                    at,
+                    context: None,
+                    partial: Some(true),
+                    local: None,
+                });
+            }
+        }
+        let seqs: BTreeMap<String, u64> = newer
+            .iter()
+            .filter(|r| !unread.contains(&r.id))
+            .map(|r| (r.id.clone(), r.seq))
+            .collect();
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+            list.into_iter()
+                .map(|b| match seqs.get(&b.id) {
+                    Some(&seq) => MoveBase {
+                        seq,
+                        seen: seen.get(&b.id).cloned().or(b.seen.clone()),
+                        ..b
+                    },
+                    None => b,
+                })
+                .collect()
+        })
+        .await?;
+        self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+            queue
+                .into_iter()
+                .map(|mut p| {
+                    if let Some(&seq) = seqs.get(&p.purge.id)
+                        && p.purge.base_seq.is_some_and(|b| b != 0)
+                    {
+                        p.purge.base_seq = Some(seq);
+                    }
+                    p
+                })
+                .collect()
+        })
+        .await?;
+        if kept.is_empty() {
+            return Ok(unread);
+        }
+        self.add_rescued(kept).await?;
+        Ok(unread)
+    }
+
+    /// `mergeAll`: decrypts a group of records and merges them into local storage in one go.
+    pub(crate) async fn merge_all(&self, records: &[&ServerRecord]) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        let payloads = self.decrypt_all(records).await?;
+        let mut incoming: Ready = IndexMap::new();
+        for (r, payload) in records.iter().zip(payloads) {
+            incoming.insert(r.id.clone(), ((*r).clone(), payload));
+        }
+        let purged = self.merge_stored(&incoming).await?;
+        // A move here may have copied them: what's newer goes to the copy, as receive does.
+        if !purged.is_empty() {
+            let again: Vec<ServerRecord> = records
+                .iter()
+                .copied()
+                .filter(|r| purged.contains(&r.id))
+                .cloned()
+                .collect();
+            self.keep_for_moved(&again).await?;
+        }
+        self.save_clock().await
+    }
+
+    /// `retryPending`: merges again the server versions kept pending (a key, or a newer app,
+    /// was missing).
+    pub(crate) async fn retry_pending(&self) -> Result<()> {
+        // Key records first, as in receive: the others may need the keys in them.
+        let pending: Vec<ServerRecord> = self
+            .storage
+            .pending()
+            .await?
+            .into_iter()
+            .filter_map(|l| l.pending)
+            .collect();
+        let (master, others): (Vec<&ServerRecord>, Vec<&ServerRecord>) =
+            pending.iter().partition(|r| r.key_id == "master");
+        for group in [master, others] {
+            // Together, not one by one: a first sync can leave thousands here (their list's key
+            // came later), and every write makes the app read again what it changed.
+            let payloads = self.decrypt_all(&group).await?;
+            let mut ready: Ready = IndexMap::new();
+            for (r, payload) in group.iter().zip(payloads) {
+                if payload.is_some() {
+                    ready.insert(r.id.clone(), ((*r).clone(), payload));
+                }
+            }
+            if ready.is_empty() {
+                continue;
+            }
+            self.merge_stored(&ready).await?;
+        }
+        self.save_clock().await
+    }
+
+    /// `keyFits`: the master key only encrypts the personal space; a space key only its own
+    /// space.
+    pub(crate) fn key_fits(&self, space_id: &str, key_id: &str) -> bool {
+        if key_id == "master" {
+            return space_id == self.personal_space();
+        }
+        parse_key_id(key_id).is_some_and(|(space, _)| space == space_id)
+    }
+
+    /// `decryptAll`: payloads of server records, in order; `None` where one can't be merged yet
+    /// (unknown key, newer schema) or never (tampered with: kept pending, so it isn't lost
+    /// silently).
+    pub(crate) async fn decrypt_all(&self, records: &[&ServerRecord]) -> Result<Vec<Option<Obj>>> {
+        let mut out: Vec<Option<Obj>> = records.iter().map(|_| None).collect();
+        let mut jobs: Vec<(usize, OpenJob)> = Vec::new();
+        let mut failed: Vec<(&ServerRecord, String)> = Vec::new();
+        // Opened with a profile share's key: only a profile record may come out (profileKey).
+        let mut profile_only: BTreeSet<usize> = BTreeSet::new();
+        let mut kinds: Option<BTreeMap<String, SpaceKind>> = None;
+        for (i, r) in records.iter().copied().enumerate() {
+            if !self.key_fits(&r.space_id, &r.key_id) {
+                self.shell.warn(&format!(
+                    "record {} uses key {}, which doesn't belong to its space",
+                    r.id, r.key_id
+                ));
+                continue;
+            }
+            let mut key = self.key_for(&r.key_id).await?;
+            if key.is_none() && r.key_id == space_key_id(&r.space_id, 1) {
+                if kinds.is_none() {
+                    kinds = Some(
+                        self.spaces()
+                            .await?
+                            .into_iter()
+                            .map(|s| (s.id, s.kind))
+                            .collect(),
+                    );
+                }
+                // Only where the server lists a profile: never a list's records (tD53bfvE).
+                if kinds.as_ref().and_then(|k| k.get(&r.space_id)) == Some(&SpaceKind::Profile) {
+                    key = self.profile_key(&r.space_id).await?;
+                }
+                if key.is_some() {
+                    profile_only.insert(i);
+                }
+            }
+            let Some(key) = key else {
+                continue;
+            };
+            // Failed with this very key before: not opened again (an unpacking bomb costs every
+            // time).
+            let tried = self
+                .st()
+                .unopenable
+                .get(&format!("{}:{}", r.id, r.seq))
+                .cloned();
+            if tried.is_some_and(|t| t.as_slice() == key.as_slice()) {
+                continue;
+            }
+            jobs.push((
+                i,
+                OpenJob {
+                    space_id: r.space_id.clone(),
+                    id: r.id.clone(),
+                    key_id: r.key_id.clone(),
+                    key: Zeroizing::new(key.to_vec()),
+                    data: r.ciphertext.clone(),
+                },
+            ));
+        }
+        while !jobs.is_empty() {
+            let batch: Vec<(usize, OpenJob)> = jobs.drain(..jobs.len().min(OPEN_BATCH)).collect();
+            let used: Vec<(usize, Zeroizing<Vec<u8>>)> =
+                batch.iter().map(|(i, j)| (*i, j.key.clone())).collect();
+            let results = self
+                .shell
+                .open_records(batch.into_iter().map(|(_, j)| j).collect())
+                .await;
+            for ((i, key), res) in used.into_iter().zip(results) {
+                let Some(r) = records.get(i).copied() else {
+                    continue;
+                };
+                match res {
+                    OpenResult::Payload(p) => {
+                        if !profile_only.contains(&i) || kind(&p) == "profile" {
+                            if let Some(slot) = out.get_mut(i) {
+                                *slot = Some(p);
+                            }
+                        } else {
+                            self.shell.warn(&format!(
+                                "record {} is a {} under a profile key",
+                                r.id,
+                                kind(&p)
+                            ));
+                        }
+                    }
+                    OpenResult::Schema => {}
+                    OpenResult::Decrypt(reason) => {
+                        failed.push((r, reason));
+                        self.st()
+                            .unopenable
+                            .insert(format!("{}:{}", r.id, r.seq), key.to_vec());
+                    }
+                }
+            }
+        }
+        if !failed.is_empty() {
+            self.warn_unreadable(&failed).await?;
+        }
+        Ok(out)
+    }
+
+    /// `warnUnreadable`: says which records can't be decrypted, and why, once per version of
+    /// each: the reason, the key (its version) and the kind of space, never their content.
+    async fn warn_unreadable(&self, failed: &[(&ServerRecord, String)]) -> Result<()> {
+        let fresh: Vec<&(&ServerRecord, String)> = failed
+            .iter()
+            .filter(|(r, _)| {
+                !self
+                    .st()
+                    .told_unreadable
+                    .contains(&format!("{}:{}", r.id, r.seq))
+            })
+            .collect();
+        if fresh.is_empty() {
+            return Ok(());
+        }
+        let kinds: BTreeMap<String, SpaceKind> = self
+            .spaces()
+            .await?
+            .into_iter()
+            .map(|s| (s.id, s.kind))
+            .collect();
+        for (r, reason) in fresh {
+            self.st()
+                .told_unreadable
+                .insert(format!("{}:{}", r.id, r.seq));
+            let key = if r.key_id == "master" {
+                "master key".to_owned()
+            } else {
+                match parse_key_id(&r.key_id) {
+                    Some((_, version)) => format!("key v{version}"),
+                    None => "key vundefined".to_owned(),
+                }
+            };
+            let space = if r.space_id == self.personal_space() {
+                "personal"
+            } else {
+                kinds
+                    .get(&r.space_id)
+                    .map_or("unknown", |k| space_kind_name(*k))
+            };
+            self.shell.warn(&format!(
+                "record {} failed to decrypt: {reason} ({key}, {space} space, seq {})",
+                r.id, r.seq
+            ));
+        }
+        Ok(())
+    }
+
+    /// `mergeIncoming`: what to store for a server version `r` (decrypted to `payload`, or
+    /// `None` if it can't be yet) given what's stored (`cur`). `None`: leave it as it is. The
+    /// flag says the payload is a new one, not the stored one carried over (TS compares object
+    /// identity for it).
+    fn merge_incoming(
+        &self,
+        cur: Option<&LocalRecord>,
+        r: &ServerRecord,
+        payload: Option<&Obj>,
+    ) -> Result<Option<(LocalRecord, bool)>> {
+        let personal = self.personal_space();
+        if r.space_id != personal
+            && let Some(p) = payload
+            && is_personal_only(kind(p))
+        {
+            // Keys, settings and the like live only in the personal space, which only the
+            // user's own devices can write: this one was put into a shared space by someone
+            // else.
+            self.shell.warn(&format!(
+                "record {} is a {} record outside the personal space",
+                r.id,
+                kind(p)
+            ));
+            return Ok(match cur {
+                Some(c) if c.space_id == r.space_id && c.pending.is_some() => Some((
+                    LocalRecord {
+                        pending: None,
+                        ..c.clone()
+                    },
+                    false,
+                )),
+                _ => None,
+            });
+        }
+        let mut cur = cur;
+        if let Some(c) = cur
+            && c.space_id != r.space_id
+        {
+            if r.space_id == personal {
+                // Only the user's own devices write the personal space, so its record is the
+                // real one: the other was squatted under a predictable ID (docs/decisions.md).
+                self.shell.warn(&format!(
+                    "record {} exists in two spaces, keeping the personal one",
+                    r.id
+                ));
+                cur = None;
+            } else {
+                // IDs are unique across spaces; a clash means someone else picked the same ID.
+                // Ignore it.
+                self.shell.warn(&format!(
+                    "record {} exists in two spaces, ignoring the copy in {}",
+                    r.id, r.space_id
+                ));
+                return Ok(None);
+            }
+        }
+        if let Some(c) = cur
+            && r.seq <= c.seq
+        {
+            // Already merged (e.g. our own push coming back); drop a stale pending copy.
+            return Ok(match &c.pending {
+                Some(pending) if pending.seq <= c.seq => Some((
+                    LocalRecord {
+                        pending: None,
+                        ..c.clone()
+                    },
+                    false,
+                )),
+                _ => None,
+            });
+        }
+        let Some(payload) = payload else {
+            return Ok(Some(match cur {
+                Some(c) => (
+                    LocalRecord {
+                        pending: Some(r.clone()),
+                        ..c.clone()
+                    },
+                    false,
+                ),
+                None => (
+                    LocalRecord {
+                        id: r.id.clone(),
+                        space_id: r.space_id.clone(),
+                        key_id: r.key_id.clone(),
+                        payload: None,
+                        seq: 0,
+                        dirty: false,
+                        rev: 0,
+                        synced: None,
+                        pending: Some(r.clone()),
+                    },
+                    false,
+                ),
+            }));
+        };
+        self.hlc_receive(&max_t(payload)?)?;
+        let cur_payload = cur.and_then(|c| c.payload.as_ref());
+        // A key on the server is the one in use: a different local one (made by this device for
+        // the same version before it had synced) gives way, never the other way round
+        // (docs/decisions.md, "A key on the server never changes"). One that already reached the
+        // server stays: the server's copy then replaced it, which an honest server never does
+        // (create_only, `fixed`), and taking it would re-encrypt everything under a key from
+        // elsewhere.
+        if let (Some(c), Some(cp)) = (cur, cur_payload)
+            && kind(payload) == "key"
+            && kind(cp) == "key"
+            && cp.get("key") != payload.get("key")
+        {
+            if c.seq > 0 && !c.dirty {
+                self.shell.warn(&format!(
+                    "key record {} differs from the server's, keeping the one synced here",
+                    r.id
+                ));
+                return Ok(c.pending.is_some().then(|| {
+                    (
+                        LocalRecord {
+                            pending: None,
+                            ..c.clone()
+                        },
+                        false,
+                    )
+                }));
+            }
+            self.shell.warn(&format!(
+                "key record {} differs from the server's, taking the server's",
+                r.id
+            ));
+        }
+        let merging = cur_payload.filter(|cp| kind(payload) != "key" && kind(cp) == kind(payload));
+        let (merged, dirty, fresh) = match merging {
+            Some(cp) => {
+                let base = cur.and_then(|c| c.synced.as_ref());
+                let merged =
+                    keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
+                        self.edit_clock()
+                    })?;
+                let dirty = !payloads_equal(&merged, payload);
+                // `mergePayloads` hands back the stored payload itself only for a log it wins.
+                let carried = kind(cp) == "log" && merged == *cp;
+                (merged, dirty, !carried)
+            }
+            // New here (nothing to merge with): the same object, no need to compare.
+            None => (payload.clone(), false, true),
+        };
+        Ok(Some((
+            LocalRecord {
+                id: r.id.clone(),
+                space_id: r.space_id.clone(),
+                key_id: r.key_id.clone(),
+                payload: Some(merged),
+                seq: r.seq,
+                dirty,
+                rev: cur.map_or(0, |c| c.rev) + u64::from(dirty),
+                synced: Some(merge_base(payload)?),
+                pending: None,
+            },
+            fresh,
+        )))
+    }
+}

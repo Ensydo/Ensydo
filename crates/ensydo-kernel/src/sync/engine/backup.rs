@@ -1,0 +1,1125 @@
+//! Port of the backup part of `packages/core/src/sync/engine.ts`: [`SyncEngine::backup_records`]
+//! (every record encrypted as the server stores it), [`SyncEngine::restore_backup`] (merging a
+//! backup's records into this device's data, another user's included) and what it moves
+//! (`renameRecord`, `moveRecord`, `ownCopy`, `ownLists`, `backupOwnLists`).
+
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::{SpaceKind, SpaceRole};
+use indexmap::{IndexMap, IndexSet};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use zeroize::Zeroizing;
+
+use super::{
+    EngineError, OPEN_BATCH, RecordRef, Result, joined_mark, meta, parse_key_id, space_key_id,
+};
+use crate::encoding::{from_base64, to_base64};
+use crate::js::cmp_utf16;
+use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
+use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
+use crate::merge::{Obj, max_t, merge_payloads, payloads_equal};
+use crate::record_crypto::{RecordAddress, encrypt_json};
+use crate::sync::open::{OpenJob, OpenResult};
+use crate::sync::shell::{Shell, ShellRandom};
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::Transport;
+
+use super::SyncEngine;
+
+/// `BackupRecord` (`backup.ts`): a record in a backup, as the server stores it, without its seq.
+/// Field names are TS's own (`space_id`, `key_id`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupRecord {
+    /// Its space.
+    pub space_id: String,
+    /// Its ID.
+    pub id: String,
+    /// Its key ID.
+    pub key_id: String,
+    /// The encrypted payload.
+    pub ciphertext: Vec<u8>,
+}
+
+/// What [`SyncEngine::backup_records`] returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupRecords {
+    /// The records, key records first.
+    pub records: Vec<BackupRecord>,
+    /// Records with neither a key here nor a server version: left out.
+    pub skipped: usize,
+}
+
+/// A space of the backup's device (`Pick<SpaceInfo, 'id' | 'kind' | 'role'>`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupSpace {
+    /// What it is.
+    pub kind: SpaceKind,
+    /// The backup's user's role in it.
+    pub role: SpaceRole,
+}
+
+/// `restoreBackup`'s `backup` argument.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupInfo {
+    /// The user who made the backup.
+    pub user_id: String,
+    /// The spaces the backup's device knew, by ID.
+    pub spaces: IndexMap<String, BackupSpace>,
+}
+
+/// `restoreBackup`'s `opts`.
+#[derive(Debug, Clone, Default)]
+pub struct RestoreOptions {
+    /// The master key the backup was made with, when it isn't this engine's (VF8OYsDA).
+    pub master_key: Option<crate::sodium::Key>,
+    /// Another user's backup goes into an account that has data of its own.
+    pub join: bool,
+}
+
+/// What `restoreBackup` returns.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct RestoreResult {
+    /// Records that changed or came new.
+    pub restored: usize,
+    /// Records already here as in the backup.
+    pub unchanged: usize,
+    /// Records left out.
+    pub skipped: usize,
+    /// The backup's list IDs to the ones they got here (attachments go to those).
+    pub spaces: IndexMap<String, String>,
+    /// Joining: the backup's records that got new IDs here (theirs were taken), by their old ones.
+    pub items: IndexMap<String, String>,
+}
+
+/// This user's Inbox and "Personal" area (`{ inbox, area }`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct OwnLists {
+    pub inbox: Option<String>,
+    pub area: Option<String>,
+}
+
+/// What becomes of a backup's space here (`fate`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fate {
+    Keep,
+    Copy,
+}
+
+/// A record ready to merge: where it goes and what it holds.
+struct Ready {
+    space_id: String,
+    key_id: String,
+    payload: Obj,
+}
+
+/// A list's record for [`first_inbox`] and [`first_area`] (`{ id, payload? }`).
+struct ListRec<'a> {
+    id: &'a str,
+    payload: Option<&'a Obj>,
+}
+
+type Moves = IndexMap<String, IndexMap<String, String>>;
+
+fn type_of(p: &Obj) -> &str {
+    p.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+fn fields_of(p: &Obj) -> Option<&Obj> {
+    p.get("fields").and_then(Value::as_object)
+}
+
+/// `p.fields[name]` as a string.
+fn field_str<'a>(p: &'a Obj, name: &str) -> Option<&'a str> {
+    fields_of(p)?.get(name)?.as_str()
+}
+
+/// JS truthiness of an optional value.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    }
+}
+
+fn b64(text: &str) -> Result<Zeroizing<Vec<u8>>> {
+    from_base64(text)
+        .map(Zeroizing::new)
+        .map_err(|e| EngineError::Other(e.to_string()))
+}
+
+/// `isPersonalOnly` (`schema.ts`): record types that only live in the user's personal space.
+fn is_personal_only(kind: &str) -> bool {
+    !matches!(
+        kind,
+        "list"
+            | "item"
+            | "section"
+            | "comment"
+            | "log"
+            | "profile"
+            | "habit"
+            | "habitLog"
+            | "member"
+    )
+}
+
+/// The `swap` of `renameRecord` and `moveRecord`: every string value that is a key of `map`
+/// becomes its value, in nested arrays and objects too.
+fn swap(x: &Value, map: &IndexMap<String, String>) -> Value {
+    match x {
+        Value::String(s) => Value::String(map.get(s).cloned().unwrap_or_else(|| s.clone())),
+        Value::Array(a) => Value::Array(a.iter().map(|v| swap(v, map)).collect()),
+        Value::Object(o) => {
+            Value::Object(o.iter().map(|(k, v)| (k.clone(), swap(v, map))).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// `firstInbox`: the Inbox among these lists' records: one marked as the Inbox that isn't
+/// deleted, the first by order, then ID (as view.ts `inboxIdOf` picks it).
+fn first_inbox(lists: &[ListRec<'_>]) -> Option<String> {
+    let mut best: Option<(&str, &str)> = None;
+    for l in lists {
+        let Some(p) = l.payload else { continue };
+        if type_of(p) != "list" {
+            continue;
+        }
+        let f = fields_of(p);
+        if !truthy(f.and_then(|f| f.get("inbox"))) || truthy(f.and_then(|f| f.get("deletedAt"))) {
+            continue;
+        }
+        let order = field_str(p, "order").unwrap_or("");
+        let better = match best {
+            None => true,
+            Some((best_id, best_order)) => match cmp_utf16(order, best_order) {
+                std::cmp::Ordering::Less => true,
+                std::cmp::Ordering::Equal => cmp_utf16(l.id, best_id).is_lt(),
+                std::cmp::Ordering::Greater => false,
+            },
+        };
+        if better {
+            best = Some((l.id, order));
+        }
+    }
+    best.map(|(id, _)| id.to_owned())
+}
+
+/// `firstArea`: of these lists' records, the first of `ids` that is an area that isn't deleted.
+fn first_area(lists: &[ListRec<'_>], ids: &[String]) -> Option<String> {
+    for id in ids {
+        let p = lists.iter().find(|l| l.id == id).and_then(|l| l.payload);
+        if let Some(p) = p
+            && type_of(p) == "list"
+            && field_str(p, "kind") == Some("area")
+            && !truthy(fields_of(p).and_then(|f| f.get("deletedAt")))
+        {
+            return Some(id.clone());
+        }
+    }
+    None
+}
+
+/// `personalAreaIds`: the "Personal" area's IDs a user with `master_key` may have
+/// (`ensurePersonalArea`'s, earlier labels').
+fn personal_area_ids(master_key: &[u8], personal_space: &str) -> Result<Vec<String>> {
+    let mut ids = vec![record_ids::personal_area(
+        derive_id_key(master_key)?.as_slice(),
+        personal_space,
+    )?];
+    ids.extend(old_personal_area_ids(
+        derive_old_id_key(master_key)?.as_slice(),
+        personal_space,
+    )?);
+    Ok(ids)
+}
+
+/// `restoreOne`: a backup's version of a record merged into the one here; `None` where that
+/// changes nothing. New ones are dirty with seq 0, so they're pushed like records made offline.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "as storage's modify callback hands it over"
+)]
+fn restore_one(cur: Option<LocalRecord>, next: &Ready, id: &str) -> Result<Option<LocalRecord>> {
+    // Another space's record under the same ID: leave it be (see mergeIncoming).
+    if cur.as_ref().is_some_and(|c| c.space_id != next.space_id) {
+        return Ok(None);
+    }
+    let Some(cur_payload) = cur.as_ref().and_then(|c| c.payload.as_ref()) else {
+        return Ok(Some(LocalRecord {
+            id: id.to_owned(),
+            space_id: next.space_id.clone(),
+            key_id: next.key_id.clone(),
+            payload: Some(next.payload.clone()),
+            seq: cur.as_ref().map_or(0, |c| c.seq),
+            dirty: true,
+            rev: cur.as_ref().map_or(0, |c| c.rev).saturating_add(1),
+            synced: cur.as_ref().and_then(|c| c.synced.clone()),
+            pending: cur.as_ref().and_then(|c| c.pending.clone()),
+        }));
+    };
+    if type_of(cur_payload) != type_of(&next.payload) {
+        return Ok(None);
+    }
+    // The key here may be the one in use on the server; a key never changes (see mergeIncoming).
+    if type_of(&next.payload) == "key" {
+        return Ok(None);
+    }
+    let Some(cur) = &cur else {
+        return Ok(None);
+    };
+    let merged = merge_payloads(cur_payload, &next.payload, cur.synced.as_ref())?;
+    if payloads_equal(&merged, cur_payload) {
+        return Ok(None);
+    }
+    Ok(Some(LocalRecord {
+        payload: Some(merged),
+        dirty: true,
+        rev: cur.rev.saturating_add(1),
+        ..cur.clone()
+    }))
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// `backupRecords`: every record here encrypted as the server would store it, for a backup
+    /// (backup.ts): all of them, whatever a view has read. A server version that can't be read
+    /// here (a newer client's) goes in as it came. Records with neither (no key here yet) are
+    /// left out and counted.
+    ///
+    /// # Errors
+    /// `Locked`, or when storage or a key derivation fails.
+    pub async fn backup_records(&self) -> Result<BackupRecords> {
+        self.master_key()?;
+        let mut records: Vec<BackupRecord> = Vec::new();
+        let mut skipped = 0;
+        let mut step = 0usize;
+        for r in self.storage.all().await? {
+            // Sodium is synchronous: let the page breathe now and then.
+            step += 1;
+            if step.is_multiple_of(500) {
+                self.shell.pause_for_page().await;
+            }
+            let profile = r.payload.as_ref().is_some_and(|p| type_of(p) == "profile")
+                && r.key_id == space_key_id(&r.space_id, 1);
+            let mut key = None;
+            if r.payload.is_some() {
+                key = self.key_for(&r.key_id).await?;
+                if key.is_none() && profile {
+                    key = self.profile_key(&r.space_id).await?;
+                }
+            }
+            if let (Some(key), Some(payload)) = (key, &r.payload) {
+                let address = RecordAddress {
+                    space_id: &r.space_id,
+                    id: &r.id,
+                    key_id: &r.key_id,
+                };
+                let ciphertext = encrypt_json(
+                    &mut ShellRandom(&self.shell),
+                    &address,
+                    key.as_slice(),
+                    &Value::Object(payload.clone()),
+                )
+                .map_err(|e| EngineError::Other(e.to_string()))?;
+                records.push(BackupRecord {
+                    space_id: r.space_id.clone(),
+                    id: r.id.clone(),
+                    key_id: r.key_id.clone(),
+                    ciphertext,
+                });
+            } else if let Some(p) = &r.pending {
+                records.push(BackupRecord {
+                    space_id: p.space_id.clone(),
+                    id: p.id.clone(),
+                    key_id: p.key_id.clone(),
+                    ciphertext: p.ciphertext.clone(),
+                });
+            } else {
+                skipped += 1;
+            }
+        }
+        // Key records first: restoring needs them for everything else.
+        records.sort_by_key(|r| r.key_id != "master");
+        Ok(BackupRecords { records, skipped })
+    }
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// Opens `jobs` in batches of [`OPEN_BATCH`] (the loops of `restoreBackup` and
+    /// `backupOwnLists`).
+    async fn open_in_batches(&self, jobs: &[OpenJob]) -> Vec<OpenResult> {
+        let mut out = Vec::with_capacity(jobs.len());
+        for batch in jobs.chunks(OPEN_BATCH) {
+            out.extend(self.shell.open_records(batch.to_vec()).await);
+        }
+        out
+    }
+
+    /// `restoreBackup`'s `fate`: what becomes of a backup's space here (kept (moved, for another
+    /// account), copied, or left out).
+    async fn backup_fate(
+        &self,
+        space_id: &str,
+        from: &str,
+        moving: bool,
+        backup: &BackupInfo,
+        listed: &[ensydo_types::protocol::SpaceInfo],
+        pulled: bool,
+    ) -> Result<Option<Fate>> {
+        if space_id == from {
+            return Ok(Some(Fate::Keep));
+        }
+        // A space the backup's device never synced was made there, by the user.
+        let was = backup.spaces.get(space_id).copied().unwrap_or(BackupSpace {
+            kind: SpaceKind::List,
+            role: SpaceRole::Owner,
+        });
+        if was.kind == SpaceKind::Profile {
+            return Ok(None);
+        }
+        if moving {
+            return Ok(Some(if was.role == SpaceRole::Owner {
+                Fate::Keep
+            } else {
+                Fate::Copy
+            }));
+        }
+        if let Some(now) = listed.iter().find(|s| s.id == space_id) {
+            return Ok(
+                (now.kind == SpaceKind::List && now.role != SpaceRole::Viewer)
+                    .then_some(Fate::Keep),
+            );
+        }
+        if !pulled {
+            return Ok((was.role == SpaceRole::Owner).then_some(Fate::Keep));
+        }
+        // Made here since the last pull: not on the server yet.
+        if self
+            .storage
+            .get(space_id)
+            .await?
+            .is_some_and(|r| r.space_id == space_id)
+        {
+            return Ok(Some(Fate::Keep));
+        }
+        Ok(Some(Fate::Copy))
+    }
+
+    /// `restoreBackup`: restores a backup's records (backup.ts) into this device's data, merged
+    /// like a sync merges the server's versions: nothing here is overwritten, newer values win
+    /// field by field, and whatever changed or is new goes out with the next sync. Needs the
+    /// master key the backup was made with (the engine's). `backup.user_id` is the user who made
+    /// it. For another user (a new account: the server lost its data, or there was none)
+    /// everything moves (`moveRecord`): the personal space's records to this one's, under IDs
+    /// derived from it, and each list to a new space ID, as the server may still have the old
+    /// one; values naming the old user or spaces name the new ones.
+    ///
+    /// A list the user isn't in any more (left, removed, handed over and left, deleted), or for
+    /// another account one the user didn't own, comes back as a new list of the user's own
+    /// (HGEceSWA): same name, all its records, a new space ID and a new key, the user its owner;
+    /// the old list isn't touched, and nothing is pushed into a space the server would refuse.
+    /// Whether the user is still in a list is the last pull's word: before any (local mode) the
+    /// lists keep their IDs.
+    ///
+    /// Left out: lists the user is still in but may only view, profile spaces, records queued for
+    /// purging here, and records that can't be read (counted in `skipped`). `spaces` maps the
+    /// backup's list IDs to the ones they got here (attachments go to those).
+    ///
+    /// `opts.master_key`: the master key the backup was made with, when it isn't this engine's (a
+    /// local profile's data added to an account that has keys of its own, VF8OYsDA).
+    /// `opts.join`: another user's backup goes into an account that has data of its own, which
+    /// it adds to and changes nothing of: its settings stay out, and its Inbox's tasks and
+    /// sections go into this account's Inbox instead of making a second one, its "Personal"
+    /// area's lists into this account's "Personal" area the same way. Restored again, it decides
+    /// the same.
+    ///
+    /// # Errors
+    /// `Locked`, or when storage, a key derivation or a merge fails.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one TS method, ported in its order of storage calls"
+    )]
+    pub async fn restore_backup(
+        &self,
+        records: &[BackupRecord],
+        backup: &BackupInfo,
+        opts: &RestoreOptions,
+    ) -> Result<RestoreResult> {
+        let engine_key = self.master_key()?;
+        // What the backup's own records (its key records among them) are opened with.
+        let master_key = opts.master_key.clone().unwrap_or(engine_key);
+        let from = backup.user_id.as_str();
+        let moving = from != self.personal_space();
+        let join = moving && opts.join;
+        // Joining: the backup's Inbox and Personal area are found first, as what becomes of them
+        // decides their key records'.
+        let own = if join {
+            Some(
+                self.backup_own_lists(records, from, master_key.as_slice())
+                    .await?,
+            )
+        } else {
+            None
+        };
+        let listed = self.spaces().await?;
+        // The server's word on which lists the user is in: none before the first pull.
+        let pulled = self.storage.get_meta(meta::SPACES).await?.is_some();
+        // The backup's spaces and where they go here: for another account the same new ones each
+        // time, so restoring it again (to retry its attachments) merges instead of copying.
+        let mut moves: Moves = match self.storage.get_meta(meta::MOVES).await? {
+            Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
+            _ => IndexMap::new(),
+        };
+        let mut moved: IndexMap<String, String> = moves.entry(from.to_owned()).or_default().clone();
+        // Joining: the backup's Inbox and Personal area that go into this account's (by their
+        // IDs), with the key ID their records take there; decided once (joinedMark), so a
+        // restore again decides the same.
+        let mut joined: IndexMap<String, String> = IndexMap::new();
+        let mut join_keys: IndexMap<String, String> = IndexMap::new();
+        if let Some(own) = &own {
+            let here = self.own_lists().await?;
+            for (from_list, here_list) in [(&own.inbox, &here.inbox), (&own.area, &here.area)] {
+                let Some(from_list) = from_list else {
+                    continue;
+                };
+                let before = moved.get(from_list).filter(|s| !s.is_empty()).cloned();
+                let mut to: Option<String> = None;
+                if let Some(before) = before {
+                    if moved.get(&joined_mark(from_list)) == Some(&before) {
+                        to = Some(before);
+                    }
+                } else if let Some(h) = here_list
+                    && self.current_key_id(h).await?.is_some()
+                {
+                    moved.insert(joined_mark(from_list), h.clone());
+                    moved.insert(from_list.clone(), h.clone());
+                    to = Some(h.clone());
+                }
+                let key_id = match &to {
+                    Some(to) => self.current_key_id(to).await?,
+                    None => None,
+                };
+                let (Some(to), Some(key_id)) = (to, key_id) else {
+                    continue;
+                };
+                joined.insert(from_list.clone(), to);
+                join_keys.insert(from_list.clone(), key_id);
+            }
+        }
+        // A record of a backup's list itself that joins one here: left out (the one here stays).
+        let joined_own = |r: &BackupRecord, p: &Obj| -> bool {
+            let kind = type_of(p);
+            (r.id == r.space_id && joined.contains_key(&r.id))
+                || (kind == "key"
+                    && p.get("spaceId")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| joined.contains_key(s)))
+                || (matches!(kind, "owner" | "placement" | "notify")
+                    && field_str(p, "list").is_some_and(|l| joined.contains_key(l)))
+        };
+        let mut spaces: IndexMap<String, String> = IndexMap::new();
+        spaces.insert(from.to_owned(), self.personal_space().to_owned());
+        // The backup's lists that come back as new ones of the user's own (by their old IDs).
+        let mut copies: IndexSet<String> = IndexSet::new();
+        let mut decided: IndexSet<String> = IndexSet::new();
+        decided.insert(from.to_owned());
+        for r in records {
+            if decided.contains(&r.space_id) {
+                continue;
+            }
+            decided.insert(r.space_id.clone());
+            let Some(f) = self
+                .backup_fate(&r.space_id, from, moving, backup, &listed, pulled)
+                .await?
+            else {
+                continue;
+            };
+            if f == Fate::Copy {
+                copies.insert(r.space_id.clone());
+            }
+            let to = if moving || f == Fate::Copy {
+                match moved.get(&r.space_id) {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
+                        moved.insert(r.space_id.clone(), id.clone());
+                        id
+                    }
+                }
+            } else {
+                r.space_id.clone()
+            };
+            spaces.insert(r.space_id.clone(), to);
+        }
+        if moving || !copies.is_empty() {
+            moves.insert(from.to_owned(), moved.clone());
+            self.storage
+                .set_meta(meta::MOVES, &serde_json::to_string(&moves)?)
+                .await?;
+        }
+        // Joining: what the backup's IDs become here. Its lists' records keep theirs, except one
+        // this account has already in another space (a local profile restored from this
+        // account's backup, VF8OYsDA), which gets a new one, so it comes over instead of being
+        // left out; values naming it name the new one. Decided once, like the spaces.
+        let mut ids = spaces.clone();
+        let mut items: IndexMap<String, String> = IndexMap::new();
+        if join {
+            let listed_records: Vec<&BackupRecord> = records
+                .iter()
+                .filter(|r| {
+                    r.space_id != from && r.id != r.space_id && spaces.contains_key(&r.space_id)
+                })
+                .collect();
+            let here = self
+                .storage
+                .get_many(
+                    &listed_records
+                        .iter()
+                        .map(|r| r.id.clone())
+                        .collect::<Vec<_>>(),
+                )
+                .await?;
+            for (k, r) in listed_records.iter().enumerate() {
+                let cur = here.get(k).and_then(Option::as_ref);
+                let taken = moved.get(&r.id).is_some_and(|s| !s.is_empty());
+                if !taken && cur.is_none_or(|c| Some(&c.space_id) == spaces.get(&r.space_id)) {
+                    continue;
+                }
+                let id = match moved.get(&r.id).filter(|s| !s.is_empty()) {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
+                        moved.insert(r.id.clone(), id.clone());
+                        id
+                    }
+                };
+                items.insert(r.id.clone(), id.clone());
+                ids.insert(r.id.clone(), id);
+            }
+            if !items.is_empty() {
+                moves.insert(from.to_owned(), moved.clone());
+                self.storage
+                    .set_meta(meta::MOVES, &serde_json::to_string(&moves)?)
+                    .await?;
+            }
+        }
+        // Within the account only the copied lists' IDs change.
+        let renamed: IndexMap<String, String> = copies
+            .iter()
+            .filter_map(|id| spaces.get(id).map(|to| (id.clone(), to.clone())))
+            .collect();
+        let copied_to: IndexSet<String> = renamed.values().cloned().collect();
+        let purging: IndexSet<String> = self
+            .queue::<super::QueuedPurge>(meta::PURGES)
+            .await?
+            .into_iter()
+            .map(|p| p.purge.id)
+            .collect();
+        let deleting: IndexSet<String> = self
+            .queue::<String>(meta::SPACE_DELETES)
+            .await?
+            .into_iter()
+            .collect();
+        // The backup's list keys, from its key records: what its other records are opened with.
+        let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
+        let mut restored = 0usize;
+        let mut unchanged = 0usize;
+        let mut skipped = 0usize;
+        let mut written: Vec<String> = Vec::new();
+        // Key records first: the others are opened with the keys in them.
+        let groups: [Vec<&BackupRecord>; 2] = [
+            records.iter().filter(|r| r.key_id == "master").collect(),
+            records.iter().filter(|r| r.key_id != "master").collect(),
+        ];
+        for group in groups {
+            let mut jobs: Vec<(&BackupRecord, OpenJob)> = Vec::new();
+            for r in group {
+                let fits = if r.key_id == "master" {
+                    r.space_id == from
+                } else {
+                    parse_key_id(&r.key_id).is_some_and(|(space, _)| space == r.space_id)
+                };
+                let key: Option<Zeroizing<Vec<u8>>> = if r.key_id == "master" {
+                    Some(Zeroizing::new(master_key.to_vec()))
+                } else if let Some(k) = keys.get(&r.key_id) {
+                    Some(k.clone())
+                } else if moving {
+                    None
+                } else {
+                    self.key_for(&r.key_id)
+                        .await?
+                        .map(|k| Zeroizing::new(k.to_vec()))
+                };
+                let Some(key) = key.filter(|_| fits && spaces.contains_key(&r.space_id)) else {
+                    skipped += 1;
+                    continue;
+                };
+                jobs.push((
+                    r,
+                    OpenJob {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        key_id: r.key_id.clone(),
+                        key,
+                        data: r.ciphertext.clone(),
+                    },
+                ));
+            }
+            let mut opened: Vec<(&BackupRecord, Obj)> = Vec::new();
+            let open_jobs: Vec<OpenJob> = jobs.iter().map(|(_, j)| j.clone()).collect();
+            let results = self.open_in_batches(&open_jobs).await;
+            for ((r, _), res) in jobs.iter().zip(results) {
+                match res {
+                    OpenResult::Payload(payload) => opened.push((r, payload)),
+                    _ => skipped += 1,
+                }
+            }
+            let mut ready: IndexMap<String, Ready> = IndexMap::new();
+            for (r, payload) in opened {
+                let kind = type_of(&payload).to_owned();
+                if r.space_id != from && is_personal_only(&kind) {
+                    skipped += 1;
+                    continue;
+                }
+                if kind == "key" {
+                    let key_space = payload.get("spaceId").and_then(Value::as_str).unwrap_or("");
+                    // A key of a list left out goes too.
+                    if !spaces.contains_key(key_space) {
+                        skipped += 1;
+                        continue;
+                    }
+                    // A profile share's key opens no list's records (keyFor, tD53bfvE); a copy
+                    // from an app before then has lost its mark, not its place.
+                    let apart = payload.get("from").and_then(Value::as_str) == Some("profile")
+                        || r.id
+                            == record_ids::profile_key(self.id_key().await?.as_slice(), key_space)?;
+                    if !apart {
+                        let version = payload.get("version").and_then(Value::as_u64).unwrap_or(0);
+                        let key = payload.get("key").and_then(Value::as_str).unwrap_or("");
+                        keys.insert(space_key_id(key_space, version), b64(key)?);
+                    }
+                }
+                // Joining an account's data: its settings stay as they are, and the backup's
+                // Inbox goes into the Inbox here (its key above still opens its tasks).
+                if joined_own(r, &payload) || (join && kind == "settings") {
+                    continue;
+                }
+                // A copy gets a key of its own (below) and the user for its owner, and no
+                // members.
+                let copied = |s: Option<&str>| s.is_some_and(|s| copies.contains(s));
+                if (kind == "key" && copied(payload.get("spaceId").and_then(Value::as_str)))
+                    || (kind == "owner" && copied(field_str(&payload, "list")))
+                    || (kind == "member" && copies.contains(&r.space_id))
+                {
+                    continue;
+                }
+                let next = if moving {
+                    self.move_record(r, &payload, from, &ids).await?
+                } else if !renamed.is_empty() {
+                    Some(self.rename_record(r, &payload, &renamed).await?)
+                } else {
+                    Some((r.id.clone(), payload))
+                };
+                let space_to = spaces.get(&r.space_id);
+                let Some((next_id, mut next_payload)) = next.filter(|(id, _)| {
+                    !purging.contains(id) && !space_to.is_some_and(|s| deleting.contains(s))
+                }) else {
+                    skipped += 1;
+                    continue;
+                };
+                let old = parse_key_id(&r.key_id);
+                let space_here = |s: &str| spaces.get(s).cloned().unwrap_or_else(|| s.to_owned());
+                let key_id = match &old {
+                    None => "master".to_owned(),
+                    Some((old_space, old_version)) => {
+                        if let Some(k) = join_keys.get(old_space) {
+                            k.clone()
+                        } else if copies.contains(old_space) {
+                            space_key_id(&space_here(old_space), 1)
+                        } else {
+                            space_key_id(&space_here(old_space), *old_version)
+                        }
+                    }
+                };
+                // Its ID key, as a list made here would have: the old one is the other members'
+                // too.
+                if type_of(&next_payload) == "list" && copied_to.contains(&next_id) {
+                    let id_key = self.id_key().await?;
+                    let list_key = list_id_key_for(id_key.as_slice(), &next_id)?;
+                    let mut fields = fields_of(&next_payload).cloned().unwrap_or_default();
+                    fields.insert(
+                        "idKey".into(),
+                        Value::String(to_base64(list_key.as_slice())),
+                    );
+                    next_payload.insert("fields".into(), Value::Object(fields));
+                }
+                ready.insert(
+                    next_id,
+                    Ready {
+                        space_id: space_here(&r.space_id),
+                        key_id,
+                        payload: next_payload,
+                    },
+                );
+            }
+            if ready.is_empty() {
+                continue;
+            }
+            for r in ready.values() {
+                self.hlc_receive(&max_t(&r.payload)?)?;
+            }
+            // By ID: a storage transaction that's retried calls back again.
+            let mut changed: IndexSet<String> = IndexSet::new();
+            let mut failed: Option<EngineError> = None;
+            let ready_ids: Vec<String> = ready.keys().cloned().collect();
+            self.storage
+                .modify(&ready_ids, &mut |cur, id| {
+                    let next = ready.get(id)?;
+                    match restore_one(cur, next, id) {
+                        Ok(Some(next)) => {
+                            changed.insert(id.to_owned());
+                            Some(next)
+                        }
+                        Ok(None) => {
+                            changed.shift_remove(id);
+                            None
+                        }
+                        Err(e) => {
+                            failed = Some(e);
+                            None
+                        }
+                    }
+                })
+                .await?;
+            if let Some(e) = failed {
+                return Err(e);
+            }
+            restored += changed.len();
+            unchanged += ready.len() - changed.len();
+            written.extend(changed);
+            self.save_clock().await?;
+        }
+        for id in &copied_to {
+            self.own_copy(id).await?;
+        }
+        // A backup from before IDs were keyed has the legacy ones.
+        let again: Vec<LocalRecord> = self
+            .storage
+            .get_many(&written)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
+        self.rekey(&again).await?;
+        spaces.shift_remove(from);
+        Ok(RestoreResult {
+            restored,
+            unchanged,
+            skipped,
+            spaces,
+            items,
+        })
+    }
+
+    /// `backupOwnLists`: the lists of a backup made by `from` that join this account's own
+    /// (`restoreBackup`'s join): its Inbox (the list record marked as one that isn't deleted, the
+    /// first by order, as the view picks it) and its "Personal" area (`ensurePersonalArea`'s, by
+    /// its worked-out ID). Opens the backup's key records and each list's own record for it, with
+    /// `master_key` (the backup's).
+    pub(crate) async fn backup_own_lists(
+        &self,
+        records: &[BackupRecord],
+        from: &str,
+        master_key: &[u8],
+    ) -> Result<OwnLists> {
+        let job = |r: &BackupRecord, key: &[u8]| OpenJob {
+            space_id: r.space_id.clone(),
+            id: r.id.clone(),
+            key_id: r.key_id.clone(),
+            key: Zeroizing::new(key.to_vec()),
+            data: r.ciphertext.clone(),
+        };
+        let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
+        let master_jobs: Vec<OpenJob> = records
+            .iter()
+            .filter(|r| r.key_id == "master" && r.space_id == from)
+            .map(|r| job(r, master_key))
+            .collect();
+        for res in self.open_in_batches(&master_jobs).await {
+            let OpenResult::Payload(p) = res else {
+                continue;
+            };
+            if type_of(&p) == "key" && p.get("from").and_then(Value::as_str) != Some("profile") {
+                let space = p.get("spaceId").and_then(Value::as_str).unwrap_or("");
+                let version = p.get("version").and_then(Value::as_u64).unwrap_or(0);
+                let key = p.get("key").and_then(Value::as_str).unwrap_or("");
+                keys.insert(space_key_id(space, version), b64(key)?);
+            }
+        }
+        let lists: Vec<(&BackupRecord, OpenJob)> = records
+            .iter()
+            .filter(|r| r.id == r.space_id && r.space_id != from)
+            .filter_map(|r| keys.get(&r.key_id).map(|k| (r, job(r, k.as_slice()))))
+            .collect();
+        let list_jobs: Vec<OpenJob> = lists.iter().map(|(_, j)| j.clone()).collect();
+        let results = self.open_in_batches(&list_jobs).await;
+        let opened: Vec<(&str, Option<Obj>)> = lists
+            .iter()
+            .zip(results)
+            .map(|((r, _), res)| {
+                (
+                    r.id.as_str(),
+                    match res {
+                        OpenResult::Payload(p) => Some(p),
+                        _ => None,
+                    },
+                )
+            })
+            .collect();
+        let areas = personal_area_ids(master_key, from)?;
+        let recs: Vec<ListRec<'_>> = opened
+            .iter()
+            .map(|(id, p)| ListRec {
+                id,
+                payload: p.as_ref(),
+            })
+            .collect();
+        Ok(OwnLists {
+            inbox: first_inbox(&recs),
+            area: first_area(&recs, &areas),
+        })
+    }
+
+    /// `ownLists`: this user's Inbox and "Personal" area here, as the app finds them, if there
+    /// are.
+    pub(crate) async fn own_lists(&self) -> Result<OwnLists> {
+        let lists: Vec<LocalRecord> = self
+            .storage
+            .list_records()
+            .await?
+            .into_iter()
+            .filter(|r| r.id == r.space_id)
+            .collect();
+        let old_key = self.old_id_key()?;
+        let mut areas = vec![record_ids::personal_area(
+            self.id_key().await?.as_slice(),
+            self.personal_space(),
+        )?];
+        if let Some(old_key) = old_key {
+            areas.extend(old_personal_area_ids(
+                old_key.as_slice(),
+                self.personal_space(),
+            )?);
+        }
+        let recs: Vec<ListRec<'_>> = lists
+            .iter()
+            .map(|r| ListRec {
+                id: &r.id,
+                payload: r.payload.as_ref(),
+            })
+            .collect();
+        Ok(OwnLists {
+            inbox: first_inbox(&recs),
+            area: first_area(&recs, &areas),
+        })
+    }
+
+    /// `ownCopy`: a list restored as a copy (`restoreBackup`), once its list record is here: a
+    /// new key of its own (version 1; the old one is known to whoever else was in it) and the
+    /// user for its owner. Nothing if it has both already (restored again).
+    pub(crate) async fn own_copy(&self, list_id: &str) -> Result<()> {
+        let list = self.storage.get(list_id).await?;
+        let is_list = list.is_some_and(|l| {
+            l.space_id == list_id && l.payload.as_ref().is_some_and(|p| type_of(p) == "list")
+        });
+        if !is_list {
+            return Ok(());
+        }
+        let id_key = self.id_key().await?;
+        let key_ref = RecordRef {
+            space_id: self.personal_space().to_owned(),
+            id: record_ids::key(id_key.as_slice(), list_id, 1)?,
+            key_id: "master".to_owned(),
+        };
+        if self
+            .storage
+            .get(&key_ref.id)
+            .await?
+            .and_then(|r| r.payload)
+            .is_none()
+        {
+            let key = to_base64(generate_key(&mut ShellRandom(&self.shell)).as_slice());
+            let t = self.now();
+            self.write(&key_ref, |cur| {
+                Ok(cur.cloned().unwrap_or_else(|| {
+                    obj(json!({
+                        "type": "key",
+                        "schema": PAYLOAD_SCHEMA,
+                        "spaceId": list_id,
+                        "version": 1,
+                        "key": key,
+                        "t": t,
+                    }))
+                }))
+            })
+            .await?;
+        }
+        let owner_id = record_ids::owner(id_key.as_slice(), list_id)?;
+        if self
+            .storage
+            .get(&owner_id)
+            .await?
+            .and_then(|r| r.payload)
+            .is_none()
+        {
+            let t = (self.edit_clock())("");
+            let me = self.personal_space().to_owned();
+            let owner_ref = RecordRef {
+                space_id: me.clone(),
+                id: owner_id,
+                key_id: "master".to_owned(),
+            };
+            self.write(&owner_ref, |cur| {
+                Ok(cur.cloned().unwrap_or_else(|| {
+                    obj(json!({
+                        "type": "owner",
+                        "schema": PAYLOAD_SCHEMA,
+                        "t": t,
+                        "fields": { "list": list_id, "user": me },
+                    }))
+                }))
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// `renameRecord`: a record of a backup restored into the same account where some lists come
+    /// back as copies (`restoreBackup`): values naming a copied list name its copy; the list's
+    /// record takes the copy's ID, and personal records whose ID is derived from a list
+    /// (placements, notify marks) get the copy's.
+    pub(crate) async fn rename_record(
+        &self,
+        r: &BackupRecord,
+        payload: &Obj,
+        renamed: &IndexMap<String, String>,
+    ) -> Result<(String, Obj)> {
+        let p = obj(swap(&Value::Object(payload.clone()), renamed));
+        if r.space_id != self.personal_space() {
+            let id = renamed.get(&r.id).unwrap_or(&r.id).clone();
+            return Ok((id, p));
+        }
+        let was = type_of(payload);
+        let now = type_of(&p);
+        if matches!(was, "placement" | "notify")
+            && matches!(now, "placement" | "notify")
+            && field_str(payload, "list").is_some_and(|l| renamed.contains_key(l))
+        {
+            let list = field_str(&p, "list").unwrap_or("").to_owned();
+            let id_key = self.id_key().await?;
+            let id = if now == "placement" {
+                record_ids::placement(id_key.as_slice(), &list)?
+            } else {
+                record_ids::notify(id_key.as_slice(), &list)?
+            };
+            return Ok((id, p));
+        }
+        Ok((r.id.clone(), p))
+    }
+
+    /// `moveRecord`: a record of a backup made under another user ID, as this user's
+    /// (`restoreBackup`): values equal to the old user or space IDs (assignee, createdBy, a
+    /// list's parent, a placement's list, a key's space, ...) become the new ones; a list's
+    /// record takes its space's new ID, and records whose ID is derived (keys, settings,
+    /// placements, ...) get theirs from the new values. Ones about the old server's users
+    /// (contacts, agents, other users' lists and who's in a shared list), sync positions (seen)
+    /// and devices are dropped (`None`).
+    pub(crate) async fn move_record(
+        &self,
+        r: &BackupRecord,
+        payload: &Obj,
+        from: &str,
+        spaces: &IndexMap<String, String>,
+    ) -> Result<Option<(String, Obj)>> {
+        let me = self.personal_space();
+        let p = obj(swap(&Value::Object(payload.clone()), spaces));
+        let kind = type_of(&p).to_owned();
+        // A habit's log, in any space: its ID is derived from the user's, which rekey works out
+        // once it's in (in a list, with the list's ID key).
+        if kind == "habitLog" {
+            return Ok(Some((r.id.clone(), p)));
+        }
+        // Who's in a shared list, by the old server's user IDs.
+        if kind == "member" {
+            return Ok(None);
+        }
+        if r.space_id != from {
+            let id = spaces.get(&r.id).unwrap_or(&r.id).clone();
+            return Ok(Some((id, p)));
+        }
+        let str_field = |k: &str| field_str(&p, k).map(str::to_owned);
+        match kind.as_str() {
+            // Addresses invited on the old server (invited) too: its pending shares aren't here.
+            "contact" | "agent" | "seen" | "looked" | "device" | "invited" | "expected" => Ok(None),
+            "key" => {
+                // A profile's key, like the contact that names it, is about the old server's
+                // users.
+                if p.get("from").and_then(Value::as_str) == Some("profile") {
+                    return Ok(None);
+                }
+                let space = p.get("spaceId").and_then(Value::as_str).unwrap_or("");
+                let version = p.get("version").and_then(Value::as_u64).unwrap_or(0);
+                let id = record_ids::key(self.id_key().await?.as_slice(), space, version)?;
+                Ok(Some((id, p)))
+            }
+            "settings" => {
+                let id = record_ids::settings(self.id_key().await?.as_slice())?;
+                Ok(Some((id, p)))
+            }
+            // Who owns another user's list is about the old server's users.
+            "owner" | "placement" | "notify" => {
+                if kind == "owner" && str_field("user").as_deref() != Some(me) {
+                    return Ok(None);
+                }
+                let Some(list) = str_field("list").filter(|l| !l.is_empty()) else {
+                    return Ok(None);
+                };
+                let id_key = self.id_key().await?;
+                let id = match kind.as_str() {
+                    "placement" => record_ids::placement(id_key.as_slice(), &list)?,
+                    "owner" => record_ids::owner(id_key.as_slice(), &list)?,
+                    _ => record_ids::notify(id_key.as_slice(), &list)?,
+                };
+                Ok(Some((id, p)))
+            }
+            "habitPrefs" => {
+                let habit = str_field("habit").unwrap_or_default();
+                let id = record_ids::habit_prefs(self.id_key().await?.as_slice(), &habit)?;
+                Ok(Some((id, p)))
+            }
+            "read" | "follow" | "reminderSeen" => {
+                let Some(item) = str_field("item").filter(|i| !i.is_empty()) else {
+                    return Ok(None);
+                };
+                let id_key = self.id_key().await?;
+                let id = match kind.as_str() {
+                    "read" => record_ids::read(id_key.as_slice(), &item)?,
+                    "follow" => record_ids::follow(id_key.as_slice(), &item)?,
+                    _ => record_ids::reminder_seen(id_key.as_slice(), &item)?,
+                };
+                Ok(Some((id, p)))
+            }
+            // Records with random IDs (templates, habits, filters, ...).
+            _ => Ok(Some((r.id.clone(), p))),
+        }
+    }
+}
