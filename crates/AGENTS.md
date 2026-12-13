@@ -137,6 +137,11 @@ The fixtures are written by TS, never by hand:
   keeps records record-crypto.ts encrypted with what each decrypts to (or its error);
   `tests/record_crypto.rs` must decrypt them the same. After changing record-crypto.ts or the
   dictionary: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-record`, then `pnpm format`.
+- `ensydo-kernel/fixtures/chrono.fixture.json`: `packages/core/src/rust-chrono-fixtures.test.ts`
+  keeps what chrono-node's readers find (en casual, en GB, de casual, `forwardDate`) in listed and
+  seeded random phrases, at two instants in two zones (it sets `TZ` while it reads);
+  `quickadd::chrono`'s test must find the same. After upgrading chrono-node:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-chrono`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
