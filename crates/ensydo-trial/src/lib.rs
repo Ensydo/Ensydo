@@ -34,7 +34,8 @@ pub trait TrialCore {
     /// Answers the request `id` with `output`; returns the effects that follow.
     ///
     /// # Errors
-    /// [`ResolveError`] when no request has that id, or the output is of the wrong kind.
+    /// [`ResolveError`] when no request has that id. An output of the wrong kind isn't refused:
+    /// it ends the feature with an error in the view.
     fn resolve(&mut self, id: u32, output: Output) -> Result<Vec<Request>, ResolveError>;
     /// What the shell shows.
     fn view(&self) -> ViewModel;
@@ -46,9 +47,6 @@ pub enum ResolveError {
     /// No open request has this id (answered twice, or never asked).
     #[error("no open request {0}")]
     Unknown(u32),
-    /// The output doesn't fit the request (a storage answer to a render, ...).
-    #[error("request {0} got an output of the wrong kind")]
-    WrongOutput(u32),
 }
 
 /// A JSON face for either core, as both binding crates expose it: events, outputs and requests

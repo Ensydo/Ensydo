@@ -70,8 +70,13 @@ pub enum CruxEvent {
         /// What storage returned.
         records: Vec<Record>,
     },
-    /// Reading the list failed.
-    ListFailed(String),
+    /// Reading a list failed.
+    ListFailed {
+        /// The list it was read for.
+        space_id: String,
+        /// Why.
+        message: String,
+    },
     /// The record was written completed.
     Completed(Box<Record>),
     /// A completion failed.
@@ -105,8 +110,13 @@ impl App for TrialApp {
                         StorageOutput::Records { records } => {
                             CruxEvent::Listed { space_id, records }
                         }
-                        StorageOutput::Failed { message } => CruxEvent::ListFailed(message),
-                        _ => CruxEvent::ListFailed(WRONG.into()),
+                        StorageOutput::Failed { message } => {
+                            CruxEvent::ListFailed { space_id, message }
+                        }
+                        _ => CruxEvent::ListFailed {
+                            space_id,
+                            message: WRONG.into(),
+                        },
                     });
                 });
                 render().then(read)
@@ -126,8 +136,12 @@ impl App for TrialApp {
                 model.records = logic::items(records);
                 render()
             }
-            CruxEvent::ListFailed(message) => {
+            CruxEvent::ListFailed { space_id, message } => {
                 model.loading = model.loading.saturating_sub(1);
+                // A list opened meanwhile wins, its errors too.
+                if model.space_id.as_deref() != Some(&space_id) {
+                    return Command::done();
+                }
                 model.error = Some(message);
                 render()
             }
