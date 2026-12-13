@@ -211,6 +211,8 @@ describe('UNSEEN', () => {
     for (const check of ['e2e', 'visual', 'motion']) {
       expect(sees(check, '.github/workflows/release.yml'), check).toBe(false);
       expect(sees(check, 'dev/pr'), check).toBe(false);
+      expect(sees(check, 'crates/ensydo-wasm/shim/plugin.ts'), check).toBe(false);
+      expect(sees(check, 'packages/core/src/rust-fixtures/payloads.ts'), check).toBe(false);
     }
   });
 });
