@@ -526,8 +526,11 @@ const DEV_LAB = /^apps\/web\/src\/routes\/dev\//;
 const SIDE_EFFECT_IMPORT = /^\s*import\s+['"]/;
 const IMPORT_ONE = /^import\s+(type\s+)?[\w$*{][^;]*\bfrom\s*['"][^'"]+['"];?$/;
 const IMPORT_OPEN = /^import\s+(type\s+)?([\w$]+\s*,\s*)?\{[^}]*$/;
-const IMPORT_NAMES = /^([\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)*$/;
-const IMPORT_CLOSE = /^([\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)*\}\s*from\s*['"][^'"]+['"];?$/;
+// `a, b as c,`: names (`as` is one) split by spaces and commas. Each name is taken whole
+// (`(?![\w$])`) and a separator has one shape, so a line that doesn't match fails in linear time;
+// `([\w$]+\s*,?\s*)*` could split `longName, // note` exponentially many ways and hang CI.
+const IMPORT_NAMES = /^(?:[\w$]+(?![\w$])\s*(?:,\s*)?)*$/;
+const IMPORT_CLOSE = /^(?:[\w$]+(?![\w$])\s*(?:,\s*)?)*\}\s*from\s*['"][^'"]+['"];?$/;
 
 /**
  * The lines of a source that change nothing that runs: blank ones, comments that start the line
@@ -1441,7 +1444,7 @@ function lineText(line: string, markup: boolean, into: Map<string, boolean>, key
 }
 
 const word = (text: string, name: string) =>
-  new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text);
+  new RegExp(`(?<![\\w$.])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(text);
 
 const DECL =
   /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)/;
