@@ -74,8 +74,10 @@ export function notPassed(runs: GhRun[]): string | null {
 }
 
 /**
- * Why `sha` is held back by a nightly, or null: the newest finished scheduled run of a workflow in
- * `nightlies` was red on a commit `sha` contains (a newer green night clears it).
+ * Why `sha` is held back by a nightly, or null: the newest finished night (scheduled, or dispatched
+ * on main) of a workflow in `nightlies` was red on a commit `sha` contains (a newer green night
+ * clears it). Every dispatched run counts as a night (the runs API has no inputs), so NIGHTLY_HOLDS
+ * names only workflows that run nothing but nights, like nightly.yml; not ci.yml.
  */
 export function heldBy(
   sha: string,
@@ -146,7 +148,15 @@ export async function pick(
     return null;
   }
   const nights = await Promise.all(
-    nightlies.map(async (file) => ({ file, runs: await gh.workflowRuns(file, 'schedule') })),
+    // A night is its scheduled run or one dispatched on main (a fallback from outside when
+    // GitHub's cron drops it, hBz906fJ).
+    nightlies.map(async (file) => ({
+      file,
+      runs: [
+        ...(await gh.workflowRuns(file, 'schedule')),
+        ...(await gh.workflowRuns(file, 'workflow_dispatch')),
+      ],
+    })),
   );
   for (const sha of shas) {
     const differs = tool && sha !== tool ? toolDiff(git, sha, tool) : [];
