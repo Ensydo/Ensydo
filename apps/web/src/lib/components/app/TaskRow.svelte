@@ -1093,6 +1093,7 @@
             style:--title-lines={lines}
             data-title-area
             data-details-own-line={detailsOwnLine || undefined}
+            data-described={(detailsOwnLine && !!description) || undefined}
             {@attach clampTitle(lines)}
             {@attach placeDetails}
           >
@@ -1112,6 +1113,7 @@
             style:--title-lines={lines}
             data-title-area
             data-details-own-line={detailsOwnLine || undefined}
+            data-described={(detailsOwnLine && !!description) || undefined}
             {@attach clampTitle(lines)}
             {@attach placeDetails}
           >
