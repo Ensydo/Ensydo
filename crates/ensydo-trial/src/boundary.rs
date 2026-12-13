@@ -30,7 +30,9 @@ pub struct Record {
     pub rev: u64,
     /// The last synced version, as three-way text merges need it.
     pub synced: Option<Value>,
-    /// A server version that couldn't be merged yet.
+    /// A server version that couldn't be merged yet. Opaque here: its `ciphertext` is bytes,
+    /// which JSON can't carry, so the shell keeps its own copy and never takes this one back
+    /// (`rust-trial.test.ts` `answer`). The kernel port gives bytes a real encoding.
     pub pending: Option<Value>,
 }
 
@@ -60,7 +62,9 @@ pub enum Event {
 }
 
 /// A request from the core for the shell to do something. `id` is set when the core waits for
-/// an answer ([`crate::TrialCore::resolve`]); notifications (render, sync) have none.
+/// an answer ([`crate::TrialCore::resolve`]); notifications (render, sync) have none. The shell
+/// answers every request with an id, a stale one too: the core drops what's no longer wanted,
+/// and an unanswered one stays waiting (and the view loading).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
     /// The id to answer with, or `None` for a notification.

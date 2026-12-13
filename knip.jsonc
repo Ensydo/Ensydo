@@ -33,7 +33,8 @@
   },
   "workspaces": {
     ".": {
-      "entry": ["dev/*.ts"],
+      // crates/dev/trial-bench.mjs: the core-pattern trial's timings, run by hand (its ADR).
+      "entry": ["dev/*.ts", "crates/dev/*.mjs"],
     },
     "apps/android": {
       "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts"],

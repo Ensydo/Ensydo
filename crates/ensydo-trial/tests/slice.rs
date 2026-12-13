@@ -351,16 +351,171 @@ fn a_missing_record_or_a_failed_store_shows_an_error() {
 
 #[test]
 fn the_wrong_kind_of_answer_is_an_error_not_a_panic() {
+    let render = vec![Request {
+        id: None,
+        effect: Effect::Render,
+    }];
     for (name, mut core) in cores() {
+        // To a read of the record.
         let id = core.update(complete("a"))[0].id.unwrap();
-        core.resolve(id, StorageOutput::Put { conflicts: vec![] })
+        let out = core
+            .resolve(id, StorageOutput::Put { conflicts: vec![] })
             .unwrap();
-        assert_eq!(
-            core.view().error.as_deref(),
-            Some("storage answered with the wrong kind of output"),
-            "{name}"
-        );
+        assert_eq!(out, render, "{name}");
+        assert_eq!(core.view().error.as_deref(), Some(WRONG), "{name}");
+
+        // To its write.
+        let id = core.update(complete("a"))[0].id.unwrap();
+        let many = StorageOutput::Many {
+            records: vec![Some(item("a", "s1", "x", "a0", 1))],
+        };
+        let write = core.resolve(id, many).unwrap()[0].id.unwrap();
+        let out = core
+            .resolve(write, StorageOutput::Records { records: vec![] })
+            .unwrap();
+        assert_eq!(out, render, "{name}");
+
+        // To a list read: the view stops loading.
+        let open = core.update(Event::Open {
+            space_id: "s1".into(),
+        });
+        let id = open.iter().find_map(|r| r.id).unwrap();
+        let out = core
+            .resolve(id, StorageOutput::Put { conflicts: vec![] })
+            .unwrap();
+        assert_eq!(out, render, "{name}");
+        let view = core.view();
+        assert!(!view.loading, "{name}");
+        assert_eq!(view.error.as_deref(), Some(WRONG), "{name}");
     }
+}
+
+const WRONG: &str = "storage answered with the wrong kind of output";
+
+#[test]
+fn a_late_failure_of_an_older_list_is_dropped() {
+    for (name, mut core) in cores() {
+        let first = core.update(Event::Open {
+            space_id: "s1".into(),
+        });
+        let second = core.update(Event::Open {
+            space_id: "s2".into(),
+        });
+        let (a, b) = (
+            first.iter().find_map(|r| r.id).unwrap(),
+            second.iter().find_map(|r| r.id).unwrap(),
+        );
+        core.resolve(b, StorageOutput::Records { records: vec![] })
+            .unwrap();
+        let out = core
+            .resolve(
+                a,
+                StorageOutput::Failed {
+                    message: "closed".into(),
+                },
+            )
+            .unwrap();
+        assert_eq!(out, vec![], "{name}");
+        let view = core.view();
+        assert_eq!(view.error, None, "{name}");
+        assert!(!view.loading, "{name}");
+    }
+}
+
+/// The same script through both cores: every request, id included, and every view must match.
+#[test]
+fn both_cores_answer_a_script_identically() {
+    let run = |core: &mut dyn TrialCore| {
+        let mut log = vec![];
+        let mut shell = Shell::with(list());
+        shell.meddle = 1;
+        for event in [
+            Event::Open {
+                space_id: "s1".into(),
+            },
+            complete("a"),
+            complete("b"),
+            complete("a"),
+            complete("gone"),
+            Event::Open {
+                space_id: "s2".into(),
+            },
+        ] {
+            let mut ids = vec![];
+            let requests = core.update(event);
+            ids.extend(requests.iter().map(|r| r.id));
+            shell.log.clear();
+            let mut queue = requests;
+            while !queue.is_empty() {
+                let mut next = vec![];
+                for Request { id, effect } in queue {
+                    if let (Some(id), Effect::Storage(op)) = (id, &effect) {
+                        let out = shell.answer(op);
+                        let more = core.resolve(id, out).unwrap();
+                        ids.extend(more.iter().map(|r| r.id));
+                        next.extend(more);
+                    }
+                    shell.log.push(effect);
+                }
+                queue = next;
+            }
+            log.push(format!("{ids:?}"));
+            log.push(serde_json::to_string(&shell.log).unwrap());
+            log.push(serde_json::to_string(&core.view()).unwrap());
+        }
+        log.push(serde_json::to_string(&shell.store).unwrap());
+        log
+    };
+    let own = run(&mut OwnCore::new());
+    let crux = run(&mut CruxCore::new());
+    assert_eq!(own, crux);
+}
+
+#[test]
+fn the_own_cores_waiting_states_are_values() {
+    use ensydo_trial::own::{Done, Waiting};
+    let mut core = OwnCore::new();
+    let mut shell = Shell::with(list());
+    let done = Done {
+        id: "a".into(),
+        now: "2026-12-13T10:00:00.000Z".into(),
+        stamp: "00000000c0000dev1".into(),
+    };
+    let id = core.update(complete("a"))[0].id.unwrap();
+    assert_eq!(
+        core.waiting().get(&id),
+        Some(&Waiting::Read {
+            done: done.clone(),
+            attempt: 1
+        })
+    );
+
+    // A conflict: the next read is the second attempt.
+    let read = shell.answer(&StorageOp::GetMany {
+        ids: vec!["a".into()],
+    });
+    let write = core.resolve(id, read).unwrap()[0].clone();
+    assert!(matches!(
+        core.waiting().get(&write.id.unwrap()),
+        Some(Waiting::Write { attempt: 1, .. })
+    ));
+    let again = core
+        .resolve(
+            write.id.unwrap(),
+            StorageOutput::Put {
+                conflicts: vec!["a".into()],
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        core.waiting().get(&again[0].id.unwrap()),
+        Some(&Waiting::Read { done, attempt: 2 })
+    );
+    assert_eq!(core.waiting().len(), 1);
+    assert_eq!(
+        serde_json::to_value(core.waiting()).unwrap()["2"],
+        json!({ "for": "read", "done": { "id": "a", "now": "2026-12-13T10:00:00.000Z", "stamp": "00000000c0000dev1" }, "attempt": 2 })
+    );
 }
 
 #[test]
