@@ -13,15 +13,24 @@ IMAGE="system-images;android-35;google_apis;x86_64"
 PKG=com.ensydo.spike
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
+# avdmanager and the emulator look for AVDs in different default places on some images.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+
 sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null < <(yes)
 echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
 nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
   > "$OUT/emulator.log" 2>&1 &
-adb wait-for-device
-for _ in $(seq 1 120); do
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+booted=
+for _ in $(seq 1 150); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
   sleep 2
 done
+if [ -z "$booted" ]; then
+  echo "the emulator didn't boot:" >&2
+  tail -40 "$OUT/emulator.log" >&2
+  exit 1
+fi
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
