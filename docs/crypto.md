@@ -128,7 +128,9 @@ sequenceDiagram
 browser, without an account. The part after the `#` is a secret the browser never sends: it opens
 a small blob holding the list's keys, sealed on the owner's device. The server keeps the blob and a
 hash of the rest of the link. Turning the link off deletes it and gives the list a new key, so
-the old link reads nothing new.
+the old link reads nothing new. The page that opens the link is code the server delivers (like the
+web app, below), so this keeps the list from someone with a copy of the database or the server's
+logs, not from a server that changes that page.
 
 ```mermaid
 sequenceDiagram
