@@ -37,6 +37,7 @@ export function contentSecurityPolicy(inlineHashes: string[]): string {
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
+    "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ');
 }
