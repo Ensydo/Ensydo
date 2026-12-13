@@ -1,6 +1,7 @@
 import { commentTaskOf, completedAtOf, isLater, parentOf, type LocalRecord } from './sync/storage';
 import { concat, fromUtf8, utf8 } from './encoding';
 import { sodium, type Sodium } from './sodium';
+import { randomBytes } from './host';
 
 /**
  * Encryption at rest of what a device keeps (docs/crypto-details.md, "The device's storage"): records and
@@ -93,10 +94,7 @@ export class LocalCrypto {
 
   /** A new random local key (base64), for a database that has none yet. */
   newKey(): string {
-    return this.s.to_base64(
-      this.s.randombytes_buf(LOCAL_KEY_BYTES),
-      this.s.base64_variants.ORIGINAL,
-    );
+    return this.s.to_base64(randomBytes(LOCAL_KEY_BYTES), this.s.base64_variants.ORIGINAL);
   }
 
   /** The local key from its stored form (base64); throws when it isn't one. */
@@ -132,7 +130,7 @@ export class LocalCrypto {
   /** A record as stored: its content sealed, the sync engine's columns in the clear. */
   sealRecord(k: LocalKey, r: LocalRecord): SealedRow {
     const s = this.s;
-    const n = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const n = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
     // A pending version's ciphertext is the only bytes in a record: encoded by hand, so plain
     // JSON (no replacer or reviver, which cost more than the decryption) does the rest.
     const pending = r.pending && {
@@ -210,7 +208,7 @@ export class LocalCrypto {
   /** Bytes sealed for a place (`table` and the value's ID or key), as nonce ‖ ciphertext. */
   sealBytes(k: LocalKey, table: string, id: string, plain: Uint8Array): Uint8Array {
     const s = this.s;
-    const n = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const n = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
     return concat(
       n,
       s.crypto_aead_xchacha20poly1305_ietf_encrypt(plain, valueAad(table, id), null, n, k.key),

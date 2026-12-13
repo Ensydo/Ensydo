@@ -18,6 +18,7 @@ import type { SyncEngine } from '../sync/engine';
 import { keyIdFor, fresh, withChanges } from './write';
 import { updateItem, authored, splitEnd } from './items';
 import { purgeItems } from './trash';
+import { currentDate } from '../host';
 
 /** A date some days later (or earlier), as YYYY-MM-DD */
 const shiftDay = (date: string, days: number) =>
@@ -36,7 +37,7 @@ const localDay = (d: Date) =>
 export async function completeItem(
   engine: SyncEngine,
   id: string,
-  now = new Date(),
+  now = currentDate(),
   cancelled = false,
 ): Promise<string | null> {
   const record = await engine.storage.get(id);
@@ -259,7 +260,11 @@ export async function undoComplete(
  * copy. It counts toward a count limit. Returns false (nothing changed) when there is no next
  * occurrence: not repeating, paused, or the repeat would end.
  */
-export async function skipItem(engine: SyncEngine, id: string, now = new Date()): Promise<boolean> {
+export async function skipItem(
+  engine: SyncEngine,
+  id: string,
+  now = currentDate(),
+): Promise<boolean> {
   const record = await engine.storage.get(id);
   if (record?.payload?.type !== 'item') throw new Error(`No item ${id}`);
   const on = skipStep(record.payload.fields, now);

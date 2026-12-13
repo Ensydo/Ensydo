@@ -3,6 +3,7 @@ import { concat, fromUtf8, utf8 } from './encoding';
 import { MAX_PAYLOAD_BYTES } from './protocol';
 import { RECORD_DICTIONARY } from './record-dictionary';
 import { sodium } from './sodium';
+import { randomBytes } from './host';
 
 /**
  * First byte of every record ciphertext, the format the record is written in. 3: the JSON deflated with a preset dictionary (record-dictionary.ts), then encrypted;
@@ -46,7 +47,7 @@ export async function encryptBytes(
   plaintext: Uint8Array,
 ): Promise<Uint8Array> {
   const s = await sodium();
-  const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+  const nonce = randomBytes(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
   const ct = s.crypto_aead_xchacha20poly1305_ietf_encrypt(
     plaintext,
     recordAad(address),

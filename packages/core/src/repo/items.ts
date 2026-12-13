@@ -24,6 +24,7 @@ import { shownParent, subtasksOf, type TreeTask } from '../task-tree';
 import type { Task } from '../view';
 import { fresh, keyIdFor, updateFields, updateFieldsMany, updateEntries } from './write';
 import { commentsOf } from './comments';
+import { currentDate, currentTime } from '../host';
 
 export type ItemValues = Required<ItemFields>;
 
@@ -198,7 +199,7 @@ export const updateChecklist = (
   engine: SyncEngine,
   id: string,
   changes: Record<string, Partial<ChecklistValues>>,
-  now = Date.now(),
+  now = currentTime(),
 ) =>
   updateEntries(
     engine,
@@ -211,7 +212,7 @@ export const updateChecklist = (
 
 /** Moves an item to the trash. */
 export const deleteItem = (engine: SyncEngine, id: string) =>
-  updateItem(engine, id, { deletedAt: new Date().toISOString() });
+  updateItem(engine, id, { deletedAt: currentDate().toISOString() });
 
 /**
  * Makes up the ID of a moved copy, given the old record's ID and what it goes under (its parent's
@@ -437,7 +438,7 @@ export async function descendantIds(engine: SyncEngine, id: string): Promise<str
  */
 export async function trashTree(engine: SyncEngine, id: string): Promise<string[]> {
   const ids = [id, ...(await descendantIds(engine, id))];
-  const deletedAt = new Date().toISOString();
+  const deletedAt = currentDate().toISOString();
   await updateItems(
     engine,
     ids.map((i) => ({ id: i, changes: { deletedAt } })),

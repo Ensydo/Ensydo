@@ -17,6 +17,7 @@ import type { Due, ItemFields } from './schema';
 import { sodium } from './sodium';
 import type { LocalRecord, StorageAdapter } from './sync/storage';
 import { fromBase64, toBase64 } from './encoding';
+import { currentDate, currentTime } from './host';
 
 /**
  * When a due date is, in this device's time zone: its time, or midnight for an all-day task.
@@ -97,7 +98,7 @@ const NO_STREAK: StreakSetting = { on: false, time: '' };
  */
 export function habitFireTimes(
   h: ResolvedHabit,
-  now = new Date(),
+  now = currentDate(),
   weekStart: WeekStart = 1,
   days = REMINDER_HORIZON_DAYS,
   streak: StreakSetting = NO_STREAK,
@@ -112,7 +113,7 @@ export function habitFireTimes(
  */
 export function habitTaggedTimes(
   h: ResolvedHabit,
-  now = new Date(),
+  now = currentDate(),
   weekStart: WeekStart = 1,
   days = REMINDER_HORIZON_DAYS,
   streak: StreakSetting = NO_STREAK,
@@ -156,7 +157,7 @@ function habitDayTimes(r: ResolvedHabit, date: string, weekStart: WeekStart): Da
  */
 export function scheduledReminders(
   records: LocalRecord[],
-  now = Date.now(),
+  now = currentTime(),
   max = MAX_SCHEDULED_REMINDERS,
   weekStart: WeekStart = 1,
   /** This device's event reminders (event-reminders.ts; item `event:…`, no list) */
@@ -192,7 +193,7 @@ export function scheduledReminders(
 export async function reminderSchedule(
   records: LocalRecord[],
   key: Uint8Array,
-  now = Date.now(),
+  now = currentTime(),
   max = MAX_SCHEDULED_REMINDERS,
   weekStart: WeekStart = 1,
   /** The lists this user only watches (nudge.ts `watchedLists`) */
@@ -213,7 +214,7 @@ export async function reminderSchedule(
 export async function eventSchedule(
   events: readonly EventReminder[],
   key: Uint8Array,
-  now = Date.now(),
+  now = currentTime(),
   max = MAX_SCHEDULED_REMINDERS,
 ): Promise<ScheduledReminder[]> {
   const s = await sodium();
@@ -287,7 +288,7 @@ export function reminderTimeline(
   records: LocalRecord[],
   from: number,
   to: number,
-  now = Date.now(),
+  now = currentTime(),
   weekStart: WeekStart = 1,
 ): TimelineEntry[] {
   const trashedLists = new Set<string>();

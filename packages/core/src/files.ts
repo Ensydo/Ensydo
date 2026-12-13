@@ -1,4 +1,5 @@
 import { fromBase64, toBase64 } from './encoding';
+import { randomBytes } from './host';
 import { sodium } from './sodium';
 
 /**
@@ -21,7 +22,7 @@ export async function encryptedSize(size: number): Promise<number> {
 /** Encrypts a file with a new key. Returns the ciphertext and the key (base64). */
 export async function encryptFile(data: Uint8Array): Promise<{ key: string; data: Uint8Array }> {
   const s = await sodium();
-  const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+  const key = randomBytes(s.crypto_secretstream_xchacha20poly1305_KEYBYTES);
   const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
   const out = new Uint8Array(await encryptedSize(data.length));
   out.set(header);

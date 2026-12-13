@@ -4,6 +4,7 @@ import { parseHlc } from './hlc';
 import { timeOf } from './merge';
 import type { ItemPayload, Payload } from './schema';
 import type { Received } from './sync/engine';
+import { currentTime } from './host';
 
 /**
  * The user's own edits from another of their devices, just made (task UP20BhiJ): a
@@ -76,7 +77,7 @@ export function ownEditsFrom(
   received: Received[],
   devices: ReadonlyMap<string, string>,
   here: string,
-  now = Date.now(),
+  now = currentTime(),
   liveMs = OWN_EDIT_LIVE_MS,
   since = 0,
 ): OwnEdit[] {

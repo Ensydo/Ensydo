@@ -4,6 +4,7 @@ import * as en from 'chrono-node/en';
 import { addDays, localDate } from './dates';
 import { monthEnd, withLast } from './repeat';
 import type { Due, Repeat } from './schema';
+import { currentDate } from './host';
 
 export interface QuickAdd {
   /** The title without the date words */
@@ -99,7 +100,7 @@ export function parseMarks(
   input: string,
   lists: ListName[] = [],
   ignore: string[] = [],
-  now = new Date(),
+  now = currentDate(),
   locale: Reading = 'en',
 ): {
   rest: string;
@@ -133,7 +134,7 @@ export function parseNoteMarks(
     input,
     lists,
     ignored(input, ignore),
-    new Date(),
+    currentDate(),
     'en',
     true,
   );
@@ -675,7 +676,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
  */
 export function parseQuickAdd(
   input: string,
-  now = new Date(),
+  now = currentDate(),
   locale: Reading = 'en',
   lists: ListName[] = [],
   ignore: string[] = [],
@@ -691,7 +692,7 @@ export function parseQuickAdd(
  */
 export function parseWhenText(
   text: string,
-  now = new Date(),
+  now = currentDate(),
   locale: Reading = 'en',
 ): Pick<QuickAdd, 'when' | 'repeat' | 'deadline' | 'evening'> | null {
   const typed = text.trim().replace(/\s+/g, ' ');
@@ -710,7 +711,7 @@ export function parseWhenText(
  */
 export function dateSpans(
   input: string,
-  now = new Date(),
+  now = currentDate(),
   locale: Reading = 'en',
   lists: ListName[] = [],
   ignore: string[] = [],

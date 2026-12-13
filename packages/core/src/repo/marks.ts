@@ -25,12 +25,13 @@ import {
 import { setFields } from '../merge';
 import type { SyncEngine } from '../sync/engine';
 import { fresh } from './write';
+import { currentDate } from '../host';
 
 /** Notes that the user has read a task's comments up to `at` (now by default). */
 export async function markRead(
   engine: SyncEngine,
   itemId: string,
-  at = new Date().toISOString(),
+  at = currentDate().toISOString(),
 ): Promise<void> {
   const id = await readRecordId(engine, itemId);
   const known = (await engine.personalRecord(id))?.payload;
