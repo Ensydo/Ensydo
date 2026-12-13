@@ -1,0 +1,245 @@
+//! The plaintext inside an encrypted record (`packages/core/src/schema.ts`), JSON, as
+//! `parsePayload` returns it: the valibot schema's field order, then, inside `fields` and at any
+//! depth below it, the keys a newer client added, in the order they came (`keepUnknown`). Every
+//! object type under `fields` keeps those in its `extra`. Unknown keys outside `fields` are
+//! dropped, as `v.parse` drops them.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::js::{Hlc, Num, Record};
+
+mod content;
+mod item;
+mod key;
+mod list;
+mod log;
+mod people;
+
+pub use content::*;
+pub use item::*;
+pub use key::*;
+pub use list::*;
+pub use log::*;
+pub use people::*;
+
+/// `PAYLOAD_SCHEMA`: the version of the plaintext payload format.
+pub const PAYLOAD_SCHEMA: u64 = 4;
+
+/// Keys a newer client added to an object, kept in their order (`keepUnknown`).
+pub type Extra = serde_json::Map<String, Value>;
+
+/// `STAMPS` plus `fields` (`stamped()` in schema.ts): an entry (a checklist line, an
+/// attachment, a check-in) whose values carry timestamps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stamped<F> {
+    /// The time of every value in `fields`, unless `ts` has a newer one for it.
+    pub t: Hlc,
+    /// Newer times of single fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ts: Option<Record<Hlc>>,
+    /// The values.
+    pub fields: F,
+    /// Keys a newer client added next to `t` and `fields` (kept, as `keepUnknown` keeps them).
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A record payload with `schema`, `STAMPS` and `fields` (most types): the body of a
+/// [`Payload`] variant, after its `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StampedPayload<F> {
+    /// Always [`PAYLOAD_SCHEMA`].
+    pub schema: Num<PAYLOAD_SCHEMA>,
+    /// The time of every value in `fields`, unless `ts` has a newer one for it.
+    pub t: Hlc,
+    /// Newer times of single fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ts: Option<Record<Hlc>>,
+    /// The values.
+    pub fields: F,
+}
+
+/// `PayloadSchema`: every record type, by its `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Payload {
+    /// `KeyPayloadSchema`
+    Key(KeyPayload),
+    /// `ListPayloadSchema`
+    List(Box<StampedPayload<ListFields>>),
+    /// `ItemPayloadSchema`
+    Item(Box<StampedPayload<ItemFields>>),
+    /// `SectionPayloadSchema`
+    Section(Box<StampedPayload<SectionFields>>),
+    /// `SettingsPayloadSchema`
+    Settings(Box<StampedPayload<SettingsFields>>),
+    /// `ContactPayloadSchema`
+    Contact(Box<StampedPayload<ContactFields>>),
+    /// `PlacementPayloadSchema`
+    Placement(Box<StampedPayload<PlacementFields>>),
+    /// `OwnerPayloadSchema`
+    Owner(Box<StampedPayload<OwnerFields>>),
+    /// `InvitedPayloadSchema`
+    Invited(Box<StampedPayload<InvitedFields>>),
+    /// `ExpectedPayloadSchema`
+    Expected(Box<StampedPayload<ExpectedFields>>),
+    /// `ViewLinkPayloadSchema`
+    ViewLink(Box<StampedPayload<ViewLinkFields>>),
+    /// `MemberPayloadSchema`
+    Member(Box<StampedPayload<MemberFields>>),
+    /// `AgentPayloadSchema`
+    Agent(Box<StampedPayload<AgentFields>>),
+    /// `CommentPayloadSchema`
+    Comment(Box<StampedPayload<CommentFields>>),
+    /// `ReadPayloadSchema`
+    Read(Box<StampedPayload<ReadFields>>),
+    /// `FollowPayloadSchema`
+    Follow(Box<StampedPayload<FollowFields>>),
+    /// `NotifyPayloadSchema`
+    Notify(Box<StampedPayload<NotifyFields>>),
+    /// `SeenPayloadSchema`
+    Seen(Box<StampedPayload<SeenFields>>),
+    /// `LookedPayloadSchema`
+    Looked(Box<StampedPayload<LookedFields>>),
+    /// `ReminderSeenPayloadSchema`
+    ReminderSeen(Box<StampedPayload<ReminderSeenFields>>),
+    /// `DevicePayloadSchema`
+    Device(Box<StampedPayload<DeviceFields>>),
+    /// `ProfilePayloadSchema`
+    Profile(Box<StampedPayload<ProfileFields>>),
+    /// `HabitPayloadSchema`
+    Habit(Box<StampedPayload<HabitFields>>),
+    /// `HabitLogPayloadSchema`
+    HabitLog(Box<StampedPayload<HabitLogFields>>),
+    /// `HabitPrefsPayloadSchema`
+    HabitPrefs(Box<StampedPayload<HabitPrefsFields>>),
+    /// `HabitCategoryPayloadSchema`
+    HabitCategory(Box<StampedPayload<HabitCategoryFields>>),
+    /// `CalendarPayloadSchema`
+    Calendar(Box<StampedPayload<CalendarFields>>),
+    /// `FilterPayloadSchema`
+    Filter(Box<StampedPayload<FilterFields>>),
+    /// `TemplatePayloadSchema`
+    Template(Box<StampedPayload<TemplateFields>>),
+    /// `LogPayloadSchema`
+    Log(LogPayload),
+}
+
+/// Why a payload didn't parse (`parsePayload`).
+#[derive(Debug, thiserror::Error)]
+pub enum PayloadError {
+    /// Another schema version or an unknown type (`UnsupportedSchemaError`): from a newer
+    /// client. Keep the record as it is for a later version.
+    #[error("unsupported payload: {0}")]
+    Unsupported(String),
+    /// Not a valid payload.
+    #[error("invalid payload: {0}")]
+    Invalid(#[from] serde_json::Error),
+}
+
+/// The record types this version knows, as `type` says them.
+pub const PAYLOAD_TYPES: [&str; 30] = [
+    "key",
+    "list",
+    "item",
+    "section",
+    "settings",
+    "contact",
+    "placement",
+    "owner",
+    "invited",
+    "expected",
+    "viewLink",
+    "member",
+    "agent",
+    "comment",
+    "read",
+    "follow",
+    "notify",
+    "seen",
+    "looked",
+    "reminderSeen",
+    "device",
+    "profile",
+    "habit",
+    "habitLog",
+    "habitPrefs",
+    "habitCategory",
+    "calendar",
+    "filter",
+    "template",
+    "log",
+];
+
+/// `parsePayload`: a record's plaintext JSON as a [`Payload`].
+///
+/// # Errors
+/// [`PayloadError::Unsupported`] for another schema version or an unknown type (a newer
+/// client's: keep the record), [`PayloadError::Invalid`] for anything else that doesn't parse.
+pub fn parse_payload(json: &str) -> Result<Payload, PayloadError> {
+    let raw: Value = serde_json::from_str(json)?;
+    if let Some(schema) = raw.get("schema").and_then(Value::as_f64) {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "PAYLOAD_SCHEMA is a small integer: exact in f64"
+        )]
+        let ours = PAYLOAD_SCHEMA as f64;
+        if schema.to_bits() != ours.to_bits() {
+            return Err(PayloadError::Unsupported(format!("schema {schema}")));
+        }
+    }
+    let kind = raw.get("type");
+    if !kind
+        .and_then(Value::as_str)
+        .is_some_and(|t| PAYLOAD_TYPES.contains(&t))
+    {
+        let shown = kind.map_or_else(|| "undefined".to_owned(), Value::to_string);
+        return Err(PayloadError::Unsupported(format!("type {shown}")));
+    }
+    Ok(serde_json::from_value(raw)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_schema_or_type_is_unsupported() {
+        for json in [
+            r#"{"type":"item","schema":5,"t":"x","fields":{}}"#,
+            r#"{"type":"gadget","schema":4}"#,
+            r#"{"schema":4}"#,
+        ] {
+            assert!(
+                matches!(parse_payload(json), Err(PayloadError::Unsupported(_))),
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_broken_payload_is_invalid() {
+        for json in [
+            r#"{"type":"item","schema":4,"t":"x","fields":{"order":"a"}}"#,
+            r#"{"type":"list","schema":"4","t":"x","fields":{"name":"n","order":"a"}}"#,
+            "[",
+        ] {
+            assert!(
+                matches!(parse_payload(json), Err(PayloadError::Invalid(_))),
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_keys_outside_fields_are_dropped() {
+        let p = parse_payload(
+            r#"{"type":"section","schema":4,"t":"x","fields":{"name":"n","order":"a"},"z":1}"#,
+        );
+        assert_eq!(
+            serde_json::to_string(&p.unwrap()).unwrap(),
+            r#"{"type":"section","schema":4,"t":"x","fields":{"name":"n","order":"a"}}"#
+        );
+    }
+}

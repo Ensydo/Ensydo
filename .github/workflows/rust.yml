@@ -1,0 +1,135 @@
+# The Rust workspace's checks (crates/, crates/AGENTS.md): formatting, clippy, tests, cargo-deny,
+# the WASM build and its size budget, and the guardrails firing on a deliberate violation each.
+# Like Android unit, main's ruleset doesn't require it: a path-filtered workflow that doesn't run
+# would leave a required check waiting forever. A red one is read before the pull request merges.
+# The toolchain comes from crates/rust-toolchain.toml (rustup installs it on the first cargo).
+name: Rust
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'crates/**'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'crates/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: crates
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: rustfmt
+        run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: Tests
+        run: cargo test --locked --workspace
+
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: cargo-deny
+
+      - name: Install cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
+
+      - name: cargo-deny
+        run: cargo deny --locked check
+
+  # Builds the size probe for wasm32 in release and checks it against crates/wasm-budget.txt.
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: WASM build and size budget
+        run: dev/wasm-size.sh
+
+  # Each guardrail fires once on a deliberate violation (crates/dev/guardrails.sh).
+  guardrails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: cargo-deny
+
+      - name: Install cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
+
+      - name: The guardrails fire
+        env:
+          # The canary's violations are the point: only the script's own checks decide.
+          RUSTFLAGS: ''
+        run: dev/guardrails.sh

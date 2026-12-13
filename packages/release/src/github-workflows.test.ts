@@ -148,8 +148,14 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, the nightlies', () => {
-    expect(files.sort()).toEqual(['android-unit.yml', 'ci.yml', 'nightly.yml', 'release.yml']);
+  it('are there: CI, the Android unit tests, the nightlies, Rust', () => {
+    expect(files.sort()).toEqual([
+      'android-unit.yml',
+      'ci.yml',
+      'nightly.yml',
+      'release.yml',
+      'rust.yml',
+    ]);
   });
 
   for (const f of files)

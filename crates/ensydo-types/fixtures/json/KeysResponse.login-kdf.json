@@ -1,0 +1,1 @@
+{"blob":{"v":2,"passphrase":{"login":true,"kdf":{"alg":"argon2id13","opslimit":3,"memlimit":268435456},"nonce":"bm9uY2U=","ciphertext":"Y2lwaGVy","labels":2},"recovery":{"nonce":"bm9uY2U=","ciphertext":"Y2lwaGVy","labels":2}},"rev":1}
