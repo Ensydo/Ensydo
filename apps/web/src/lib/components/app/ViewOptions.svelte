@@ -60,6 +60,7 @@
   let {
     config,
     groups,
+    sorts = SORTINGS,
     onconfig,
     layout = null,
     onlayout,
@@ -97,6 +98,8 @@
     config: ViewConfig;
     /** The groupings this view offers (a board's are its columns) */
     groups: Grouping[];
+    /** The sortings this view offers (the Notes view's are fewer: `sortings`) */
+    sorts?: Sorting[];
     onconfig: (changes: Partial<ViewConfig>) => void;
     /** A list's layout (or its preset, with `notebookOption`); null for views that aren't a list */
     layout?: 'list' | 'board' | 'notebook' | null;
@@ -175,6 +178,7 @@
     priority: Flag,
     tag: Tag,
     list: FolderTree,
+    changed: History,
   };
   const SORT_ICONS: Record<Sorting, Component> = {
     manual: GripVertical,
@@ -338,7 +342,7 @@
         <div class="flex gap-1.5">
           {@render pick(
             m.view_sort(),
-            SORTINGS.map((s) => ({
+            sorts.map((s) => ({
               value: s,
               label: s === 'manual' ? m.sort_manual_short() : sortingLabel(s),
               icon: SORT_ICONS[s],

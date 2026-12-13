@@ -20,9 +20,20 @@ export type ListLabeler = (list: List) => string;
  * Grouping and sorting of a view's tasks, chosen per device: a list's in `nav.looks` (starting with
  * the list record's), the views that collect tasks from several lists' in `ensydo:view-config`.
  */
-export type ViewConfig = ListView;
-export type Grouping = ViewConfig['group'];
+export type ViewConfig = Omit<ListView, 'group'> & { group: Grouping };
+/**
+ * 'changed' (the Notes view's: This week, Earlier; GiCPzQ4c) is the app's alone: offered only
+ * where the choice stays on this device (`ensydo:view-config`), never in a list's record, whose
+ * schema doesn't know it (`listView`).
+ */
+export type Grouping = ListView['group'] | 'changed';
 export type Sorting = ViewConfig['sort'];
+
+/** A view's choices as a list's record keeps them: the app's own grouping as none */
+export const listView = (c: ViewConfig): ListView => ({
+  ...c,
+  group: c.group === 'changed' ? 'none' : c.group,
+});
 
 /** What each kind of view starts with. */
 export function defaultConfig(view: string): ViewConfig {
@@ -33,8 +44,8 @@ export function defaultConfig(view: string): ViewConfig {
   if (view === 'upcoming') return { group: 'due', sort: 'due', dir: 'asc' };
   // Today in the lists it comes from, each by date.
   if (view === 'today') return { group: 'list', sort: 'due', dir: 'asc' };
-  // The Notes view (1Gbh2nbZ): the last changed first (arrangeNotes groups it)
-  if (view === 'notes') return { group: 'none', sort: 'changed', dir: 'asc' };
+  // The Notes view (1Gbh2nbZ): the last changed first, in This week and Earlier
+  if (view === 'notes') return { group: 'changed', sort: 'changed', dir: 'asc' };
   return { group: 'none', sort: 'due', dir: 'asc' };
 }
 
@@ -49,6 +60,8 @@ export const SMART_BOARD_GROUPINGS: Grouping[] = ['list', 'due', 'priority', 'ta
  * "none" (it's columns).
  */
 export function groupings(view: string): Grouping[] {
+  // The Notes view (GiCPzQ4c): by when they changed, their list or tag; dates are a task's
+  if (view === 'notes') return ['changed', 'list', 'tag', 'none'];
   return view === 'board'
     ? BOARD_GROUPINGS
     : view === 'smart-board'
@@ -58,6 +71,9 @@ export function groupings(view: string): Grouping[] {
         : ['none', 'list', 'due', 'priority', 'tag'];
 }
 export const SORTINGS: Sorting[] = ['manual', 'due', 'priority', 'title', 'changed'];
+/** The sortings a view offers: the Notes view's have no dates or dragged order (GiCPzQ4c) */
+export const sortings = (view: string): Sorting[] =>
+  view === 'notes' ? ['changed', 'title', 'priority'] : SORTINGS;
 
 export const groupingLabel = (g: Grouping): string =>
   ({
@@ -67,6 +83,7 @@ export const groupingLabel = (g: Grouping): string =>
     priority: m.group_priority,
     tag: m.group_tag,
     list: m.group_list,
+    changed: m.group_changed,
   })[g]();
 export const sortingLabel = (s: Sorting): string =>
   ({
@@ -226,24 +243,36 @@ export const NOTES_EARLIER = 'earlier';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * The Notes view (1Gbh2nbZ): every note, the last changed first
- * (its newest change or comment, `lastActivity`), grouped Pinned · This week · Earlier. Empty
- * groups are left out. `held`: the note open in place keeps its place while it's edited.
+ * The Notes view (1Gbh2nbZ): every note, pinned ones first. Grouped by when they changed (the
+ * default, `changed`): This week and Earlier by their last activity (`lastActivity`, their newest
+ * change or comment), each sorted as the view says (GiCPzQ4c; Oldest first puts Earlier first);
+ * any other grouping as other views group. Empty groups are left out. `held`: the note open in
+ * place keeps its place while it's edited.
  */
 export function arrangeNotes(
   notes: Task[],
-  ctx: { now?: number; held?: HeldActivity } = {},
+  config: ViewConfig,
+  ctx: { lists: List[]; today: string; now?: number; held?: HeldActivity; label?: ListLabeler },
 ): TaskGroup[] {
+  if (config.group !== 'changed') return arrange(notes, config, ctx);
   const now = ctx.now ?? Date.now();
   const at = (t: Task) => (ctx.held?.id === t.id ? ctx.held.at : lastActivity(t));
-  const sorted = [...notes].sort((a, b) => at(b) - at(a) || cmp(a.id, b.id));
-  const pinned = sorted.filter((t) => t.pinnedAt);
-  const week = sorted.filter((t) => !t.pinnedAt && at(t) >= now - WEEK_MS);
-  const earlier = sorted.filter((t) => !t.pinnedAt && at(t) < now - WEEK_MS);
+  const sort = (tasks: Task[]) => sortTasks(tasks, config.sort, config.dir, ctx.lists, ctx.held);
+  const unpinned = notes.filter((t) => !t.pinnedAt);
+  const week = {
+    key: NOTES_WEEK,
+    label: m.notes_week(),
+    tasks: sort(unpinned.filter((t) => at(t) >= now - WEEK_MS)),
+  };
+  const earlier = {
+    key: NOTES_EARLIER,
+    label: m.notes_earlier(),
+    tasks: sort(unpinned.filter((t) => at(t) < now - WEEK_MS)),
+  };
+  const oldestFirst = config.sort === 'changed' && config.dir === 'desc';
   return [
-    { key: PINNED, label: m.group_pinned(), tasks: pinned },
-    { key: NOTES_WEEK, label: m.notes_week(), tasks: week },
-    { key: NOTES_EARLIER, label: m.notes_earlier(), tasks: earlier },
+    { key: PINNED, label: m.group_pinned(), tasks: sort(notes.filter((t) => t.pinnedAt)) },
+    ...(oldestFirst ? [earlier, week] : [week, earlier]),
   ].filter((g) => g.tasks.length);
 }
 

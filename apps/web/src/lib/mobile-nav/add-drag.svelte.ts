@@ -51,6 +51,8 @@ export function addDrag(p: {
   readonly tool: Tool;
   /** + can be dragged into the view shown (a list, or a view of tasks from several lists) */
   readonly droppable: boolean;
+  /** Only notes are made here (a notebook, the Notes view): the outline is New note alone */
+  readonly notesOnly?: boolean;
   onadd: () => void;
   /** Let go in the list or on the Inbox: `note` when over the outline's New note spot */
   onaddat: (target: Exclude<DropTarget, { calendar: string }>, kind?: 'note') => void;
@@ -510,7 +512,7 @@ export function addDrag(p: {
     const best = room.nearest(x, y);
     if (!best) return done();
     target = best.target;
-    note = noteAt(x, room.line!);
+    note = !!p.notesOnly || noteAt(x, room.line!);
     done();
   }
   function addUp(e: PointerEvent) {

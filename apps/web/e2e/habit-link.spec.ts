@@ -40,6 +40,6 @@ test('a habit’s reminder opens it in its list, or in Habits when it is in none
   await expect(detail.getByTestId('habit-title')).toHaveText('Read');
   await expect(a).toHaveURL(/\/routines$/);
   // The Habits page says what it is under its title.
-  await expect(a.getByTestId('habits-subtitle')).toHaveText('All your routines in one view');
+  await expect(a.getByTestId('view-subtitle')).toHaveText('All your routines in one view');
   await ctx.close();
 });

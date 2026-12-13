@@ -634,6 +634,12 @@ export class ListActions {
     ).then((created) => created && this.#ws.nav.show(`filter:${created}`));
   };
 
+  /** A saved filter's description, as written under its title (GiCPzQ4c) */
+  describeFilter = (id: string, description: string) => {
+    const engine = this.#engine;
+    void this.#edit(() => updateFilter(engine(), id, { description }));
+  };
+
   /** Removes a saved filter (purged after 30 days), with Undo. */
   deleteFilter = async (f: SavedFilter) => {
     const engine = this.#engine;

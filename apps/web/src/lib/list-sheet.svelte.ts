@@ -267,6 +267,16 @@ export function listSheet(ws: Ws) {
         icon: Pencil,
         run: later(() => (lists.editingFilter = saved)),
       });
+      // Its description, as a list's (GiCPzQ4c)
+      const description = (saved.description ?? '').trim().split('\n')[0] ?? '';
+      out.push({
+        id: 'notes',
+        group: 'top',
+        label: saved.description ? m.list_notes_edit() : m.list_notes_add(),
+        icon: NotebookText,
+        line: description || m.list_sheet_no_description(),
+        run: () => setTimeout(() => shell.focusListDescription?.(), slowed(200)),
+      });
       out.push({
         id: 'delete',
         group: 'end',

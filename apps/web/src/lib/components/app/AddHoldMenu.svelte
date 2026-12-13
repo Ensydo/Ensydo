@@ -37,6 +37,7 @@
     kindLabel,
     hint,
     section,
+    omit = [],
     onpick,
   }: {
     open?: boolean;
@@ -55,19 +56,24 @@
     /** Section's name where the list shown can get a new section (as its sheet and the header's Add
      * offer one), else none: no row */
     section: string | null;
+    /** Kinds left out here (Task where only notes are made, Routine in the Notes view) */
+    omit?: HoldKind[];
     /** `at`: where the finger lifted on it (a slide's pick), else none */
     onpick: (kind: HoldKind, at?: { x: number; y: number }) => void;
   } = $props();
 
   // Nearest the thumb first: Task right above +, then Note, Routine, Ask, Section (listed top down
   // reversed).
-  const kinds = $derived<{ kind: HoldKind; label: string }[]>([
-    { kind: 'task', label: kindLabel('task') },
-    { kind: 'note', label: kindLabel('note') },
-    { kind: 'habit', label: kindLabel('habit') },
-    { kind: 'ask', label: m.add_kind_ask() },
-    ...(section ? [{ kind: 'section' as const, label: section }] : []),
-  ]);
+  const kinds = $derived.by(() => {
+    const all: { kind: HoldKind; label: string }[] = [
+      { kind: 'task', label: kindLabel('task') },
+      { kind: 'note', label: kindLabel('note') },
+      { kind: 'habit', label: kindLabel('habit') },
+      { kind: 'ask', label: m.add_kind_ask() },
+      ...(section ? [{ kind: 'section' as const, label: section }] : []),
+    ];
+    return all.filter((k) => !omit.includes(k.kind));
+  });
 
   /** Between the card and + */
   const GAP = 12;
