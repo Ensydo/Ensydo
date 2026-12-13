@@ -27,7 +27,16 @@ export function notificationsSupported(): boolean {
 
 async function registration(): Promise<ServiceWorkerRegistration | null> {
   if (!notificationsSupported() || isDesktop) return null;
-  return (await navigator.serviceWorker.getRegistration()) ?? null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (reg) return reg;
+  // The app registers its worker once its start is through (+layout.svelte): asked here
+  // before that (Settings opened right away), it registers now.
+  const wanted = new CustomEvent<{ reg?: Promise<ServiceWorkerRegistration> }>(
+    'ensydo:worker-wanted',
+    { detail: {} },
+  );
+  dispatchEvent(wanted);
+  return (await wanted.detail.reg?.catch(() => undefined)) ?? null;
 }
 
 /**
@@ -115,6 +124,10 @@ function sameKey(sub: PushSubscription, key: string): boolean {
  */
 export async function refreshSubscription(): Promise<void> {
   if (isNative || localOnly()) return;
+  // Notifications on means a worker registered before: none (a first start), nothing to refresh,
+  // and the start's housekeeping doesn't register it ahead of its time (+layout.svelte).
+  if (!isDesktop && notificationsSupported() && !(await navigator.serviceWorker.getRegistration()))
+    return;
   if ((await notificationState()) !== 'on') return;
   if (!(await api.hasPushSubscription())) await enableNotifications();
 }
