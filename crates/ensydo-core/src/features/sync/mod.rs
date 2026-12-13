@@ -1,0 +1,329 @@
+//! The sync engine in the core (`crates/docs/core-pattern.md`, "Hosting the sync engine",
+//! option (b)): R4's [`SyncEngine`] as it is, its storage, server and shell implemented as
+//! requests ([`host`]), its futures polled by the core's [`Executor`] whenever an event or an
+//! answer comes in.
+//!
+//! Unlike the other features, its waiting states are futures: [`Waiting`] says which task waits
+//! for which answer, not what the task does next. The inputs still make the whole trace (the
+//! time comes with each event and answer, the randomness from the core's [`Secrets`]), so a
+//! trace replays exactly.
+//!
+//! A spike: open, sync and write. Not here yet: file storage, `rejoinMoved` (`repo/moved.ts`),
+//! the shell's `beforeMerge`, unlocking later than at open.
+
+pub mod host;
+pub mod random;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use ensydo_kernel::merge::{Obj, set_fields};
+use ensydo_kernel::sodium::Key;
+use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
+use ensydo_kernel::sync::gate::Gate;
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use zeroize::Zeroizing;
+
+use self::host::{Bridge, Expects, HostShell, HostStorage, HostTransport, Out, Ticket};
+use self::random::Stream;
+use crate::boundary::{Answer, Effect, SyncOp};
+use crate::exec::{Executor, TaskId};
+use crate::feature::{Effects, WrongAnswer};
+
+/// The engine as the core runs it.
+pub type Engine = SyncEngine<HostStorage, HostTransport, HostShell>;
+
+/// What the shell asks of the engine. Each carries the time (ms), the engine's `wall()` until
+/// the next event or answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// `SyncEngine.create`, with the core's [`Secrets`]: once per core.
+    Open {
+        /// The time.
+        now: i64,
+        /// The user, and the id of their personal space.
+        user_id: String,
+    },
+    /// `sync`: pull, then push until nothing is left.
+    Sync {
+        /// The time.
+        now: i64,
+    },
+    /// `write`: sets fields of a record (a new task when it isn't stored); `null` removes one.
+    Write {
+        /// The time.
+        now: i64,
+        /// The record.
+        record: RecordRef,
+        /// The fields to set.
+        fields: Obj,
+    },
+}
+
+/// Which call a [`SyncOp::Done`] is for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "call",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Call {
+    /// [`Event::Open`]
+    Open,
+    /// [`Event::Sync`]
+    Sync,
+    /// [`Event::Write`]
+    Write {
+        /// The record's id.
+        id: String,
+    },
+}
+
+/// What an engine request waits for: the task that asked, the ticket its future picks the
+/// answer up under, and the kind of answer it takes. The rest of the flow is the task's future.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    /// The task.
+    pub task: TaskId,
+    /// Its ticket.
+    pub ticket: Ticket,
+    /// The answer it takes.
+    pub expects: Expects,
+}
+
+/// What a core gets from the shell besides its inputs, and keeps out of traces, requests and
+/// `Debug`: the seed of its random stream (fresh for each core, never stored: a stored seed
+/// re-derives every key made with it) and the master key.
+#[derive(Clone)]
+pub struct Secrets {
+    /// The random stream's seed.
+    pub seed: Zeroizing<[u8; 32]>,
+    /// The master key; without it the engine opens locked.
+    pub master_key: Option<Key>,
+}
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secrets(..)")
+    }
+}
+
+/// The engine, its tasks and the bridge between them: the feature's state. Not in
+/// [`crate::Model`], since futures can't be compared or cloned.
+#[derive(Default)]
+pub struct Host {
+    bridge: Rc<Bridge>,
+    exec: Executor,
+    engine: Rc<RefCell<Option<Rc<Engine>>>>,
+    /// Shut while the engine is being opened.
+    opened: Gate,
+    /// Until [`Event::Open`] takes them.
+    secrets: Option<Secrets>,
+    opening: bool,
+}
+
+impl std::fmt::Debug for Host {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("exec", &self.exec)
+            .field("open", &self.engine.borrow().is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Host {
+    /// A host that opens the engine with `secrets`.
+    #[must_use]
+    pub fn new(secrets: Option<Secrets>) -> Self {
+        Self {
+            secrets,
+            ..Self::default()
+        }
+    }
+
+    /// The time the next answer brings (`Core::resolve_at`).
+    pub fn set_now(&self, now: i64) {
+        self.bridge.now.set(now);
+    }
+
+    /// A task that waits for the engine to be open, runs `call` on it and tells the shell when
+    /// it's done.
+    fn spawn<F, Fut>(&mut self, which: Call, call: F)
+    where
+        F: FnOnce(Rc<Engine>) -> Fut + 'static,
+        Fut: Future<Output = Result<(), EngineError>> + 'static,
+    {
+        let (opened, slot, bridge) = (
+            self.opened.clone(),
+            Rc::clone(&self.engine),
+            Rc::clone(&self.bridge),
+        );
+        self.exec.spawn(Box::pin(async move {
+            opened.wait().await;
+            let engine = slot.borrow().clone();
+            let error = match engine {
+                Some(engine) => call(engine).await.err().map(|e| e.to_string()),
+                None => Some("the engine isn't open".to_owned()),
+            };
+            bridge.tell(Effect::Sync(SyncOp::Done { call: which, error }));
+        }));
+    }
+
+    fn open(&mut self, user_id: String) -> Result<(), String> {
+        if self.opening {
+            return Err("the engine is open already".to_owned());
+        }
+        let Some(secrets) = self.secrets.take() else {
+            return Err("no secrets: Core::with_secrets".to_owned());
+        };
+        self.opening = true;
+        self.opened.shut();
+        let (opened, slot, bridge) = (
+            self.opened.clone(),
+            Rc::clone(&self.engine),
+            Rc::clone(&self.bridge),
+        );
+        let shell = HostShell {
+            bridge: Rc::clone(&bridge),
+            random: RefCell::new(Stream::new(&secrets.seed)),
+        };
+        let opts = Options {
+            user_id,
+            master_key: secrets.master_key,
+            history_hold_ms: None,
+            via: None,
+        };
+        let storage = HostStorage(Rc::clone(&bridge));
+        let transport = HostTransport(Rc::clone(&bridge));
+        self.exec.spawn(Box::pin(async move {
+            let created = SyncEngine::create(storage, transport, shell, opts).await;
+            let error = match created {
+                Ok(engine) => {
+                    *slot.borrow_mut() = Some(Rc::new(engine));
+                    None
+                }
+                Err(e) => Some(e.to_string()),
+            };
+            opened.open();
+            bridge.tell(Effect::Sync(SyncOp::Done {
+                call: Call::Open,
+                error,
+            }));
+        }));
+        Ok(())
+    }
+
+    /// Polls what's woken, then hands what the tasks asked for to the shell.
+    fn run(&mut self, fx: &mut Effects<'_>) {
+        let bridge = Rc::clone(&self.bridge);
+        self.exec.run(|task| bridge.task.set(task));
+        let out = std::mem::take(&mut *bridge.outbox.borrow_mut());
+        for o in out {
+            match o {
+                Out::Ask {
+                    ticket,
+                    task,
+                    effect,
+                    expects,
+                } => fx.ask(
+                    effect,
+                    crate::Waiting::Sync(Waiting {
+                        task,
+                        ticket,
+                        expects,
+                    }),
+                ),
+                Out::Tell(effect) => fx.tell(effect),
+            }
+        }
+    }
+}
+
+/// A new task: what `write` starts from for a record that isn't stored.
+fn new_task() -> Obj {
+    let mut p = Obj::new();
+    p.insert("type".into(), "item".into());
+    p.insert("schema".into(), PAYLOAD_SCHEMA.into());
+    p.insert("fields".into(), Value::Object(Obj::new()));
+    p
+}
+
+/// Handles an event: starts its call on the engine and runs it as far as it goes.
+pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
+    match event {
+        Event::Open { now, user_id } => {
+            host.set_now(now);
+            if let Err(error) = host.open(user_id) {
+                fx.tell(Effect::Sync(SyncOp::Done {
+                    call: Call::Open,
+                    error: Some(error),
+                }));
+            }
+        }
+        Event::Sync { now } => {
+            host.set_now(now);
+            host.spawn(Call::Sync, |e| async move { e.sync().await });
+        }
+        Event::Write {
+            now,
+            record,
+            fields,
+        } => {
+            host.set_now(now);
+            let call = Call::Write {
+                id: record.id.clone(),
+            };
+            let changes: Vec<(String, Option<Value>)> = fields
+                .into_iter()
+                .map(|(k, v)| (k, (!v.is_null()).then_some(v)))
+                .collect();
+            host.spawn(call, move |e| async move {
+                e.write(&record, |cur| {
+                    let clock = e.edit_clock();
+                    let base = cur.cloned().unwrap_or_else(new_task);
+                    Ok(set_fields(&base, &changes, &mut |previous| {
+                        clock(previous)
+                    })?)
+                })
+                .await
+            });
+        }
+    }
+    host.run(fx);
+}
+
+/// Hands an answer to the task that asked and runs the tasks as far as they go.
+///
+/// # Errors
+/// [`WrongAnswer`] when the answer isn't of the kind the request takes. The engine call gets a
+/// failure in its place, at the core's next call into this feature: the requests a task would
+/// make now can't be sent, since the core drops what a refused answer asked for.
+pub fn resolve(
+    host: &mut Host,
+    waiting: Waiting,
+    answer: Answer,
+    fx: &mut Effects<'_>,
+) -> Result<(), WrongAnswer> {
+    if !waiting.expects.fits(&answer) {
+        host.bridge.answer(
+            waiting.ticket,
+            Answer::Failed {
+                message: "the wrong kind of answer".to_owned(),
+            },
+        );
+        host.exec.wake(waiting.task);
+        return Err(WrongAnswer);
+    }
+    host.bridge.answer(waiting.ticket, answer);
+    host.exec.wake(waiting.task);
+    host.run(fx);
+    Ok(())
+}

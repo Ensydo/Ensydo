@@ -8,14 +8,16 @@
 
 pub mod boundary;
 mod core;
+pub mod exec;
 pub mod feature;
 pub mod features;
 pub mod trace;
 
 pub use boundary::{
-    Answer, CoreError, Effect, PutRow, Request, RequestId, StorageOp, SyncOp, View, ViewError,
-    ViewItem,
+    Answer, CoreError, Effect, PutRow, Request, RequestId, RevOf, ServerOp, StorageOp, SyncOp,
+    View, ViewError, ViewItem,
 };
 pub use core::{Core, Event, Model, OpenList, Waiting};
 pub use feature::{Effects, WrongAnswer};
-pub use trace::{Divergence, Input, Step, replay, run};
+pub use features::sync::Secrets;
+pub use trace::{Divergence, Input, Step, replay, replay_with, run, run_with};

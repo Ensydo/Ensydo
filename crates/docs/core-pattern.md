@@ -320,9 +320,31 @@ without answers of its own, a compare-and-set against a push acknowledged meanwh
 `modify_in_steps` keeping its steps. If the async code fights the executor, (a) per path
 remains possible, and the shells' boundary doesn't change.
 
+### The spike: (b) holds
+
+The push path runs through the core (bglpBXPd): `exec.rs` (the executor, about 200 lines with its tests, no
+dependency, no `unsafe`) and `features/sync/` (the three traits as requests, the `Open`, `Sync`
+and `Write` events). The kernel's engine is unchanged. `tests/sync.rs` shows every check above,
+plus every answer carrying the time (`Input::AnswerAt`, `Core::resolve_at`), the random bytes
+coming from the seed (`Secrets`, never traced: `replay_with` takes them again) and a trace of the
+spike replaying exactly. The executor didn't fight the async code: the engine's `Gate` and
+`Lock` wake through ordinary wakers, and a run polls until nothing is woken. What it cost:
+
+- **The native binding hosts the core on a thread of its own.** The engine's futures hold `Rc`s,
+  so `Core` isn't `Send`, which UniFFI requires; `ensydo-core-uniffi` now sends each call to the
+  core's thread and waits for it. The web binding is unchanged.
+- **WASM size:** the core's probe went from 80 KB to 576 KB gzipped (the engine, its payload
+  parsing and record crypto); the time a call stayed at about 7 µs. A separate engine build or
+  trimming is open.
+- **A wrong answer** fails the call that asked at its next step (the engine sees an error), not
+  at once.
+- **Not in the spike:** files, `rejoin_moved` (it warns and returns), `before_merge` (no pause),
+  unlocking after `Open`, and the 404 of `forget`.
+
 ## What isn't decided here
 
-- **The sync engine:** (b), decided by the orchestrator 2026-12-13, spike pending (its own task).
+- **The sync engine:** (b), decided by the orchestrator 2026-12-13; the spike holds (above). The
+  other paths (pull, files, moved records) and the shells' side are their own tasks.
 - **The HLC** moves into the core with the sync engine. Until then the shell passes the stamp,
   and saving the clock (`saveClock`) stays with the shell's engine that made it.
 - **Starting up**: keys, device and lock state come in through an event of their own with the

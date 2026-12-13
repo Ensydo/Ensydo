@@ -1,0 +1,734 @@
+//! The sync engine in the core (`features::sync`, option (b) of `crates/docs/core-pattern.md`):
+//! R4's engine, driven only by events and answers. A [`World`] plays the shell: its store answers
+//! the storage requests the way IndexedDB or SQLite would (each in one transaction), its server
+//! accepts every push, and a test decides which open requests get answered when.
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::sync::{Call, Event as SyncEvent, Waiting as SyncWaiting};
+use ensydo_core::{
+    Answer, Core, Effect, Event, Input, Request, RequestId, Secrets, ServerOp, Step, StorageOp,
+    SyncOp, Waiting, replay_with, run_with,
+};
+use ensydo_kernel::hlc::Hlc;
+use ensydo_kernel::merge::{Obj, set_fields};
+use ensydo_kernel::random::Random;
+use ensydo_kernel::record_crypto::{RecordAddress, encrypt_json};
+use ensydo_kernel::sync::engine::RecordRef;
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{Accepted, PullResponse, PushResponse, ServerRecord};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const USER: &str = "u";
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+const T0: i64 = 1_765_000_000_000;
+
+fn secrets(seed: [u8; 32]) -> Secrets {
+    Secrets {
+        seed: Zeroizing::new(seed),
+        master_key: Some(Zeroizing::new(MASTER)),
+    }
+}
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => Obj::new(),
+    }
+}
+
+fn at(id: &str) -> RecordRef {
+    RecordRef {
+        space_id: USER.into(),
+        id: id.into(),
+        key_id: "master".into(),
+    }
+}
+
+/// The shell: a store, a server, the open requests, the notifications and the trace.
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    /// The server's records and its last seq.
+    server: BTreeMap<String, ServerRecord>,
+    seq: u64,
+    /// What the next pull brings (then nothing).
+    incoming: Vec<ServerRecord>,
+    /// Requests with an id, not answered yet, in the order they came.
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    trace: Vec<Step>,
+    now: i64,
+}
+
+impl World {
+    fn new(seed: [u8; 32]) -> Self {
+        let mut w = Self {
+            core: Core::with_secrets(secrets(seed)),
+            records: BTreeMap::new(),
+            // Moved to keyed ids already: no rekey of the personal space in these tests.
+            meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
+            server: BTreeMap::new(),
+            seq: 0,
+            incoming: Vec::new(),
+            open: Vec::new(),
+            notes: Vec::new(),
+            trace: Vec::new(),
+            now: T0,
+        };
+        w.event(SyncEvent::Open {
+            now: T0,
+            user_id: USER.into(),
+        });
+        w.settle();
+        assert_eq!(w.done(), [(Call::Open, None)]);
+        w.notes.clear();
+        w
+    }
+
+    fn step(&mut self, input: Input) {
+        let step = self.core.step(input);
+        let Ok(requests) = &step.output else {
+            panic!("refused: {:?}", step.output)
+        };
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r.clone()),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+        self.trace.push(step);
+    }
+
+    fn event(&mut self, e: SyncEvent) {
+        self.step(Input::Event(Event::Sync(e)));
+    }
+
+    fn write(&mut self, id: &str, title: &str) {
+        self.event(SyncEvent::Write {
+            now: self.now,
+            record: at(id),
+            fields: obj(json!({ "title": title })),
+        });
+    }
+
+    /// The engine task request `id` belongs to.
+    fn task(&self, id: RequestId) -> u32 {
+        match self.core.waiting().get(&id) {
+            Some(Waiting::Sync(SyncWaiting { task, .. })) => *task,
+            other => panic!("not an engine request: {other:?}"),
+        }
+    }
+
+    /// Answers open request `id` the way the store and server would now.
+    fn answer(&mut self, id: RequestId) {
+        let at = self.open.iter().position(|r| r.id == Some(id)).unwrap();
+        let request = self.open.remove(at);
+        let answer = self.carry_out(&request.effect);
+        self.step(Input::AnswerAt {
+            id,
+            now: self.now,
+            answer,
+        });
+    }
+
+    /// Answers the open requests `pick` takes, oldest first, and those they lead to, until
+    /// none it takes is left. Returns how many it answered.
+    fn answer_while(&mut self, mut pick: impl FnMut(&World, &Request) -> bool) -> usize {
+        let mut n = 0;
+        while let Some(id) = self.open.iter().find(|r| pick(self, r)).and_then(|r| r.id) {
+            self.answer(id);
+            n += 1;
+        }
+        n
+    }
+
+    /// Answers everything, until nothing is open.
+    fn settle(&mut self) {
+        self.answer_while(|_, _| true);
+    }
+
+    /// Answers everything but pushes, until only pushes are open.
+    fn settle_until_push(&mut self) -> RequestId {
+        self.answer_while(|_, r| !is_push(r));
+        let pushes: Vec<_> = self.open.iter().filter(|r| is_push(r)).collect();
+        assert_eq!(pushes.len(), 1, "one push open: {:?}", self.open);
+        pushes[0].id.unwrap()
+    }
+
+    /// The `Done` notifications so far.
+    fn done(&self) -> Vec<(Call, Option<String>)> {
+        self.notes
+            .iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call.clone(), error.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn title(&self, id: &str) -> Option<&str> {
+        self.records.get(id)?.payload.as_ref()?["fields"]["title"].as_str()
+    }
+
+    fn carry_out(&mut self, effect: &Effect) -> Answer {
+        match effect {
+            Effect::Storage(op) => self.store(op),
+            Effect::Server(op) => self.serve(op),
+            other => panic!("not a request: {other:?}"),
+        }
+    }
+
+    /// The shell's store: each op in one transaction.
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All => records(&|_| true),
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        let stored = self.records.get(&row.record.id);
+                        stored.map_or((0, 0), |s| (s.rev, s.seq)) != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            StorageOp::Clear => {
+                self.records.clear();
+                self.meta.clear();
+                Answer::Done
+            }
+        }
+    }
+
+    /// The server: every push accepted, a pull brings `incoming` once.
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        match op {
+            ServerOp::Pull { .. } => Answer::Pulled {
+                response: PullResponse {
+                    // The personal space, as every server lists it.
+                    spaces: vec![
+                        serde_json::from_value(
+                            json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
+                        )
+                        .unwrap(),
+                    ],
+                    records: std::mem::take(&mut self.incoming),
+                    purged: vec![],
+                    cursors: Record(vec![(USER.into(), self.seq)]),
+                    more: false,
+                    epoch: Some("e1".into()),
+                    restart: None,
+                    shares: None,
+                    identity: None,
+                    trash: None,
+                },
+            },
+            ServerOp::Push { request } => {
+                let mut accepted = Vec::new();
+                for r in &request.records {
+                    self.seq += 1;
+                    accepted.push(Accepted {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: self.seq,
+                    });
+                    self.server.insert(
+                        r.id.clone(),
+                        ServerRecord {
+                            space_id: r.space_id.clone(),
+                            id: r.id.clone(),
+                            key_id: r.key_id.clone(),
+                            seq: self.seq,
+                            ciphertext: r.ciphertext.clone(),
+                            trashed: None,
+                        },
+                    );
+                }
+                Answer::Pushed {
+                    response: PushResponse {
+                        accepted,
+                        conflicts: vec![],
+                        purged: vec![],
+                        deleted_spaces: vec![],
+                        refused: None,
+                        full: None,
+                        paused: None,
+                    },
+                }
+            }
+            ServerOp::Forget { .. } => Answer::Forgot { response: None },
+        }
+    }
+}
+
+fn is_push(r: &Request) -> bool {
+    matches!(r.effect, Effect::Server(ServerOp::Push { .. }))
+}
+
+fn op_of(r: &Request) -> Option<&StorageOp> {
+    match &r.effect {
+        Effect::Storage(op) => Some(op),
+        _ => None,
+    }
+}
+
+const SYNC_OK: (Call, Option<String>) = (Call::Sync, None);
+
+fn write_ok(id: &str) -> (Call, Option<String>) {
+    (Call::Write { id: id.into() }, None)
+}
+
+#[test]
+fn a_write_pushes_with_a_sync() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a")]);
+    let a = &w.records["a"];
+    assert!(a.dirty && a.rev == 1 && a.seq == 0);
+    assert_eq!(w.title("a"), Some("A"));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a"), SYNC_OK]);
+    let a = &w.records["a"];
+    assert!(!a.dirty && a.seq == 1, "{a:?}");
+    assert_eq!(w.server["a"].seq, 1);
+    assert!(w.core.waiting().is_empty());
+    // onStatus came through as notifications.
+    let statuses: Vec<_> = w
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::Status { status, .. } => Some(status.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(statuses, ["syncing", "idle"]);
+}
+
+/// Check 1: two `sync()`s at once both finish. The second waits for the engine's own lock
+/// (`gate.rs`), which no answer opens: releasing it wakes the second task in the same call.
+#[test]
+fn two_syncs_at_once_both_finish() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    let push = w.settle_until_push();
+    let first = w.task(push);
+    w.event(SyncEvent::Sync { now: T0 });
+    // The second one asked nothing: it waits for the first one's lock.
+    assert!(w.open.iter().all(|r| w.task(r.id.unwrap()) == first));
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a"), SYNC_OK, SYNC_OK]);
+    assert!(w.core.waiting().is_empty());
+    assert!(!w.records["a"].dirty);
+}
+
+/// Check 2: a `write` during a sync goes on with its own answers while the sync's push waits,
+/// and the sync takes it along once its push is answered.
+#[test]
+fn a_write_during_a_sync_carries_on_without_the_syncs_answers() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    let push = w.settle_until_push();
+    let sync = w.task(push);
+    w.write("b", "B");
+    w.answer_while(|w, r| w.task(r.id.unwrap()) != sync);
+    assert_eq!(w.done(), [write_ok("a"), write_ok("b")]);
+    assert_eq!(
+        w.open.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [Some(push)]
+    );
+    assert!(w.records["b"].dirty);
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a"), write_ok("b"), SYNC_OK]);
+    // Its next push round found b dirty and took it along.
+    assert!(w.server.contains_key("b") && !w.records["b"].dirty);
+}
+
+/// Check 3: a write's compare-and-set against a push acknowledged meanwhile. The write read `a`
+/// before the acknowledgement set its `seq`; its put conflicts, it reads again and writes over
+/// the acknowledged version, so the `seq` isn't lost and the edit stays dirty.
+#[test]
+fn a_compare_and_set_against_a_push_acknowledged_meanwhile() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    let push = w.settle_until_push();
+    let sync = w.task(push);
+    w.write("a", "A2");
+    // The write reads `a` (rev 1, seq 0) and asks to put rev 2 over it.
+    w.answer_while(|w, r| {
+        w.task(r.id.unwrap()) != sync && !matches!(op_of(r), Some(StorageOp::PutIfUnchanged { .. }))
+    });
+    let put = w
+        .open
+        .iter()
+        .find(|r| matches!(op_of(r), Some(StorageOp::PutIfUnchanged { .. })))
+        .and_then(|r| r.id)
+        .unwrap();
+    // The push is acknowledged and stored: seq 1, clean (rev unchanged).
+    w.answer(push);
+    w.answer_while(|w, r| w.task(r.id.unwrap()) == sync);
+    assert_eq!(w.done(), [write_ok("a"), SYNC_OK]);
+    let acked = &w.records["a"];
+    assert_eq!((acked.rev, acked.seq, acked.dirty), (1, 1, false));
+    // Now the write's put: its base moved (seq 0 → 1), so it's refused, read again, redone.
+    w.answer(put);
+    let conflicts: Vec<_> = w
+        .trace
+        .iter()
+        .rev()
+        .find_map(|s| match &s.input {
+            Input::AnswerAt {
+                answer: Answer::Put { conflicts },
+                ..
+            } => Some(conflicts.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(conflicts, ["a"]);
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a"), SYNC_OK, write_ok("a")]);
+    let a = &w.records["a"];
+    assert_eq!((a.rev, a.seq, a.dirty), (2, 1, true), "{a:?}");
+    assert_eq!(w.title("a"), Some("A2"));
+    assert!(a.synced.is_some(), "the acknowledged merge base is kept");
+    // And it goes out with base seq 1.
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    let a = &w.records["a"];
+    assert_eq!((a.rev, a.seq, a.dirty), (2, 2, false));
+}
+
+/// A device's record as the server would hand it over, encrypted with the master key.
+fn incoming(id: &str, title: &str, stamp: &str, seq: u64) -> ServerRecord {
+    struct Counter(u8);
+    impl Random for Counter {
+        fn fill(&mut self, dest: &mut [u8]) {
+            for b in dest {
+                self.0 = self.0.wrapping_add(1);
+                *b = self.0;
+            }
+        }
+    }
+    let base = obj(json!({"type": "item", "schema": 4, "t": stamp, "fields": {"order": "a0"}}));
+    let payload = set_fields(&base, &[("title".into(), Some(json!(title)))], &mut |_| {
+        stamp.to_owned()
+    })
+    .unwrap();
+    let address = RecordAddress {
+        space_id: USER,
+        id,
+        key_id: "master",
+    };
+    ServerRecord {
+        space_id: USER.into(),
+        id: id.into(),
+        key_id: "master".into(),
+        seq,
+        ciphertext: encrypt_json(&mut Counter(0), &address, &MASTER, &Value::Object(payload))
+            .unwrap(),
+        trashed: None,
+    }
+}
+
+/// Check 4: `modify_in_steps` keeps its steps. A pull of 150 records merges in two parts (100,
+/// then 50), each read and compare-and-set on its own, the second asked only after the first is
+/// written; a write goes on between them. A conflict in the second part redoes that part only.
+#[test]
+fn modify_in_steps_keeps_its_steps() {
+    let mut w = World::new(SEED);
+    let stamp = Hlc::new("remote0001")
+        .unwrap()
+        .now(u64::try_from(T0).unwrap());
+    w.incoming = (0..150)
+        .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
+        .collect();
+    w.event(SyncEvent::Sync { now: T0 });
+    // Up to the first part's read.
+    let is_part =
+        |r: &Request| matches!(op_of(r), Some(StorageOp::GetMany { ids }) if ids.len() >= 50);
+    w.answer_while(|_, r| !is_part(r));
+    let first = w.open.iter().find(|r| is_part(r)).unwrap().clone();
+    let Some(StorageOp::GetMany { ids }) = op_of(&first) else {
+        panic!("not a read")
+    };
+    assert_eq!(ids.len(), 100);
+    assert_eq!(w.open.len(), 1, "one part at a time");
+    w.answer(first.id.unwrap());
+    let put = w.open[0].clone();
+    let Some(StorageOp::PutIfUnchanged { rows }) = op_of(&put) else {
+        panic!("{put:?}")
+    };
+    assert_eq!(rows.len(), 100);
+    // While a write slips in: it has a turn between the parts.
+    w.write("mine", "M");
+    w.answer(put.id.unwrap());
+    assert_eq!(w.records.len(), 100);
+    w.answer_while(|_, r| !is_part(r));
+    assert_eq!(w.done(), [write_ok("mine")]);
+    let second = w.open.iter().find(|r| is_part(r)).unwrap().clone();
+    let Some(StorageOp::GetMany { ids }) = op_of(&second) else {
+        panic!("not a read")
+    };
+    assert_eq!(ids.len(), 50);
+    assert_eq!(ids[0], "r100");
+    w.answer(second.id.unwrap());
+    // Something else writes one of the second part's records before its put lands.
+    let r120 = LocalRecord {
+        id: "r120".into(),
+        space_id: USER.into(),
+        key_id: "master".into(),
+        payload: Some(obj(
+            json!({"type": "item", "t": stamp, "fields": {"title": "local"}, "ts": {"title": stamp}}),
+        )),
+        seq: 0,
+        dirty: true,
+        rev: 1,
+        synced: None,
+        pending: None,
+    };
+    w.records.insert("r120".into(), r120);
+    let put = w
+        .open
+        .iter()
+        .find(|r| matches!(op_of(r), Some(StorageOp::PutIfUnchanged { .. })))
+        .unwrap()
+        .clone();
+    w.answer(put.id.unwrap());
+    // Refused: the first part stays written, the second is read again (50 ids) and redone.
+    assert_eq!(w.records.len(), 102, "100 + mine + r120");
+    let again = w.open.iter().find(|r| is_part(r)).unwrap();
+    let Some(StorageOp::GetMany { ids }) = op_of(again) else {
+        panic!("not a read")
+    };
+    assert_eq!(ids.len(), 50);
+    w.settle();
+    assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
+    assert_eq!(w.records.len(), 151);
+    let r120 = &w.records["r120"];
+    assert!(
+        r120.seq > 0 && r120.synced.is_some(),
+        "merged over the local write: {r120:?}"
+    );
+    assert_eq!(w.title("r149"), Some("R149"));
+}
+
+/// Check 5, the time: every answer carries it, and the engine's clock is the last one's. A
+/// write's stamp is taken when its read is answered, so it's that answer's time.
+#[test]
+fn every_answer_carries_the_time() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.now = T0 + 86_400_000;
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a")]);
+    let later = Hlc::new("x").unwrap().now(u64::try_from(w.now).unwrap());
+    let stamped = w.records["a"].payload.as_ref().unwrap()["t"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // `<wall ms, 9 base-36 digits><counter><device>`: the wall is the answer's time.
+    assert_eq!(stamped.get(..9), later.get(..9));
+}
+
+/// Check 5, the randomness: a per-core ChaCha20 stream from the shell's seed. The same seed
+/// encrypts the same push, another seed another; the seed and the master key reach no request,
+/// trace or `Debug`.
+#[test]
+fn randomness_comes_from_the_seed_and_is_never_traced() {
+    let pushed = |seed| {
+        let mut w = World::new(seed);
+        w.write("a", "A");
+        w.settle();
+        w.event(SyncEvent::Sync { now: T0 });
+        w.settle();
+        (w.server["a"].ciphertext.clone(), w)
+    };
+    let (one, w) = pushed(SEED);
+    let (two, _) = pushed(SEED);
+    let (other, _) = pushed([0x3c; 32]);
+    assert_eq!(one, two);
+    assert_ne!(one, other);
+    let trace = serde_json::to_string(&w.trace).unwrap();
+    let debug = format!("{:?} {:?}", w.core, secrets(SEED));
+    for bytes in [SEED, MASTER] {
+        let as_json = serde_json::to_string(&bytes.to_vec()).unwrap();
+        let inner = as_json.trim_start_matches('[').trim_end_matches(']');
+        assert!(!trace.contains(inner), "in the trace");
+        assert!(
+            !debug.contains(&format!("{}, {}", bytes[0], bytes[1])),
+            "in Debug: {debug}"
+        );
+    }
+}
+
+/// Check 6: a trace of the spike replays exactly, after a round trip through JSON too, given
+/// the secrets; with another seed it goes another way at the first ciphertext.
+#[test]
+fn a_trace_of_the_spike_replays_exactly() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    let push = w.settle_until_push();
+    w.event(SyncEvent::Sync { now: T0 + 5 });
+    w.write("b", "B");
+    w.now = T0 + 10;
+    w.answer(push);
+    w.settle();
+    assert_eq!(w.done().len(), 4, "{:?}", w.done());
+    let trace = w.trace;
+    replay_with(secrets(SEED), &trace).unwrap();
+    let json = serde_json::to_string(&trace).unwrap();
+    let back: Vec<Step> = serde_json::from_str(&json).unwrap();
+    replay_with(secrets(SEED), &back).unwrap();
+    let inputs = back.iter().map(|s| s.input.clone());
+    assert_eq!(run_with(secrets(SEED), inputs), trace);
+    // Another seed: another device id, the first random thing the engine makes (`newDeviceId`
+    // at open), which it stores.
+    let diverged = replay_with(secrets([0x3c; 32]), &trace).unwrap_err();
+    let device = trace
+        .iter()
+        .position(|s| {
+            s.output.as_ref().is_ok_and(|out| {
+                out.iter().any(|r| {
+                    matches!(op_of(r), Some(StorageOp::SetMeta { key, .. }) if key == "deviceId")
+                })
+            })
+        })
+        .unwrap();
+    assert_eq!(diverged.index, device);
+}
+
+#[test]
+fn calls_before_open_or_without_secrets_fail_and_say_so() {
+    let mut core = Core::new();
+    let out = core.update(Event::Sync(SyncEvent::Open {
+        now: T0,
+        user_id: USER.into(),
+    }));
+    assert_eq!(
+        out,
+        [Request {
+            id: None,
+            effect: Effect::Sync(SyncOp::Done {
+                call: Call::Open,
+                error: Some("no secrets: Core::with_secrets".into()),
+            }),
+        }]
+    );
+    let mut core = Core::with_secrets(secrets(SEED));
+    let out = core.update(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(
+        out,
+        [Request {
+            id: None,
+            effect: Effect::Sync(SyncOp::Done {
+                call: Call::Sync,
+                error: Some("the engine isn't open".into()),
+            }),
+        }]
+    );
+}
+
+/// A wrong kind of answer is refused, and the engine call ends with an error at the core's next
+/// call into the sync feature.
+#[test]
+fn a_wrong_answer_is_refused_and_ends_the_call() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    let id = w.open[0].id.unwrap();
+    w.open.clear();
+    let refused = w.core.resolve(id, Answer::Done);
+    assert_eq!(refused, Err(ensydo_core::CoreError::WrongAnswer { id }));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(
+        w.done(),
+        [
+            (
+                Call::Write { id: "a".into() },
+                Some("storage: the wrong kind of answer".into())
+            ),
+            SYNC_OK
+        ]
+    );
+    assert!(!w.records.contains_key("a"));
+}

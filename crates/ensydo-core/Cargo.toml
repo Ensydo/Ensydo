@@ -9,13 +9,14 @@ publish.workspace = true
 
 [dependencies]
 ensydo-kernel = { path = "../ensydo-kernel" }
+# The sync engine's requests and answers carry its protocol types.
+ensydo-types = { path = "../ensydo-types" }
+chacha20.workspace = true
+zeroize.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
-[dev-dependencies]
-# The size probe (examples/core_probe.rs) goes through the boundary encoding.
-ensydo-types = { path = "../ensydo-types" }
 
 [lints]
 workspace = true
