@@ -276,7 +276,7 @@ test('phone: an empty list points at the + instead of a button of its own', asyn
   await ctx.close();
 });
 
-test('Get the apps: the account menu opens the download page; the signed-in devices are in Privacy & security', async ({
+test('Get the apps and Settings › Help: the account menu opens the download page and Help; the signed-in devices are in Privacy & security', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -304,15 +304,11 @@ test('Get the apps: the account menu opens the download page; the signed-in devi
   await expect(a.getByTestId('extension-page')).toBeVisible();
   await expect(a.getByTestId('extension-zip')).toHaveAttribute('href', /ensydo-extension\.zip$/);
   await expect(a.getByTestId('extension-firefox')).toBeVisible();
-  await ctx.close();
-});
 
-test('Settings › Help is reachable from the account menu', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-help-menu-${stamp()}`);
+  // Settings › Help is reachable from the account menu (under Help, with Shortcuts, the website
+  // and Reload page: D2).
+  await a.goto('/');
   await a.getByRole('button', { name: 'Account' }).first().click();
-  // (Under Help, with Shortcuts, the website and Reload page: D2)
   await a.getByTestId('menu-help-more').click();
   await a.getByTestId('menu-help').click();
   await expect(a.getByTestId('settings-add-showcase')).toBeVisible();

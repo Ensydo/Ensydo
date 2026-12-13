@@ -33,13 +33,6 @@ const blackAt = (page: Page, x: number, y: number) =>
     [x, y] as const,
   );
 
-test('the feedback dialog doesn’t scroll sideways', async ({ page }) => {
-  const sheet = await openFeedback(page);
-  const form = sheet.getByTestId('feedback-form');
-  await expect(form).toBeVisible();
-  expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-});
-
 /**
  * Takes a screenshot and waits for it to open. Copying the page is the slow part: on a busy
  * runner with two shards it took longer than an expect's 5 s.
@@ -70,6 +63,10 @@ async function drag(page: Page, x1: number, y1: number, x2: number, y2: number) 
 
 test('a screenshot of the view under the dialog, with parts blacked out', async ({ page }) => {
   const sheet = await openFeedback(page);
+  // The dialog doesn't scroll sideways (the device info switch's touch area reached past its edge).
+  const form = sheet.getByTestId('feedback-form');
+  await expect(form).toBeVisible();
+  expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await sheet.getByTestId('feedback-text').fill('The board puts tasks back');
   await take(sheet);
 

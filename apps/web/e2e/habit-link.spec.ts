@@ -39,14 +39,7 @@ test('a habit’s reminder opens it in its list, or in Habits when it is in none
   await tap(own);
   await expect(detail.getByTestId('habit-title')).toHaveText('Read');
   await expect(a).toHaveURL(/\/routines$/);
-  await ctx.close();
-});
-
-test('the Habits page says what it is under its title', async ({ browser }) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-habits-subtitle-${Date.now()}`);
-  await a.getByTestId('tool-habits').click();
+  // The Habits page says what it is under its title.
   await expect(a.getByTestId('habits-subtitle')).toHaveText('All your routines in one view');
   await ctx.close();
 });

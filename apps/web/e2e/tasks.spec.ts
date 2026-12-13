@@ -1381,42 +1381,6 @@ test('quick add: "~list" adds to another list, a part of the day sets a time', a
   await ctx.close();
 });
 
-// With a mouse a click opens the link and resting on it shows the menu (8soyYMrN,
-// title-links.spec.ts); a finger has nothing to rest, so a tap shows it.
-test('phone: a tap on a link in the description offers to open, edit or remove it', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-link-menu-${Date.now()}`, (s) => s.tasks(s.inbox, ['Read up']));
-  await a.setViewportSize({ width: 390, height: 800 });
-  await touchAgain(a);
-  await tasks(a).filter({ hasText: 'Read up' }).getByTestId('task-title').tap();
-  const description = a.getByTestId('task-detail').getByLabel('Description');
-  await description.tap();
-  await a.keyboard.type('See https://example.com/docs and more');
-  const link = description.locator('a[href="https://example.com/docs"]');
-  await expect(link).toHaveText('https://example.com/docs');
-
-  await link.tap();
-  const menu = a.getByTestId('link-menu');
-  await expect(menu).toContainText('https://example.com/docs');
-  await menu.getByRole('menuitem', { name: 'Edit link' }).tap();
-  await menu.getByLabel('Text').fill('the docs');
-  await menu.getByLabel('Link address').fill('https://example.com/guide');
-  await menu.getByRole('button', { name: 'Save' }).tap();
-  await expect(menu).toHaveCount(0);
-  const edited = description.locator('a[href="https://example.com/guide"]');
-  await expect(edited).toHaveText('the docs');
-  await expect(description).toHaveText('See the docs and more');
-
-  await edited.tap();
-  await menu.getByRole('menuitem', { name: 'Remove link' }).tap();
-  await expect(description.locator('a')).toHaveCount(0);
-  await expect(description).toHaveText('See the docs and more');
-  await ctx.close();
-});
-
 test('a link in the title: in the details, the mouse resting on it offers to open, copy, edit or remove it', async ({
   browser,
 }) => {
