@@ -23,6 +23,7 @@ import {
   WrongPasskeyError,
   newDeviceLinkKey,
   deviceLinkKeyHash,
+  deviceLinkSecret,
   sealForDevice,
   openFromDevice,
   WrongDeviceLinkError,
@@ -331,6 +332,30 @@ describe('device link', () => {
     // A server that hands out a key of its own: its hash isn't the QR code's.
     const server = await newDeviceLinkKey();
     await expect(sealForDevice(mk, 'link-1', server.publicKey, hash)).rejects.toThrow(
+      WrongDeviceLinkError,
+    );
+  });
+
+  it("opens only what was sealed with the QR code's secret, which the server never has (v3)", async () => {
+    const mk = await generateKey();
+    const device = await newDeviceLinkKey();
+    const secret = await deviceLinkSecret();
+    expect(secret).toMatch(/^[\w-]{22}$/);
+    const hash = await deviceLinkKeyHash(device.publicKey);
+    const sealed = await sealForDevice(mk, 'link-1', device.publicKey, hash, secret);
+    expect(await openFromDevice(sealed, 'link-1', device, secret)).toEqual(mk);
+    // The server has the device's public key, so it can seal a key of its own to it: without the
+    // secret (or with another), the device refuses it.
+    const own = await generateKey();
+    for (const s of [undefined, await deviceLinkSecret()]) {
+      const forged = await sealForDevice(own, 'link-1', device.publicKey, undefined, s);
+      await expect(openFromDevice(forged, 'link-1', device, secret)).rejects.toThrow(
+        WrongDeviceLinkError,
+      );
+    }
+    // Nor does a sealing with the secret open without it.
+    await expect(openFromDevice(sealed, 'link-1', device)).rejects.toThrow(WrongDeviceLinkError);
+    await expect(sealForDevice(mk, 'link-1', device.publicKey, hash, 'short')).rejects.toThrow(
       WrongDeviceLinkError,
     );
   });

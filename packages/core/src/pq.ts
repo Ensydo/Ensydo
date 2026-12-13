@@ -84,32 +84,71 @@ export async function deviceLinkKeyHash(publicKey: string): Promise<string> {
   );
 }
 
-const DEVICE_LINK_LABEL = 'ensydo device link v2';
+/** v3: with the QR code's secret (deviceLinkSecret); v2: without (the app's browser sign-in). */
+const deviceLinkLabel = (secret: Uint8Array | null) =>
+  secret ? 'ensydo device link v3' : 'ensydo device link v2';
 
-/** The key the master key is sealed under: the KEM's secret, bound to the link and the exchange. */
+/** Bytes of the secret a device link's QR code carries next to the key's hash. */
+const DEVICE_LINK_SECRET_BYTES = 16;
+
+/**
+ * A secret for the QR code (base64url, 22 characters): the code carries it in its fragment, so the
+ * server never has it, and the master key is sealed under it too. Without it the server, which
+ * has the new device's public key, could seal a master key of its own to it.
+ */
+export async function deviceLinkSecret(): Promise<string> {
+  const s = await sodium();
+  return s.to_base64(s.randombytes_buf(DEVICE_LINK_SECRET_BYTES));
+}
+
+function linkSecretBytes(s: Sodium, secret: string | undefined): Uint8Array | null {
+  if (secret === undefined) return null;
+  let bytes: Uint8Array;
+  try {
+    bytes = s.from_base64(secret);
+  } catch {
+    throw new errors.WrongDeviceLinkError();
+  }
+  if (bytes.length !== DEVICE_LINK_SECRET_BYTES) throw new errors.WrongDeviceLinkError();
+  return bytes;
+}
+
+/**
+ * The key the master key is sealed under: the KEM's secret, bound to the link and the exchange,
+ * and the QR code's secret when there is one.
+ */
 const deviceLinkKey = (
-  s: Awaited<ReturnType<typeof sodium>>,
+  s: Sodium,
   linkId: string,
   shared: Uint8Array,
   cipherText: Uint8Array,
   publicKey: Uint8Array,
+  secret: Uint8Array | null,
 ) =>
   s.crypto_generichash(
     KEY_BYTES,
-    concat(utf8(`${DEVICE_LINK_LABEL}\0${linkId}\0`), shared, cipherText, publicKey),
+    concat(
+      utf8(`${deviceLinkLabel(secret)}\0${linkId}\0`),
+      shared,
+      cipherText,
+      publicKey,
+      secret ?? new Uint8Array(),
+    ),
     null,
   );
 
 /**
  * The master key for the device whose link key is `publicKey` (base64url, from the server), base64:
  * X-Wing ciphertext ‖ nonce ‖ XChaCha20-Poly1305(master key). With `keyHash` (from the QR code) the
- * key must match it, else WrongDeviceLinkError.
+ * key must match it, else WrongDeviceLinkError; with `secret` (the QR code's, deviceLinkSecret)
+ * only a device that has it opens it.
  */
 export async function sealForDevice(
   masterKey: Uint8Array,
   linkId: string,
   publicKey: string,
   keyHash?: string,
+  secret?: string,
 ): Promise<string> {
   const [s, kem] = await Promise.all([sodium(), xwing()]);
   let pk: Uint8Array;
@@ -121,11 +160,12 @@ export async function sealForDevice(
   if (pk.length !== KEM_PUBLIC_KEY_BYTES) throw new errors.WrongDeviceLinkError();
   if (keyHash !== undefined && (await deviceLinkKeyHash(publicKey)) !== keyHash)
     throw new errors.WrongDeviceLinkError();
+  const linkSecret = linkSecretBytes(s, secret);
   const { cipherText, sharedSecret } = kem.encapsulate(pk);
-  const key = deviceLinkKey(s, linkId, sharedSecret, cipherText, pk);
+  const key = deviceLinkKey(s, linkId, sharedSecret, cipherText, pk, linkSecret);
   try {
     const nonce = s.randombytes_buf(s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-    const aad = utf8(`${DEVICE_LINK_LABEL}\0${linkId}`);
+    const aad = utf8(`${deviceLinkLabel(linkSecret)}\0${linkId}`);
     const box = s.crypto_aead_xchacha20poly1305_ietf_encrypt(masterKey, aad, null, nonce, key);
     return await toBase64(concat(cipherText, nonce, box));
   } finally {
@@ -134,11 +174,15 @@ export async function sealForDevice(
   }
 }
 
-/** Opens sealForDevice's output; throws WrongDeviceLinkError if it isn't for this link and key. */
+/**
+ * Opens sealForDevice's output; throws WrongDeviceLinkError if it isn't for this link, key and
+ * secret (sealed with the same one, or both without).
+ */
 export async function openFromDevice(
   sealed: string,
   linkId: string,
   key: { publicKey: string; secretKey: Uint8Array },
+  secret?: string,
 ): Promise<Uint8Array> {
   const [s, kem] = await Promise.all([sodium(), xwing()]);
   const n = s.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
@@ -148,13 +192,14 @@ export async function openFromDevice(
     const bytes = await fromBase64(sealed);
     if (bytes.length !== KEM_CIPHERTEXT_BYTES + n + KEY_BYTES + 16)
       throw new errors.WrongDeviceLinkError();
+    const linkSecret = linkSecretBytes(s, secret);
     const cipherText = bytes.slice(0, KEM_CIPHERTEXT_BYTES);
     shared = kem.decapsulate(cipherText, key.secretKey);
-    boxKey = deviceLinkKey(s, linkId, shared, cipherText, s.from_base64(key.publicKey));
+    boxKey = deviceLinkKey(s, linkId, shared, cipherText, s.from_base64(key.publicKey), linkSecret);
     return s.crypto_aead_xchacha20poly1305_ietf_decrypt(
       null,
       bytes.slice(KEM_CIPHERTEXT_BYTES + n),
-      utf8(`${DEVICE_LINK_LABEL}\0${linkId}`),
+      utf8(`${deviceLinkLabel(linkSecret)}\0${linkId}`),
       bytes.slice(KEM_CIPHERTEXT_BYTES, KEM_CIPHERTEXT_BYTES + n),
       boxKey,
     );
