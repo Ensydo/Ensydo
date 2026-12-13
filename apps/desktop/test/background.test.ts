@@ -7,10 +7,15 @@ import {
   backgroundRequestArgs,
   commandLine,
   isHexColor,
+  isShortcut,
+  moveShortcut,
   PAGE_COLORS,
   parsePortalVersion,
   portalVersionArgs,
+  quickAddKeys,
   setAutostart,
+  SHORTCUT,
+  type ShortcutApi,
   shortcutKind,
   startFlags,
   windowBackground,
@@ -83,6 +88,117 @@ describe('the shortcut', () => {
     ]);
     expect(parsePortalVersion('(<uint32 1>,)\n')).toBe(1);
     expect(parsePortalVersion('')).toBe(0);
+  });
+});
+
+describe('changing the quick-add shortcut (xBNvsl1f)', () => {
+  /** globalShortcut with `taken` keys another app has */
+  const fake = (taken: string[] = []) => {
+    const held = new Set<string>();
+    const api: ShortcutApi = {
+      register: (keys) => {
+        if (taken.includes(keys) || held.has(keys)) return false;
+        held.add(keys);
+        return true;
+      },
+      unregister: (keys) => void held.delete(keys),
+    };
+    return { api, held };
+  };
+
+  it('takes keys with Ctrl, Alt, Super or Command, never ones that are typed', () => {
+    for (const keys of [
+      'Alt+Shift+A',
+      'Ctrl+Alt+Space',
+      'Super+F5',
+      'Shift+Command+K',
+      'Ctrl+/',
+      'Alt+Up',
+    ])
+      expect(isShortcut(keys), keys).toBe(true);
+    for (const keys of [
+      'A',
+      'Shift+A',
+      'Ctrl',
+      'Ctrl+Alt',
+      'Shift+Alt+A', // not in Electron's order
+      'Ctrl+Ctrl+A',
+      'Ctrl+Hyper+A',
+      'Ctrl+a',
+      'Ctrl+Enter',
+      'Ctrl+F25',
+      'Ctrl+A+B',
+      'Ctrl++',
+      '',
+      `Ctrl+${'A'.repeat(70)}`,
+      null,
+      42,
+    ])
+      expect(isShortcut(keys), String(keys)).toBe(false);
+  });
+
+  it('reads the saved keys, the default until changed, none when turned off', () => {
+    expect(quickAddKeys({})).toBe(SHORTCUT);
+    expect(quickAddKeys({ quickAddKeys: 'Ctrl+Alt+K' })).toBe('Ctrl+Alt+K');
+    expect(quickAddKeys({ quickAddKeys: 'Ctrl+Alt+K', quickAddOff: true })).toBeNull();
+    // Hand-edited into something Electron can't take: the default.
+    expect(quickAddKeys({ quickAddKeys: 'K' })).toBe(SHORTCUT);
+  });
+
+  it('moves to the new keys right away and lets the old ones go', () => {
+    const { api, held } = fake();
+    const on = moveShortcut(api, { keys: null, registered: false }, SHORTCUT);
+    expect(on).toEqual({ keys: SHORTCUT, registered: true, taken: false });
+    expect(moveShortcut(api, on, 'Ctrl+Alt+K')).toEqual({
+      keys: 'Ctrl+Alt+K',
+      registered: true,
+      taken: false,
+    });
+    expect([...held]).toEqual(['Ctrl+Alt+K']);
+  });
+
+  it('keeps the old keys when another app has the new ones', () => {
+    const { api, held } = fake(['Ctrl+Alt+T']);
+    const on = moveShortcut(api, { keys: null, registered: false }, SHORTCUT);
+    expect(moveShortcut(api, on, 'Ctrl+Alt+T')).toEqual({
+      keys: SHORTCUT,
+      registered: true,
+      taken: true,
+    });
+    expect([...held]).toEqual([SHORTCUT]);
+  });
+
+  it('turns on with taken keys as taken, so Settings asks for others', () => {
+    const { api, held } = fake([SHORTCUT]);
+    const start = moveShortcut(api, { keys: null, registered: false }, SHORTCUT);
+    expect(start).toEqual({ keys: SHORTCUT, registered: false, taken: true });
+    // Then free ones: taken, with nothing to let go.
+    expect(moveShortcut(api, start, 'Ctrl+Alt+K')).toEqual({
+      keys: 'Ctrl+Alt+K',
+      registered: true,
+      taken: false,
+    });
+    expect([...held]).toEqual(['Ctrl+Alt+K']);
+  });
+
+  it('turns off: the keys are free again', () => {
+    const { api, held } = fake();
+    const on = moveShortcut(api, { keys: null, registered: false }, 'Ctrl+Alt+K');
+    expect(moveShortcut(api, on, null)).toEqual({ keys: null, registered: false, taken: false });
+    expect(held.size).toBe(0);
+  });
+
+  it('counts an error from Electron (keys it rejects) as taken', () => {
+    const api: ShortcutApi = {
+      register: () => {
+        throw new Error('conversion failure');
+      },
+      unregister: () => undefined,
+    };
+    expect(moveShortcut(api, { keys: null, registered: false }, SHORTCUT)).toMatchObject({
+      registered: false,
+      taken: true,
+    });
   });
 });
 

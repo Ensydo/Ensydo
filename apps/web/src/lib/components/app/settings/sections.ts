@@ -1,5 +1,6 @@
 import Info from '@lucide/svelte/icons/info';
 import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+import Monitor from '@lucide/svelte/icons/monitor';
 import Download from '@lucide/svelte/icons/download';
 import Archive from '@lucide/svelte/icons/archive';
 import Bell from '@lucide/svelte/icons/bell';
@@ -24,6 +25,7 @@ import { app } from '#lib/app.svelte.js';
 import { billing } from '#lib/billing.svelte.js';
 import { askFlag } from '#lib/dev-flags.svelte.js';
 import { languageChoice, m } from '#lib/i18n.js';
+import { isDesktop } from '#lib/native/platform.js';
 import type { NotificationState } from '#lib/notifications.js';
 import { prefs } from '#lib/prefs.svelte.js';
 import { sendFeedback } from '#lib/send-feedback.svelte.js';
@@ -111,6 +113,15 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
         ? ''
         : (languages().find((l) => l.value === language)?.label ?? '');
     },
+  },
+  {
+    // What only the desktop app does (xBNvsl1f): quick add from any app, the background.
+    id: 'desktop',
+    label: () => m.settings_desktop(),
+    icon: Monitor,
+    group: 'app',
+    visible: () => isDesktop,
+    desc: () => m.settings_desktop_desc(),
   },
   {
     id: 'appearance',

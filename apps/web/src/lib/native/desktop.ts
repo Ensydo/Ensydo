@@ -26,6 +26,12 @@ export interface DesktopBridge {
    * through the server. Older builds of the app lack it.
    */
   fetchCalendar?(url: string, cached?: CalendarValidators): Promise<CalendarFetch>;
+  /**
+   * Other keys for quick add (Electron's accelerator, native/desktop-keys.ts), or null to turn it
+   * off: registered and saved right away. Null when refused (the command or the portal decides
+   * here); `taken` when another app has the keys (the old ones stay). Older builds lack it.
+   */
+  setQuickAdd?(keys: string | null): Promise<(DesktopInfo & { taken: boolean }) | null>;
   /** Starts the app at login (hidden) or not; false when the OS refused. */
   setAutostart(on: boolean): Promise<boolean>;
   /** Shows the main window. */
@@ -82,10 +88,14 @@ export interface DesktopInfo {
    * command: only the command, for the desktop's keyboard settings.
    */
   shortcut: 'global' | 'portal' | 'command';
-  /** The shortcut was taken (false: another app has it, or the portal refused) */
+  /** The shortcut was taken (false: another app has it, the portal refused, or it's off) */
   registered: boolean;
-  /** Electron's accelerator, like "Alt+Shift+A" */
+  /** The shortcut is on (Settings › Desktop app turns it off). Older builds lack it. */
+  on?: boolean;
+  /** Electron's accelerator, like "Alt+Shift+A": the saved keys, also while it's off */
   accelerator: string;
+  /** The keys it has until changed. Older builds lack it. */
+  defaultAccelerator?: string;
   /** The command that opens the quick-add window */
   command: string;
   autostart: boolean;

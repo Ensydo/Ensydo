@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('ensydoDesktop', {
   /** The shortcut, the start at login and the like, for Settings. */
   info: (): Promise<unknown> => ipcRenderer.invoke('desktop-info'),
   setAutostart: (on: boolean): Promise<boolean> => ipcRenderer.invoke('set-autostart', on),
+  /** Other keys for quick add, or null to turn it off: taken right away and saved. */
+  setQuickAdd: (keys: string | null): Promise<unknown> => ipcRenderer.invoke('set-quick-add', keys),
   showApp: (): Promise<void> => ipcRenderer.invoke('show-app'),
   quit: (): Promise<void> => ipcRenderer.invoke('quit'),
   /** The quick-add window: out of the way (hidden, ready for the next time). */
