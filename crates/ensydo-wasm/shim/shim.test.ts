@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { setHost } from '../../../packages/core/src/host.ts';
 import { exportsOf, portName } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
@@ -109,6 +110,16 @@ describe('the shim', () => {
     expect(hlc).toBeInstanceOf(Ported);
     expect(() => hlc.extra()).toThrow('hlc.ts Hlc.extra');
     expect(() => Ported.make()).toThrow('hlc.ts Hlc.make');
+  });
+
+  it("reads the core's host: a test's setHost moves the Rust clock too", () => {
+    const Hlc = port('hlc.ts', 'Hlc', class {}) as new (device: string) => { now(): string };
+    const restore = setHost({ now: () => 1000 });
+    try {
+      expect(new Hlc('aa').now()).toBe('0000000rs000aa');
+    } finally {
+      restore();
+    }
   });
 
   it('passes data through: constants and schemas', () => {

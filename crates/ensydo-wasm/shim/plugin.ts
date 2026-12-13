@@ -22,13 +22,19 @@ const runtime = resolve(here, 'runtime.ts');
 /** Test code that isn't in a `.test.ts` file: not swapped, and what it imports is. */
 const HELPERS = [/^test-world\.ts$/, /^fuzz\.ts$/, /^sync\/storage-cases\.ts$/, /^rust-fixtures\//];
 /** Modules, or `module#export`s, that stay TS: the shell's part, or the test's stand-ins. */
-const SHELL = [/^sodium\.ts$/, /^sync\/fake-server\.ts$/, /^sync\/storage\.ts#MemoryStorage$/];
+const SHELL = [
+  /^host\.ts$/,
+  /^sodium\.ts$/,
+  /^sync\/fake-server\.ts$/,
+  /^sync\/storage\.ts#MemoryStorage$/,
+];
 
 /**
  * Test files whose subject stays TS (SHELL) or that only write fixtures: not run on the shim, and
  * not counted in its pass share.
  */
 export const NOT_KERNEL_TESTS = [
+  'host.test.ts',
   'sync/fake-server.test.ts',
   'sync/storage.test.ts',
   'rust-fixtures.test.ts',
