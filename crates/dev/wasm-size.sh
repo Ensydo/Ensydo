@@ -7,6 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 budgets=${BUDGET_FILE:-wasm-budget.txt}
 target=wasm32-unknown-unknown
+# Where cargo builds (CARGO_TARGET_DIR may move it).
+dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
 fail=0
 table='| probe | raw | gzip | budget (gzip) |\n|---|---:|---:|---:|\n'
 while read -r probe budget; do
@@ -14,7 +16,7 @@ while read -r probe budget; do
   crate=${probe%%/*}
   example=${probe#*/}
   cargo build --quiet --release --target "$target" -p "$crate" --example "$example"
-  file="target/$target/release/examples/$example.wasm"
+  file="$dir/$target/release/examples/$example.wasm"
   raw=$(wc -c <"$file")
   gz=$(gzip -9 -c "$file" | wc -c)
   echo "$probe: $raw bytes, $gz gzipped (budget $budget gzipped)"

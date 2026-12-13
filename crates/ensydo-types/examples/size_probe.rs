@@ -6,6 +6,7 @@ use std::hint::black_box;
 
 use ensydo_types::payload::{Payload, parse_payload};
 use ensydo_types::protocol::{PullResponse, PushRequest};
+use ensydo_types::wire::{decode_wire, encode_wire};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let json = black_box(include_str!("../fixtures/json/payload.item-full.json"));
@@ -13,10 +14,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     black_box(serde_json::to_vec(&payload)?);
     let page =
         black_box(include_bytes!("../fixtures/msgpack/PullResponse.page.msgpack").as_slice());
-    let page: PullResponse = rmp_serde::from_slice(page)?;
-    black_box(rmp_serde::to_vec_named(&page)?);
+    let page: PullResponse = decode_wire(page)?;
+    black_box(encode_wire(&page)?);
     let push = black_box(include_bytes!("../fixtures/msgpack/PushRequest.full.msgpack").as_slice());
-    let push: PushRequest = rmp_serde::from_slice(push)?;
-    black_box(rmp_serde::to_vec_named(&push)?);
+    let push: PushRequest = decode_wire(push)?;
+    black_box(encode_wire(&push)?);
     Ok(())
 }

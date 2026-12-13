@@ -26,8 +26,10 @@ before a pull request merges, as Android unit's.
 ## The guardrails, and why
 
 Every rule is a red check, because a check is followed more reliably than prose.
-`dev/guardrails.sh` breaks each once in a throwaway crate and fails when one stays quiet, so a
-rule weakened by mistake turns CI red too.
+`dev/guardrails.sh` breaks each once in a throwaway crate (every lint below, every
+`clippy.toml` entry, each cargo-deny check, rustfmt, the fixtures and the size budget) and fails
+when one stays quiet, so a rule weakened by mistake turns CI red too. It also checks every
+crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. A new rule gets its canary there.
 
 - **No `unsafe`** (`unsafe_code = "forbid"`, and `#![forbid(unsafe_code)]` in each logic crate):
   memory safety is the point of the port. Only the thin binding crates (wasm-bindgen, UniFFI) may
@@ -47,8 +49,9 @@ rule weakened by mistake turns CI red too.
   rusqlite, openssl, ring, sodiumoxide): IO belongs to the shells. A shell or server crate that
   needs one adds itself to that crate's `wrappers`, with the reason in its pull request.
 - **Crypto** only from RustCrypto, with `zeroize` for key material and `subtle` for comparisons;
-  never our own primitives (the root AGENTS.md's crypto rule). The ban list keeps the other
-  stacks out.
+  never our own primitives. Its output must match libsodium's byte for byte (the TS apps keep
+  libsodium until they move over; [decision](../docs/decisions/rust-core-guardrails.md)). The ban
+  list keeps the other stacks (libsodium bindings, openssl, ring) out.
 - **Supply chain** (`deny.toml`): licenses compatible with AGPL-3.0-only, no known advisories or
   yanked crates, one version of each crate, crates.io only (no git dependencies), `Cargo.lock`
   committed and used (`--locked`). A new dependency goes into `[workspace.dependencies]` with a
@@ -81,10 +84,19 @@ rule weakened by mistake turns CI red too.
 - JS quirks have helpers in `ensydo-types/src/js.rs`: `JsNumber` (`1`, not `1.0`), `Num<N>` and
   `True` (literals), `Record` (a JS object as a map, key order kept), `nullable` (absent vs
   `null`), `present` (`v.unknown()` keeps a `null`). Known gaps, for the ports that need them:
-  JS's exponent formatting of very large or small numbers, lone UTF-16 surrogates in strings,
-  UTF-16 lengths (valibot's `maxLength` counts UTF-16 code units).
+  - numbers in JSON: JS writes plain digits from 1e-6 up to 1e21, serde_json uses exponents
+    earlier (`1e-6`) and writes integral values from 2^53 with `.0` (`JsNumber`'s doc);
+  - integer-like keys (`"2024"`): JS puts them first in any object it builds; Rust keeps the
+    order it read (`Record`'s doc);
+  - lone UTF-16 surrogates in strings, and UTF-16 lengths (valibot's `maxLength` counts UTF-16
+    code units).
+- Requests are typed in the form the server reads (`v.parse` output), key blobs in the PUT form:
+  the TS client and the GET answer order some keys differently (the modules' docs).
 - Parsing checks the shape only; the schemas' value checks (lengths, regexes, ranges) come with
-  the code that relies on them.
+  the code that relies on them. One leniency: a required nullable key that's missing
+  (`Due.time`) reads as `null`, where TS rejects the payload.
+- MessagePack goes through `ensydo_types::wire` (structs as maps, as `wire.ts`), never
+  `rmp_serde::to_vec` (structs as arrays, which the server refuses).
 
 ## Fixtures
 

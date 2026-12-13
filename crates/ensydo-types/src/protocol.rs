@@ -1,6 +1,8 @@
 //! The /sync messages (`packages/core/src/protocol.ts`). Their bodies are MessagePack
-//! (`packages/core/src/wire.ts`): ciphertexts travel as bytes. Requests are in their valibot
-//! schema's field order; responses in the order the server builds them
+//! (`packages/core/src/wire.ts`, [`crate::wire`]): ciphertexts travel as bytes. Requests are in
+//! the form the server reads them (`v.parse` of their schema: its field order, defaults filled
+//! in), not the TS client's (`sync/transport.ts` adds `protocol` last and may leave out empty
+//! lists); the server takes either. Responses are in the order the server builds them
 //! (`apps/server/src/sync.ts`, `apps/server/src/routes/sync.ts`).
 
 use serde::{Deserialize, Serialize};
@@ -229,7 +231,7 @@ pub struct Accepted {
     pub seq: u64,
 }
 
-/// `PushResponse`, in the order `push` (server `sync.ts`) builds it.
+/// `PushResponse`, in the order `push` (server `sync.ts`) and its route build it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushResponse {
     /// Written records.
@@ -243,12 +245,13 @@ pub struct PushResponse {
     /// Spaces whose deletion or purges this push skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<Vec<String>>,
-    /// Lists whose records this push left out because their owner's plan doesn't sync.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paused: Option<Vec<String>>,
     /// Spaces whose records would take their owner past the record quota.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full: Option<Vec<String>>,
+    /// Lists whose records this push left out because their owner's plan doesn't sync (the
+    /// route adds it after `push`'s answer, so it comes last).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Vec<String>>,
 }
 
 /// `ForgetRecordSchema`: a record under a legacy derived ID to delete for good.
