@@ -277,13 +277,100 @@ test('keeps running when the window is closed, comes back from the launcher, sta
   await expect.poll(() => existsSync(entry)).toBe(true);
   expect(readFileSync(entry, 'utf8')).toMatch(/^Exec=.* --hidden$/m);
 
-  // Settings › General says so, and turns it off.
-  await openSettings(page, 'General');
-  const group = page.getByTestId('settings-desktop');
-  await expect(group).toBeVisible();
-  await expect(group.getByTestId('settings-desktop-command')).toHaveText(info.command as string);
-  await group.getByRole('switch', { name: 'Start at login' }).click();
+  // Settings › Desktop app says so (no keys to change or turn off here), and turns it off.
+  await openSettings(page, 'Desktop app');
+  const quickAdd = page.getByTestId('desktop-quick-add');
+  await expect(quickAdd.getByTestId('settings-desktop-command')).toHaveText(info.command as string);
+  await expect(quickAdd.getByRole('switch')).toHaveCount(0);
+  await page
+    .getByTestId('desktop-background')
+    .getByRole('switch', { name: 'Start at login' })
+    .click();
   await expect.poll(() => existsSync(entry)).toBe(false);
+  await app.close();
+});
+
+test('Settings › Desktop app changes the quick-add keys right away, keeps taken ones out, turns them off, and the "?" overview lists them (xBNvsl1f)', async () => {
+  // Windows' way (the app records the keys), on a desktop that has no global keys to grab.
+  const env = { ENSYDO_DESKTOP_SHORTCUT: 'global' };
+  /** globalShortcut's stand-in: another app has Ctrl+Alt+T, other keys go through. */
+  const standIn = (app: ElectronApplication) =>
+    app.evaluate(({ globalShortcut }) => {
+      const held = new Set<string>();
+      Object.assign(globalThis, { heldKeys: held });
+      globalShortcut.register = (keys: string) => {
+        if (keys === 'Ctrl+Alt+T') return false;
+        held.add(keys);
+        return true;
+      };
+      globalShortcut.unregister = (keys: string) => void held.delete(keys);
+    });
+  const held = (app: ElectronApplication) =>
+    app.evaluate(() => [...(globalThis as unknown as { heldKeys: Set<string> }).heldKeys]);
+  const saved = () => JSON.parse(readFileSync(join(dir, 'desktop.json'), 'utf8')) as object;
+
+  let app = await launch(dir, [], env);
+  let page = await getStarted(app);
+  await standIn(app);
+  await openSettings(page, 'Desktop app');
+  let quickAdd = page.getByTestId('desktop-quick-add');
+  const keys = quickAdd.getByTestId('desktop-quick-add-keys').locator('kbd');
+  const change = quickAdd.getByTestId('desktop-quick-add-change');
+  await expect(keys).toHaveText(['Alt', 'Shift', 'A']);
+
+  // Keys another app has: refused, the old ones stay.
+  await change.click();
+  await page.keyboard.press('Control+Alt+KeyT');
+  await expect(quickAdd.getByText('Another app uses these keys')).toBeVisible();
+  await expect(keys).toHaveText(['Alt', 'Shift', 'A']);
+
+  // Free ones: taken at once and saved.
+  await change.click();
+  await page.keyboard.press('Control+Alt+KeyK');
+  await expect(keys).toHaveText(['Ctrl', 'Alt', 'K']);
+  await expect(quickAdd.getByText('Another app uses these keys')).toHaveCount(0);
+  await expect.poll(() => held(app)).toEqual(['Ctrl+Alt+K']);
+  expect(saved()).toMatchObject({ quickAddKeys: 'Ctrl+Alt+K', quickAddOff: false });
+
+  // Escape while recording only stops recording: Settings stay open, the keys as they were.
+  await change.click();
+  await page.keyboard.press('Escape');
+  await expect(change).toHaveText('Change');
+  await expect(keys).toHaveText(['Ctrl', 'Alt', 'K']);
+
+  // The keyboard overview lists them.
+  await page.keyboard.press('Escape');
+  await expect(quickAdd).toBeHidden();
+  await page.keyboard.press('?');
+  const overview = page.getByTestId('shortcuts');
+  await expect(overview.getByText('From any app')).toBeVisible();
+  await expect(
+    overview.getByRole('listitem').filter({ hasText: 'Quick add' }).locator('kbd'),
+  ).toHaveText(['Ctrl', 'Alt', 'K']);
+  await page.keyboard.press('Escape');
+
+  // Off: the keys are let go, and it stays off after a restart, with the keys kept for later.
+  await openSettings(page, 'Desktop app');
+  await quickAdd.getByRole('switch', { name: 'Quick add shortcut' }).click();
+  await expect(keys).toHaveCount(0);
+  await expect.poll(() => held(app)).toEqual([]);
+  expect(saved()).toMatchObject({ quickAddKeys: 'Ctrl+Alt+K', quickAddOff: true });
+  await app.close();
+
+  app = await launch(dir, [], env);
+  page = await app.firstWindow();
+  await standIn(app);
+  await openSettings(page, 'Desktop app');
+  quickAdd = page.getByTestId('desktop-quick-add');
+  const toggle = quickAdd.getByRole('switch', { name: 'Quick add shortcut' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(quickAdd.getByTestId('desktop-quick-add-keys').locator('kbd')).toHaveText([
+    'Ctrl',
+    'Alt',
+    'K',
+  ]);
+  await expect.poll(() => held(app)).toEqual(['Ctrl+Alt+K']);
   await app.close();
 });
 

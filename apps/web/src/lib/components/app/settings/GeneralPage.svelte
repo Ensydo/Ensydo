@@ -4,11 +4,9 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { autoHour12, autoWeekStart, formats } from '#lib/format.svelte.js';
   import { chooseLanguage, languageChoice, m, type LanguageChoice } from '#lib/i18n.js';
-  import { isDesktop } from '#lib/native/platform.js';
   import { openSite, SITE_DOWNLOADS } from '#lib/site-links.js';
   import { SWIPE_ACTIONS, type SwipeAction } from '#lib/swipe.js';
   import ExternalLink from '@lucide/svelte/icons/external-link';
-  import DesktopSettings from '../DesktopSettings.svelte';
   import { languages } from './choices.js';
   import { SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
 
@@ -92,7 +90,6 @@
     <Switch id="notes-view" bind:checked={notesViewPref.current} />
   </SettingsRow>
 </SettingsGroup>
-{#if isDesktop}<DesktopSettings />{/if}
 <!-- Swipes. Synced, so a computer can set the phone's too. -->
 <SettingsGroup title={m.settings_gestures()} note={m.settings_swipe_desc()}>
   {#each [{ id: 'swipe-right', label: m.settings_swipe_right(), pref: app.synced.swipeRight }, { id: 'swipe-left', label: m.settings_swipe_left(), pref: app.synced.swipeLeft }] as s (s.id)}

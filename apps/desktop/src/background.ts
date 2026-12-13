@@ -23,6 +23,67 @@ import { APP_ID } from './origin';
 /** The quick-add window's shortcut: Windows' own, the portal's suggestion (the user can change it there). */
 export const SHORTCUT = 'Alt+Shift+A';
 
+/** Modifiers a shortcut may have (Electron's accelerator names; Command only on macOS). */
+const MODIFIERS = ['Ctrl', 'Alt', 'Shift', 'Super', 'Command'];
+/** Keys it may end with: letters, digits, F-keys, the arrows and the like, punctuation. */
+const KEY =
+  /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete|[,./;'[\]\\`=-])$/;
+
+/**
+ * Keys the quick-add shortcut can be (Settings records them, apps/web/src/lib/native/
+ * desktop-keys.ts): modifiers in Electron's order, then one key, and at least one of Ctrl, Alt,
+ * Super or Command, so it never takes a key that's typed (Shift + A is a capital A).
+ */
+export function isShortcut(keys: unknown): keys is string {
+  if (typeof keys !== 'string' || keys.length > 64) return false;
+  const parts = keys.split('+');
+  // A '+' key would split into two empty parts: not one of the keys anyway.
+  const key = parts.pop()!;
+  if (!KEY.test(key)) return false;
+  const order = parts.map((p) => MODIFIERS.indexOf(p));
+  if (order.some((i, n) => i < 0 || (n > 0 && i <= order[n - 1]!))) return false;
+  return parts.some((p) => p !== 'Shift');
+}
+
+/** The quick-add shortcut as saved: its keys (the default until changed), off when turned off. */
+export function quickAddKeys(prefs: DesktopPrefs): string | null {
+  if (prefs.quickAddOff) return null;
+  return isShortcut(prefs.quickAddKeys) ? prefs.quickAddKeys : SHORTCUT;
+}
+
+/** globalShortcut's calls the quick-add shortcut needs (main.ts passes Electron's). */
+export interface ShortcutApi {
+  /** False (or an error) when another app has the keys, or the portal refused */
+  register(keys: string): boolean;
+  unregister(keys: string): void;
+}
+
+const tryRegister = (api: ShortcutApi, keys: string) => {
+  try {
+    return api.register(keys);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Moves the quick-add shortcut from `current` (null: off) to `next` (null: turn it off), right
+ * away. Keys another app has aren't taken: the old ones stay, if there were any (`taken`), so a
+ * change never leaves the user without the shortcut. Returns what to save and show.
+ */
+export function moveShortcut(
+  api: ShortcutApi,
+  current: { keys: string | null; registered: boolean },
+  next: string | null,
+): { keys: string | null; registered: boolean; taken: boolean } {
+  if (current.keys && current.registered) api.unregister(current.keys);
+  if (next === null) return { keys: null, registered: false, taken: false };
+  if (tryRegister(api, next)) return { keys: next, registered: true, taken: false };
+  if (current.keys && current.keys !== next)
+    return { keys: current.keys, registered: tryRegister(api, current.keys), taken: true };
+  return { keys: next, registered: false, taken: true };
+}
+
 /** Arguments the app is started with: from the shortcut command, or at login. */
 export const QUICK_ADD_ARG = '--quick-add';
 export const HIDDEN_ARG = '--hidden';
@@ -193,6 +254,10 @@ export async function setAutostart(
 
 /** The desktop app's own settings (not the web app's: they're about this computer). */
 export interface DesktopPrefs {
+  /** The quick-add shortcut's keys (Electron's accelerator), when changed from SHORTCUT */
+  quickAddKeys?: string;
+  /** The quick-add shortcut is turned off */
+  quickAddOff?: boolean;
   /** Start at login. Unset: not decided yet, so on (the first start turns it on). */
   autostart?: boolean;
   /** The daily backups' folder (src/backups.ts): unset the default one, null none (turned off). */

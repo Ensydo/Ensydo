@@ -35,6 +35,8 @@ export type SettingsPage = { page: Page } | { load: () => Promise<{ default: Pag
 export const SETTINGS_PAGES: Record<SettingsSection, SettingsPage> = {
   profile: { page: ProfilePage },
   general: { page: GeneralPage },
+  // Only in the desktop app.
+  desktop: { load: () => import('./DesktopPage.svelte') },
   appearance: { page: AppearancePage },
   notifications: { page: NotificationsPage },
   calendars: { page: CalendarSettings },

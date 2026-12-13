@@ -36,7 +36,8 @@ libasound2t64` on Debian 13). Without a display the tests run with `--ozone-plat
   Background portal in a Flatpak, else an XDG autostart entry) and the quick-add window
   (`--quick-add`, `/quick-add` in apps/web): Alt+Shift+A through `globalShortcut` on Windows and
   through the GlobalShortcuts portal on Wayland (KDE Plasma 6, GNOME 48+), else a command the user
-  binds. No X11 code path.
+  binds; Settings › Desktop app turns it off and, on Windows and macOS, changes its keys. No X11
+  code path.
 - `src/backups.ts`: the daily encrypted backups into `~/Documents/Ensydo backups` (or a folder
   picked; 7 daily + 4 weekly kept), written for the web app's `backup.ts`, and the copy of the
   data into `before-update/` in the data folder before a start with another database version.

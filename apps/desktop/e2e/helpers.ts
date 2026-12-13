@@ -33,8 +33,12 @@ export const appEnv = (userData: string) => ({
   XDG_CONFIG_HOME: join(userData, 'xdg'),
 });
 
-export function launch(userData: string, more: string[] = []): Promise<ElectronApplication> {
-  return electron.launch({ args: args(more), env: appEnv(userData) });
+export function launch(
+  userData: string,
+  more: string[] = [],
+  env: Record<string, string> = {},
+): Promise<ElectronApplication> {
+  return electron.launch({ args: args(more), env: { ...appEnv(userData), ...env } });
 }
 
 /**

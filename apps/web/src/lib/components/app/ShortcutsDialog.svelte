@@ -5,12 +5,47 @@
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { Kbd, KbdGroup } from '#lib/components/ui/kbd/index.js';
   import { TASK_KEYS } from '#lib/task-keys.js';
+  import { desktop, type DesktopInfo } from '#lib/native/desktop.js';
+  import { shortcutKeys } from '#lib/native/desktop-keys.js';
+  import { reportError } from '#lib/report.js';
 
   /** A key as shown in the menu (⇧U) as the overview's keys (Shift U) */
   const keysOf = (show: string) => (show.startsWith('⇧') ? ['Shift', show.slice(1)] : [show]);
 
+  /** The desktop app's quick-add shortcut (Settings › Desktop app), read each time this opens. */
+  let quickAdd = $state<DesktopInfo | null>(null);
+  $effect(() => {
+    if (ui.shortcuts && desktop)
+      desktop
+        .info()
+        .then((i) => (quickAdd = i))
+        .catch((err: unknown) => reportError('desktop info', err));
+  });
+
+  /** A row of the overview: its keys, or what stands in for them (keys the desktop owns). */
+  type Row = { label: string; keys: string[]; text?: string };
+
+  /**
+   * Quick add from any app, in the desktop app (xBNvsl1f): its keys where the app owns them, "chosen
+   * in your desktop" where the portal does; not when it's off, taken, or only a command to bind.
+   */
+  const anyApp = $derived.by((): Row[] => {
+    const i = quickAdd;
+    if (!i || i.on === false || !i.registered) return [];
+    if (i.shortcut === 'global')
+      return [
+        { label: m.settings_desktop_shortcut(), keys: shortcutKeys(i.accelerator, i.platform) },
+      ];
+    if (i.shortcut === 'portal')
+      return [
+        { label: m.settings_desktop_shortcut(), keys: [], text: m.settings_desktop_keys_portal() },
+      ];
+    return [];
+  });
+
   /** The keyboard shortcuts the app has (those in `WindowShortcuts`, the sidebar and the task's fields). */
-  const groups = $derived([
+  const groups = $derived<{ title: string; rows: Row[] }[]>([
+    ...(anyApp.length ? [{ title: m.shortcuts_any_app(), rows: anyApp }] : []),
     {
       title: m.shortcuts_general(),
       rows: [
@@ -89,9 +124,13 @@
           {#each group.rows as row (row.label + row.keys.join())}
             <li class="flex items-center justify-between gap-4 py-1.5">
               <span>{row.label}</span>
-              <KbdGroup class="shrink-0">
-                {#each row.keys as key (key)}<Kbd>{key}</Kbd>{/each}
-              </KbdGroup>
+              {#if row.text}
+                <span class="text-muted-foreground text-meta shrink-0">{row.text}</span>
+              {:else}
+                <KbdGroup class="shrink-0">
+                  {#each row.keys as key (key)}<Kbd>{key}</Kbd>{/each}
+                </KbdGroup>
+              {/if}
             </li>
           {/each}
         </ul>

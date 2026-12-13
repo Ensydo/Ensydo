@@ -90,6 +90,12 @@ so the next round starts from it.
 
 Options the reviewer picked; later rounds on the same screen start from them.
 
+- **Desktop app settings** (xBNvsl1f, option A of its options lab; `/settings/desktop`): a
+  "Desktop app" tab under App, listed only in the desktop app, with two groups: Quick add (an on
+  switch, the keys as key caps with Change and Reset where the app owns them, the command where
+  the desktop does) and In the background (Start at login, Quit). Why: everything only this app
+  does sits in one findable place, and General stays as it is.
+
 - **Phone Browse card's heights and drag** (Cf39MnzJ, option A of its options lab): opens at
   half; follows the finger up to tall, then the swipe scrolls its lists; down: lists back to their
   top, the card to half, then closed. Why: the thumb keeps its place, and swiping down never

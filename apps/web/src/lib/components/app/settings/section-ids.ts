@@ -2,6 +2,7 @@
 export const SETTINGS_SECTION_IDS = [
   'profile',
   'general',
+  'desktop',
   'appearance',
   'notifications',
   'ai',

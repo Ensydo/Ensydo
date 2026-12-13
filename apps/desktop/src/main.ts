@@ -21,7 +21,10 @@ import { join } from 'node:path';
 import {
   commandLine,
   isHexColor,
+  isShortcut,
+  moveShortcut,
   portalVersion,
+  quickAddKeys,
   QUICK_ADD_ARG,
   readPrefs,
   savePrefs,
@@ -125,7 +128,13 @@ const env: Env = {
   appPath: app.isPackaged ? null : __filename,
 };
 const prefsFile = () => join(app.getPath('userData'), 'desktop.json');
-let shortcut: { kind: ShortcutKind; registered: boolean } = { kind: 'command', registered: false };
+/** The quick-add shortcut: how it works here, its keys (null: turned off), whether it's taken. */
+let shortcut: { kind: ShortcutKind; keys: string | null; registered: boolean } = {
+  kind: 'command',
+  keys: null,
+  registered: false,
+};
+let shortcutReady: Promise<void> = Promise.resolve();
 let updates: { outOfSight: () => void } | null = null;
 /** The login in the system browser that the app waits for (loopback.ts): one at a time. */
 let login: LoginListener | null = null;
@@ -210,14 +219,26 @@ function start() {
   );
   ipcMain.handle('desktop-info', async (event) => {
     if (!isAppUrl(event.senderFrame?.url)) return null;
-    return {
-      shortcut: shortcut.kind,
-      registered: shortcut.registered,
-      accelerator: SHORTCUT,
-      command: commandLine(env, [QUICK_ADD_ARG]),
-      autostart: readPrefs(prefsFile()).autostart !== false,
-      platform: process.platform,
-    };
+    await shortcutReady;
+    return desktopInfo();
+  });
+  // Settings › Desktop app: other keys for quick add, or none (off). Taken at once and saved.
+  ipcMain.handle('set-quick-add', async (event, keys: unknown) => {
+    if (!isAppUrl(event.senderFrame?.url) || (keys !== null && !isShortcut(keys))) return null;
+    await shortcutReady;
+    // The command works without a shortcut, and the portal's keys are the desktop's to change.
+    if (
+      shortcut.kind === 'command' ||
+      (shortcut.kind === 'portal' && keys !== null && keys !== SHORTCUT)
+    )
+      return null;
+    const moved = moveShortcut(shortcuts, shortcut, keys);
+    shortcut = { kind: shortcut.kind, keys: moved.keys, registered: moved.registered };
+    updatePrefs(prefsFile(), {
+      quickAddOff: moved.keys === null,
+      quickAddKeys: moved.keys ?? readPrefs(prefsFile()).quickAddKeys,
+    });
+    return { ...desktopInfo(), taken: moved.taken };
   });
   ipcMain.handle('set-autostart', async (event, on: unknown) => {
     if (!isAppUrl(event.senderFrame?.url) || typeof on !== 'boolean') return false;
@@ -286,7 +307,7 @@ function start() {
   createWindow(!flags.hidden && !flags.quickAdd && !hiddenOnce);
   if (flags.quickAdd) openQuickAdd();
   createTray();
-  void registerShortcut();
+  shortcutReady = registerShortcut();
   // Not decided yet: on, so the shortcut works after the next login too (Settings turns it off).
   if (readPrefs(prefsFile()).autostart === undefined) void autostart(true);
   void checkForUpdates();
@@ -453,17 +474,40 @@ async function autostart(on: boolean): Promise<boolean> {
  * to confirm or pick another key. Without it Settings shows the command to bind instead.
  */
 async function registerShortcut() {
-  const kind = shortcutKind(
-    process.platform,
-    await portalVersion(env, 'org.freedesktop.portal.GlobalShortcuts'),
-  );
-  shortcut = { kind, registered: false };
-  if (kind === 'command') return;
-  try {
-    shortcut.registered = globalShortcut.register(SHORTCUT, openQuickAdd);
-  } catch {
-    // Taken, or the portal refused: the command still works.
-  }
+  const kind =
+    // Tests, on a desktop without the portal: Windows' way, with a stand-in for globalShortcut.
+    process.env.ENSYDO_DESKTOP_SHORTCUT === 'global'
+      ? 'global'
+      : shortcutKind(
+          process.platform,
+          await portalVersion(env, 'org.freedesktop.portal.GlobalShortcuts'),
+        );
+  const keys = kind === 'command' ? null : quickAddKeys(readPrefs(prefsFile()));
+  // Taken, or the portal refused: Settings says so, and the command still works.
+  const { registered } = moveShortcut(shortcuts, { keys: null, registered: false }, keys);
+  shortcut = { kind, keys, registered };
+}
+
+/** Electron's globalShortcut, every key opening quick add. */
+const shortcuts = {
+  register: (keys: string) => globalShortcut.register(keys, openQuickAdd),
+  unregister: (keys: string) => globalShortcut.unregister(keys),
+};
+
+/** The shortcut, the start at login and the like, for Settings (apps/web native/desktop.ts). */
+function desktopInfo() {
+  const prefs = readPrefs(prefsFile());
+  return {
+    shortcut: shortcut.kind,
+    registered: shortcut.registered,
+    // What's in use, even if saving it failed; the saved keys while it's off.
+    on: shortcut.kind === 'command' ? !prefs.quickAddOff : shortcut.keys !== null,
+    accelerator: shortcut.keys ?? quickAddKeys({ ...prefs, quickAddOff: false })!,
+    defaultAccelerator: SHORTCUT,
+    command: commandLine(env, [QUICK_ADD_ARG]),
+    autostart: prefs.autostart !== false,
+    platform: process.platform,
+  };
 }
 
 /** The app's mark without its tile (the tile leaves it tiny at tray size), from the web build. */
