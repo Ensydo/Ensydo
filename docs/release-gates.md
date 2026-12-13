@@ -74,8 +74,8 @@ same key skips the tests, once main has their Gradle and pnpm caches.
   names only workflows that run nothing but nights).
 - `nightly.yml`: the fuzz (property) tests with thousands of cases, the sync simulation with many
   seeds, and the Flatpak's check in GNOME and KDE
-  ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run opens an issue
-  labelled `nightly-red`.
+  ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run shows in
+  Actions only; it opens no GitHub issue.
 - A red nightly is a release blocker found early: fix it first. A red night (scheduled, or
   dispatched on main) of a workflow named in the repo variable `NIGHTLY_HOLDS` holds back every commit it ran on.
 

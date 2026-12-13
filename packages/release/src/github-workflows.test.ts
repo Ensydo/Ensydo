@@ -82,18 +82,7 @@ function problems(text: string, file = ''): string[] {
     // Signing keys, tokens: none of it belongs in public CI. Not even GITHUB_TOKEN by
     // name: actions/checkout uses the job's read-only token by itself.
     if (SECRETS.test(code.replace(PUBLIC_SECRET, ''))) out.push('uses secrets');
-    // The one write outside the release: issues, to report a red night (nightly.yml `report`),
-    // in a job that runs none of the repo's code (no checkout, no local action), in a workflow
-    // that no push or pull request starts.
-    const clockOnly = on.length > 0 && on.every((t) => RELEASE_TRIGGERS.has(t));
-    const reporter = (job: string) =>
-      clockOnly &&
-      [...job.matchAll(/^\s*([\w-]+):\s*write\b/gm)].every((m) => m[1] === 'issues') &&
-      !/uses:\s*(actions\/checkout@|\.\/)/.test(job);
-    const at = code.search(/^jobs:\s*$/m);
-    const head = at < 0 ? code : code.slice(0, at);
-    if (WRITE.test(head) || jobsOf(code).some((j) => WRITE.test(j) && !reporter(j)))
-      out.push('asks for a write permission');
+    if (WRITE.test(code)) out.push('asks for a write permission');
   } else {
     // The release: secrets and write permissions only in jobs of the `release` environment, which
     // only main may use (its deployment branch rule), never for the whole workflow.
@@ -315,15 +304,10 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
 });
 
 describe('the nightly', () => {
-  // GitHub mails a red scheduled run only to whoever last changed the schedule.
-  it('reports a red night as an issue, after every other job', () => {
+  // A red night shows in Actions only; internal issues live in Ensydo (dnAEqMwU).
+  it('opens no GitHub issues', () => {
     const code = read('nightly.yml').replace(/^\s*#.*$/gm, '');
-    const jobs = jobsOf(code).map((j) => j.trim().split(':')[0]!);
-    const report = jobsOf(code).find((j) => j.startsWith('  report:'))!;
-    expect(report).toMatch(/^ {4}if: \$\{\{ failure\(\) \}\}$/m);
-    const needs = /^ {4}needs: \[(.*)\]$/m.exec(report)![1]!.split(', ');
-    expect(needs.sort()).toEqual(jobs.filter((j) => j !== 'report').sort());
-    expect(report).toMatch(/--label nightly-red/);
+    expect(code).not.toMatch(/\bgh issue\b|issues:\s*write/);
   });
 });
 
@@ -456,36 +440,16 @@ jobs:
     expect(bad('permissions:\n  contents: read\n', '')).toHaveLength(1);
     expect(bad('  contents: read\n', '  contents: read\n  packages: write\n')).toHaveLength(2);
   });
-  it('a write permission, except issues in a code-free job of a scheduled workflow', () => {
-    const report = (on: string, steps: string) =>
+  it('a write permission, also in a job of a scheduled workflow', () => {
+    const write = (on: string) =>
       problems(
         good
           .replace('on: push', on)
           .replace('    steps:\n', `    permissions:\n      issues: write\n    steps:\n`)
-          .replace(/ {6}- uses: actions\/checkout@.*\n/, steps),
+          .replace(/ {6}- uses: actions\/checkout@.*\n/, ''),
       );
-    expect(report('on: [schedule, workflow_dispatch]', '')).toEqual([]);
-    expect(report('on: push', '')).toEqual(['asks for a write permission']);
-    expect(
-      report(
-        'on: schedule',
-        '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n',
-      ),
-    ).toEqual(['asks for a write permission']);
-    expect(report('on: schedule', '      - uses: ./.github/actions/stack\n')).toEqual([
-      'asks for a write permission',
-    ]);
-    expect(
-      problems(
-        good
-          .replace('on: push', 'on: schedule')
-          .replace(/ {6}- uses: actions\/checkout@.*\n/, '')
-          .replace(
-            '    steps:\n',
-            '    permissions:\n      issues: write\n      contents: write\n    steps:\n',
-          ),
-      ),
-    ).toEqual(['asks for a write permission']);
+    expect(write('on: push')).toEqual(['asks for a write permission']);
+    expect(write('on: [schedule, workflow_dispatch]')).toEqual(['asks for a write permission']);
   });
   it('a self-hosted runner', () => {
     expect(bad('runs-on: ubuntu-latest', 'runs-on: self-hosted')).toHaveLength(1);
