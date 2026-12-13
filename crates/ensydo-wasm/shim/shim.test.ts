@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { setHost } from '../../../packages/core/src/host.ts';
+import { MemoryStorage } from '../../../packages/core/src/sync/storage.ts';
 import { exportsOf, portName } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
@@ -69,11 +70,11 @@ describe('the shim', () => {
       }
     }
     const fn = port('sync/engine.ts', 'applyPush', () => 1) as () => number;
-    const cls = port('sync/engine.ts', 'SyncEngine', Engine) as typeof Engine;
+    const cls = port('sync/engine.ts', 'Engine', Engine) as typeof Engine;
     expect(() => fn()).toThrow(NotPorted);
     expect(() => fn()).toThrow('Not ported to Rust yet: sync/engine.ts applyPush');
     expect(() => new cls()).toThrow(NotPorted);
-    expect(() => cls.create()).toThrow('sync/engine.ts SyncEngine.create');
+    expect(() => cls.create()).toThrow('sync/engine.ts Engine.create');
     // What tools look for on any value stays undefined: a stub isn't a promise.
     expect((cls as unknown as { then?: unknown }).then).toBeUndefined();
   });
@@ -113,6 +114,51 @@ describe('the shim', () => {
     expect(hlc).toBeInstanceOf(Ported);
     expect(() => hlc.extra()).toThrow('hlc.ts Hlc.extra');
     expect(() => Ported.make()).toThrow('hlc.ts Hlc.make');
+  });
+
+  it('wraps what a static method makes, so a partly ported instance names what it lacks', async () => {
+    class Engine {
+      static async create() {
+        return new Engine();
+      }
+      get locked() {
+        return true;
+      }
+      kemIdentity() {
+        return 1;
+      }
+    }
+    const Ported = port('sync/engine.ts', 'SyncEngine', Engine) as typeof Engine;
+    const transport = { pull: () => Promise.reject(new Error('offline')), push: () => 0 };
+    const create = Ported.create as unknown as (opts: object) => Promise<Engine>;
+    const engine = await create({ storage: new MemoryStorage(), transport, userId: 'u' });
+    expect(engine).toBeInstanceOf(Ported);
+    expect(engine.locked).toBe(true);
+    expect(() => engine.kemIdentity()).toThrow('sync/engine.ts SyncEngine.kemIdentity');
+  });
+
+  it("rejects with the storage's own error object, also with two failing at once", async () => {
+    class Engine {
+      static async create() {
+        return new Engine();
+      }
+      async pulledAll() {
+        return false;
+      }
+    }
+    const Ported = port('sync/engine.ts', 'SyncEngine', Engine) as typeof Engine;
+    const transport = { pull: () => Promise.reject(new Error('offline')), push: () => 0 };
+    const storage = new MemoryStorage();
+    const create = Ported.create as unknown as (opts: object) => Promise<Engine>;
+    const [a, b] = await Promise.all([1, 2].map(() => create({ storage, transport, userId: 'u' })));
+    const failures = [new Error('disk full'), new Error('disk full')];
+    let n = 0;
+    storage.getMeta = () => Promise.reject(failures[n++]);
+    const [ra, rb] = await Promise.allSettled([a.pulledAll(), b.pulledAll()]);
+    expect(ra).toEqual({ status: 'rejected', reason: failures[0] });
+    expect(rb).toEqual({ status: 'rejected', reason: failures[1] });
+    expect((ra as PromiseRejectedResult).reason).toBe(failures[0]);
+    expect((rb as PromiseRejectedResult).reason).toBe(failures[1]);
   });
 
   it("reads the core's host: a test's setHost moves the Rust clock too", () => {

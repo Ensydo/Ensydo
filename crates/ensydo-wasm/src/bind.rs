@@ -10,3 +10,5 @@ mod merge;
 mod moved;
 mod record_crypto;
 mod rekey;
+mod schema;
+mod sync;

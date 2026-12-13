@@ -172,7 +172,10 @@ there's none yet. That's the target for every port, from day one.
   schemas pass through as data, so a few tests pass with nothing ported; so do the core's
   error classes (a port throws the core's own class, which `toThrow(X)` checks). An object of
   functions is swapped function by function (`<module>__<export>_<key>`). A WASM class that lacks
-  some of the TS class's methods throws NotPorted for those, so a class can be ported in steps.
+  some of the TS class's methods throws NotPorted for those (also on an instance a static method
+  like `SyncEngine.create` returns), so a class can be ported in steps. The sync engine's JS
+  callbacks (storage, transport, `onStatus`…) are adapters in `bind/sync.rs`; what they throw
+  reaches the caller as the same JS object.
   `SHELL` lists what stays TS because the shell does it in the end (the fake server,
   `MemoryStorage`, loading libsodium, `encoding.ts`'s UTF-8 and byte arrays).
 - `ensydo-wasm` is a binding crate, but `forbid(unsafe_code)` holds for it too: what wasm-bindgen

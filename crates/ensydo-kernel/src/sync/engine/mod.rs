@@ -20,6 +20,10 @@
 //!   [`Shell::rejoin_moved`](crate::sync::shell::Shell).
 
 mod backup;
+
+pub use backup::{
+    BackupInfo, BackupRecord, BackupRecords, BackupSpace, RestoreOptions, RestoreResult,
+};
 mod deletions;
 mod keyring;
 mod pull;

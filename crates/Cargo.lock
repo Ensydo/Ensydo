@@ -296,6 +296,7 @@ version = "0.0.0"
 dependencies = [
  "ensydo-kernel",
  "ensydo-types",
+ "indexmap",
  "js-sys",
  "serde",
  "serde-wasm-bindgen",

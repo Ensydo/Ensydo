@@ -147,3 +147,18 @@ pub fn json_in(value: &JsValue) -> Result<serde_json::Value, JsValue> {
 pub fn json_out(value: &serde_json::Value) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&ensydo_kernel::js::stringify(value))
 }
+
+/// An error of the core's class `name`, constructed with `arg` as TS constructs it (a plain
+/// `Error` with `fallback` for an unknown name).
+pub fn error_with(name: &str, arg: &JsValue, fallback: &str) -> JsValue {
+    let class = ERRORS.with(|e| {
+        let classes = e.borrow();
+        js_sys::Reflect::get(classes.as_ref()?, &name.into())
+            .ok()?
+            .dyn_into::<js_sys::Function>()
+            .ok()
+    });
+    class
+        .and_then(|class| js_sys::Reflect::construct(&class, &js_sys::Array::of1(arg)).ok())
+        .unwrap_or_else(|| js_sys::Error::new(fallback).into())
+}
