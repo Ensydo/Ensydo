@@ -660,9 +660,10 @@ fn randomness_comes_from_the_seed_and_is_never_traced() {
         let as_json = serde_json::to_string(&bytes.to_vec()).unwrap();
         let inner = as_json.trim_start_matches('[').trim_end_matches(']');
         assert!(!trace.contains(inner), "in the trace");
+        // The message doesn't print `debug`: a failure would show the secrets.
         assert!(
             !debug.contains(&format!("{}, {}", bytes[0], bytes[1])),
-            "in Debug: {debug}"
+            "in Debug"
         );
     }
 }
