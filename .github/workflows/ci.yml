@@ -98,9 +98,12 @@ jobs:
     outputs:
       pr_run: ${{ steps.same.outputs.pr_run }}
     steps:
+      # The whole history: the group's or the push's commit range for the metadata check.
       - name: Checkout code
         if: github.event_name == 'merge_group' || github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Node
         if: github.event_name == 'merge_group' || github.event_name == 'push'
@@ -115,6 +118,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: node packages/release/src/cli.ts same-tree
+
+      # The same files, but not the same commits: the queue rebases a group onto main, which sets
+      # their committer, so a passed pull request run never saw these authors and committers. Their
+      # metadata is checked here on every group and push, reused or not (dev/public-check); a hit
+      # fails reuse, and with it gate. (The messages don't change, `check` saw them.)
+      - name: Commit metadata
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.merge_group.head_sha }}
+          # The maintainers' patterns of the private setup (public-check.ts). Read by node, never
+          # printed.
+          PUBLIC_CHECK_PATTERNS: ${{ secrets.PUBLIC_CHECK_PATTERNS }}
+        run: |
+          if [ -n "$BASE" ]; then range="$BASE..$HEAD"
+          elif git rev-parse -q --verify "$BEFORE^{commit}" >/dev/null; then range="$BEFORE..$GITHUB_SHA"
+          else range="$GITHUB_SHA^!"; fi
+          node packages/release/src/public-check.ts --commits "$range"
 
   # main's push that `reuse` skipped: no checks, only the caches pull requests read from main, each
   # only when main has no entry for it yet (packages/release src/cache-warm.ts). Pull requests' and

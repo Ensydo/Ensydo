@@ -226,6 +226,26 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
   });
 
+  // aR7xX5FE: reuse vouches for the files, not the commits: the queue's rebase sets a new committer
+  // that no pull request run saw. reuse itself checks the group's (and the push's) authors and
+  // committers, every time, so a hit fails it and gate, also when every other job skips.
+  it('a reused merge group still checks its own commits’ metadata', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    const reuse = jobsOf(code).find((j) => j.startsWith('  reuse:')) ?? '';
+    const step = reuse.split(/^ {6}- /m).find((s) => s.includes('public-check.ts --commits'));
+    expect(step).toBeTruthy();
+    expect(step).not.toMatch(/steps\.same|pr_run/);
+    expect(step).toMatch(/^ {10}BASE: \$\{\{ github\.event\.merge_group\.base_sha \}\}$/m);
+    expect(step).toMatch(/^ {10}HEAD: \$\{\{ github\.event\.merge_group\.head_sha \}\}$/m);
+    expect(step).toMatch(/range="\$BASE\.\.\$HEAD"/);
+    expect(step).toMatch(
+      /^ {10}PUBLIC_CHECK_PATTERNS: \$\{\{ secrets\.PUBLIC_CHECK_PATTERNS \}\}$/m,
+    );
+    expect(step).toMatch(/node packages\/release\/src\/public-check\.ts --commits "\$range"$/m);
+    // The range's base must be in the checkout.
+    expect(reuse).toMatch(/uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 0$/m);
+  });
+
   // A0PReBJ8: a skipped push still writes the caches pull requests read from main, under the keys
   // the jobs read them by, and only on a skipped push (other refs' caches nothing reads again).
   it('main’s skipped push warms the caches pull requests read, under their keys', () => {

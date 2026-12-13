@@ -39,7 +39,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   group's `reuse` job (`packages/release/src/same-tree.ts`) looks for it: when the group's tree is
   the same and that marker's run is this pull request's latest head, from this repo, completed and
   green, every other job skips and `gate` passes on it. A different tree (main moved on), a fork,
-  an older head or a run that went red afterwards runs the full plan.
+  an older head or a run that went red afterwards runs the full plan. The commits themselves are
+  never taken from that run: the queue's rebase gives them a new committer, so `reuse` always runs
+  `public-check --commits` on the group's (and main's push's) range, and a hit fails `gate`.
 - **The e2e test image** (`dev/e2e.Dockerfile`) is built once per run by the `test-image` job and
   handed to the e2e, screenshots, motion, perf and coverage jobs as an artifact.
 - **Shards split by measured time.** Every full run (`full`, the nightly) writes `e2e-timings.json`
