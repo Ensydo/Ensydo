@@ -259,3 +259,95 @@ pub async fn canonical_id<L: ListIdKeys>(
         None => NotRekeyed,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// Runs a future that never waits (the map's lookups don't).
+    fn now<F: Future>(f: F) -> F::Output {
+        let mut cx = Context::from_waker(Waker::noop());
+        match pin!(f).poll(&mut cx) {
+            Poll::Ready(out) => out,
+            Poll::Pending => panic!("waited"),
+        }
+    }
+
+    fn obj(v: Value) -> Obj {
+        match v {
+            Value::Object(o) => o,
+            _ => panic!("not an object"),
+        }
+    }
+
+    #[test]
+    fn tells_id_generations_as_ts() {
+        let legacy = "00000000-0000-8000-8000-000000000000";
+        let keyed = "00000000-0000-8000-e000-000000000000";
+        let random = "00000000-0000-4000-8000-000000000000";
+        assert!(is_legacy_derived_id(legacy) && !is_old_keyed_id(legacy));
+        assert!(is_old_keyed_id(keyed) && !is_legacy_derived_id(keyed));
+        assert!(!is_old_derived_id(random));
+        // `id[19] ?? ''`: '' is in every string, so a short ID with an 8 at 14 counts as both.
+        assert!(is_legacy_derived_id("00000000-0000-8") && is_old_keyed_id("00000000-0000-8"));
+        assert!(!is_old_derived_id("00000000-0000"));
+        assert!(!is_old_derived_id(""));
+    }
+
+    #[test]
+    fn may_need_rekey_as_ts() {
+        let legacy = "00000000-0000-8000-8000-000000000000";
+        let random = "00000000-0000-4000-8000-000000000000";
+        let task = obj(json!({"type": "item"}));
+        let member = obj(json!({"type": "member"}));
+        let untyped = obj(json!({"type": ""}));
+        assert!(may_need_rekey(legacy, Some(&task)));
+        assert!(!may_need_rekey(random, Some(&task)));
+        assert!(may_need_rekey(random, Some(&member)));
+        // `!!type`: none, or '', is no.
+        assert!(!may_need_rekey(legacy, None));
+        assert!(!may_need_rekey(legacy, Some(&untyped)));
+    }
+
+    #[test]
+    fn seen_marks_move_or_go_by_epoch() {
+        let id_key = [1u8; 32];
+        let old_id_key = [2u8; 32];
+        let personal = "11111111-1111-4111-8111-111111111111";
+        let space = "22222222-2222-4222-8222-222222222222";
+        let keys = ListKeyMap::default();
+        let ctx = |epoch| RekeyContext {
+            personal_space: personal,
+            id_key: &id_key,
+            old_id_key: &old_id_key,
+            epoch,
+            list_keys: &keys,
+        };
+        let seen = obj(json!({"type": "seen", "fields": {"space": space}}));
+        let old = old_keyed_record_ids::seen(&old_id_key, space, Some("e1")).unwrap();
+        assert_eq!(
+            now(canonical_id(&ctx(Some("e1")), personal, &old, &seen)).unwrap(),
+            CanonicalId::To(record_ids::seen(&id_key, space, Some("e1")).unwrap())
+        );
+        assert_eq!(
+            now(canonical_id(&ctx(Some("e2")), personal, &old, &seen)).unwrap(),
+            CanonicalId::Drop
+        );
+        let legacy = legacy_record_ids::seen(personal, space, None).unwrap();
+        assert_eq!(
+            now(canonical_id(&ctx(None), personal, &legacy, &seen)).unwrap(),
+            CanonicalId::To(record_ids::seen(&id_key, space, None).unwrap())
+        );
+        // A list's member record, with no ID key for the list: stays.
+        let member = obj(json!({"type": "member", "fields": {"user": personal}}));
+        assert_eq!(
+            now(canonical_id(&ctx(None), space, &legacy, &member)).unwrap(),
+            CanonicalId::NotRekeyed
+        );
+    }
+}

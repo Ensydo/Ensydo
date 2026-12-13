@@ -22,9 +22,13 @@ use crate::sync::transport::{Transport, TransportError};
 use crate::sync::trash_mark::{trash_mark, trash_parent_id};
 
 /// `isOldDerivedId`: a derived record ID of an earlier generation (UUIDv8 with variant bits 10
-/// or 111: `isLegacyDerivedId`, `isOldKeyedId`).
+/// or 111: `isLegacyDerivedId`, `isOldKeyedId`). Indexed by UTF-16 unit as JS's `id[n]`; an ID
+/// too short for a 20th unit counts too, as TS's `'89ab'.includes(id[19] ?? '')` (`''` is in
+/// every string).
 fn is_old_derived_id(id: &str) -> bool {
-    id.chars().nth(14) == Some('8') && id.chars().nth(19).is_some_and(|c| "89abef".contains(c))
+    let unit = |n: usize| id.encode_utf16().nth(n);
+    unit(14) == Some(u16::from(b'8'))
+        && unit(19).is_none_or(|c| "89abef".encode_utf16().any(|v| v == c))
 }
 
 /// What `pushTargets` returns: which spaces a push may send dirty records of.
@@ -325,22 +329,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if !newest.contains_key(&r.space_id) {
             let key_id = self.current_key_id(&r.space_id).await?;
             let on_server = match &key_id {
-                Some(key_id) => self.key_on_server(key_id).await?,
-                None => false,
+                Some(key_id) if !key_id.is_empty() => self.key_on_server(key_id).await?,
+                _ => false,
             };
             newest.insert(r.space_id.clone(), key_id.filter(|_| on_server));
         }
-        let Some(key_id) = newest.get(&r.space_id).cloned().flatten() else {
+        // `!keyId`: none, or an empty one.
+        let Some(key_id) = newest
+            .get(&r.space_id)
+            .cloned()
+            .flatten()
+            .filter(|k| !k.is_empty())
+        else {
             return Ok(r.key_id.clone());
         };
-        let newest_version = parse_key_id(&key_id)
-            .map(|(_, version)| version)
-            .ok_or_else(|| EngineError::Other("Invalid key ID".into()))?;
+        // The newest one is parsed only when the record's own is of this space, as TS's `&&`
+        // (where `parseKeyId(keyId)!.version` throws a TypeError on an ID that isn't one).
         if let Some((space, version)) = parse_key_id(&r.key_id)
             && space == r.space_id
-            && version >= newest_version
         {
-            return Ok(r.key_id.clone());
+            let newest_version = parse_key_id(&key_id)
+                .map(|(_, version)| version)
+                .ok_or_else(|| EngineError::Other("Invalid key ID".into()))?;
+            if version >= newest_version {
+                return Ok(r.key_id.clone());
+            }
         }
         Ok(key_id)
     }
@@ -428,17 +441,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let ids: Vec<String> = seqs.keys().cloned().collect();
         self.storage
             .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
-                let (record, pushed) = sent.get(id)?;
-                let cur = cur?;
+                let (Some((record, pushed)), Some(cur), Some(seq)) =
+                    (sent.get(id), cur, seqs.get(id).copied())
+                else {
+                    return Ok(None);
+                };
                 let unchanged = cur.rev == pushed.rev;
-                Some(LocalRecord {
+                Ok(Some(LocalRecord {
                     // The key it went out under (pushKeyId), which the server's copy has now
                     key_id: record.key_id.clone(),
-                    seq: seqs.get(id).copied()?,
+                    seq,
                     synced: bases.get(id).cloned().flatten(),
                     dirty: if unchanged { false } else { cur.dirty },
                     ..cur
-                })
+                }))
             })
             .await?;
         self.base_moved_on(&seqs).await?;
@@ -493,5 +509,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .collect()
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_old_derived_id;
+
+    #[test]
+    fn old_derived_ids_as_ts() {
+        assert!(is_old_derived_id("00000000-0000-8000-8000-000000000000"));
+        assert!(is_old_derived_id("00000000-0000-8000-f000-000000000000"));
+        assert!(!is_old_derived_id("00000000-0000-8000-c000-000000000000"));
+        assert!(!is_old_derived_id("00000000-0000-4000-8000-000000000000"));
+        // No 20th character: `'89ab'.includes(undefined ?? '')` is true in TS.
+        assert!(is_old_derived_id("00000000-0000-8"));
+        assert!(!is_old_derived_id("00000000-0000-"));
     }
 }
