@@ -318,7 +318,7 @@ remains possible, and the shells' boundary doesn't change.
 
 ## What isn't decided here
 
-- **The sync engine:** recommended above, decided by the orchestrator or the user.
+- **The sync engine:** (b), decided by the orchestrator 2026-12-13, spike pending (its own task).
 - **The HLC** moves into the core with the sync engine. Until then the shell passes the stamp,
   and saving the clock (`saveClock`) stays with the shell's engine that made it.
 - **Starting up**: keys, device and lock state come in through an event of their own with the
