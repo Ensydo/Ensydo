@@ -41,7 +41,7 @@ pub struct ServerRecord {
     /// The server's sequence number of this version.
     pub seq: u64,
     /// The encrypted payload (`record-crypto.ts`).
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "crate::parts::bytes")]
     pub ciphertext: Vec<u8>,
     /// In the trash, as the server noted it; older servers don't send it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,7 +179,7 @@ pub struct PushRecord {
     /// `"master"` or `"<space id>:<version>"`.
     pub key_id: String,
     /// The encrypted payload.
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "crate::parts::bytes")]
     pub ciphertext: Vec<u8>,
     /// seq of the version this one was merged on top of; 0 for a new record.
     pub base_seq: u64,

@@ -20,6 +20,9 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 - `ensydo-trial/`, `ensydo-trial-wasm/`, `ensydo-trial-uniffi/`: the core-pattern trial and its
   web and Kotlin shells ([ADR 001](docs/adr-001-core-pattern.md)); tests only, removed once
   gate 1 decides. `dev/trial-wasm.sh` and `dev/trial-kotlin.sh` run their shell tests, `dev/trial-bench.mjs` times them.
+- `ensydo-core/`: the core ([its pattern](docs/core-pattern.md)): features as state machines,
+  storage and sync as requests with ids, JSON plus one byte buffer at the boundary
+  (`ensydo-types` `parts`).
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
