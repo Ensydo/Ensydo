@@ -247,50 +247,49 @@ test("phone: the header's ⋯ is a menu under it, its Add a page of it; a sectio
   await ctx.close();
 });
 
-test("phone: a long press on a task's checkbox opens its Done / Won't do as a sheet", async ({
-  browser,
-}) => {
+test("phone: a task's checkbox held and the selection's ⋯ open sheets", async ({ browser }) => {
   const { ctx, a } = await phone(browser);
-  const row = tasks(a).filter({ hasText: 'Loose end' });
-  const box = row.getByRole('checkbox');
-  await expect(box).toBeVisible();
-  await behavesLikeASheet(a, () => hold(a, box, 700), 'task-menu');
+  await test.step("phone: a long press on a task's checkbox opens its Done / Won't do as a sheet", async () => {
+    const row = tasks(a).filter({ hasText: 'Loose end' });
+    const box = row.getByRole('checkbox');
+    await expect(box).toBeVisible();
+    await behavesLikeASheet(a, () => hold(a, box, 700), 'task-menu');
 
-  // Its title is the task's; a pick closes it and does it.
-  await hold(a, box, 700);
-  const sheet = a.getByTestId('task-menu');
-  await expect(sheet.getByRole('heading')).toHaveText('Loose end');
-  await sheet.getByTestId('close-wontdo').tap();
-  await expect(sheet).toHaveCount(0);
-  await expect(row).toHaveCount(0);
-  await expect.poll(() => layers(a)).toBe(0);
-  await ctx.close();
-});
+    // Its title is the task's; a pick closes it and does it.
+    await hold(a, box, 700);
+    const sheet = a.getByTestId('task-menu');
+    await expect(sheet.getByRole('heading')).toHaveText('Loose end');
+    await sheet.getByTestId('close-wontdo').tap();
+    await expect(sheet).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+  });
 
-test('phone: the selection’s ⋯ is a sheet that swipes down to close, Priority a sheet over it', async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser);
-  const bar = a.getByTestId('batch-bar');
-  await holdToSelect(a, tasks(a).filter({ hasText: 'Loose end' }).getByTestId('task-title'));
-  await expect(bar.getByTestId('batch-count')).toHaveText('1');
-  await behavesLikeASheet(a, () => bar.getByTestId('batch-more').tap(), 'batch-more-sheet');
-  // None of those let go of the selection.
-  await expect(bar.getByTestId('batch-count')).toHaveText('1');
+  await test.step('phone: the selection’s ⋯ is a sheet that swipes down to close, Priority a sheet over it', async () => {
+    // (Another task: Loose end is gone.)
+    const other = tasks(a).filter({ hasText: 'Backlog 2' });
+    const bar = a.getByTestId('batch-bar');
+    await holdToSelect(a, other.getByTestId('task-title'));
+    await expect(bar.getByTestId('batch-count')).toHaveText('1');
+    await behavesLikeASheet(a, () => bar.getByTestId('batch-more').tap(), 'batch-more-sheet');
+    // None of those let go of the selection.
+    await expect(bar.getByTestId('batch-count')).toHaveText('1');
 
-  await bar.getByTestId('batch-more').tap();
-  await a.getByTestId('batch-priority').tap();
-  const sheets = a.locator('[data-sheet][data-state=open]');
-  await expect(sheets).toHaveCount(2);
-  await shot(a, 'batch-priority-sheet');
-  await a.goBack();
-  await expect(sheets).toHaveCount(1);
-  await a.getByTestId('batch-priority').tap();
-  await a.getByRole('menuitem', { name: 'High' }).tap();
-  await expect(sheets).toHaveCount(0);
-  await expect(
-    tasks(a).filter({ hasText: 'Loose end' }).getByRole('checkbox', { name: 'Mark as done' }),
-  ).toHaveAttribute('data-priority', '3');
+    await bar.getByTestId('batch-more').tap();
+    await a.getByTestId('batch-priority').tap();
+    const sheets = a.locator('[data-sheet][data-state=open]');
+    await expect(sheets).toHaveCount(2);
+    await shot(a, 'batch-priority-sheet');
+    await a.goBack();
+    await expect(sheets).toHaveCount(1);
+    await a.getByTestId('batch-priority').tap();
+    await a.getByRole('menuitem', { name: 'High' }).tap();
+    await expect(sheets).toHaveCount(0);
+    await expect(other.getByRole('checkbox', { name: 'Mark as done' })).toHaveAttribute(
+      'data-priority',
+      '3',
+    );
+  });
   await ctx.close();
 });
 

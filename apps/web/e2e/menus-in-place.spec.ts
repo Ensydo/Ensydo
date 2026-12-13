@@ -44,73 +44,75 @@ async function under(page: Page, menu: Locator, button: Locator) {
   await expect(menu).toBeInViewport({ ratio: 1 });
 }
 
-test('a phone menu opens under its button, its pages in its place; a tap beside only closes it', async ({
+test("phone menus in place: a button's under it, a task's ⋯ a sheet with Tags over it", async ({
   browser,
 }) => {
   const { ctx, a } = await phone(browser);
-  const more = headerMore(a);
-  await more.tap();
-  const menu = a.getByTestId('list-sheet');
-  await expect(menu).toHaveAttribute('data-in-place', '');
-  await under(a, menu, more);
-  // Narrower than the screen: a menu, not a sheet
-  expect((await box(menu)).width).toBeLessThan(a.viewportSize()!.width - 60);
+  await test.step('a phone menu opens under its button, its pages in its place; a tap beside only closes it', async () => {
+    const more = headerMore(a);
+    await more.tap();
+    const menu = a.getByTestId('list-sheet');
+    await expect(menu).toHaveAttribute('data-in-place', '');
+    await under(a, menu, more);
+    // Narrower than the screen: a menu, not a sheet
+    expect((await box(menu)).width).toBeLessThan(a.viewportSize()!.width - 60);
 
-  // Copy & export turns the menu to its page, with a back row, where it was
-  await a.getByTestId('list-sheet-copies').tap();
-  await expect(a.getByTestId('list-sheet-back')).toBeVisible();
-  await expect(menu.getByTestId('list-sheet-duplicate')).toBeVisible();
-  await under(a, menu, more);
-  await a.getByTestId('list-sheet-back').tap();
-  await expect(a.getByTestId('list-sheet-copies')).toBeVisible();
+    // Copy & export turns the menu to its page, with a back row, where it was
+    await a.getByTestId('list-sheet-copies').tap();
+    await expect(a.getByTestId('list-sheet-back')).toBeVisible();
+    await expect(menu.getByTestId('list-sheet-duplicate')).toBeVisible();
+    await under(a, menu, more);
+    await a.getByTestId('list-sheet-back').tap();
+    await expect(a.getByTestId('list-sheet-copies')).toBeVisible();
 
-  // A tap on a row beside it closes it, and doesn't open the row
-  // (At its place: Playwright won't tap what's covered, and the menu's shade covers the row)
-  const row = await box(tasks(a).filter({ hasText: 'Other end' }).getByTestId('task-title'));
-  await a.touchscreen.tap(row.x + 10, row.y + row.height / 2);
-  await expect(menu).toHaveCount(0);
-  await expect(a.locator(`[data-testid="task-detail"]${NOT_WARM}`)).toHaveCount(0);
+    // A tap on a row beside it closes it, and doesn't open the row
+    // (At its place: Playwright won't tap what's covered, and the menu's shade covers the row)
+    const row = await box(tasks(a).filter({ hasText: 'Other end' }).getByTestId('task-title'));
+    await a.touchscreen.tap(row.x + 10, row.y + row.height / 2);
+    await expect(menu).toHaveCount(0);
+    await expect(a.locator(`[data-testid="task-detail"]${NOT_WARM}`)).toHaveCount(0);
 
-  // A filter chip's the same: under the chip, Back closes it
-  const chip = a.getByTestId('tags-filter');
-  await chip.tap();
-  const tags = a.getByTestId('tags-filter-sheet');
-  await expect(tags).toHaveAttribute('data-in-place', '');
-  await under(a, tags, chip);
-  await a.goBack();
-  await expect(tags).toHaveCount(0);
+    // A filter chip's the same: under the chip, Back closes it
+    const chip = a.getByTestId('tags-filter');
+    await chip.tap();
+    const tags = a.getByTestId('tags-filter-sheet');
+    await expect(tags).toHaveAttribute('data-in-place', '');
+    await under(a, tags, chip);
+    await a.goBack();
+    await expect(tags).toHaveCount(0);
+  });
+
+  await test.step("a task's ⋯ is a sheet, and its Tags opens over it: closing Tags is back at ⋯", async () => {
+    await tasks(a).filter({ hasText: 'Loose end' }).getByTestId('task-title').tap();
+    const detail = a.locator(`[data-testid="task-detail"]${NOT_WARM}`);
+    await detail.getByTestId('detail-more').tap();
+    const more = a.getByTestId('more-sheet');
+    await expect(more).toBeVisible();
+    await expect(more).not.toHaveAttribute('data-in-place', '');
+    // It doesn't scroll sideways (J4Z80KOe: its hairline above More was wider than the sheet).
+    expect(await sidewaysScrollers(more)).toEqual([]);
+    await a.getByTestId('more-tags').tap();
+    const tags = a.getByTestId('tag-sheet');
+    await expect(tags).toBeVisible();
+    await expect(more).toBeVisible();
+    await a.goBack();
+    await expect(tags).toHaveCount(0);
+    await expect(more).toBeVisible();
+  });
   await ctx.close();
 });
 
-test("a task's ⋯ is a sheet, and its Tags opens over it: closing Tags is back at ⋯", async ({
-  browser,
-}) => {
-  const { ctx, a } = await phone(browser);
-  await tasks(a).filter({ hasText: 'Loose end' }).getByTestId('task-title').tap();
-  const detail = a.locator(`[data-testid="task-detail"]${NOT_WARM}`);
-  await detail.getByTestId('detail-more').tap();
-  const more = a.getByTestId('more-sheet');
-  await expect(more).toBeVisible();
-  await expect(more).not.toHaveAttribute('data-in-place', '');
-  // It doesn't scroll sideways (J4Z80KOe: its hairline above More was wider than the sheet).
-  expect(await sidewaysScrollers(more)).toEqual([]);
-  await a.getByTestId('more-tags').tap();
-  const tags = a.getByTestId('tag-sheet');
-  await expect(tags).toBeVisible();
-  await expect(more).toBeVisible();
-  await a.goBack();
-  await expect(tags).toHaveCount(0);
-  await expect(more).toBeVisible();
-  await ctx.close();
-});
-
-test('Share opens with all of it in sight, not half open', async ({ browser }) => {
-  const { ctx, a } = await phone(browser);
-  await headerMore(a).tap();
-  await a.getByTestId('list-sheet-share').tap();
-  const share = a.getByTestId('share-dialog');
-  await expect(share).toBeVisible();
-  // Once it has slid in, its last row is in sight
-  await expect(share.locator('[data-sheet-scroll] > *').last()).toBeInViewport({ ratio: 1 });
-  await ctx.close();
-});
+test(
+  'Share opens with all of it in sight, not half open',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await phone(browser);
+    await headerMore(a).tap();
+    await a.getByTestId('list-sheet-share').tap();
+    const share = a.getByTestId('share-dialog');
+    await expect(share).toBeVisible();
+    // Once it has slid in, its last row is in sight
+    await expect(share.locator('[data-sheet-scroll] > *').last()).toBeInViewport({ ratio: 1 });
+    await ctx.close();
+  },
+);

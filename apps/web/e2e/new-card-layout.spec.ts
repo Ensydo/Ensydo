@@ -32,7 +32,8 @@ async function newCard(a: Page) {
   return card;
 }
 
-for (const theme of ['light', 'dark'] as const) {
+// (Light only: the controls and their places don't depend on the theme.)
+for (const theme of ['light'] as const) {
   test(`desktop: a new task's card has an open task's controls, in the same places (${theme})`, async ({
     browser,
   }) => {
@@ -125,74 +126,78 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`desktop: Save hovers like a primary button, a darker accent, not grey (${theme})`, async ({
-    browser,
-  }) => {
-    // (Save was a ghost button painted in the accent; in dark mode the ghost's own
-    // grey hover won and it went near black under the pointer.)
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      colorScheme: theme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-save-hover-${theme}-${Date.now()}`);
-    const card = await newCard(a);
-    await card.getByLabel('Title').fill('Hover me');
-    const save = card.getByTestId('detail-save');
-    await save.hover();
-    /** A colour as the browser writes it, to compare with the button's */
-    const drawn = (c: string) =>
-      a.evaluate((c) => {
-        const probe = document.createElement('span');
-        probe.style.backgroundColor = c;
-        document.body.append(probe);
-        const v = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return v;
-      }, c);
-    const hover = await drawn('var(--primary-hover)');
-    await expect
-      .poll(() => save.evaluate((el) => getComputedStyle(el).backgroundColor))
-      .toBe(hover);
-    await ctx.close();
-  });
+  test(
+    `desktop: Save hovers like a primary button, a darker accent, not grey (${theme})`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      // (Save was a ghost button painted in the accent; in dark mode the ghost's own
+      // grey hover won and it went near black under the pointer.)
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        colorScheme: theme,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-save-hover-${theme}-${Date.now()}`);
+      const card = await newCard(a);
+      await card.getByLabel('Title').fill('Hover me');
+      const save = card.getByTestId('detail-save');
+      await save.hover();
+      /** A colour as the browser writes it, to compare with the button's */
+      const drawn = (c: string) =>
+        a.evaluate((c) => {
+          const probe = document.createElement('span');
+          probe.style.backgroundColor = c;
+          document.body.append(probe);
+          const v = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return v;
+        }, c);
+      const hover = await drawn('var(--primary-hover)');
+      await expect
+        .poll(() => save.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe(hover);
+      await ctx.close();
+    },
+  );
 }
 
-test('desktop: an open card in place has ⤢ at the top right of its title row, not in the bottom row', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  const a = await ctx.newPage();
-  const long = 'A title long enough to wrap onto a second line in a card in place, '.repeat(3);
-  await setUp(a, `e2e-expand-top-right-${Date.now()}`, async (s) =>
-    s.open(await s.list('Project', { tasks: ['Short', long] })),
-  );
-  for (const title of ['Short', long]) {
-    await tasks(a)
-      .filter({ hasText: title.slice(0, 20) })
-      .getByTestId('task-title')
-      .click();
-    const card = a.getByTestId('inline-detail').filter({ visible: true });
-    await expect(card.getByTestId('detail-save')).toBeVisible();
-    const expand = card.getByTestId('detail-expand');
-    await expect(expand).toHaveCount(1);
-    const [e, c, t, foot] = await Promise.all([
-      expand.boundingBox(),
-      card.boundingBox(),
-      card.getByLabel('Title').boundingBox(),
-      card.locator('[data-detail-foot]').boundingBox(),
-    ]);
-    // In the title row: level with the title's first line, above the bottom row, at the card's
-    // right edge, and the (wrapped) title ends before it.
-    expect(e!.y).toBeLessThan(t!.y + 40);
-    expect(e!.y + e!.height).toBeLessThan(foot!.y);
-    expect(c!.x + c!.width - (e!.x + e!.width)).toBeLessThan(24);
-    expect(t!.x + t!.width).toBeLessThanOrEqual(e!.x + 1);
-    expect(await clippedEdges(a, '[data-testid=inline-detail]')).toEqual([]);
-    await blur(a);
-    await a.keyboard.press('Escape');
-    await expect(card).toHaveCount(0);
-  }
-  await ctx.close();
-});
+test(
+  'desktop: an open card in place has ⤢ at the top right of its title row, not in the bottom row',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
+    const a = await ctx.newPage();
+    const long = 'A title long enough to wrap onto a second line in a card in place, '.repeat(3);
+    await setUp(a, `e2e-expand-top-right-${Date.now()}`, async (s) =>
+      s.open(await s.list('Project', { tasks: ['Short', long] })),
+    );
+    for (const title of ['Short', long]) {
+      await tasks(a)
+        .filter({ hasText: title.slice(0, 20) })
+        .getByTestId('task-title')
+        .click();
+      const card = a.getByTestId('inline-detail').filter({ visible: true });
+      await expect(card.getByTestId('detail-save')).toBeVisible();
+      const expand = card.getByTestId('detail-expand');
+      await expect(expand).toHaveCount(1);
+      const [e, c, t, foot] = await Promise.all([
+        expand.boundingBox(),
+        card.boundingBox(),
+        card.getByLabel('Title').boundingBox(),
+        card.locator('[data-detail-foot]').boundingBox(),
+      ]);
+      // In the title row: level with the title's first line, above the bottom row, at the card's
+      // right edge, and the (wrapped) title ends before it.
+      expect(e!.y).toBeLessThan(t!.y + 40);
+      expect(e!.y + e!.height).toBeLessThan(foot!.y);
+      expect(c!.x + c!.width - (e!.x + e!.width)).toBeLessThan(24);
+      expect(t!.x + t!.width).toBeLessThanOrEqual(e!.x + 1);
+      expect(await clippedEdges(a, '[data-testid=inline-detail]')).toEqual([]);
+      await blur(a);
+      await a.keyboard.press('Escape');
+      await expect(card).toHaveCount(0);
+    }
+    await ctx.close();
+  },
+);

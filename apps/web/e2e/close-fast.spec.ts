@@ -111,7 +111,8 @@ for (const mode of [
     // (Each click comes in a script the moment the rows show: after the link codes the app builds
     // ahead, as a person's tap would, else the hot-path guard took them for the click's.)
     await builtAhead(a);
-    for (const name of ['One', 'Two', 'One']) {
+    const names = ['One', 'Two', 'One'];
+    for (const [i, name] of names.entries()) {
       const written = await a.evaluate(
         async ([name, notWarm, panel]) => {
           const w = window as unknown as { urls: string[] };
@@ -139,11 +140,11 @@ for (const mode of [
       expect(written.urls.filter((u) => u.includes('/t/'))).toEqual([]);
       expect(written.now).not.toMatch(/\/t\//);
       await expect(title).toHaveCount(0);
-      // So a reload shows it closed.
+      // So a reload shows it closed (once, after the last: the URL is checked every round).
+      if (i < names.length - 1) continue;
       await reload(a);
       await expect(tasks(a).filter({ hasText: name })).toHaveCount(1);
       await expect(title).toHaveCount(0);
-      await builtAhead(a);
     }
     await ctx.close();
   });

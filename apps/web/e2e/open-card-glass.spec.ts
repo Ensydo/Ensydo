@@ -106,115 +106,119 @@ for (const theme of ['light', 'dark'] as const) {
   const through = (got: number[], card: number[]) =>
     Math.abs(lum(got) - lum(card)) / Math.abs((theme === 'dark' ? 255 : 0) - lum(card));
 
-  test(`phone, ${theme}: the stuck title's backdrop is the card's own surface (1zhq5Z4q)`, async ({
-    browser,
-  }) => {
-    const ctx = await phone(browser, theme);
-    await ctx.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
-    const a = await ctx.newPage();
-    await setUp(
-      a,
-      `e2e-card-glass-f-${theme}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      async (s) => {
-        s.open(await s.list('Long', { tasks: [{ title: 'Read me', body }, ...many] }));
-      },
-    );
-    await touchAgain(a);
-    await expect(a.locator('html')).toHaveAttribute('data-glass-phone', '');
-    await tasks(a).filter({ hasText: 'Read me' }).first().tap();
-    const card = a.getByTestId('inline-detail');
-    await expect(card).toBeVisible();
-    await expect(card.getByText('Line 30:')).toBeAttached();
-    await card.getByTestId('inline-scroll').evaluate((e) => (e.scrollTop = 400));
-    const line = card.getByTestId('inline-title');
-    await expect(line).toHaveAttribute('data-stuck', '');
-    await expect
-      .poll(() => line.evaluate((e) => e.getAnimations().length + getComputedStyle(e).opacity))
-      .toBe('01');
-    const lb = (await line.boundingBox())!;
-    const cb = (await card.boundingBox())!;
-    // The card's colour over the page, right of the line's text (its top padding, no text)
-    const at = { x: cb.x + cb.width - 16, y: lb.y + 4 };
-    const plain = await drawn(a, at.x, at.y);
-    // The square under the line, and under the card's top above it
-    await square(a, {
-      x: cb.x,
-      y: cb.y - 40,
-      width: cb.width,
-      height: lb.y + lb.height - cb.y + 80,
-    });
-    const inLine = await drawn(a, at.x, at.y);
-    const above = await drawn(a, at.x, cb.y + 6);
-    expect(through(above, plain), 'the card above the line hides the square').toBeLessThan(0.02);
-    // The same colour as the card above it (no band)
-    expect(
-      Math.abs(lum(inLine) - lum(above)),
-      `stuck title ${inLine} against the card above it ${above}`,
-    ).toBeLessThanOrEqual(6);
-    await ctx.close();
-  });
-
-  for (const device of ['phone', 'desktop'] as const)
-    test(`${device}, ${theme}: the card keeps its colour while it opens and closes (8hhFLhlu)`, async ({
-      browser,
-    }) => {
-      const ctx =
-        device === 'phone'
-          ? await phone(browser, theme)
-          : await browser.newContext({
-              ...withMotion,
-              viewport: { width: 1280, height: 800 },
-              colorScheme: theme,
-            });
-      await ctx.addInitScript(() => {
-        localStorage.setItem('ensydo:phone-details', '"inline"');
-        localStorage.setItem('ensydo:task-details', '"inline"');
-        // Slowed down 4 times (Settings › Animation speed): held before it's over, under load too
-        localStorage.setItem('ensydo:animation-speed', '"0.25"');
-      });
+  test(
+    `phone, ${theme}: the stuck title's backdrop is the card's own surface (1zhq5Z4q)`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await phone(browser, theme);
+      await ctx.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
       const a = await ctx.newPage();
       await setUp(
         a,
-        `e2e-card-glass-o-${device}-${theme}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        `e2e-card-glass-f-${theme}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         async (s) => {
-          s.open(await s.list('Long', { tasks: many }));
+          s.open(await s.list('Long', { tasks: [{ title: 'Read me', body }, ...many] }));
         },
       );
-      if (device === 'phone') await touchAgain(a);
-      await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-      const row = tasks(a).filter({ hasText: 'Task 5' }).first();
-      await expect(row).toBeVisible();
-      const rb = (await row.boundingBox())!;
-      const at = { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 };
-      // Only the card's surface: what it holds hidden, the square under where it opens
-      await a.addStyleTag({
-        content: '[data-float-card] > * { visibility: hidden !important; }',
+      await touchAgain(a);
+      await expect(a.locator('html')).toHaveAttribute('data-glass-phone', '');
+      await tasks(a).filter({ hasText: 'Read me' }).first().tap();
+      const card = a.getByTestId('inline-detail');
+      await expect(card).toBeVisible();
+      await expect(card.getByText('Line 30:')).toBeAttached();
+      await card.getByTestId('inline-scroll').evaluate((e) => (e.scrollTop = 400));
+      const line = card.getByTestId('inline-title');
+      await expect(line).toHaveAttribute('data-stuck', '');
+      await expect
+        .poll(() => line.evaluate((e) => e.getAnimations().length + getComputedStyle(e).opacity))
+        .toBe('01');
+      const lb = (await line.boundingBox())!;
+      const cb = (await card.boundingBox())!;
+      // The card's colour over the page, right of the line's text (its top padding, no text)
+      const at = { x: cb.x + cb.width - 16, y: lb.y + 4 };
+      const plain = await drawn(a, at.x, at.y);
+      // The square under the line, and under the card's top above it
+      await square(a, {
+        x: cb.x,
+        y: cb.y - 40,
+        width: cb.width,
+        height: lb.y + lb.height - cb.y + 80,
       });
-      await square(a, { x: rb.x + 20, y: rb.y - 60, width: rb.width - 40, height: 200 });
-      // Half way: held there to look
-      const opening = await armRide(a);
-      if (device === 'phone') await row.tap();
-      else await row.getByTestId('task-title').click();
-      const mid = await opening(at);
-      // At rest
-      await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
-      const rest = await drawn(a, at.x, at.y);
-      // The card is the same colour while it opens as at rest (8hhFLhlu: 23 off in light, 29 in
-      // dark).
+      const inLine = await drawn(a, at.x, at.y);
+      const above = await drawn(a, at.x, cb.y + 6);
+      expect(through(above, plain), 'the card above the line hides the square').toBeLessThan(0.02);
+      // The same colour as the card above it (no band)
       expect(
-        Math.abs(lum(mid) - lum(rest)),
-        `mid-ride ${mid} vs at rest ${rest}`,
-      ).toBeLessThanOrEqual(8);
-
-      // And as it closes
-      const closed = await armRide(a);
-      if (device === 'phone') await a.goBack();
-      else await a.keyboard.press('Escape');
-      const closing = await closed(at);
-      expect(
-        Math.abs(lum(closing) - lum(rest)),
-        `mid-close ${closing} vs at rest ${rest}`,
-      ).toBeLessThanOrEqual(8);
+        Math.abs(lum(inLine) - lum(above)),
+        `stuck title ${inLine} against the card above it ${above}`,
+      ).toBeLessThanOrEqual(6);
       await ctx.close();
-    });
+    },
+  );
+
+  for (const device of ['phone', 'desktop'] as const)
+    test(
+      `${device}, ${theme}: the card keeps its colour while it opens and closes (8hhFLhlu)`,
+      { tag: '@visual' },
+      async ({ browser }) => {
+        const ctx =
+          device === 'phone'
+            ? await phone(browser, theme)
+            : await browser.newContext({
+                ...withMotion,
+                viewport: { width: 1280, height: 800 },
+                colorScheme: theme,
+              });
+        await ctx.addInitScript(() => {
+          localStorage.setItem('ensydo:phone-details', '"inline"');
+          localStorage.setItem('ensydo:task-details', '"inline"');
+          // Slowed down 4 times (Settings › Animation speed): held before it's over, under load too
+          localStorage.setItem('ensydo:animation-speed', '"0.25"');
+        });
+        const a = await ctx.newPage();
+        await setUp(
+          a,
+          `e2e-card-glass-o-${device}-${theme}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          async (s) => {
+            s.open(await s.list('Long', { tasks: many }));
+          },
+        );
+        if (device === 'phone') await touchAgain(a);
+        await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+        const row = tasks(a).filter({ hasText: 'Task 5' }).first();
+        await expect(row).toBeVisible();
+        const rb = (await row.boundingBox())!;
+        const at = { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 };
+        // Only the card's surface: what it holds hidden, the square under where it opens
+        await a.addStyleTag({
+          content: '[data-float-card] > * { visibility: hidden !important; }',
+        });
+        await square(a, { x: rb.x + 20, y: rb.y - 60, width: rb.width - 40, height: 200 });
+        // Half way: held there to look
+        const opening = await armRide(a);
+        if (device === 'phone') await row.tap();
+        else await row.getByTestId('task-title').click();
+        const mid = await opening(at);
+        // At rest
+        await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
+        const rest = await drawn(a, at.x, at.y);
+        // The card is the same colour while it opens as at rest (8hhFLhlu: 23 off in light, 29 in
+        // dark).
+        expect(
+          Math.abs(lum(mid) - lum(rest)),
+          `mid-ride ${mid} vs at rest ${rest}`,
+        ).toBeLessThanOrEqual(8);
+
+        // And as it closes
+        const closed = await armRide(a);
+        if (device === 'phone') await a.goBack();
+        else await a.keyboard.press('Escape');
+        const closing = await closed(at);
+        expect(
+          Math.abs(lum(closing) - lum(rest)),
+          `mid-close ${closing} vs at rest ${rest}`,
+        ).toBeLessThanOrEqual(8);
+        await ctx.close();
+      },
+    );
 }

@@ -763,77 +763,79 @@ test('a routine hidden in the calendar stays hidden once shared into a list (iCQ
   await ctx.close();
 });
 
-test("Plan mode on the desktop: each day's heading stays in its column (booked hours, habit dots)", async ({
-  browser,
-}) => {
-  // The marketing site's week (four habits, booked days) on its Tuesday: the heading that ran
-  // into the next day's at 1440 px ("Tue 10 ●●○○Wed 11 1 h 4…").
-  const a = await (
-    await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
-  ).newPage();
-  await a.clock.install({ time: NOW });
-  await setUp(a, `e2e-calview-heads-${Date.now()}`, async (s) => {
-    await demo(s, s.engine.personalSpace);
-  });
-  // Opened on Week before (the first start opens on Month: calendar-pass.spec.ts)
-  await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"week"'));
-  await a.getByTestId('tool-calendar').click();
-  const page = a.getByTestId('calendar-page');
-  await a.keyboard.press('p');
-  await expect(a.getByTestId('calendar-tray')).toBeVisible();
-  await expect(page.getByTestId('calendar-habits').first()).toBeVisible();
-  await expect(page.getByTestId('calendar-booked').first()).toBeAttached();
-
-  /** What sticks out of a heading or overlaps the next one, as readable lines */
-  const overlaps = () =>
-    page.getByTestId('calendar-day-head').evaluateAll((heads) => {
-      const out: string[] = [];
-      const inks = heads.map((h) => {
-        const box = h.getBoundingClientRect();
-        // Everything painted in the heading: its text and dots, by their own boxes.
-        const parts = [...h.querySelectorAll<HTMLElement>('span, button')].filter(
-          (e) => !e.querySelector('span, button'),
-        );
-        let left = Infinity;
-        let right = -Infinity;
-        for (const e of parts) {
-          const r = e.getBoundingClientRect();
-          // The booked hours in full, not "1 h 4…" or squeezed to nothing.
-          if (e.dataset.testid === 'calendar-booked' && e.scrollWidth > e.clientWidth + 1)
-            out.push(`${h.textContent!.trim()}: "${e.textContent!.trim()}" cut short`);
-          if (!r.width) continue;
-          left = Math.min(left, r.left);
-          right = Math.max(right, r.right);
-          if (r.left < box.left - 0.5 || r.right > box.right + 0.5)
-            out.push(`${h.textContent!.trim()}: "${e.textContent!.trim()}" sticks out`);
-        }
-        return { left, right, text: h.textContent!.trim() };
-      });
-      for (let i = 1; i < inks.length; i++)
-        if (inks[i]!.left < inks[i - 1]!.right + 2)
-          out.push(`"${inks[i - 1]!.text}" runs into "${inks[i]!.text}"`);
-      return out;
+test(
+  "Plan mode on the desktop: each day's heading stays in its column (booked hours, habit dots)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The marketing site's week (four habits, booked days) on its Tuesday: the heading that ran
+    // into the next day's at 1440 px ("Tue 10 ●●○○Wed 11 1 h 4…").
+    const a = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+    ).newPage();
+    await a.clock.install({ time: NOW });
+    await setUp(a, `e2e-calview-heads-${Date.now()}`, async (s) => {
+      await demo(s, s.engine.personalSpace);
     });
+    // Opened on Week before (the first start opens on Month: calendar-pass.spec.ts)
+    await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"week"'));
+    await a.getByTestId('tool-calendar').click();
+    const page = a.getByTestId('calendar-page');
+    await a.keyboard.press('p');
+    await expect(a.getByTestId('calendar-tray')).toBeVisible();
+    await expect(page.getByTestId('calendar-habits').first()).toBeVisible();
+    await expect(page.getByTestId('calendar-booked').first()).toBeAttached();
 
-  for (const scheme of ['light', 'dark'] as const) {
-    await a.emulateMedia({ colorScheme: scheme });
-    for (const width of [1280, 1366, 1440, 1536, 1680]) {
-      await a.setViewportSize({ width, height: 900 });
-      await settled(a);
-      expect(await overlaps(), `${scheme} at ${width} px`).toEqual([]);
-      expect(
-        await clippedEdges(a, '[data-testid=calendar-page]'),
-        `${scheme} at ${width} px`,
-      ).toEqual([]);
-      if (SHOTS) await a.screenshot({ path: `${SHOTS}/week-plan-heads-${width}.${scheme}.png` });
+    /** What sticks out of a heading or overlaps the next one, as readable lines */
+    const overlaps = () =>
+      page.getByTestId('calendar-day-head').evaluateAll((heads) => {
+        const out: string[] = [];
+        const inks = heads.map((h) => {
+          const box = h.getBoundingClientRect();
+          // Everything painted in the heading: its text and dots, by their own boxes.
+          const parts = [...h.querySelectorAll<HTMLElement>('span, button')].filter(
+            (e) => !e.querySelector('span, button'),
+          );
+          let left = Infinity;
+          let right = -Infinity;
+          for (const e of parts) {
+            const r = e.getBoundingClientRect();
+            // The booked hours in full, not "1 h 4…" or squeezed to nothing.
+            if (e.dataset.testid === 'calendar-booked' && e.scrollWidth > e.clientWidth + 1)
+              out.push(`${h.textContent!.trim()}: "${e.textContent!.trim()}" cut short`);
+            if (!r.width) continue;
+            left = Math.min(left, r.left);
+            right = Math.max(right, r.right);
+            if (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+              out.push(`${h.textContent!.trim()}: "${e.textContent!.trim()}" sticks out`);
+          }
+          return { left, right, text: h.textContent!.trim() };
+        });
+        for (let i = 1; i < inks.length; i++)
+          if (inks[i]!.left < inks[i - 1]!.right + 2)
+            out.push(`"${inks[i - 1]!.text}" runs into "${inks[i]!.text}"`);
+        return out;
+      });
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await a.emulateMedia({ colorScheme: scheme });
+      for (const width of [1280, 1366, 1440, 1536, 1680]) {
+        await a.setViewportSize({ width, height: 900 });
+        await settled(a);
+        expect(await overlaps(), `${scheme} at ${width} px`).toEqual([]);
+        expect(
+          await clippedEdges(a, '[data-testid=calendar-page]'),
+          `${scheme} at ${width} px`,
+        ).toEqual([]);
+        if (SHOTS) await a.screenshot({ path: `${SHOTS}/week-plan-heads-${width}.${scheme}.png` });
+      }
     }
-  }
 
-  // Escape leaves Plan mode (DW4evYAm).
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('calendar-tray')).toHaveCount(0);
-  await expect(page.getByTestId('calendar-booked')).toHaveCount(0);
-});
+    // Escape leaves Plan mode (DW4evYAm).
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('calendar-tray')).toHaveCount(0);
+    await expect(page.getByTestId('calendar-booked')).toHaveCount(0);
+  },
+);
 
 test('calendar view: tasks of lists in the trash or the archive are neither drawn nor to schedule', async ({
   browser,
@@ -877,116 +879,128 @@ test('calendar view: tasks of lists in the trash or the archive are neither draw
   ]);
 });
 
-test("Plan mode on the desktop: a timed block's time stays on one line inside the block (dfMSfqUd)", async ({
-  browser,
-}) => {
-  // The marketing site's week in narrow Plan mode columns: "10:00 AM–11:00" / "AM" wrapped and
-  // its second line was cut by the block's bottom edge (Team planning, Dark mode screens, Yoga);
-  // since b8gk8pjh one line, but 45-minute blocks (Dentist, Haircut) squeezed it to half its height.
-  const a = await (
-    await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
-  ).newPage();
-  await a.clock.install({ time: NOW });
-  await setUp(a, `e2e-calview-times-${Date.now()}`, async (s) => {
-    await demo(s, s.engine.personalSpace);
-  });
-  await a.getByTestId('tool-calendar').click();
-  const page = a.getByTestId('calendar-page');
-  await a.keyboard.press('p');
-  await expect(a.getByTestId('calendar-tray')).toBeVisible();
-  await expect(page.getByTestId('calendar-task').first()).toBeVisible();
-
-  /** Each block's text lines that wrap or reach past its bottom edge, as readable lines */
-  const cut = () =>
-    page.locator('[data-testid=calendar-task], [data-testid=calendar-event]').evaluateAll((els) => {
-      const out: string[] = [];
-      for (const el of els) {
-        const box = el.getBoundingClientRect();
-        for (const line of el.children) {
-          if (!(line instanceof HTMLElement) || !line.textContent!.trim()) continue;
-          const r = line.getBoundingClientRect();
-          if (!r.height) continue;
-          const lh = parseFloat(getComputedStyle(line).lineHeight);
-          const what = `${el.textContent!.trim()}: "${line.textContent!.trim()}"`;
-          if (r.height > lh * 1.5) out.push(`${what} wraps`);
-          // Squeezed by the block's column: the lower half of the line cut off.
-          if (r.height < lh - 0.5) out.push(`${what} squeezed to ${Math.round(r.height)} px`);
-          if (r.bottom > box.bottom + 0.5) out.push(`${what} cut by the bottom edge`);
-        }
-      }
-      return out;
+test(
+  "Plan mode on the desktop: a timed block's time stays on one line inside the block (dfMSfqUd)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The marketing site's week in narrow Plan mode columns: "10:00 AM–11:00" / "AM" wrapped and
+    // its second line was cut by the block's bottom edge (Team planning, Dark mode screens, Yoga);
+    // since b8gk8pjh one line, but 45-minute blocks (Dentist, Haircut) squeezed it to half its height.
+    const a = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+    ).newPage();
+    await a.clock.install({ time: NOW });
+    await setUp(a, `e2e-calview-times-${Date.now()}`, async (s) => {
+      await demo(s, s.engine.personalSpace);
     });
+    await a.getByTestId('tool-calendar').click();
+    const page = a.getByTestId('calendar-page');
+    await a.keyboard.press('p');
+    await expect(a.getByTestId('calendar-tray')).toBeVisible();
+    await expect(page.getByTestId('calendar-task').first()).toBeVisible();
 
-  for (const scheme of ['light', 'dark'] as const) {
-    await a.emulateMedia({ colorScheme: scheme });
-    for (const width of [1280, 1366, 1440]) {
-      await a.setViewportSize({ width, height: 900 });
-      await settled(a);
-      expect(await cut(), `${scheme} at ${width} px`).toEqual([]);
-      if (SHOTS) await a.screenshot({ path: `${SHOTS}/week-plan-times-${width}.${scheme}.png` });
+    /** Each block's text lines that wrap or reach past its bottom edge, as readable lines */
+    const cut = () =>
+      page
+        .locator('[data-testid=calendar-task], [data-testid=calendar-event]')
+        .evaluateAll((els) => {
+          const out: string[] = [];
+          for (const el of els) {
+            const box = el.getBoundingClientRect();
+            for (const line of el.children) {
+              if (!(line instanceof HTMLElement) || !line.textContent!.trim()) continue;
+              const r = line.getBoundingClientRect();
+              if (!r.height) continue;
+              const lh = parseFloat(getComputedStyle(line).lineHeight);
+              const what = `${el.textContent!.trim()}: "${line.textContent!.trim()}"`;
+              if (r.height > lh * 1.5) out.push(`${what} wraps`);
+              // Squeezed by the block's column: the lower half of the line cut off.
+              if (r.height < lh - 0.5) out.push(`${what} squeezed to ${Math.round(r.height)} px`);
+              if (r.bottom > box.bottom + 0.5) out.push(`${what} cut by the bottom edge`);
+            }
+          }
+          return out;
+        });
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await a.emulateMedia({ colorScheme: scheme });
+      for (const width of [1280, 1366, 1440]) {
+        await a.setViewportSize({ width, height: 900 });
+        await settled(a);
+        expect(await cut(), `${scheme} at ${width} px`).toEqual([]);
+        if (SHOTS) await a.screenshot({ path: `${SHOTS}/week-plan-times-${width}.${scheme}.png` });
+      }
     }
-  }
-});
+  },
+);
 
-test("phone Day: the day's all-day items sit beside its date, not in a row under it (dnzGW57w)", async ({
-  browser,
-}) => {
-  const a = await (
-    await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } })
-  ).newPage();
-  const today = localDay(0);
-  await setUp(a, `e2e-calview-dayrow-${Date.now()}`, (s) =>
-    s.tasks(
-      s.inbox,
-      ['Water the plants', 'Book the train', 'Call the bank'].map((title) => ({
-        title,
-        start: { date: today, time: null },
-      })),
-    ),
-  );
-  await a.evaluate(() => localStorage.setItem('ensydo:calendar-phone-range', '"day"'));
-  await phoneTool(a, 'calendar');
-  const page = a.getByTestId('calendar-page');
-  const date = page.getByTestId('calendar-phone-date');
-  await expect(date).toHaveCount(1);
-  const item = page.getByTestId('calendar-allday').getByText('Water the plants');
-  await expect(item).toBeVisible();
-  await settled(a);
-  if (SHOTS) await a.screenshot({ path: `${SHOTS}/phone-day-allday.png` });
-  const d = (await date.boundingBox())!;
-  const i = (await item.boundingBox())!;
-  // Level with the date, to its right (they were under it, a band of nothing beside the date)
-  expect(i.y).toBeLessThan(d.y + d.height);
-  expect(i.x).toBeGreaterThanOrEqual(d.x + d.width);
-});
+test(
+  "phone Day: the day's all-day items sit beside its date, not in a row under it (dnzGW57w)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const a = await (
+      await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } })
+    ).newPage();
+    const today = localDay(0);
+    await setUp(a, `e2e-calview-dayrow-${Date.now()}`, (s) =>
+      s.tasks(
+        s.inbox,
+        ['Water the plants', 'Book the train', 'Call the bank'].map((title) => ({
+          title,
+          start: { date: today, time: null },
+        })),
+      ),
+    );
+    await a.evaluate(() => localStorage.setItem('ensydo:calendar-phone-range', '"day"'));
+    await phoneTool(a, 'calendar');
+    const page = a.getByTestId('calendar-page');
+    const date = page.getByTestId('calendar-phone-date');
+    await expect(date).toHaveCount(1);
+    const item = page.getByTestId('calendar-allday').getByText('Water the plants');
+    await expect(item).toBeVisible();
+    await settled(a);
+    if (SHOTS) await a.screenshot({ path: `${SHOTS}/phone-day-allday.png` });
+    const d = (await date.boundingBox())!;
+    const i = (await item.boundingBox())!;
+    // Level with the date, to its right (they were under it, a band of nothing beside the date)
+    expect(i.y).toBeLessThan(d.y + d.height);
+    expect(i.x).toBeGreaterThanOrEqual(d.x + d.width);
+  },
+);
 
-test("a deadline opens its task's card beside it, not in a corner", async ({ browser }) => {
-  // The deadline's chip had no task ID: the card found nothing to stand beside.
-  const a = await (
-    await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
-  ).newPage();
-  await a.clock.install({ time: NOW });
-  await setUp(a, `e2e-calview-deadline-${Date.now()}`, async (s) => {
-    // (A Wednesday two weeks after the demo's today: in the month's middle, away from its corners)
-    await s.tasks(s.inbox, [
-      { title: 'Send invoice', deadline: { date: '2026-11-25', time: null } },
-    ]);
-  });
-  await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"month"'));
-  await a.getByTestId('tool-calendar').click();
-  const chip = a.getByTestId('calendar-deadline').filter({ hasText: 'Send invoice' });
-  await chip.click();
-  const card = a.getByTestId('card-detail');
-  await expect(card.getByTestId('task-detail')).toBeVisible();
-  await settled(a);
-  const c = (await card.boundingBox())!;
-  const d = (await chip.locator('xpath=ancestor::*[@data-day][1]').boundingBox())!;
-  // Beside its day: level with the chip, against the day's left or right edge
-  const y = (await chip.boundingBox())!.y;
-  expect(c.y).toBeLessThan(y + 20);
-  expect(c.y + c.height).toBeGreaterThan(y);
-  expect(Math.min(Math.abs(c.x - (d.x + d.width)), Math.abs(c.x + c.width - d.x))).toBeLessThan(40);
-});
+test(
+  "a deadline opens its task's card beside it, not in a corner",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // The deadline's chip had no task ID: the card found nothing to stand beside.
+    const a = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+    ).newPage();
+    await a.clock.install({ time: NOW });
+    await setUp(a, `e2e-calview-deadline-${Date.now()}`, async (s) => {
+      // (A Wednesday two weeks after the demo's today: in the month's middle, away from its corners)
+      await s.tasks(s.inbox, [
+        { title: 'Send invoice', deadline: { date: '2026-11-25', time: null } },
+      ]);
+    });
+    await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"month"'));
+    await a.getByTestId('tool-calendar').click();
+    const chip = a.getByTestId('calendar-deadline').filter({ hasText: 'Send invoice' });
+    await chip.click();
+    const card = a.getByTestId('card-detail');
+    await expect(card.getByTestId('task-detail')).toBeVisible();
+    await settled(a);
+    const c = (await card.boundingBox())!;
+    const d = (await chip.locator('xpath=ancestor::*[@data-day][1]').boundingBox())!;
+    // Beside its day: level with the chip, against the day's left or right edge
+    const y = (await chip.boundingBox())!.y;
+    expect(c.y).toBeLessThan(y + 20);
+    expect(c.y + c.height).toBeGreaterThan(y);
+    expect(Math.min(Math.abs(c.x - (d.x + d.width)), Math.abs(c.x + c.width - d.x))).toBeLessThan(
+      40,
+    );
+  },
+);
 
 /** A calendar feed with one event on the demo's Wednesday, 10:00 to 11:00 (floating time) */
 const VIEW_ICS = [
@@ -1060,83 +1074,87 @@ test("month: a press on a day's empty room only closes an event's card; one on a
   await expect(newTask).toHaveCount(0);
 });
 
-test("month: a day's items start under the bars over that day, not under the week's", async ({
-  browser,
-}) => {
-  // A bar over Monday and Tuesday pushed Friday's items down a line too.
-  const a = await (
-    await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
-  ).newPage();
-  await a.clock.install({ time: NOW });
-  await setUp(a, `e2e-calview-own-offset-${Date.now()}`, async (s) => {
-    await s.tasks(s.inbox, [
-      // Monday and Tuesday (a start day and two days: a bar)
-      { title: 'Conference', start: { date: '2026-11-16', time: null }, duration: 2 * 24 * 60 },
-      { title: 'Monday call', start: { date: '2026-11-16', time: '09:00' }, duration: 30 },
-      { title: 'Friday call', start: { date: '2026-11-20', time: '09:00' }, duration: 30 },
-    ]);
-  });
-  await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"month"'));
-  await a.getByTestId('tool-calendar').click();
-  const page = a.getByTestId('calendar-page');
-  const item = (title: string) => page.getByTestId('calendar-task').filter({ hasText: title });
-  await expect(item('Monday call')).toBeVisible();
-  await expect(item('Friday call')).toBeVisible();
-  await settled(a);
-  const dayOf = (day: string) =>
-    page.locator(`[data-testid=calendar-month-day][data-day="${day}"]`).boundingBox();
-  const mon = (await dayOf('2026-11-16'))!;
-  const fri = (await dayOf('2026-11-20'))!;
-  // The same week: the days' tops level
-  expect(Math.abs(mon.y - fri.y)).toBeLessThan(1);
-  const bar = (await page.getByText('Conference').boundingBox())!;
-  const monItem = (await item('Monday call').boundingBox())!;
-  const friItem = (await item('Friday call').boundingBox())!;
-  // Monday's under its bar; Friday's higher, where the bar's line would be
-  expect(monItem.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-  expect(friItem.y).toBeLessThan(monItem.y);
-  expect(friItem.y).toBeLessThan(bar.y + bar.height);
-});
-
-test('switching tools with the side panel on: the page just shows, nothing glides', async ({
-  browser,
-}) => {
-  // Lists ↔ Routines slid the list 12 px (islands.ts took the panel going for a panel closing),
-  // and the calendar faded the pane's surface in.
-  // (With motion: the e2e suite runs with reduced motion, which has no glides to begin with)
-  const a = await (
-    await browser.newContext({ ...withMotion, viewport: { width: 1440, height: 900 } })
-  ).newPage();
-  // (Every glide started on the list's pane, whenever it starts)
-  await a.addInitScript(() => {
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (...args) {
-      if (this.matches('[data-list-pane]')) {
-        const w = window as unknown as { panes?: string[] };
-        (w.panes ??= []).push(JSON.stringify(args[0]));
-      }
-      return animate.apply(this, args);
-    };
-  });
-  await setUp(a, `e2e-calview-toolswitch-${Date.now()}`, async (s) => {
-    await s.tasks(s.inbox, ['Call the bank']);
-  });
-  await a.evaluate(() => localStorage.setItem('ensydo:task-details', '"panel"'));
-  await a.reload();
-  await settled(a);
-  const panes = () => a.evaluate(() => (window as unknown as { panes?: string[] }).panes ?? []);
-  const fades = () =>
-    a.evaluate(() =>
-      document
-        .getAnimations()
-        .filter((x) => (x.effect as KeyframeEffect | null)?.target?.matches('[data-list-pane]'))
-        .map((x) => (x as CSSTransition).transitionProperty ?? x.id),
-    );
-  const before = (await panes()).length;
-  for (const tool of ['tool-habits', 'tool-tasks', 'tool-calendar', 'tool-tasks']) {
-    await a.getByTestId(tool).click();
-    expect(await fades(), tool).toEqual([]);
+test(
+  "month: a day's items start under the bars over that day, not under the week's",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // A bar over Monday and Tuesday pushed Friday's items down a line too.
+    const a = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
+    ).newPage();
+    await a.clock.install({ time: NOW });
+    await setUp(a, `e2e-calview-own-offset-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, [
+        // Monday and Tuesday (a start day and two days: a bar)
+        { title: 'Conference', start: { date: '2026-11-16', time: null }, duration: 2 * 24 * 60 },
+        { title: 'Monday call', start: { date: '2026-11-16', time: '09:00' }, duration: 30 },
+        { title: 'Friday call', start: { date: '2026-11-20', time: '09:00' }, duration: 30 },
+      ]);
+    });
+    await a.evaluate(() => localStorage.setItem('ensydo:calendar-range', '"month"'));
+    await a.getByTestId('tool-calendar').click();
+    const page = a.getByTestId('calendar-page');
+    const item = (title: string) => page.getByTestId('calendar-task').filter({ hasText: title });
+    await expect(item('Monday call')).toBeVisible();
+    await expect(item('Friday call')).toBeVisible();
     await settled(a);
-    expect((await panes()).slice(before), tool).toEqual([]);
-  }
-});
+    const dayOf = (day: string) =>
+      page.locator(`[data-testid=calendar-month-day][data-day="${day}"]`).boundingBox();
+    const mon = (await dayOf('2026-11-16'))!;
+    const fri = (await dayOf('2026-11-20'))!;
+    // The same week: the days' tops level
+    expect(Math.abs(mon.y - fri.y)).toBeLessThan(1);
+    const bar = (await page.getByText('Conference').boundingBox())!;
+    const monItem = (await item('Monday call').boundingBox())!;
+    const friItem = (await item('Friday call').boundingBox())!;
+    // Monday's under its bar; Friday's higher, where the bar's line would be
+    expect(monItem.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    expect(friItem.y).toBeLessThan(monItem.y);
+    expect(friItem.y).toBeLessThan(bar.y + bar.height);
+  },
+);
+
+test(
+  'switching tools with the side panel on: the page just shows, nothing glides',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    // Lists ↔ Routines slid the list 12 px (islands.ts took the panel going for a panel closing),
+    // and the calendar faded the pane's surface in.
+    // (With motion: the e2e suite runs with reduced motion, which has no glides to begin with)
+    const a = await (
+      await browser.newContext({ ...withMotion, viewport: { width: 1440, height: 900 } })
+    ).newPage();
+    // (Every glide started on the list's pane, whenever it starts)
+    await a.addInitScript(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.matches('[data-list-pane]')) {
+          const w = window as unknown as { panes?: string[] };
+          (w.panes ??= []).push(JSON.stringify(args[0]));
+        }
+        return animate.apply(this, args);
+      };
+    });
+    await setUp(a, `e2e-calview-toolswitch-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, ['Call the bank']);
+    });
+    await a.evaluate(() => localStorage.setItem('ensydo:task-details', '"panel"'));
+    await a.reload();
+    await settled(a);
+    const panes = () => a.evaluate(() => (window as unknown as { panes?: string[] }).panes ?? []);
+    const fades = () =>
+      a.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((x) => (x.effect as KeyframeEffect | null)?.target?.matches('[data-list-pane]'))
+          .map((x) => (x as CSSTransition).transitionProperty ?? x.id),
+      );
+    const before = (await panes()).length;
+    for (const tool of ['tool-habits', 'tool-tasks', 'tool-calendar', 'tool-tasks']) {
+      await a.getByTestId(tool).click();
+      expect(await fades(), tool).toEqual([]);
+      await settled(a);
+      expect((await panes()).slice(before), tool).toEqual([]);
+    }
+  },
+);

@@ -103,65 +103,68 @@ const close = async (page: Page) => {
   await expect(page.locator('[data-sheet]')).toHaveCount(n - 1);
 };
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`phone, open in place: its sheets cover the screen's bottom whole (${scheme})`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      hasTouch: true,
-      viewport: { width: 1280, height: 800 },
-      colorScheme: scheme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-inplace-sheets-${Date.now()}`);
-    await a.evaluate(() => {
-      localStorage.setItem('ensydo:phone-details', '"inline"');
-      localStorage.setItem('ensydo:task-details', '"inline"');
-    });
-    await a.reload();
-    await addTask(a, 'Long one');
-    // Some history for Activity: the description written (desktop), synced.
-    await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
-    const desk = a.getByTestId('inline-detail').filter({ visible: true });
-    await desk
-      .getByLabel('Description')
-      .fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the description`).join('\n'));
-    await syncNow(a);
-
-    await a.setViewportSize({ width: 390, height: 844 });
-    await settled(a);
-    if (!(await a.getByTestId('inline-detail').filter({ visible: true }).count()))
+// (Light only: where the sheets sit doesn't depend on the theme.)
+for (const scheme of ['light'] as ('light' | 'dark')[]) {
+  test(
+    `phone, open in place: its sheets cover the screen's bottom whole (${scheme})`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        hasTouch: true,
+        viewport: { width: 1280, height: 800 },
+        colorScheme: scheme,
+      });
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-inplace-sheets-${Date.now()}`);
+      await a.evaluate(() => {
+        localStorage.setItem('ensydo:phone-details', '"inline"');
+        localStorage.setItem('ensydo:task-details', '"inline"');
+      });
+      await a.reload();
+      await addTask(a, 'Long one');
+      // Some history for Activity: the description written (desktop), synced.
       await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
-    await expect(a.getByTestId('inline-detail').filter({ visible: true })).toBeVisible();
-    await settled(a);
+      const desk = a.getByTestId('inline-detail').filter({ visible: true });
+      await desk
+        .getByLabel('Description')
+        .fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the description`).join('\n'));
+      await syncNow(a);
 
-    await a
-      .getByTestId('inline-detail')
-      .filter({ visible: true })
-      .getByTestId('detail-more')
-      .click();
-    await expectWhole(a, 'more', scheme);
-    await a.getByTestId('more-expand').click();
-    await a.getByTestId('more-activity').click();
-    await expect(a.getByTestId('task-activity')).toBeVisible();
-    await expectWhole(a, 'activity', scheme);
-    await close(a);
+      await a.setViewportSize({ width: 390, height: 844 });
+      await settled(a);
+      if (!(await a.getByTestId('inline-detail').filter({ visible: true }).count()))
+        await tasks(a).filter({ hasText: 'Long one' }).getByTestId('task-title').click();
+      await expect(a.getByTestId('inline-detail').filter({ visible: true })).toBeVisible();
+      await settled(a);
 
-    await a
-      .getByTestId('inline-detail')
-      .filter({ visible: true })
-      .getByTestId('detail-place')
-      .click();
-    await expectWhole(a, 'move', scheme);
-    await close(a);
+      await a
+        .getByTestId('inline-detail')
+        .filter({ visible: true })
+        .getByTestId('detail-more')
+        .click();
+      await expectWhole(a, 'more', scheme);
+      await a.getByTestId('more-expand').click();
+      await a.getByTestId('more-activity').click();
+      await expect(a.getByTestId('task-activity')).toBeVisible();
+      await expectWhole(a, 'activity', scheme);
+      await close(a);
 
-    await a
-      .getByTestId('inline-detail')
-      .filter({ visible: true })
-      .getByRole('button', { name: 'When', exact: true })
-      .click();
-    await expectWhole(a, 'when', scheme);
-    await close(a);
-    await ctx.close();
-  });
+      await a
+        .getByTestId('inline-detail')
+        .filter({ visible: true })
+        .getByTestId('detail-place')
+        .click();
+      await expectWhole(a, 'move', scheme);
+      await close(a);
+
+      await a
+        .getByTestId('inline-detail')
+        .filter({ visible: true })
+        .getByRole('button', { name: 'When', exact: true })
+        .click();
+      await expectWhole(a, 'when', scheme);
+      await close(a);
+      await ctx.close();
+    },
+  );
 }

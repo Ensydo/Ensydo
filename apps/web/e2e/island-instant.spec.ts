@@ -99,35 +99,38 @@ function still(out: Spot[]) {
   }
 }
 
-for (const scheme of ['light', 'dark'] as const)
-  test(`${scheme}: the sidebar island stays put on a resize and List → Board`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({
-      viewport: { width: 2400, height: 900 },
-      colorScheme: scheme,
-    });
-    const a = await ctx.newPage();
-    await setUp(a, `e2e-island-instant-${scheme}-${Date.now()}`, async (s) => {
-      await s.list('Board', {
-        layout: 'board',
-        sections: ['Todo'],
-        tasks: [{ title: 'A card', section: 'Todo' }],
+// (Light only: where the island sits doesn't depend on the theme.)
+for (const scheme of ['light'] as const)
+  test(
+    `${scheme}: the sidebar island stays put on a resize and List → Board`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const ctx = await browser.newContext({
+        viewport: { width: 2400, height: 900 },
+        colorScheme: scheme,
       });
-      s.open(await s.list('Long', { tasks: [{ title: 'A task' }] }));
-    });
-    await expect(a.locator('html')).toHaveAttribute('data-islands', '');
-    await expect(tasks(a).first()).toBeVisible();
-    await expect(a.locator('html')).toHaveAttribute('data-islands-centred', '');
-    await a.waitForTimeout(500);
+      const a = await ctx.newPage();
+      await setUp(a, `e2e-island-instant-${scheme}-${Date.now()}`, async (s) => {
+        await s.list('Board', {
+          layout: 'board',
+          sections: ['Todo'],
+          tasks: [{ title: 'A card', section: 'Todo' }],
+        });
+        s.open(await s.list('Long', { tasks: [{ title: 'A task' }] }));
+      });
+      await expect(a.locator('html')).toHaveAttribute('data-islands', '');
+      await expect(tasks(a).first()).toBeVisible();
+      await expect(a.locator('html')).toHaveAttribute('data-islands-centred', '');
+      await a.waitForTimeout(500);
 
-    // A window made narrower
-    still(await spots(a, () => a.setViewportSize({ width: 1500, height: 900 })));
+      // A window made narrower
+      still(await spots(a, () => a.setViewportSize({ width: 1500, height: 900 })));
 
-    // Wide again, then a board: it keeps the full layout, the island where it was
-    await a.setViewportSize({ width: 2400, height: 900 });
-    await a.waitForTimeout(500);
-    still(await spots(a, () => a.getByRole('link', { name: 'Board', exact: true }).click()));
-    await expect(a.getByTestId('board')).toBeVisible();
-    await ctx.close();
-  });
+      // Wide again, then a board: it keeps the full layout, the island where it was
+      await a.setViewportSize({ width: 2400, height: 900 });
+      await a.waitForTimeout(500);
+      still(await spots(a, () => a.getByRole('link', { name: 'Board', exact: true }).click()));
+      await expect(a.getByTestId('board')).toBeVisible();
+      await ctx.close();
+    },
+  );

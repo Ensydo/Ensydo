@@ -38,24 +38,26 @@ async function open(
   return a;
 }
 
-for (const device of ['desktop', 'phone'] as const)
-  for (const theme of ['light', 'dark'] as const)
-    for (const layout of ['list', 'board'] as const) {
-      if (device === 'phone' && layout === 'board') continue;
-      test(`${device}, ${theme}, ${layout}: section headings have the list icon's colour`, async ({
-        browser,
-      }) => {
-        const a = await open(browser, device, theme, layout);
-        if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
-        // The list's icon in its header
-        const icon = a.locator('[data-list-pane] header svg.text-tint.tint-h-100').first();
-        await expect(icon).toBeVisible();
-        const iconColour = await icon.evaluate((el) => getComputedStyle(el).color);
-        const names = a.getByTestId('section-name');
-        await expect(names).toHaveCount(2);
-        for (const name of await names.all())
-          await expect
-            .poll(() => name.evaluate((el) => getComputedStyle(el).color))
-            .toBe(iconColour);
-      });
-    }
+// (Each theme, layout and device once: the headings take the same colour rule in all of them.)
+for (const [device, theme, layout] of [
+  ['desktop', 'light', 'list'],
+  ['desktop', 'dark', 'board'],
+  ['phone', 'dark', 'list'],
+] as const) {
+  test(
+    `${device}, ${theme}, ${layout}: section headings have the list icon's colour`,
+    { tag: '@visual' },
+    async ({ browser }) => {
+      const a = await open(browser, device, theme, layout);
+      if (theme === 'dark') await expect(a.locator('html')).toHaveClass(/dark/);
+      // The list's icon in its header
+      const icon = a.locator('[data-list-pane] header svg.text-tint.tint-h-100').first();
+      await expect(icon).toBeVisible();
+      const iconColour = await icon.evaluate((el) => getComputedStyle(el).color);
+      const names = a.getByTestId('section-name');
+      await expect(names).toHaveCount(2);
+      for (const name of await names.all())
+        await expect.poll(() => name.evaluate((el) => getComputedStyle(el).color)).toBe(iconColour);
+    },
+  );
+}

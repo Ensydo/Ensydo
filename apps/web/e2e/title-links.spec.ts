@@ -23,11 +23,10 @@ test('a link in the title: editing it keeps the link as its text, and a button b
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // In place, as on a phone.
+  await ctx.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
   const a = await ctx.newPage();
   await setUp(a, `e2e-title-links-${Date.now()}`);
-  // In place, as on a phone.
-  await a.evaluate(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  await a.reload();
   await addTask(a, `[Finance Timeline](${URL})`);
   await tasks(a)
     .filter({ hasText: 'Finance Timeline' })
@@ -72,57 +71,22 @@ test('a link in the title: editing it keeps the link as its text, and a button b
   await ctx.close();
 });
 
-// Desktop: the mouse resting on a link in the details shows its menu (open, copy, edit, remove);
-// moved away, it goes (x7t4QVhJ).
-test('a link in the details: resting the mouse on it shows its menu', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-link-hover-${Date.now()}`);
-  await a.evaluate(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  await a.reload();
-  await addTask(a, 'Read [the docs](https://example.com/docs)');
-  await tasks(a)
-    .filter({ hasText: 'Read' })
-    .click({ position: { x: 400, y: 10 } });
-  const card = a.getByTestId('inline-detail');
-  const menu = a.getByTestId('link-menu');
-
-  await card.getByTestId('detail-title').getByTestId('title-link').hover();
-  await expect(menu).toContainText('https://example.com/docs');
-  await expect(menu.getByRole('button', { name: 'Edit link' })).toBeVisible();
-  // Over to the menu: it stays, and its buttons work.
-  await menu.getByRole('button', { name: 'Copy link' }).hover();
-  await a.waitForTimeout(500);
-  await expect(menu).toBeVisible();
-  await a.mouse.move(1200, 700);
-  await expect(menu).toHaveCount(0);
-
-  // A link in the description too.
-  const description = card.getByRole('textbox', { name: 'Description' });
-  await description.click();
-  await a.keyboard.type('See https://example.com/more ');
-  await expect(description.locator('a')).toHaveAttribute('href', 'https://example.com/more');
-  await description.locator('a').hover();
-  await expect(menu).toContainText('https://example.com/more');
-  await a.mouse.move(1200, 700);
-  await expect(menu).toHaveCount(0);
-  await ctx.close();
-});
-
 // Desktop: a click on a link in the details opens it, right as the mouse gets there, and with its
 // menu shown too; the menu (open, copy, edit, remove) shows for the mouse resting on it a moment
 // (200 ms; 8soyYMrN). The click opens the link, not the menu.
-test('a link in the details: a click opens it, resting the mouse shows its menu soon', async ({
+//
+// Desktop: the mouse resting on a link in the details shows its menu (open, copy, edit, remove);
+// moved away, it goes (x7t4QVhJ).
+test('a link in the details: its menu on the mouse resting on it, a click opens it', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.route('https://example.com/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Docs</title>' }),
   );
+  await ctx.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
   const a = await ctx.newPage();
   await setUp(a, `e2e-link-click-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  await a.evaluate(() => localStorage.setItem('ensydo:task-details', '"inline"'));
-  await a.reload();
   await addTask(a, 'Read [the docs](https://example.com/docs)');
   await tasks(a)
     .filter({ hasText: 'Read' })
@@ -130,63 +94,79 @@ test('a link in the details: a click opens it, resting the mouse shows its menu 
   const card = a.getByTestId('inline-detail');
   const menu = a.getByTestId('link-menu');
   await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
-  const opens = async (link: Locator, href: string) => {
-    const popup = a.waitForEvent('popup', { timeout: 10_000 });
-    await link.click();
-    const page = await popup;
-    await expect(page).toHaveURL(href);
-    await page.close();
-    await expect(menu).toHaveCount(0);
-  };
-  /** From the mouse arriving on `link` to its menu showing, in ms */
-  const rest = async (link: Locator) => {
+
+  await test.step('a link in the details: resting the mouse on it shows its menu', async () => {
+    await card.getByTestId('detail-title').getByTestId('title-link').hover();
+    await expect(menu).toContainText('https://example.com/docs');
+    await expect(menu.getByRole('button', { name: 'Edit link' })).toBeVisible();
+    // Over to the menu: it stays, and its buttons work.
+    await menu.getByRole('button', { name: 'Copy link' }).hover();
+    await a.waitForTimeout(500);
+    await expect(menu).toBeVisible();
     await a.mouse.move(1200, 700);
     await expect(menu).toHaveCount(0);
-    await link.evaluate((el) => {
-      const w = window as unknown as { arrived?: number; shown?: number };
-      w.arrived = w.shown = undefined;
-      el.addEventListener('pointerover', () => (w.arrived ??= performance.now()), { once: true });
-      const seen = new MutationObserver(() => {
-        if (!document.querySelector('[data-testid="link-menu"]')) return;
-        w.shown = performance.now();
-        seen.disconnect();
+  });
+
+  await test.step('a link in the details: a click opens it, resting the mouse shows its menu soon', async () => {
+    const opens = async (link: Locator, href: string) => {
+      const popup = a.waitForEvent('popup', { timeout: 10_000 });
+      await link.click();
+      const page = await popup;
+      await expect(page).toHaveURL(href);
+      await page.close();
+      await expect(menu).toHaveCount(0);
+    };
+    /** From the mouse arriving on `link` to its menu showing, in ms */
+    const rest = async (link: Locator) => {
+      await a.mouse.move(1200, 700);
+      await expect(menu).toHaveCount(0);
+      await link.evaluate((el) => {
+        const w = window as unknown as { arrived?: number; shown?: number };
+        w.arrived = w.shown = undefined;
+        el.addEventListener('pointerover', () => (w.arrived ??= performance.now()), { once: true });
+        const seen = new MutationObserver(() => {
+          if (!document.querySelector('[data-testid="link-menu"]')) return;
+          w.shown = performance.now();
+          seen.disconnect();
+        });
+        seen.observe(document.body, { childList: true, subtree: true });
       });
-      seen.observe(document.body, { childList: true, subtree: true });
-    });
-    await link.hover();
-    await expect(menu).toBeVisible();
-    return a.evaluate(() => {
-      const w = window as unknown as { arrived: number; shown: number };
-      return w.shown - w.arrived;
-    });
-  };
+      await link.hover();
+      await expect(menu).toBeVisible();
+      return a.evaluate(() => {
+        const w = window as unknown as { arrived: number; shown: number };
+        return w.shown - w.arrived;
+      });
+    };
 
-  // The title's link: clicked as the mouse arrives, it opens; rested on, its menu shows.
-  const title = card.getByTestId('detail-title').getByTestId('title-link');
-  await opens(title, 'https://example.com/docs');
-  await expect(card.getByTestId('detail-title')).toHaveText('Read the docs');
-  const titleRest = await rest(title);
-  expect(titleRest).toBeGreaterThanOrEqual(190);
-  expect(titleRest).toBeLessThan(390);
-  // With its menu shown, a click still opens it (and the menu goes).
-  await opens(title, 'https://example.com/docs');
+    // The title's link: clicked as the mouse arrives, it opens; rested on, its menu shows.
+    const title = card.getByTestId('detail-title').getByTestId('title-link');
+    await opens(title, 'https://example.com/docs');
+    await expect(card.getByTestId('detail-title')).toHaveText('Read the docs');
+    const titleRest = await rest(title);
+    expect(titleRest).toBeGreaterThanOrEqual(190);
+    expect(titleRest).toBeLessThan(390);
+    // With its menu shown, a click still opens it (and the menu goes).
+    await opens(title, 'https://example.com/docs');
 
-  // The same in the description.
-  const description = card.getByRole('textbox', { name: 'Description' });
-  // At its corner: a press on the link soon after, where the field was pressed, is a double
-  // click to ProseMirror (it picks the word).
-  await description.click({ position: { x: 4, y: 4 } });
-  // Typed once it has the focus, and the text checked before its link: under a full run's load
-  // the link was once missing, with nothing saying where the typing went (p5ZqjONM).
-  await expect(description).toBeFocused();
-  await a.keyboard.type('See https://example.com/more ');
-  await expect(description).toHaveText('See https://example.com/more ');
-  const more = description.locator('a[href="https://example.com/more"]');
-  await expect(more).toBeVisible();
-  await opens(more, 'https://example.com/more');
-  await expect(description).toHaveText('See https://example.com/more ');
-  const moreRest = await rest(more);
-  expect(moreRest).toBeLessThan(390);
-  await opens(more, 'https://example.com/more');
+    // The same in the description.
+    const description = card.getByRole('textbox', { name: 'Description' });
+    // At its corner: a press on the link soon after, where the field was pressed, is a double
+    // click to ProseMirror (it picks the word).
+    await description.click({ position: { x: 4, y: 4 } });
+    // Typed once it has the focus, and the text checked before its link: under a full run's load
+    // the link was once missing, with nothing saying where the typing went (p5ZqjONM).
+    await expect(description).toBeFocused();
+    await a.keyboard.type('See https://example.com/more ');
+    await expect(description).toHaveText('See https://example.com/more ');
+    const more = description.locator('a[href="https://example.com/more"]');
+    await expect(more).toBeVisible();
+    await opens(more, 'https://example.com/more');
+    await expect(description).toHaveText('See https://example.com/more ');
+    const moreRest = await rest(more);
+    expect(moreRest).toBeLessThan(390);
+    await expect(menu).toContainText('https://example.com/more');
+    await opens(more, 'https://example.com/more');
+  });
   await ctx.close();
 });

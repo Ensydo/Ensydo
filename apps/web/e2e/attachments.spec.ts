@@ -608,49 +608,53 @@ test('a download that takes a while says so, then that it is done (8rpuqrLN)', a
   await ctxB.close();
 });
 
-test('a white picture keeps a visible edge on the white page (Rv6bVNX1)', async ({ browser }) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-white-${Date.now()}`, (s) => s.tasks(s.inbox, ['Screenshot']));
-  await tasks(a).filter({ hasText: 'Screenshot' }).getByTestId('task-title').click();
-  const detail = a.getByTestId('task-detail');
-  // A screenshot of a mostly white page.
-  const png = Buffer.from(
-    await a.evaluate(async () => {
-      const canvas = new OffscreenCanvas(800, 600);
+test(
+  'a white picture keeps a visible edge on the white page (Rv6bVNX1)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-white-${Date.now()}`, (s) => s.tasks(s.inbox, ['Screenshot']));
+    await tasks(a).filter({ hasText: 'Screenshot' }).getByTestId('task-title').click();
+    const detail = a.getByTestId('task-detail');
+    // A screenshot of a mostly white page.
+    const png = Buffer.from(
+      await a.evaluate(async () => {
+        const canvas = new OffscreenCanvas(800, 600);
+        const g = canvas.getContext('2d')!;
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, 800, 600);
+        const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+        return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+      }),
+      'base64',
+    );
+    await detail
+      .getByTestId('attach-input')
+      .setInputFiles({ name: 'white.png', mimeType: 'image/png', buffer: png });
+    await expect(detail.getByRole('img', { name: 'white.png' })).toBeVisible();
+    const tile = detail.getByRole('button', { name: 'Open white.png' });
+    await a.mouse.move(0, 0);
+    const shot = (await tile.screenshot({ animations: 'disabled' })).toString('base64');
+    // Lightness of the tile's left edge and of its middle, halfway down.
+    const [edge, middle] = await a.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const g = canvas.getContext('2d')!;
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, 800, 600);
-      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
-      return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-    }),
-    'base64',
-  );
-  await detail
-    .getByTestId('attach-input')
-    .setInputFiles({ name: 'white.png', mimeType: 'image/png', buffer: png });
-  await expect(detail.getByRole('img', { name: 'white.png' })).toBeVisible();
-  const tile = detail.getByRole('button', { name: 'Open white.png' });
-  await a.mouse.move(0, 0);
-  const shot = (await tile.screenshot({ animations: 'disabled' })).toString('base64');
-  // Lightness of the tile's left edge and of its middle, halfway down.
-  const [edge, middle] = await a.evaluate(async (b64) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const g = canvas.getContext('2d')!;
-    g.drawImage(bitmap, 0, 0);
-    const y = Math.floor(bitmap.height / 2);
-    const at = (x: number) => {
-      const [r, gr, bl] = g.getImageData(x, y, 1, 1).data;
-      return (r! + gr! + bl!) / 3;
-    };
-    return [at(0), at(Math.floor(bitmap.width / 2))];
-  }, shot);
-  expect(middle).toBeGreaterThan(250);
-  expect(middle - edge).toBeGreaterThan(12);
-  await ctx.close();
-});
+      g.drawImage(bitmap, 0, 0);
+      const y = Math.floor(bitmap.height / 2);
+      const at = (x: number) => {
+        const [r, gr, bl] = g.getImageData(x, y, 1, 1).data;
+        return (r! + gr! + bl!) / 3;
+      };
+      return [at(0), at(Math.floor(bitmap.width / 2))];
+    }, shot);
+    expect(middle).toBeGreaterThan(250);
+    expect(middle - edge).toBeGreaterThan(12);
+    await ctx.close();
+  },
+);
 
 test('attaching keeps the focus and the caret in the title: picked, cancelled, pasted, dropped, desktop and phone, new and added tasks (031Mddhb)', async ({
   browser,

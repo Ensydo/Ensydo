@@ -40,69 +40,73 @@ const ink = async (page: Page, clip: { x: number; y: number; width: number; heig
   return { left: clip.x + b.x0, top: clip.y + b.y0, right: clip.x + b.x1, bottom: clip.y + b.y1 };
 };
 
-test('desktop: a closing card lands its title on its row title’s letters', async ({ browser }) => {
-  test.setTimeout(120_000);
-  const ctx = await browser.newContext({
-    ...withMotion,
-    viewport: { width: 1280, height: 800 },
-    colorScheme: 'light',
-  });
-  await ctx.addInitScript(() => {
-    localStorage.setItem('ensydo:task-details', '"inline"');
-    // Slowed down 20 times (Settings › Animation speed): the ride takes seconds
-    localStorage.setItem('ensydo:animation-speed', '"0.05"');
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-title-handoff-${Date.now()}`, async (s) => {
-    s.open(await s.list('Market', { tasks: ['Bread', title, 'Butter'] }));
-  });
-  const row = tasks(a).filter({ hasText: 'Weekend market' }).first();
-  const rowTitle = row.getByTestId('task-title');
-  await expect(rowTitle).toBeVisible();
-  const t = (await rowTitle.boundingBox())!;
-  // The title's line, and some room right of it (wider letters show there)
-  const clip = { x: t.x - 4, y: t.y - 6, width: t.width + 40, height: t.height + 12 };
-  await rowTitle.click();
-  await expect(a.locator('[data-float-card] [data-detail-title]')).toHaveValue(title);
-  await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
+test(
+  'desktop: a closing card lands its title on its row title’s letters',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext({
+      ...withMotion,
+      viewport: { width: 1280, height: 800 },
+      colorScheme: 'light',
+    });
+    await ctx.addInitScript(() => {
+      localStorage.setItem('ensydo:task-details', '"inline"');
+      // Slowed down 20 times (Settings › Animation speed): the ride takes seconds
+      localStorage.setItem('ensydo:animation-speed', '"0.05"');
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-title-handoff-${Date.now()}`, async (s) => {
+      s.open(await s.list('Market', { tasks: ['Bread', title, 'Butter'] }));
+    });
+    const row = tasks(a).filter({ hasText: 'Weekend market' }).first();
+    const rowTitle = row.getByTestId('task-title');
+    await expect(rowTitle).toBeVisible();
+    const t = (await rowTitle.boundingBox())!;
+    // The title's line, and some room right of it (wider letters show there)
+    const clip = { x: t.x - 4, y: t.y - 6, width: t.width + 40, height: t.height + 12 };
+    await rowTitle.click();
+    await expect(a.locator('[data-float-card] [data-detail-title]')).toHaveValue(title);
+    await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
 
-  await a.keyboard.press('Escape');
-  // Held at the end of the close: the card's title is where it hands over
-  await expect(a.locator('[data-ride-shadow]')).toBeAttached();
-  const held = await a.evaluate(
-    () =>
-      new Promise<boolean>((done) => {
-        const look = () => {
-          // (Its shadow's strength: the layer it's cast on, s4KzDBsE)
-          const l = document.querySelector('[data-ride-shadow] [data-stand-cast]');
-          if (!l) return done(false);
-          const k = l.getAnimations()[0]?.effect?.getComputedTiming().progress ?? 0;
-          if (k < 0.995) return requestAnimationFrame(look);
-          for (const x of document.getAnimations()) x.pause();
-          done(true);
-        };
-        look();
-      }),
-  );
-  expect(held, 'held at the end of the close').toBe(true);
-  const riding = await ink(a, clip);
-  await a.evaluate(() => {
-    for (const x of document.getAnimations()) x.play();
-  });
-  await expect(a.locator('[data-float-card]')).toHaveCount(0, { timeout: 30_000 });
-  await expect(a.locator('[data-ride-shadow]')).toHaveCount(0);
-  const rest = await ink(a, clip);
+    await a.keyboard.press('Escape');
+    // Held at the end of the close: the card's title is where it hands over
+    await expect(a.locator('[data-ride-shadow]')).toBeAttached();
+    const held = await a.evaluate(
+      () =>
+        new Promise<boolean>((done) => {
+          const look = () => {
+            // (Its shadow's strength: the layer it's cast on, s4KzDBsE)
+            const l = document.querySelector('[data-ride-shadow] [data-stand-cast]');
+            if (!l) return done(false);
+            const k = l.getAnimations()[0]?.effect?.getComputedTiming().progress ?? 0;
+            if (k < 0.995) return requestAnimationFrame(look);
+            for (const x of document.getAnimations()) x.pause();
+            done(true);
+          };
+          look();
+        }),
+    );
+    expect(held, 'held at the end of the close').toBe(true);
+    const riding = await ink(a, clip);
+    await a.evaluate(() => {
+      for (const x of document.getAnimations()) x.play();
+    });
+    await expect(a.locator('[data-float-card]')).toHaveCount(0, { timeout: 30_000 });
+    await expect(a.locator('[data-ride-shadow]')).toHaveCount(0);
+    const rest = await ink(a, clip);
 
-  // On its baseline (its letters' bottom row) and as wide (a letter's rounding either way)
-  expect(riding.bottom, `riding ${JSON.stringify(riding)} vs row ${JSON.stringify(rest)}`).toBe(
-    rest.bottom,
-  );
-  expect(
-    Math.abs(riding.right - rest.right),
-    `right edge of the last letter: riding ${JSON.stringify(riding)} vs row ${JSON.stringify(rest)}`,
-  ).toBeLessThanOrEqual(1);
-  await ctx.close();
-});
+    // On its baseline (its letters' bottom row) and as wide (a letter's rounding either way)
+    expect(riding.bottom, `riding ${JSON.stringify(riding)} vs row ${JSON.stringify(rest)}`).toBe(
+      rest.bottom,
+    );
+    expect(
+      Math.abs(riding.right - rest.right),
+      `right edge of the last letter: riding ${JSON.stringify(riding)} vs row ${JSON.stringify(rest)}`,
+    ).toBeLessThanOrEqual(1);
+    await ctx.close();
+  },
+);
 
 /** How many of the pixels drawn in `clip` are a link's blue (blue well above red) */
 const blue = async (page: Page, clip: { x: number; y: number; width: number; height: number }) => {
@@ -123,63 +127,67 @@ const blue = async (page: Page, clip: { x: number; y: number; width: number; hei
 // The row's title drawn over the card as the close ends (FloatTaskCard `rowTwin`) took the title's
 // letter fill as read, its colour: its links were drawn in it, white in the dark, for a frame
 // before the row showed them blue again (1dO0UXcw).
-test('desktop: a closing card hands over its title’s link in the link’s colour', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const ctx = await browser.newContext({
-    ...withMotion,
-    viewport: { width: 1280, height: 800 },
-    colorScheme: 'dark',
-  });
-  await ctx.addInitScript(() => {
-    localStorage.setItem('ensydo:task-details', '"inline"');
-    localStorage.setItem('ensydo:animation-speed', '"0.05"');
-  });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-title-handoff-link-${Date.now()}`, async (s) => {
-    s.open(
-      await s.list('Reading', {
-        tasks: ['Bread', 'Read https://example.com/some/page today', 'Butter'],
-      }),
-    );
-  });
-  const row = tasks(a).filter({ hasText: 'example.com' }).first();
-  const link = row.getByTestId('title-link');
-  await expect(link).toBeVisible();
-  const l = (await link.boundingBox())!;
-  const clip = { x: l.x - 2, y: l.y - 2, width: l.width + 4, height: l.height + 6 };
-  await row.getByTestId('task-title').click({ position: { x: 5, y: 5 } });
-  await expect(a.locator('[data-float-card] [data-detail-title]')).toBeVisible();
-  await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
+test(
+  'desktop: a closing card hands over its title’s link in the link’s colour',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext({
+      ...withMotion,
+      viewport: { width: 1280, height: 800 },
+      colorScheme: 'dark',
+    });
+    await ctx.addInitScript(() => {
+      localStorage.setItem('ensydo:task-details', '"inline"');
+      localStorage.setItem('ensydo:animation-speed', '"0.05"');
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-title-handoff-link-${Date.now()}`, async (s) => {
+      s.open(
+        await s.list('Reading', {
+          tasks: ['Bread', 'Read https://example.com/some/page today', 'Butter'],
+        }),
+      );
+    });
+    const row = tasks(a).filter({ hasText: 'example.com' }).first();
+    const link = row.getByTestId('title-link');
+    await expect(link).toBeVisible();
+    const l = (await link.boundingBox())!;
+    const clip = { x: l.x - 2, y: l.y - 2, width: l.width + 4, height: l.height + 6 };
+    await row.getByTestId('task-title').click({ position: { x: 5, y: 5 } });
+    await expect(a.locator('[data-float-card] [data-detail-title]')).toBeVisible();
+    await expect(a.locator('[data-ride-shadow]')).toHaveCount(0, { timeout: 30_000 });
 
-  await a.keyboard.press('Escape');
-  // Held where the row's title stands in for the card's: its twin shown over the card
-  const held = await a.evaluate(
-    () =>
-      new Promise<boolean>((done) => {
-        const look = () => {
-          // (The row title's carrier: the card's title may have one too)
-          const twin = [...document.querySelectorAll<HTMLElement>('[data-ride-twins]')].find((c) =>
-            c.querySelector('a'),
-          );
-          if (!document.querySelector('[data-float-card]')) return done(false);
-          if (!twin || getComputedStyle(twin).opacity !== '1') return requestAnimationFrame(look);
-          for (const x of document.getAnimations()) x.pause();
-          done(true);
-        };
-        look();
-      }),
-  );
-  expect(held, 'held on the row title’s twin').toBe(true);
-  const riding = await blue(a, clip);
-  await a.evaluate(() => {
-    for (const x of document.getAnimations()) x.play();
-  });
-  await expect(a.locator('[data-float-card]')).toHaveCount(0, { timeout: 30_000 });
-  await expect(a.locator('[data-ride-twins]')).toHaveCount(0);
-  const rest = await blue(a, clip);
-  expect(rest, 'the row’s link is drawn blue').toBeGreaterThan(50);
-  expect(riding, `blue pixels: ${riding} handing over, ${rest} at rest`).toBeGreaterThan(rest / 2);
-  await ctx.close();
-});
+    await a.keyboard.press('Escape');
+    // Held where the row's title stands in for the card's: its twin shown over the card
+    const held = await a.evaluate(
+      () =>
+        new Promise<boolean>((done) => {
+          const look = () => {
+            // (The row title's carrier: the card's title may have one too)
+            const twin = [...document.querySelectorAll<HTMLElement>('[data-ride-twins]')].find(
+              (c) => c.querySelector('a'),
+            );
+            if (!document.querySelector('[data-float-card]')) return done(false);
+            if (!twin || getComputedStyle(twin).opacity !== '1') return requestAnimationFrame(look);
+            for (const x of document.getAnimations()) x.pause();
+            done(true);
+          };
+          look();
+        }),
+    );
+    expect(held, 'held on the row title’s twin').toBe(true);
+    const riding = await blue(a, clip);
+    await a.evaluate(() => {
+      for (const x of document.getAnimations()) x.play();
+    });
+    await expect(a.locator('[data-float-card]')).toHaveCount(0, { timeout: 30_000 });
+    await expect(a.locator('[data-ride-twins]')).toHaveCount(0);
+    const rest = await blue(a, clip);
+    expect(rest, 'the row’s link is drawn blue').toBeGreaterThan(50);
+    expect(riding, `blue pixels: ${riding} handing over, ${rest} at rest`).toBeGreaterThan(
+      rest / 2,
+    );
+    await ctx.close();
+  },
+);

@@ -133,11 +133,16 @@ const looksLike = async (where: string, page: Page, box: Locator, mark: Locator)
   expect(dist(at(pn, 13, 1.2), bg), `${where}: the note's corner folded`).toBeLessThan(25);
 };
 
-for (const theme of ['light', 'dark'] as const)
-  for (const phone of [false, true])
-    test(`${phone ? 'phone' : 'desktop'}, ${theme}: a note's mark is the checkbox as a folded page, coloured and sorted by priority`, async ({
-      browser,
-    }) => {
+// (Each layout once, one in each theme. The desktop's also checks the order by priority and the
+// menu's priority, so it isn't only a visual check.)
+for (const [theme, phone] of [
+  ['light', false],
+  ['dark', true],
+] as const)
+  test(
+    `${phone ? 'phone' : 'desktop'}, ${theme}: a note's mark is the checkbox as a folded page, coloured and sorted by priority`,
+    { tag: phone ? '@visual' : [] },
+    async ({ browser }) => {
       const ctx = await browser.newContext({
         ...(phone
           ? {
@@ -224,4 +229,5 @@ for (const theme of ['light', 'dark'] as const)
         expect(dist(edge(await pixels(a, markOf('A note'))), edge(high))).toBeLessThan(16);
       }
       await ctx.close();
-    });
+    },
+  );

@@ -82,6 +82,25 @@ test('Today as a board: a column per list, Overdue first; L and B switch it back
   await expect(a.getByTestId('smart-view')).toBeVisible();
   await a.keyboard.press('b');
   await expect(headings(a)).toHaveText(['Pinned', 'Overdue', 'Work', 'Home', 'This Evening']);
+
+  await test.step('a new task from the header on a Today board: a card in the middle, the task in its column', async () => {
+    await a.getByTestId('header-add').click();
+    await a.getByTestId('header-add-task').click();
+    const card = a.getByTestId('new-task-card');
+    await expect(card.getByLabel('Title')).toBeFocused();
+    // In the middle of the window, over the board.
+    const box = (await card.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(160);
+    await a.keyboard.type('Written on the board');
+    await a.keyboard.press('Enter');
+    // Today's: in the Inbox's column, the board still a board.
+    await expect(column(a, 'Inbox').getByTestId('task-title')).toContainText([
+      'Written on the board',
+    ]);
+    await a.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(a.getByTestId('board')).toBeVisible();
+  });
   await ctx.close();
 });
 
@@ -127,36 +146,6 @@ test('Upcoming as a board: a column per day; a card dragged into another day tak
   await viewChoice(a, 'Group', 'Priority');
   await a.keyboard.press('Escape');
   await expect(headings(a)).toHaveText(['No priority']);
-  await ctx.close();
-});
-
-test('a new task from the header on a Today board: a card in the middle, the task in its column', async ({
-  browser,
-}) => {
-  const { ctx, a } = await desktop(browser, 'e2e-smart-board-add', async (s) => {
-    await s.tasks(s.inbox, [{ title: 'Today one', start: at(localDay(0)) }]);
-    s.open('/today');
-  });
-  await expect(a.getByTestId('smart-view')).toBeVisible();
-  await setLayout(a, 'Board');
-  await expect(headings(a)).toHaveText(['Inbox']);
-
-  await a.getByTestId('header-add').click();
-  await a.getByTestId('header-add-task').click();
-  const card = a.getByTestId('new-task-card');
-  await expect(card.getByLabel('Title')).toBeFocused();
-  // In the middle of the window, over the board.
-  const box = (await card.boundingBox())!;
-  expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(160);
-  await a.keyboard.type('Written on the board');
-  await a.keyboard.press('Enter');
-  // Today's: in the Inbox's column, the board still a board.
-  await expect(column(a, 'Inbox').getByTestId('task-title')).toContainText([
-    'Written on the board',
-  ]);
-  await a.keyboard.press('Escape');
-  await expect(card).toHaveCount(0);
-  await expect(a.getByTestId('board')).toBeVisible();
   await ctx.close();
 });
 
@@ -226,34 +215,36 @@ test('an empty Today as a board says so, and its New task writes one into a colu
   await ctx.close();
 });
 
-test("Upcoming's day columns show the day's whole name, the date beside it giving way", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const a = await ctx.newPage();
-  // A narrow board: the columns at their narrowest width.
-  await a.addInitScript(() =>
-    localStorage.setItem(
-      'ensydo:list-looks',
-      JSON.stringify({ 'view:upcoming': { layout: 'board', columnWidth: 200 } }),
-    ),
-  );
-  await setUp(a, `e2e-smart-board-days-${Date.now()}`, async (s) => {
-    await s.tasks(s.inbox, [
-      { title: 'Tomorrow one', start: at(localDay(1)) },
-      { title: 'Later one', start: at(localDay(3)) },
-    ]);
-    s.open('/upcoming');
-  });
-  await expect(columns(a)).toHaveCount(2);
-  await expect(headings(a).first()).toHaveText('Tomorrow');
-  // Each day's name whole (not "Tomorr…"): its text fits its box.
-  const cut = await a
-    .getByTestId('board')
-    .locator('[data-section-label]')
-    .evaluateAll((els) =>
-      els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+test(
+  "Upcoming's day columns show the day's whole name, the date beside it giving way",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const a = await ctx.newPage();
+    // A narrow board: the columns at their narrowest width.
+    await a.addInitScript(() =>
+      localStorage.setItem(
+        'ensydo:list-looks',
+        JSON.stringify({ 'view:upcoming': { layout: 'board', columnWidth: 200 } }),
+      ),
     );
-  expect(cut).toEqual([]);
-  await ctx.close();
-});
+    await setUp(a, `e2e-smart-board-days-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, [
+        { title: 'Tomorrow one', start: at(localDay(1)) },
+        { title: 'Later one', start: at(localDay(3)) },
+      ]);
+      s.open('/upcoming');
+    });
+    await expect(columns(a)).toHaveCount(2);
+    await expect(headings(a).first()).toHaveText('Tomorrow');
+    // Each day's name whole (not "Tomorr…"): its text fits its box.
+    const cut = await a
+      .getByTestId('board')
+      .locator('[data-section-label]')
+      .evaluateAll((els) =>
+        els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+      );
+    expect(cut).toEqual([]);
+    await ctx.close();
+  },
+);

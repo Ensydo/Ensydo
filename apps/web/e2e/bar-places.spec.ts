@@ -289,65 +289,73 @@ test('phone: a list pulled down at its top opens the search, its field ready to 
   await ctx.close();
 });
 
-test("phone: the search pulled down is as wide as Search's from the bar (KJ4Ax2lI)", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
-  const a = await ctx.newPage();
-  await setUp(a, `e2e-pull-width-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  await touchAgain(a);
-  await a.setViewportSize({ width: 390, height: 844 });
-  const f = finger(await ctx.newCDPSession(a));
-  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Inbox');
-  const search = a.getByTestId('fs-float');
-  const sides = async () => {
-    await expect(a.getByTestId('fs-input')).toBeFocused();
-    const r = (await search.boundingBox())!;
-    return { left: Math.round(r.x), right: Math.round(r.x + r.width) };
-  };
+test(
+  "phone: the search pulled down is as wide as Search's from the bar (KJ4Ax2lI)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-pull-width-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    await touchAgain(a);
+    await a.setViewportSize({ width: 390, height: 844 });
+    const f = finger(await ctx.newCDPSession(a));
+    await expect(a.getByRole('heading', { level: 1 })).toHaveText('Inbox');
+    const search = a.getByTestId('fs-float');
+    const sides = async () => {
+      await expect(a.getByTestId('fs-input')).toBeFocused();
+      const r = (await search.boundingBox())!;
+      return { left: Math.round(r.x), right: Math.round(r.x + r.width) };
+    };
 
-  // Search tapped, and again for the keyboard: the bar's card comes loose as the search.
-  const go = a.getByTestId('fab-go');
-  await go.tap();
-  await expect(a.getByTestId('nav-menu-go')).toBeVisible();
-  await go.tap();
-  const tapped = await sides();
-  await a.keyboard.press('Escape');
-  await expect(search).toBeHidden();
+    // Search tapped, and again for the keyboard: the bar's card comes loose as the search.
+    const go = a.getByTestId('fab-go');
+    await go.tap();
+    await expect(a.getByTestId('nav-menu-go')).toBeVisible();
+    await go.tap();
+    const tapped = await sides();
+    await a.keyboard.press('Escape');
+    await expect(search).toBeHidden();
 
-  await pullDown(a, f);
-  expect(await sides(), 'the same sides as the tapped one').toEqual(tapped);
-  await ctx.close();
-});
+    await pullDown(a, f);
+    expect(await sides(), 'the same sides as the tapped one').toEqual(tapped);
+    await ctx.close();
+  },
+);
 
-test('phone: the pull hint plays when a list opens, three times on a device', async ({
-  browser,
-}) => {
-  const { ctx, a } = await freshPhone(browser);
-  // One peek is one appearance: the field stays in sight while it's held, and doesn't vanish and
-  // come back for the way up (X6hx668Y round 6: "the search bar peeks twice").
-  await noPeek(a, 1);
-  // The Inbox was the first; two more lists show it, once each.
-  for (const [i, name] of LISTS.slice(0, 2).entries()) {
-    await openList(a, name);
-    await expect.poll(() => peeks(a), { message: `${name} peeked` }).toBe(i + 2);
-  }
-  // The fourth list: no more.
-  await openList(a, LISTS[2]!);
-  await noPeek(a, 3);
-  await ctx.close();
-});
+test(
+  'phone: the pull hint plays when a list opens, three times on a device',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a } = await freshPhone(browser);
+    // One peek is one appearance: the field stays in sight while it's held, and doesn't vanish and
+    // come back for the way up (X6hx668Y round 6: "the search bar peeks twice").
+    await noPeek(a, 1);
+    // The Inbox was the first; two more lists show it, once each.
+    for (const [i, name] of LISTS.slice(0, 2).entries()) {
+      await openList(a, name);
+      await expect.poll(() => peeks(a), { message: `${name} peeked` }).toBe(i + 2);
+    }
+    // The fourth list: no more.
+    await openList(a, LISTS[2]!);
+    await noPeek(a, 3);
+    await ctx.close();
+  },
+);
 
-test('phone: once pulled to search, the pull hint stops', async ({ browser }) => {
-  const { ctx, a, f } = await freshPhone(browser);
-  await pullDown(a, f);
-  await expect(a.getByTestId('fs-float')).toBeVisible();
-  await a.keyboard.press('Escape');
-  await expect(a.getByTestId('fs-float')).toBeHidden();
-  await openList(a, LISTS[0]!);
-  await noPeek(a, 1);
-  await ctx.close();
-});
+test(
+  'phone: once pulled to search, the pull hint stops',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const { ctx, a, f } = await freshPhone(browser);
+    await pullDown(a, f);
+    await expect(a.getByTestId('fs-float')).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('fs-float')).toBeHidden();
+    await openList(a, LISTS[0]!);
+    await noPeek(a, 1);
+    await ctx.close();
+  },
+);
 
 /** The pull opened the floating search; Escape closes it again */
 async function searchOpened(a: Page, where: string) {
