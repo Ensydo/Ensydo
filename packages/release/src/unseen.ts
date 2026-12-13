@@ -22,8 +22,12 @@ const UNSEEN_BY_ALL = [
   /^dev\/(pr|affected-specs)$/,
   /^\.(claude|githooks)\//,
   /^renovate\.json$/,
+  // knip's config: which files knip reads, nothing any check runs.
+  /^knip\.jsonc$/,
   // Vitest's; Playwright's are .spec.ts.
   /\.test\.ts$/,
+  // The samples behind the Rust types' fixtures: only rust-fixtures.test.ts reads them.
+  /^packages\/core\/src\/rust-fixtures\//,
   /^apps\/server\/test\//,
 ];
 const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
