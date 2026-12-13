@@ -188,6 +188,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ensydo-core"
+version = "0.0.0"
+dependencies = [
+ "ensydo-kernel",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "ensydo-kernel"
 version = "0.0.0"
 dependencies = [

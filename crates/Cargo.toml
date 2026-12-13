@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core"]
 
 [workspace.package]
 version = "0.0.0"
