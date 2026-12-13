@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { describe, expect, it } from 'vitest';
 import { precompress } from '../src/precompress';
-import { AI_ORIGINS, webBuild, withStatic } from '../src/static';
+import { AI_ORIGINS, modelSource, webBuild, withStatic } from '../src/static';
 
 const dir = mkdtempSync(join(tmpdir(), 'ensydo-static-'));
 writeFileSync(join(dir, 'index.html'), '<!doctype html><script>boot()</script>app');
@@ -65,6 +65,8 @@ describe('static files', () => {
     const hash = createHash('sha256').update('boot()').digest('base64');
     expect(csp).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}'`);
     expect(csp).toContain("frame-ancestors 'none'");
+    // No form sends anywhere else.
+    expect(csp).toContain("form-action 'self'");
     // Fetches go to this origin, to Todoist's API for Settings › Import only, and to the models
     // Ask may use (cNWkU9Bm): the named clouds and Ollama / LM Studio on this computer.
     const ai = AI_ORIGINS.join(' ');
@@ -133,7 +135,7 @@ describe('search by meaning’s model files (n232y15P)', () => {
     expect((await elsewhere.request(`/models/${name}`)).status).toBe(404);
   });
 
-  it('lets the app fetch from the downloads bucket’s origin, and serves no MODEL_DIR then', async () => {
+  it('lets the app fetch from the downloads bucket (not the whole endpoint), and serves no MODEL_DIR then', async () => {
     const s3 = {
       endpoint: new URL('https://s3.storage.example'),
       bucket: 'downloads-test',
@@ -144,9 +146,13 @@ describe('search by meaning’s model files (n232y15P)', () => {
     const bucket = withStatic(api, dir, { models: { dir: models }, downloads: s3 });
     const csp = (await bucket.request('/')).headers.get('content-security-policy')!;
     expect(csp).toContain(
-      `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')} https://s3.storage.example;`,
+      `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')} https://s3.storage.example/downloads-test/;`,
     );
     expect((await bucket.request(`/models/${name}`)).status).toBe(404);
+    // An endpoint with a path of its own (a proxy in front of the store): the bucket under it.
+    expect(modelSource({}, { ...s3, endpoint: new URL('https://store.example/s3/') })).toBe(
+      'https://store.example/s3/downloads-test/',
+    );
   });
 
   it('lets the app fetch from MODEL_URL’s origin, and from nowhere else new', async () => {

@@ -95,6 +95,8 @@ describe('the Android bundle’s CSP', () => {
     expect(policy).toContain("default-src 'self'");
     expect(policy).toContain("object-src 'none'");
     expect(policy).toContain("base-uri 'none'");
+    // A meta applies form-action, unlike frame-ancestors.
+    expect(policy).toContain("form-action 'self'");
     // The user picks the server.
     expect(policy).toContain("connect-src 'self' https: http:");
   });

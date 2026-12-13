@@ -47,8 +47,8 @@ export const AI_ORIGINS = [
 export function contentSecurityPolicy(
   indexHtml: string,
   framedBy = "'none'",
-  /** Where search by meaning's model downloads from, if not from here (modelOrigin) */
-  modelOrigin?: string,
+  /** Where search by meaning's model downloads from, if not from here (modelSource) */
+  modelSource?: string,
 ): string {
   const inline = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`,
@@ -61,7 +61,7 @@ export function contentSecurityPolicy(
     // model, straight from the browser with the user's own key (cNWkU9Bm): the named clouds and
     // Ollama / LM Studio on this computer (apps/web lib/ai/providers.ts WEB_ORIGINS, kept in step
     // by its test); "Other" only in the apps.
-    `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')}${modelOrigin ? ` ${modelOrigin}` : ''}`,
+    `connect-src 'self' https://api.todoist.com https://app.ensydo.com ${AI_ORIGINS.join(' ')}${modelSource ? ` ${modelSource}` : ''}`,
     `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}`.trim(),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
@@ -69,18 +69,27 @@ export function contentSecurityPolicy(
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
+    // No form sends anything elsewhere (the app's forms are handled by its scripts).
+    "form-action 'self'",
     `frame-ancestors ${framedBy}`,
   ].join('; ');
 }
 
 /**
- * The origin the app downloads the model from, when it isn't this server: MODEL_URL's, or the
- * downloads bucket's that /api/models' signed links point to (path-style, so the endpoint's).
+ * Where the app downloads the model from, when it isn't this server: MODEL_URL's origin, or the
+ * downloads bucket that /api/models' signed links point to. That bucket is path-style, so its
+ * endpoint (e.g. a cloud's whole S3 service) is narrowed to the bucket's path: the app may fetch
+ * from our bucket, not send to any other on the same endpoint.
  */
-export const modelOrigin = (
+export function modelSource(
   models: Config['models'],
   downloads?: Config['downloads'],
-): string | undefined => (models.url ? new URL(models.url).origin : downloads?.endpoint.origin);
+): string | undefined {
+  if (models.url) return new URL(models.url).origin;
+  if (!downloads) return undefined;
+  const path = downloads.endpoint.pathname.replace(/\/+$/, '');
+  return `${downloads.endpoint.origin}${path}/${encodeURIComponent(downloads.bucket)}/`;
+}
 
 /**
  * The motion lab's stage (apps/web/src/lib/motion-lab): the app in the /motion playground's
@@ -114,8 +123,8 @@ export function withStatic(
   // serveStatic resolves `root` against the working directory.
   const root = relative(process.cwd(), dir) || '.';
   const indexHtml = readFileSync(join(dir, 'index.html'), 'utf8');
-  const csp = contentSecurityPolicy(indexHtml, "'none'", modelOrigin(models, downloads));
-  const stageCsp = contentSecurityPolicy(indexHtml, "'self'", modelOrigin(models, downloads));
+  const csp = contentSecurityPolicy(indexHtml, "'none'", modelSource(models, downloads));
+  const stageCsp = contentSecurityPolicy(indexHtml, "'self'", modelSource(models, downloads));
   const app = new Hono();
   app.use('*', async (c, next) => {
     await next();

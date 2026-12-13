@@ -78,6 +78,8 @@ describe('serving the web build', () => {
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'sha256-abc'");
     expect(csp).toContain("connect-src 'self' https: http:");
     expect(csp).toContain("object-src 'none'");
+    // No form sends anywhere else.
+    expect(csp).toContain("form-action 'self'");
   });
 });
 
