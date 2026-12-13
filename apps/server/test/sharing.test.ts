@@ -710,6 +710,128 @@ describe('viewers (6p0xZrPZ)', () => {
   });
 });
 
+describe('roles and invitations (xqd1w7ju, 9aexvhIh)', () => {
+  const invite = (c: Client, list: string, to: string, role?: 'viewer') =>
+    c.json(`/api/spaces/${list}/shares`, 'POST', {
+      to,
+      kind: 'invite',
+      sealed,
+      ...(role ? { role } : {}),
+    });
+  const incomingOf = async (c: Client) =>
+    ((await (await c.request('/api/shares')).json()) as { shares: IncomingShare[] }).shares;
+  async function people(n: number) {
+    const all = [];
+    for (let i = 0; i < n; i++) {
+      const u = await user();
+      expect((await u.json('/api/identity', 'PUT', { publicKey: u.publicKey })).status).toBe(204);
+      all.push(u);
+    }
+    return all;
+  }
+  async function listWithEditor() {
+    type U = Awaited<ReturnType<typeof user>>;
+    const [ann, bob, cy, dee] = (await people(4)) as [U, U, U, U];
+    const list = randomUUID();
+    await ann.json('/api/sync/push', 'POST', { records: [rec(list, list)] });
+    expect((await invite(ann, list, bob.id)).status).toBe(204);
+    const [inv] = await incomingOf(bob);
+    expect((await bob.request(`/api/shares/${inv!.id}/accept`, { method: 'POST' })).status).toBe(
+      204,
+    );
+    return { ann, bob, cy, dee, list };
+  }
+
+  it('an editor made a viewer: the invitations they sent go, so nobody joins through them', async () => {
+    const { ann, bob, cy, list } = await listWithEditor();
+    expect((await invite(bob, list, cy.id)).status).toBe(204);
+    // And one for an address without an account yet (pending-shares.ts), as the app makes it.
+    await sql`insert into pending_shares (space_id, from_user, email_enc, email_hmac, via,
+        expires_at)
+      select ${list}, ${bob.id}, email_enc, email_hmac, 'admin', now() + interval '1 day'
+      from users where id = ${ann.id}`;
+    expect((await incomingOf(cy)).map((s) => s.spaceId)).toEqual([list]);
+    expect(
+      (await ann.json(`/api/spaces/${list}/members/${bob.id}`, 'PUT', { role: 'viewer' })).status,
+    ).toBe(204);
+    expect(await incomingOf(cy)).toEqual([]);
+    expect(
+      await sql`select 1 from pending_shares where space_id = ${list} and from_user = ${bob.id}`,
+    ).toHaveLength(0);
+    // Cy could open the list's key: a new one, as for any withdrawn invitation.
+    expect((await pull(ann)).spaces.find((s) => s.id === list)?.rekey).toBeDefined();
+    // One still stored from before (sent by someone who only watches now) is neither shown
+    // nor accepted.
+    const [old] = await sql<{ id: string }[]>`
+      insert into space_shares (space_id, from_user, to_user, kind, sealed)
+      values (${list}, ${bob.id}, ${cy.id}, 'invite', ${sealed}) returning id`;
+    const tagBefore = (await pull(cy)).shares;
+    expect(await incomingOf(cy)).toEqual([]);
+    expect((await cy.request(`/api/shares/${old!.id}/accept`, { method: 'POST' })).status).toBe(
+      404,
+    );
+    expect((await pull(cy)).spaces.some((s) => s.id === list)).toBe(false);
+    await sql`delete from space_shares where id = ${old!.id}`;
+    expect((await pull(cy)).shares).toBe(tagBefore);
+    // Made an editor again, Bob invites again like anyone.
+    expect(
+      (await ann.json(`/api/spaces/${list}/members/${bob.id}`, 'PUT', { role: 'editor' })).status,
+    ).toBe(204);
+    expect((await invite(bob, list, cy.id)).status).toBe(204);
+    expect(await incomingOf(cy)).toHaveLength(1);
+  });
+
+  it("an editor's invitation leaves the owner's in place: invited to watch, they join to watch", async () => {
+    const { ann, bob, cy, dee, list } = await listWithEditor();
+    expect((await invite(ann, list, cy.id, 'viewer')).status).toBe(204);
+    expect((await invite(bob, list, cy.id)).status).toBe(204);
+    const [inv, ...more] = await incomingOf(cy);
+    expect(more).toEqual([]);
+    expect(inv).toMatchObject({ role: 'viewer', from: { id: ann.id } });
+    await cy.request(`/api/shares/${inv!.id}/accept`, { method: 'POST' });
+    expect((await pull(cy)).spaces.find((s) => s.id === list)?.role).toBe('viewer');
+    // Bob's own invitation he sends again (another device) and the owner's replaces his.
+    expect((await invite(bob, list, dee.id)).status).toBe(204);
+    expect((await invite(bob, list, dee.id)).status).toBe(204);
+    expect(await incomingOf(dee)).toEqual([
+      expect.objectContaining({ from: expect.objectContaining({ id: bob.id }) }),
+    ]);
+    expect((await invite(ann, list, dee.id, 'viewer')).status).toBe(204);
+    expect(await incomingOf(dee)).toEqual([
+      expect.objectContaining({ role: 'viewer', from: expect.objectContaining({ id: ann.id }) }),
+    ]);
+  });
+
+  it("someone's profile shows its viewers no count of the owner's contacts, nor when it changes", async () => {
+    const [ann, ...others] = await people(3);
+    const profile = (
+      (await (await ann!.json('/api/profile/space', 'POST', {})).json()) as { id: string }
+    ).id;
+    for (const u of others) {
+      const list = randomUUID();
+      await ann!.json('/api/sync/push', 'POST', { records: [rec(list, list)] });
+      await invite(ann!, list, u!.id);
+      const [inv] = await incomingOf(u!);
+      await u!.request(`/api/shares/${inv!.id}/accept`, { method: 'POST' });
+      await ann!.json(`/api/spaces/${profile}/shares`, 'POST', {
+        to: u!.id,
+        kind: 'profile',
+        sealed,
+      });
+      const [p] = (await incomingOf(u!)).filter((s) => s.kind === 'profile');
+      await u!.request(`/api/shares/${p!.id}/accept`, { method: 'POST' });
+    }
+    const seen = async (c: Client) => (await pull(c)).spaces.find((s) => s.id === profile);
+    expect(await seen(ann!)).toMatchObject({ members: 3, membersTag: expect.any(String) });
+    const before = await seen(others[0]!);
+    expect(before).toMatchObject({ kind: 'profile', role: 'viewer', members: 2 });
+    expect(before).not.toHaveProperty('membersTag');
+    // One of them goes: nothing changes for the other.
+    await ann!.request(`/api/spaces/${profile}/members/${others[1]!.id}`, { method: 'DELETE' });
+    expect(await seen(others[0]!)).toEqual(before);
+  });
+});
+
 describe('invitation emails', () => {
   const sent: { to: string; subject: string; text: string }[] = [];
   const withMailSend = async (to: string, subject: string, text: string) => {

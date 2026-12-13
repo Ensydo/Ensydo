@@ -441,7 +441,7 @@ export async function linkSpace(
 }
 
 /**
- * Stops sharing a list with a group (the list's owner, or whoever shared it with the group): those
+ * Stops sharing a list with a group (the list's owner, or an editor who shared it with the group): those
  * in it only through the group leave it (a new key). Returns who to notify.
  */
 export async function unlinkSpace(
@@ -459,7 +459,9 @@ export async function unlinkSpace(
     const [link] = await tx<{ added_by: string | null }[]>`
       select added_by from space_groups where space_id = ${spaceId} and group_id = ${groupId}`;
     if (!link) throw new ShareError('not_found', 404);
-    if (space.role !== 'owner' && link.added_by !== by) throw new ShareError('not_owner', 403);
+    // Whoever shared it with the group, while they may still share: not once they only watch.
+    if (space.role !== 'owner' && !(space.role === 'editor' && link.added_by === by))
+      throw new ShareError('not_owner', 403);
     const notify = await toNotify(tx, groupId);
     await unlink(tx, spaceId, groupId);
     return notify;

@@ -407,6 +407,29 @@ describe('groups', () => {
     expect(ids((await members(cy, cys)).members)).toEqual(ids([bob, cy]));
   });
 
+  it('a sharer made a viewer since can no longer unshare; the owner still can', async () => {
+    const [ann, bob, dee] = [await user(), await user(), await user()];
+    const group = await newGroup(bob);
+    await join(bob, group, dee);
+    // Bob, an editor of Ann's list, shares it with his group: Dee joins through it.
+    const anns = await list(ann);
+    await invite(ann, anns, bob);
+    expect((await bob.json(`/api/spaces/${anns}/groups`, 'POST', { group })).status).toBe(204);
+    await invite(bob, anns, dee, group);
+    // Ann makes Bob a viewer: taking everyone in only through his group out is no longer his.
+    expect(
+      (await ann.json(`/api/spaces/${anns}/members/${bob.id}`, 'PUT', { role: 'viewer' })).status,
+    ).toBe(204);
+    expect(
+      (await bob.request(`/api/spaces/${anns}/groups/${group}`, { method: 'DELETE' })).status,
+    ).toBe(403);
+    expect(ids((await members(ann, anns)).members)).toEqual(ids([ann, bob, dee]));
+    expect(
+      (await ann.request(`/api/spaces/${anns}/groups/${group}`, { method: 'DELETE' })).status,
+    ).toBe(204);
+    expect(ids((await members(ann, anns)).members)).toEqual(ids([ann, bob]));
+  });
+
   it('changes the shares tag when the group changes', async () => {
     const [ann, bob] = [await user(), await user()];
     const group = await newGroup(ann);

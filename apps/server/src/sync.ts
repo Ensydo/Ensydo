@@ -17,7 +17,7 @@ import { openEmail } from './data-key';
 import type { Sql } from './db';
 import { groupsTag } from './groups';
 import { readyCondition, requestsTag } from './pending-shares';
-import { staleInvites } from './sharing';
+import { inviterMayInvite, staleInvites } from './sharing';
 import { createLists } from './spaces';
 import type { RecordQuota } from './quotas';
 
@@ -115,7 +115,7 @@ export async function sharesTag(sql: Sql, userId: string, discovery = true): Pro
     from space_shares sh join users u on u.id = sh.from_user
     join user_keys k on k.user_id = u.id
     join spaces s on s.id = sh.space_id and s.deleted_at is null
-    where sh.to_user = ${userId} and sh.group_invite_id is null`;
+    where sh.to_user = ${userId} and sh.group_invite_id is null and ${inviterMayInvite(sql)}`;
   // Groups (gpdH6hma): `GET /api/groups` is fetched when this changes too.
   const groups = await groupsTag(sql, userId, discovery);
   if (!row?.requests && !groups) return row?.tag ?? '';
