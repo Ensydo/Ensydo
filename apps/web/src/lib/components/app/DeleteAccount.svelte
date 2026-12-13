@@ -6,6 +6,7 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import { m } from '#lib/i18n.js';
+  import { ReauthCancelled } from '#lib/reauth.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { SettingsGroup, SettingsRow, SettingsSelect } from './settings/index.js';
 
@@ -90,7 +91,12 @@
       if (failed === 'shared_lists') await open();
       if (failed) error = (messages[failed] ?? m.server_failed)();
     } catch (err) {
-      error = err instanceof WrongPassphraseError ? m.settings_password_wrong() : m.server_failed();
+      error =
+        err instanceof WrongPassphraseError
+          ? m.settings_password_wrong()
+          : err instanceof ReauthCancelled
+            ? m.reauth_cancelled()
+            : m.server_failed();
     } finally {
       busy = false;
     }
