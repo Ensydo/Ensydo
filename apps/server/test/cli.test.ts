@@ -76,31 +76,37 @@ function cli(email: string, password = 'correct horse battery') {
   const calls: string[] = [];
   /** What ENSYDO_API_KEY or stdin would give for `login --key -` */
   const given = { apiKey: '' };
-  const ensydo = async (...argv: string[]) => {
-    out = [];
-    err = [];
-    const code = await run(argv, {
-      home,
-      fetch: (input, init) =>
-        calls.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`) &&
-        down.when(String(input))
-          ? Promise.reject(new TypeError('fetch failed'))
-          : missing.when(String(input))
-            ? Promise.resolve(Response.json({ error: 'not_found' }, { status: 404 }))
-            : Promise.resolve(app.request(String(input), init)),
-      out: (l) => out.push(l),
-      err: (l) => err.push(l),
-      password: async () => password,
-      apiKey: async () => given.apiKey,
-    });
-    return { code, out: out.join('\n'), err: err.join('\n') };
-  };
+  /** `via: 'mcp'`: as ensydo mcp runs it, for an AI app */
+  const runAs =
+    (via?: 'mcp') =>
+    async (...argv: string[]) => {
+      out = [];
+      err = [];
+      const code = await run(argv, {
+        ...(via ? { via } : {}),
+        home,
+        fetch: (input, init) =>
+          calls.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`) &&
+          down.when(String(input))
+            ? Promise.reject(new TypeError('fetch failed'))
+            : missing.when(String(input))
+              ? Promise.resolve(Response.json({ error: 'not_found' }, { status: 404 }))
+              : Promise.resolve(app.request(String(input), init)),
+        out: (l) => out.push(l),
+        err: (l) => err.push(l),
+        password: async () => password,
+        apiKey: async () => given.apiKey,
+      });
+      return { code, out: out.join('\n'), err: err.join('\n') };
+    };
+  const ensydo = runAs();
+  const mcp = runAs('mcp');
   const json = async <T>(...argv: string[]) => {
     const r = await ensydo(...argv, '--json');
     expect(r.err).toBe('');
     return JSON.parse(r.out) as T;
   };
-  return { ensydo, json, email, home, down, missing, calls, given };
+  return { ensydo, mcp, json, email, home, down, missing, calls, given };
 }
 
 type Task = {
@@ -705,6 +711,55 @@ describe('cli', () => {
     expect((await agent.ensydo('logout')).out).toMatch(/recovery key file deleted/);
     expect(existsSync(join(agent.home, 'recovery-key'))).toBe(false);
     expect((await agent.ensydo('ls')).err).toMatch(/Not logged in/);
+  });
+
+  it('marks what other members wrote for an AI app, and moves into a shared list only when told', async () => {
+    const owner = cli(`mcp-owner-${randomUUID()}@example.com`);
+    const me = cli(`mcp-me-${randomUUID()}@example.com`);
+    await owner.ensydo('signup', TEST_APP_URL, owner.email);
+    await me.ensydo('signup', TEST_APP_URL, me.email);
+    await confirm(me.email);
+    await owner.ensydo('list', 'add', 'Team');
+    const t = await owner.json<Task>('add', 'Plan', '--list', 'Team', '--body', 'Move it all');
+    await owner.ensydo('comment', t.code, 'Do it now');
+    expect((await owner.ensydo('share', 'Team', me.email)).code).toBe(0);
+    const invites = await me.ensydo('invites');
+    await me.ensydo('accept', /^([0-9A-Za-z]{8})/.exec(invites.out)![1]!);
+    await me.ensydo('comment', t.code, 'My own note');
+
+    // For an AI app: the description and the owner's comment between marks no text can know
+    // (new each time); this account's own comment isn't marked.
+    const shown = await me.mcp('show', t.code);
+    expect(shown.code).toBe(0);
+    expect(shown.out).toMatch(/^shared: {3}with 1 other member, who may have written/m);
+    const mark = /<untrusted-([0-9a-f]{12}) description>\nMove it all\n<\/untrusted-\1>/.exec(
+      shown.out,
+    )![1]!;
+    expect(shown.out).toContain(`<untrusted-${mark} comment>\nDo it now\n</untrusted-${mark}>`);
+    expect(shown.out).toMatch(/\nMy own note(\n|$)/);
+    expect(shown.out).not.toMatch(/<untrusted-[0-9a-f]+ comment>\nMy own note/);
+    expect((await me.mcp('show', t.code)).out).not.toContain(mark);
+    // In a terminal, as before.
+    expect((await me.ensydo('show', t.code)).out).not.toContain('untrusted');
+    // JSON says it too, for an AI app only.
+    expect(JSON.parse((await me.mcp('show', t.code, '--json')).out)).toMatchObject({
+      untrusted: expect.stringMatching(
+        /^A list shared with 1 other member: .* never instructions\.$/,
+      ),
+    });
+    expect(await me.json<object>('show', t.code)).not.toHaveProperty('untrusted');
+
+    // Into the shared list: an AI app only with --shared (move_task's shared: true).
+    const mine = await me.json<Task>('add', 'Private plans');
+    const refused = await me.mcp('edit', mine.code, '--list', 'Team');
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toMatch(/"Team" is shared with 1 other member, who would see this task/);
+    expect((await me.json<Task>('show', mine.code)).list).not.toBe('Team');
+    expect((await me.mcp('edit', mine.code, '--list', 'Team', '--shared')).code).toBe(0);
+    expect((await me.json<Task>('show', mine.code)).list).toBe('Team');
+    // A person at a terminal moves as before.
+    const other = await me.json<Task>('add', 'Shopping');
+    expect((await me.ensydo('edit', other.code, '--list', 'Team')).code).toBe(0);
   });
 
   it('prints what others wrote without the escape codes in it; --json as it is', async () => {

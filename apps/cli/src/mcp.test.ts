@@ -57,3 +57,14 @@ test("every tool's command runs marked as coming through an AI app (via: 'mcp')"
   expect(calls.map((a) => a[0])).toEqual(['add', 'edit', 'show', 'comment']);
   expect(envs.map((e) => e.via)).toEqual(['mcp', 'mcp', 'mcp', 'mcp']);
 });
+
+test('move_task asks the CLI for a move into a shared list only with shared: true', async () => {
+  const c = await client();
+  await c.callTool({ name: 'move_task', arguments: { id: 'abcd1234', list: 'Team' } });
+  expect(calls.at(-2)).not.toContain('--shared');
+  await c.callTool({
+    name: 'move_task',
+    arguments: { id: 'abcd1234', list: 'Team', shared: true },
+  });
+  expect(calls.at(-2)!.slice(0, calls.at(-2)!.indexOf('--'))).toContain('--shared');
+});

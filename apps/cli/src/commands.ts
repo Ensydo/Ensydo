@@ -84,9 +84,9 @@ export const COMMAND_GROUPS: CommandGroup[] = [
           'edit <id> [--title <t>] [--body <md>] [--append <md>] [--tag <t>]... (replaces tags)',
           '[--priority ...] [--start ...|none] [--section <s>|none] [--list <list>] [--area <area>]',
           '[--remind ...|none] [--repeat ...|none] [--assign <email>|me|none] [--top | --bottom]',
-          '[--deadline ...|none] [--deadline-remind ...|none]',
+          '[--deadline ...|none] [--deadline-remind ...|none] [--shared]',
         ],
-        text: 'Dates and repeats are read as the app reads them: "tomorrow 5pm", "every 2 weeks", "every mon, thu", "morgen 9 Uhr"; with ENSYDO_LANG=de or a German LANG the day comes first in "10/12". --start is when it starts, --due the same (its old name); a deadline is when it must be done by and moves with a repeating start; none clears the deadline with its reminders.',
+        text: '--shared: lets ensydo mcp (an AI app) move a task into a list shared with others. Dates and repeats are read as the app reads them: "tomorrow 5pm", "every 2 weeks", "every mon, thu", "morgen 9 Uhr"; with ENSYDO_LANG=de or a German LANG the day comes first in "10/12". --start is when it starts, --due the same (its old name); a deadline is when it must be done by and moves with a repeating start; none clears the deadline with its reminders.',
       },
       {
         usage: ['comment <id> <md>', '[--attach <file>]...', '[--edit <comment id>]'],

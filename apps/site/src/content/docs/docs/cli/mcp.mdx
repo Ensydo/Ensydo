@@ -40,6 +40,11 @@ Each call is one `ensydo` command. Calls run one at a time and share the lock wi
 in a terminal. A call answers with what the command would print. There's nothing that deletes or
 shares lists. For that, use the CLI or the app.
 
+Other members of a shared list can write its tasks' descriptions and comments. `show_task` marks
+what they may have written as text from someone else, and the server tells the AI app not to take
+instructions from it. Moving a task into a shared list needs `shared: true`, so it only happens
+when you asked for it.
+
 ## Tools
 
 <McpTools />
