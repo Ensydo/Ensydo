@@ -130,6 +130,13 @@ hyper-rustls = { version = "0.27.10", default-features = false, features = ["htt
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The outbound tests stream an upload (already in the tree through axum).
 futures-util = { version = "0.3.34", default-features = false }
+# WebAuthn (ensydo-server's passkeys, as @simplewebauthn/server): CBOR of attestation objects and
+# COSE keys, and the signatures of the three algorithms the server asks for (EdDSA, ES256, RS256).
+# webauthn-rs needs OpenSSL (crates/docs/adr-002-server-crates.md).
+ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"] }
+rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 

@@ -22,8 +22,8 @@ use url::Url;
 use crate::config::{MailAuth, MailConfig, MailTransport};
 pub use html::{MAIL_ICON_CID, MailButton, MailContent, mail_html};
 pub use templates::{
-    CodePurpose, MailParts, email_code_mail, email_have_account_mail, send_email_code,
-    send_email_have_account,
+    Added, CodePurpose, MailParts, SignInAddedNotice, email_code_mail, email_have_account_mail,
+    send_email_code, send_email_have_account, send_sign_in_added, sign_in_added_mail,
 };
 
 /// The icon of the HTML part (`apps/web/static/icons/icon-192.png`): `MAIL_ICON_PNG`.
@@ -376,13 +376,32 @@ mod tests {
                         sharing::share_notice_mail(&url, "friend@example.test", locale, what)
                     }
                 }
+                "sign_in_added" => {
+                    // `sign_in_added <kind> <locale> <device|nodevice> <password|nopassword> <passkeys>`
+                    let p: Vec<&str> = rest.split(' ').collect();
+                    let [kind, locale, device, password, passkeys] = p.as_slice() else {
+                        panic!("bad case {}", m.name)
+                    };
+                    let notice = SignInAddedNotice {
+                        added: match *kind {
+                            "passkey" => Added::Passkey,
+                            "api_key" => Added::ApiKey,
+                            "agent" => Added::Agent,
+                            other => panic!("unknown kind {other}"),
+                        },
+                        device: (*device == "device").then(|| "Firefox · Android".to_string()),
+                        password: *password == "password",
+                        passkeys: passkeys.parse().unwrap(),
+                    };
+                    sign_in_added_mail(&url, locale, &notice)
+                }
                 other => panic!("unknown case {other}"),
             };
             assert_eq!(rendered.subject, m.subject, "{}", m.name);
             assert_eq!(rendered.text, m.text, "{}", m.name);
             assert_eq!(rendered.html, m.html, "{}", m.name);
         }
-        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4);
+        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4 + 5);
     }
 
     #[test]

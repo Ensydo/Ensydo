@@ -19,6 +19,7 @@ mod keys;
 mod links;
 mod me;
 pub mod params;
+mod passkeys;
 pub mod schema;
 mod sharing;
 

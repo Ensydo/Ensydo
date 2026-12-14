@@ -951,6 +951,58 @@ pub(super) async fn app_token(
     Ok(Json(json!({ "token": entry.token })).into_response())
 }
 
+/// `signInAdded`: emails the user that a way in was added (a passkey, an API key, a paired agent),
+/// with how the account signs in now. Only to a confirmed address: anyone can sign up with someone
+/// else's. Runs after the answer; a failure is only logged (without the address).
+pub(crate) fn sign_in_added(
+    state: &AppRef,
+    user_id: Uuid,
+    added: mail::Added,
+    user_agent: Option<&str>,
+) {
+    let Some(sender) = state.mail.clone() else {
+        return;
+    };
+    let state = state.clone();
+    let device =
+        ensydo_kernel::devices::coarse_user_agent(user_agent.filter(|ua| !ua.is_empty()), false);
+    tokio::spawn(async move {
+        let sent = async {
+            let db = state.pool.get().await.map_err(|e| e.to_string())?;
+            let row = db
+                .query_opt(
+                    "select email_enc, locale, password_hash is not null as password,
+                       (select count(*) from passkeys where user_id = $1) as passkeys
+                     from users where id = $1 and email_verified",
+                    &[&user_id],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            drop(db);
+            let Some(row) = row else { return Ok(()) };
+            let sealed: Option<Vec<u8>> = row.try_get("email_enc").map_err(|e| e.to_string())?;
+            let Some(sealed) = sealed else { return Ok(()) };
+            let to = state
+                .data_key
+                .open_email(&sealed)
+                .map_err(|e| e.to_string())?;
+            let locale: String = row.try_get("locale").map_err(|e| e.to_string())?;
+            let notice = mail::SignInAddedNotice {
+                added,
+                device,
+                password: row.try_get("password").map_err(|e| e.to_string())?,
+                passkeys: row.try_get("passkeys").map_err(|e| e.to_string())?,
+            };
+            mail::send_sign_in_added(&sender, &state.config.app_url, &to, &locale, &notice)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        if let Err(e) = sent.await {
+            tracing::warn!("sign-in notice email failed: {e}");
+        }
+    });
+}
+
 /// The routes of routes/auth.ts beyond sign-up and login, then the rest of auth's modules
 /// (task 9bHpm352).
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
@@ -961,4 +1013,5 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/auth/app-callback", app_callback)?
         .route("POST /api/auth/app-handoff", app_handoff)?
         .route("POST /api/auth/app-token", app_token)
+        .and_then(super::passkeys::add)
 }
