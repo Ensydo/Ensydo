@@ -17,6 +17,7 @@ repeat.test.ts
 routines.test.ts
 short-id.test.ts
 sync/hooks.test.ts
+sync/transport.test.ts
 tags.test.ts
 task-tree.test.ts
 uuid.test.ts
