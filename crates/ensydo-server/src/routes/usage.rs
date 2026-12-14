@@ -6,7 +6,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
 use http::{HeaderMap, StatusCode};
@@ -18,7 +17,7 @@ use serde_json::Value;
 
 use super::schema::{self, objects};
 use crate::error::ApiError;
-use crate::http::{Api, AppRef, BuildError, ClientInfo, media_type, no_content};
+use crate::http::{Api, AppRef, BuildError, ClientInfo, RawBody, media_type, no_content};
 use crate::limits::RateLimiter;
 
 /// `USAGE_EVENTS` (@ensydo/core protocol).
@@ -173,7 +172,10 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
     api.route_with_limit(
         "POST /api/usage",
         8 * 1024,
-        move |State(state): State<AppRef>, client: ClientInfo, headers: HeaderMap, body: Bytes| async move {
+        move |State(state): State<AppRef>,
+              client: ClientInfo,
+              headers: HeaderMap,
+              RawBody(body): RawBody| async move {
             report(&state, &limits, &client, &headers, &body).await
         },
     )
