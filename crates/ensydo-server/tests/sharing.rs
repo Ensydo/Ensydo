@@ -861,6 +861,129 @@ with_db!(shares_through_a_group, async |url: String| {
     assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
 });
 
+// TS's `bodyLimit` above 64 KiB on these (not `largeBody`) never takes: `defaultBodyLimit` caps
+// them first, before the session check.
+with_db!(caps_bodies_at_64_kib, async |url: String| {
+    let w = world(&url);
+    let ann = w.user("ann").await;
+    let list = w.list(&ann).await;
+    let big = "x".repeat(70 * 1024);
+    let send = |method: &str, path: String, token: &str, length: bool| {
+        let body = format!("{{\"sealed\":\"{big}\"}}");
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", "app.test")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json");
+        let req = if length {
+            req.header("content-length", body.len())
+        } else {
+            req
+        };
+        w.app.clone().oneshot(req.body(Body::from(body)).unwrap())
+    };
+    for (method, path) in [
+        ("POST", format!("/api/spaces/{list}/link")),
+        ("PUT", format!("/api/spaces/{list}/link")),
+        ("PUT", format!("/api/groups/{list}/names")),
+        ("POST", format!("/api/groups/{list}/invites")),
+    ] {
+        // Declared: refused before the session check.
+        let res = send(method, path.clone(), "nobody", true).await.unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{method} {path}"
+        );
+        // Not declared: cut off while it's read.
+        let res = send(method, path.clone(), &ann.token, false).await.unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{method} {path}"
+        );
+    }
+});
+
+// `/api/view/:token/events`: `ready`, a `sync` for each change, and a last `sync` once the link
+// stops working.
+with_db!(streams_a_link_s_changes, async |url: String| {
+    let w = world(&url);
+    let ann = w.user("ann").await;
+    let list = w.list(&ann).await;
+    let link = format!("/api/spaces/{list}/link");
+    let token = key("streamtoken", 43, "");
+    let events = format!("/api/view/{token}/events");
+
+    let a = w.get(&ann, &events).await;
+    assert_eq!(
+        (a.status, a.cache.as_deref()),
+        (StatusCode::NOT_FOUND, Some("no-store"))
+    );
+    let a = w.get(&ann, "/api/view/short/events").await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    // Not UTF-8 once decoded: Hono keeps the raw text, which is no token.
+    let bad = format!("%FF{}", "a".repeat(40));
+    for path in [
+        format!("/api/view/{bad}"),
+        format!("/api/view/{bad}/events"),
+    ] {
+        let a = w.get(&ann, &path).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#),
+            "{path}"
+        );
+    }
+
+    let made =
+        json!({ "id": new_id().to_string(), "token": token, "sealed": SEALED, "expiresAt": null });
+    let a = w.call(&ann, "POST", &link, Some(made)).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+
+    // Anyone with the token: no session.
+    let req = Request::builder()
+        .uri(&events)
+        .header("host", "app.test")
+        .body(Body::empty())
+        .unwrap();
+    let res = w.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let header = |name: &str| {
+        res.headers()
+            .get(name)
+            .map(|v| v.to_str().unwrap().to_owned())
+    };
+    assert_eq!(header("content-type").as_deref(), Some("text/event-stream"));
+    assert_eq!(header("cache-control").as_deref(), Some("no-store"));
+    assert_eq!(header("x-robots-tag").as_deref(), Some("noindex, nofollow"));
+    assert_eq!(header("x-accel-buffering").as_deref(), Some("no"));
+    let mut body = res.into_body();
+    let mut next = async || {
+        let frame = tokio::time::timeout(Duration::from_secs(5), body.frame())
+            .await
+            .expect("an event in time");
+        frame.map(|f| String::from_utf8(f.unwrap().into_data().unwrap().to_vec()).unwrap())
+    };
+    let ready = next().await.unwrap();
+    assert!(
+        ready.starts_with("event: ready\ndata: \nretry: "),
+        "{ready:?}"
+    );
+
+    let a = w
+        .call(&ann, "PUT", &link, Some(json!({ "sealed": "AmI=" })))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(next().await.as_deref(), Some("event: sync\ndata: \n\n"));
+
+    let a = w.call(&ann, "DELETE", &link, None).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(next().await.as_deref(), Some("event: sync\ndata: \n\n"));
+    assert_eq!(next().await, None);
+});
+
 with_db!(opens_a_list_through_its_link, async |url: String| {
     let w = world(&url);
     let (ann, bob) = (w.user("ann").await, w.user("bob").await);
