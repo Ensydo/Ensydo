@@ -1,7 +1,8 @@
 /**
  * What GitHub's CI (.github/workflows/ci.yml, bCYc3fwG) runs for a pull request, a merge-queue
  * group or a push to main: the e2e specs the diff can break (affected.ts, with the nightly coverage
- * map), whether the screenshots run, what motion:check plays and whether the Android emulator runs.
+ * map), whether the screenshots run, what motion:check plays, whether the Android emulator runs and
+ * whether the core's tests run on the Rust kernel (the WASM shim).
  * Only the diff base..head decides: no forge, no commit statuses, no carried passes, so a fork's
  * pull request gets the same answer as a maintainer's. `full`
  * (the nightly, a release) runs all of it.
@@ -9,7 +10,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
+ * `motion_surfaces`, `motion_specs`, `android`, `shim`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { readMap, type CoverageMap, type Selection } from './affected.ts';
@@ -29,6 +30,17 @@ import { UNSEEN } from './unseen.ts';
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */
 const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
 
+/**
+ * What the shim's run sees (crates/AGENTS.md, "The WASM shim"): `packages/core`'s tests on
+ * `ensydo-wasm` and the crates it builds, and the dependencies both install. Not the Rust server,
+ * which the shim doesn't build, nor the crates' docs.
+ */
+export const SHIM_SEES = [
+  /^packages\/core\//,
+  /^crates\/(?!ensydo-server\/|docs\/|AGENTS\.md$)/,
+  /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+];
+
 export interface Plan {
   /** none: no spec can break; some: `e2eSpecs`; all: the whole suite */
   e2e: 'none' | 'some' | 'all';
@@ -39,6 +51,8 @@ export interface Plan {
   screenshots: boolean;
   motion: { run: boolean; scope: string; surfaces: string; specs: string };
   android: boolean;
+  /** The core's tests on the Rust kernel (the WASM shim), every one of which must pass */
+  shim: boolean;
   /** One line per part: what runs and why */
   why: string[];
 }
@@ -128,6 +142,14 @@ export function plan(
       : 'android: nothing the emulator sees changed',
   );
 
+  const forShim = changed.filter((f) => SHIM_SEES.some((re) => re.test(f)));
+  const shim = full || own.length > 0 || forShim.length > 0;
+  why.push(
+    shim
+      ? `shim: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forShim.slice(0, 3).join(', ')}`}`
+      : 'shim: neither the core nor the kernel changed',
+  );
+
   return {
     e2e,
     e2eSpecs,
@@ -135,6 +157,7 @@ export function plan(
     screenshots,
     motion,
     android,
+    shim,
     why,
   };
 }
@@ -153,7 +176,8 @@ function pushPlan(): Plan {
     screenshots: false,
     motion: { run: false, scope: 'all', surfaces: '', specs: '' },
     android: false,
-    why: [`e2e, screenshots, motion, android: skipped (${why})`],
+    shim: false,
+    why: [`e2e, screenshots, motion, android, shim: skipped (${why})`],
   };
 }
 
@@ -232,6 +256,7 @@ export function outputs(p: Plan): Record<string, string> {
     motion_surfaces: p.motion.surfaces,
     motion_specs: p.motion.specs,
     android: String(p.android),
+    shim: String(p.shim),
   };
 }
 

@@ -10,7 +10,8 @@
 #   1, 2 or 4 shards; the whole suite when the diff reaches everything (dependencies, build setup).
 # - The screenshots (every main screen, clippedEdges, axe-core) when something they see changed;
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
-#   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed.
+#   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed;
+#   the core's tests on the Rust kernel (`shim`) when the core or the crates it builds changed.
 # - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
 #   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
 #   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
@@ -340,6 +341,7 @@ jobs:
       motion_surfaces: ${{ steps.p.outputs.motion_surfaces }}
       motion_specs: ${{ steps.p.outputs.motion_specs }}
       android: ${{ steps.p.outputs.android }}
+      shim: ${{ steps.p.outputs.shim }}
       timings: ${{ steps.timings.outputs.found }}
     steps:
       # The whole history: the diff's base and the coverage map's commit.
@@ -1153,6 +1155,65 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # packages/core's tests on the Rust kernel through the WASM shim (crates/AGENTS.md, "The WASM
+  # shim"): every test the core passes as TS must pass on Rust too, unless its file is in
+  # not-kernel/, so the kernel can't fall behind the core before the switch. The pass share goes
+  # into the summary.
+  shim:
+    needs: plan
+    if: needs.plan.outputs.shim == 'true' && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      # Its own: warm's `pnpm-` store is a container's path, which a cache's identity includes.
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-shim-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-shim-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core
+
+      # Saved from main's full runs only; pull requests read it.
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: shim
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
+      - name: Install wasm-bindgen-cli
+        working-directory: crates
+        run: |
+          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
+            cargo install --locked --force wasm-bindgen-cli --version "$want"
+
+      - name: Every core test on Rust
+        env:
+          RUSTFLAGS: -D warnings
+        run: node crates/ensydo-wasm/shim/pass-share.ts
+
+      - name: The shim's own tests
+        run: pnpm exec vitest run --root crates/ensydo-wasm/shim
+
   # The Android emulator's layer checks (dev/android-smoke.sh: card-frames and keyboard-card in
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
   # the emulator takes ~7 GB of the 16. Its images are built with the plain Docker builder: the
@@ -1252,6 +1313,7 @@ jobs:
       - screenshots
       - motion
       - android
+      - shim
     # (Not on a dispatch of only=android: the always-on parts it skipped would make it red.)
     if: ${{ always() && inputs.only != 'android' }}
     runs-on: ubuntu-latest

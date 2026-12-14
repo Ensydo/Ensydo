@@ -21,7 +21,13 @@ describe('pr-gates (bCYc3fwG)', () => {
 
   it('docs only: nothing but the always-on jobs', () => {
     const p = plan(['docs/design.md', 'README.md'], sel([]), none);
-    expect(p).toMatchObject({ e2e: 'none', shards: [], screenshots: false, android: false });
+    expect(p).toMatchObject({
+      e2e: 'none',
+      shards: [],
+      screenshots: false,
+      android: false,
+      shim: false,
+    });
     expect(p.motion.run).toBe(false);
   });
 
@@ -85,9 +91,22 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(ci.motion.run).toBe(true);
   });
 
+  it("the shim runs for the core and the crates it builds, not the Rust server's", () => {
+    const shim = (...changed: string[]) => plan(changed, sel([]), none).shim;
+    expect(shim('packages/core/src/keys.ts')).toBe(true);
+    expect(shim('crates/ensydo-kernel/src/keys.rs')).toBe(true);
+    expect(shim('crates/ensydo-wasm/shim/not-kernel/x.test.ts.not-kernel')).toBe(true);
+    expect(shim('crates/Cargo.lock')).toBe(true);
+    expect(shim('pnpm-lock.yaml')).toBe(true);
+    expect(shim('.github/workflows/ci.yml')).toBe(true);
+    expect(shim('crates/ensydo-server/src/main.rs')).toBe(false);
+    expect(shim('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
+    expect(shim('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
+  });
+
   it("full runs all of it, motion's bug guards too", () => {
     const p = plan([], sel([]), none, { full: true });
-    expect(p).toMatchObject({ e2e: 'all', screenshots: true, android: true });
+    expect(p).toMatchObject({ e2e: 'all', screenshots: true, android: true, shim: true });
     expect(p.motion).toEqual({ run: true, scope: 'all', surfaces: '', specs: '' });
   });
 
@@ -99,6 +118,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       e2e_shards: '[1]',
       e2e_shard_count: '1',
       motion: 'false',
+      shim: 'false',
     });
     expect(Object.values(o).every((v) => !v.includes('\n'))).toBe(true);
   });
@@ -110,7 +130,13 @@ describe('pr-gates (bCYc3fwG)', () => {
       none,
       { push: true },
     );
-    expect(p).toMatchObject({ e2e: 'none', shards: [], screenshots: false, android: false });
+    expect(p).toMatchObject({
+      e2e: 'none',
+      shards: [],
+      screenshots: false,
+      android: false,
+      shim: false,
+    });
     expect(p.motion.run).toBe(false);
     // A full run on a push (dispatched, called by a release) is still full.
     expect(plan([], sel([]), none, { push: true, full: true }).e2e).toBe('all');

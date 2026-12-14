@@ -44,7 +44,10 @@ export const marked = (dir: string) =>
     .filter((name) => name.endsWith(`.${dir}`))
     .map((name) => name.slice(0, -dir.length - 1).replaceAll('__', '/'));
 
-/** Test files whose subject stays TS (SHELL) or that only write fixtures (not-kernel/README.md). */
+/**
+ * Test files whose subject stays TS (SHELL, libsodium itself) or that only write fixtures
+ * (not-kernel/README.md).
+ */
 export const NOT_KERNEL_TESTS = marked('not-kernel');
 
 const REAL = 'ensydo-real:';
