@@ -9,6 +9,7 @@
 //! The shell hands in time and randomness ([`random::Random`]); nothing here reads a clock or the
 //! OS's random source.
 
+pub mod backup;
 pub mod calendar;
 pub mod cold_path;
 pub mod dates;
@@ -29,6 +30,7 @@ pub mod matching;
 pub mod members;
 pub mod merge;
 pub mod moved;
+pub mod nesting;
 pub mod nudge;
 pub mod order;
 pub mod pq;

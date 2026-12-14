@@ -1,6 +1,7 @@
 //! The bindings of the kernel's modules, one file per TS module (crates/AGENTS.md, "The WASM
 //! shim"), so the slices that port different modules don't touch the same lines.
 
+mod backup;
 mod calendar;
 mod calendar_hash;
 mod cold_path;
@@ -18,6 +19,7 @@ mod links;
 mod r#match;
 mod merge;
 mod moved;
+mod nesting;
 mod nudge;
 mod order;
 mod picks;

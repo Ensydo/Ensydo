@@ -29,6 +29,9 @@ const SHELL = [
   /^sync\/storage\.ts#MemoryStorage$/,
   // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
   /^encoding\.ts#(utf8|fromUtf8|concat)$/,
+  // The backup's zip container, streamed through the platform's zip library (fflate on the web);
+  // the kernel's `backup` reads and writes what goes into it.
+  /^backup\.ts#(writeBackup|readBackup)$/,
 ];
 
 /**
