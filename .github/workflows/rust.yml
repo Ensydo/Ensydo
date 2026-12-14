@@ -288,6 +288,17 @@ jobs:
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
 
+      # Gradle's plugins and the wrapper distribution, so a run doesn't fetch them from Maven
+      # Central each time (it answers 429 under load and fails the job).
+      - name: Gradle cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: core-kotlin-gradle-${{ hashFiles('crates/ensydo-core-uniffi/kotlin/*.gradle.kts', 'apps/android/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: core-kotlin-gradle-
+
       - name: The Kotlin shell's test
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
