@@ -21,7 +21,9 @@
   }: { part: Part<T>; when?: boolean; keys?: HoldKeys; children: Snippet<[T]> } = $props();
 
   $effect(() => {
-    if (when) part.load().catch(() => {});
+    // A dialog whose part didn't load (offline, its file gone) is called off, as Escape would:
+    // asked for again next time. Left open, Settings kept the URL from following the view.
+    if (when) part.load().catch(() => keys?.cancel?.());
   });
 
   $effect(() => {
