@@ -8,7 +8,7 @@
 import init, * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 // Vite's asset URL: the file goes into the build next to the scripts.
 import wasmUrl from '../../target/shim-pkg/ensydo_wasm_bg.wasm?url';
-import { install, standIns } from './kernel.ts';
+import { install, standIns, type Watch } from './kernel.ts';
 
 // In a module worker (kdf, open, calendar…), a message that comes while this waits finds no
 // handler: the worker's own module sets it once the modules above it ran, and the browser doesn't
@@ -40,7 +40,7 @@ if (worker)
  * The error's class, and its message only for errors of the binding and the WASM itself: a
  * message of the core's own errors may quote what it read, and decrypted content stays out of logs.
  */
-function tell(module: string, name: string, err: unknown) {
+function threw(module: string, name: string, err: unknown) {
   const e = err instanceof Error ? err : null;
   const quoted = e && /^(RuntimeError|NotPorted|TypeError)$/.test(e.name);
   console.error(
@@ -48,5 +48,26 @@ function tell(module: string, name: string, err: unknown) {
   );
 }
 
+/**
+ * What ran on the kernel and what fell back to TS, by export: counted, and put on the console
+ * (debug) as `ensydo-core-calls {"rust|ts module name": n}` at most every 250 ms, for the e2e
+ * fixture (e2e/helpers.ts), which flushes the rest with `__ensydoCoreFlush` before a page goes.
+ */
+const calls = new Map<string, number>();
+let flushing: ReturnType<typeof setTimeout> | undefined;
+function flush() {
+  clearTimeout(flushing);
+  flushing = undefined;
+  if (!calls.size) return;
+  console.debug(`ensydo-core-calls ${JSON.stringify(Object.fromEntries(calls))}`);
+  calls.clear();
+}
+const ran: Watch['ran'] = (module, name, core) => {
+  const key = `${core} ${module} ${name}`;
+  calls.set(key, (calls.get(key) ?? 0) + 1);
+  flushing ??= setTimeout(flush, 250);
+};
+Object.assign(globalThis, { __ensydoCoreFlush: flush });
+
 /** The stand-in for `module`'s export `name` (kernel.ts `standIns`): unported ones stay TS. */
-export const port = standIns(wasm, 'ts', tell);
+export const port = standIns(wasm, 'ts', { threw, ran });

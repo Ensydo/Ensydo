@@ -237,9 +237,10 @@ describe('the shim', () => {
 
   it('tells the app what a port throws, and passes it on', async () => {
     const told: string[] = [];
-    const app = standIns(wasm, 'ts', (module, name, err) =>
-      told.push(`${module} ${name} ${(err as Error).message}`),
-    );
+    const app = standIns(wasm, 'ts', {
+      threw: (module, name, err) => told.push(`${module} ${name} ${(err as Error).message}`),
+      ran: () => {},
+    });
     const parseHlc = app('hlc.ts', 'parseHlc', () => null) as (ts: string) => unknown;
     expect(() => parseHlc('not one')).toThrow('Invalid HLC timestamp');
     const isBound = app('account.ts', 'isBound', () => null) as (s: object) => Promise<boolean>;
@@ -257,6 +258,38 @@ describe('the shim', () => {
       'hlc.ts parseHlc Invalid HLC timestamp: not one',
       'account.ts isBound disk full',
       expect.stringMatching(/^hlc\.ts Hlc\.receive /),
+    ]);
+  });
+
+  it('counts what the app ran on the kernel and what fell back to TS', () => {
+    const ran: string[] = [];
+    const app = standIns(wasm, 'ts', {
+      threw: () => {},
+      ran: (module, name, core) => ran.push(`${core} ${module} ${name}`),
+    });
+    const compareHlc = app('hlc.ts', 'compareHlc', () => 0) as (a: string, b: string) => number;
+    expect(compareHlc('a', 'b')).toBe(-1);
+    const applyPush = app('sync/engine.ts', 'applyPush', (n: number) => n + 1) as (
+      n: number,
+    ) => number;
+    expect(applyPush(1)).toBe(2);
+    class Store {
+      static open() {
+        return new this();
+      }
+    }
+    const Ts = app('repo.ts', 'Store', Store) as typeof Store;
+    const store = Ts.open();
+    expect(store).toBeInstanceOf(Store);
+    expect(store).toBeInstanceOf(Ts);
+    class Sub extends Ts {}
+    expect(new Sub()).toBeInstanceOf(Store);
+    expect(ran).toEqual([
+      'rust hlc.ts compareHlc',
+      'ts sync/engine.ts applyPush',
+      'ts repo.ts Store.open',
+      'ts repo.ts Store',
+      'ts repo.ts Store',
     ]);
   });
 
