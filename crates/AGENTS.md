@@ -139,6 +139,12 @@ The fixtures are written by TS, never by hand:
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After
   changing merge.ts or canonical.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-merge`, then
   `pnpm format`.
+- `ensydo-kernel/fixtures/files.fixture.json`: `packages/core/src/rust-files-fixtures.test.ts` keeps
+  libsodium's `crypto_secretstream_xchacha20poly1305` streams (every tag, with and without AD),
+  what files.ts's `encryptFile` made (large files by SHA-256) and what `decryptFile` says to
+  changed files; `tests/files.rs` must push and encrypt the same bytes from the same key and header,
+  and refuse the same way. After changing files.ts or upgrading libsodium:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-files`, then `pnpm format`.
 - `ensydo-kernel/fixtures/records.fixture.json`: `packages/core/src/rust-record-fixtures.test.ts`
   keeps records record-crypto.ts encrypted with what each decrypts to (or its error);
   `tests/record_crypto.rs` must decrypt them the same. After changing record-crypto.ts or the

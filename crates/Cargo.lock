@@ -280,12 +280,14 @@ dependencies = [
  "base16ct",
  "base64ct",
  "blake2",
+ "chacha20",
  "chacha20poly1305",
  "data-encoding",
  "ensydo-types",
  "fancy-regex",
  "indexmap",
  "jiff",
+ "poly1305",
  "regex-syntax",
  "ryu-js",
  "salsa20",
@@ -644,6 +646,7 @@ checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
  "cpufeatures",
  "universal-hash",
+ "zeroize",
 ]
 
 [[package]]

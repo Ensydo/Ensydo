@@ -2,6 +2,7 @@
 # a file once its module is ported and the file passes (`run.sh <file>`). Paths under packages/core/src.
 dates.test.ts
 file-types.test.ts
+files.test.ts
 filters.test.ts
 habits.test.ts
 history.test.ts

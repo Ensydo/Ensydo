@@ -16,6 +16,8 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use sha2::{Digest, Sha512};
 use zeroize::{Zeroize, Zeroizing};
 
+pub mod secretstream;
+
 /// A 32-byte key, wiped when dropped.
 pub type Key = Zeroizing<[u8; 32]>;
 
@@ -38,6 +40,9 @@ pub enum SodiumError {
     /// Argon2id's memory couldn't be allocated.
     #[error("out of memory")]
     OutOfMemory,
+    /// A secretstream ciphertext shorter than its tag and MAC.
+    #[error("cipher is too short")]
+    TooShort,
 }
 
 fn blake2b<N>(
