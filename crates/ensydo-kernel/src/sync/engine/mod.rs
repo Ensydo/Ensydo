@@ -7,8 +7,8 @@
 //! - Async methods take `&self`, as the JS shell calls the engine while a sync runs. State lives
 //!   in a `RefCell` ([`State`]), never borrowed across an `.await` (clippy
 //!   `await_holding_refcell_ref` is on). The kernel names no executor.
-//! - The promises TS keeps become [`crate::sync::gate`]: `running` is [`Lock`] `sync_lock`,
-//!   `logging` the `log_lock`, `personalRekeyed` the `rekeyed` [`Gate`].
+//! - The promises TS keeps become [`crate::sync::gate`]: `running` is the [`SyncRun`] in
+//!   [`State`], `logging` the `log_lock` [`Lock`], `personalRekeyed` the `rekeyed` [`Gate`].
 //! - What TS starts without awaiting (`void this.log(…)` in `writeMany`) is queued in [`State`]
 //!   and done by the next [`SyncEngine::history_written`], which every reader awaits first (as
 //!   TS's do); the shell (ensydo-wasm) starts it after each write, so it runs behind the edit as
@@ -33,8 +33,9 @@ mod receive;
 mod trash;
 mod write;
 
-use std::cell::{RefCell, RefMut};
+use std::cell::{Cell, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, SpaceInfo};
 use indexmap::IndexSet;
@@ -249,10 +250,24 @@ pub struct Options {
 
 crate::keys::redacted_debug!(Options);
 
+/// A run of `sync` (TS's `running` promise): a call that comes in during it waits for it and gets
+/// what it ended with, its error too.
+#[derive(Default)]
+pub(crate) struct SyncRun {
+    /// Shut while it runs.
+    pub done: Gate,
+    /// What failed it.
+    pub failed: RefCell<Option<EngineError>>,
+    /// It got to its end (not dropped while it ran).
+    pub ended: Cell<bool>,
+}
+
 /// The engine's mutable state: TS's private fields.
 #[derive(Default)]
 pub(crate) struct State {
     pub master_key: Option<Key>,
+    /// `running`: the sync running now.
+    pub running: Option<Rc<SyncRun>>,
     pub again: bool,
     pub paused_spaces: BTreeSet<String>,
     pub held_purges: BTreeSet<String>,
@@ -300,8 +315,6 @@ pub struct SyncEngine<St, T, Sh> {
     /// `via`
     pub via: Option<String>,
     state: RefCell<State>,
-    /// `running`
-    sync_lock: Lock,
     /// `logging`
     log_lock: Lock,
     /// `personalRekeyed`: shut while it runs.
