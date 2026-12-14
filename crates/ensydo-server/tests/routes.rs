@@ -1,0 +1,445 @@
+//! The ported routes, end to end against a real database: sign-up with a mailed code, login,
+//! `/api/me` and logout, as the API suite's setup (`apps/server/test/api/client.ts`) uses them.
+//!
+//! Needs `TEST_DATABASE_URL` (as tests/http.rs); without it every test passes doing nothing.
+//! Each password hash takes seconds in a debug build: the tests hash as few as they can.
+
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "tests: the helpers outside #[test] fns may panic too"
+)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use deadpool_postgres::Pool;
+use ensydo_server::auth::new_token;
+use ensydo_server::config::{Env, load_config};
+use ensydo_server::email_codes::{CodePurpose, create_email_code};
+use ensydo_server::http::AppState;
+use ensydo_server::mail::{MailSender, Outbox};
+use ensydo_server::{db, routes};
+use http::{HeaderMap, Request, StatusCode};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+const PASSWORD: &str = "correct horse battery";
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read where their database is"
+)]
+fn admin_url() -> Option<String> {
+    std::env::var("TEST_DATABASE_URL").ok()
+}
+
+async fn admin_exec(admin: &str, sql: &str) {
+    let (client, conn) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    client.batch_execute(sql).await.unwrap();
+}
+
+/// A fresh, migrated database: (url, name).
+async fn fresh_db(admin: &str) -> (String, String) {
+    let name = format!(
+        "ensydo_routes_{}",
+        new_token().to_lowercase().replace(['-', '_'], "")
+    );
+    admin_exec(admin, &format!("create database {name}")).await;
+    let url = match admin.rsplit_once('/') {
+        Some((base, _)) => format!("{base}/{name}"),
+        None => panic!("TEST_DATABASE_URL has no database"),
+    };
+    let pool = db::connect(&url).unwrap();
+    db::migrate(&mut pool.get().await.unwrap()).await.unwrap();
+    (url, name)
+}
+
+struct World {
+    app: Router,
+    pool: Pool,
+    state: Arc<AppState>,
+    outbox: Outbox,
+}
+
+/// The app with SMTP set (its mail captured) and addresses proven by code.
+fn world(url: &str, extra: &[(&str, &str)]) -> World {
+    world_with(url, extra, true)
+}
+
+/// The app; with `mail` false, as if it had no SMTP.
+fn world_with(url: &str, extra: &[(&str, &str)], mail: bool) -> World {
+    let mut env: Env = [
+        ("DATABASE_URL", url),
+        ("ENSYDO_APP_URL", "http://app.test"),
+        ("ENSYDO_DATA_KEY", DATA_KEY),
+        ("ENSYDO_SMTP_HOST", "localhost"),
+        ("ENSYDO_SMTP_SECURITY", "off"),
+        ("ENSYDO_SMTP_FROM", "ensydo@app.test"),
+        ("ENSYDO_EMAILS_VERIFIED", "false"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    for (k, v) in extra {
+        env.insert((*k).to_owned(), (*v).to_owned());
+    }
+    let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+    let pool = db::connect(url).unwrap();
+    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    let (sender, outbox) = MailSender::capture().unwrap();
+    state.mail = mail.then_some(sender);
+    let state = Arc::new(state);
+    let app = routes::api(state.clone()).unwrap().into_router();
+    World {
+        app,
+        pool,
+        state,
+        outbox,
+    }
+}
+
+struct Answer {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: String,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.body).unwrap()
+    }
+}
+
+impl World {
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        auth: &[(&str, String)],
+    ) -> Answer {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", "app.test")
+            .header("x-forwarded-for", "198.18.0.1");
+        for (name, value) in auth {
+            req = req.header(*name, value);
+        }
+        let req = match body {
+            Some(body) => req
+                .header("content-type", "application/json")
+                .header("origin", "http://app.test")
+                .body(Body::from(body.to_string())),
+            None => req.body(Body::empty()),
+        };
+        let res = self.app.clone().oneshot(req.unwrap()).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Answer {
+            status,
+            headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    async fn post(&self, path: &str, body: Value) -> Answer {
+        self.call("POST", path, Some(body), &[]).await
+    }
+
+    /// The mails sent to `to` so far, waiting a moment for the ones sent after the answer.
+    async fn mails_to(&self, to: &str, at_least: usize) -> Vec<(String, String)> {
+        for _ in 0..100 {
+            let mails: Vec<_> = self
+                .outbox
+                .sent()
+                .into_iter()
+                .filter(|m| m.to == to)
+                .map(|m| (m.subject, m.text))
+                .collect();
+            if mails.len() >= at_least {
+                return mails;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no mail to {to}");
+    }
+}
+
+/// The code in a code mail's subject (`/^\d{6} /`, as the API suite reads it).
+fn code_of(subject: &str) -> String {
+    let code: String = subject.chars().take(6).collect();
+    assert!(code.chars().all(|c| c.is_ascii_digit()), "{subject}");
+    assert_eq!(subject.chars().nth(6), Some(' '), "{subject}");
+    code
+}
+
+/// The cookie's `name=value`, from a Set-Cookie header.
+fn cookie_of(headers: &HeaderMap) -> String {
+    let set = headers["set-cookie"].to_str().unwrap();
+    set.split(';').next().unwrap().to_owned()
+}
+
+macro_rules! with_db {
+    ($name:ident, $body:expr) => {
+        #[tokio::test]
+        async fn $name() {
+            let Some(admin) = admin_url() else { return };
+            let (url, name) = fresh_db(&admin).await;
+            let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
+                &|url| Box::pin($body(url));
+            run(url).await;
+            admin_exec(
+                &admin,
+                &format!("drop database if exists {name} with (force)"),
+            )
+            .await;
+        }
+    };
+}
+
+with_db!(sign_up_log_in_and_out, async |url: String| {
+    let w = world(&url, &[]);
+    let email = "first@example.com";
+
+    // Step 1: a code by mail.
+    let a = w
+        .post(
+            "/api/auth/signup/code",
+            json!({ "email": " First@Example.com " }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let mails = w.mails_to(email, 1).await;
+    let code = code_of(&mails[0].0);
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+
+    let a = w
+        .post(
+            "/api/auth/signup/code/check",
+            json!({ "email": email, "code": wrong }),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"wrong_code"}"#)
+    );
+    let a = w
+        .post(
+            "/api/auth/signup/code/check",
+            json!({ "email": email, "code": code }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+
+    // Without the code, or with a wrong one: no account (and no hash spent).
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"code_required"}"#)
+    );
+
+    // Step 2: the password, with the code; signed in by cookie.
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD, "code": code, "locale": "de" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let set = a.headers["set-cookie"].to_str().unwrap().to_owned();
+    assert!(
+        set.ends_with("; Max-Age=15552000; Path=/; HttpOnly; SameSite=Lax"),
+        "{set}"
+    );
+    assert!(set.starts_with("ensydo_session="), "{set}");
+    let answer = a.json();
+    assert!(answer["device"].as_str().is_some_and(|d| !d.is_empty()));
+    assert!(answer.get("token").is_none());
+    let cookie = cookie_of(&a.headers);
+
+    // The code is used up.
+    let a = w
+        .post(
+            "/api/auth/signup/code/check",
+            json!({ "email": email, "code": code }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST);
+
+    // /api/me, in the TS server's key order; the first account is the admin.
+    let a = w
+        .call("GET", "/api/me", None, &[("cookie", cookie.clone())])
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let me = a.json();
+    let keys: Vec<&str> = me.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        [
+            "id",
+            "email",
+            "hasPassword",
+            "emailVerified",
+            "reminderEmails",
+            "telemetry",
+            "usageStats",
+            "files",
+            "agentOf",
+            "admin",
+            "apiKey"
+        ]
+    );
+    assert_eq!(me["email"], email);
+    assert_eq!(me["hasPassword"], true);
+    assert_eq!(me["emailVerified"], true);
+    assert_eq!(me["admin"], true);
+    assert_eq!(me["agentOf"], Value::Null);
+    assert_eq!(me["apiKey"], Value::Null);
+
+    // Logging in again with the same address: the "you have an account" mail, no code.
+    let a = w
+        .post("/api/auth/signup/code", json!({ "email": email }))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT);
+    let mails = w.mails_to(email, 2).await;
+    assert!(
+        !mails[1].0.starts_with(|c: char| c.is_ascii_digit()),
+        "{}",
+        mails[1].0
+    );
+    // A code made by hand still can't take the address twice.
+    let db = w.pool.get().await.unwrap();
+    let code = create_email_code(&**db, &w.state.data_key, CodePurpose::Signup, email, None)
+        .await
+        .unwrap();
+    drop(db);
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD, "code": code }),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::CONFLICT, r#"{"error":"email_taken"}"#)
+    );
+
+    // Login: a wrong password, then the Android app's way (the token, no cookie).
+    let a = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": email, "password": "not the password" }),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":"invalid_credentials"}"#
+        )
+    );
+    let a = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": email, "password": PASSWORD, "app": true }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert!(a.headers.get("set-cookie").is_none());
+    let token = a.json()["token"].as_str().unwrap().to_owned();
+    let bearer = ("authorization", format!("Bearer {token}"));
+    let a = w
+        .call("GET", "/api/me", None, std::slice::from_ref(&bearer))
+        .await;
+    assert_eq!(a.status, StatusCode::OK);
+    assert_eq!(a.json()["id"], me["id"]);
+
+    // Logout ends that session and clears the cookie; the other session stays.
+    let a = w
+        .call(
+            "POST",
+            "/api/auth/logout",
+            Some(json!({})),
+            std::slice::from_ref(&bearer),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(
+        a.headers["set-cookie"].to_str().unwrap(),
+        "ensydo_session=; Max-Age=0; Path=/"
+    );
+    let a = w.call("GET", "/api/me", None, &[bearer]).await;
+    assert_eq!(a.status, StatusCode::UNAUTHORIZED);
+    let a = w.call("GET", "/api/me", None, &[("cookie", cookie)]).await;
+    assert_eq!(a.status, StatusCode::OK);
+});
+
+with_db!(
+    unknown_addresses_fail_like_wrong_passwords,
+    async |url: String| {
+        let w = world(&url, &[]);
+        let a = w
+            .post(
+                "/api/auth/password/login",
+                json!({ "email": "nobody@example.com", "password": PASSWORD }),
+            )
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (
+                StatusCode::UNAUTHORIZED,
+                r#"{"error":"invalid_credentials"}"#
+            )
+        );
+    }
+);
+
+with_db!(what_isnt_ported_is_refused, async |url: String| {
+    let invite = "a".repeat(43);
+    let w = world(&url, &[]);
+    let a = w
+        .post(
+            "/api/auth/signup/code",
+            json!({ "email": "x@example.com", "invite": invite }),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"invalid_invite"}"#)
+    );
+
+    let w = world(&url, &[("ENSYDO_SETUP_TOKEN", &"b".repeat(43))]);
+    let a = w
+        .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::FORBIDDEN, r#"{"error":"signup_disabled"}"#)
+    );
+
+    // Without SMTP there's no code to ask for.
+    let w = world_with(&url, &[], false);
+    let a = w
+        .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::NOT_FOUND, r#"{"error":"no_mail"}"#)
+    );
+    assert!(w.outbox.sent().is_empty());
+});

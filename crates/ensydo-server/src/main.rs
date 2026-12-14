@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use ensydo_server::config::{self, Env};
 use ensydo_server::http::AppState;
-use ensydo_server::{db, policy, routes};
+use ensydo_server::{db, routes};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -89,16 +89,12 @@ async fn run() -> Result<(), String> {
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
-    let secure = config.app_url.scheme() == "https";
-    let state = Arc::new(AppState {
-        policies: policy::route_policies().map_err(|e| e.to_string())?,
-        version: setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
-        build: setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
-        health_db_timeout: Duration::from_secs(2),
-        secure,
+    let state = Arc::new(AppState::new(
         config,
         pool,
-    });
+        setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
+        setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
+    )?);
     let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
     let listener = tokio::net::TcpListener::bind(&addr)
         .await

@@ -19,16 +19,7 @@ pub struct MailParts {
     pub html: String,
 }
 
-/// What a one-time code proves: `CodePurpose` (`email-codes.ts`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CodePurpose {
-    /// A new account.
-    Signup,
-    /// Moving the account to this address.
-    Change,
-    /// Confirming this address.
-    Confirm,
-}
+pub use crate::email_codes::CodePurpose;
 
 /// `new URL('/', appUrl).href`
 fn root_link(app_url: &Url) -> String {

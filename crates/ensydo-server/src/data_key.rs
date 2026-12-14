@@ -29,6 +29,7 @@ pub const MAKE_DATA_KEY: &str = "openssl rand -base64 32";
 pub struct DataKeyError(pub String);
 
 /// The three keys made from one secret: `DataKey`.
+#[derive(Clone)]
 pub struct DataKey {
     seal: Zeroizing<[u8; 32]>,
     lookup: Zeroizing<[u8; 32]>,

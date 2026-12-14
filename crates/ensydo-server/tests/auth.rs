@@ -83,7 +83,9 @@ fn key() -> DataKey {
 
 async fn user(db: &TestDb, email: &str) -> Option<Uuid> {
     let mut client = db.pool.get().await.unwrap();
-    let tx = client.transaction().await.unwrap();
+    let tx = tokio_postgres::Client::transaction(&mut client)
+        .await
+        .unwrap();
     let id = create_password_user(&tx, &key(), email, "hash", None, false, None)
         .await
         .unwrap();
@@ -130,14 +132,14 @@ async fn password_users_are_found_with_their_login_parameters() {
     let Some(base) = base_url() else { return };
     let db = TestDb::create(&base).await;
     let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
     let k = key();
-    let tx = &*client;
-    let plain = create_password_user(tx, &k, "a@example.test", "h1", Some(&LOGIN_KDF), true, None)
+    let plain = create_password_user(c, &k, "a@example.test", "h1", Some(&LOGIN_KDF), true, None)
         .await
         .unwrap()
         .unwrap();
     let strong = create_password_user(
-        tx,
+        c,
         &k,
         "b@example.test",
         "h2",
@@ -172,7 +174,7 @@ async fn password_users_are_found_with_their_login_parameters() {
     );
     assert_eq!(row.get::<_, Option<String>>(2).as_deref(), Some("campaign"));
 
-    let found = auth::find_password_user(&*client, &k, "a@example.test")
+    let found = auth::find_password_user(c, &k, "a@example.test")
         .await
         .unwrap()
         .unwrap();
@@ -180,26 +182,22 @@ async fn password_users_are_found_with_their_login_parameters() {
     assert_eq!(found.password_hash.as_deref(), Some("h1"));
     assert_eq!(found.login_kdf, LOGIN_KDF);
     assert_eq!(found.labels, Some(2));
-    let found = auth::find_password_user(&*client, &k, " B@example.test ")
+    let found = auth::find_password_user(c, &k, " B@example.test ")
         .await
         .unwrap()
         .unwrap();
     assert_eq!(found.login_kdf, DEFAULT_KDF);
     assert!(
-        auth::find_password_user(&*client, &k, "c@example.test")
+        auth::find_password_user(c, &k, "c@example.test")
             .await
             .unwrap()
             .is_none()
     );
 
     // upgrade_hash: only while the old hash is still the stored one.
-    auth::upgrade_hash(&*client, plain, "other", "h3")
-        .await
-        .unwrap();
-    auth::upgrade_hash(&*client, plain, "h1", "h4")
-        .await
-        .unwrap();
-    let found = auth::find_password_user(&*client, &k, "a@example.test")
+    auth::upgrade_hash(c, plain, "other", "h3").await.unwrap();
+    auth::upgrade_hash(c, plain, "h1", "h4").await.unwrap();
+    let found = auth::find_password_user(c, &k, "a@example.test")
         .await
         .unwrap()
         .unwrap();
@@ -214,14 +212,12 @@ async fn a_session_is_found_and_a_blocked_user_gets_none() {
     let db = TestDb::create(&base).await;
     let id = user(&db, "a@example.test").await.unwrap();
     let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
     let ua = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0";
-    let token = create_session(&*client, id, Some(ua), false, None, true)
+    let token = create_session(c, id, Some(ua), false, None, true)
         .await
         .unwrap();
-    let session = find_session(&*client, &key(), &token)
-        .await
-        .unwrap()
-        .unwrap();
+    let session = find_session(c, &key(), &token).await.unwrap().unwrap();
     assert_eq!(session.user.id, id);
     assert_eq!(session.user.email.as_deref(), Some("a@example.test"));
     assert!(session.user.admin && session.user.has_password);
@@ -237,28 +233,17 @@ async fn a_session_is_found_and_a_blocked_user_gets_none() {
     assert_eq!(stored.as_deref(), Some("Firefox · Linux"));
 
     // Not authed (an API key's session): found, but not recently authed.
-    let key_id = Uuid::new_v4();
-    client
-        .execute(
-            "insert into api_keys (id, user_id, name, key_hash) values ($1, $2, 'k', 'x')",
-            &[&key_id, &id],
-        )
-        .await
-        .ok();
-    let token2 = create_session(&*client, id, None, true, None, false)
+    let token2 = create_session(c, id, None, true, None, false)
         .await
         .unwrap();
-    let session2 = find_session(&*client, &key(), &token2)
-        .await
-        .unwrap()
-        .unwrap();
+    let session2 = find_session(c, &key(), &token2).await.unwrap().unwrap();
     assert!(!session2.recently_authed);
 
     client
         .execute("update users set blocked_at = now() where id = $1", &[&id])
         .await
         .unwrap();
-    let err = create_session(&*client, id, None, false, None, true)
+    let err = create_session(c, id, None, false, None, true)
         .await
         .unwrap_err();
     assert!(
@@ -269,12 +254,7 @@ async fn a_session_is_found_and_a_blocked_user_gets_none() {
         ),
         "{err:?}"
     );
-    assert!(
-        find_session(&*client, &key(), &token)
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(find_session(c, &key(), &token).await.unwrap().is_none());
     drop(client);
     db.finish().await;
 }
@@ -284,23 +264,16 @@ async fn email_codes_are_checked_used_and_run_out() {
     let Some(base) = base_url() else { return };
     let db = TestDb::create(&base).await;
     let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
     let k = key();
     let email = "a@example.test";
-    let make = || create_email_code(&*client, &k, CodePurpose::Signup, email, None);
+    let make = || create_email_code(c, &k, CodePurpose::Signup, email, None);
     let check = |code: &str, use_it: bool| {
-        let (client, k, code) = (&client, &k, code.to_owned());
+        let (c, k, code) = (c, &k, code.to_owned());
         async move {
-            check_email_code(
-                &**client,
-                k,
-                CodePurpose::Signup,
-                email,
-                None,
-                &code,
-                use_it,
-            )
-            .await
-            .unwrap()
+            check_email_code(c, k, CodePurpose::Signup, email, None, &code, use_it)
+                .await
+                .unwrap()
         }
     };
     let code = make().await.unwrap();
@@ -310,11 +283,12 @@ async fn email_codes_are_checked_used_and_run_out() {
     assert_eq!(check(wrong, true).await, CodeCheck::Wrong);
     assert_eq!(check("12", true).await, CodeCheck::Wrong);
     // Without `use`, the right one doesn't count a try and stays; spaces are ignored.
-    let spaced = format!("{} {}", &code[..3], &code[3..]);
+    let (head, tail) = code.split_at(3);
+    let spaced = format!("{head} {tail}");
     assert_eq!(check(&spaced, false).await, CodeCheck::Ok);
     // Another purpose or address finds nothing.
     assert_eq!(
-        check_email_code(&*client, &k, CodePurpose::Change, email, None, &code, true)
+        check_email_code(c, &k, CodePurpose::Change, email, None, &code, true)
             .await
             .unwrap(),
         CodeCheck::Expired

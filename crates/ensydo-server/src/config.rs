@@ -14,7 +14,7 @@ use crate::data_key::{DataKey, MAKE_DATA_KEY};
 use crate::net::Networks;
 
 pub mod env;
-mod js;
+pub(crate) mod js;
 #[cfg(test)]
 mod tests;
 
