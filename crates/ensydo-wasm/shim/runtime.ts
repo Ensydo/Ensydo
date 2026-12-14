@@ -9,6 +9,7 @@ import * as calendar from '../../../packages/core/src/calendar.ts';
 import * as host from '../../../packages/core/src/host.ts';
 import * as keys from '../../../packages/core/src/keys.ts';
 import * as localCrypto from '../../../packages/core/src/local-crypto.ts';
+import * as nesting from '../../../packages/core/src/nesting.ts';
 import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
 import * as schema from '../../../packages/core/src/schema.ts';
 import * as sharing from '../../../packages/core/src/sharing.ts';
@@ -33,6 +34,7 @@ const errorClasses = Object.fromEntries(
     ...Object.entries(calendar),
     ...Object.entries(keys),
     ...Object.entries(localCrypto),
+    ...Object.entries(nesting),
     ...Object.entries(recordCrypto),
     ...Object.entries(syncEngine),
     ...Object.entries(transport),
