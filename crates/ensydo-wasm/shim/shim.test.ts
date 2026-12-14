@@ -2,7 +2,7 @@
  * The shim itself: which exports it swaps, how it names them, and what a stand-in does. Needs
  * the WASM built (`build.sh`). Run with `pnpm exec vitest run --root crates/ensydo-wasm/shim`.
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -220,5 +220,15 @@ describe('the shim', () => {
     const schema = { kind: 'schema' };
     expect(port('protocol.ts', 'MAX', 5)).toBe(5);
     expect(port('protocol.ts', 'Schema', schema)).toBe(schema);
+  });
+
+  it("needs no eval: the app's CSP allows 'wasm-unsafe-eval' but not 'unsafe-eval'", () => {
+    // wasm-bindgen's glue imports `new Function` only for a binding that calls
+    // js_sys::Function::new_with_args (or eval): the web app on the kernel then threw EvalError.
+    const glue = readFileSync(
+      new URL('../../target/shim-pkg/ensydo_wasm.js', import.meta.url),
+      'utf8',
+    );
+    expect(glue).not.toMatch(/\bnew Function\(|\beval\(/);
   });
 });

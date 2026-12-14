@@ -292,20 +292,25 @@ fn text(v: &JsValue) -> String {
     v.as_string().unwrap_or_default()
 }
 
-/// A JS method of the transport: `f(args)` as a Promise.
+/// A JS method of the transport: `f(args)` as a Promise, `args` its first five arguments (the
+/// most any method takes; a missing one is `undefined`). A closure, not `new Function`: the app's
+/// CSP has no 'unsafe-eval'.
 fn method<F, Fut>(fetcher: &Rc<Fetcher>, f: F) -> JsValue
 where
     F: Fn(Rc<Fetcher>, js_sys::Array) -> Fut + 'static,
     Fut: Future<Output = Result<JsValue, JsValue>> + 'static,
 {
     let fetcher = Rc::clone(fetcher);
-    let f = Rc::new(f);
-    let js = js_sys::Function::new_with_args("f", "return function (...args) { return f(args); }");
-    let inner = Closure::<dyn Fn(js_sys::Array) -> js_sys::Promise>::new(move |args| {
-        promise(f(Rc::clone(&fetcher), args))
-    })
-    .into_js_value();
-    js.call1(&JsValue::UNDEFINED, &inner).unwrap_or(inner)
+    Closure::<dyn Fn(JsValue, JsValue, JsValue, JsValue, JsValue) -> js_sys::Promise>::new(
+        move |a: JsValue, b: JsValue, c: JsValue, d: JsValue, e: JsValue| {
+            let args = js_sys::Array::new();
+            for v in [a, b, c, d, e] {
+                args.push(&v);
+            }
+            promise(f(Rc::clone(&fetcher), args))
+        },
+    )
+    .into_js_value()
 }
 
 /// `fetchTransport(base, fetchFn, upload?)`: the sync endpoints and file storage over `fetch`.
