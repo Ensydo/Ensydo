@@ -7,6 +7,7 @@ import {
   localCrypto,
   type SealedRow,
 } from './local-crypto';
+import { fromBase64 } from './encoding';
 import type { LocalRecord } from './sync/storage';
 
 const item = (fields: Record<string, unknown>): LocalRecord['payload'] =>
@@ -40,7 +41,7 @@ describe('local records sealed at rest', () => {
     const c = await localCrypto();
     const stored = c.newKey();
     const k = c.key(stored);
-    expect(k.key).toEqual(new Uint8Array(Buffer.from(stored, 'base64')));
+    expect(k.key).toEqual(await fromBase64(stored));
     expect(k.index).toBeInstanceOf(Uint8Array);
     expect(k.index).toHaveLength(32);
     expect(k.index).not.toEqual(k.key);
