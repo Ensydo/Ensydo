@@ -7,6 +7,7 @@
 //! emails are in [`templates`].
 
 pub mod html;
+pub mod sharing;
 pub mod templates;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -350,13 +351,37 @@ mod tests {
                     email_code_mail(&url, "012345", CodePurpose::Signup, locale)
                 }
                 "email_have_account" => email_have_account_mail(&url, rest),
+                "email_invitation" => {
+                    let (what, locale) = rest.split_once(' ').unwrap();
+                    let what = match what {
+                        "list" => sharing::InviteWhat::List,
+                        "group" => sharing::InviteWhat::Group,
+                        "watch" => sharing::InviteWhat::Watch,
+                        other => panic!("unknown invitation {other}"),
+                    };
+                    sharing::invitation_mail(&url, "friend@example.test", locale, what)
+                }
+                "email_share_join" | "email_share_notice" => {
+                    let (what, locale) = rest.split_once(' ').unwrap();
+                    let what = match what {
+                        "list" => sharing::JoinWhat::List,
+                        "group" => sharing::JoinWhat::Group,
+                        other => panic!("unknown share {other}"),
+                    };
+                    if kind == "email_share_join" {
+                        let link = "https://app.example.test/join#token=abc";
+                        sharing::share_join_mail(&url, "friend@example.test", link, locale, what)
+                    } else {
+                        sharing::share_notice_mail(&url, "friend@example.test", locale, what)
+                    }
+                }
                 other => panic!("unknown case {other}"),
             };
             assert_eq!(rendered.subject, m.subject, "{}", m.name);
             assert_eq!(rendered.text, m.text, "{}", m.name);
             assert_eq!(rendered.html, m.html, "{}", m.name);
         }
-        assert_eq!(f.mails.len(), 4);
+        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4);
     }
 
     #[test]

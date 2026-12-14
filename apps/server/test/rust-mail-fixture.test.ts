@@ -8,12 +8,21 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { emailCode, emailHaveAccount, type MailSender } from '../src/mail';
+import {
+  emailCode,
+  emailHaveAccount,
+  emailInvitation,
+  emailShareJoin,
+  emailShareNotice,
+  type MailSender,
+} from '../src/mail';
 import { MAIL_ICON_PNG } from '../src/mail-icon';
 
 const FILE = new URL('../../../crates/ensydo-server/fixtures/mails.json', import.meta.url);
 const APP_URL = 'https://app.example.test/';
 const TO = 'person@example.test';
+const FROM = 'friend@example.test';
+const JOIN_LINK = 'https://app.example.test/join#token=abc';
 
 interface Mail {
   name: string;
@@ -42,6 +51,27 @@ async function fixture() {
       await render('email_code signup de', (s) => emailCode(s, url, TO, '012345', 'signup', 'de')),
       await render('email_have_account en', (s) => emailHaveAccount(s, url, TO, 'en')),
       await render('email_have_account de', (s) => emailHaveAccount(s, url, TO, 'de')),
+      ...(await Promise.all(
+        (['list', 'group', 'watch'] as const).flatMap((what) =>
+          (['en', 'de'] as const).map((locale) =>
+            render(`email_invitation ${what} ${locale}`, (s) =>
+              emailInvitation(s, url, { to: TO, locale, from: FROM, what }),
+            ),
+          ),
+        ),
+      )),
+      ...(await Promise.all(
+        (['list', 'group'] as const).flatMap((what) =>
+          (['en', 'de'] as const).flatMap((locale) => [
+            render(`email_share_join ${what} ${locale}`, (s) =>
+              emailShareJoin(s, url, { to: TO, from: FROM, link: JOIN_LINK, locale, what }),
+            ),
+            render(`email_share_notice ${what} ${locale}`, (s) =>
+              emailShareNotice(s, url, { to: TO, from: FROM, locale, what }),
+            ),
+          ]),
+        ),
+      )),
     ],
   };
 }
