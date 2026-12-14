@@ -21,5 +21,6 @@ mod routines;
 mod schema;
 mod sync;
 mod sync_open;
+mod sync_transport;
 mod task_tree;
 mod view;

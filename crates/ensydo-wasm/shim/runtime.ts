@@ -9,6 +9,7 @@ import * as keys from '../../../packages/core/src/keys.ts';
 import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
 import * as schema from '../../../packages/core/src/schema.ts';
 import * as syncEngine from '../../../packages/core/src/sync/engine.ts';
+import * as transport from '../../../packages/core/src/sync/transport.ts';
 import { rejoinMoved } from '../../../packages/core/src/repo/moved.ts';
 import { portName } from './plugin.ts';
 
@@ -26,6 +27,7 @@ const errorClasses = Object.fromEntries(
     ...Object.entries(keys),
     ...Object.entries(recordCrypto),
     ...Object.entries(syncEngine),
+    ...Object.entries(transport),
     ...Object.entries(schema),
   ].filter(([, v]) => typeof v === 'function' && v.prototype instanceof Error),
 );

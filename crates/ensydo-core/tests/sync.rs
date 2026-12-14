@@ -22,8 +22,12 @@ use ensydo_kernel::random::Random;
 use ensydo_kernel::record_crypto::{RecordAddress, encrypt_json};
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_kernel::sync::transport::Method;
 use ensydo_types::js::Record;
-use ensydo_types::protocol::{Accepted, PullResponse, PushResponse, ServerRecord};
+use ensydo_types::protocol::{
+    Accepted, PullRequest, PullResponse, PushRequest, PushResponse, SYNC_PROTOCOL, ServerRecord,
+};
+use ensydo_types::wire::decode_wire;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -64,6 +68,10 @@ struct World {
     seq: u64,
     /// What the next pull brings (then nothing).
     incoming: Vec<ServerRecord>,
+    /// The pulls the server got.
+    pulls: Vec<PullRequest>,
+    /// The status and body the server answers every request with, while set.
+    refuse: Option<(u16, Vec<u8>)>,
     /// Requests with an id, not answered yet, in the order they came.
     open: Vec<Request>,
     notes: Vec<SyncOp>,
@@ -91,6 +99,8 @@ impl World {
             server: BTreeMap::new(),
             seq: 0,
             incoming: Vec::new(),
+            pulls: Vec::new(),
+            refuse: None,
             open: Vec::new(),
             notes: Vec::new(),
             trace: Vec::new(),
@@ -286,11 +296,35 @@ impl World {
         }
     }
 
-    /// The server: every push accepted, a pull brings `incoming` once.
+    /// The server: every push accepted, a pull brings `incoming` once; or `refuse`'s answer.
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        match op {
-            ServerOp::Pull { .. } => Answer::Pulled {
-                response: PullResponse {
+        let ServerOp::Fetch {
+            method,
+            path,
+            headers,
+            body,
+        } = op;
+        assert_eq!(*method, Method::Post);
+        assert_eq!(
+            headers,
+            &[
+                ("content-type".to_owned(), "application/msgpack".to_owned()),
+                ("accept".to_owned(), "application/msgpack".to_owned()),
+            ]
+        );
+        if let Some((status, body)) = self.refuse.clone() {
+            return Answer::Response { status, body };
+        }
+        let ok = |v: &dyn erased::Wire| Answer::Response {
+            status: 200,
+            body: v.wire(),
+        };
+        match path.as_str() {
+            "/sync/pull" => {
+                let request: PullRequest = decode_wire(body).unwrap();
+                assert_eq!(request.protocol, Some(SYNC_PROTOCOL));
+                self.pulls.push(request);
+                ok(&PullResponse {
                     // The personal space, as every server lists it.
                     spaces: vec![
                         serde_json::from_value(
@@ -307,9 +341,11 @@ impl World {
                     shares: None,
                     identity: None,
                     trash: None,
-                },
-            },
-            ServerOp::Push { request } => {
+                })
+            }
+            "/sync/push" => {
+                let request: PushRequest = decode_wire(body).unwrap();
+                assert_eq!(request.protocol, Some(SYNC_PROTOCOL));
                 let mut accepted = Vec::new();
                 for r in &request.records {
                     self.seq += 1;
@@ -330,25 +366,35 @@ impl World {
                         },
                     );
                 }
-                Answer::Pushed {
-                    response: PushResponse {
-                        accepted,
-                        conflicts: vec![],
-                        purged: vec![],
-                        deleted_spaces: vec![],
-                        refused: None,
-                        full: None,
-                        paused: None,
-                    },
-                }
+                ok(&PushResponse {
+                    accepted,
+                    conflicts: vec![],
+                    purged: vec![],
+                    deleted_spaces: vec![],
+                    refused: None,
+                    full: None,
+                    paused: None,
+                })
             }
-            ServerOp::Forget { .. } => Answer::Forgot { response: None },
+            other => panic!("not a sync endpoint: {other}"),
+        }
+    }
+}
+
+/// Answers encoded as the server sends them.
+mod erased {
+    pub trait Wire {
+        fn wire(&self) -> Vec<u8>;
+    }
+    impl<T: serde::Serialize> Wire for T {
+        fn wire(&self) -> Vec<u8> {
+            ensydo_types::wire::encode_wire(self).unwrap()
         }
     }
 }
 
 fn is_push(r: &Request) -> bool {
-    matches!(r.effect, Effect::Server(ServerOp::Push { .. }))
+    matches!(&r.effect, Effect::Server(ServerOp::Fetch { path, .. }) if path == "/sync/push")
 }
 
 fn op_of(r: &Request) -> Option<&StorageOp> {
@@ -973,4 +1019,121 @@ fn a_trace_of_a_pull_with_before_merge_replays_exactly() {
     let json = serde_json::to_string(&w.trace).unwrap();
     let back: Vec<Step> = serde_json::from_str(&json).unwrap();
     assert_eq!(replay_with(secrets(SEED), &back), Ok(()));
+}
+
+/// The first open request that is a pull.
+fn open_pull(w: &World) -> RequestId {
+    w.open
+        .iter()
+        .find(|r| matches!(&r.effect, Effect::Server(ServerOp::Fetch { path, .. }) if path == "/sync/pull"))
+        .and_then(|r| r.id)
+        .unwrap()
+}
+
+/// `transport.ts` in the core: a pull is `fetchTransport`'s request, the cursors and epoch the
+/// engine has in its body, and the shell only sends it.
+#[test]
+fn a_pull_is_an_http_request_with_the_cursors_and_epoch() {
+    let mut w = World::new(SEED);
+    w.incoming = vec![incoming("a", "A", &stamp(), 1)];
+    w.seq = 1;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(w.done(), [SYNC_OK, SYNC_OK]);
+    let [first, second] = w.pulls.as_slice() else {
+        panic!("{:?}", w.pulls)
+    };
+    assert_eq!(
+        (first.cursors.0.as_slice(), first.epoch.as_deref()),
+        (&[][..], None)
+    );
+    assert_eq!(
+        (second.cursors.0.as_slice(), second.epoch.as_deref()),
+        (&[(USER.to_owned(), 1)][..], Some("e1"))
+    );
+}
+
+/// A refusal's status and the server's `error` reach the call, as `HttpError`'s message.
+#[test]
+fn the_servers_error_code_reaches_the_call() {
+    let mut w = World::new(SEED);
+    w.refuse = Some((413, br#"{"error":"storage_full"}"#.to_vec()));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(
+        w.done(),
+        [(Call::Sync, Some("HTTP 413 storage_full".into()))]
+    );
+    // No JSON body: the status alone.
+    w.refuse = Some((502, b"<html>Bad gateway</html>".to_vec()));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(
+        w.done().last(),
+        Some(&(Call::Sync, Some("HTTP 502".into())))
+    );
+}
+
+/// No answer at all (offline): the sync fails with the shell's message, and the next one goes
+/// on as usual.
+#[test]
+fn no_answer_from_the_server_fails_the_sync_and_the_next_goes_on() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !matches!(r.effect, Effect::Server(_)));
+    let pull = open_pull(&w);
+    w.open.retain(|r| r.id != Some(pull));
+    w.step(Input::AnswerAt {
+        id: pull,
+        now: T0,
+        answer: Answer::Failed {
+            message: "Failed to fetch".into(),
+        },
+    });
+    w.settle();
+    assert_eq!(
+        w.done(),
+        [write_ok("a"), (Call::Sync, Some("Failed to fetch".into()))]
+    );
+    assert!(w.server.is_empty());
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(w.done().last(), Some(&SYNC_OK));
+    assert!(w.server.contains_key("a"));
+}
+
+/// The request and its answer as a shell gets them: JSON plus the body in the byte buffer.
+#[test]
+fn the_json_shape_of_a_server_request_and_its_answer() {
+    let mut w = World::new(SEED);
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !matches!(r.effect, Effect::Server(_)));
+    let pull = open_pull(&w);
+    let request = w.open.iter().find(|r| r.id == Some(pull)).unwrap();
+    let (json, bytes) = ensydo_types::parts::to_parts(request).unwrap();
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        json,
+        json!({ "id": pull, "effect": { "effect": "server", "op": "fetch", "method": "POST",
+            "path": "/sync/pull",
+            "headers": [["content-type", "application/msgpack"], ["accept", "application/msgpack"]],
+            "body": { "$bytes": [0, bytes.len()] } } })
+    );
+    let body: PullRequest = decode_wire(&bytes).unwrap();
+    assert_eq!(body.protocol, Some(SYNC_PROTOCOL));
+    let answer: Answer = ensydo_types::parts::from_parts(
+        r#"{"answer":"response","status":200,"body":{"$bytes":[1,2]}}"#,
+        &[9, 8, 7],
+    )
+    .unwrap();
+    assert_eq!(
+        answer,
+        Answer::Response {
+            status: 200,
+            body: vec![8, 7]
+        }
+    );
 }
