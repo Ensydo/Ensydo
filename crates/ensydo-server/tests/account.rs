@@ -1,6 +1,7 @@
-//! Agents and API keys end to end against a real database: making them, pairing an agent and
-//! logging in with a key, what those sessions may do, the notice mail, signing out and removing.
-//! The API suite (`apps/server/test/api/agents.test.ts`) checks the same against both servers.
+//! The account's own routes end to end against a real database: agents and API keys (making
+//! them, pairing an agent and logging in with a key, what those sessions may do, the notice mail,
+//! signing out and removing) and routes/me.ts' settings. The API suite
+//! (`apps/server/test/api/agents.test.ts`, `me.test.ts`) checks the same against both servers.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 //! People are made in the database with a session that just proved them (no password hashing).
@@ -47,7 +48,7 @@ async fn admin_exec(admin: &str, sql: &str) {
 
 async fn fresh_db(admin: &str) -> (String, String) {
     let name = format!(
-        "ensydo_agents_{}",
+        "ensydo_account_{}",
         new_token().to_lowercase().replace(['-', '_'], "")
     );
     admin_exec(admin, &format!("create database {name}")).await;
@@ -423,5 +424,118 @@ with_db!(api_keys_log_in_and_are_revoked, async |url: String| {
     assert_eq!(
         w.call("DELETE", &path, None, &token).await.status,
         StatusCode::NOT_FOUND
+    );
+});
+
+with_db!(the_profile_space_and_settings, async |url: String| {
+    let w = world(&url);
+    let (ann, token) = w.person("ann@example.com").await;
+    let (_, bob) = w.person("bob@example.com").await;
+
+    let a = w.call("POST", "/api/profile/space", None, &token).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let space = a.json()["id"].as_str().unwrap().to_owned();
+    let again = w.call("POST", "/api/profile/space", None, &token).await;
+    assert_eq!(again.json()["id"], space.as_str());
+    let other = w
+        .call("POST", "/api/profile/space", None, &bob)
+        .await
+        .json();
+    assert_ne!(other["id"], space.as_str());
+    assert_eq!(
+        w.call("POST", "/api/profile/space", None, "").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let on = json!({ "on": true, "locale": "de" });
+    let a = w
+        .call("PUT", "/api/me/reminder-emails", Some(on.clone()), &token)
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let me = w.call("GET", "/api/me", None, &token).await.json();
+    assert_eq!(
+        me["reminderEmails"],
+        json!({ "available": true, "on": true })
+    );
+    let db = w.pool.get().await.unwrap();
+    let locale: String = db
+        .query_one("select locale from users where id = $1", &[&ann])
+        .await
+        .unwrap()
+        .get("locale");
+    assert_eq!(locale, "de");
+    let bad = json!({ "on": true, "locale": "fr" });
+    assert_eq!(
+        w.call("PUT", "/api/me/reminder-emails", Some(bad), &token)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    // Only to a confirmed address.
+    db.execute(
+        "update users set email_verified = false where id = $1",
+        &[&ann],
+    )
+    .await
+    .unwrap();
+    let a = w
+        .call("PUT", "/api/me/reminder-emails", Some(on.clone()), &token)
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"unverified"}"#)
+    );
+    let off = json!({ "on": false, "locale": "en" });
+    assert_eq!(
+        w.call("PUT", "/api/me/reminder-emails", Some(off), &token)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let me = w.call("GET", "/api/me", None, &token).await.json();
+    assert_eq!(me["reminderEmails"]["on"], false);
+
+    // An agent has no address to mail.
+    let agent = w
+        .call(
+            "POST",
+            "/api/agents",
+            Some(json!({ "publicKey": key32('a'), "kemPublicKey": kem() })),
+            &bob,
+        )
+        .await
+        .json();
+    let agent = Uuid::parse_str(agent["id"].as_str().unwrap()).unwrap();
+    let agent_token = create_session(&**db, agent, None, false, None, true)
+        .await
+        .unwrap();
+    let a = w
+        .call("PUT", "/api/me/reminder-emails", Some(on), &agent_token)
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"unavailable"}"#)
+    );
+
+    let a = w
+        .call(
+            "PUT",
+            "/api/me/telemetry",
+            Some(json!({ "on": true })),
+            &token,
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let telemetry: Option<bool> = db
+        .query_one("select telemetry from users where id = $1", &[&ann])
+        .await
+        .unwrap()
+        .get("telemetry");
+    assert_eq!(telemetry, Some(true));
+    assert_eq!(
+        w.call("PUT", "/api/me/telemetry", Some(json!({ "on": 1 })), &token)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
     );
 });
