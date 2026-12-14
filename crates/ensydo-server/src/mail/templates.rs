@@ -187,3 +187,158 @@ pub async fn send_email_have_account(
     let m = email_have_account_mail(app_url, locale);
     sender.send(email, &m.subject, &m.text, Some(m.html)).await
 }
+
+/// What was added to the account: `SignInAdded['added']` of `mail.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Added {
+    /// A passkey.
+    Passkey,
+    /// An API key.
+    ApiKey,
+    /// An agent that paired.
+    Agent,
+}
+
+/// What a sign-in notice is about: `SignInAdded` of `mail.ts`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInAddedNotice {
+    /// A passkey, an API key or an agent was added.
+    pub added: Added,
+    /// The coarse device name ("Firefox · Android"), when known.
+    pub device: Option<String>,
+    /// Whether the account signs in with a password now.
+    pub password: bool,
+    /// How many passkeys the account has now.
+    pub passkeys: i64,
+}
+
+/// The subject, text and HTML of the "a way to sign in was added" email: `ADDED_TEXTS` of
+/// `emailSignInAdded`.
+#[must_use]
+pub fn sign_in_added_mail(app_url: &Url, locale: &str, notice: &SignInAddedNotice) -> MailParts {
+    let german = de(locale);
+    let agents = matches!(notice.added, Added::ApiKey | Added::Agent);
+    let link = app_url
+        .join(if agents {
+            "/settings/agents"
+        } else {
+            "/settings/privacy"
+        })
+        .map_or_else(|_| app_url.to_string(), |u| u.to_string());
+    let host = host(app_url);
+
+    let what = match (german, notice.added) {
+        (false, Added::Passkey) => "A passkey was added to your Ensydo account",
+        (false, Added::ApiKey) => "An API key was added to your Ensydo account",
+        (false, Added::Agent) => "An agent was connected to your Ensydo account",
+        (true, Added::Passkey) => "Deinem Ensydo-Konto wurde ein Passkey hinzugefügt",
+        (true, Added::ApiKey) => "Deinem Ensydo-Konto wurde ein API-Schlüssel hinzugefügt",
+        (true, Added::Agent) => "Mit deinem Ensydo-Konto wurde ein Agent verbunden",
+    };
+    let device = match notice.device.as_deref() {
+        Some(d) if !d.is_empty() => {
+            if german {
+                format!(" (von {d})")
+            } else {
+                format!(" (from {d})")
+            }
+        }
+        _ => String::new(),
+    };
+    let first = format!("{what}{device}.");
+
+    let mut ways: Vec<String> = Vec::new();
+    if notice.password {
+        ways.push(
+            if german {
+                "deinem Passwort"
+            } else {
+                "your password"
+            }
+            .into(),
+        );
+    }
+    if notice.passkeys != 0 {
+        ways.push(match (notice.passkeys, german) {
+            (1, false) => "1 passkey".into(),
+            (1, true) => "1 Passkey".into(),
+            (n, false) => format!("{n} passkeys"),
+            (n, true) => format!("{n} Passkeys"),
+        });
+    }
+    let ways = ways.join(", ");
+    let now = if german {
+        format!("Dein Konto meldet sich an mit: {ways}.")
+    } else {
+        format!("Your account signs in with: {ways}.")
+    };
+
+    let (subject, preview, not_you, button, footer) = match (german, agents) {
+        (false, false) => (
+            "A new way to sign in to your Ensydo account",
+            "Check that it was you.",
+            "If this wasn't you, remove it in Settings › Privacy & security, sign out your other devices there and change your password.",
+            "Review sign-in methods",
+            format!("Sent by Ensydo on {host} because a sign-in method was added to your account."),
+        ),
+        (false, true) => (
+            "A new way to sign in to your Ensydo account",
+            "Check that it was you.",
+            "If this wasn't you, remove it in Settings › External access, sign out your other devices in Settings › Privacy & security and change your password.",
+            "Review agents and API keys",
+            format!("Sent by Ensydo on {host} because a sign-in method was added to your account."),
+        ),
+        (true, false) => (
+            "Eine neue Anmeldemöglichkeit für dein Ensydo-Konto",
+            "Prüfe, ob du das warst.",
+            "Wenn du das nicht warst, entferne es unter Einstellungen › Datenschutz & Sicherheit, melde dort deine anderen Geräte ab und ändere dein Passwort.",
+            "Anmeldemöglichkeiten ansehen",
+            format!(
+                "Von Ensydo auf {host}, weil deinem Konto eine Anmeldemöglichkeit hinzugefügt wurde."
+            ),
+        ),
+        (true, true) => (
+            "Eine neue Anmeldemöglichkeit für dein Ensydo-Konto",
+            "Prüfe, ob du das warst.",
+            "Wenn du das nicht warst, entferne es unter Einstellungen › Externer Zugriff, melde unter Einstellungen › Datenschutz & Sicherheit deine anderen Geräte ab und ändere dein Passwort.",
+            "Agenten und API-Schlüssel ansehen",
+            format!(
+                "Von Ensydo auf {host}, weil deinem Konto eine Anmeldemöglichkeit hinzugefügt wurde."
+            ),
+        ),
+    };
+
+    let content = MailContent {
+        lang: if german { "de" } else { "en" }.into(),
+        preview: preview.into(),
+        heading: subject.into(),
+        paragraphs: vec![first.clone(), now.clone()],
+        code: None,
+        button: Some(MailButton {
+            label: button.into(),
+            href: link.clone(),
+        }),
+        notes: vec![not_you.into()],
+        footer,
+    };
+    MailParts {
+        subject: subject.into(),
+        text: format!("{first}\n\n{now}\n\n{not_you}\n\n{button}: {link}"),
+        html: mail_html(&content),
+    }
+}
+
+/// Tells the user that a way into their account was added: `emailSignInAdded`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_sign_in_added(
+    sender: &MailSender,
+    app_url: &Url,
+    to: &str,
+    locale: &str,
+    notice: &SignInAddedNotice,
+) -> Result<(), MailError> {
+    let m = sign_in_added_mail(app_url, locale, notice);
+    sender.send(to, &m.subject, &m.text, Some(m.html)).await
+}

@@ -123,6 +123,13 @@ aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
 # transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
+# WebAuthn (ensydo-server's passkeys, as @simplewebauthn/server): CBOR of attestation objects and
+# COSE keys, and the signatures of the three algorithms the server asks for (EdDSA, ES256, RS256).
+# webauthn-rs needs OpenSSL (crates/docs/adr-002-server-crates.md).
+ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"] }
+rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 

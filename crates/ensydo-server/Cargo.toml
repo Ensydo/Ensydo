@@ -34,6 +34,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 lettre.workspace = true
+ciborium.workspace = true
+p256.workspace = true
+ed25519-dalek.workspace = true
+rsa.workspace = true
 
 [dev-dependencies]
 tower.workspace = true
