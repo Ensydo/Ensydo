@@ -20,6 +20,7 @@ mod links;
 mod me;
 pub mod params;
 mod passkeys;
+mod push;
 pub mod schema;
 mod sharing;
 
@@ -51,6 +52,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(agent_routes)
         .and_then(keys::routes)
         .and_then(auth::add)
+        .and_then(push::add)
 }
 
 /// routes/agents.ts and routes/api-keys.ts.
