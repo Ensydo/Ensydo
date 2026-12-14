@@ -591,10 +591,14 @@ impl ViewBuilder {
             self.reminder_array = array(&self.reminders.values().cloned().collect::<Vec<_>>());
             self.reminders_changed = false;
         }
-        // One index for every view, reading the newest.
+        // One index for every view, reading the newest: kept, and told what changed (not built
+        // anew, which a tap after any change would pay for: the hot-path guard).
         {
             let mut links = self.links.borrow_mut();
-            links.inner = ensydo_kernel::links::LinkIndex::new();
+            let links = &mut *links;
+            if let Source::View(before) = &links.source {
+                kernel::follow_links(&mut links.inner, before, &data);
+            }
             links.source = Source::View(Rc::clone(&data));
         }
         let links = match &self.links_js {
