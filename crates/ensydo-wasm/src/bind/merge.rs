@@ -38,7 +38,7 @@ fn out(o: Obj) -> Result<JsValue, JsValue> {
 
 /// `next(previous)`, the JS callback, as the kernel's: what it throws (or a non-string) is kept
 /// in `failed` and thrown once the kernel is done.
-fn next_fn<'f>(
+pub(crate) fn next_fn<'f>(
     next: &'f js_sys::Function,
     failed: &'f std::cell::RefCell<Option<JsValue>>,
 ) -> impl FnMut(&str) -> String + 'f {
@@ -57,7 +57,7 @@ fn next_fn<'f>(
 }
 
 /// The kernel's result, or what a callback threw during it.
-fn checked(
+pub(crate) fn checked(
     result: Result<Obj, MergeError>,
     failed: std::cell::RefCell<Option<JsValue>>,
 ) -> Result<Obj, JsValue> {
