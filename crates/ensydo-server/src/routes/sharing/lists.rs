@@ -547,7 +547,7 @@ pub(super) async fn accept(
 }
 
 /// groups.ts `joinSpace`: joins a list directly, or through the group it came from.
-async fn join_space(
+pub(super) async fn join_space(
     tx: &impl GenericClient,
     space: Uuid,
     user: Uuid,
@@ -599,7 +599,11 @@ async fn join_space(
 
 /// groups.ts `optOut`: someone left a list shared with groups they're in; those groups' people
 /// don't invite them to it again.
-async fn opt_out(tx: &impl GenericClient, space: Uuid, user: Uuid) -> Result<(), ApiError> {
+pub(super) async fn opt_out(
+    tx: &impl GenericClient,
+    space: Uuid,
+    user: Uuid,
+) -> Result<(), ApiError> {
     tx.execute(
         "insert into space_group_optouts (space_id, user_id, group_id)
          select $1, $2, sg.group_id from space_groups sg
@@ -613,7 +617,7 @@ async fn opt_out(tx: &impl GenericClient, space: Uuid, user: Uuid) -> Result<(),
 }
 
 /// `markRekey`: marks a list for a new key version (someone who held its key left it).
-async fn mark_rekey(tx: &impl GenericClient, space: Uuid) -> Result<(), ApiError> {
+pub(super) async fn mark_rekey(tx: &impl GenericClient, space: Uuid) -> Result<(), ApiError> {
     tx.execute(
         "update spaces set rekey_at = now() where id = $1 and kind = 'list'",
         &[&space],

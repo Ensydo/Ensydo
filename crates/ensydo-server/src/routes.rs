@@ -40,6 +40,8 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/auth/logout", auth::logout)?
         .route("GET /api/me", me::me)
         .and_then(sharing_routes)
+        .and_then(group_routes)
+        .and_then(view_link_routes)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
@@ -81,6 +83,48 @@ fn sharing_routes(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/links/:id", links::state)?
         .route_with_limit("PUT /api/links/:id", 4096, links::put)?
         .route("DELETE /api/links/:id", links::delete)
+}
+
+/// Groups (`routes/groups.ts`).
+fn group_routes(api: Api) -> Result<Api, BuildError> {
+    use sharing::groups;
+    api.route("GET /api/groups", groups::list)?
+        .route_with_limit("POST /api/groups", 4096, groups::create)?
+        .route_with_limit(
+            "PUT /api/groups/:id/names",
+            groups::NAMES_BODY_LIMIT,
+            groups::rename,
+        )?
+        .route_with_limit(
+            "POST /api/groups/:id/invites",
+            groups::INVITE_BODY_LIMIT,
+            groups::invite,
+        )?
+        .route("DELETE /api/groups/invites/:id", groups::drop_invite)?
+        .route("POST /api/groups/invites/:id/accept", groups::accept_invite)?
+        .route("DELETE /api/groups/:id/members/:user", groups::leave)?
+        .route_with_limit("POST /api/groups/:id/owner", 1024, groups::make_owner)?
+        .route("DELETE /api/groups/:id", groups::end)?
+        .route_with_limit("POST /api/spaces/:id/groups", 1024, groups::link)?
+        .route("DELETE /api/spaces/:id/groups/:group", groups::unlink_route)
+}
+
+/// Read-only links to a list (`routes/view-links.ts`), but the files and the event stream.
+fn view_link_routes(api: Api) -> Result<Api, BuildError> {
+    use sharing::view_links;
+    api.route("GET /api/spaces/:id/link", view_links::link_of)?
+        .route_with_limit(
+            "POST /api/spaces/:id/link",
+            view_links::BODY_LIMIT,
+            view_links::create,
+        )?
+        .route_with_limit(
+            "PUT /api/spaces/:id/link",
+            view_links::BODY_LIMIT,
+            view_links::update,
+        )?
+        .route("DELETE /api/spaces/:id/link", view_links::delete)?
+        .route("GET /api/view/:token", view_links::view)
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when

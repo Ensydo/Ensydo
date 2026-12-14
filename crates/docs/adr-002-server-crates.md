@@ -60,3 +60,7 @@ Accepted for now; each is fixed when a route that meets it is ported:
   links (`invalid_invite`), the setup link (with `SETUP_TOKEN` set, sign-up answers
   `signup_disabled`), and two-step sign-in (an account with it on gets 501 `not_ported` at
   login). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Sharing, groups and read-only links tell devices of a change only through NOTIFY on the change
+  feed's channel (the Rust server has no feed of its own yet), and wake no sleeping phone (no web
+  push yet). A read-only link's files and event stream (`/api/view/:token/files/:id`,
+  `/api/view/:token/events`) aren't served yet.
