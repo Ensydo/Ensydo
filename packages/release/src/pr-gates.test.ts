@@ -106,7 +106,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(shim('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
   });
 
-  it('the web e2e on the Rust kernel: when the kernel, its shim or the switch changed, and in full runs', () => {
+  it('the web e2e on the Rust kernel: when the kernel, its shim, the switch or CI changed, and in full runs', () => {
     const rust = (f: string) => plan([f], sel([]), none).rustE2e;
     expect(rust('crates/ensydo-kernel/src/merge.rs')).toBe(true);
     expect(rust('crates/ensydo-wasm/shim/plugin.ts')).toBe(true);
@@ -114,6 +114,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(rust('crates/Cargo.lock')).toBe(true);
     expect(rust('apps/web/vite.config.ts')).toBe(true);
     expect(rust('.github/actions/stack/action.yml')).toBe(true);
+    expect(rust('.github/workflows/ci.yml')).toBe(true);
     expect(rust('crates/ensydo-server/src/main.rs')).toBe(false);
     expect(rust('crates/ensydo-core/src/lib.rs')).toBe(false);
     expect(rust('apps/web/src/lib/x.ts')).toBe(false);

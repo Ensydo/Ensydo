@@ -988,12 +988,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # ── The web on the Rust kernel (nwRrWGTQ): numbers, not gates ────────────────────────────────
+  # ── The web on the Rust kernel (nwRrWGTQ, ZybIBs80) ──────────────────────────────────────────
   # The web app built with ENSYDO_CORE=rust (apps/web/vite.config.ts: the core's exports from the
   # WASM kernel where they're ported, crates/AGENTS.md "The WASM shim"), on this run's server: the
   # whole e2e suite's pass share, the failures by cause, the WASM's size and the start times next
   # to the TS build's. In full runs and when the kernel, its shim or the switch changed (plan);
-  # never in the merge queue. Not in `gate`: red only when it can't be measured.
+  # never in the merge queue. In `gate` on pull requests: a test that fails on Rust alone too is
+  # red, as in `e2e`. The nightly's run is a number: the release ships the TS build.
   rust-web:
     needs: [plan, image]
     if: needs.plan.outputs.rust_e2e == 'true' && github.event_name != 'merge_group' && inputs.only != 'android'
@@ -1091,13 +1092,16 @@ jobs:
           compression-level: 0
 
   # The whole e2e suite on the Rust build, in 8 shards: no retries (a failing test costs its
-  # timeouts once), a trace of each failure. The tests' own verdict doesn't fail the job; each
-  # shard's counts, failures (with the page's errors from the trace) and core calls go to
-  # e2e-rust-report. Playwright's --global-timeout stops a slow shard with its report written.
+  # timeouts once), a trace of each failure. Each shard's counts, failures (with the page's errors
+  # from the trace) and core calls go to e2e-rust-report: the pass share counts the first run.
+  # Playwright's --global-timeout stops a slow shard with its report written. Then the verdict,
+  # dev/gate.sh's rule: the failed tests again alone (1 worker), red only for those that fail
+  # there too and aren't in the quarantine; on pull requests only (the nightly, scheduled or
+  # dispatched, is a number).
   e2e-rust:
     needs: [plan, rust-web, test-image]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -1120,15 +1124,19 @@ jobs:
           node-version: '24'
 
       - name: Run the suite
+        id: run
         env:
           SHARD: ${{ matrix.shard }}
           FULL: ${{ needs.plan.outputs.full }}
         run: |
+          # The tests' exit is the verdict step's input, not this step's.
+          set +e
           sw=()
           [ "$FULL" = true ] || sw=(-e E2E_SERVICE_WORKERS=block)
           timeout 75m docker exec "${sw[@]}" -e PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/report.json e2e \
             pnpm exec playwright test --shard="$SHARD/8" --retries=0 --trace=retain-on-failure \
-            --global-timeout=3900000 --reporter=list,json 2>&1 | tee e2e-rust.log | grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|interrupted|did not run)' || true
+            --global-timeout=3900000 --reporter=list,json 2>&1 | tee e2e-rust.log | grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|interrupted|did not run)'
+          echo "rc=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
           docker cp e2e:/tmp/report.json report.json || true
           docker cp e2e:/repo/apps/web/test-results test-results || true
           node crates/ensydo-wasm/shim/e2e-share.ts collect report.json test-results "e2e-rust-$SHARD.json"
@@ -1139,6 +1147,38 @@ jobs:
           name: e2e-rust-${{ matrix.shard }}
           path: e2e-rust-${{ matrix.shard }}.json
           retention-days: 7
+
+      # (packages/release src/quarantine.ts `judge`, as dev/gate.sh runs it.)
+      - name: The verdict
+        if: github.event_name == 'pull_request'
+        env:
+          RC: ${{ steps.run.outputs.rc }}
+          FULL: ${{ needs.plan.outputs.full }}
+        run: |
+          set +e
+          rc=${RC:-1} rerun=
+          # A shard cut short by --global-timeout left tests unrun: a rerun of its failures can't
+          # stand for them. (Not "did not run" alone: a failure in a serial suite or a beforeAll
+          # leaves its other tests unrun too, and the rerun runs them.)
+          if grep -q 'Timed out waiting .* for the .* to run' e2e-rust.log; then
+            echo "::error::the shard didn't finish (--global-timeout)"
+            exit 1
+          fi
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+            sw=()
+            [ "$FULL" = true ] || sw=(-e E2E_SERVICE_WORKERS=block)
+            echo "::group::Failed ones again, alone"
+            timeout 30m docker exec "${sw[@]}" -e E2E_WORKERS=1 e2e \
+              pnpm exec playwright test --last-failed --retries=0 --reporter=list 2>&1 | tee e2e-rust-rerun.log
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            rerun=/tmp/e2e-rust-rerun.log
+            docker cp e2e-rust-rerun.log "e2e:$rerun" >/dev/null
+          fi
+          docker cp e2e-rust.log e2e:/tmp/e2e-rust.log >/dev/null
+          docker exec e2e node /repo/packages/release/src/cli.ts gate "$rc" /tmp/e2e-rust.log $rerun | tee e2e-rust-gate.log
+          v=$(sed -n 's/^rc=//p' e2e-rust-gate.log)
+          exit "${v:-$rc}"
 
   # The start (apps/web/dev/start-bench.spec.ts) on one runner: the TS build, then the same stack
   # with the app on the Rust build.
@@ -1533,6 +1573,9 @@ jobs:
       - motion
       - android
       - shim
+      - rust-web
+      - e2e-rust
+      - e2e-rust-report
     # (Not on a dispatch of only=android: the always-on parts it skipped would make it red.)
     if: ${{ always() && inputs.only != 'android' }}
     runs-on: ubuntu-latest

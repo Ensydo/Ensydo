@@ -259,7 +259,8 @@ there's none yet. That's the target for every port, from day one.
   real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
   loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
   `ENSYDO_CORE=rust pnpm test:e2e <spec>` runs specs on it locally. CI's `e2e-rust` jobs run the
-  whole suite on it ([docs/release-gates.md](../docs/release-gates.md)) and
+  whole suite on it and gate pull requests: a test that fails there and again alone is red, as in
+  `e2e` ([docs/release-gates.md](../docs/release-gates.md)); and
   `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, what
   a port threw, a page error, or only the test's check) into the summary, with each export that
   fell back to TS and its call count (counted in `browser.ts`, collected by e2e/helpers.ts): a

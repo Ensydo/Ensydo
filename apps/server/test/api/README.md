@@ -3,7 +3,8 @@
 Tests of the server's HTTP API that only talk to a running server: plain requests against a base
 URL, no database, no app object, no server code. The in-process tests (`test/*.test.ts`) can
 reach inside the server and stay the place for that; this suite says what any server must answer,
-so the same files run against the TS server now and the Rust server later.
+so the same files run against the TS server and the Rust server (api.yml's `rust` job, which fails
+like the TS one).
 
 What it knows of the server is what a client knows: the routes, the wire format
 (`@ensydo/core`), and the mail the server sends, read through Mailpit's API. Accounts are made

@@ -216,7 +216,8 @@ export function summary(shards: Shard[]): string {
         ]
       : []),
     `${sum('flaky')} of them only on the retry, ${sum('skipped')} skipped. The app built with`,
-    'ENSYDO_CORE=rust (crates/AGENTS.md, "The WASM shim"); a number, not a gate.',
+    'ENSYDO_CORE=rust (crates/AGENTS.md, "The WASM shim"). The first run, without retries: the',
+    'gate (ci.yml `e2e-rust`, pull requests) runs each failure again alone, as dev/gate.sh does.',
     ...(rows.length
       ? [
           '',
