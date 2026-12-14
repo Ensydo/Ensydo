@@ -180,9 +180,13 @@ export function parseArgs(argv: string[]): {
   };
 }
 
+/** The parts every run has (besides plan): the checks, the unit and server tests, the images. */
+const ALWAYS_RUN = ['check', 'test-server', 'test-web', 'test-rest', 'test-coverage', 'image'];
+
 /**
  * ci.yml's `gate`: the jobs it waits for (`toJSON(needs)`) are green when each passed or was
- * skipped by the plan; plan, check and image never skip, so skipped there means they didn't run.
+ * skipped by the plan; plan, check, the unit and server tests (test-*) and image never skip, so
+ * skipped there means they didn't run.
  * Except in a merge group whose files its pull request's run already passed, or main's push whose
  * commit its merge group's run passed (`reuse` names that run, same-tree.ts): then everything else
  * may skip, but nothing may fail. `reuse` runs on every
@@ -193,7 +197,7 @@ export function verdict(
 ): string[] {
   const always = new Set([
     'reuse',
-    ...(needs.reuse?.outputs?.pr_run ? [] : ['plan', 'check', 'image']),
+    ...(needs.reuse?.outputs?.pr_run ? [] : ['plan', ...ALWAYS_RUN]),
   ]);
   return Object.entries(needs)
     .filter(([job, { result }]) =>

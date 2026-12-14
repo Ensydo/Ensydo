@@ -217,7 +217,16 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       if (/^ {4}needs:/m.test(j) || name === 'reuse') continue;
       throw new Error(`job ${name} starts without waiting for reuse`);
     }
-    for (const name of ['plan', 'check', 'site', 'image', 'desktop-e2e'])
+    for (const name of [
+      'plan',
+      'check',
+      'test-server',
+      'test-web',
+      'test-rest',
+      'site',
+      'image',
+      'desktop-e2e',
+    ])
       expect(job(name), name).toMatch(
         /^ {4}needs: reuse\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
       );
@@ -225,6 +234,45 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const gate = job('gate');
     expect(gate.trimEnd()).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}\n.*\n.*$/);
     expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
+  });
+
+  // xyA6HA0a: the server's and the web app's tests run in shards with their floors off; their
+  // floors apply to the merged reports, so a floor in vitest.config.ts that the shards don't turn
+  // off would fail every shard, and one test-coverage doesn't merge would go unchecked.
+  it('sharded unit tests keep their coverage floors, on the merged reports', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    const merge = job('test-coverage');
+    expect(merge).toMatch(/^ {4}needs: \[test-server, test-web\]$/m);
+    // No `if:`: it skips with a red shard (gate counts that as red), never runs past one.
+    expect(merge).not.toMatch(/^ {4}if:/m);
+    // The test jobs restore check's pnpm store (warmed on main under that key), in its container.
+    const key = (j: string) => /^ {10}key: (pnpm-.*)$/m.exec(job(j))?.[1];
+    const image = (j: string) => /^ {6}image: (node:.*)$/m.exec(job(j))?.[1];
+    for (const j of ['test-server', 'test-web', 'test-rest', 'test-coverage']) {
+      expect(key(j), j).toBe(key('check'));
+      expect(image(j), j).toBe(image('check'));
+      expect(job(j), j).toMatch(/uses: actions\/cache\/restore@/);
+    }
+    for (const app of ['server', 'web']) {
+      const config = readFileSync(
+        new URL(`../../../apps/${app}/vitest.config.ts`, import.meta.url),
+        'utf8',
+      );
+      const floors = /thresholds: \{([^}]*)\}/.exec(config)![1]!.match(/\w+(?=:)/g)!;
+      const shard = job(`test-${app}`);
+      expect(shard).toMatch(/--shard="\$SHARD\/2"/);
+      expect(shard).toMatch(/--reporter=blob --outputFile\.blob="blob-report\/\$SHARD\.json"/);
+      for (const f of floors)
+        expect(shard, `${app} ${f}`).toContain(`--coverage.thresholds.${f}=0`);
+      expect(shard).toMatch(new RegExp(`name: blob-${app}-\\$\\{\\{ matrix\\.shard \\}\\}`));
+      expect(merge).toContain(`pattern: blob-${app}-*\n          path: apps/${app}/blob-report\n`);
+      expect(merge).toMatch(
+        new RegExp(
+          `working-directory: apps/${app}\\n(?: {8}.*\\n)*? {10}pnpm exec vitest run --merge-reports=blob-report --coverage`,
+        ),
+      );
+    }
   });
 
   // aR7xX5FE: reuse vouches for the files, not the commits: the queue's rebase sets a new committer

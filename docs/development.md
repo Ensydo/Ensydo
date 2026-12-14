@@ -60,12 +60,17 @@ Types (tsgo, svelte-check), ESLint, Prettier. `pnpm format` fixes formatting.
 
 `pnpm test`: unit and integration tests (Vitest). Server tests need Postgres running.
 `pnpm test:coverage` is the same with the coverage floors (what CI runs).
+In CI they run beside `pnpm check`, not after it (ci.yml): the server's and the web app's in two
+shards each (`test-server`, `test-web`), every other package's in `test-rest`. A shard's coverage
+is only part of the whole, so the shards write vitest blob reports and `test-coverage` merges them
+and applies the floors.
 
 - In the web app they run Svelte's server build, where `$effect`s don't run. A `*.client.test.ts`
   file runs the client build (vitest project `client`), for a rune module's effects
   (`$effect.root`, `flushSync`; e.g. `task-detail/edit-buffer.svelte.client.test.ts`).
 - **Coverage floors:** the `thresholds` in each package's `vitest.config.ts`. Raise them to a whole
-  point below what `test:coverage` prints (server runs vary a little) when you've added tests. The
+  point below what `test:coverage` prints (server runs vary a little; in CI, the server's and the
+  web app's totals are in `test-coverage`, not the shards) when you've added tests. The
   goal is 90 % for `packages/core` and `apps/server`.
   The web app's UI is covered mostly by e2e, so its floor counts the unit-test coverage of `.ts`
   modules only and is low (most of the rest needs a real DOM: drag, motion, navigation).
