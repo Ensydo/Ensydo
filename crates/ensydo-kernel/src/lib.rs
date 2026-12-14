@@ -11,6 +11,7 @@
 
 pub mod account;
 pub mod activity;
+pub mod agents;
 pub mod api_keys;
 pub mod backup;
 pub mod calendar;
@@ -24,6 +25,7 @@ pub mod file_types;
 pub mod files;
 pub mod filters;
 pub mod forge;
+pub mod groups;
 pub mod habits;
 pub mod history;
 pub mod hlc;
@@ -42,6 +44,7 @@ pub mod nudge;
 pub mod order;
 pub mod own_edits;
 pub mod pq;
+pub mod protocol_groups;
 pub mod quickadd;
 pub mod random;
 pub mod record_crypto;
