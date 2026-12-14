@@ -85,6 +85,12 @@ Accepted for now; each is fixed when a route that meets it is ported:
   links (`invalid_invite`), the setup link (with `SETUP_TOKEN` set, sign-up answers
   `signup_disabled`), and two-step sign-in (an account with it on gets 501 `not_ported` at
   login). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Deleting an account can't cancel a subscription (the billing providers aren't ported): one
+  that is still live outside the sandbox, or owes a refund, refuses with 409
+  `billing_unreachable`, as the TS server does when its provider can't be reached.
+- A JSON body that is an array gets 400. valibot's `v.object` takes an array as an object
+  without its keys, so TS reads `[]` as `{}` (on `POST /api/me/delete` that's 401
+  `invalid_credentials`). No client sends one.
 - The change feed wakes event streams (this process's, and the others' through Postgres NOTIFY)
   but sends no wake pushes to sleeping phones yet (`onChange`, with web push).
 - `PUT /api/agents/:id/feedback` is gated as the policy table says (`admin`) before its path and
