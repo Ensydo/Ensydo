@@ -15,6 +15,7 @@ pub mod dates;
 pub mod diff3;
 pub mod encoding;
 pub mod file_types;
+pub mod files;
 pub mod filters;
 pub mod habits;
 pub mod history;
