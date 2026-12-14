@@ -4,8 +4,6 @@
 //! fragment). Anyone with the token reads the list's ciphertexts through it, nothing else, and
 //! writes nothing. Every link that doesn't work (unknown, turned off, expired, its list deleted or
 //! handed on) gets the same answer, so none tells why.
-//!
-//! Not here yet: `GET /view/:token/files/:id` (with the files routes).
 
 use std::convert::Infallible;
 
@@ -491,6 +489,49 @@ async fn open_view(
         .await?;
     }
     Ok(no_store(Json(view_page(&**db, &link, since).await?)))
+}
+
+/// GET /api/view/:token/files/:id: a file of the list, through the link alone. Every link or
+/// file that isn't there, and a server without attachments, is the same 404.
+pub(in crate::routes) async fn file(
+    State(state): State<AppRef>,
+    parts: Parts,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> Result<Response, ApiError> {
+    let (token, id) = path.map(|Path(p)| p).map_err(|_| not_found())?;
+    if !token_shape(&token) {
+        return Err(not_found());
+    }
+    let id = path_id(&id)?;
+    // TS sets the headers first, so its errors carry them too.
+    Ok(open_file(&state, &parts, &token, id)
+        .await
+        .unwrap_or_else(no_store))
+}
+
+async fn open_file(
+    state: &AppRef,
+    parts: &Parts,
+    token: &str,
+    id: Uuid,
+) -> Result<Response, ApiError> {
+    let link = match opened(state, parts, token).await? {
+        Opened::Link(link) => link,
+        Opened::Refused(res) => return Ok(res),
+    };
+    let Some(files) = &state.config.files else {
+        return Err(not_found());
+    };
+    let db = state.pool.get().await?;
+    let file = crate::files::get_list_file(&**db, files, link.space, id).await?;
+    let mut res = (StatusCode::OK, file.stream).into_response();
+    let headers = res.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(file.size));
+    Ok(no_store(res))
 }
 
 /// GET /api/view/:token/events: `sync` whenever the list changes, until the link stops working.
