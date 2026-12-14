@@ -29,6 +29,41 @@ const keyboardShown = () => /mInputShown=true/.test(adb('shell', 'dumpsys', 'inp
 const keyboardDrawn = () =>
   /mHasSurface=true/.test(adb('shell', 'dumpsys', 'window', 'InputMethod'));
 
+/** The lines of `adb shell dumpsys <what>` that match `keep` */
+function dumpsys(what: string, keep: RegExp) {
+  try {
+    return adb('shell', 'dumpsys', what)
+      .split('\n')
+      .filter((l) => keep.test(l))
+      .map((l) => l.trim())
+      .join('\n');
+  } catch (e) {
+    return `dumpsys ${what} failed: ${String(e)}`;
+  }
+}
+
+/**
+ * Android never took the keyboard's show (`mInputShown=false`) although the card's title had the
+ * focus. On CI's emulator its input method then had no view to serve (`mServedView=null`), for
+ * every test on that emulator and on the retry from its snapshot too (zm7bSIdc): as if Brave's
+ * window didn't have the input focus. What has it, and the screen, go to the log and the results.
+ */
+function noShowSeen(name: string) {
+  console.log(
+    `Android never took the keyboard's show. The focus:\n${dumpsys('window', /mCurrentFocus|mFocusedApp|mFocusedWindow|imeInputTarget|imeLayeringTarget|imeControlTarget/)}\nThe input method:\n${dumpsys('input_method', /mCurFocusedWindow|mCurClient|mServedView|mInputShown|mShowRequested|hardKeyboard|mCurMethodId/)}`,
+  );
+  try {
+    writeFileSync(
+      resolve(OUT, `${name}-no-show.png`),
+      execFileSync('adb', ['-s', ANDROID!, 'exec-out', 'screencap', '-p'], {
+        maxBuffer: 64 << 20,
+      }),
+    );
+  } catch (e) {
+    console.log(`no screenshot: ${String(e)}`);
+  }
+}
+
 /** The page on the phone: the browser's, or the app's WebView */
 async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || undefined;
@@ -181,6 +216,8 @@ async function keyboardDown(page: Page, full: number) {
  * Android now and then drops the show: `mInputShown=true`, but the keyboard's window never gets
  * a surface (ImeTracker: show `setFinished … STATUS_TIMEOUT`), and the page never resizes; then
  * the card is dropped and + tapped once more (LSwyUVvL, 3 of ~60 runs on a 1.5 GB emulator).
+ * Or Android never takes the show at all (`mInputShown=false`): what has the focus is logged
+ * first (`noShowSeen`, zm7bSIdc).
  */
 async function tapUntilKeyboard(
   page: Page,
@@ -199,10 +236,12 @@ async function tapUntilKeyboard(
       .catch(() => false);
     if (drawn) return;
     if (i > 0) throw new Error(`the keyboard didn't show twice: ${await why(page)}`);
-    console.log(`Android dropped the keyboard's show (mInputShown=${keyboardShown()}), once more`);
+    const asked = keyboardShown();
+    console.log(`Android dropped the keyboard's show (mInputShown=${asked}), once more`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
+    if (!asked) noShowSeen(WEBVIEW ? 'webview' : 'browser');
     // (The card's close and the page's resize played out first: + tapped while they still
     // played opened no card twice, its title never had the focus.)
     await stage.settled();
