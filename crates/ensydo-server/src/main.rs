@@ -1,0 +1,127 @@
+//! The Ensydo server in Rust (`ensydo-server`): a port of `apps/server/src/main.ts`. Reads the
+//! `ENSYDO_*` settings, migrates the database (or checks it's migrated, MIGRATE_ON_START=false),
+//! checks the data key against it and serves the API. Deploys nowhere yet: CI runs the black-box
+//! API suite against it.
+#![forbid(unsafe_code)]
+
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ensydo_server::config::{self, Env};
+use ensydo_server::http::AppState;
+use ensydo_server::{db, policy, routes};
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("LOG")
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            tracing::error!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The server is a shell: it reads its settings from the environment.
+fn environment() -> Env {
+    // A variable that isn't UTF-8 can't be one of ours: skip it rather than panic.
+    std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server is a shell: *_FILE settings name files"
+)]
+fn read_file(path: &str) -> std::io::Result<String> {
+    std::fs::read_to_string(path)
+}
+
+async fn run() -> Result<(), String> {
+    let env = environment();
+    let config = config::load_config(&env, &read_file).map_err(|e| e.to_string())?;
+    for warning in config::config_warnings(&config, &env) {
+        tracing::warn!("{warning}");
+    }
+    if config.database_ca.is_some() {
+        return Err(
+            "DATABASE_CA: TLS to Postgres isn't in the Rust server yet; \
+                    it won't connect without it"
+                .into(),
+        );
+    }
+    let pool = db::connect(&config.database_url).map_err(|e| e.to_string())?;
+    {
+        let mut client = pool.get().await.map_err(|e| format!("database: {e}"))?;
+        if config.migrate_on_start {
+            let applied = db::migrate(&mut client)
+                .await
+                .map_err(|e| format!("not migrating: {e}"))?;
+            if !applied.is_empty() {
+                tracing::info!("applied migrations: {}", applied.join(", "));
+            }
+        } else {
+            let missing = db::unapplied_migrations(&client)
+                .await
+                .map_err(|e| e.to_string())?;
+            if !missing.is_empty() {
+                return Err(format!(
+                    "migrations not applied ({}): run the TS server's `cli.js migrate` first (ENSYDO_MIGRATE_ON_START=false)",
+                    missing.join(", ")
+                ));
+            }
+        }
+        ensydo_server::data_key_check::check_data_key(&**client, &config.data_key)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
+    let addr = format!("{}:{}", config.host, config.port);
+    let secure = config.app_url.scheme() == "https";
+    let state = Arc::new(AppState {
+        policies: policy::route_policies().map_err(|e| e.to_string())?,
+        version: setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
+        build: setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
+        health_db_timeout: Duration::from_secs(2),
+        secure,
+        config,
+        pool,
+    });
+    let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .map_err(|e| format!("can't listen on {addr}: {e}"))?;
+    tracing::info!("server listening on http://{addr}");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// SIGINT or SIGTERM (Docker's stop): the server stops taking requests and finishes those in
+/// flight.
+async fn shutdown() {
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        () = term => {}
+    }
+}
