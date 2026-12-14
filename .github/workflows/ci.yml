@@ -976,8 +976,6 @@ jobs:
     if: needs.plan.outputs.android == 'true' || inputs.only == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      COMPOSE: docker compose -p ensydo-android -f dev/compose.e2e.yaml
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -985,12 +983,15 @@ jobs:
       - name: Free disk space
         uses: ./.github/actions/free-disk
 
-      # `docker save` writes the layers as the build compressed them: nothing to compress again.
+      # compose's `android` image, built straight. Its layers in zstd (~2 min of gzip's export a
+      # build before, and quicker to load); `docker save` writes them as they are.
       - name: Build the emulator images
         run: |
-          read -ra dc <<< "$COMPOSE"
-          docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
-          "${dc[@]}" --profile android build android
+          zstd=compression=zstd,compression-level=3,force-compression=true
+          docker build --progress=plain --output "type=image,name=ensydo-android-emu,$zstd" \
+            -f dev/android-emu.Dockerfile dev
+          docker build --progress=plain --output "type=image,name=ensydo-e2e-android,$zstd" \
+            --build-arg BASE=ensydo-android-emu -f dev/e2e.Dockerfile .
           docker save -o android-image.tar ensydo-e2e-android
           ls -lh android-image.tar
           df -h / | sed -n 2p
