@@ -77,6 +77,8 @@ describe('e2e-share', () => {
           suites: [
             {
               title: 'group',
+              // Playwright gives a describe's suite its file too.
+              file: 'a.spec.ts',
               specs: [
                 {
                   title: 'fails',
@@ -136,9 +138,13 @@ describe('e2e-share', () => {
     expect(cause(f(['RuntimeError: unreachable executed']))).toBe(
       'kernel panic: RuntimeError: unreachable executed',
     );
+    expect(cause(f(['x', 'ensydo-rust: keys.ts sealKey threw TypeError: no length']))).toBe(
+      'kernel error: keys.ts sealKey threw TypeError',
+    );
+    // A port's own error can be what the app expects: not the cause, nor a page error.
     expect(
-      cause(f(['x', 'ensydo-rust: account.ts openPasswordKeys threw WrongPassphraseError'])),
-    ).toBe('kernel error: account.ts openPasswordKeys threw WrongPassphraseError');
+      cause(f(['ensydo-rust: account.ts openPasswordKeys threw WrongPassphraseError'], 'x failed')),
+    ).toBe('test only: x failed');
     expect(cause(f(['Failed to load resource: 404', 'TypeError: x is undefined']))).toBe(
       'page error: TypeError: x is undefined',
     );
@@ -153,6 +159,11 @@ describe('e2e-share', () => {
     ]);
     expect(text).toContain('7/10 passed (70.0 %)');
     expect(text).toContain('1 of them only on the retry, 3 skipped');
+    expect(text).not.toContain('left no report');
+    const gone = { passed: 0, flaky: 0, failed: 0, skipped: 0, failures: [], missing: true };
+    expect(summary([gone, gone, { ...gone, missing: false }])).toContain(
+      '2 of 3 shards left no report',
+    );
     expect(text.indexOf('| 2 | test only: y | b |')).toBeLessThan(
       text.indexOf('| 1 | test only: x | a |'),
     );

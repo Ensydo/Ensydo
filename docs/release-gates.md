@@ -31,7 +31,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 - **The web e2e suite on the Rust kernel** (`rust-web`, `e2e-rust`, `e2e-rust-start`,
   `e2e-rust-report`) when the kernel, its WASM shim or the web's build config changed, and in full
   runs; never in the merge queue. The app built with `ENSYDO_CORE=rust`
-  ([crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) runs the whole suite in 4 shards; the
+  ([crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) runs the whole suite in 8 shards; the
   summary shows its pass share, the failures by cause, the calls that fell back to TS (per export),
   the WASM's size and the start times next to the TS build's. Numbers, not gates: not in `gate`,
   red only when they can't be measured.

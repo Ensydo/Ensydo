@@ -6,8 +6,6 @@
  * app runs on the kernel as far as it's ported.
  */
 import init, * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
-// Vite's asset URL: the file goes into the build next to the scripts.
-import wasmUrl from '../../target/shim-pkg/ensydo_wasm_bg.wasm?url';
 import { install, standIns, type Watch } from './kernel.ts';
 
 // In a module worker (kdf, open, calendar…), a message that comes while this waits finds no
@@ -25,7 +23,9 @@ const hold = (e: Event) => {
 };
 worker?.addEventListener('message', hold);
 
-await init({ module_or_path: wasmUrl });
+// The glue's own `new URL('ensydo_wasm_bg.wasm', import.meta.url)`, which Vite emits next to it
+// (one copy for the app's bundle, one for the workers').
+await init();
 install(wasm);
 
 if (worker)
