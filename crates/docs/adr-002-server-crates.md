@@ -98,7 +98,14 @@ Accepted for now; each is fixed when a route that meets it is ported:
   The release routes answer 502 `unavailable` then (with `ANDROID_RELEASES` set).
 - A path parameter that doesn't percent-decode (`%FF`) is a plain-text 400 from axum's `Path`,
   where Hono goes on with it as it came. The release routes read theirs as Hono does
-  (`routes::params::hono_param`); the other routes don't yet.
+  (`routes::params::hono_param`), and so does the telemetry forward; the other routes don't yet.
+- The telemetry forward doesn't follow a collector's redirect (502), where fetch does; without
+  readable CA certificates it answers 502 too. It sends none of fetch's default headers
+  (`user-agent: node`, `accept`, ...), and the configured ones in name order. A client's OTLP
+  that `JSON.parse` reads but serde_json doesn't (nesting deeper than 128, a number past the
+  double range such as `1e400`) is a 400 `bad_request`; a lone surrogate escape goes on as
+  U+FFFD, where TS keeps it. An unknown signal with a declared length over 512 KiB is a 413
+  (the length is checked before the handler), where TS answers 404.
 - Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
   case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
   client sends; Rust answers 400 to them.
