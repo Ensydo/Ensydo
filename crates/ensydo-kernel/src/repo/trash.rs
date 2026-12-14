@@ -138,7 +138,7 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     // Comments go with their task, logs and habitPrefs with their habit.
-    let comments: Vec<String> = comments_of(engine, &items, Some(records.clone()))
+    let comments: Vec<String> = comments_of(engine, &items, Some(&records))
         .await?
         .into_iter()
         .map(|c| c.id)
