@@ -1060,7 +1060,7 @@ jobs:
             echo
             echo "ensydo-wasm: $(kb "$raw") KB, $(kb "$gz") KB gzipped${br:+, $(kb "$br") KB as the server sends it (brotli)}."
             echo "Without its name section (build.sh --app); no wasm-opt."
-            echo "$(find apps/web/build -name 'ensydo_wasm_bg*.wasm' | wc -l) copies in the build (the app's and its workers')."
+            echo "$(find apps/web/build -name 'ensydo_wasm_bg*.wasm' | wc -l) copy in the build (one URL for the app and its workers)."
             echo
             grep -E '^start-budget:' web-build.log | sed 's/ Load the new part later.*//' || true
           } | tee -a "$GITHUB_STEP_SUMMARY"

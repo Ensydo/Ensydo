@@ -24,7 +24,7 @@ const hold = (e: Event) => {
 worker?.addEventListener('message', hold);
 
 // The glue's own `new URL('ensydo_wasm_bg.wasm', import.meta.url)`, which Vite emits next to it
-// (one copy for the app's bundle, one for the workers').
+// (once: the workers' bundles name it as the app's does, apps/web/vite.config.ts `oneWasm`).
 await init();
 install(wasm);
 
