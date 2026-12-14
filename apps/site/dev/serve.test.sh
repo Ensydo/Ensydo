@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks how the site's image serves (apps/site/Caddyfile): the www redirect, the precompressed
-# files, the headers and the visit counts (ENSYDO_STATS_*). Runs the image several times (without
-# and with the visit counts on) on a throwaway Docker network and asks it with curl from a container
+# Checks how the site's image serves (apps/site/Caddyfile): the key gate (ENSYDO_SITE_KEY) and its
+# public legal pages, the www redirect, the precompressed
+# files, the headers and the visit counts (ENSYDO_STATS_*). Runs the image several times (without,
+# with a key, with the visit counts on) on a throwaway Docker network and asks it with curl from a container
 # there.
 #   apps/site/dev/serve.test.sh <image>    e.g. <registry>/ensydo-site:sha-<commit>
 # CI's `image` job runs it on the site image it just pushed (ZoxpbZIq).
@@ -10,14 +11,15 @@ set -euo pipefail
 image=${1:?usage: serve.test.sh <site image>}
 curl_image=curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
 caddy_image=caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+key=test-key-$RANDOM$RANDOM
 id=site-test-$$-$RANDOM
 net=$id
 cleanup() {
-  for c in open stats statsdown statsnokey umami curl; do docker rm -f "$id-$c" > /dev/null 2>&1 || true; done
+  for c in open gated stats statsdown statsnokey umami curl; do docker rm -f "$id-$c" > /dev/null 2>&1 || true; done
   docker network rm "$net" > /dev/null 2>&1 || true
 }
 logs() {
-  for c in open stats statsdown statsnokey umami; do echo "--- docker logs $c"; docker logs --tail 30 "$id-$c" 2>&1 || true; done
+  for c in open gated stats statsdown statsnokey umami; do echo "--- docker logs $c"; docker logs --tail 30 "$id-$c" 2>&1 || true; done
 }
 trap 'echo "serve.test.sh stopped at line $LINENO"; logs' ERR
 trap cleanup EXIT
@@ -27,6 +29,8 @@ for i in 1 2 3; do docker pull -q "$curl_image" > /dev/null && docker pull -q "$
 docker network create "$net" > /dev/null
 docker run -d --name "$id-open" --network "$net" --network-alias open --read-only --tmpfs /tmp \
   "$image" > /dev/null
+docker run -d --name "$id-gated" --network "$net" --network-alias gated --read-only --tmpfs /tmp \
+  -e ENSYDO_SITE_KEY="$key" "$image" > /dev/null
 # Visit counts (Aq2zw1u5): Umami played by a Caddy that answers with what it got, a site that
 # sends to it, one whose Umami isn't there (TEST-NET-1: the dial hangs) and one without the key.
 echo_conf=':8080 {
@@ -53,7 +57,7 @@ get() {
   docker exec "$id-curl" curl -sS -m 10 -D - "$@" "http://$host:8080$path" | tr -d '\r'
 }
 up=""
-for _ in $(seq 50); do get open / -o /dev/null > /dev/null 2>&1 && get stats / -o /dev/null > /dev/null 2>&1 && get statsdown / -o /dev/null > /dev/null 2>&1 \
+for _ in $(seq 50); do get open / -o /dev/null > /dev/null 2>&1 && get gated / -o /dev/null > /dev/null 2>&1 && get stats / -o /dev/null > /dev/null 2>&1 && get statsdown / -o /dev/null > /dev/null 2>&1 \
   && get statsnokey / -o /dev/null > /dev/null 2>&1 && docker exec "$id-curl" curl -sf -o /dev/null http://umami:8080/ && up=1 && break; sleep 0.2; done
 [ -n "$up" ] || { echo "the site didn't answer within 10 s"; logs; exit 1; }
 
@@ -70,6 +74,36 @@ check() { # check <name> <output> <grep -E pattern> [!]
   fi
 }
 status() { head -1 <<< "$1"; }
+
+# The key gate
+r=$(get gated /)
+check 'gated: / is the key page' "$(status "$r")" ' 401'
+check 'gated: names the site' "$r" '<h1>gated(:8080)? is private'
+check 'gated: not indexed' "$r" '^x-robots-tag: noindex'
+check 'gated: the key page is never cached' "$r" '^cache-control: no-store'
+check 'gated: other pages too' "$(status "$(get gated /docs/)")" ' 401'
+r=$(get gated '/?key=wrong')
+check 'gated: a wrong key' "$(status "$r")" ' 401'
+check 'gated: says the key was wrong' "$r" 'didn.t work'
+r=$(get gated "/docs/?key=$key")
+check 'gated: the key opens it' "$(status "$r")" ' 302'
+check 'gated: back to the page without the key' "$r" '^location: /docs/$'
+check 'gated: sets the cookie' "$r" "^set-cookie: key_gate=$key; Path=/; Max-Age=2592000; Secure; HttpOnly"
+r=$(get gated / -H "Cookie: key_gate=$key")
+check 'gated: the cookie opens it' "$(status "$r")" ' 200'
+check 'gated: the cookie opens it (the site)' "$r" '<html'
+check 'gated: a wrong cookie' "$(status "$(get gated / -H 'Cookie: key_gate=old')")" ' 401'
+for p in /privacy/ /de/privacy/ /delete-account/ /de/delete-account/ /favicon.svg /apple-touch-icon.png /version.json; do
+  check "gated: $p is public" "$(status "$(get gated "$p" -o /dev/null)")" ' 200'
+done
+page=$(get gated /privacy/)
+asset=$(grep -m1 -oE '/_astro/[^"]+\.css' <<< "$page" || true)
+[ -n "$asset" ] || { echo "FAIL: no /_astro/*.css on /privacy/"; fails=$((fails + 1)); asset=/_astro/none.css; }
+check 'gated: the legal pages load their css' "$(status "$(get gated "$asset")")" ' 200'
+check 'gated: /privacy without its slash is not gated' "$(status "$(get gated /privacy -o /dev/null)")" ' 30[18]'
+check 'gated: a precompressed file of a gated page is gated too' "$(status "$(get gated /index.html.zst -o /dev/null)")" ' 401'
+r=$(get gated "//example.com/?key=$key" -o /dev/null --path-as-is)
+check 'gated: the key never redirects off the site' "$r" '^location: //' '!'
 
 # www → the bare domain, path and query kept
 r=$(get open '/privacy/?a=1' -H 'Host: www.ensydo.com')

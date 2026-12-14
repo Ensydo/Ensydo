@@ -54,7 +54,7 @@ COPY --from=caddy /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 # /tmp (copied as a subdirectory, so it keeps its mode).
 COPY --from=caddy /out/root/ /
 ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp
-COPY apps/site/Caddyfile /etc/caddy/
+COPY apps/site/Caddyfile apps/site/key-gate.html /etc/caddy/
 COPY --from=build /app/apps/site/dist /srv
 USER 65532:65532
 EXPOSE 8080
