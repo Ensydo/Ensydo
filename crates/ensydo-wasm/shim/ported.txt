@@ -13,6 +13,7 @@ habits.test.ts
 history.test.ts
 hlc.test.ts
 links.test.ts
+local-crypto.test.ts
 match.test.ts
 merge.property.test.ts
 merge.test.ts

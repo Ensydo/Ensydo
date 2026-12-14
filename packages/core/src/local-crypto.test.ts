@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   completionDay,
   isSealedRow,
@@ -124,16 +124,12 @@ describe('local records sealed at rest', () => {
     expect(c.parentTag(k, 'p1')).not.toBe(c.parentTag(c.key(c.newKey()), 'p1'));
   });
 
-  it("makes each parent tag once per key (a start needs each task's twice)", async () => {
+  it("gives a parent's tag again for the same key (a start asks for each task's twice)", async () => {
     const c = await localCrypto();
     const k = c.key(c.newKey());
-    const sodium = (c as unknown as { s: { crypto_generichash: (...a: unknown[]) => unknown } }).s;
-    const hash = vi.spyOn(sodium, 'crypto_generichash');
     const first = c.parentTag(k, 'p1');
     expect(c.parentTag(k, 'p1')).toBe(first);
-    c.parentTag(k, 'p2');
-    expect(hash).toHaveBeenCalledTimes(2);
-    hash.mockRestore();
+    expect(c.parentTag(k, 'p2')).not.toBe(first);
   });
 
   it('seals values for their place', async () => {

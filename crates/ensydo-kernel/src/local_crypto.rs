@@ -6,6 +6,8 @@
 //! key). Fixtures: `fixtures/local.fixture.json` (`packages/core/src/rust-local-fixtures.test.ts`),
 //! checked by `tests/local_crypto.rs`.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fmt;
 
 use base64ct::{Base64, Base64Unpadded, Encoding as _};
@@ -48,10 +50,17 @@ pub enum LocalError {
     Seal(String),
 }
 
+/// Parent tags kept per key (`MAX_TAGS`), ~100 bytes each.
+const MAX_TAGS: usize = 50_000;
+
 /// `LocalKey`: the storage key and the key its index hashes are made with. Never printed.
 pub struct LocalKey {
     key: Key,
     index: Key,
+    /// The parent tags made with it (`LocalCrypto.tags`): a start makes one for every task it
+    /// reads, twice (its comments, its done subtasks), and every write of a subtask or comment
+    /// one (a0A0osC8). Bounded: an account's tasks, not every ID ever seen.
+    tags: RefCell<BTreeMap<String, String>>,
 }
 
 impl fmt::Debug for LocalKey {
@@ -83,7 +92,11 @@ impl LocalKey {
         key.copy_from_slice(&bytes);
         let index = sodium::generichash32(&[b"ensydo local index key"], Some(key.as_slice()))
             .map_err(|_| LocalError::NotAKey)?;
-        Ok(Self { key, index })
+        Ok(Self {
+            key,
+            index,
+            tags: RefCell::default(),
+        })
     }
 
     /// `parentTag`: what an item's parent (or a comment's task) is indexed by, BLAKE2b-128 of
@@ -93,12 +106,27 @@ impl LocalKey {
     /// # Errors
     /// [`LocalError::Seal`] if the hash fails (never with a 32-byte key).
     pub fn parent_tag(&self, parent: &str) -> Result<String, LocalError> {
-        sodium::generichash16(
+        if let Some(tag) = self
+            .tags
+            .try_borrow()
+            .ok()
+            .and_then(|t| t.get(parent).cloned())
+        {
+            return Ok(tag);
+        }
+        let tag = sodium::generichash16(
             &[b"ensydo local parent\0", parent.as_bytes()],
             Some(self.index.as_slice()),
         )
         .map(|tag| Base64Unpadded::encode_string(&tag))
-        .map_err(|_| LocalError::Seal("parent tag".into()))
+        .map_err(|_| LocalError::Seal("parent tag".into()))?;
+        if let Ok(mut tags) = self.tags.try_borrow_mut() {
+            if tags.len() >= MAX_TAGS {
+                tags.clear();
+            }
+            tags.insert(parent.to_owned(), tag.clone());
+        }
+        Ok(tag)
     }
 
     /// `sealBytes`: bytes sealed for a place (`table` and the value's key), as nonce ‖ ciphertext.

@@ -19,6 +19,7 @@ mod ids;
 mod keys;
 mod legacy_labels;
 mod links;
+mod local_crypto;
 mod r#match;
 mod members;
 mod merge;
