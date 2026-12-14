@@ -218,6 +218,7 @@ mod tests {
     async fn builds_web_push_s_request() {
         let sender = SecretKey::from_slice(&[2; 32]).unwrap();
         let keys = keys();
+        let salt = random::bytes::<16>();
         let req = request(
             &subscription(),
             b"{\"t\":\"wake\"}",
@@ -228,7 +229,7 @@ mod tests {
             },
             &keys,
             "mailto:ops@example.com",
-            (&[4; 16], &sender, 1_700_000_000),
+            (&salt, &sender, 1_700_000_000),
         )
         .unwrap();
         assert_eq!(req.method(), http::Method::POST);
@@ -249,11 +250,12 @@ mod tests {
         assert_eq!(body.len(), length);
         // Header (86) + the payload, its delimiter and the tag.
         assert_eq!(length, 86 + 12 + 1 + 16);
-        assert_eq!(&body[..16], &[4; 16]);
+        assert_eq!(&body[..16], &salt);
     }
 
     #[test]
     fn no_topic_header_without_a_topic() {
+        let salt = random::bytes::<16>();
         let sender = SecretKey::from_slice(&[2; 32]).unwrap();
         let req = request(
             &subscription(),
@@ -265,7 +267,7 @@ mod tests {
             },
             &keys(),
             "https://app.example.com",
-            (&[4; 16], &sender, 0),
+            (&salt, &sender, 0),
         )
         .unwrap();
         assert!(req.headers().get("topic").is_none());
@@ -274,6 +276,7 @@ mod tests {
 
     #[test]
     fn refuses_unusable_keys() {
+        let salt = random::bytes::<16>();
         let sender = SecretKey::from_slice(&[2; 32]).unwrap();
         let delivery = Delivery {
             ttl: 1,
@@ -282,18 +285,11 @@ mod tests {
         };
         let mut bad = subscription();
         bad.p256dh = "not*base64".to_owned();
-        let r = request(&bad, b"{}", delivery, &keys(), "x", (&[4; 16], &sender, 0));
+        let r = request(&bad, b"{}", delivery, &keys(), "x", (&salt, &sender, 0));
         assert!(matches!(r, Err(PushError::BadKeys)));
         let mut short = subscription();
         short.auth = Base64UrlUnpadded::encode_string(&[5; 8]);
-        let r = request(
-            &short,
-            b"{}",
-            delivery,
-            &keys(),
-            "x",
-            (&[4; 16], &sender, 0),
-        );
+        let r = request(&short, b"{}", delivery, &keys(), "x", (&salt, &sender, 0));
         assert!(matches!(r, Err(PushError::Encrypt(ece::EceError::BadAuth))));
     }
 
