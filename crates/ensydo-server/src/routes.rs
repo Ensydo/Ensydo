@@ -13,11 +13,13 @@ use crate::http::{Api, AppRef, BuildError};
 mod agents;
 mod api_keys;
 mod auth;
+mod calendar;
 mod changes;
 mod checks;
 mod client;
 mod feedback;
 mod keys;
+mod link_title;
 mod links;
 mod me;
 pub mod params;
@@ -61,6 +63,8 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(client::add)
         .and_then(sync::routes)
         .and_then(push::add)
+        .and_then(calendar::add)
+        .and_then(link_title::add)
 }
 
 /// routes/agents.ts and routes/api-keys.ts.
