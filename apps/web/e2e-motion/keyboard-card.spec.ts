@@ -136,7 +136,7 @@ const recordEvents = (page: Page) =>
       t instanceof Element
         ? `${t.tagName}${t.getAttribute('data-testid') ? '#' + t.getAttribute('data-testid') : ''}${t.getAttribute('aria-hidden') ? '(hidden)' : ''}${t.hasAttribute('data-detail-title') ? '(title)' : ''}`
         : String(t);
-    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout']) {
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout', 'contextmenu']) {
       addEventListener(
         type,
         (e) => {
@@ -200,7 +200,9 @@ async function tapNew(page: Page, stage: Stage) {
     duration: 50,
     gestureSourceType: 'touch',
   });
-  await writeNew(page, g.text!);
+  await writeNew(page, g.text!).catch(async (e: Error) => {
+    throw new Error(`${e.message}\nDIAG\n${await eventLog(page)}`);
+  });
 }
 
 /**
