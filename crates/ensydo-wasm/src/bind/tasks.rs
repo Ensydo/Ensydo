@@ -1,0 +1,864 @@
+//! `tasks.ts`, on `ensydo-kernel`'s `tasks`: the kernel reads the tasks as JSON and answers with
+//! indexes, so what comes back are the view's own task objects; the arrays kept while nothing
+//! changed (`Picks`, `allTags`) are kept here. Today is the host's (`localDate()`), names sort by
+//! the host's collation (`localeCompare`).
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use ensydo_kernel::matching::Word;
+use ensydo_kernel::tasks::{self as kernel, Obj, SearchText, When};
+use ensydo_kernel::zone::Zone;
+use js_sys::{Array, Function, Object, WeakMap};
+use serde_json::Value;
+use wasm_bindgen::prelude::*;
+
+use super::r#match::{word_out, words_in};
+use super::picks::{From, PickState};
+use super::repeat::JsZone;
+use crate::convert::{call, collate, get, items, obj, object, plain, string_of};
+
+/// JS objects, and the kernel's reading of each.
+pub struct Objs {
+    /// As JS has them
+    pub js: Vec<JsValue>,
+    /// As the kernel reads them
+    pub obj: Vec<Obj>,
+}
+
+impl Objs {
+    /// The items of a JS array.
+    pub fn of(value: &JsValue) -> Result<Self, JsValue> {
+        Self::from_items(items(value)?)
+    }
+
+    /// These objects.
+    pub fn from_items(js: Vec<JsValue>) -> Result<Self, JsValue> {
+        let obj = js.iter().map(obj).collect::<Result<_, _>>()?;
+        Ok(Self { js, obj })
+    }
+
+    /// The kernel's readings, borrowed.
+    #[must_use]
+    pub fn refs(&self) -> Vec<&Obj> {
+        self.obj.iter().collect()
+    }
+
+    /// The JS objects at these indexes, as an array.
+    #[must_use]
+    pub fn pick(&self, indexes: impl IntoIterator<Item = usize>) -> Array {
+        indexes.into_iter().filter_map(|i| self.js.get(i)).collect()
+    }
+}
+
+/// The host's today (`localDate()`).
+#[must_use]
+pub fn today_now() -> String {
+    JsZone.local_date(crate::host::now())
+}
+
+/// A `today = localDate()` argument.
+pub fn today_of(value: &JsValue) -> Result<String, JsValue> {
+    if value.is_undefined() {
+        Ok(today_now())
+    } else {
+        string_of(value)
+    }
+}
+
+/// `localDate(new Date(iso))`
+#[must_use]
+pub fn day_of(iso: &str) -> String {
+    JsZone.local_date(js_sys::Date::parse(iso))
+}
+
+/// A JS `Set` (or any iterable) of strings.
+fn string_set(value: &JsValue) -> Result<Vec<String>, JsValue> {
+    Ok(items(value)?
+        .iter()
+        .filter_map(JsValue::as_string)
+        .collect())
+}
+
+/// The IDs of sections (objects with an `id`).
+fn section_ids(sections: &[JsValue]) -> Result<Vec<String>, JsValue> {
+    sections
+        .iter()
+        .map(|s| Ok(get(s, "id")?.as_string().unwrap_or_default()))
+        .collect()
+}
+
+fn strs(v: &[String]) -> Vec<&str> {
+    v.iter().map(String::as_str).collect()
+}
+
+/// A list's open tasks, done tasks and sections.
+struct ListParts {
+    open: Objs,
+    done: Objs,
+    sections: Vec<JsValue>,
+}
+
+impl ListParts {
+    fn of(list: &JsValue) -> Result<Self, JsValue> {
+        Ok(Self {
+            open: Objs::of(&get(list, "open")?)?,
+            done: Objs::of(&get(list, "done")?)?,
+            sections: items(&get(list, "sections")?)?,
+        })
+    }
+}
+
+/// `view.lists`
+fn lists(view: &JsValue) -> Result<Vec<JsValue>, JsValue> {
+    items(&get(view, "lists")?)
+}
+
+/// `tasks.ts` `unreadComments`
+#[wasm_bindgen(js_name = "tasks__unreadComments")]
+pub fn unread_comments(task: &JsValue, me: &JsValue) -> Result<Array, JsValue> {
+    let comments = items(&get(task, "comments")?)?;
+    let picked = kernel::unread_comments(&obj(task)?, me.as_string().as_deref());
+    Ok(picked.into_iter().filter_map(|i| comments.get(i)).collect())
+}
+
+/// `tasks.ts` `sectionKey`
+#[wasm_bindgen(js_name = "tasks__sectionKey")]
+pub fn section_key(t: &JsValue, known: &JsValue) -> Result<JsValue, JsValue> {
+    let known = string_set(known)?;
+    let set: BTreeSet<&str> = known.iter().map(String::as_str).collect();
+    let t = obj(t)?;
+    Ok(kernel::section_key(&t, &set).map_or(JsValue::NULL, JsValue::from))
+}
+
+/// `tasks.ts` `isApart`
+#[wasm_bindgen(js_name = "tasks__isApart")]
+pub fn is_apart(t: &JsValue, parent: &JsValue, known: &JsValue) -> Result<bool, JsValue> {
+    let known = string_set(known)?;
+    let set: BTreeSet<&str> = known.iter().map(String::as_str).collect();
+    let parent = (!parent.is_undefined() && !parent.is_null())
+        .then(|| obj(parent))
+        .transpose()?;
+    Ok(kernel::is_apart(&obj(t)?, parent.as_ref(), &set))
+}
+
+/// `tasks.ts` `subtasksWith`
+#[wasm_bindgen(js_name = "tasks__subtasksWith")]
+pub fn subtasks_with(
+    parent: &JsValue,
+    kids: &JsValue,
+    known: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let known = string_set(known)?;
+    let set: BTreeSet<&str> = known.iter().map(String::as_str).collect();
+    let k = Objs::of(kids)?;
+    Ok(
+        match kernel::subtasks_with(&obj(parent)?, &k.refs(), &set) {
+            None => kids.clone(),
+            Some(picked) => k.pick(picked).into(),
+        },
+    )
+}
+
+/// `tasks.ts` `subtasksAway`
+#[wasm_bindgen(js_name = "tasks__subtasksAway")]
+pub fn subtasks_away(
+    parent: &JsValue,
+    kids: &JsValue,
+    sections: &JsValue,
+) -> Result<Array, JsValue> {
+    let sections = items(sections)?;
+    let ids = section_ids(&sections)?;
+    let k = Objs::of(kids)?;
+    kernel::subtasks_away(&obj(parent)?, &k.refs(), &strs(&ids))
+        .into_iter()
+        .map(|(s, count)| {
+            let section = s
+                .and_then(|i| sections.get(i).cloned())
+                .unwrap_or(JsValue::NULL);
+            #[expect(clippy::cast_precision_loss, reason = "a count of tasks")]
+            object(&[("section", section), ("count", JsValue::from(count as f64))])
+        })
+        .collect()
+}
+
+/// `tasks.ts` `sectionGroups`
+#[wasm_bindgen(js_name = "tasks__sectionGroups")]
+pub fn section_groups(list: &JsValue) -> Result<Array, JsValue> {
+    let l = ListParts::of(list)?;
+    let ids = section_ids(&l.sections)?;
+    kernel::section_groups(&l.open.refs(), &strs(&ids))
+        .into_iter()
+        .map(|(s, tasks)| {
+            let section = s
+                .and_then(|i| l.sections.get(i).cloned())
+                .unwrap_or(JsValue::NULL);
+            object(&[("section", section), ("tasks", l.open.pick(tasks).into())])
+        })
+        .collect()
+}
+
+/// `tasks.ts` `orderAtEnd`
+#[wasm_bindgen(js_name = "tasks__orderAtEnd")]
+pub fn order_at_end(list: &JsValue, section: &JsValue) -> Result<String, JsValue> {
+    let l = ListParts::of(list)?;
+    let ids = section_ids(&l.sections)?;
+    let all: Vec<&Obj> = l.open.obj.iter().chain(&l.done.obj).collect();
+    kernel::order_at_end(&strs(&ids), &all, section.as_string().as_deref()).map_err(plain)
+}
+
+/// `tasks.ts` `daysLeft`
+#[wasm_bindgen(js_name = "tasks__daysLeft")]
+pub fn days_left(deleted_at: &str, trash_days: f64, now: &JsValue) -> f64 {
+    let now = now.as_f64().unwrap_or_else(crate::host::now);
+    kernel::days_left(js_sys::Date::parse(deleted_at), trash_days, now)
+}
+
+/// `tasks.ts` `listProgress`
+#[wasm_bindgen(js_name = "tasks__listProgress")]
+pub fn list_progress(list: &JsValue) -> Result<f64, JsValue> {
+    let open = Objs::of(&get(list, "open")?)?;
+    let done = Objs::of(&get(list, "done")?)?;
+    Ok(kernel::list_progress(&open.refs(), &done.refs()))
+}
+
+/// The date a [`When`] names, as JS has it.
+fn when_js(t: &JsValue, when: When, today: &str) -> Result<JsValue, JsValue> {
+    match when {
+        When::Start => get(t, "start"),
+        When::Deadline => get(t, "deadline"),
+        When::Today => object(&[("date", today.into()), ("time", JsValue::NULL)]),
+    }
+}
+
+/// `tasks.ts` `whenOf`
+#[wasm_bindgen(js_name = "tasks__whenOf")]
+pub fn when_of(t: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    when_js(t, kernel::when_of(&obj(t)?, &today), &today)
+}
+
+/// `tasks.ts` `missedDeadline`
+#[wasm_bindgen(js_name = "tasks__missedDeadline")]
+pub fn missed_deadline(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
+    Ok(kernel::missed_deadline(&obj(t)?, &today_of(today)?))
+}
+
+/// `tasks.ts` `overdueTask`
+#[wasm_bindgen(js_name = "tasks__overdueTask")]
+pub fn overdue_task(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
+    Ok(kernel::overdue_task(&obj(t)?, &today_of(today)?))
+}
+
+/// `tasks.ts` `overdueSince`
+#[wasm_bindgen(js_name = "tasks__overdueSince")]
+pub fn overdue_since(t: &JsValue) -> Result<JsValue, JsValue> {
+    when_js(t, kernel::overdue_since(&obj(t)?), "")
+}
+
+/// `tasks.ts` `tagKey`
+#[wasm_bindgen(js_name = "tasks__tagKey")]
+#[must_use]
+pub fn tag_key(tag: &str) -> String {
+    ensydo_kernel::tags::tag_key(tag)
+}
+
+/// The last tags `allTags` returned, and their array (not to be changed)
+type LastTags = (Vec<(String, f64)>, Option<JsValue>);
+
+thread_local! {
+    static LAST_TAGS: RefCell<LastTags> = const { RefCell::new((Vec::new(), None)) };
+}
+
+/// `tasks.ts` `allTags`
+#[wasm_bindgen(js_name = "tasks__allTags")]
+pub fn all_tags(view: &JsValue) -> Result<JsValue, JsValue> {
+    let mut parts: Vec<Objs> = Vec::new();
+    for l in lists(view)? {
+        parts.push(Objs::of(&get(&l, "open")?)?);
+        parts.push(Objs::of(&get(&l, "done")?)?);
+    }
+    let refs: Vec<Vec<&Obj>> = parts.iter().map(Objs::refs).collect();
+    let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
+    let out = kernel::all_tags(&slices, &collate);
+    LAST_TAGS.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some(js) = &last.1
+            && last.0 == out
+        {
+            return Ok(js.clone());
+        }
+        let js: JsValue = out
+            .iter()
+            .map(|(tag, open)| object(&[("tag", tag.into()), ("open", (*open).into())]))
+            .collect::<Result<Array, _>>()?
+            .into();
+        *last = (out, Some(js.clone()));
+        Ok(js)
+    })
+}
+
+/// A Rust sorter for `Picks`: by the kernel's order of the tasks' readings.
+fn sorter(by: impl Fn(&Obj, &Obj) -> Ordering) -> impl Fn(&Array) -> Result<Array, JsValue> {
+    move |flat: &Array| {
+        let o = Objs::from_items(flat.iter().collect())?;
+        let mut idx: Vec<usize> = (0..o.js.len()).collect();
+        idx.sort_by(|&a, &b| match (o.obj.get(a), o.obj.get(b)) {
+            (Some(a), Some(b)) => by(a, b),
+            _ => Ordering::Equal,
+        });
+        Ok(o.pick(idx))
+    }
+}
+
+/// A `keep` over the kernel's reading of a task.
+fn keeper(f: impl Fn(&Obj) -> bool) -> impl FnMut(&JsValue, &JsValue) -> Result<bool, JsValue> {
+    move |t: &JsValue, _l: &JsValue| Ok(f(&obj(t)?))
+}
+
+macro_rules! picks {
+    ($($name:ident),*) => {
+        thread_local! {
+            $(static $name: RefCell<PickState> = RefCell::new(PickState::default());)*
+        }
+    };
+}
+picks!(
+    TAGGED, ASSIGNED, TODAYS, UPCOMING, ANYTIME, NOTES, SOMEDAY, DONE, DONE_TODAY
+);
+
+/// `pick` with these `Picks`.
+fn pick(
+    picks: &'static std::thread::LocalKey<RefCell<PickState>>,
+    view: &JsValue,
+    key: &str,
+    keep: &mut super::picks::Keep<'_>,
+    from: From,
+    order: Option<&super::picks::Order<'_>>,
+) -> Result<JsValue, JsValue> {
+    picks.with(|p| p.borrow_mut().pick(view, key, keep, from, order, None))
+}
+
+/// `tasks.ts` `taggedTasks`
+#[wasm_bindgen(js_name = "tasks__taggedTasks")]
+pub fn tagged_tasks(view: &JsValue, tag: &str, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let key = format!("{today}\n{}", ensydo_kernel::tags::tag_key(tag));
+    let order = sorter(|a, b| kernel::by_due(a, b, &today));
+    let mut keep = keeper(|t| kernel::tagged_within(t, tag));
+    pick(&TAGGED, view, &key, &mut keep, From::Open, Some(&order))
+}
+
+/// `tasks.ts` `taggedWithin`
+#[wasm_bindgen(js_name = "tasks__taggedWithin")]
+pub fn tagged_within(t: &JsValue, tag: &str) -> Result<bool, JsValue> {
+    Ok(kernel::tagged_within(&obj(t)?, tag))
+}
+
+/// `tasks.ts` `assignedTasks`
+#[wasm_bindgen(js_name = "tasks__assignedTasks")]
+pub fn assigned_tasks(
+    view: &JsValue,
+    user_id: &str,
+    member: &JsValue,
+    today: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let member: Option<Function> = member.clone().dyn_into().ok();
+    let user = JsValue::from(user_id);
+    let is_member = |list: &JsValue| -> Result<JsValue, JsValue> {
+        match &member {
+            Some(f) => f.call2(&JsValue::NULL, list, &user),
+            None => Ok(JsValue::TRUE),
+        }
+    };
+    let key = format!("{today}\n{user_id}");
+    let order = sorter(|a, b| kernel::by_due(a, b, &today));
+    let mut keep = |t: &JsValue, _l: &JsValue| -> Result<bool, JsValue> {
+        Ok(kernel::assigned_to(&obj(t)?, user_id) && is_member(&get(t, "listId")?)?.is_truthy())
+    };
+    let list_key = |l: &JsValue| string_of(&is_member(&get(l, "id")?)?);
+    ASSIGNED.with(|p| {
+        p.borrow_mut().pick(
+            view,
+            &key,
+            &mut keep,
+            From::Open,
+            Some(&order),
+            Some(&list_key),
+        )
+    })
+}
+
+/// `tasks.ts` `withTag`
+#[wasm_bindgen(js_name = "tasks__withTag")]
+pub fn with_tag(tags: &JsValue, tag: &str) -> Result<JsValue, JsValue> {
+    let list = string_set(tags)?;
+    Ok(match kernel::with_tag(&list, tag) {
+        None => tags.clone(),
+        Some(out) => out.into_iter().map(JsValue::from).collect::<Array>().into(),
+    })
+}
+
+/// `tasks.ts` `inToday`
+#[wasm_bindgen(js_name = "tasks__inToday")]
+pub fn in_today(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
+    Ok(kernel::in_today(&obj(t)?, &today_of(today)?))
+}
+
+/// `tasks.ts` `todayTasks`
+#[wasm_bindgen(js_name = "tasks__todayTasks")]
+pub fn today_tasks(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let order = sorter(|a, b| kernel::by_due(a, b, &today));
+    let mut keep = keeper(|t| kernel::in_today(t, &today));
+    pick(&TODAYS, view, &today, &mut keep, From::Open, Some(&order))
+}
+
+/// `tasks.ts` `upcomingTasks`
+#[wasm_bindgen(js_name = "tasks__upcomingTasks")]
+pub fn upcoming_tasks(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let order = sorter(|a, b| kernel::by_due(a, b, &today));
+    let mut keep = keeper(|t| kernel::in_upcoming(t, &today));
+    pick(&UPCOMING, view, &today, &mut keep, From::Open, Some(&order))
+}
+
+/// `tasks.ts` `inUpcoming`
+#[wasm_bindgen(js_name = "tasks__inUpcoming")]
+pub fn in_upcoming(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
+    Ok(kernel::in_upcoming(&obj(t)?, &today_of(today)?))
+}
+
+/// `tasks.ts` `anytimeTasks`
+#[wasm_bindgen(js_name = "tasks__anytimeTasks")]
+pub fn anytime_tasks(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let mut keep = keeper(|t| kernel::in_anytime(t, &today));
+    pick(&ANYTIME, view, &today, &mut keep, From::Open, None)
+}
+
+/// `tasks.ts` `noteTasks`
+#[wasm_bindgen(js_name = "tasks__noteTasks")]
+pub fn note_tasks(view: &JsValue) -> Result<JsValue, JsValue> {
+    let order = sorter(kernel::by_touched);
+    let mut keep = keeper(kernel::is_note);
+    pick(&NOTES, view, "", &mut keep, From::Open, Some(&order))
+}
+
+/// `tasks.ts` `inSomeday`
+#[wasm_bindgen(js_name = "tasks__inSomeday")]
+pub fn in_someday(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
+    Ok(kernel::in_someday(&obj(t)?, &today_of(today)?))
+}
+
+/// `tasks.ts` `somedayTasks`
+#[wasm_bindgen(js_name = "tasks__somedayTasks")]
+pub fn someday_tasks(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let mut keep = keeper(|t| kernel::in_someday(t, &today));
+    pick(&SOMEDAY, view, &today, &mut keep, From::Open, None)
+}
+
+/// `tasks.ts` `doneTasks(view, keep = () => true, key?, picks = done)`: a caller's own `picks`
+/// (a `Picks`) is asked as the TS asks it, sorted by a JS comparator over the kernel's order.
+#[wasm_bindgen(js_name = "tasks__doneTasks")]
+pub fn done_tasks(
+    view: &JsValue,
+    keep: &JsValue,
+    key: &JsValue,
+    picks: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let keep_fn: Option<Function> = keep.clone().dyn_into().ok();
+    let mut keep = |t: &JsValue, _l: &JsValue| -> Result<bool, JsValue> {
+        match &keep_fn {
+            Some(f) => Ok(f.call1(&JsValue::NULL, t)?.is_truthy()),
+            None => Ok(true),
+        }
+    };
+    let order = sorter(kernel::newest_done);
+    if key.is_undefined() {
+        let mut all = Vec::new();
+        for l in lists(view)? {
+            for t in items(&get(&l, "done")?)? {
+                if keep(&t, &l)? {
+                    all.push(t);
+                }
+            }
+        }
+        return Ok(order(&all.into_iter().collect())?.into());
+    }
+    let key = string_of(key)?;
+    if !picks.is_undefined() {
+        let keep = match keep_fn {
+            Some(f) => f.into(),
+            None => Closure::<dyn Fn() -> bool>::new(|| true).into_js_value(),
+        };
+        let compare = Closure::<dyn Fn(JsValue, JsValue) -> f64>::new(|a: JsValue, b: JsValue| {
+            match (obj(&a), obj(&b)) {
+                (Ok(a), Ok(b)) => match kernel::newest_done(&a, &b) {
+                    Ordering::Less => -1.0,
+                    Ordering::Equal => 0.0,
+                    Ordering::Greater => 1.0,
+                },
+                _ => 0.0,
+            }
+        })
+        .into_js_value();
+        let options = object(&[("from", "done".into()), ("order", compare)])?;
+        return call(picks, "pick", &[view, &key.into(), &keep, &options]);
+    }
+    pick(&DONE, view, &key, &mut keep, From::Done, Some(&order))
+}
+
+/// `tasks.ts` `todayDone`
+#[wasm_bindgen(js_name = "tasks__todayDone")]
+pub fn today_done(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValue> {
+    let today = today_of(today)?;
+    let order = sorter(kernel::newest_done);
+    let mut keep = keeper(|t| kernel::done_today(t, &today, &day_of));
+    pick(
+        &DONE_TODAY,
+        view,
+        &today,
+        &mut keep,
+        From::Done,
+        Some(&order),
+    )
+}
+
+/// `tasks.ts` `allGroups`
+#[wasm_bindgen(js_name = "tasks__allGroups")]
+pub fn all_groups(view: &JsValue) -> Result<Array, JsValue> {
+    let out = Array::new();
+    for list in lists(view)? {
+        let open = get(&list, "open")?;
+        if items(&open)?.is_empty() {
+            continue;
+        }
+        out.push(&object(&[("list", list), ("tasks", open)])?);
+    }
+    Ok(out)
+}
+
+/// `tasks.ts` `completedGroups`
+#[wasm_bindgen(js_name = "tasks__completedGroups")]
+pub fn completed_groups(view: &JsValue, cancelled: &JsValue) -> Result<Array, JsValue> {
+    let mut done = Vec::new();
+    for l in lists(view)? {
+        done.extend(items(&get(&l, "done")?)?);
+    }
+    let done = Objs::from_items(done)?;
+    let cancelled = cancelled.as_bool().unwrap_or(false);
+    kernel::completed_groups(&done.refs(), cancelled, &day_of)
+        .into_iter()
+        .map(|(day, tasks)| object(&[("day", day.into()), ("tasks", done.pick(tasks).into())]))
+        .collect()
+}
+
+thread_local! {
+    /// A part's (a list's open or done tasks) most recently changed, kept while the part is the
+    /// same array (`recentParts`): `{ limit, top }`
+    static RECENT_PARTS: WeakMap = WeakMap::new();
+}
+
+/// `recentOf(part, limit)`: a part's own most recently changed, kept while it's the same array.
+fn recent_of(part: &JsValue, limit: f64) -> Result<Vec<JsValue>, JsValue> {
+    let all = items(part)?;
+    #[expect(clippy::cast_precision_loss, reason = "a count of tasks")]
+    if all.len() as f64 <= limit {
+        return Ok(all);
+    }
+    let key = part.dyn_ref::<Object>();
+    if let Some(key) = key {
+        let had = RECENT_PARTS.with(|parts| parts.get(key));
+        if !had.is_undefined() && get(&had, "limit")?.as_f64().is_some_and(|l| l >= limit) {
+            let top: Array = get(&had, "top")?.dyn_into()?;
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a count"
+            )]
+            return Ok(top
+                .slice(0, limit.min(f64::from(u32::MAX)) as u32)
+                .iter()
+                .collect());
+        }
+    }
+    let o = Objs::from_items(all)?;
+    let refs = o.refs();
+    let top: Array = kernel::recent_tasks(&[&refs], limit)
+        .into_iter()
+        .filter_map(|(_, i)| o.js.get(i))
+        .collect();
+    if let Some(key) = key {
+        let entry = object(&[("limit", limit.into()), ("top", top.clone().into())])?;
+        RECENT_PARTS.with(|parts| parts.set(key, &entry));
+    }
+    Ok(top.iter().collect())
+}
+
+/// `tasks.ts` `recentTasks`
+#[wasm_bindgen(js_name = "tasks__recentTasks")]
+pub fn recent_tasks(view: &JsValue, limit: &JsValue) -> Result<Array, JsValue> {
+    let limit = if limit.is_undefined() {
+        8.0
+    } else {
+        limit.as_f64().unwrap_or(f64::NAN)
+    };
+    if limit <= 0.0 {
+        return Ok(Array::new());
+    }
+    let mut parts: Vec<Objs> = Vec::new();
+    for l in lists(view)? {
+        parts.push(Objs::from_items(recent_of(&get(&l, "open")?, limit)?)?);
+        parts.push(Objs::from_items(recent_of(&get(&l, "done")?, limit)?)?);
+    }
+    let refs: Vec<Vec<&Obj>> = parts.iter().map(Objs::refs).collect();
+    let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
+    Ok(kernel::recent_tasks(&slices, limit)
+        .into_iter()
+        .filter_map(|(p, i)| parts.get(p).and_then(|part| part.js.get(i)))
+        .collect())
+}
+
+/// `tasks.ts` `searchLists`
+#[wasm_bindgen(js_name = "tasks__searchLists")]
+pub fn search_lists(lists: &JsValue, query: &str) -> Result<Array, JsValue> {
+    let all = items(lists)?;
+    let names: Vec<String> = all
+        .iter()
+        .map(|l| Ok(get(l, "name")?.as_string().unwrap_or_default()))
+        .collect::<Result<_, JsValue>>()?;
+    Ok(kernel::search_lists(&strs(&names), query)
+        .into_iter()
+        .filter_map(|i| all.get(i))
+        .collect())
+}
+
+/// `tasks.ts` `searchTags`
+#[wasm_bindgen(js_name = "tasks__searchTags")]
+pub fn search_tags(tags: &JsValue, query: &str) -> Result<JsValue, JsValue> {
+    let all = items(tags)?;
+    let names: Vec<String> = all
+        .iter()
+        .map(|t| Ok(get(t, "tag")?.as_string().unwrap_or_default()))
+        .collect::<Result<_, JsValue>>()?;
+    Ok(match kernel::search_tags(&strs(&names), query) {
+        None => tags.clone(),
+        Some(picked) => picked
+            .into_iter()
+            .filter_map(|i| all.get(i))
+            .collect::<Array>()
+            .into(),
+    })
+}
+
+/// `tasks.ts` `searchFields`
+#[wasm_bindgen(js_name = "tasks__searchFields")]
+pub fn search_fields(t: &JsValue) -> Result<Array, JsValue> {
+    Ok(kernel::search_fields(&obj(t)?)
+        .into_iter()
+        .map(JsValue::from)
+        .collect())
+}
+
+/// The most search texts kept: past it they're all dropped and worked out again as needed.
+const MAX_TEXTS: usize = 1 << 18;
+
+thread_local! {
+    /// A number per task object (`searchTexts` is a `WeakMap` by task in the TS; the texts are
+    /// Rust's, so the task gets a number and the text is kept by it).
+    static TEXT_IDS: WeakMap = WeakMap::new();
+    /// The search texts by task number, and the next number
+    static TEXTS: RefCell<(u32, BTreeMap<u32, Rc<SearchText>>)> =
+        const { RefCell::new((0, BTreeMap::new())) };
+    /// Drops a task's text once its object is collected, as the TS's `WeakMap` lets it go (a
+    /// `FinalizationRegistry`; `None` where the host has none, and the cap alone bounds them).
+    static GONE: Option<JsValue> = gone_registry();
+}
+
+/// `new FinalizationRegistry((id) => TEXTS.delete(id))`
+fn gone_registry() -> Option<JsValue> {
+    let class: Function = get(&js_sys::global(), "FinalizationRegistry")
+        .ok()?
+        .dyn_into()
+        .ok()?;
+    let forget = Closure::<dyn Fn(JsValue)>::new(|id: JsValue| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "our own numbers"
+        )]
+        if let Some(id) = id.as_f64().map(|n| n as u32) {
+            TEXTS.with(|texts| texts.borrow_mut().1.remove(&id));
+        }
+    })
+    .into_js_value();
+    js_sys::Reflect::construct(&class, &Array::of1(&forget)).ok()
+}
+
+/// A task's search text, kept while the task object is the same (`searchText`).
+fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
+    let Some(key) = t.dyn_ref::<Object>() else {
+        return Ok(Rc::new(kernel::search_text(&obj(t)?)));
+    };
+    let id = TEXT_IDS.with(|ids| ids.get(key).as_f64());
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "our own numbers"
+    )]
+    let id = id.map(|n| n as u32);
+    if let Some(s) = id.and_then(|id| TEXTS.with(|texts| texts.borrow().1.get(&id).cloned())) {
+        return Ok(s);
+    }
+    let s = Rc::new(kernel::search_text(&obj(t)?));
+    TEXTS.with(|texts| {
+        let mut texts = texts.borrow_mut();
+        if texts.1.len() >= MAX_TEXTS {
+            texts.1.clear();
+        }
+        let id = id.unwrap_or_else(|| {
+            let id = texts.0;
+            texts.0 = texts.0.wrapping_add(1);
+            TEXT_IDS.with(|ids| ids.set(key, &f64::from(id).into()));
+            GONE.with(|gone| {
+                if let Some(gone) = gone {
+                    // Best effort: without it the cap still bounds the texts.
+                    drop(call(gone, "register", &[key, &f64::from(id).into()]));
+                }
+            });
+            id
+        });
+        texts.1.insert(id, Rc::clone(&s));
+    });
+    Ok(s)
+}
+
+/// `tasks.ts` `prepareSearch`
+#[wasm_bindgen(js_name = "tasks__prepareSearch")]
+pub fn prepare_search(t: &JsValue) -> Result<(), JsValue> {
+    search_text(t).map(drop)
+}
+
+/// `tasks.ts` `countMatches`
+#[wasm_bindgen(js_name = "tasks__countMatches")]
+pub fn count_matches(t: &JsValue, words: &JsValue, cap: &JsValue) -> Result<f64, JsValue> {
+    let cap = cap.as_f64().unwrap_or(99.0);
+    Ok(kernel::count_text_matches(
+        &*search_text(t)?,
+        &words_in(words)?,
+        cap,
+    ))
+}
+
+/// `tasks.ts` `searchTasks`
+#[wasm_bindgen(js_name = "tasks__searchTasks")]
+pub fn search_tasks(tasks: &JsValue, query: &str) -> Result<JsValue, JsValue> {
+    let (found, words) = searched(&items(tasks)?, query)?;
+    let words: Array = words.iter().map(word_out).collect::<Result<_, _>>()?;
+    object(&[("tasks", found.into()), ("words", words.into())])
+}
+
+/// `searchTasks` over these task objects.
+fn searched(tasks: &[JsValue], query: &str) -> Result<(Array, Vec<Word>), JsValue> {
+    let texts: Vec<Rc<SearchText>> = tasks.iter().map(search_text).collect::<Result<_, _>>()?;
+    let refs: Vec<&SearchText> = texts.iter().map(Rc::as_ref).collect();
+    let (found, words) = kernel::match_texts(&refs, query);
+    // What the order reads of the found tasks: `completedAt` and `touched`.
+    let mut fields: BTreeMap<usize, (bool, String)> = BTreeMap::new();
+    for &i in &found {
+        let t = tasks.get(i).cloned().unwrap_or(JsValue::UNDEFINED);
+        let completed = get(&t, "completedAt")?;
+        let touched = get(&t, "touched")?;
+        let field = |v: &JsValue| -> Result<Option<Value>, JsValue> {
+            Ok(if v.is_undefined() {
+                None
+            } else if v.is_null() {
+                Some(Value::Null)
+            } else {
+                Some(Value::String(string_of(v)?))
+            })
+        };
+        let recent = kernel::recent_of(field(&completed)?.as_ref(), field(&touched)?.as_ref());
+        fields.insert(i, (completed.is_truthy(), recent));
+    }
+    let ranked = kernel::rank(
+        &found,
+        &refs,
+        &words,
+        &|i| fields.get(&i).is_some_and(|f| f.0),
+        &|i| fields.get(&i).map(|f| f.1.clone()).unwrap_or_default(),
+    );
+    let out = ranked.into_iter().filter_map(|i| tasks.get(i)).collect();
+    Ok((out, words))
+}
+
+/// `tasks.ts` `search`
+#[wasm_bindgen(js_name = "tasks__search")]
+pub fn search(view: &JsValue, query: &str) -> Result<Array, JsValue> {
+    let mut all = Vec::new();
+    for l in lists(view)? {
+        all.extend(items(&get(&l, "open")?)?);
+        all.extend(items(&get(&l, "done")?)?);
+    }
+    Ok(searched(&all, query)?.0)
+}
+
+/// `tasks.ts` `reorder`
+#[wasm_bindgen(js_name = "tasks__reorder")]
+pub fn reorder(tasks: &JsValue, id: &str, to: f64) -> Result<Array, JsValue> {
+    let pairs: Vec<(String, String)> = items(tasks)?
+        .iter()
+        .map(|t| {
+            Ok((
+                get(t, "id")?.as_string().unwrap_or_default(),
+                get(t, "order")?.as_string().unwrap_or_default(),
+            ))
+        })
+        .collect::<Result<_, JsValue>>()?;
+    let refs: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    kernel::reorder(&refs, id, to)
+        .map_err(plain)?
+        .into_iter()
+        .map(|(id, order)| object(&[("id", id.into()), ("order", order.into())]))
+        .collect()
+}
+
+/// `tasks.ts` `pinnedTasks`
+#[wasm_bindgen(js_name = "tasks__pinnedTasks")]
+pub fn pinned_tasks(tasks: &JsValue) -> Result<Array, JsValue> {
+    let t = Objs::of(tasks)?;
+    Ok(t.pick(kernel::pinned_tasks(&t.refs())))
+}
+
+/// `tasks.ts` `listRows`
+#[wasm_bindgen(js_name = "tasks__listRows")]
+pub fn list_rows(sections: &JsValue, tasks: &JsValue) -> Result<Array, JsValue> {
+    let ids = section_ids(&items(sections)?)?;
+    let t = Objs::of(tasks)?;
+    kernel::list_rows(&strs(&ids), &t.refs())
+        .into_iter()
+        .map(|row| {
+            let mut entries = vec![
+                ("section", row.section.map_or(JsValue::NULL, JsValue::from)),
+                ("pinned", row.pinned.into()),
+                ("depth", row.depth.into()),
+                (
+                    "task",
+                    t.js.get(row.task).cloned().unwrap_or(JsValue::UNDEFINED),
+                ),
+            ];
+            if let Some(apart) = row.apart {
+                entries.push(("apart", apart.into()));
+            }
+            object(&entries)
+        })
+        .collect()
+}
