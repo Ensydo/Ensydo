@@ -11,6 +11,7 @@ use http::StatusCode;
 use crate::http::{Api, AppRef, BuildError};
 
 mod auth;
+mod keys;
 mod me;
 pub mod schema;
 
@@ -35,6 +36,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route_with_limit("POST /api/auth/password/login", 4096, auth::password_login)?
         .route("POST /api/auth/logout", auth::logout)?
         .route("GET /api/me", me::me)
+        .and_then(keys::routes)
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
