@@ -19,7 +19,7 @@ use crate::error::ApiError;
 /// `PENDING_TTL_MS` (= invitations.ts `INVITE_TTL_MS`): 14 days.
 pub(super) const PENDING_TTL_MS: i64 = 14 * 24 * 60 * 60_000;
 /// protocol-groups.ts `MAX_GROUP_PEOPLE`
-const MAX_GROUP_PEOPLE: i32 = 200;
+const MAX_GROUP_PEOPLE: i32 = 50;
 
 /// An ISO time as JS' `toISOString` writes it, from a timestamptz column.
 pub(super) const ISO: &str = "to_char({} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')";
@@ -68,7 +68,7 @@ fn upsert(column: &str) -> String {
     format!(
         "insert into pending_shares ({column}, from_user, email_enc, email_hmac, via, token_hash,
            expires_at)
-         values ($1, $2, $3, $4, $5, $6, now() + $7 * interval '1 millisecond')
+         values ($1, $2, $3, $4, $5, $6, now() + $7::bigint * interval '1 millisecond')
          on conflict ({column}, email_hmac) do update set from_user = excluded.from_user,
            via = excluded.via, token_hash = excluded.token_hash, expires_at = excluded.expires_at,
            created_at = now(),

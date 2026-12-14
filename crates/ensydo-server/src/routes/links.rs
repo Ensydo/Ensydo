@@ -65,7 +65,7 @@ pub async fn create_link(
     let data = public_key.map_or_else(|| json!({}), |key| json!({ "key": key }));
     db.execute(
         "insert into handshakes (kind, id, user_id, data, expires_at)
-         values ('link', $1, $2, $3, now() + $4 * interval '1 millisecond')",
+         values ('link', $1, $2, $3, now() + $4::bigint * interval '1 millisecond')",
         &[&id, &user, &PgJson(&data), &LINK_TTL_MS],
     )
     .await?;
@@ -94,6 +94,8 @@ async fn find(db: &impl GenericClient, id: &str, user: Uuid) -> Result<Option<Li
         data.as_ref()
             .and_then(|d| d.0.get(name))
             .and_then(Value::as_str)
+            // `!link.key`, `!link.sealed`: an empty one counts as none, as in JS.
+            .filter(|s| !s.is_empty())
             .map(str::to_owned)
     };
     Ok(Some(Link {

@@ -871,21 +871,20 @@ pub(super) async fn set_role(
 }
 
 /// accounts.ts `rekeyed`: the owner made a new key version; clears the mark unless someone else
-/// left after the one the app saw (`seen`, an ISO time Postgres reads).
+/// left after the one the app saw (`seen`, milliseconds since 1970 as JS read them).
 pub(super) async fn rekeyed(
     db: &mut deadpool_postgres::Object,
     space: Uuid,
     me: Uuid,
-    seen: &str,
+    seen: i64,
 ) -> Result<bool, ApiError> {
     let tx = db.transaction().await?;
-    // `new Date(seen)`: to the millisecond, as JS keeps it.
     let cleared = tx
         .execute(
             "update spaces s set rekey_at = null
              where s.id = $1
                and date_trunc('milliseconds', s.rekey_at)
-                 <= date_trunc('milliseconds', $3::text::timestamptz)
+                 <= timestamptz 'epoch' + $3::bigint * interval '1 millisecond'
                and exists (
                  select 1 from space_members m
                  where m.space_id = s.id and m.user_id = $2 and m.role = 'owner')",

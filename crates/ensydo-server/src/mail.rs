@@ -228,7 +228,8 @@ impl MailSender {
     ) -> Result<Message, MailError> {
         let to: Mailbox = to
             .parse()
-            .map_err(|e| MailError::Message(format!("{to}: {e}")))?;
+            // Not the address: the error gets logged.
+            .map_err(|e| MailError::Message(format!("recipient: {e}")))?;
         let mut builder = Message::builder().from(self.from.clone());
         if let Some(reply_to) = &self.reply_to {
             builder = builder.reply_to(reply_to.clone());
