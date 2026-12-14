@@ -4,8 +4,8 @@
 //! `auth`, the code's other key; the agent's machine redeems `auth` once for a session and the
 //! sealed key. The server keeps only the SHA-256 of `auth`, in `handshakes` (kind `pairing`, 10
 //! minutes), so the agent may redeem it on another server instance. Making an agent or a code
-//! needs a fresh sign-in (the policy's `recent`). The owner's email about a pairing isn't sent yet
-//! ([`sign_in_added`]).
+//! needs a fresh sign-in (the policy's `recent`). Redeeming a code emails the owner
+//! (`auth::sign_in_added`).
 
 use axum::Json;
 use axum::extract::State;
@@ -16,12 +16,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use super::auth::sign_in_added;
 use super::changes;
 use super::params::Ids;
 use crate::auth::create_session;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, no_content};
 use crate::limits::SharedLimiter;
+use crate::mail::Added;
 
 /// Agents per person at most: agents.ts `MAX_AGENTS`.
 pub const MAX_AGENTS: i64 = 10;
@@ -30,26 +32,6 @@ const PAIRING_TTL_MS: i64 = 10 * 60_000;
 /// Redeeming codes (and logging in with API keys), per client address: 30 in 15 minutes.
 const ATTEMPTS: i32 = 30;
 const ATTEMPTS_WINDOW_MS: i64 = 15 * 60_000;
-
-/// What was added, for the owner's notice (auth.ts `signInAdded`).
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Added {
-    /// An API key
-    ApiKey,
-    /// A paired agent
-    Agent,
-}
-
-/// auth.ts `signInAdded`, the owner's email about a new way into their account: ported with the
-/// rest of auth (`routes::auth::sign_in_added`, task 9bHpm352) and called here once that lands.
-/// Until then nothing is sent.
-pub(super) const fn sign_in_added(
-    _state: &AppRef,
-    _owner: Uuid,
-    _added: Added,
-    _user_agent: Option<&str>,
-) {
-}
 
 /// `to_char` that gives what JS's `toISOString()` gives for a `timestamptz` (milliseconds, UTC).
 pub(super) fn iso(column: &str) -> String {
@@ -200,9 +182,7 @@ pub(super) mod schema {
     }
 }
 
-/// Tells these users' devices to pull, except the session that made the change: events.ts
-/// `ChangeFeed.notify`, through Postgres NOTIFY as it tells the other server processes (`o` is
-/// this call, so every process delivers it). Its wake pushes to sleeping phones aren't ported.
+/// Whether `agent` is an agent of `owner`'s (agents.ts `isAgentOf`).
 async fn is_agent_of(
     db: &tokio_postgres::Client,
     agent: Uuid,

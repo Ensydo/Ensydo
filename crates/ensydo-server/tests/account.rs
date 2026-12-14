@@ -65,8 +65,7 @@ struct World {
     app: Router,
     pool: Pool,
     state: Arc<AppState>,
-    /// Kept so the captured mail has somewhere to go.
-    _outbox: Outbox,
+    outbox: Outbox,
 }
 
 fn world(url: &str) -> World {
@@ -92,7 +91,7 @@ fn world(url: &str) -> World {
         app,
         pool,
         state,
-        _outbox: outbox,
+        outbox,
     }
 }
 
@@ -128,6 +127,25 @@ impl World {
             .await
             .unwrap();
         (id, token)
+    }
+
+    /// The mails sent to `to` so far, `(subject, text)`, waiting a moment for the ones sent after
+    /// the answer.
+    async fn mails_to(&self, to: &str, at_least: usize) -> Vec<(String, String)> {
+        for _ in 0..100 {
+            let mails: Vec<_> = self
+                .outbox
+                .sent()
+                .into_iter()
+                .filter(|m| m.to == to)
+                .map(|m| (m.subject, m.text))
+                .collect();
+            if mails.len() >= at_least {
+                return mails;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("no mail to {to}");
     }
 
     async fn call(&self, method: &str, path: &str, body: Option<Value>, token: &str) -> Answer {
@@ -252,6 +270,17 @@ with_db!(agents_pair_once_and_go, async |url: String| {
     assert_eq!(got["userId"], agent.as_str());
     assert_eq!(got["sealed"], sealed);
     let agent_token = got["token"].as_str().unwrap().to_owned();
+    // Its owner hears of it (`signInAdded`).
+    let mails = w.mails_to("ann@example.com", 1).await;
+    assert_eq!(mails.len(), 1);
+    assert_eq!(mails[0].0, "A new way to sign in to your Ensydo account");
+    assert!(
+        mails[0]
+            .1
+            .contains("An agent was connected to your Ensydo account"),
+        "{}",
+        mails[0].1
+    );
     let again = w.call("POST", "/api/auth/agent", Some(login), "").await;
     assert_eq!(
         (again.status, again.body.as_str()),
@@ -359,6 +388,16 @@ with_db!(api_keys_log_in_and_are_revoked, async |url: String| {
         .await;
     assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
     assert_eq!(a.json(), json!({ "id": id }));
+    let mails = w.mails_to("ann@example.com", 1).await;
+    assert_eq!(mails.len(), 1);
+    assert_eq!(mails[0].0, "A new way to sign in to your Ensydo account");
+    assert!(
+        mails[0]
+            .1
+            .contains("An API key was added to your Ensydo account"),
+        "{}",
+        mails[0].1
+    );
     let twice = w.call("POST", "/api/api-keys", Some(key), &token).await;
     assert_eq!(
         (twice.status, twice.body.as_str()),

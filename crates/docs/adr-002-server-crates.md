@@ -71,8 +71,6 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Removing an agent tells the members of its lists' other devices through Postgres NOTIFY only
   (as events.ts tells the other server processes); the wake pushes to sleeping phones that the
   TS server's change feed sends aren't ported yet.
-- A new agent or API key doesn't email its owner yet: auth.ts `signInAdded` comes with the rest
-  of auth, and the agents' and API keys' routes call it once it's there.
 - `PUT /api/agents/:id/feedback` is gated as the policy table says (`admin`) before its path and
   body are read: a person who isn't an admin gets 403 `not_admin` whatever they send, where TS
   first answers a malformed id (404) or body (400).
