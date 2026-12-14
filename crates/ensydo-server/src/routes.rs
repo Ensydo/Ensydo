@@ -10,12 +10,31 @@ use http::StatusCode;
 
 use crate::http::{Api, AppRef, BuildError};
 
+mod auth;
+mod me;
+pub mod schema;
+
 /// Every route the Rust server has so far: app.ts' `.route()` chain.
 ///
 /// # Errors
 /// A route without a policy (a bug, caught by the tests).
 pub fn api(state: AppRef) -> Result<Api, BuildError> {
-    Api::new(state).route("GET /api/health", health)
+    Api::new(state)
+        .route("GET /api/health", health)?
+        .route_with_limit("POST /api/auth/signup/code", 4096, auth::signup_code)?
+        .route_with_limit(
+            "POST /api/auth/signup/code/check",
+            1024,
+            auth::signup_code_check,
+        )?
+        .route_with_limit(
+            "POST /api/auth/password/signup",
+            4096,
+            auth::password_signup,
+        )?
+        .route_with_limit("POST /api/auth/password/login", 4096, auth::password_login)?
+        .route("POST /api/auth/logout", auth::logout)?
+        .route("GET /api/me", me::me)
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when

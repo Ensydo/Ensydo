@@ -120,6 +120,9 @@ getrandom = "0.4.4"
 hkdf = "0.13.0"
 hmac = "0.13.0"
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
+# SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
+# transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 

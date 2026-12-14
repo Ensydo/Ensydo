@@ -21,7 +21,7 @@ use deadpool_postgres::Pool;
 use ensydo_server::auth::{hash_token, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::{AppState, BuildError, Caller, JsonBody};
-use ensydo_server::{db, policy, routes};
+use ensydo_server::{db, routes};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
@@ -121,18 +121,12 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     })
     .unwrap();
     let pool = db::connect(url).unwrap();
-    let state = Arc::new(AppState {
-        secure: config.app_url.scheme() == "https",
-        config,
-        pool: pool.clone(),
-        policies: policy::route_policies().unwrap(),
-        version: "test".into(),
-        build: 7,
-        health_db_timeout: Duration::from_secs(5),
-    });
+    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    state.health_db_timeout = Duration::from_secs(5);
+    let state = Arc::new(state);
     let app = routes::api(state)
         .unwrap()
-        .route("GET /api/me", whoami)
+        .route("GET /api/sessions", whoami)
         .unwrap()
         .route("GET /api/agents", whoami)
         .unwrap()
@@ -140,9 +134,9 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
         .unwrap()
         .route("GET /api/admin/users", whoami)
         .unwrap()
-        .route("POST /api/auth/logout", public)
+        .route("POST /api/problem-reports", public)
         .unwrap()
-        .route_with_limit("POST /api/auth/password/login", 4096, echo)
+        .route_with_limit("POST /api/auth/password/params", 4096, echo)
         .unwrap()
         .route("POST /api/client-errors", raw)
         .unwrap()
@@ -254,19 +248,19 @@ with_db!(health_answers_with_the_database, async |url: String| {
 with_db!(signed_in_routes_need_a_session, async |url: String| {
     let w = world(&url, &[]).await;
     assert_eq!(
-        w.get("/api/me", None).await,
+        w.get("/api/sessions", None).await,
         (
             StatusCode::UNAUTHORIZED,
             r#"{"error":"unauthenticated"}"#.into()
         )
     );
     assert_eq!(
-        w.get("/api/me", Some("nope")).await.0,
+        w.get("/api/sessions", Some("nope")).await.0,
         StatusCode::UNAUTHORIZED
     );
     let (user, token) = w.session(Who::default()).await;
     assert_eq!(
-        w.get("/api/me", Some(&token)).await,
+        w.get("/api/sessions", Some(&token)).await,
         (StatusCode::OK, user.to_string())
     );
     // Agents and API-key sessions are signed in too.
@@ -277,7 +271,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
         })
         .await;
     assert_eq!(
-        w.get("/api/me", Some(&token)).await,
+        w.get("/api/sessions", Some(&token)).await,
         (StatusCode::OK, agent.to_string())
     );
     let (_, token) = w
@@ -286,7 +280,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
             ..Who::default()
         })
         .await;
-    assert_eq!(w.get("/api/me", Some(&token)).await.0, StatusCode::OK);
+    assert_eq!(w.get("/api/sessions", Some(&token)).await.0, StatusCode::OK);
     // A blocked account's session is none.
     let (_, token) = w
         .session(Who {
@@ -295,7 +289,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
         })
         .await;
     assert_eq!(
-        w.get("/api/me", Some(&token)).await.0,
+        w.get("/api/sessions", Some(&token)).await.0,
         StatusCode::UNAUTHORIZED
     );
 });
@@ -305,14 +299,14 @@ with_db!(
     async |url: String| {
         let w = world(&url, &[]).await;
         let (user, token) = w.session(Who::default()).await;
-        let req = Request::get("/api/me")
+        let req = Request::get("/api/sessions")
             .header("host", "app.test")
             .header("cookie", format!("ensydo_session={token}"))
             .body(Body::empty())
             .unwrap();
         assert_eq!(w.send(req).await.2, user.to_string());
         // Over http the __Host- cookie isn't the session's.
-        let req = Request::get("/api/me")
+        let req = Request::get("/api/sessions")
             .header("host", "app.test")
             .header("cookie", format!("__Host-ensydo_session={token}"))
             .body(Body::empty())
@@ -322,14 +316,14 @@ with_db!(
         // reads headers as latin1).
         let mut cookies = b"theme=caf\xc3\xa9; ensydo_session=".to_vec();
         cookies.extend_from_slice(token.as_bytes());
-        let req = Request::get("/api/me")
+        let req = Request::get("/api/sessions")
             .header("host", "app.test")
             .header("cookie", http::HeaderValue::from_bytes(&cookies).unwrap())
             .body(Body::empty())
             .unwrap();
         assert_eq!(w.send(req).await.2, user.to_string());
         // An empty Bearer token is no session, even with a cookie (`bearer ?? cookie`).
-        let req = Request::get("/api/me")
+        let req = Request::get("/api/sessions")
             .header("host", "app.test")
             .header("authorization", "Bearer ")
             .header("cookie", format!("ensydo_session={token}"))
@@ -412,7 +406,7 @@ with_db!(
         let w = world(&url, &[]).await;
         let (_, token) = w.session(Who::default()).await;
         let logout = |headers: &[(&str, &str)]| {
-            let mut req = Request::post("/api/auth/logout")
+            let mut req = Request::post("/api/problem-reports")
                 .header("host", "app.test")
                 .header("cookie", format!("ensydo_session={token}"));
             for (k, v) in headers {
@@ -466,7 +460,7 @@ with_db!(
     async |url: String| {
         let w = world(&url, &[]).await;
         let login = |body: &str, content_type: &str| {
-            Request::post("/api/auth/password/login")
+            Request::post("/api/auth/password/params")
                 .header("host", "app.test")
                 .header("content-type", content_type)
                 .header("content-length", body.len())
@@ -493,7 +487,7 @@ with_db!(
         assert_eq!(s, StatusCode::BAD_REQUEST);
         assert!(b.contains(r#""success":false"#), "{b}");
         // A body without a length is capped where it's read.
-        let chunked = Request::post("/api/auth/password/login")
+        let chunked = Request::post("/api/auth/password/params")
             .header("host", "app.test")
             .header("content-type", "application/json")
             .body(Body::from(big.clone()))
@@ -539,15 +533,8 @@ with_db!(
             Err(std::io::ErrorKind::NotFound.into())
         })
         .unwrap();
-        let state = Arc::new(AppState {
-            secure: false,
-            config,
-            pool: db::connect(&url).unwrap(),
-            policies: policy::route_policies().unwrap(),
-            version: "test".into(),
-            build: 7,
-            health_db_timeout: Duration::from_secs(5),
-        });
+        let state =
+            Arc::new(AppState::new(config, db::connect(&url).unwrap(), "test".into(), 7).unwrap());
         let refused = routes::api(state)
             .unwrap()
             .route("GET /api/feedback/admin", whoami)
@@ -596,7 +583,7 @@ with_db!(
 with_db!(unknown_hosts_and_routes, async |url: String| {
     let w = world(&url, &[("ENSYDO_PASSKEY_ORIGINS", "https://other.test")]).await;
     let host = |h: &str| {
-        Request::get("/api/me")
+        Request::get("/api/sessions")
             .header("host", h)
             .body(Body::empty())
             .unwrap()
@@ -625,7 +612,7 @@ with_db!(unknown_hosts_and_routes, async |url: String| {
         w.get("/api/nothing", None).await,
         (StatusCode::NOT_FOUND, "404 Not Found".into())
     );
-    let delete = Request::delete("/api/me")
+    let delete = Request::delete("/api/sessions")
         .header("host", "app.test")
         .body(Body::empty())
         .unwrap();
@@ -652,17 +639,21 @@ with_db!(
                 .map(|v| v.to_str().unwrap().to_owned())
         };
         assert_eq!(
-            allowed("https://localhost", "/api/me").await.as_deref(),
+            allowed("https://localhost", "/api/sessions")
+                .await
+                .as_deref(),
             Some("https://localhost")
         );
         assert_eq!(
-            allowed("app://local", "/api/me").await.as_deref(),
+            allowed("app://local", "/api/sessions").await.as_deref(),
             Some("app://local")
         );
-        assert_eq!(allowed("https://evil.test", "/api/me").await, None);
+        assert_eq!(allowed("https://evil.test", "/api/sessions").await, None);
         // hono/cors answers a preflight with 204.
         assert_eq!(
-            w.send(preflight("https://localhost", "/api/me")).await.0,
+            w.send(preflight("https://localhost", "/api/sessions"))
+                .await
+                .0,
             StatusCode::NO_CONTENT
         );
     }

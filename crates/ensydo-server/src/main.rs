@@ -10,10 +10,14 @@ use std::time::Duration;
 
 use ensydo_server::config::{self, Env};
 use ensydo_server::http::AppState;
-use ensydo_server::{db, policy, routes};
+use ensydo_server::{db, routes};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // The image's HEALTHCHECK (distroless: no shell or curl to ask with).
+    if std::env::args().nth(1).as_deref() == Some("health") {
+        return health().await;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("LOG")
@@ -85,16 +89,12 @@ async fn run() -> Result<(), String> {
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
-    let secure = config.app_url.scheme() == "https";
-    let state = Arc::new(AppState {
-        policies: policy::route_policies().map_err(|e| e.to_string())?,
-        version: setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
-        build: setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
-        health_db_timeout: Duration::from_secs(2),
-        secure,
+    let state = Arc::new(AppState::new(
         config,
         pool,
-    });
+        setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
+        setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
+    )?);
     let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
@@ -123,5 +123,26 @@ async fn shutdown() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         () = term => {}
+    }
+}
+
+/// `ensydo-server health`: whether this container's server answers `/api/health` with 200
+/// (the Dockerfile's HEALTHCHECK, as the TS image's `fetch`).
+async fn health() -> ExitCode {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let env = environment();
+    let port = env.get("PORT").map_or("8080", String::as_str);
+    let ask = async {
+        let mut stream = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await?;
+        stream
+            .write_all(b"GET /api/health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+            .await?;
+        let mut head = [0_u8; 12];
+        stream.read_exact(&mut head).await?;
+        std::io::Result::Ok(head.starts_with(b"HTTP/1.0 200") || head.starts_with(b"HTTP/1.1 200"))
+    };
+    match tokio::time::timeout(Duration::from_secs(4), ask).await {
+        Ok(Ok(true)) => ExitCode::SUCCESS,
+        _ => ExitCode::FAILURE,
     }
 }
