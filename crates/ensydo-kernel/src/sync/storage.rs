@@ -131,7 +131,7 @@ pub trait Steps {
 }
 
 /// `withStart`: an item's two names of its start date made one (`normalize`), a template's
-/// tasks too; anything else as it is.
+/// tasks too; anything else as it is. Fixtures: `fixtures/storage.fixture.json`.
 ///
 /// # Errors
 /// A payload `normalize` refuses.
@@ -166,24 +166,26 @@ fn item_field<'r>(r: &'r LocalRecord, kind: &str, name: &str) -> Option<&'r str>
 }
 
 /// `completedAtOf`: an item's `completedAt`, if a string.
+/// Fixtures: `fixtures/storage.fixture.json`.
 #[must_use]
 pub fn completed_at_of(r: &LocalRecord) -> Option<&str> {
     item_field(r, "item", "completedAt")
 }
 
 /// `isCold`: an item completed before `cutoff` (compared as strings, as the indexes do).
+/// Fixtures: `fixtures/storage.fixture.json`.
 #[must_use]
 pub fn is_cold(r: &LocalRecord, cutoff: &str) -> bool {
     completed_at_of(r).is_some_and(|at| crate::js::cmp_utf16(at, cutoff).is_lt())
 }
 
-/// `commentTaskOf`: the task a comment is on.
+/// `commentTaskOf`: the task a comment is on. Fixtures: `fixtures/storage.fixture.json`.
 #[must_use]
 pub fn comment_task_of(r: &LocalRecord) -> Option<&str> {
     item_field(r, "comment", "item")
 }
 
-/// `parentOf`: the parent task an item names.
+/// `parentOf`: the parent task an item names. Fixtures: `fixtures/storage.fixture.json`.
 #[must_use]
 pub fn parent_of(r: &LocalRecord) -> Option<&str> {
     item_field(r, "item", "parent")
