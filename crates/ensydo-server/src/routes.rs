@@ -40,6 +40,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/auth/logout", auth::logout)?
         .route("GET /api/me", me::me)
         .and_then(sharing_routes)
+        .and_then(auth_routes)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
@@ -83,10 +84,25 @@ fn sharing_routes(api: Api) -> Result<Api, BuildError> {
         .route("DELETE /api/links/:id", links::delete)
 }
 
+/// routes/auth.ts and routes/passkeys.ts beyond sign-up and login (task 9bHpm352).
+fn auth_routes(api: Api) -> Result<Api, BuildError> {
+    api.route("GET /api/auth/methods", auth::methods)?
+        .route("GET /api/instance", auth::instance)?
+        .route_with_limit(
+            "POST /api/auth/password/params",
+            4096,
+            auth::password_params,
+        )?
+        .route("GET /api/auth/app-done", auth::app_done)?
+        .route("GET /api/auth/app-callback", auth::app_callback)?
+        .route("POST /api/auth/app-handoff", auth::app_handoff)?
+        .route("POST /api/auth/app-token", auth::app_token)
+}
+
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
 /// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` (the
 /// web build it serves) is left out: this server serves no web app.
-async fn health(State(state): State<AppRef>) -> Response {
+pub async fn health(State(state): State<AppRef>) -> Response {
     let state = Arc::clone(&state);
     let check = async {
         let db = state.pool.get().await.ok()?;

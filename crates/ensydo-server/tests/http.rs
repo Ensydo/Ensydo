@@ -20,7 +20,7 @@ use axum::extract::ConnectInfo;
 use deadpool_postgres::Pool;
 use ensydo_server::auth::{hash_token, new_token};
 use ensydo_server::config::{Env, load_config};
-use ensydo_server::http::{AppState, BuildError, Caller, JsonBody};
+use ensydo_server::http::{Api, AppState, BuildError, Caller, JsonBody};
 use ensydo_server::{db, routes};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -124,7 +124,8 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
     state.health_db_timeout = Duration::from_secs(5);
     let state = Arc::new(state);
-    let app = routes::api(state)
+    let app = Api::new(state)
+        .route("GET /api/health", routes::health)
         .unwrap()
         .route("GET /api/sessions", whoami)
         .unwrap()
@@ -539,8 +540,7 @@ with_db!(
         .unwrap();
         let state =
             Arc::new(AppState::new(config, db::connect(&url).unwrap(), "test".into(), 7).unwrap());
-        let refused = routes::api(state)
-            .unwrap()
+        let refused = Api::new(state)
             .route("GET /api/feedback/admin", whoami)
             .err();
         assert!(

@@ -1,23 +1,29 @@
-//! Password sign-up and login, logout: the parts of routes/auth.ts the API suite's setup signs up
-//! and logs in with (`test/api/client.ts`). Invitations, the setup link and two-step sign-in
+//! routes/auth.ts: password sign-up and login, logout, what the login screen and the privacy note
+//! read (`/auth/methods`, `/instance`, `/auth/password/params`), and the apps' sign-in through the
+//! browser (`/auth/app-*`). Invitations, the setup link and two-step sign-in
 //! aren't ported yet: a request that needs one is refused rather than let through
 //! (see each handler).
 
 use axum::Json;
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
-use ensydo_kernel::keys::acceptable_login_kdf;
+use axum::response::{Html, IntoResponse, Response};
+use base64ct::{Base64UrlUnpadded, Encoding};
+use ensydo_kernel::keys::{DEFAULT_KDF, acceptable_login_kdf};
 use ensydo_types::keys::KdfParams;
-use http::{HeaderMap, StatusCode};
+use http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use serde::{Deserialize, Deserializer};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+use tokio_postgres::GenericClient;
+use uuid::Uuid;
 
 use super::schema;
 use crate::auth;
-use crate::config::{Signup, proves_emails};
+use crate::config::{Signup, discovery_on, proves_emails};
 use crate::email_codes::{self, CodeCheck, CodePurpose};
 use crate::error::ApiError;
-use crate::http::{AppRef, ClientInfo, JsonBody, cookies, no_content};
+use crate::http::{AppRef, Caller, ClientInfo, JsonBody, cookies, no_content};
 use crate::limits::SharedLimiter;
 use crate::login_devices;
 use crate::mail;
@@ -543,4 +549,404 @@ pub(super) async fn logout(
     let mut out = HeaderMap::new();
     cookies::clear(&mut out, &client, state.secure);
     Ok((StatusCode::NO_CONTENT, out).into_response())
+}
+
+/// Where the Android app's sign-in comes back without App Links (a private-use scheme, RFC 8252):
+/// `APP_CALLBACK`.
+pub const APP_CALLBACK: &str = "com.ensydo.app://auth";
+/// The Android app's sign-in redirect as a verified App Link, on this server: `APP_LINK_CALLBACK`.
+pub const APP_LINK_CALLBACK: &str = "/api/auth/app-callback";
+/// The browser extension's sign-in redirect, a page of the server's own: `APP_DONE`.
+pub const APP_DONE: &str = "/api/auth/app-done";
+/// The Android app's package: config.ts `ANDROID_PACKAGE`.
+pub const ANDROID_PACKAGE: &str = "com.ensydo.app";
+/// How long an app's one-time code lives: `APP_CODE_TTL_MS`.
+const APP_CODE_TTL_MS: i64 = 2 * MINUTE_MS;
+/// How long a device link lives (links.ts `LINK_TTL_MS`).
+const LINK_TTL_MS: i64 = 10 * MINUTE_MS;
+
+/// Whether the instance waits for its setup link: a token is set and there's no admin yet
+/// (setup-token.ts `setupPending`; it caches the admin once seen, this asks each time).
+async fn awaiting_setup(state: &AppRef) -> Result<bool, ApiError> {
+    if state.config.setup_token.is_none() {
+        return Ok(false);
+    }
+    let db = state.pool.get().await?;
+    Ok(db
+        .query_opt("select 1 from users where role = 'admin' limit 1", &[])
+        .await?
+        .is_none())
+}
+
+/// WebAuthn needs a secure context: https, or localhost in development. The passkeys' RP ID
+/// when they're on.
+fn passkey_rp_id(state: &AppRef) -> Option<String> {
+    let config = &state.config;
+    let rp_id = config
+        .passkey_rp_id
+        .clone()
+        .or_else(|| config.app_url.host_str().map(str::to_owned))?;
+    (config.app_url.scheme() == "https" || rp_id == "localhost").then_some(rp_id)
+}
+
+/// GET /api/auth/methods: which logins this instance offers, for the login screen. Until the
+/// setup link made the admin, sign-up looks invite-only.
+pub(super) async fn methods(State(state): State<AppRef>) -> Result<Json<Value>, ApiError> {
+    let config = &state.config;
+    let setup = awaiting_setup(&state).await?;
+    let mut out = Map::new();
+    out.insert("password".into(), Value::Bool(true));
+    out.insert(
+        "signup".into(),
+        Value::Bool(config.password_signup == Signup::Open && !setup),
+    );
+    if config.password_signup == Signup::Invite || setup {
+        out.insert("inviteOnly".into(), Value::Bool(true));
+    }
+    if state.mail.is_some() {
+        out.insert("reset".into(), Value::Bool(true));
+    }
+    if let Some(rp_id) = passkey_rp_id(&state) {
+        out.insert("passkeyRpId".into(), Value::String(rp_id));
+    }
+    if config.android_play {
+        out.insert("androidPlay".into(), Value::Bool(true));
+    }
+    Ok(Json(Value::Object(out)))
+}
+
+/// GET /api/instance: for the privacy note, who runs this instance and which outside services
+/// it uses. `billing` is always null: the server doesn't start with it on.
+pub(super) async fn instance(State(state): State<AppRef>) -> Json<Value> {
+    let config = &state.config;
+    let mut operator = Map::new();
+    if let Some(name) = &config.operator.name {
+        operator.insert("name".into(), json!(name));
+    }
+    if let Some(email) = &config.operator.email {
+        operator.insert("email".into(), json!(email));
+    }
+    let telemetry = match &config.telemetry {
+        None => "none",
+        Some(t) if t.default_on => "on",
+        Some(_) => "off",
+    };
+    // pending-shares.ts `pendingVia`
+    let share_invites = match config.password_signup {
+        Signup::Open if state.mail.is_some() => json!("email"),
+        Signup::Open => Value::Null,
+        _ => json!("admin"),
+    };
+    let models = match (&config.models.url, &config.downloads, &config.models.dir) {
+        (Some(url), _, _) => json!(url),
+        (None, Some(_), _) => json!("/api/models"),
+        (None, None, Some(_)) if config.static_dir.is_some() => json!("/models"),
+        _ => Value::Null,
+    };
+    let mut out = Map::new();
+    out.insert("operator".into(), Value::Object(operator));
+    out.insert("telemetry".into(), json!(telemetry));
+    if config.usage_stats {
+        out.insert("usageStats".into(), Value::Bool(true));
+    }
+    out.insert("email".into(), json!(config.mail.is_some()));
+    out.insert("shareInvites".into(), share_invites);
+    out.insert("discovery".into(), json!(discovery_on(config)));
+    out.insert("files".into(), json!(config.files.is_some()));
+    out.insert("fcm".into(), json!(config.fcm.is_some()));
+    out.insert("billing".into(), Value::Null);
+    out.insert(
+        "donate".into(),
+        config
+            .donate
+            .as_ref()
+            .map_or(Value::Null, |d| json!({ "url": d.url })),
+    );
+    out.insert("feedback".into(), json!(config.feedback));
+    out.insert("models".into(), models);
+    Json(Value::Object(out))
+}
+
+#[derive(Deserialize)]
+pub(super) struct ParamsBody {
+    email: String,
+}
+
+/// POST /api/auth/password/params: what the login keys are derived with, before login (core
+/// `deriveAllLoginKeys`), and whether the hash may still be from todo's labels. An unknown
+/// address gets what a new account would.
+pub(super) async fn password_params(
+    State(state): State<AppRef>,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<ParamsBody>,
+) -> Result<Response, ApiError> {
+    let email = schema::email(&body.email)?;
+    let asked = SharedLimiter::new(state.counter.clone(), "login-params", 60, HOUR_MS);
+    if let Some(ip) = &client.ip
+        && !asked.take(ip, 1).await?
+    {
+        return Err(too_many());
+    }
+    let db = state.pool.get().await?;
+    let user = auth::find_password_user(&**db, &state.data_key, &email).await?;
+    let answer = match user {
+        Some(u) if u.password_hash.is_some() => json!({
+            "kdf": u.login_kdf,
+            "labels": if u.labels == Some(2) { 2 } else { 1 },
+        }),
+        _ => json!({ "kdf": DEFAULT_KDF, "labels": 2 }),
+    };
+    let mut res = Json(answer).into_response();
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
+}
+
+/// The query's first value of `name`, as `URLSearchParams.get`.
+fn query_param(uri: &Uri, name: &str) -> Option<String> {
+    url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.into_owned())
+}
+
+/// hono/html's escaping of an interpolated value.
+fn escape_html(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// GET /api/auth/app-done: where the browser extension's sign-in ends; the extension takes the
+/// code from the URL and closes the tab. In case it doesn't, the page says what happened.
+pub(super) async fn app_done(uri: Uri) -> Html<String> {
+    let done = if query_param(&uri, "code").is_some_and(|c| !c.is_empty()) {
+        "Logged in. You can close this tab."
+    } else {
+        "Login failed."
+    };
+    Html(format!(
+        r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ensydo</title><p style="font:16px system-ui;margin:3em;text-align:center">{done}</p>"#
+    ))
+}
+
+/// GET /api/auth/app-callback: where the Android app's sign-in ends with App Links. A browser
+/// shows this page when Android didn't open the app: a button hands the same URL to the app by
+/// its package name.
+pub(super) async fn app_callback(State(state): State<AppRef>, uri: Uri) -> Response {
+    let mut q = url::form_urlencoded::Serializer::new(String::new());
+    let mut has_code = false;
+    for name in ["code", "state", "login_error"] {
+        if let Some(value) = query_param(&uri, name) {
+            has_code |= name == "code";
+            q.append_pair(name, &value);
+        }
+    }
+    let host = state.config.app_url[url::Position::BeforeHost..url::Position::AfterPort].to_owned();
+    let intent = format!(
+        "intent://{host}{APP_LINK_CALLBACK}?{}#Intent;scheme=https;package={ANDROID_PACKAGE};end",
+        q.finish()
+    );
+    let done = if has_code {
+        "Logged in."
+    } else {
+        "Login failed."
+    };
+    let page = format!(
+        r#"<!doctype html><meta charset="utf-8" /><meta
+              name="viewport"
+              content="width=device-width"
+            /><title>Ensydo</title>
+            <div style="font:16px system-ui;margin:3em auto;max-width:24em;text-align:center">
+              <p>{done}</p>
+              <p>
+                <a
+                  href="{intent}"
+                  style="display:inline-block;padding:.6em 1.2em;border-radius:.5em;background:#2563eb;color:#fff;text-decoration:none"
+                  >Back to the app</a
+                >
+              </p>
+            </div>"#,
+        done = escape_html(done),
+        intent = escape_html(&intent),
+    );
+    let mut res = Html(page).into_response();
+    let headers = res.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    res
+}
+
+/// A browser on a phone or tablet: the desktop app can't have opened it, so a desktop sign-in
+/// from one is another app's doing (`mobileBrowser`, `/Android|iPhone|iPad|iPod|Mobile/i`).
+fn mobile_browser(user_agent: Option<&str>) -> bool {
+    user_agent.is_some_and(|ua| {
+        let ua = ua.to_lowercase();
+        ["android", "iphone", "ipad", "ipod", "mobile"]
+            .iter()
+            .any(|m| ua.contains(m))
+    })
+}
+
+/// A new device link without a key, for the app's sign-in from a browser (links.ts
+/// `createLink(sql, userId)`): 16 random bytes, base64url, in `handshakes`.
+async fn create_link(db: &impl GenericClient, user_id: Uuid) -> Result<String, ApiError> {
+    db.execute(
+        "delete from handshakes where kind = 'link' and expires_at < now()",
+        &[],
+    )
+    .await?;
+    let id = Base64UrlUnpadded::encode_string(&crate::random::bytes::<16>());
+    let sql = format!(
+        "insert into handshakes (kind, id, user_id, data, expires_at)
+         values ('link', $1, $2, '{{}}'::jsonb, now() + {LINK_TTL_MS} * interval '1 millisecond')"
+    );
+    db.execute(&sql, &[&id, &user_id]).await?;
+    Ok(id)
+}
+
+/// Where an app's sign-in through the browser goes afterwards (`loginDone`): the Android app,
+/// the browser extension or the desktop app (its loopback port), with the app's state.
+fn login_done(
+    state: &AppRef,
+    query: &str,
+    to: Option<&str>,
+    app_state: &str,
+    port: Option<u16>,
+) -> String {
+    let q = format!("{query}&state={app_state}");
+    match (to, port) {
+        (Some("extension"), _) => format!("{APP_DONE}?{q}"),
+        (Some("desktop"), Some(port)) => format!("http://127.0.0.1:{port}/auth?{q}"),
+        _ if state.config.app_link_login => {
+            let callback = state
+                .config
+                .app_url
+                .join(APP_LINK_CALLBACK)
+                .map_or_else(|_| APP_LINK_CALLBACK.to_owned(), String::from);
+            format!("{callback}?{q}")
+        }
+        _ => format!("{APP_CALLBACK}?{q}"),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct HandoffBody {
+    challenge: String,
+    state: String,
+    #[serde(default, deserialize_with = "present")]
+    to: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    port: Option<f64>,
+}
+
+/// base64url characters only, `min..=max` of them.
+fn base64url_of(value: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// POST /api/auth/app-handoff: the Android app (or the desktop app, or the extension) signs in
+/// with the browser's session. A new session goes to the app as a one-time code in the redirect,
+/// with a device link the browser seals the master key to.
+pub(super) async fn app_handoff(
+    State(state): State<AppRef>,
+    caller: Caller,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<HandoffBody>,
+) -> Result<Response, ApiError> {
+    if !base64url_of(&body.challenge, 43, 43) {
+        return Err(ApiError::Invalid("challenge: Invalid format".into()));
+    }
+    if !base64url_of(&body.state, 16, 64) {
+        return Err(ApiError::Invalid("state: Invalid format".into()));
+    }
+    let to = match body.to.as_deref() {
+        None => None,
+        Some(to @ ("desktop" | "extension")) => Some(to),
+        Some(_) => return Err(ApiError::Invalid("to: Invalid type".into())),
+    };
+    let port = match body.port {
+        None => None,
+        Some(p) if p.fract() == 0.0 && (1024.0..=65535.0).contains(&p) =>
+        {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "whole and in u16's range: the conversion is exact"
+            )]
+            Some(p as u16)
+        }
+        Some(_) => return Err(ApiError::Invalid("port: Invalid value".into())),
+    };
+    // The desktop app: only to its loopback port, and never from a phone's browser, where any
+    // app may have asked (and listen on 127.0.0.1).
+    if to == Some("desktop") && (port.is_none() || mobile_browser(client.user_agent.as_deref())) {
+        return Err(refused(StatusCode::BAD_REQUEST, "bad_request"));
+    }
+    let user_id = caller.session.user.id;
+    let db = state.pool.get().await?;
+    // Handed on, not signed in: the app re-checks before sign-in changes. The extension's is
+    // listed as the extension, not as this browser.
+    let token = auth::create_session(
+        &**db,
+        user_id,
+        client.user_agent.as_deref(),
+        to == Some("extension"),
+        None,
+        false,
+    )
+    .await?;
+    let code = auth::create_app_code(&**db, &token, &body.challenge, APP_CODE_TTL_MS).await?;
+    let link = create_link(&**db, user_id).await?;
+    let redirect = login_done(
+        &state,
+        &format!("code={code}&link={link}"),
+        to,
+        &body.state,
+        port,
+    );
+    Ok(Json(json!({ "link": link, "redirect": redirect })).into_response())
+}
+
+#[derive(Deserialize)]
+pub(super) struct AppTokenBody {
+    code: String,
+    verifier: String,
+}
+
+/// POST /api/auth/app-token: the app trades the one-time code from its sign-in redirect, plus
+/// the secret whose hash it sent, for its session token. A stolen code alone is useless.
+pub(super) async fn app_token(
+    State(state): State<AppRef>,
+    JsonBody(body): JsonBody<AppTokenBody>,
+) -> Result<Response, ApiError> {
+    schema::at_most(&body.code, 100, "code")?;
+    if !(43..=128).contains(&schema::js_len(&body.verifier)) {
+        return Err(ApiError::Invalid("verifier: Invalid length".into()));
+    }
+    let invalid = || refused(StatusCode::BAD_REQUEST, "invalid_code");
+    let db = state.pool.get().await?;
+    let entry = auth::take_app_code(&**db, &body.code)
+        .await?
+        .ok_or_else(invalid)?;
+    let hash: [u8; 32] = Sha256::digest(body.verifier.as_bytes()).into();
+    let expected = schema::base64_key32(&entry.challenge, true).ok_or_else(invalid)?;
+    if !bool::from(hash.ct_eq(&expected)) {
+        return Err(invalid());
+    }
+    Ok(Json(json!({ "token": entry.token })).into_response())
 }
