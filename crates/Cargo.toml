@@ -125,6 +125,8 @@ getrandom = "0.4.4"
 # RustCrypto on the same digest generation as the kernel's sha2.
 hkdf = "0.13.0"
 hmac = "0.13.0"
+# TOTP (RFC 6238) is HMAC-SHA-1, what authenticator apps compute: two-step.ts.
+sha1 = { version = "0.11.0", default-features = false }
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
 # transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).

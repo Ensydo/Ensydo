@@ -35,4 +35,5 @@ pub mod releases;
 pub mod routes;
 pub mod sync;
 pub mod telemetry;
+pub mod two_step;
 pub mod webauthn;
