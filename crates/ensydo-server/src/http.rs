@@ -430,8 +430,10 @@ async fn access(State(gate): State<Gate>, mut req: Request, next: Next) -> Respo
     // Node gives a GET or HEAD no body: whatever length it declares, nothing reads it.
     let bodyless = matches!(*req.method(), Method::GET | Method::HEAD);
     let declared = content_length(req.headers()).filter(|_| !bodyless);
-    // `defaultBodyLimit` runs before the gates, a route's own smaller `bodyLimit` after them.
-    if declared.is_some_and(|n| n > limit.max(DEFAULT_BODY_LIMIT)) {
+    // `defaultBodyLimit` runs before the gates, a route's own smaller `bodyLimit` after them. A
+    // route that takes more (`largeBody`) is skipped by the default: its limit comes after the
+    // session check, so a request without one is a 401 whatever its length.
+    if limit <= DEFAULT_BODY_LIMIT && declared.is_some_and(|n| n > DEFAULT_BODY_LIMIT) {
         return ApiError::TooLarge.into_response();
     }
     req.extensions_mut().insert(BodyLimit(limit));
