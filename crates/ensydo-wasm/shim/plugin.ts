@@ -2,8 +2,11 @@
  * The shim's Vite plugin (crates/AGENTS.md, "The WASM shim"): `packages/core`'s tests import the
  * core's modules as usual, and get each export from the Rust kernel (ensydo-wasm, named
  * `<module>__<export>`) where it's ported, or a stub that throws "not ported" where it isn't.
+ * `shim({ app: true })` does the same for the web app built with ENSYDO_CORE=rust
+ * (apps/web/vite.config.ts), with the real TS where nothing is ported (`browser.ts`).
  *
- * Only what a test file (or a test helper, HELPERS) imports is swapped. The modules a stand-in
+ * Only what a test file (or a test helper, HELPERS) imports is swapped; in the app, what code
+ * outside the core (the app, packages/client) imports. The modules a stand-in
  * imports keep importing the real TS, which is what non-function exports (constants, schemas)
  * come from: data, not behaviour. SHELL lists what stays TS for the tests: what the shell, not
  * the kernel, does in the end (the server stand-in, storage, loading libsodium).
@@ -17,7 +20,6 @@ import type { Plugin } from 'vitest/config';
 const here = dirname(fileURLToPath(import.meta.url));
 /** packages/core/src */
 export const coreSrc = resolve(here, '../../../packages/core/src');
-const runtime = resolve(here, 'runtime.ts');
 
 /** Test code that isn't in a `.test.ts` file: not swapped, and what it imports is. */
 const HELPERS = [/^test-world\.ts$/, /^fuzz\.ts$/, /^sync\/storage-cases\.ts$/, /^rust-fixtures\//];
@@ -58,9 +60,7 @@ const isTest = (file: string) =>
 const isShell = (module: string, name?: string) =>
   SHELL.some((re) => re.test(module) || (name !== undefined && re.test(`${module}#${name}`)));
 
-/** The JS name of a module's export in ensydo-wasm: `sync/engine.ts` `applyPush` → `sync_engine__applyPush`. */
-export const portName = (module: string, name: string) =>
-  `${module.replace(/\.ts$/, '').replace(/[/-]/g, '_')}__${name}`;
+export { portName } from './names.ts';
 
 interface Exports {
   /** Value exports declared or imported in the module itself */
@@ -129,7 +129,7 @@ export function exportsOf(file: string): Exports {
 }
 
 /** The stand-in for a core module: each export from the WASM, the real TS, or a stub. */
-function standIn(file: string): string {
+function standIn(file: string, runtime: string): string {
   const module = rel(file);
   const { own, from } = exportsOf(file);
   const lines = [
@@ -150,7 +150,19 @@ function standIn(file: string): string {
   return lines.join('\n');
 }
 
-export function shim(): Plugin {
+/**
+ * The plugin. `app`: the web app's build (browser.ts loads the WASM, unported exports stay TS),
+ * and every importer outside the core gets the stand-ins; else the core's tests (runtime.ts).
+ */
+export function shim({ app = false }: { app?: boolean } = {}): Plugin {
+  const runtime = resolve(here, app ? 'browser.ts' : 'runtime.ts');
+  // The shim's own modules (the loaders, kernel.ts) import the real core.
+  const swapsFor = app
+    ? (importer: string) => {
+        const file = importer.split('?')[0]!;
+        return !isCore(file) && !file.startsWith(`${here}/`);
+      }
+    : isTest;
   return {
     name: 'ensydo-shim',
     enforce: 'pre',
@@ -162,11 +174,12 @@ export function shim(): Plugin {
       if (!resolved || resolved.external) return resolved;
       const file = resolved.id.split('?')[0];
       if (!isCore(file) || isTest(file) || isShell(rel(file))) return resolved;
-      // Only a test, a helper or a stand-in (`export … from`) gets the stand-in.
-      return importer.startsWith(STUB) || isTest(importer) ? STUB + file : resolved;
+      // Only a test, a helper (the app: code outside the core) or a stand-in (`export … from`)
+      // gets the stand-in.
+      return importer.startsWith(STUB) || swapsFor(from) ? STUB + file : resolved;
     },
     load(id) {
-      return id.startsWith(STUB) ? standIn(id.slice(STUB.length)) : null;
+      return id.startsWith(STUB) ? standIn(id.slice(STUB.length), runtime) : null;
     },
   };
 }

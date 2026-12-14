@@ -184,11 +184,12 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // main's cache warm-up checks nothing (A0PReBJ8).
     const warm = ['warm', 'warm-pnpm', 'warm-pnpm-site'];
     expect(jobs).toEqual(expect.arrayContaining(warm));
+    // The web on the Rust kernel is a number until the switch, not a gate (nwRrWGTQ).
+    const rust = ['rust-web', 'e2e-rust', 'e2e-rust-start', 'e2e-rust-report'];
+    expect(jobs).toEqual(expect.arrayContaining(rust));
     expect(needs.sort()).toEqual(
       jobs
-        .filter(
-          (j) => j !== 'gate' && !nightly.includes(j) && !notYet.includes(j) && !warm.includes(j),
-        )
+        .filter((j) => j !== 'gate' && ![...nightly, ...notYet, ...warm, ...rust].includes(j))
         .sort(),
     );
     expect(ci).toMatch(

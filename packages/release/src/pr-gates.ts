@@ -1,7 +1,8 @@
 /**
  * What GitHub's CI (.github/workflows/ci.yml, bCYc3fwG) runs for a pull request, a merge-queue
  * group or a push to main: the e2e specs the diff can break (affected.ts, with the nightly coverage
- * map), whether the screenshots run, what motion:check plays and whether the Android emulator runs.
+ * map), whether the screenshots run, what motion:check plays, whether the Android emulator runs and
+ * whether the web e2e suite runs on the Rust kernel too.
  * Only the diff base..head decides: no forge, no commit statuses, no carried passes, so a fork's
  * pull request gets the same answer as a maintainer's. `full`
  * (the nightly, a release) runs all of it.
@@ -9,7 +10,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
+ * `motion_surfaces`, `motion_specs`, `android`, `rust_e2e`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { readMap, type CoverageMap, type Selection } from './affected.ts';
@@ -26,6 +27,16 @@ import {
 } from './motion-gating.ts';
 import { UNSEEN } from './unseen.ts';
 
+/**
+ * What the web app on the Rust kernel (ENSYDO_CORE=rust, ci.yml `e2e-rust`) is made of besides the
+ * app itself: the kernel, its WASM binding and shim, and the switch in the web's build.
+ */
+const RUST_E2E_SEES = [
+  /^crates\/(Cargo\.(toml|lock)|rust-toolchain\.toml)$/,
+  /^crates\/ensydo-(kernel|types|wasm)\//,
+  /^apps\/web\/vite\.config\.ts$/,
+];
+
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */
 const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
 
@@ -39,6 +50,11 @@ export interface Plan {
   screenshots: boolean;
   motion: { run: boolean; scope: string; surfaces: string; specs: string };
   android: boolean;
+  /**
+   * The whole web e2e suite on the Rust kernel too: a number, not a gate (crates/AGENTS.md, "The
+   * WASM shim"). In full runs and when the kernel, its shim or the switch changed.
+   */
+  rustE2e: boolean;
   /** One line per part: what runs and why */
   why: string[];
 }
@@ -132,6 +148,14 @@ export function plan(
       : 'android: nothing the emulator sees changed',
   );
 
+  const forRust = changed.filter((f) => RUST_E2E_SEES.some((re) => re.test(f)));
+  const rustE2e = full || forRust.length > 0;
+  why.push(
+    rustE2e
+      ? `e2e on the Rust kernel: ${full ? 'full run' : `changed: ${forRust.slice(0, 3).join(', ')}`}`
+      : 'e2e on the Rust kernel: neither the kernel nor its shim changed',
+  );
+
   return {
     e2e,
     e2eSpecs,
@@ -139,6 +163,7 @@ export function plan(
     screenshots,
     motion,
     android,
+    rustE2e,
     why,
   };
 }
@@ -157,7 +182,8 @@ function pushPlan(): Plan {
     screenshots: false,
     motion: { run: false, scope: 'all', surfaces: '', specs: '' },
     android: false,
-    why: [`e2e, screenshots, motion, android: skipped (${why})`],
+    rustE2e: false,
+    why: [`e2e, screenshots, motion, android, e2e on Rust: skipped (${why})`],
   };
 }
 
@@ -236,6 +262,7 @@ export function outputs(p: Plan): Record<string, string> {
     motion_surfaces: p.motion.surfaces,
     motion_specs: p.motion.specs,
     android: String(p.android),
+    rust_e2e: String(p.rustE2e),
   };
 }
 
