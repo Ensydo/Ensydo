@@ -11,6 +11,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::keys::is_uuid;
+use super::schema::objects;
 use crate::config::FilesConfig;
 use crate::error::ApiError;
 use crate::files::{self, Copy, Upload};
@@ -162,6 +163,7 @@ struct FileRef {
 
 #[derive(Deserialize)]
 struct MissingBody {
+    #[serde(deserialize_with = "objects")]
     files: Vec<FileRef>,
 }
 
@@ -203,5 +205,15 @@ mod tests {
         assert_eq!(space.to_string(), id.to_lowercase());
         assert_eq!(file, space);
         assert!(params(&(id, "../../etc".into())).is_err());
+    }
+
+    #[test]
+    fn asked_files_are_objects() {
+        let id = "0190a6f2-7b7c-7cc2-8f6e-3a1b2c3d4e5f";
+        let body = |file: serde_json::Value| {
+            serde_json::from_value::<MissingBody>(json!({ "files": [file] })).is_ok()
+        };
+        assert!(body(json!({ "space": id, "id": id })));
+        assert!(!body(json!([id, id])));
     }
 }
