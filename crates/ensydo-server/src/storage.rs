@@ -133,24 +133,15 @@ impl Store {
         }
     }
 
-    /// `get`: the file, or `None` when it isn't there.
+    /// `get`: the file, or `None` when it isn't there. On the disk, as `stat(path).catch(() =>
+    /// null)`: a file that can't be opened or measured (`ENOENT`, `ENOTDIR`, `EACCES`, ...) is
+    /// one that isn't there, a 404.
     ///
     /// # Errors
-    /// The disk or the bucket fails.
+    /// The bucket fails.
     pub async fn get(&self, space: Uuid, id: Uuid) -> Result<Option<StoredFile>, ApiError> {
         match self {
-            Self::Disk(dir) => {
-                let file = match tokio::fs::File::open(disk_path(dir, space, id)).await {
-                    Ok(file) => file,
-                    Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-                    Err(err) => return Err(io(&err)),
-                };
-                let size = file.metadata().await.map_err(|e| io(&e))?.len();
-                Ok(Some(StoredFile {
-                    size,
-                    stream: Body::from_stream(read_chunks(file)),
-                }))
-            }
+            Self::Disk(dir) => Ok(disk_get(&disk_path(dir, space, id)).await),
             Self::S3(s3) => s3.get(&key_of(space, id)).await,
         }
     }
@@ -189,6 +180,16 @@ fn key_of(space: Uuid, id: Uuid) -> String {
 /// `DiskStore.path`
 fn disk_path(dir: &Path, space: Uuid, id: Uuid) -> PathBuf {
     dir.join(space.to_string()).join(id.to_string())
+}
+
+/// `DiskStore.get`: the file at `path` with its size, or `None` if it can't be opened or measured.
+async fn disk_get(path: &Path) -> Option<StoredFile> {
+    let file = tokio::fs::File::open(path).await.ok()?;
+    let size = file.metadata().await.ok()?.len();
+    Some(StoredFile {
+        size,
+        stream: Body::from_stream(read_chunks(file)),
+    })
 }
 
 /// `DiskStore.copy`: through a temporary name, so a half-copied file is never there under its
@@ -449,5 +450,32 @@ mod tests {
         let partial = partial_of(dir, space, id);
         assert!(partial.starts_with("/data/files/00000000-0000-0000-0000-000000000000"));
         assert!(partial.to_string_lossy().ends_with(".partial"));
+    }
+
+    #[tokio::test]
+    async fn a_file_the_disk_cannot_open_is_not_there() {
+        let dir = std::env::temp_dir().join(format!("ensydo-storage-{}", std::process::id()));
+        let store = Store::Disk(dir.clone());
+        let (space, id) = (Uuid::nil(), Uuid::max());
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        // ENOENT: nothing under the space.
+        assert!(store.get(space, id).await.unwrap().is_none());
+        // ENOTDIR: the space's directory is a file.
+        tokio::fs::write(dir.join(space.to_string()), b"x")
+            .await
+            .unwrap();
+        assert!(store.get(space, id).await.unwrap().is_none());
+        tokio::fs::remove_file(dir.join(space.to_string()))
+            .await
+            .unwrap();
+        // A file that's there.
+        tokio::fs::create_dir_all(dir.join(space.to_string()))
+            .await
+            .unwrap();
+        tokio::fs::write(disk_path(&dir, space, id), b"abc")
+            .await
+            .unwrap();
+        assert_eq!(store.get(space, id).await.unwrap().unwrap().size, 3);
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
     }
 }
