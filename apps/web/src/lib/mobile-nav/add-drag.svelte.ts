@@ -15,6 +15,7 @@ import type { Tool } from '#lib/workspace/navigation.svelte.js';
 import { noteAt, SPOT_GAP, TASK_SHARE } from './add-spots.js';
 import { demoDone, tappedAdd } from './add-demo.js';
 import { plusTapped } from './plus-tap.js';
+import { swallowTapClick } from './tap-click.js';
 
 /** Where a task dragged in with + goes: next to a task, or at the top of a section (`null`: of
  * a list with no tasks and no sections); in the calendar, the spot it shows (`calendarDrop`). */
@@ -534,7 +535,7 @@ export function addDrag(p: {
     addStep('+ tapped');
     primeKeyboard();
     // The click that may follow lands on the + or on the sheet opening over it: swallowed.
-    swallowClickSoon(e.clientX, e.clientY);
+    swallowTapClick(e.clientX, e.clientY);
     // Opened now, not on a timer after: a sheet still leaving from the last add took what was
     // typed in that moment, and the new one opening then emptied it (nrAz3rgy).
     try {
@@ -542,33 +543,6 @@ export function addDrag(p: {
     } catch (err) {
       reportError('add: a tap', err);
     }
-  }
-  /**
-   * The click that may follow a finger lifting from + at (x, y) (which already added): swallowed,
-   * so it doesn't close the sheet opening under it. Only that click: right after, where the
-   * finger lifted; a tap elsewhere a moment later is a tap. So is the mousedown a touch browser
-   * sends before it: it would move the focus to + and take it from the field `primeKeyboard` just
-   * focused, and no keyboard came (cjdRIi5y: the card opened under where the keyboard rose).
-   */
-  function swallowClickSoon(x: number, y: number) {
-    const near = (e: MouseEvent) => Math.hypot(e.clientX - x, e.clientY - y) <= 24;
-    const keepFocus = (e: MouseEvent) => {
-      if (near(e)) e.preventDefault();
-    };
-    const swallow = (e: MouseEvent) => {
-      if (!near(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      stop();
-    };
-    const timer = setTimeout(() => stop(), 300);
-    const stop = () => {
-      clearTimeout(timer);
-      removeEventListener('mousedown', keepFocus, true);
-      removeEventListener('click', swallow, true);
-    };
-    addEventListener('mousedown', keepFocus, true);
-    addEventListener('click', swallow, true);
   }
   /**
    * Let go after a drag: the new task goes where its outline is (or nowhere, back over its place).
@@ -647,7 +621,7 @@ export function addDrag(p: {
     }
     if (asTap) {
       primeKeyboard();
-      if (at) swallowClickSoon(at.x, at.y);
+      if (at) swallowTapClick(at.x, at.y);
       // (After the click a drag may still cause, as below.)
       setTimeout(() => {
         try {
@@ -708,7 +682,7 @@ export function addDrag(p: {
    */
   function addTask(at?: { x: number; y: number }) {
     primeKeyboard();
-    if (at) swallowClickSoon(at.x, at.y);
+    if (at) swallowTapClick(at.x, at.y);
     plusTapped(fabEl);
     p.onadd();
   }
