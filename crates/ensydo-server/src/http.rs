@@ -219,6 +219,11 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for JsonBody<T> {
         } else {
             serde_json::json!({})
         };
+        // Every body schema is a `v.object`, which refuses anything else; serde would build a
+        // struct from an array, field by field.
+        if !value.is_object() {
+            return Err(ApiError::Invalid("not an object".to_owned()));
+        }
         serde_json::from_value(value)
             .map(Self)
             .map_err(|err| ApiError::Invalid(err.to_string()))

@@ -482,6 +482,10 @@ with_db!(
             (s, b.as_str()),
             (StatusCode::BAD_REQUEST, "Malformed JSON in request body")
         );
+        // `v.object` refuses an array, which serde would read as the struct's fields in order.
+        let (s, _, b) = w.send(login(r#"["a@b.test"]"#, "application/json")).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert!(b.contains(r#""success":false"#), "{b}");
         // Not JSON: read as {}, which the schema refuses.
         let (s, _, b) = w.send(login(r#"{"email":"a@b.test"}"#, "text/plain")).await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
