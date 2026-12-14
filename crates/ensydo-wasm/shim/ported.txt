@@ -17,12 +17,14 @@ quickadd.test.ts
 record-crypto.test.ts
 repeat.test.ts
 repo/subtask-sections.test.ts
+routine-lists.test.ts
 routines.test.ts
 sharing.test.ts
 short-id.test.ts
 shown.test.ts
 sync/hooks.test.ts
 sync/transport.test.ts
+sync/trash-mark.test.ts
 tags.test.ts
 task-tree.test.ts
 tasks.test.ts
