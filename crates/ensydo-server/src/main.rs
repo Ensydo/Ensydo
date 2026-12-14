@@ -1,9 +1,10 @@
 //! The Ensydo server in Rust (`ensydo-server`): a port of `apps/server/src/main.ts`. Reads the
 //! `ENSYDO_*` settings, migrates the database (or checks it's migrated, MIGRATE_ON_START=false),
-//! checks the data key against it and serves the API. Deploys nowhere yet: CI runs the black-box
-//! API suite against it.
+//! checks the data key against it, runs the reminder scheduler and serves the API. Deploys nowhere
+//! yet: CI runs the black-box API suite against it.
 #![forbid(unsafe_code)]
 
+use std::future::IntoFuture;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -87,6 +88,12 @@ async fn run() -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
     }
+    // Without the system's CA certificates no push can go out, but the API still serves.
+    let sender =
+        ensydo_server::web_push::WebPushSender::new(pool.clone(), config.vapid_subject.clone())
+            .inspect_err(|e| tracing::error!("reminders won't be pushed: {e}"))
+            .ok();
+    let reminders_pool = pool.clone();
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
     let state = Arc::new(AppState::new(
@@ -100,13 +107,47 @@ async fn run() -> Result<(), String> {
         .await
         .map_err(|e| format!("can't listen on {addr}: {e}"))?;
     tracing::info!("server listening on http://{addr}");
-    axum::serve(
+    // Reminders due go out as Web Push (push.ts' scheduler).
+    let reminders = sender.map(|sender| {
+        ensydo_server::reminders::Scheduler::start(
+            reminders_pool,
+            Arc::new(sender),
+            ensydo_server::reminders::TICK,
+        )
+    });
+    // One signal stops both: the HTTP server drains while the scheduler finishes its tick.
+    let (stopping, stopped) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown().await;
+        let _ = stopping.send(true);
+    });
+    let mut until_stopped = stopped.clone();
+    let served = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown())
-    .await
-    .map_err(|e| e.to_string())
+    .with_graceful_shutdown(async move {
+        let _ = until_stopped.wait_for(|s| *s).await;
+    })
+    .into_future();
+    let (served, ()) = tokio::join!(served, stop_reminders(reminders, stopped));
+    served.map_err(|e| e.to_string())
+}
+
+/// Stops the reminder scheduler once the server is stopping. Reminders claimed by a tick in flight
+/// still go out, as far as Docker's 10 s grace allows: 7 s, as main.ts waits.
+async fn stop_reminders(
+    reminders: Option<ensydo_server::reminders::Scheduler>,
+    mut stopped: tokio::sync::watch::Receiver<bool>,
+) {
+    let Some(reminders) = reminders else { return };
+    let _ = stopped.wait_for(|s| *s).await;
+    if tokio::time::timeout(Duration::from_secs(7), reminders.stop())
+        .await
+        .is_err()
+    {
+        tracing::warn!("reminder scheduler: stopped before its tick finished");
+    }
 }
 
 /// SIGINT or SIGTERM (Docker's stop): the server stops taking requests and finishes those in

@@ -1,19 +1,17 @@
 //! routes/push.ts: the VAPID key, this device's Web Push and wake subscriptions, and the user's
-//! upcoming reminders. Sending isn't ported yet: no reminder push or email goes out, and a new
-//! reminder due soon doesn't wake the user's phones.
+//! upcoming reminders. The reminders' pushes go out from reminders.rs; reminder emails and wake
+//! pushes aren't ported yet, so a new reminder due soon doesn't wake the user's phones.
 
 use axum::Json;
 use axum::extract::State;
 use axum::response::Response;
-use base64ct::{Base64UrlUnpadded, Encoding};
 use http::StatusCode;
-use p256::elliptic_curve::sec1::ToSec1Point;
 use serde_json::{Map, Value, json};
 
 use super::schema::js_len;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
-use crate::{outbound, random};
+use crate::{outbound, web_push};
 
 /// Registers routes/push.ts's routes.
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
@@ -34,46 +32,11 @@ const SYNC_PROTOCOL: f64 = 5.0;
 /// protocol.ts `MAX_SCHEDULED_REMINDERS`, per slot.
 const MAX_SCHEDULED_REMINDERS: usize = 2000;
 
-/// The VAPID key pair as web-push's `generateVAPIDKeys` writes it (base64url, unpadded): the
-/// public key an uncompressed P-256 point, the private key its 32-byte scalar.
-fn new_vapid_keys() -> Result<Value, ApiError> {
-    for _ in 0..16 {
-        let scalar = random::bytes::<32>();
-        // Zero and values past the group order aren't keys (about 2^-32 of draws); draw again.
-        let Ok(secret) = p256::SecretKey::from_slice(&scalar) else {
-            continue;
-        };
-        let point = secret.public_key().to_sec1_point(false);
-        return Ok(json!({
-            "publicKey": Base64UrlUnpadded::encode_string(point.as_bytes()),
-            "privateKey": Base64UrlUnpadded::encode_string(&scalar),
-        }));
-    }
-    Err(ApiError::Internal("no VAPID key drawn".to_owned()))
-}
-
-/// push.ts `vapidKeys`' public key: generated and stored on first use; when another process
-/// stored one first, that one.
+/// push.ts `vapidKeys`' public key (web_push.rs).
 async fn vapid_public_key(db: &tokio_postgres::Client) -> Result<String, ApiError> {
-    let read = || db.query_opt("select value from server_keys where name = 'vapid'", &[]);
-    let mut row = read().await?;
-    if row.is_none() {
-        let keys = new_vapid_keys()?.to_string();
-        db.execute(
-            "insert into server_keys (name, value) values ('vapid', $1)
-             on conflict (name) do nothing",
-            &[&keys],
-        )
-        .await?;
-        row = read().await?;
-    }
-    let value: String = row
-        .ok_or_else(|| ApiError::Internal("no VAPID key stored".to_owned()))?
-        .try_get(0)?;
-    serde_json::from_str::<Value>(&value)
-        .ok()
-        .and_then(|keys| keys.get("publicKey")?.as_str().map(str::to_owned))
-        .ok_or_else(|| ApiError::Internal("the stored VAPID key isn't readable".to_owned()))
+    web_push::vapid_public_key(db)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
 /// A key of a `v.object` body, as valibot reads it: missing, null or another type is a 400.
@@ -482,18 +445,5 @@ mod tests {
         ] {
             assert!(!iso_timestamp(bad), "{bad}");
         }
-    }
-
-    #[test]
-    fn vapid_keys_as_web_push_writes_them() {
-        let keys = new_vapid_keys().ok().unwrap_or_default();
-        let public = keys["publicKey"].as_str().unwrap_or_default();
-        let private = keys["privateKey"].as_str().unwrap_or_default();
-        let point = Base64UrlUnpadded::decode_vec(public).unwrap_or_default();
-        assert_eq!((point.len(), point.first()), (65, Some(&4)));
-        assert_eq!(
-            Base64UrlUnpadded::decode_vec(private).map(|k| k.len()),
-            Ok(32)
-        );
     }
 }
