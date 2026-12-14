@@ -69,19 +69,28 @@ export function goBack(leave = false, steps = 1): Promise<void> {
 
 /** The path an in-place URL change (`inPlace`) is going to, while it runs */
 let rewriting: string | null = null;
+/** That change, until it has landed: a new entry waits for it (`backEntry`) */
+let rewrite: Promise<void> | null = null;
 
 /**
  * Changes the URL in place (Settings' section), keeping the entry's sheets and dialogs: not a
  * navigation away, so one of them closing meanwhile still leaves its entry.
  */
-export async function inPlace(path: string) {
+export function inPlace(path: string): Promise<void> {
   rewriting = path;
-  try {
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the caller
-    await goto(path, { replace: true, reset: false, state: { ...page.state } });
-  } finally {
-    if (rewriting === path) rewriting = null;
-  }
+  const done = (async () => {
+    try {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the caller
+      await goto(path, { replace: true, reset: false, state: { ...page.state } });
+    } finally {
+      if (rewriting === path) rewriting = null;
+    }
+  })();
+  rewrite = done;
+  void done.finally(() => {
+    if (rewrite === done) rewrite = null;
+  });
+  return done;
 }
 
 /**
@@ -144,8 +153,12 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   // phone's menu sheet whose item opens this, ws38nyWK): ours on top of its entry would keep it
   // from being left, and Back would land on it with nothing to close. Checked once the effects of
   // that moment have run (its `leave` among them), and again once its Back has started.
+  // A URL written in place still on its way (Settings closing as the sync flow's step 1 opens,
+  // YFhqmyzw): after it, else ours goes on top of the old URL's entry and the rewrite lands on
+  // ours, so Back comes to the old URL (Settings again).
   const start = () => {
     if (backing) void backing.then(push);
+    else if (rewrite) void rewrite.then(start, start);
     else if (queued) setTimeout(start);
     else push();
   };
