@@ -34,7 +34,7 @@ fn unsupported_arg(raw: &JsValue) -> JsValue {
 }
 
 /// valibot's `ValiError`, with one issue saying what didn't parse.
-fn vali_error(message: &str) -> JsValue {
+pub(super) fn vali_error(message: &str) -> JsValue {
     let issue = object(&[
         ("kind", "schema".into()),
         ("type", "payload".into()),

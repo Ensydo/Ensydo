@@ -12,6 +12,7 @@ import * as schema from '../../../packages/core/src/schema.ts';
 import * as sharing from '../../../packages/core/src/sharing.ts';
 import * as syncEngine from '../../../packages/core/src/sync/engine.ts';
 import * as transport from '../../../packages/core/src/sync/transport.ts';
+import * as viewLinks from '../../../packages/core/src/view-links.ts';
 import { rejoinMoved } from '../../../packages/core/src/repo/moved.ts';
 import { portName } from './plugin.ts';
 
@@ -33,6 +34,7 @@ const errorClasses = Object.fromEntries(
     ...Object.entries(transport),
     ...Object.entries(schema),
     ...Object.entries(sharing),
+    ...Object.entries(viewLinks),
   ].filter(([, v]) => typeof v === 'function' && v.prototype instanceof Error),
 );
 // valibot's ValiError, the class a test's `toThrow(v.ValiError)` checks: taken from what the real
