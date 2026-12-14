@@ -25,6 +25,7 @@ mod links;
 mod me;
 pub mod params;
 mod passkeys;
+mod password;
 mod push;
 mod releases;
 pub mod schema;
