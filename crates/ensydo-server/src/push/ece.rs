@@ -194,18 +194,20 @@ mod tests {
             UA_PUBLIC
         );
         let sender = SecretKey::from_slice(&[7_u8; 32]).unwrap();
+        // A fresh salt, as `send` draws one (the RFC's own is in `rfc_8291_example`).
+        let salt = crate::random::bytes::<16>();
         let body = encrypt(
             &b64(UA_PUBLIC),
             &b64(AUTH),
             br#"{"t":"wake"}"#,
-            &[9; 16],
+            &salt,
             &sender,
         )
         .unwrap();
         assert_eq!(decrypt(&ua, &b64(AUTH), &body), br#"{"t":"wake"}"#);
         // A longer auth secret is used whole, as web-push does.
         let long_auth = [b64(AUTH), vec![1, 2, 3]].concat();
-        let body = encrypt(&b64(UA_PUBLIC), &long_auth, b"x", &[9; 16], &sender).unwrap();
+        let body = encrypt(&b64(UA_PUBLIC), &long_auth, b"x", &salt, &sender).unwrap();
         assert_eq!(decrypt(&ua, &long_auth, &body), b"x");
     }
 
