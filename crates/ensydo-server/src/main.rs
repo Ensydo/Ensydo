@@ -14,6 +14,10 @@ use ensydo_server::{db, policy, routes};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // The image's HEALTHCHECK (distroless: no shell or curl to ask with).
+    if std::env::args().nth(1).as_deref() == Some("health") {
+        return health().await;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("LOG")
@@ -123,5 +127,26 @@ async fn shutdown() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         () = term => {}
+    }
+}
+
+/// `ensydo-server health`: whether this container's server answers `/api/health` with 200
+/// (the Dockerfile's HEALTHCHECK, as the TS image's `fetch`).
+async fn health() -> ExitCode {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let env = environment();
+    let port = env.get("PORT").map_or("8080", String::as_str);
+    let ask = async {
+        let mut stream = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await?;
+        stream
+            .write_all(b"GET /api/health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+            .await?;
+        let mut head = [0_u8; 12];
+        stream.read_exact(&mut head).await?;
+        std::io::Result::Ok(head.starts_with(b"HTTP/1.0 200") || head.starts_with(b"HTTP/1.1 200"))
+    };
+    match tokio::time::timeout(Duration::from_secs(4), ask).await {
+        Ok(Ok(true)) => ExitCode::SUCCESS,
+        _ => ExitCode::FAILURE,
     }
 }

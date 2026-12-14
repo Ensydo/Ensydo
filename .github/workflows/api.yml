@@ -1,7 +1,8 @@
 # The black-box API suite (apps/server/test/api/README.md): the server image in the e2e stack
 # (dev/compose.e2e.yaml with apps/server/test/api/compose.yaml), and the suite against it over
 # HTTP. Its pass share and the routes it doesn't call yet go to the job summary. The same suite
-# will run against the Rust server. Like Rust and Android unit, main's ruleset doesn't require
+# runs against the Rust server too (job `rust`, crates/ensydo-server), its pass share next to the
+# TS server's; red there is expected while routes are being ported. Like Rust and Android unit, main's ruleset doesn't require
 # it (a path-filtered workflow that doesn't run would leave a required check waiting forever): a
 # red one is read before the pull request merges, and the nightly run catches what slipped by.
 name: API
@@ -21,6 +22,7 @@ on:
     paths:
       - 'apps/server/**'
       - 'packages/core/**'
+      - 'crates/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
       - 'dev/stack-logs.sh'
@@ -34,6 +36,7 @@ on:
     paths:
       - 'apps/server/**'
       - 'packages/core/**'
+      - 'crates/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
       - 'dev/stack-logs.sh'
@@ -80,6 +83,7 @@ jobs:
         run: |
           docker run --rm --network host -v "$PWD:/repo" -w /repo \
             -v "$GITHUB_STEP_SUMMARY:/summary.md" -e GITHUB_STEP_SUMMARY=/summary.md \
+            -e API_SERVER='TS server' \
             -e API_BASE_URL=http://localhost:8080 \
             -e API_BILLING_URL=http://localhost:8085 \
             -e API_CREEM_URL=http://localhost:8087 \
@@ -93,3 +97,52 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
           $COMPOSE logs --no-color --timestamps --tail 300 ensydo ensydo-billing ensydo-creem
+
+  # The same suite against the Rust server (crates/ensydo-server/Dockerfile) in the same stack:
+  # its own database and Mailpit, without the billing servers (their tests are skipped). The suite
+  # doesn't fail the job: the summary's pass share says how far the port is.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ENSYDO_IMAGE: ensydo-rs:api
+      COMPOSE: docker compose -p ensydo-api-rs -f dev/compose.e2e.yaml -f apps/server/test/api/compose.yaml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the Rust server's image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: crates/ensydo-server/Dockerfile
+          load: true
+          tags: ensydo-rs:api
+          cache-from: type=gha,scope=rust-server
+          cache-to: type=gha,scope=rust-server,mode=max
+
+      - name: Start the stack
+        run: |
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE up -d --wait ensydo mailpit ||
+            { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      - name: Run the API suite
+        continue-on-error: true
+        run: |
+          docker run --rm --network host -v "$PWD:/repo" -w /repo \
+            -v "$GITHUB_STEP_SUMMARY:/summary.md" -e GITHUB_STEP_SUMMARY=/summary.md \
+            -e API_SERVER='Rust server' \
+            -e API_BASE_URL=http://localhost:8080 \
+            -e API_MAILPIT_URL=http://localhost:8025 \
+            node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
+            sh -c 'corepack enable && pnpm install --frozen-lockfile --filter "@ensydo/server..." && pnpm --filter @ensydo/server test:api'
+
+      - name: The server's logs
+        if: ${{ always() }}
+        run: |
+          # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          $COMPOSE logs --no-color --timestamps --tail 300 ensydo

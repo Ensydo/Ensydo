@@ -1,0 +1,317 @@
+//! Login passwords, hashed with argon2id: a port of `apps/server/src/passwords.ts`. The hashes
+//! are PHC strings with node-argon2's defaults, so Node's hashes verify here and the other way
+//! round, and stronger parameters later still verify old hashes.
+
+use argon2::password_hash::{PasswordHasher as _, PasswordVerifier as _};
+use argon2::{Algorithm, Argon2, Params, Version};
+use tokio::sync::{OnceCell, Semaphore};
+
+use crate::error::ApiError;
+use crate::limits::{PgCounter, wide_max};
+use crate::net::wide_key;
+
+/// The shortest login password: `MIN_PASSWORD_LENGTH`.
+pub const MIN_PASSWORD_LENGTH: usize = 8;
+
+/// node-argon2 0.45's defaults: 64 MiB, 3 passes, 4 lanes, a 32-byte hash.
+fn argon2() -> Result<Argon2<'static>, ApiError> {
+    let params = Params::new(65536, 3, 4, Some(32))
+        .map_err(|err| ApiError::Internal(format!("argon2 params: {err}")))?;
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
+}
+
+fn hash_now(password: &[u8]) -> Result<String, ApiError> {
+    let salt = crate::random::bytes::<16>();
+    let hash = argon2()?
+        .hash_password_with_salt(password, &salt)
+        .map_err(refused)?;
+    Ok(hash.to_string())
+}
+
+fn refused(err: impl std::fmt::Display) -> ApiError {
+    ApiError::Internal(format!("argon2: {err}"))
+}
+
+async fn blocking<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|err| ApiError::Internal(format!("argon2 task: {err}")))
+}
+
+/// A password's argon2id hash (a PHC string): `hashPassword`.
+///
+/// # Errors
+/// The hashing can't run.
+pub async fn hash_password(password: &str) -> Result<String, ApiError> {
+    let password = password.as_bytes().to_vec();
+    blocking(move || hash_now(&password)).await?
+}
+
+fn verify_now(password: &[u8], hash: &str) -> bool {
+    // The hash carries its own parameters; `default()`'s are not used.
+    Argon2::default().verify_password(password, hash).is_ok()
+}
+
+/// Whether `password` is the one `hash` is of; false for anything that goes wrong, a string that
+/// isn't a hash too: `verifyPassword`.
+pub async fn verify_password(password: &str, hash: &str) -> bool {
+    let (password, hash) = (password.as_bytes().to_vec(), hash.to_owned());
+    blocking(move || verify_now(&password, &hash))
+        .await
+        .unwrap_or(false)
+}
+
+/// What [`verify_login`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginCheck {
+    /// `password` matched.
+    Ok,
+    /// Only `old` matched: the caller stores `password`'s hash from now on (`upgrade_hash`).
+    Old,
+    /// Neither did.
+    Wrong,
+}
+
+/// Checks what a client sent for a login password: `password`, or for a hash made with todo's
+/// labels, `old`, the same password's authKey from todo's: `verifyLogin`.
+pub async fn verify_login(hash: &str, password: &str, old: Option<&str>) -> LoginCheck {
+    if verify_password(password, hash).await {
+        return LoginCheck::Ok;
+    }
+    match old {
+        Some(old) if verify_password(old, hash).await => LoginCheck::Old,
+        _ => LoginCheck::Wrong,
+    }
+}
+
+static DUMMY: OnceCell<String> = OnceCell::const_new();
+
+/// Hashed when the email is unknown, so a wrong email takes as long as a wrong password. Made
+/// once: `dummyHash`.
+///
+/// # Errors
+/// The hashing can't run.
+pub async fn dummy_hash() -> Result<&'static str, ApiError> {
+    DUMMY
+        .get_or_try_init(|| async {
+            let random: String = crate::random::bytes::<16>()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            hash_password(&random).await
+        })
+        .await
+        .map(String::as_str)
+}
+
+/// At most `running` argon2 jobs at once and `waiting` more in line; beyond that `run` answers
+/// `None` (the route says 429): `Slots`. Each job takes 64 MiB and a thread.
+#[derive(Debug)]
+pub struct Slots {
+    permits: Semaphore,
+    line: std::sync::atomic::AtomicUsize,
+    waiting: usize,
+}
+
+impl Slots {
+    /// `running` at once, `waiting` in line.
+    #[must_use]
+    pub const fn new(running: usize, waiting: usize) -> Self {
+        Self {
+            permits: Semaphore::const_new(running),
+            line: std::sync::atomic::AtomicUsize::new(0),
+            waiting,
+        }
+    }
+
+    /// `job` in a slot; `None` when the line is full: `run`.
+    pub async fn run<T>(&self, job: impl Future<Output = T>) -> Option<T> {
+        use std::sync::atomic::Ordering::SeqCst;
+        // Free slot: go. Otherwise join the line, if there's room in it.
+        let permit = if let Ok(permit) = self.permits.try_acquire() {
+            permit
+        } else {
+            if self.line.fetch_add(1, SeqCst) >= self.waiting {
+                self.line.fetch_sub(1, SeqCst);
+                return None;
+            }
+            let got = self.permits.acquire().await;
+            self.line.fetch_sub(1, SeqCst);
+            got.ok()?
+        };
+        let out = job.await;
+        drop(permit);
+        Some(out)
+    }
+}
+
+/// For every argon2 hash or verification a request can start: `argon2Slots`.
+pub static ARGON2_SLOTS: Slots = Slots::new(2, 16);
+
+/// Failed attempts per key (an email, an address), in a [`PgCounter`] all instances share. After
+/// `max` within `window_ms`, attempts are refused until the window has passed: `LoginThrottle`.
+#[derive(Debug, Clone)]
+pub struct LoginThrottle {
+    counter: PgCounter,
+    name: String,
+    max: i32,
+    window_ms: i64,
+}
+
+impl LoginThrottle {
+    /// `new LoginThrottle(counter, name)`: 10 attempts per 15 minutes.
+    #[must_use]
+    pub fn new(counter: PgCounter, name: &str) -> Self {
+        Self::with(counter, name, 10, 15 * 60_000)
+    }
+
+    /// With another limit.
+    #[must_use]
+    pub fn with(counter: PgCounter, name: &str, max: i32, window_ms: i64) -> Self {
+        Self {
+            counter,
+            name: name.to_owned(),
+            max,
+            window_ms,
+        }
+    }
+
+    fn key(&self, key: &str) -> String {
+        format!("{}:{key}", self.name)
+    }
+
+    /// An IPv6 client's /48 too (`wide_key`), at `WIDE_FACTOR` times the limit.
+    fn wide(&self, key: &str) -> Option<String> {
+        wide_key(key).map(|wide| self.key(&wide))
+    }
+
+    /// Whether `key` has used up its attempts: `blocked`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn blocked(&self, key: &str) -> Result<bool, ApiError> {
+        if self.counter.get(&self.key(key), self.window_ms).await? >= self.max {
+            return Ok(true);
+        }
+        match self.wide(key) {
+            Some(wide) => {
+                Ok(self.counter.get(&wide, self.window_ms).await? >= wide_max(self.max))
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Counts an attempt; false (and not counted) when it's blocked: `take`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn take(&self, key: &str) -> Result<bool, ApiError> {
+        if self.counter.add(&self.key(key), self.window_ms, 1).await? > self.max {
+            self.counter.sub(&self.key(key), 1).await?;
+            return Ok(false);
+        }
+        if let Some(wide) = self.wide(key)
+            && self.counter.add(&wide, self.window_ms, 1).await? > wide_max(self.max)
+        {
+            self.counter.sub(&wide, 1).await?;
+            self.counter.sub(&self.key(key), 1).await?;
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Gives an attempt back, when it succeeded: `refund`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn refund(&self, key: &str) -> Result<(), ApiError> {
+        self.counter.sub(&self.key(key), 1).await?;
+        if let Some(wide) = self.wide(key) {
+            self.counter.sub(&wide, 1).await?;
+        }
+        Ok(())
+    }
+
+    /// Counts a failed attempt without checking: `fail`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn fail(&self, key: &str) -> Result<(), ApiError> {
+        self.counter.add(&self.key(key), self.window_ms, 1).await?;
+        if let Some(wide) = self.wide(key) {
+            self.counter.add(&wide, self.window_ms, 1).await?;
+        }
+        Ok(())
+    }
+
+    /// Starts the key's count over; not its /48's, which one success shouldn't reset: `succeed`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn succeed(&self, key: &str) -> Result<(), ApiError> {
+        self.counter.reset(&self.key(key)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // await argon2.hash('test-password-1', { type: argon2.argon2id }) in Node (argon2 0.45)
+    const NODE_HASH: &str = "$argon2id$v=19$m=65536,t=3,p=4$s0ZFvuve+sPpwmXIHlLN2A$n6wEgqrJcoLZWfHhAHCcnKLNbfp2u9FRu5io/wbN1j8";
+
+    #[tokio::test]
+    async fn verifies_a_hash_made_in_node() {
+        assert!(verify_password("test-password-1", NODE_HASH).await);
+        assert!(!verify_password("test-password-2", NODE_HASH).await);
+        assert!(!verify_password("x", "not a hash").await);
+        assert_eq!(
+            verify_login(NODE_HASH, "nope", Some("test-password-1")).await,
+            LoginCheck::Old
+        );
+        assert_eq!(
+            verify_login(NODE_HASH, "test-password-1", Some("nope")).await,
+            LoginCheck::Ok
+        );
+        assert_eq!(verify_login(NODE_HASH, "a", None).await, LoginCheck::Wrong);
+    }
+
+    #[tokio::test]
+    async fn hashes_as_node_does() {
+        let hash = hash_password("test-password-1").await.unwrap();
+        assert!(hash.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"), "{hash}");
+        // 16-byte salt and 32-byte hash, unpadded base64: 22 and 43 characters.
+        let parts: Vec<&str> = hash.split('$').collect();
+        assert_eq!(parts.get(4).map(|s| s.len()), Some(22));
+        assert_eq!(parts.get(5).map(|s| s.len()), Some(43));
+        assert!(verify_password("test-password-1", &hash).await);
+        assert_ne!(hash, hash_password("test-password-1").await.unwrap());
+        let dummy = dummy_hash().await.unwrap();
+        assert!(dummy.starts_with("$argon2id$"));
+        assert_eq!(dummy, dummy_hash().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn slots_refuse_when_the_line_is_full() {
+        let slots = std::sync::Arc::new(Slots::new(1, 1));
+        let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+        let first = {
+            let (slots, gate) = (slots.clone(), gate.clone());
+            tokio::spawn(async move { slots.run(async { gate.notified().await }).await })
+        };
+        tokio::task::yield_now().await;
+        let second = {
+            let slots = slots.clone();
+            tokio::spawn(async move { slots.run(async { 2 }).await })
+        };
+        tokio::task::yield_now().await;
+        // One running, one waiting: a third is turned away.
+        assert_eq!(slots.run(async { 3 }).await, None);
+        gate.notify_one();
+        assert_eq!(first.await.unwrap(), Some(()));
+        assert_eq!(second.await.unwrap(), Some(2));
+        assert_eq!(slots.run(async { 4 }).await, Some(4));
+    }
+}
