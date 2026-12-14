@@ -14,11 +14,15 @@ WORKDIR /src/crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/crates/target \
     cargo build --locked --release -p ensydo-server && \
-    cp target/release/ensydo-server /ensydo-server
+    cp target/release/ensydo-server /ensydo-server && \
+    mkdir -p /owned/data/files
 
 # The same base as the TS image: CA certificates, time zones, the user nonroot (65532).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 COPY --from=build /ensydo-server /ensydo-server
+# /data/files for attachments (FILES_DIR), as in the TS image: owned by the server's user, so it
+# can write there and a volume mounted there starts out owned by it.
+COPY --from=build --chown=65532:65532 /owned /
 ARG VERSION=dev
 ARG COMMIT=
 ARG BUILD=0
