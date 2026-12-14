@@ -121,7 +121,8 @@ export default class ApiReporter implements Reporter {
     const { covered, missing } = coverage(routes, hits);
 
     const lines = [
-      `## API suite`,
+      // API_SERVER: which server ran (api.yml runs the TS and the Rust one side by side).
+      `## API suite${process.env.API_SERVER ? `: ${process.env.API_SERVER}` : ''}`,
       '',
       `Passed ${counts.passed} of ${run} tests (${share.toFixed(1)} %)` +
         (counts.skipped ? `, ${counts.skipped} skipped` : '') +

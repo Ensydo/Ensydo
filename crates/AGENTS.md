@@ -30,7 +30,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   for the nonces. The Android app takes it only into a developer build (`dev/core-android.sh`,
   `-PensydoNative`; apps/android/README.md), never a release.
 - `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
-  policy; not deployed anywhere yet), on axum, tokio-postgres and deadpool
+  policy, sign-up, login and `/api/me`; not deployed anywhere yet; its image is
+  `ensydo-server/Dockerfile`, which `.github/workflows/api.yml` runs the API suite against), on axum, tokio-postgres and deadpool
   ([adr-002](docs/adr-002-server-crates.md)). It runs `apps/server/migrations/` as they are (its
   `build.rs` embeds them), reads the same env variables as `apps/server/src/config.ts`, and takes
   each route's gate from `fixtures/route-policies.json`. Its tests need Postgres:
@@ -176,6 +177,10 @@ The fixtures are written by TS, never by hand:
 - `ensydo-server/fixtures/route-policies.json`: `apps/server/test/rust-policy-fixture.test.ts`
   checks it holds `ROUTE_POLICIES` (routes/policy.ts); the Rust server registers only routes it
   names. After changing the policy table: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-policy` in
+  `apps/server`.
+- `ensydo-server/fixtures/mails.json`: `apps/server/test/rust-mail-fixture.test.ts` keeps what
+  the TS server's mails are (subject, text, HTML); the Rust templates must match byte for byte.
+  After changing a template or mail-html.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-mail` in
   `apps/server`.
 - `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
   random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,

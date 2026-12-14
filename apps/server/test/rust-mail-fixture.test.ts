@@ -1,0 +1,56 @@
+/**
+ * The emails the Rust server sends (`crates/ensydo-server/src/mail.rs`) as TS renders them: the
+ * Rust server's templates and its HTML (`mailHtml`) must come out byte for byte the same, so
+ * `crates/ensydo-server/fixtures/mails.json` holds what `emailCode` and `emailHaveAccount` send
+ * through a capturing sender, and the Rust tests compare. After changing a template or
+ * mail-html.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-mail` here, then `pnpm format`.
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { emailCode, emailHaveAccount, type MailSender } from '../src/mail';
+import { MAIL_ICON_PNG } from '../src/mail-icon';
+
+const FILE = new URL('../../../crates/ensydo-server/fixtures/mails.json', import.meta.url);
+const APP_URL = 'https://app.example.test/';
+const TO = 'person@example.test';
+
+interface Mail {
+  name: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+async function render(name: string, run: (send: MailSender) => Promise<void>): Promise<Mail> {
+  let mail: Mail | undefined;
+  await run(async (to, subject, text, html) => {
+    mail = { name, to, subject, text, html: html ?? '' };
+  });
+  if (!mail) throw new Error(`${name}: nothing was sent`);
+  return mail;
+}
+
+async function fixture() {
+  const url = new URL(APP_URL);
+  return {
+    appUrl: APP_URL,
+    iconSha256: createHash('sha256').update(Buffer.from(MAIL_ICON_PNG, 'base64')).digest('hex'),
+    mails: [
+      await render('email_code signup en', (s) => emailCode(s, url, TO, '012345', 'signup', 'en')),
+      await render('email_code signup de', (s) => emailCode(s, url, TO, '012345', 'signup', 'de')),
+      await render('email_have_account en', (s) => emailHaveAccount(s, url, TO, 'en')),
+      await render('email_have_account de', (s) => emailHaveAccount(s, url, TO, 'de')),
+    ],
+  };
+}
+
+describe('the Rust server’s emails', () => {
+  it('are what TS renders', async () => {
+    const expected = await fixture();
+    if (process.env.UPDATE_RUST_FIXTURES)
+      writeFileSync(FILE, `${JSON.stringify(expected, null, 2)}\n`);
+    expect(JSON.parse(readFileSync(FILE, 'utf8'))).toEqual(expected);
+  });
+});

@@ -26,7 +26,10 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::auth::{self, Session};
 use crate::config::Config;
+use crate::data_key::DataKey;
 use crate::error::{ApiError, error_json};
+use crate::limits::PgCounter;
+use crate::mail::MailSender;
 use crate::net::{self, Networks};
 use crate::policy::{Access, Policies, Policy};
 
@@ -53,12 +56,52 @@ pub struct AppState {
     pub build: u64,
     /// How long `/api/health` waits for the database.
     pub health_db_timeout: Duration,
+    /// The data key, shared with the rate limits' counter.
+    pub data_key: Arc<DataKey>,
+    /// The rate limits' counts, in the database (`PgCounter`).
+    pub counter: PgCounter,
+    /// The instance's mail (SMTP), if it has any.
+    pub mail: Option<MailSender>,
 }
 
 /// The shared state, as handlers take it.
 pub type AppRef = Arc<AppState>;
 
 impl AppState {
+    /// The state for `config`: the policy table, the counter and the mail sender from it.
+    ///
+    /// # Errors
+    /// The policy table doesn't parse, or the mail settings can't be served.
+    pub fn new(config: Config, pool: Pool, version: String, build: u64) -> Result<Self, String> {
+        // `/api/me`'s quota and the plans need billing's routes, which aren't ported: a server
+        // that would get them wrong doesn't start.
+        if config.billing.is_some() {
+            return Err(
+                "BILLING isn't served by the Rust server yet: unset ENSYDO_BILLING (or set it to off)"
+                    .into(),
+            );
+        }
+        let data_key = Arc::new(config.data_key.clone());
+        let mail = config
+            .mail
+            .as_ref()
+            .map(MailSender::smtp)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            secure: config.app_url.scheme() == "https",
+            policies: crate::policy::route_policies().map_err(|e| e.to_string())?,
+            counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),
+            data_key,
+            mail,
+            config,
+            pool,
+            version,
+            build,
+            health_db_timeout: Duration::from_secs(2),
+        })
+    }
+
     /// The trusted proxies (TRUSTED_PROXIES; private addresses when unset).
     #[must_use]
     pub fn trusted(&self) -> Networks {
@@ -664,5 +707,83 @@ mod tests {
         assert!(open_feedback_path("/api/feedback/threads/abc"));
         assert!(!open_feedback_path("/api/feedback/threads/abc/x"));
         assert!(!open_feedback_path("/api/feedback/admin"));
+    }
+}
+
+/// What a route knows of who's calling, besides the session: the client's address through the
+/// trusted proxies (`clientIp`), its `User-Agent` and `Origin`, and whether it sent the session
+/// cookie's old name (`ensydo_session` over https: cleared when a new cookie is set).
+#[derive(Debug, Clone)]
+pub struct ClientInfo {
+    /// `clientIp`
+    pub ip: Option<String>,
+    /// `c.req.header('user-agent')`
+    pub user_agent: Option<String>,
+    /// `c.req.header('origin')`
+    pub origin: Option<String>,
+    /// A `ensydo_session` cookie came along.
+    legacy_cookie: bool,
+}
+
+impl FromRequestParts<AppRef> for ClientInfo {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppRef) -> Result<Self, ApiError> {
+        let header = |name| parts.headers.get(name).map(latin1);
+        let legacy_cookie = header(header::COOKIE)
+            .is_some_and(|c| auth::cookie(&c, auth::SESSION_COOKIE).is_some());
+        Ok(Self {
+            ip: state.client_ip(parts),
+            user_agent: header(header::USER_AGENT),
+            origin: header(header::ORIGIN),
+            legacy_cookie,
+        })
+    }
+}
+
+/// Hono's `setCookie` / `deleteCookie` for the session: session-cookie.ts.
+pub mod cookies {
+    use http::{HeaderMap, HeaderValue, header};
+
+    use super::ClientInfo;
+    use crate::auth::{SESSION_COOKIE, SESSION_DAYS, session_cookie_name};
+
+    fn add(headers: &mut HeaderMap, cookie: &str) {
+        if let Ok(value) = HeaderValue::from_str(cookie) {
+            headers.append(header::SET_COOKIE, value);
+        }
+    }
+
+    fn delete(headers: &mut HeaderMap, name: &str, secure: bool) {
+        let secure = if secure { "; Secure" } else { "" };
+        add(headers, &format!("{name}=; Max-Age=0; Path=/{secure}"));
+    }
+
+    /// The old name goes too when the browser still sends it (over https only: over http it's
+    /// the session cookie itself).
+    fn clear_legacy(headers: &mut HeaderMap, client: &ClientInfo, secure: bool) {
+        if secure && client.legacy_cookie {
+            delete(headers, SESSION_COOKIE, true);
+        }
+    }
+
+    /// `setSessionCookie`
+    pub fn set(headers: &mut HeaderMap, client: &ClientInfo, token: &str, secure: bool) {
+        let max_age = SESSION_DAYS * 24 * 3600;
+        let secure_attr = if secure { "; Secure" } else { "" };
+        add(
+            headers,
+            &format!(
+                "{}={token}; Max-Age={max_age}; Path=/; HttpOnly{secure_attr}; SameSite=Lax",
+                session_cookie_name(secure)
+            ),
+        );
+        clear_legacy(headers, client, secure);
+    }
+
+    /// `clearSessionCookie`
+    pub fn clear(headers: &mut HeaderMap, client: &ClientInfo, secure: bool) {
+        delete(headers, session_cookie_name(secure), secure);
+        clear_legacy(headers, client, secure);
     }
 }

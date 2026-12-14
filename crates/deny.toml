@@ -13,6 +13,8 @@ ignore = []
 version = 2
 # Compatible with AGPL-3.0-only (docs/development.md, "Dependency licenses").
 allow = [
+  # quoted_printable (lettre's message encoding).
+  "0BSD",
   "AGPL-3.0-only",
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
@@ -56,7 +58,7 @@ deny = [
   # wasm-bindgen-futures names tokio only for emscripten under an unstable cfg: never built.
   # The server (ensydo-server) is the one crate that serves: its runtime and HTTP stack are allowed
   # under it, through these crates only (crates/docs/adr-002-server-crates.md).
-  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime"] },
+  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime", "lettre"] },
   { crate = "async-std", wrappers = [] },
   { crate = "smol", wrappers = [] },
   { crate = "mio", wrappers = ["tokio"] },
