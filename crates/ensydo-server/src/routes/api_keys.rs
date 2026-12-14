@@ -4,8 +4,8 @@
 //! key sealed under the key's other half and the name sealed with the master key, so it can open
 //! neither. Only a person signed in themselves manages them (the policy's `human`); a script logs
 //! in with `auth` and gets a session for the key's person, which carries the key's id and goes
-//! with it. Making one needs a fresh sign-in; the person's email about it isn't sent yet
-//! (`agents::sign_in_added`).
+//! with it. Making one needs a fresh sign-in and emails the person
+//! (`auth::sign_in_added`).
 
 use axum::Json;
 use axum::extract::State;
@@ -15,13 +15,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::agents::{Added, sign_in_added};
 use super::agents::{auth_hash, iso, schema, take_attempt};
+use super::auth::sign_in_added;
 use super::checks;
 use super::params::Ids;
 use crate::auth::create_session;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, no_content};
+use crate::mail::Added;
 
 /// API keys per person at most: api-keys.ts `MAX_API_KEYS`.
 pub const MAX_API_KEYS: i64 = 10;
