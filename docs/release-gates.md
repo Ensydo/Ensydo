@@ -30,8 +30,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   `e2e-rust-report`) when the kernel, its WASM shim or the web's build config changed, and in full
   runs; never in the merge queue. The app built with `ENSYDO_CORE=rust`
   ([crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) runs the whole suite in 4 shards; the
-  summary shows its pass share, the failures by cause, the WASM's size and the start times next
-  to the TS build's. Numbers, not gates: not in `gate`, red only when they can't be measured.
+  summary shows its pass share, the failures by cause, the calls that fell back to TS (per export),
+  the WASM's size and the start times next to the TS build's. Numbers, not gates: not in `gate`,
+  red only when they can't be measured.
 - **main's pushes check nothing the merge queue already passed.** The queue merges its group's
   commit as it is, so main's new head is the commit a merge-group run checked: when that run (or,
   with the queue bypassed, a pull request's run of the same tree) passed, `reuse` skips every job

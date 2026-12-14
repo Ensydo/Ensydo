@@ -245,8 +245,10 @@ there's none yet. That's the target for every port, from day one.
   loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
   `ENSYDO_CORE=rust pnpm test:e2e <spec>` runs specs on it locally. CI's `e2e-rust` jobs run the
   whole suite on it ([docs/release-gates.md](../docs/release-gates.md)) and
-  `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, a
-  page error, or only the test's check) into the summary.
+  `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, what
+  a port threw, a page error, or only the test's check) into the summary, with each export that
+  fell back to TS and its call count (counted in `browser.ts`, collected by e2e/helpers.ts): a
+  green run with many fallbacks hasn't tested much of the kernel.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
