@@ -284,6 +284,16 @@ pub(super) async fn put_identity(
     Ok(no_content())
 }
 
+/// `pendingInviters` for the auth routes: who sent pending shares to this user's address, whose
+/// devices send the invitation once the address is confirmed.
+pub(super) async fn pending_inviters(
+    db: &impl tokio_postgres::GenericClient,
+    user: Uuid,
+    discovery: bool,
+) -> Result<Vec<Uuid>, ApiError> {
+    pending::pending_inviters(db, user, discovery).await
+}
+
 /// GET /api/users?email=: someone to share with, by email (any case), never the caller.
 pub(super) async fn find_user(
     State(state): State<AppRef>,

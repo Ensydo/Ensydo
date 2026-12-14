@@ -158,18 +158,6 @@ fn credential(value: Option<&Value>) -> Result<(&Value, String), ApiError> {
     Ok((value, cred_id.to_owned()))
 }
 
-/// valibot's `base64()`: padded base64.
-fn base64(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return false;
-    }
-    let body = value.trim_end_matches('=');
-    let pad = value.len() - body.len();
-    let alphabet = |b: u8| b.is_ascii_alphanumeric() || b == b'+' || b == b'/';
-    body.bytes().all(alphabet) && pad <= 2 && (pad == 0 || body.len() % 4 == 4 - pad)
-}
-
 /// `PasskeySlotSchema` (protocol.ts): `{ nonce, ciphertext, labels? }`, other keys dropped.
 fn slot(value: &Value, what: &str) -> Result<Value, ApiError> {
     let Value::Object(slot) = value else {
@@ -183,7 +171,7 @@ fn slot(value: &Value, what: &str) -> Result<Value, ApiError> {
         if super::schema::js_len(text) > max {
             return Err(ApiError::Invalid(format!("{what}.{name}: Invalid length")));
         }
-        if !base64(text) {
+        if !super::checks::base64(text) {
             return Err(ApiError::Invalid(format!("{what}.{name}: Invalid Base64")));
         }
         out.insert(name.into(), Value::String(text.to_owned()));
