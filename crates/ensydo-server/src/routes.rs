@@ -10,11 +10,14 @@ use http::StatusCode;
 
 use crate::http::{Api, AppRef, BuildError};
 
+mod agents;
+mod api_keys;
 mod auth;
 mod changes;
 mod checks;
 mod links;
 mod me;
+pub mod params;
 pub mod schema;
 mod sharing;
 
@@ -40,6 +43,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/auth/logout", auth::logout)?
         .route("GET /api/me", me::me)
         .and_then(sharing_routes)
+        .and_then(agent_routes)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
@@ -81,6 +85,26 @@ fn sharing_routes(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/links/:id", links::state)?
         .route_with_limit("PUT /api/links/:id", 4096, links::put)?
         .route("DELETE /api/links/:id", links::delete)
+}
+
+/// routes/agents.ts and routes/api-keys.ts.
+fn agent_routes(api: Api) -> Result<Api, BuildError> {
+    api.route("GET /api/agents", agents::list)?
+        .route_with_limit("POST /api/agents", 4096, agents::create)?
+        .route("DELETE /api/agents/:id", agents::delete)?
+        .route("DELETE /api/agents/:id/sessions", agents::sign_out_all)?
+        .route(
+            "DELETE /api/agents/:id/sessions/:session",
+            agents::sign_out_one,
+        )?
+        .route_with_limit("PUT /api/agents/:id/feedback", 1024, agents::feedback)?
+        .route_with_limit("POST /api/agents/:id/pairing", 8192, agents::open_pairing)?
+        .route("DELETE /api/agents/:id/pairing", agents::close_pairing)?
+        .route_with_limit("POST /api/auth/agent", 1024, agents::login)?
+        .route("GET /api/api-keys", api_keys::list)?
+        .route_with_limit("POST /api/api-keys", 8192, api_keys::create)?
+        .route("DELETE /api/api-keys/:id", api_keys::delete)?
+        .route_with_limit("POST /api/auth/key", 1024, api_keys::login)
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when

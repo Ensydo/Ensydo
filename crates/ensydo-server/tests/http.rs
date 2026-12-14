@@ -128,8 +128,6 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
         .unwrap()
         .route("GET /api/sessions", whoami)
         .unwrap()
-        .route("GET /api/agents", whoami)
-        .unwrap()
         .route("POST /api/passkeys", whoami)
         .unwrap()
         .route("GET /api/admin/users", whoami)
@@ -368,7 +366,7 @@ with_db!(human_admin_and_recent_gates, async |url: String| {
             ..Who::default()
         })
         .await;
-    // human
+    // human (the real route: a person's agents)
     assert_eq!(w.get("/api/agents", Some(&person)).await.0, StatusCode::OK);
     assert_eq!(w.get("/api/agents", Some(&agent)).await, refused("agent"));
     assert_eq!(w.get("/api/agents", Some(&key)).await, refused("api_key"));
