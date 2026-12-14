@@ -128,6 +128,12 @@ The fixtures are written by TS, never by hand:
   then `pnpm format` (Prettier formats this one; the test compares values, not bytes). Kernel
   fixtures end in `.fixture.json`, which the secret scan skips (`.gitleaks.toml`): their keys are
   made up.
+- `ensydo-kernel/fixtures/pq.fixture.json`: `packages/core/src/rust-pq-fixtures.test.ts` keeps
+  X-Wing as @noble/post-quantum computes it (keygen, encapsulation with given randomness,
+  decapsulation), `crypto_box_beforenm` and `crypto_scalarmult_base`, and pq.ts's device links and
+  share boxes sealed from fixed random bytes; `tests/pq.rs` must compute and seal the same, and
+  open them. After changing pq.ts or upgrading @noble/post-quantum:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-pq`, then `pnpm format`.
 - `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
   random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After

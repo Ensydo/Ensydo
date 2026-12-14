@@ -41,6 +41,12 @@ sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 zeroize = "1.9.2"
 # Constant-time comparisons (sodium.memcmp).
 subtle = { version = "2.6.1", default-features = false }
+# X-Wing (draft-connolly-cfrg-xwing-kem-06: ML-KEM-768 + X25519), the post-quantum KEM of pq.ts, as
+# @noble/post-quantum 0.7.1's ml_kem768_x25519. `hazmat` for encapsulating with the shell's random
+# bytes (crates/AGENTS.md, "Deterministic").
+x-wing = { version = "0.1.1", features = ["hazmat", "zeroize"] }
+# HSalsa20 of crypto_box_beforenm (share box v2's static X25519 key, pq.ts).
+salsa20 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
 # Base64 of keys and ciphertexts (libsodium's ORIGINAL and URLSAFE_NO_PADDING), constant time.
 base64ct = { version = "1.8.3", features = ["alloc"] }
 # Hex of hashes (sodium.to_hex), constant time.
