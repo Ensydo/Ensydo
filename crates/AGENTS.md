@@ -231,7 +231,9 @@ there's none yet. That's the target for every port, from day one.
 
 - **Run it:** `ensydo-wasm/shim/run.sh [vitest args]` from anywhere, e.g.
   `run.sh sync/engine hlc` for some test files. It builds the WASM first; that needs
-  `wasm-bindgen-cli` at the version `Cargo.lock` pins (`build.sh` says which).
+  `wasm-bindgen-cli` at the version `Cargo.lock` pins (`build.sh` says which). `build.sh` drops the
+  WASM's `name` and `producers` sections, as the app ships it; `SHIM_NAMES=1` keeps them, for
+  function names in a trap's stack trace (`SHIM_NAMES=1 run.sh sync/engine`).
 - **The number:** `node crates/ensydo-wasm/shim/pass-share.ts` prints how many core tests pass on
   Rust, per file, and the unported functions that fail the most tests first. Test files of what
   stays TS (`shim/not-kernel/`, marked as in `ported/`, the reason in the README or the test
