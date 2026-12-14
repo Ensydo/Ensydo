@@ -161,6 +161,51 @@ describe('the shim', () => {
     expect((rb as PromiseRejectedResult).reason).toBe(failures[1]);
   });
 
+  it("hands an engine's replaced identity and identityEpoch to Rust, and back on restart", async () => {
+    // test-world.ts user({ old: true }) and its restart, as a test does them.
+    type Keys = { publicKey: string; secretKey: Uint8Array };
+    class Engine {
+      static async create() {
+        return new Engine();
+      }
+      async identity(): Promise<Keys> {
+        throw new Error('TS');
+      }
+      async identityEpoch() {
+        return 0;
+      }
+      async shareIdentity(): Promise<Keys> {
+        throw new Error('TS');
+      }
+    }
+    const Ported = port('sync/engine.ts', 'SyncEngine', Engine) as typeof Engine;
+    const transport = { pull: () => Promise.reject(new Error('offline')), push: () => 0 };
+    const create = Ported.create as unknown as (opts: object) => Promise<Engine>;
+    const masterKey = new Uint8Array(32).fill(7);
+    const engine = await create({
+      storage: new MemoryStorage(),
+      transport,
+      userId: 'u',
+      masterKey,
+    });
+    const own = await engine.identity();
+    const epoch = await engine.identityEpoch();
+    const old = { publicKey: 'b2xkIGtleQ==', secretKey: new Uint8Array(32).fill(1) };
+    engine.identity = async () => old;
+    engine.identityEpoch = async () => 1;
+    await Promise.resolve();
+    expect(await engine.identity()).toBe(old);
+    // What Rust works with itself: the given ones.
+    expect((await engine.shareIdentity()).publicKey).toBe(old.publicKey);
+    expect(await Ported.prototype.identityEpoch.call(engine)).toBe(1);
+    // restart(): the prototype's own again, in Rust too.
+    engine.identity = Ported.prototype.identity;
+    engine.identityEpoch = Ported.prototype.identityEpoch;
+    expect(await engine.identity()).toEqual(own);
+    expect((await engine.shareIdentity()).publicKey).toBe(own.publicKey);
+    expect(await engine.identityEpoch()).toBe(epoch);
+  });
+
   it("reads the core's host: a test's setHost moves the Rust clock too", () => {
     const Hlc = port('hlc.ts', 'Hlc', class {}) as new (device: string) => { now(): string };
     const restore = setHost({ now: () => 1000 });

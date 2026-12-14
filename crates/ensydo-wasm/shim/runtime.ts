@@ -56,6 +56,42 @@ wasm.installRejoinMoved(rejoinMoved);
 
 const ports = wasm as unknown as Record<string, unknown>;
 
+/**
+ * `test-world.ts` `user({ old: true })` makes an app from before the identity reset by replacing
+ * an engine's `identity` and `identityEpoch` with its own functions, and `restart` puts the
+ * prototype's back. The Rust engine reads its own identity and epoch, so an assignment reaches it
+ * here: its value goes to `giveIdentity`/`giveIdentityEpoch` (the prototype's own: back to the
+ * engine's), and reading the property gives the function assigned.
+ */
+function catchIdentityOverrides(proto: Record<string, unknown>) {
+  const given = new WeakMap<object, Record<string, unknown>>();
+  const give = { identity: 'giveIdentity', identityEpoch: 'giveIdentityEpoch' } as const;
+  for (const [name, method] of Object.entries(give)) {
+    const own = proto[name];
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      get(this: object) {
+        return given.get(this)?.[name] ?? own;
+      },
+      set(this: Record<string, (v: unknown) => void>, fn: unknown) {
+        const mine = { ...given.get(this) };
+        if (fn === own || fn === undefined) {
+          delete mine[name];
+          this[method]!(null);
+        } else {
+          mine[name] = fn;
+          // The test's own function, run once: what it gives is what the engine uses from now.
+          void Promise.resolve((fn as () => unknown)()).then((v) => this[method]!(v));
+        }
+        given.set(this, mine);
+      },
+    });
+  }
+}
+catchIdentityOverrides(
+  (ports.sync_engine__SyncEngine as { prototype: Record<string, unknown> }).prototype,
+);
+
 /** What an unported function or class throws when a test calls it. */
 export class NotPorted extends Error {
   constructor(module: string, name: string) {
@@ -87,6 +123,10 @@ function partly(module: string, name: string, ported: object, real: { prototype?
         if (typeof prop === 'string' && !(prop in o) && own.has(prop))
           return notPorted(module, `${name}.${prop}`);
         return Reflect.get(o, prop, o);
+      },
+      // On the instance itself, as `get` reads it (a setter then sees the same `this`).
+      set(o, prop, value) {
+        return Reflect.set(o, prop, value, o);
       },
     });
   const cls = ported as new (...a: unknown[]) => object;
