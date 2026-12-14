@@ -317,38 +317,51 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    // await argon2.hash('test-password-1', { type: argon2.argon2id }) in Node (argon2 0.45)
-    const NODE_HASH: &str = "$argon2id$v=19$m=65536,t=3,p=4$s0ZFvuve+sPpwmXIHlLN2A$n6wEgqrJcoLZWfHhAHCcnKLNbfp2u9FRu5io/wbN1j8";
+    /// `fixtures/argon2-node.json`: a hash made by Node, and the password it is of.
+    #[derive(serde::Deserialize)]
+    struct NodeVector {
+        password: String,
+        other: String,
+        hash: String,
+    }
+
+    fn node() -> NodeVector {
+        serde_json::from_str(include_str!("../fixtures/argon2-node.json")).unwrap()
+    }
 
     #[tokio::test]
     async fn verifies_a_hash_made_in_node() {
-        assert!(verify_password("test-password-1", NODE_HASH).await);
-        assert!(!verify_password("test-password-2", NODE_HASH).await);
-        assert!(!verify_password("x", "not a hash").await);
+        let NodeVector {
+            password,
+            other,
+            hash,
+        } = node();
+        assert!(verify_password(&password, &hash).await);
+        assert!(!verify_password(&other, &hash).await);
+        assert!(!verify_password(&password, &other).await);
         assert_eq!(
-            verify_login(NODE_HASH, "nope", Some("test-password-1")).await,
+            verify_login(&hash, &other, Some(&password)).await,
             LoginCheck::Old
         );
         assert_eq!(
-            verify_login(NODE_HASH, "test-password-1", Some("nope")).await,
+            verify_login(&hash, &password, Some(&other)).await,
             LoginCheck::Ok
         );
-        assert_eq!(verify_login(NODE_HASH, "a", None).await, LoginCheck::Wrong);
+        assert_eq!(verify_login(&hash, &other, None).await, LoginCheck::Wrong);
     }
 
     #[tokio::test]
     async fn hashes_as_node_does() {
-        let hash = hash_password("test-password-1").await.unwrap();
-        assert!(
-            hash.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"),
-            "{hash}"
-        );
+        let NodeVector { password, .. } = node();
+        let hash = hash_password(&password).await.unwrap();
+        let node_params = node().hash.rsplitn(3, '$').last().unwrap().to_owned();
+        assert!(hash.starts_with(&node_params), "{hash} vs {node_params}");
         // 16-byte salt and 32-byte hash, unpadded base64: 22 and 43 characters.
         let parts: Vec<&str> = hash.split('$').collect();
         assert_eq!(parts.get(4).map(|s| s.len()), Some(22));
         assert_eq!(parts.get(5).map(|s| s.len()), Some(43));
-        assert!(verify_password("test-password-1", &hash).await);
-        assert_ne!(hash, hash_password("test-password-1").await.unwrap());
+        assert!(verify_password(&password, &hash).await);
+        assert_ne!(hash, hash_password(&password).await.unwrap());
         let dummy = dummy_hash().await.unwrap();
         assert!(dummy.starts_with("$argon2id$"));
         assert_eq!(dummy, dummy_hash().await.unwrap());
