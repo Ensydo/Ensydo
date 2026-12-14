@@ -5,7 +5,8 @@ What GitHub Actions run on a pull request, on `main` and in a release. The rules
 [landing.md](landing.md); the release run's steps after the gates (draft, files, images, publish, migrations) are
 in [deploy/README.md](../deploy/README.md#releases). The workflows are in
 `.github/workflows/`: `ci.yml`, `nightly.yml`, `release.yml` and `android-unit.yml`; each one's
-header says what it runs and why.
+header says what it runs and why. `image.yml` (by hand) builds the app image of a branch without a
+pull request, as CI's `image` job does, for running that branch's server elsewhere.
 
 ## Pull requests and the merge queue
 
