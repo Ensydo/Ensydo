@@ -64,7 +64,17 @@ const firstLine = (s: string | undefined) =>
     .split('\n')
     .find((l) => l.trim()) ?? '';
 
-/** The page's errors in a trace zip: uncaught ones and console.error lines. */
+/**
+ * An uncaught error thrown only by a script the test put in (e2e/helpers.ts's init scripts run in
+ * every frame, also one that may not read localStorage): its stack has no frame but
+ * `<anonymous>`. Not the app's, and on the TS build too.
+ */
+const testsOwn = (stack: string | undefined) => {
+  const frames = (stack ?? '').split('\n').filter((l) => /^\s*at /.test(l));
+  return frames.length > 0 && frames.every((l) => /^\s*at (?:\S+ \()?<anonymous>[:)]/.test(l));
+};
+
+/** The page's errors in a trace zip: uncaught ones (not the test's own) and console.error lines. */
 export function traceErrors(lines: string): string[] {
   const out: string[] = [];
   for (const line of lines.split('\n')) {
@@ -74,7 +84,7 @@ export function traceErrors(lines: string): string[] {
       method?: string;
       messageType?: string;
       text?: string;
-      params?: { error?: { error?: { message?: string; name?: string } } };
+      params?: { error?: { error?: { message?: string; name?: string; stack?: string } } };
     };
     try {
       e = JSON.parse(line) as typeof e;
@@ -83,7 +93,8 @@ export function traceErrors(lines: string): string[] {
     }
     if (e.method === 'pageError') {
       const err = e.params?.error?.error;
-      if (err) out.push(firstLine(`${err.name ?? 'Error'}: ${err.message ?? ''}`));
+      if (err && !testsOwn(err.stack))
+        out.push(firstLine(`${err.name ?? 'Error'}: ${err.message ?? ''}`));
     } else if (e.type === 'console' && e.messageType === 'error' && e.text)
       out.push(firstLine(e.text));
   }
