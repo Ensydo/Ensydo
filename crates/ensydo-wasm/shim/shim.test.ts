@@ -124,7 +124,7 @@ describe('the shim', () => {
       get locked() {
         return true;
       }
-      kemIdentity() {
+      stillOnlyInTs() {
         return 1;
       }
     }
@@ -134,7 +134,7 @@ describe('the shim', () => {
     const engine = await create({ storage: new MemoryStorage(), transport, userId: 'u' });
     expect(engine).toBeInstanceOf(Ported);
     expect(engine.locked).toBe(true);
-    expect(() => engine.kemIdentity()).toThrow('sync/engine.ts SyncEngine.kemIdentity');
+    expect(() => engine.stillOnlyInTs()).toThrow('sync/engine.ts SyncEngine.stillOnlyInTs');
   });
 
   it("rejects with the storage's own error object, also with two failing at once", async () => {
