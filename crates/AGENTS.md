@@ -167,6 +167,12 @@ The fixtures are written by TS, never by hand:
   then `pnpm format` (Prettier formats this one; the test compares values, not bytes). Kernel
   fixtures end in `.fixture.json`, which the secret scan skips (`.gitleaks.toml`): their keys are
   made up.
+- `ensydo-kernel/fixtures/storage.fixture.json`: `packages/core/src/rust-storage-fixtures.test.ts`
+  runs sync/storage.ts's record helpers (`withStart`, `completedAtOf`, `isCold`, `isLater`,
+  `commentTaskOf`, `parentOf`) on the payload samples and items made to differ where they look;
+  `tests/storage.rs` must give the same. The web keeps the TS ones (the shim's SHELL: the storage
+  shell's, per row), the native stores the kernel's. After changing them:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-storage`, then `pnpm format`.
 - `ensydo-kernel/fixtures/pq.fixture.json`: `packages/core/src/rust-pq-fixtures.test.ts` keeps
   X-Wing as @noble/post-quantum computes it (keygen, encapsulation with given randomness,
   decapsulation), `crypto_box_beforenm` and `crypto_scalarmult_base`, and pq.ts's device links and

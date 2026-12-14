@@ -1,0 +1,1682 @@
+{
+  "cutoffs": [
+    "2026-12-01T00:00:00.000Z",
+    "2026-12-02T08:00:00.000Z",
+    "2026-12-02T08:00:00.001Z",
+    "2027-01-01T00:00:00.000Z"
+  ],
+  "cases": [
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "null"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e9",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "key",
+          "schema": 4,
+          "spaceId": "00000000-0000-4000-8000-000000000002",
+          "version": 3,
+          "key": "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=",
+          "t": "0000000010000dev1",
+          "from": "profile"
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"key\",\"schema\":4,\"spaceId\":\"00000000-0000-4000-8000-000000000002\",\"version\":3,\"key\":\"a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=\",\"t\":\"0000000010000dev1\",\"from\":\"profile\"}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ea",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "log",
+          "schema": 4,
+          "by": "00000000-0000-4000-8000-000000000032",
+          "entries": [
+            {
+              "at": 1765000000000,
+              "item": "00000000-0000-4000-8000-000000000065",
+              "k": "created",
+              "title": "Buy milk"
+            },
+            {
+              "at": 1765000000001.5,
+              "item": "00000000-0000-4000-8000-000000000065",
+              "k": "set",
+              "f": "priority",
+              "old": null,
+              "new": 2,
+              "via": "mcp",
+              "newer": {
+                "a": [1, "b"]
+              }
+            },
+            {
+              "at": 1765000000002,
+              "item": "00000000-0000-4000-8000-000000000002",
+              "on": "list",
+              "k": "movedOut",
+              "from": "00000000-0000-4000-8000-000000000003",
+              "to": "00000000-0000-4000-8000-000000000004"
+            }
+          ],
+          "t": "0000000020000dev1"
+        },
+        "seq": 2,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"log\",\"schema\":4,\"by\":\"00000000-0000-4000-8000-000000000032\",\"entries\":[{\"at\":1765000000000,\"item\":\"00000000-0000-4000-8000-000000000065\",\"k\":\"created\",\"title\":\"Buy milk\"},{\"at\":1765000000001.5,\"item\":\"00000000-0000-4000-8000-000000000065\",\"k\":\"set\",\"f\":\"priority\",\"old\":null,\"new\":2,\"via\":\"mcp\",\"newer\":{\"a\":[1,\"b\"]}},{\"at\":1765000000002,\"item\":\"00000000-0000-4000-8000-000000000002\",\"on\":\"list\",\"k\":\"movedOut\",\"from\":\"00000000-0000-4000-8000-000000000003\",\"to\":\"00000000-0000-4000-8000-000000000004\"}],\"t\":\"0000000020000dev1\"}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": true,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003eb",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "list",
+          "schema": 4,
+          "t": "0000000030000dev1",
+          "fields": {
+            "name": "Inbox",
+            "order": "a0"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"list\",\"schema\":4,\"t\":\"0000000030000dev1\",\"fields\":{\"name\":\"Inbox\",\"order\":\"a0\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ec",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "list",
+          "schema": 4,
+          "t": "0000000040000dev1",
+          "ts": {
+            "name": "0000000050000dev1",
+            "view": "0000000060000dev1"
+          },
+          "fields": {
+            "name": "Work",
+            "inbox": false,
+            "order": "a1",
+            "deletedAt": null,
+            "color": "blue",
+            "tint": null,
+            "icon": "emoji:🚀",
+            "layout": "board",
+            "archivedAt": "2026-12-01T10:00:00.000Z",
+            "parent": "00000000-0000-4000-8000-000000000007",
+            "kind": "list",
+            "view": {
+              "group": "section",
+              "sort": "manual",
+              "dir": "asc",
+              "inner": "sections",
+              "done": "hidden",
+              "card": ["date", "people"],
+              "cards": true,
+              "lines": 0,
+              "notes": false,
+              "overdue": "bottom",
+              "zoom": 2
+            },
+            "description": "Notes with \"quotes\", \\, \u0001\b\f\t,   and 😀",
+            "idKey": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+            "forRoutine": true,
+            "later": "kept, after the known fields"
+          }
+        },
+        "seq": 4,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"list\",\"schema\":4,\"t\":\"0000000040000dev1\",\"ts\":{\"name\":\"0000000050000dev1\",\"view\":\"0000000060000dev1\"},\"fields\":{\"name\":\"Work\",\"inbox\":false,\"order\":\"a1\",\"deletedAt\":null,\"color\":\"blue\",\"tint\":null,\"icon\":\"emoji:🚀\",\"layout\":\"board\",\"archivedAt\":\"2026-12-01T10:00:00.000Z\",\"parent\":\"00000000-0000-4000-8000-000000000007\",\"kind\":\"list\",\"view\":{\"group\":\"section\",\"sort\":\"manual\",\"dir\":\"asc\",\"inner\":\"sections\",\"done\":\"hidden\",\"card\":[\"date\",\"people\"],\"cards\":true,\"lines\":0,\"notes\":false,\"overdue\":\"bottom\",\"zoom\":2},\"description\":\"Notes with \\\"quotes\\\", \\\\, \\u0001\\b\\f\\t,   and 😀\",\"idKey\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=\",\"forRoutine\":true,\"later\":\"kept, after the known fields\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ed",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "0000000070000dev1",
+          "fields": {
+            "title": "",
+            "order": "a0"
+          }
+        },
+        "seq": 5,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"0000000070000dev1\",\"fields\":{\"title\":\"\",\"order\":\"a0\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ee",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "0000000080000dev1",
+          "ts": {
+            "title": "0000000090000dev1",
+            "checklist": "00000000a0000dev1"
+          },
+          "fields": {
+            "kind": "task",
+            "title": "Ship it",
+            "body": "# Plan\n\n- one\n- two",
+            "completedAt": "2026-12-02T08:00:00.000Z",
+            "order": "a0V",
+            "deletedAt": null,
+            "start": {
+              "date": "2026-12-03",
+              "time": "09:30",
+              "zone": "kept"
+            },
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            },
+            "reminders": [-30, 0, 540],
+            "snoozedUntil": null,
+            "repeat": {
+              "freq": "monthly",
+              "interval": 1,
+              "days": [1, 3],
+              "from": "done",
+              "day": 31,
+              "last": true
+            },
+            "repeatEnd": {
+              "until": "2027-12-31",
+              "left": 5,
+              "paused": false
+            },
+            "priority": 3,
+            "section": "00000000-0000-4000-8000-00000000001e",
+            "parent": null,
+            "tags": ["home", "ünïcödé"],
+            "checklistMode": true,
+            "checklist": {
+              "b": {
+                "t": "00000000b0000dev1",
+                "fields": {
+                  "text": "second",
+                  "done": null,
+                  "order": "a1"
+                },
+                "by": "kept"
+              },
+              "a": {
+                "t": "00000000c0000dev1",
+                "ts": {
+                  "done": "00000000d0000dev1"
+                },
+                "fields": {
+                  "text": "first",
+                  "done": "2026-12-02T08:00:00.000Z",
+                  "order": "a0",
+                  "deletedAt": null,
+                  "colour": "kept"
+                }
+              }
+            },
+            "pinnedAt": "2026-12-01T00:00:00.000Z",
+            "assignee": "00000000-0000-4000-8000-000000000032",
+            "deadline": {
+              "date": "2026-12-24",
+              "time": null
+            },
+            "deadlineReminders": [-1440],
+            "someday": false,
+            "duration": 90,
+            "evening": true,
+            "attachments": {
+              "00000000-0000-4000-8000-000000000028": {
+                "t": "00000000e0000dev1",
+                "fields": {
+                  "name": "plan.pdf",
+                  "type": "application/pdf",
+                  "size": 123456,
+                  "key": "ZmlsZWtleQ==",
+                  "addedAt": "2026-12-01T00:00:00.000Z",
+                  "deletedAt": null,
+                  "text": "Plan",
+                  "textV": 2
+                }
+              }
+            },
+            "createdBy": "00000000-0000-4000-8000-000000000032",
+            "assignedBy": null,
+            "completedBy": "00000000-0000-4000-8000-000000000033",
+            "cancelled": false,
+            "occurrence": 4,
+            "formerIds": [
+              "00000000-0000-4000-8000-00000000003c",
+              "00000000-0000-4000-8000-00000000003d"
+            ],
+            "estimate": {
+              "minutes": 30
+            }
+          }
+        },
+        "seq": 6,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"0000000080000dev1\",\"fields\":{\"kind\":\"task\",\"title\":\"Ship it\",\"body\":\"# Plan\\n\\n- one\\n- two\",\"completedAt\":\"2026-12-02T08:00:00.000Z\",\"order\":\"a0V\",\"deletedAt\":null,\"start\":{\"date\":\"2026-12-03\",\"time\":\"09:30\",\"zone\":\"kept\"},\"reminders\":[-30,0,540],\"snoozedUntil\":null,\"repeat\":{\"freq\":\"monthly\",\"interval\":1,\"days\":[1,3],\"from\":\"done\",\"day\":31,\"last\":true},\"repeatEnd\":{\"until\":\"2027-12-31\",\"left\":5,\"paused\":false},\"priority\":3,\"section\":\"00000000-0000-4000-8000-00000000001e\",\"parent\":null,\"tags\":[\"home\",\"ünïcödé\"],\"checklistMode\":true,\"checklist\":{\"b\":{\"t\":\"00000000b0000dev1\",\"fields\":{\"text\":\"second\",\"done\":null,\"order\":\"a1\"}},\"a\":{\"t\":\"00000000c0000dev1\",\"ts\":{\"done\":\"00000000d0000dev1\"},\"fields\":{\"text\":\"first\",\"done\":\"2026-12-02T08:00:00.000Z\",\"order\":\"a0\",\"deletedAt\":null,\"colour\":\"kept\"}}},\"pinnedAt\":\"2026-12-01T00:00:00.000Z\",\"assignee\":\"00000000-0000-4000-8000-000000000032\",\"deadline\":{\"date\":\"2026-12-24\",\"time\":null},\"deadlineReminders\":[-1440],\"someday\":false,\"duration\":90,\"evening\":true,\"attachments\":{\"00000000-0000-4000-8000-000000000028\":{\"t\":\"00000000e0000dev1\",\"fields\":{\"name\":\"plan.pdf\",\"type\":\"application/pdf\",\"size\":123456,\"key\":\"ZmlsZWtleQ==\",\"addedAt\":\"2026-12-01T00:00:00.000Z\",\"deletedAt\":null,\"text\":\"Plan\",\"textV\":2}}},\"createdBy\":\"00000000-0000-4000-8000-000000000032\",\"assignedBy\":null,\"completedBy\":\"00000000-0000-4000-8000-000000000033\",\"cancelled\":false,\"occurrence\":4,\"formerIds\":[\"00000000-0000-4000-8000-00000000003c\",\"00000000-0000-4000-8000-00000000003d\"],\"estimate\":{\"minutes\":30}},\"ts\":{\"title\":\"0000000090000dev1\"}}"
+      },
+      "completedAtOf": "2026-12-02T08:00:00.000Z",
+      "isCold": [false, false, true, true],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ef",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "section",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "name": "Backlog",
+            "order": "a0"
+          }
+        },
+        "seq": 7,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"section\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"name\":\"Backlog\",\"order\":\"a0\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f0",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "section",
+          "schema": 4,
+          "t": "00000000l0000dev1",
+          "ts": {
+            "name": "00000000m0000dev1"
+          },
+          "fields": {
+            "name": "Doing",
+            "order": "a1",
+            "deletedAt": null,
+            "later": [
+              1,
+              {
+                "a": 2
+              }
+            ]
+          }
+        },
+        "seq": 8,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"section\",\"schema\":4,\"t\":\"00000000l0000dev1\",\"ts\":{\"name\":\"00000000m0000dev1\"},\"fields\":{\"name\":\"Doing\",\"order\":\"a1\",\"deletedAt\":null,\"later\":[1,{\"a\":2}]}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f1",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "settings",
+          "schema": 4,
+          "t": "00000000n0000dev1",
+          "fields": {}
+        },
+        "seq": 9,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"settings\",\"schema\":4,\"t\":\"00000000n0000dev1\",\"fields\":{}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f2",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "settings",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "ts": {
+            "accent": "00000000p0000dev1"
+          },
+          "fields": {
+            "accent": null,
+            "tagColors": {
+              "work": "blue",
+              "home": "green"
+            },
+            "timeFormat": "24",
+            "dateFormat": "ymd",
+            "weekStart": "sun",
+            "showCounts": true,
+            "showProgress": false,
+            "swipeRight": "complete",
+            "swipeLeft": "menu",
+            "showDone": true,
+            "doneSection": false,
+            "notifyAssigned": true,
+            "notifyComments": false,
+            "notifyCompleted": true,
+            "notifyAll": false,
+            "notifyOwnDevices": true,
+            "linkTitles": false,
+            "defaultReminder": -30,
+            "overdueNudge": "weekdays",
+            "overdueNudgeTime": "09:30",
+            "streakReminder": "on",
+            "streakReminderTime": "18:00",
+            "ownAvatar": "data:image/webp;base64,AAAA",
+            "providerAvatar": null,
+            "detailActions": ["tags", "date"],
+            "tips": true,
+            "tipsSeen": {
+              "swipe": "2026-12-01T00:00:00.000Z"
+            },
+            "showcases": {
+              "00000000-0000-4000-8000-000000000046": {
+                "filter": "00000000-0000-4000-8000-000000000047",
+                "extra": 1
+              },
+              "00000000-0000-4000-8000-000000000048": {
+                "filter": null
+              }
+            },
+            "calendarHidden": ["list:00000000-0000-4000-8000-000000000046", "deadlines"],
+            "planHours": [
+              null,
+              {
+                "from": "08:00",
+                "to": "17:30",
+                "extra": true
+              },
+              {
+                "from": "09:00",
+                "to": "24:00"
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "habitsHidden": ["mine"],
+            "supportPrompts": false,
+            "askReports": true,
+            "alwaysReports": false,
+            "lightBackground": "paper",
+            "darkBackground": "ash",
+            "started": {
+              "done": {
+                "sync": "2026-12-01T00:00:00.000Z"
+              },
+              "skipped": {},
+              "hidden": null,
+              "more": [1]
+            },
+            "later": "kept"
+          }
+        },
+        "seq": 10,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"settings\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"ts\":{\"accent\":\"00000000p0000dev1\"},\"fields\":{\"accent\":null,\"tagColors\":{\"work\":\"blue\",\"home\":\"green\"},\"timeFormat\":\"24\",\"dateFormat\":\"ymd\",\"weekStart\":\"sun\",\"showCounts\":true,\"showProgress\":false,\"swipeRight\":\"complete\",\"swipeLeft\":\"menu\",\"showDone\":true,\"doneSection\":false,\"notifyAssigned\":true,\"notifyComments\":false,\"notifyCompleted\":true,\"notifyAll\":false,\"notifyOwnDevices\":true,\"linkTitles\":false,\"defaultReminder\":-30,\"overdueNudge\":\"weekdays\",\"overdueNudgeTime\":\"09:30\",\"streakReminder\":\"on\",\"streakReminderTime\":\"18:00\",\"ownAvatar\":\"data:image/webp;base64,AAAA\",\"providerAvatar\":null,\"detailActions\":[\"tags\",\"date\"],\"tips\":true,\"tipsSeen\":{\"swipe\":\"2026-12-01T00:00:00.000Z\"},\"showcases\":{\"00000000-0000-4000-8000-000000000046\":{\"filter\":\"00000000-0000-4000-8000-000000000047\",\"extra\":1},\"00000000-0000-4000-8000-000000000048\":{\"filter\":null}},\"calendarHidden\":[\"list:00000000-0000-4000-8000-000000000046\",\"deadlines\"],\"planHours\":[null,{\"from\":\"08:00\",\"to\":\"17:30\",\"extra\":true},{\"from\":\"09:00\",\"to\":\"24:00\"},null,null,null,null],\"habitsHidden\":[\"mine\"],\"supportPrompts\":false,\"askReports\":true,\"alwaysReports\":false,\"lightBackground\":\"paper\",\"darkBackground\":\"ash\",\"started\":{\"done\":{\"sync\":\"2026-12-01T00:00:00.000Z\"},\"skipped\":{},\"hidden\":null,\"more\":[1]},\"later\":\"kept\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f3",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "settings",
+          "schema": 4,
+          "t": "00000000q0000dev1",
+          "fields": {
+            "accent": "red",
+            "defaultReminder": null,
+            "ownAvatar": null,
+            "started": {
+              "done": {},
+              "skipped": {},
+              "hidden": "2026-12-02T00:00:00.000Z"
+            }
+          }
+        },
+        "seq": 11,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"settings\",\"schema\":4,\"t\":\"00000000q0000dev1\",\"fields\":{\"accent\":\"red\",\"defaultReminder\":null,\"ownAvatar\":null,\"started\":{\"done\":{},\"skipped\":{},\"hidden\":\"2026-12-02T00:00:00.000Z\"}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f4",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habit",
+          "schema": 4,
+          "t": "00000000r0000dev1",
+          "fields": {
+            "name": "Read",
+            "goal": {
+              "per": "day",
+              "count": 1
+            },
+            "order": "a0",
+            "startDate": "2026-01-01"
+          }
+        },
+        "seq": 12,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habit\",\"schema\":4,\"t\":\"00000000r0000dev1\",\"fields\":{\"name\":\"Read\",\"goal\":{\"per\":\"day\",\"count\":1},\"order\":\"a0\",\"startDate\":\"2026-01-01\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f5",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habit",
+          "schema": 4,
+          "t": "00000000s0000dev1",
+          "ts": {
+            "goal": "00000000t0000dev1"
+          },
+          "fields": {
+            "name": "Run",
+            "description": "Three times a *week*",
+            "icon": "emoji:🏃",
+            "color": null,
+            "goal": {
+              "per": "week",
+              "count": 3,
+              "days": [1, 3, 5],
+              "extra": 1
+            },
+            "reminders": ["07:30", "19:00"],
+            "order": "a1",
+            "category": null,
+            "startDate": "2026-01-05",
+            "archivedAt": "2026-12-01T00:00:00.000Z",
+            "deletedAt": null,
+            "checkins": {
+              "2026-12-01": {
+                "t": "00000000u0000dev1",
+                "fields": {
+                  "count": 2,
+                  "skipped": false,
+                  "for": "00000000-0000-4000-8000-000000000032",
+                  "x": 1
+                }
+              },
+              "2026-12-02": {
+                "t": "00000000v0000dev1",
+                "ts": {
+                  "skipped": "00000000w0000dev1"
+                },
+                "fields": {
+                  "skipped": true,
+                  "for": null
+                }
+              }
+            },
+            "mode": "each",
+            "joined": {
+              "00000000-0000-4000-8000-000000000032": {
+                "t": "00000000x0000dev1",
+                "fields": {
+                  "on": true,
+                  "x": 1
+                }
+              },
+              "00000000-0000-4000-8000-000000000033": {
+                "t": "00000000y0000dev1",
+                "fields": {
+                  "on": false
+                }
+              }
+            },
+            "kind": "chore",
+            "often": {
+              "type": "times",
+              "per": "week",
+              "count": 3,
+              "days": [1, 2],
+              "n": 2,
+              "unit": "day",
+              "from": "done",
+              "x": 1
+            },
+            "amount": {
+              "target": 2000,
+              "unit": "ml",
+              "step": 250,
+              "x": 1
+            },
+            "who": {
+              "mode": "turns",
+              "members": [
+                "00000000-0000-4000-8000-000000000032",
+                "00000000-0000-4000-8000-000000000033"
+              ],
+              "person": null,
+              "x": 1
+            },
+            "createdBy": "00000000-0000-4000-8000-000000000032",
+            "later": "kept"
+          }
+        },
+        "seq": 13,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habit\",\"schema\":4,\"t\":\"00000000s0000dev1\",\"ts\":{\"goal\":\"00000000t0000dev1\"},\"fields\":{\"name\":\"Run\",\"description\":\"Three times a *week*\",\"icon\":\"emoji:🏃\",\"color\":null,\"goal\":{\"per\":\"week\",\"count\":3,\"days\":[1,3,5],\"extra\":1},\"reminders\":[\"07:30\",\"19:00\"],\"order\":\"a1\",\"category\":null,\"startDate\":\"2026-01-05\",\"archivedAt\":\"2026-12-01T00:00:00.000Z\",\"deletedAt\":null,\"checkins\":{\"2026-12-01\":{\"t\":\"00000000u0000dev1\",\"fields\":{\"count\":2,\"skipped\":false,\"for\":\"00000000-0000-4000-8000-000000000032\",\"x\":1}},\"2026-12-02\":{\"t\":\"00000000v0000dev1\",\"ts\":{\"skipped\":\"00000000w0000dev1\"},\"fields\":{\"skipped\":true,\"for\":null}}},\"mode\":\"each\",\"joined\":{\"00000000-0000-4000-8000-000000000032\":{\"t\":\"00000000x0000dev1\",\"fields\":{\"on\":true,\"x\":1}},\"00000000-0000-4000-8000-000000000033\":{\"t\":\"00000000y0000dev1\",\"fields\":{\"on\":false}}},\"kind\":\"chore\",\"often\":{\"type\":\"times\",\"per\":\"week\",\"count\":3,\"days\":[1,2],\"n\":2,\"unit\":\"day\",\"from\":\"done\",\"x\":1},\"amount\":{\"target\":2000,\"unit\":\"ml\",\"step\":250,\"x\":1},\"who\":{\"mode\":\"turns\",\"members\":[\"00000000-0000-4000-8000-000000000032\",\"00000000-0000-4000-8000-000000000033\"],\"person\":null,\"x\":1},\"createdBy\":\"00000000-0000-4000-8000-000000000032\",\"later\":\"kept\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f6",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habit",
+          "schema": 4,
+          "t": "00000000z0000dev1",
+          "fields": {
+            "name": "Water",
+            "icon": "lucide:droplet",
+            "goal": {
+              "per": "day",
+              "count": 8
+            },
+            "order": "a2",
+            "category": "00000000-0000-4000-8000-000000000050",
+            "startDate": "2026-02-01",
+            "mode": "together",
+            "often": {
+              "type": "every"
+            },
+            "amount": null,
+            "who": {
+              "mode": "one",
+              "person": "00000000-0000-4000-8000-000000000034"
+            },
+            "createdBy": null
+          }
+        },
+        "seq": 14,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habit\",\"schema\":4,\"t\":\"00000000z0000dev1\",\"fields\":{\"name\":\"Water\",\"icon\":\"lucide:droplet\",\"goal\":{\"per\":\"day\",\"count\":8},\"order\":\"a2\",\"category\":\"00000000-0000-4000-8000-000000000050\",\"startDate\":\"2026-02-01\",\"mode\":\"together\",\"often\":{\"type\":\"every\"},\"amount\":null,\"who\":{\"mode\":\"one\",\"person\":\"00000000-0000-4000-8000-000000000034\"},\"createdBy\":null}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f7",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitLog",
+          "schema": 4,
+          "t": "0000000100000dev1",
+          "fields": {
+            "habit": "00000000-0000-4000-8000-00000000005a",
+            "user": "00000000-0000-4000-8000-000000000032",
+            "year": 2026
+          }
+        },
+        "seq": 15,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitLog\",\"schema\":4,\"t\":\"0000000100000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\",\"user\":\"00000000-0000-4000-8000-000000000032\",\"year\":2026}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitLog",
+          "schema": 4,
+          "t": "0000000110000dev1",
+          "fields": {
+            "habit": "00000000-0000-4000-8000-00000000005a",
+            "user": "00000000-0000-4000-8000-000000000032",
+            "year": 2026,
+            "days": {
+              "2026-03-04": {
+                "t": "0000000120000dev1",
+                "fields": {
+                  "count": 12,
+                  "skipped": true,
+                  "for": "00000000-0000-4000-8000-000000000033",
+                  "more": 1
+                }
+              },
+              "2026-03-05": {
+                "t": "0000000130000dev1",
+                "fields": {}
+              }
+            },
+            "later": 1
+          }
+        },
+        "seq": 16,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitLog\",\"schema\":4,\"t\":\"0000000110000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\",\"user\":\"00000000-0000-4000-8000-000000000032\",\"year\":2026,\"days\":{\"2026-03-04\":{\"t\":\"0000000120000dev1\",\"fields\":{\"count\":12,\"skipped\":true,\"for\":\"00000000-0000-4000-8000-000000000033\",\"more\":1}},\"2026-03-05\":{\"t\":\"0000000130000dev1\",\"fields\":{}}},\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003f9",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitPrefs",
+          "schema": 4,
+          "t": "0000000140000dev1",
+          "fields": {
+            "habit": "00000000-0000-4000-8000-00000000005a"
+          }
+        },
+        "seq": 17,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitPrefs\",\"schema\":4,\"t\":\"0000000140000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003fa",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitPrefs",
+          "schema": 4,
+          "t": "0000000150000dev1",
+          "fields": {
+            "habit": "00000000-0000-4000-8000-00000000005a",
+            "reminders": ["08:00"],
+            "order": "a5",
+            "category": null,
+            "archivedAt": null,
+            "later": 1
+          }
+        },
+        "seq": 18,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitPrefs\",\"schema\":4,\"t\":\"0000000150000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\",\"reminders\":[\"08:00\"],\"order\":\"a5\",\"category\":null,\"archivedAt\":null,\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003fb",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitCategory",
+          "schema": 4,
+          "t": "0000000160000dev1",
+          "fields": {
+            "name": "Morning",
+            "order": "a0"
+          }
+        },
+        "seq": 19,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitCategory\",\"schema\":4,\"t\":\"0000000160000dev1\",\"fields\":{\"name\":\"Morning\",\"order\":\"a0\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003fc",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "habitCategory",
+          "schema": 4,
+          "t": "0000000170000dev1",
+          "fields": {
+            "name": "Evening",
+            "order": "a1",
+            "deletedAt": "2026-12-01T00:00:00.000Z",
+            "later": 1
+          }
+        },
+        "seq": 20,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"habitCategory\",\"schema\":4,\"t\":\"0000000170000dev1\",\"fields\":{\"name\":\"Evening\",\"order\":\"a1\",\"deletedAt\":\"2026-12-01T00:00:00.000Z\",\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003fd",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "calendar",
+          "schema": 4,
+          "t": "0000000180000dev1",
+          "fields": {
+            "name": "Holidays",
+            "color": "blue",
+            "source": {
+              "kind": "ics",
+              "url": "https://example.com/a.ics"
+            },
+            "inToday": false,
+            "order": "a0"
+          }
+        },
+        "seq": 21,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"calendar\",\"schema\":4,\"t\":\"0000000180000dev1\",\"fields\":{\"name\":\"Holidays\",\"color\":\"blue\",\"source\":{\"kind\":\"ics\",\"url\":\"https://example.com/a.ics\"},\"inToday\":false,\"order\":\"a0\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003fe",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "calendar",
+          "schema": 4,
+          "t": "0000000190000dev1",
+          "fields": {
+            "name": "Team",
+            "color": "red",
+            "source": {
+              "kind": "ics",
+              "url": "https://example.com/team.ics?token=x",
+              "extra": [1]
+            },
+            "hidden": true,
+            "inToday": true,
+            "notify": "alarms",
+            "notifyAllDay": false,
+            "viaServer": true,
+            "order": "a1",
+            "deletedAt": null,
+            "later": 1
+          }
+        },
+        "seq": 22,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"calendar\",\"schema\":4,\"t\":\"0000000190000dev1\",\"fields\":{\"name\":\"Team\",\"color\":\"red\",\"source\":{\"kind\":\"ics\",\"url\":\"https://example.com/team.ics?token=x\",\"extra\":[1]},\"hidden\":true,\"inToday\":true,\"notify\":\"alarms\",\"notifyAllDay\":false,\"viaServer\":true,\"order\":\"a1\",\"deletedAt\":null,\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003ff",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "filter",
+          "schema": 4,
+          "t": "00000001a0000dev1",
+          "fields": {
+            "name": "All",
+            "order": "a0",
+            "rules": {}
+          }
+        },
+        "seq": 23,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"filter\",\"schema\":4,\"t\":\"00000001a0000dev1\",\"fields\":{\"name\":\"All\",\"order\":\"a0\",\"rules\":{}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000400",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "filter",
+          "schema": 4,
+          "t": "00000001b0000dev1",
+          "fields": {
+            "name": "Urgent",
+            "icon": null,
+            "order": "a1",
+            "rules": {
+              "tags": ["work", "ünï"],
+              "tagsAll": true,
+              "lists": [
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002"
+              ],
+              "priorities": [0, 3],
+              "assignees": ["me", "none", "00000000-0000-4000-8000-000000000032"],
+              "start": ["overdue", "today", "tomorrow", "next7"],
+              "deadline": ["later", "any", "none"],
+              "status": "wontdo",
+              "newer": {
+                "a": 1
+              }
+            },
+            "description": "Notes",
+            "deletedAt": null,
+            "later": 1
+          }
+        },
+        "seq": 24,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"filter\",\"schema\":4,\"t\":\"00000001b0000dev1\",\"fields\":{\"name\":\"Urgent\",\"icon\":null,\"order\":\"a1\",\"rules\":{\"tags\":[\"work\",\"ünï\"],\"tagsAll\":true,\"lists\":[\"00000000-0000-4000-8000-000000000001\",\"00000000-0000-4000-8000-000000000002\"],\"priorities\":[0,3],\"assignees\":[\"me\",\"none\",\"00000000-0000-4000-8000-000000000032\"],\"start\":[\"overdue\",\"today\",\"tomorrow\",\"next7\"],\"deadline\":[\"later\",\"any\",\"none\"],\"status\":\"wontdo\",\"newer\":{\"a\":1}},\"description\":\"Notes\",\"deletedAt\":null,\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000401",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000001c0000dev1",
+          "fields": {
+            "name": "Trip",
+            "order": "a0",
+            "content": {
+              "base": "2026-12-01",
+              "sections": [],
+              "tasks": []
+            }
+          }
+        },
+        "seq": 25,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000001c0000dev1\",\"fields\":{\"name\":\"Trip\",\"order\":\"a0\",\"content\":{\"base\":\"2026-12-01\",\"sections\":[],\"tasks\":[]}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000402",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000001d0000dev1",
+          "fields": {
+            "name": "Launch",
+            "icon": "emoji:🚀",
+            "order": "a1",
+            "content": {
+              "base": "2026-12-01",
+              "color": "blue",
+              "tint": null,
+              "layout": "board",
+              "view": {
+                "group": "section",
+                "sort": "due",
+                "dir": "desc",
+                "lines": 2,
+                "zoom": 1
+              },
+              "description": "Steps",
+              "sections": [
+                {
+                  "id": "one",
+                  "name": "Prep",
+                  "order": "a0",
+                  "more": 1
+                }
+              ],
+              "tasks": [
+                {
+                  "id": "two",
+                  "fields": {
+                    "title": "Pack",
+                    "order": "a0",
+                    "start": {
+                      "date": "2026-12-02",
+                      "time": null
+                    },
+                    "priority": 2,
+                    "section": "one",
+                    "later": 1
+                  },
+                  "more": 1
+                }
+              ],
+              "extra": 1
+            },
+            "deletedAt": null,
+            "later": 1
+          }
+        },
+        "seq": 26,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000001d0000dev1\",\"fields\":{\"name\":\"Launch\",\"icon\":\"emoji:🚀\",\"order\":\"a1\",\"content\":{\"base\":\"2026-12-01\",\"color\":\"blue\",\"tint\":null,\"layout\":\"board\",\"view\":{\"group\":\"section\",\"sort\":\"due\",\"dir\":\"desc\",\"lines\":2,\"zoom\":1},\"description\":\"Steps\",\"sections\":[{\"id\":\"one\",\"name\":\"Prep\",\"order\":\"a0\",\"more\":1}],\"tasks\":[{\"id\":\"two\",\"fields\":{\"title\":\"Pack\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-02\",\"time\":null},\"priority\":2,\"section\":\"one\",\"later\":1},\"more\":1}],\"extra\":1},\"deletedAt\":null,\"later\":1}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000403",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": {
+              "date": "2026-12-03",
+              "time": null
+            },
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 27,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null},\"due\":{\"date\":\"2026-12-03\",\"time\":null}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000404",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "ts": {
+            "start": "00000000l0000dev1",
+            "due": "00000000l0000dev1"
+          },
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": {
+              "date": "2026-12-03",
+              "time": null
+            },
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 28,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"ts\":{\"start\":\"00000000l0000dev1\",\"due\":\"00000000l0000dev1\"},\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null},\"due\":{\"date\":\"2026-12-03\",\"time\":null}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000405",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "ts": {
+            "start": "00000000l0000dev1",
+            "due": "00000000m0000dev1"
+          },
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": {
+              "date": "2026-12-03",
+              "time": null
+            },
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 29,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null}},\"ts\":{\"start\":\"00000000m0000dev1\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000406",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": {
+              "date": "2026-12-03",
+              "time": null
+            },
+            "due": {
+              "date": "2026-12-04",
+              "time": "10:00"
+            }
+          }
+        },
+        "seq": 30,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000407",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 31,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null}}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000408",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "ts": {
+            "due": "00000000n0000dev1"
+          },
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 32,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":{\"date\":\"2026-12-03\",\"time\":null}},\"ts\":{\"start\":\"00000000n0000dev1\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000409",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "start": null,
+            "due": {
+              "date": "2026-12-03",
+              "time": null
+            }
+          }
+        },
+        "seq": 33,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"start\":null}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040a",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "completedAt": "2026-12-02T08:00:00.000Z"
+          }
+        },
+        "seq": 34,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"completedAt\":\"2026-12-02T08:00:00.000Z\"}}"
+      },
+      "completedAtOf": "2026-12-02T08:00:00.000Z",
+      "isCold": [false, false, true, true],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040b",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "completedAt": "2026-11-30T23:59:59.999Z",
+            "parent": "00000000-0000-4000-8000-000000000007"
+          }
+        },
+        "seq": 35,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"completedAt\":\"2026-11-30T23:59:59.999Z\",\"parent\":\"00000000-0000-4000-8000-000000000007\"}}"
+      },
+      "completedAtOf": "2026-11-30T23:59:59.999Z",
+      "isCold": [true, true, true, true],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": "00000000-0000-4000-8000-000000000007"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040c",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "completedAt": null,
+            "parent": null
+          }
+        },
+        "seq": 36,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"completedAt\":null,\"parent\":null}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040d",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "completedAt": 1765000000000,
+            "parent": 7
+          }
+        },
+        "seq": 37,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"completedAt\":1765000000000,\"parent\":7}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040e",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "completedAt": "",
+            "parent": ""
+          }
+        },
+        "seq": 38,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"completedAt\":\"\",\"parent\":\"\"}}"
+      },
+      "completedAtOf": "",
+      "isCold": [true, true, true, true],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": ""
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-00000000040f",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "comment",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "item": "00000000-0000-4000-8000-000000000009",
+            "text": "hi"
+          }
+        },
+        "seq": 39,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"comment\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"item\":\"00000000-0000-4000-8000-000000000009\",\"text\":\"hi\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": true,
+      "commentTaskOf": "00000000-0000-4000-8000-000000000009",
+      "parentOf": null
+    }
+  ]
+}
