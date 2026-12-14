@@ -29,6 +29,7 @@ pub mod members;
 pub mod merge;
 pub mod moved;
 pub mod order;
+pub mod pq;
 pub mod quickadd;
 pub mod random;
 pub mod record_crypto;

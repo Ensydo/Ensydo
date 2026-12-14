@@ -3,8 +3,8 @@
 //! IDs. Fixtures: `fixtures/keys.fixture.json` (written by `packages/core/src/rust-kernel-fixtures.test.ts`);
 //! the TS tests are `keys.test.ts`.
 //!
-//! Not here: the post-quantum parts (X-Wing: device links, `sealForUser`, `deriveKemIdentity`,
-//! `pq.ts`), which keys.ts only loads and forwards to; they're the sharing port's.
+//! The post-quantum parts keys.ts loads and forwards to (X-Wing: device links, `sealForUser`,
+//! `deriveKemIdentity`) are in [`crate::pq`], as `pq.ts`.
 
 use ensydo_types::js::{Num, True};
 use ensydo_types::keys::{
@@ -55,6 +55,12 @@ pub enum KeyError {
     /// `WrongApiKeyError`.
     #[error("This isn't an API key of this account (any more)")]
     WrongApiKey,
+    /// `WrongDeviceLinkError` (pq.ts's device links).
+    #[error("This code didn't come from this account's other device")]
+    WrongDeviceLink,
+    /// `WrongSenderError` (pq.ts's share boxes).
+    #[error("This wasn't sent with the sender's key, or was changed on the way")]
+    WrongSender,
     /// What TS throws from libsodium or valibot: a malformed blob, base64 or key length.
     #[error("{0}")]
     Invalid(String),
@@ -71,6 +77,8 @@ impl KeyError {
             KeyError::KdfMemory => "KdfMemoryError",
             KeyError::WrongAgentCode => "WrongAgentCodeError",
             KeyError::WrongApiKey => "WrongApiKeyError",
+            KeyError::WrongDeviceLink => "WrongDeviceLinkError",
+            KeyError::WrongSender => "WrongSenderError",
             KeyError::Invalid(_) => "Error",
         }
     }

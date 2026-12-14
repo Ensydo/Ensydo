@@ -1250,6 +1250,41 @@ impl SyncEngineJs {
         Ok(js_sys::Promise::resolve(&value))
     }
 
+    /// `kemIdentity()`: `{ kemPublicKey, kemSecretKey }`; throws `LockedError` at once while
+    /// locked, as TS does.
+    #[wasm_bindgen(js_name = "kemIdentity")]
+    pub fn kem_identity(&self) -> Result<js_sys::Promise, JsValue> {
+        let id = self
+            .inner
+            .kem_identity()
+            .map_err(|x| fail(&self.inner, x))?;
+        let value = object(&[
+            ("kemPublicKey", id.public_key.as_str().into()),
+            ("kemSecretKey", bytes(id.secret_key.as_slice())),
+        ])?;
+        Ok(js_sys::Promise::resolve(&value))
+    }
+
+    /// `shareIdentity()`: both key pairs, as `openFromUser` takes them. A rejected promise while
+    /// locked (TS's is async).
+    #[wasm_bindgen(js_name = "shareIdentity")]
+    pub fn share_identity(&self) -> js_sys::Promise {
+        let both = (|| {
+            let id = self.inner.identity().map_err(|x| fail(&self.inner, x))?;
+            let kem = self
+                .inner
+                .kem_identity()
+                .map_err(|x| fail(&self.inner, x))?;
+            object(&[
+                ("publicKey", id.public_key.as_str().into()),
+                ("secretKey", bytes(id.secret_key.as_slice())),
+                ("kemPublicKey", kem.public_key.as_str().into()),
+                ("kemSecretKey", bytes(kem.secret_key.as_slice())),
+            ])
+        })();
+        settled(both)
+    }
+
     /// `reminderKey()`: throws `LockedError` at once while locked.
     #[wasm_bindgen(js_name = "reminderKey")]
     pub fn reminder_key(&self) -> Result<js_sys::Promise, JsValue> {

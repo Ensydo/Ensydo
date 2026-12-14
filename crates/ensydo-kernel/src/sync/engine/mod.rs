@@ -270,6 +270,7 @@ pub(crate) struct State {
     pub history: Vec<Vec<HistoryChange>>,
     pub id_key: Option<Key>,
     pub identity: Option<crate::keys::Identity>,
+    pub kem_identity: Option<crate::pq::KemKeyPair>,
     pub reminder_key: Option<Key>,
     pub key_record_ids: BTreeMap<(String, u64), String>,
     pub key_versions: BTreeMap<String, u64>,
