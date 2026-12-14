@@ -833,7 +833,7 @@ impl RecordQuota {
 /// spaces.ts `createLists`: makes the unknown spaces among `ids` lists the user owns, within the
 /// number one account may own; false, creating none, past it. One at a time per user (it locks
 /// the user row). Agents make no lists.
-async fn create_lists(
+pub(crate) async fn create_lists(
     tx: &impl GenericClient,
     user: Uuid,
     ids: &[Uuid],

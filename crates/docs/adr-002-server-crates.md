@@ -99,3 +99,6 @@ Accepted for now; each is fixed when a route that meets it is ported:
   `/api/view/:token/events`) aren't served yet.
 - A sync body (`/api/sync/pull`, `push`, `forget`) over its limit and not sent as MessagePack gets
   413 (the gate's body limit first), TS 415. The sync rate limits are per process, as in TS.
+- Attachments are kept in FILES_DIR only: with `FILES_S3_*` set the server doesn't start (S3
+  through `rusty-s3` follows). Without billing, no account is on the trial's smaller quota
+  (`TRIAL_FILES_MB`).
