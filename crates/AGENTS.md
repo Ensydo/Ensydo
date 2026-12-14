@@ -148,6 +148,12 @@ The fixtures are written by TS, never by hand:
   seeded random phrases, at two instants in two zones (it sets `TZ` while it reads);
   `quickadd::chrono`'s test must find the same. After upgrading chrono-node:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-chrono`, then `pnpm format`.
+- `ensydo-kernel/fixtures/calendar.fixture.json`: `packages/core/src/rust-calendar-fixtures.test.ts`
+  keeps what calendar.ts (on ical.js) reads from listed calendar files and seeded random repeating
+  events, in Berlin and New York (it sets `TZ`), plus `toIcs`, `zonedTimeToEpoch` and
+  `calendarContentHash`; `calendar`'s tests must give the same, except for the ical.js bugs
+  `ical_js_bug` lists (there the kernel follows RFC 5545). After changing calendar.ts or upgrading
+  ical.js: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

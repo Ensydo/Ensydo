@@ -45,6 +45,7 @@ export const NOT_KERNEL_TESTS = [
   'rust-record-fixtures.test.ts',
   'rust-chrono-fixtures.test.ts',
   'rust-pq-fixtures.test.ts',
+  'rust-calendar-fixtures.test.ts',
 ];
 
 const REAL = 'ensydo-real:';

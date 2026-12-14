@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
+import * as calendar from '../../../packages/core/src/calendar.ts';
 import * as host from '../../../packages/core/src/host.ts';
 import * as keys from '../../../packages/core/src/keys.ts';
 import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
@@ -24,6 +25,7 @@ wasm.installHost(host);
 // isn't a test), so a port throws what `toThrow(X)` checks for.
 const errorClasses = Object.fromEntries(
   [
+    ...Object.entries(calendar),
     ...Object.entries(keys),
     ...Object.entries(recordCrypto),
     ...Object.entries(syncEngine),
