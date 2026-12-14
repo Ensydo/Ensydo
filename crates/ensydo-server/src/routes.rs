@@ -25,6 +25,7 @@ mod me;
 pub mod params;
 mod passkeys;
 mod push;
+mod releases;
 pub mod schema;
 mod sharing;
 mod sync;
@@ -35,6 +36,7 @@ mod usage;
 /// # Errors
 /// A route without a policy (a bug, caught by the tests).
 pub fn api(state: AppRef) -> Result<Api, BuildError> {
+    let releases_state = Arc::clone(&state);
     Api::new(state)
         .route("GET /api/health", health)?
         .route_with_limit("POST /api/auth/signup/code", 4096, auth::signup_code)?
@@ -65,6 +67,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(push::add)
         .and_then(calendar::add)
         .and_then(link_title::add)
+        .and_then(|api| releases::add(api, &releases_state))
 }
 
 /// routes/agents.ts and routes/api-keys.ts.

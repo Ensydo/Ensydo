@@ -98,6 +98,10 @@ Accepted for now; each is fixed when a route that meets it is ported:
   (each checked for a private address when it connects), where TS opens a fresh one per request.
 - Without readable CA certificates every calendar fetch and link title is `unreachable`, plain
   http included; TS still fetches http.
+  The release routes answer 502 `unavailable` then (with `ANDROID_RELEASES` set).
+- A path parameter that doesn't percent-decode (`%FF`) is a plain-text 400 from axum's `Path`,
+  where Hono goes on with it as it came. The release routes read theirs as Hono does
+  (`routes::params::hono_param`); the other routes don't yet.
 - Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
   case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
   client sends; Rust answers 400 to them.
