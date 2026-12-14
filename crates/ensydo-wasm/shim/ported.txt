@@ -16,9 +16,11 @@ quickadd.property.test.ts
 quickadd.test.ts
 record-crypto.test.ts
 repeat.test.ts
+repo/subtask-sections.test.ts
 routines.test.ts
 sharing.test.ts
 short-id.test.ts
+shown.test.ts
 sync/hooks.test.ts
 sync/transport.test.ts
 tags.test.ts

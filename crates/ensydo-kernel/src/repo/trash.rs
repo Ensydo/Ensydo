@@ -1,12 +1,38 @@
-//! Port of `packages/core/src/repo/trash.ts`, what the ported repo calls of it
-//! ([`purge_items`]). Purging lists and what expired isn't ported yet.
+//! Port of `packages/core/src/repo/trash.ts`: purging trashed lists and tasks, and what expired
+//! in the trash. Tests: `sync/engine.test.ts` on the shim.
 
-use super::Result;
+use std::collections::BTreeMap;
+
+use indexmap::IndexSet;
+use serde_json::Value;
+
 use super::comments::comments_of;
+use super::habits::habit_records_of;
+use super::write::TRASH_DAYS;
+use super::{DAY_MS, Result, fields_of, parse_date, type_of};
+use crate::js::{num_value, stringify, to_number};
+use crate::merge::Obj;
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::Shell;
-use crate::sync::storage::StorageAdapter;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
+use ensydo_types::protocol::SpaceRole;
+
+/// `META_TRASH_SEEN`: per device, when it first saw each record in the trash (its `deletedAt`
+/// then, and the time by this device's clock).
+const META_TRASH_SEEN: &str = "trashSeen";
+
+/// Types with a trash of their own that `purgeExpired` purges by themselves.
+const PURGED: [&str; 8] = [
+    "item",
+    "section",
+    "comment",
+    "habit",
+    "habitCategory",
+    "calendar",
+    "filter",
+    "template",
+];
 
 /// `purgeItems`: deletes items for good, with their comments.
 ///
@@ -24,4 +50,135 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
             .map(|c| c.id),
     );
     engine.purge(&all, &[], &[]).await
+}
+
+/// `purgeList`: deletes a list, its items and its keys for good.
+///
+/// # Errors
+/// The engine's.
+pub async fn purge_list<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<()> {
+    engine.delete_space(id).await
+}
+
+/// `parseSeen`: the saved `trashSeen`, `{}` when it's missing or not an object.
+fn parse_seen(saved: Option<&str>) -> Obj {
+    match saved.filter(|s| !s.is_empty()) {
+        None => Obj::new(),
+        Some(s) => match serde_json::from_str::<Value>(s) {
+            Ok(Value::Object(o)) => o,
+            _ => Obj::new(),
+        },
+    }
+}
+
+/// `purgeExpired`: purges what has been in the trash for more than TRASH_DAYS, by its
+/// `deletedAt` and by when this device first saw it there (`now`, ms, by this device's clock).
+/// Only where the user may: a shared list's owner deletes it, its editors purge in it. Spaces
+/// the server doesn't know yet are the user's. Returns how many it purged (comments, logs and
+/// prefs that went along included).
+///
+/// # Errors
+/// The engine's.
+pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    now: f64,
+) -> Result<usize> {
+    let cutoff = now - TRASH_DAYS * DAY_MS;
+    let roles: BTreeMap<String, SpaceRole> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s.role))
+        .collect();
+    let role = |space: &str| roles.get(space).copied().unwrap_or(SpaceRole::Owner);
+    let seen = parse_seen(engine.storage.get_meta(META_TRASH_SEEN).await?.as_deref());
+    let mut still_seen = Obj::new();
+    let mut expired = |r: &LocalRecord, p: &Obj| -> bool {
+        // `if (!deletedAt)`; a deletedAt that isn't a string never expires.
+        let Some(deleted_at) = fields_of(p).get("deletedAt").and_then(Value::as_str) else {
+            return false;
+        };
+        if deleted_at.is_empty() {
+            return false;
+        }
+        let was = seen.get(&r.id).and_then(Value::as_array);
+        let at = match was {
+            Some(w) if w.first().and_then(Value::as_str) == Some(deleted_at) => w.get(1).cloned(),
+            _ => Some(num_value(now)),
+        };
+        still_seen.insert(
+            r.id.clone(),
+            Value::Array(vec![
+                Value::String(deleted_at.to_owned()),
+                at.clone().unwrap_or(Value::Null),
+            ]),
+        );
+        // `at < cutoff`: undefined never is.
+        parse_date(deleted_at) < cutoff
+            && at.is_some_and(|a| to_number(Some(&a)) < cutoff)
+            && role(&r.space_id) != SpaceRole::Viewer
+    };
+    let mut items: Vec<String> = Vec::new();
+    let mut lists: Vec<String> = Vec::new();
+    let records = engine.storage.all().await?;
+    for r in &records {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        let kind = type_of(p);
+        if kind == "list" && r.id == r.space_id && expired(r, p) && role(&r.id) == SpaceRole::Owner
+        {
+            lists.push(r.id.clone());
+        }
+        if PURGED.contains(&kind) && expired(r, p) {
+            items.push(r.id.clone());
+        }
+    }
+    // Comments go with their task, logs and habitPrefs with their habit.
+    let comments: Vec<String> = comments_of(engine, &items, Some(records.clone()))
+        .await?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    items.extend(comments);
+    let habit_records = habit_records_of(engine, &items, Some(&records)).await?;
+    items.extend(habit_records);
+    if !items.is_empty() {
+        let unique: Vec<String> = items
+            .iter()
+            .cloned()
+            .collect::<IndexSet<_>>()
+            .into_iter()
+            .collect();
+        engine.purge(&unique, &[], &[]).await?;
+    }
+    for id in &lists {
+        engine.delete_space(id).await?;
+    }
+    for id in items.iter().chain(&lists) {
+        still_seen.shift_remove(id);
+    }
+    engine
+        .storage
+        .set_meta(META_TRASH_SEEN, &stringify(&Value::Object(still_seen)))
+        .await?;
+    Ok(items.len() + lists.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_seen;
+
+    #[test]
+    fn parse_seen_takes_only_an_object() {
+        assert!(parse_seen(None).is_empty());
+        assert!(parse_seen(Some("")).is_empty());
+        assert!(parse_seen(Some("not json")).is_empty());
+        assert!(parse_seen(Some("5")).is_empty());
+        assert!(parse_seen(Some("null")).is_empty());
+        assert_eq!(parse_seen(Some(r#"{"a":["x",1]}"#)).len(), 1);
+    }
 }

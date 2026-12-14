@@ -1876,6 +1876,23 @@ pub(crate) fn carry(e: &Engine, thrown: JsValue) -> EngineError {
     EngineError::Other(e.shell.thrown.keep(thrown))
 }
 
+/// `LocalRecord[]` from JS, `None` for `undefined` or `null` ([`record_in`]).
+pub(crate) fn records_from_js(v: &JsValue) -> Result<Option<Vec<LocalRecord>>, JsValue> {
+    if v.is_undefined() || v.is_null() {
+        return Ok(None);
+    }
+    js_sys::Array::from(v)
+        .iter()
+        .map(|r| record_in(&r))
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// A `LocalRecord` from JS ([`record_in`]).
+pub(crate) fn record_from_js(v: &JsValue) -> Result<LocalRecord, JsValue> {
+    record_in(v)
+}
+
 /// A `LocalRecord` as JS ([`record_out`]).
 pub(crate) fn record_js(r: &LocalRecord) -> Result<JsValue, JsValue> {
     record_out(r)
