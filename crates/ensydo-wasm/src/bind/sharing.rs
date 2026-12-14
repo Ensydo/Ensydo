@@ -23,7 +23,7 @@ where
 }
 
 /// A sharing error as what TS throws.
-fn sharing_error(e: &Engine, err: SharingError) -> JsValue {
+pub(super) fn sharing_error(e: &Engine, err: SharingError) -> JsValue {
     let message = err.to_string();
     match err {
         SharingError::Engine(err) => error_of(e, err),

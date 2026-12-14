@@ -2,9 +2,8 @@
 //! it is: its `engine` is the WASM engine (`bind/sync.rs`), its `links` API and `people` are
 //! called as JS, and what they throw reaches the caller as the same value. Randomness and the
 //! clock come from the host (`host.ts`), as in TS.
-//!
-//! nesting.ts isn't ported yet, so a flow that rotates the list's key (turning a link off, one
-//! gone from the server) throws `NotPorted` there.
+//! A flow that rotates the list's key (turning a link off, one gone from the server) runs
+//! nesting.ts's `rotateListKey` on the same object (`bind/nesting.rs`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -18,6 +17,7 @@ use ensydo_kernel::view_links::{
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
+use super::nesting::JsSharer;
 use super::schema::vali_error;
 use super::sync::{
     Engine, JsShell, JsStorage, JsTransport, SyncEngineJs, carry, error_of, record_js,
@@ -151,12 +151,11 @@ impl LinkSharer for JsLinkSharer {
         Ok(())
     }
 
-    async fn rotate_list_key(&self, _list_id: &str) -> Result<(), EngineError> {
-        let e = js_sys::Error::new(
-            "Not ported to Rust yet: nesting.ts rotateListKey (crates/ensydo-wasm)",
-        );
-        e.set_name("NotPorted");
-        Err(carry(&self.engine, e.into()))
+    async fn rotate_list_key(&self, list_id: &str) -> Result<(), EngineError> {
+        let s = JsSharer::new(&self.obj).map_err(|e| carry(&self.engine, e))?;
+        ensydo_kernel::nesting::rotate_list_key(&s, list_id)
+            .await
+            .map_err(|e| s.engine_error(e))
     }
 }
 
