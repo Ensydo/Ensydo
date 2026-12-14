@@ -141,23 +141,22 @@ pub async fn delete_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
 pub async fn comments_of<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     item_ids: &[String],
-    records: Option<Vec<LocalRecord>>,
+    records: Option<&[LocalRecord]>,
 ) -> Result<Vec<LocalRecord>> {
     let ids: IndexSet<&str> = item_ids.iter().map(String::as_str).collect();
-    let pool = match records {
-        Some(r) => r,
+    let on = |r: &LocalRecord| {
+        r.payload.as_ref().is_some_and(|p| {
+            type_of(p) == "comment"
+                && str_field(fields_of(p), "item").is_some_and(|i| ids.contains(i))
+        })
+    };
+    Ok(match records {
+        Some(r) => r.iter().filter(|r| on(r)).cloned().collect(),
         None => {
             let parents: Vec<String> = ids.iter().map(|s| (*s).to_owned()).collect();
-            engine.storage.children_of(&parents).await?
+            let mut pool = engine.storage.children_of(&parents).await?;
+            pool.retain(|r| on(r));
+            pool
         }
-    };
-    Ok(pool
-        .into_iter()
-        .filter(|r| {
-            r.payload.as_ref().is_some_and(|p| {
-                type_of(p) == "comment"
-                    && str_field(fields_of(p), "item").is_some_and(|i| ids.contains(i))
-            })
-        })
-        .collect())
+    })
 }
