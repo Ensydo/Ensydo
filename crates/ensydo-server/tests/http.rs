@@ -126,7 +126,7 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     let state = Arc::new(state);
     let app = routes::api(state)
         .unwrap()
-        .route("GET /api/reminders", whoami)
+        .route("GET /api/passkeys", whoami)
         .unwrap()
         .route("POST /api/passkeys", whoami)
         .unwrap()
@@ -246,19 +246,19 @@ with_db!(health_answers_with_the_database, async |url: String| {
 with_db!(signed_in_routes_need_a_session, async |url: String| {
     let w = world(&url, &[]).await;
     assert_eq!(
-        w.get("/api/reminders", None).await,
+        w.get("/api/passkeys", None).await,
         (
             StatusCode::UNAUTHORIZED,
             r#"{"error":"unauthenticated"}"#.into()
         )
     );
     assert_eq!(
-        w.get("/api/reminders", Some("nope")).await.0,
+        w.get("/api/passkeys", Some("nope")).await.0,
         StatusCode::UNAUTHORIZED
     );
     let (user, token) = w.session(Who::default()).await;
     assert_eq!(
-        w.get("/api/reminders", Some(&token)).await,
+        w.get("/api/passkeys", Some(&token)).await,
         (StatusCode::OK, user.to_string())
     );
     // Agents and API-key sessions are signed in too.
@@ -269,7 +269,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
         })
         .await;
     assert_eq!(
-        w.get("/api/reminders", Some(&token)).await,
+        w.get("/api/passkeys", Some(&token)).await,
         (StatusCode::OK, agent.to_string())
     );
     let (_, token) = w
@@ -278,10 +278,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
             ..Who::default()
         })
         .await;
-    assert_eq!(
-        w.get("/api/reminders", Some(&token)).await.0,
-        StatusCode::OK
-    );
+    assert_eq!(w.get("/api/passkeys", Some(&token)).await.0, StatusCode::OK);
     // A blocked account's session is none.
     let (_, token) = w
         .session(Who {
@@ -290,7 +287,7 @@ with_db!(signed_in_routes_need_a_session, async |url: String| {
         })
         .await;
     assert_eq!(
-        w.get("/api/reminders", Some(&token)).await.0,
+        w.get("/api/passkeys", Some(&token)).await.0,
         StatusCode::UNAUTHORIZED
     );
 });
@@ -300,14 +297,14 @@ with_db!(
     async |url: String| {
         let w = world(&url, &[]).await;
         let (user, token) = w.session(Who::default()).await;
-        let req = Request::get("/api/reminders")
+        let req = Request::get("/api/passkeys")
             .header("host", "app.test")
             .header("cookie", format!("ensydo_session={token}"))
             .body(Body::empty())
             .unwrap();
         assert_eq!(w.send(req).await.2, user.to_string());
         // Over http the __Host- cookie isn't the session's.
-        let req = Request::get("/api/reminders")
+        let req = Request::get("/api/passkeys")
             .header("host", "app.test")
             .header("cookie", format!("__Host-ensydo_session={token}"))
             .body(Body::empty())
@@ -317,14 +314,14 @@ with_db!(
         // reads headers as latin1).
         let mut cookies = b"theme=caf\xc3\xa9; ensydo_session=".to_vec();
         cookies.extend_from_slice(token.as_bytes());
-        let req = Request::get("/api/reminders")
+        let req = Request::get("/api/passkeys")
             .header("host", "app.test")
             .header("cookie", http::HeaderValue::from_bytes(&cookies).unwrap())
             .body(Body::empty())
             .unwrap();
         assert_eq!(w.send(req).await.2, user.to_string());
         // An empty Bearer token is no session, even with a cookie (`bearer ?? cookie`).
-        let req = Request::get("/api/reminders")
+        let req = Request::get("/api/passkeys")
             .header("host", "app.test")
             .header("authorization", "Bearer ")
             .header("cookie", format!("ensydo_session={token}"))
@@ -588,7 +585,7 @@ with_db!(
 with_db!(unknown_hosts_and_routes, async |url: String| {
     let w = world(&url, &[("ENSYDO_PASSKEY_ORIGINS", "https://other.test")]).await;
     let host = |h: &str| {
-        Request::get("/api/reminders")
+        Request::get("/api/passkeys")
             .header("host", h)
             .body(Body::empty())
             .unwrap()
