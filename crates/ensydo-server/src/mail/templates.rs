@@ -1,5 +1,6 @@
-//! The emails the sign-up route sends, with their en and de texts: `emailCode` and
-//! `emailHaveAccount` of `apps/server/src/mail.ts` (`CODE_TEXTS`, `HAVE_ACCOUNT_TEXTS`).
+//! The emails the Rust server sends, with their en and de texts: `emailCode`, `emailHaveAccount`,
+//! `emailSignInAdded`, `emailNewFeedback`, `emailFeedbackReply` and `emailJoinInvitation` of
+//! `apps/server/src/mail.ts`.
 //!
 //! `*_mail` builds what is sent, `(subject, text, html)`, without sending; `send_*` sends it.
 
@@ -340,5 +341,274 @@ pub async fn send_sign_in_added(
     notice: &SignInAddedNotice,
 ) -> Result<(), MailError> {
     let m = sign_in_added_mail(app_url, locale, notice);
+    sender.send(to, &m.subject, &m.text, Some(m.html)).await
+}
+
+/// The subject, text and HTML of the "new feedback" email to an admin: `NEW_FEEDBACK_TEXTS` of
+/// `emailNewFeedback` (only a link to the inbox, never the message).
+#[must_use]
+pub fn new_feedback_mail(app_url: &Url, locale: &str, link: &str) -> MailParts {
+    let host = host(app_url);
+    if de(locale) {
+        let content = MailContent {
+            lang: "de".into(),
+            preview: "Lies es unter Admin › Feedback.".into(),
+            heading: "Neues Feedback".into(),
+            paragraphs: vec!["Jemand hat Feedback aus der App geschickt.".into()],
+            code: None,
+            button: Some(MailButton {
+                label: "Posteingang öffnen".into(),
+                href: link.to_string(),
+            }),
+            notes: vec!["Die Nachricht steht nur im Posteingang, nicht in dieser E-Mail.".into()],
+            footer: format!("Von Ensydo auf {host} an seine Admins."),
+        };
+        MailParts {
+            subject: "Neues Feedback in Ensydo".into(),
+            text: format!(
+                "Jemand hat Feedback aus der App geschickt. Lies und beantworte es unter Admin › Feedback:\n{link}"
+            ),
+            html: mail_html(&content),
+        }
+    } else {
+        let content = MailContent {
+            lang: "en".into(),
+            preview: "Read it in Admin › Feedback.".into(),
+            heading: "New feedback".into(),
+            paragraphs: vec!["Someone sent feedback from the app.".into()],
+            code: None,
+            button: Some(MailButton {
+                label: "Open the inbox".into(),
+                href: link.to_string(),
+            }),
+            notes: vec!["The message is only in the inbox, not in this email.".into()],
+            footer: format!("Sent by Ensydo on {host} to its admins."),
+        };
+        MailParts {
+            subject: "New feedback in Ensydo".into(),
+            text: format!(
+                "Someone sent feedback from the app. Read and answer it in Admin › Feedback:\n{link}"
+            ),
+            html: mail_html(&content),
+        }
+    }
+}
+
+/// Tells an admin that a new feedback thread came in (only a link to the inbox, never the
+/// message): `emailNewFeedback`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_new_feedback(
+    sender: &MailSender,
+    app_url: &Url,
+    to: &str,
+    locale: &str,
+    link: &str,
+) -> Result<(), MailError> {
+    let m = new_feedback_mail(app_url, locale, link);
+    sender.send(to, &m.subject, &m.text, Some(m.html)).await
+}
+
+/// `text.slice(0, 120)`: the first 120 UTF-16 code units.
+///
+/// One difference: when the cut falls inside a surrogate pair, JS keeps the lone high surrogate
+/// (which can't be a Rust `String`); here that half is dropped.
+fn first_120_utf16_units(text: &str) -> String {
+    let mut units = 0;
+    let mut out = String::new();
+    for c in text.chars() {
+        units += c.len_utf16();
+        if units > 120 {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `text.split(/\n{2,}/)`: splits on every run of two or more `\n`, keeping empty pieces at the
+/// ends as JS does.
+fn split_paragraphs(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find('\n') {
+        let (before, after) = rest.split_at(i);
+        let run = after.len() - after.trim_start_matches('\n').len();
+        if run >= 2 {
+            current.push_str(before);
+            parts.push(std::mem::take(&mut current));
+        } else {
+            current.push_str(before);
+            current.push('\n');
+        }
+        rest = after.get(run..).unwrap_or("");
+    }
+    current.push_str(rest);
+    parts.push(current);
+    parts
+}
+
+/// The subject, text and HTML of the team's reply to someone's feedback: `FEEDBACK_REPLY_TEXTS`
+/// of `emailFeedbackReply`. German is chosen by `locale.startsWith('de')` here, not `== 'de'`.
+#[must_use]
+pub fn feedback_reply_mail(app_url: &Url, locale: &str, text: &str) -> MailParts {
+    let host = host(app_url);
+    let preview = first_120_utf16_units(text);
+    let paragraphs = split_paragraphs(text);
+    if locale.starts_with("de") {
+        let where_ = "Zum Antworten öffne Ensydo: Einstellungen › Feedback.";
+        let content = MailContent {
+            lang: "de".into(),
+            preview,
+            heading: "Das Ensydo-Team hat auf dein Feedback geantwortet".into(),
+            paragraphs,
+            code: None,
+            button: None,
+            notes: vec![where_.into()],
+            footer: format!("Von Ensydo auf {host}, weil du Feedback aus der App geschickt hast."),
+        };
+        MailParts {
+            subject: "Das Ensydo-Team hat auf dein Feedback geantwortet".into(),
+            text: format!("{text}\n\n{where_}"),
+            html: mail_html(&content),
+        }
+    } else {
+        let where_ = "To answer, open Ensydo: Settings › Feedback.";
+        let content = MailContent {
+            lang: "en".into(),
+            preview,
+            heading: "The Ensydo team answered your feedback".into(),
+            paragraphs,
+            code: None,
+            button: None,
+            notes: vec![where_.into()],
+            footer: format!("Sent by Ensydo on {host} because you sent feedback from the app."),
+        };
+        MailParts {
+            subject: "The Ensydo team answered your feedback".into(),
+            text: format!("{text}\n\n{where_}"),
+            html: mail_html(&content),
+        }
+    }
+}
+
+/// The team's reply to someone's feedback, to the address they have: `emailFeedbackReply`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_feedback_reply(
+    sender: &MailSender,
+    app_url: &Url,
+    to: &str,
+    locale: &str,
+    text: &str,
+) -> Result<(), MailError> {
+    let m = feedback_reply_mail(app_url, locale, text);
+    sender.send(to, &m.subject, &m.text, Some(m.html)).await
+}
+
+/// The subject, text and HTML of an admin's invitation to create an account: `JOIN_TEXTS` and
+/// `JOIN_ANDROID` of `emailJoinInvitation`. With `android`, the line about the app's download
+/// page is the first note and ends the plain text.
+#[must_use]
+pub fn join_invitation_mail(
+    app_url: &Url,
+    from: &str,
+    link: &str,
+    locale: &str,
+    android: bool,
+) -> MailParts {
+    let host = host(app_url);
+    let page = app_url
+        .join("/android")
+        .map_or_else(|_| app_url.to_string(), |u| u.to_string());
+    let (mut parts, android_line) = if de(locale) {
+        let content = MailContent {
+            lang: "de".into(),
+            preview: "Ende-zu-Ende-verschlüsselte Aufgaben, die du teilen kannst. Erstelle dein Konto.".into(),
+            heading: format!("{from} hat dich zu Ensydo eingeladen"),
+            paragraphs: vec![
+                "Ensydo ist eine Aufgaben-App für dich und die Menschen, mit denen du Listen teilst. Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine Aufgaben lesen.".into(),
+                format!("{from} lädt dich ein, auf {host} mitzumachen."),
+            ],
+            code: None,
+            button: Some(MailButton { label: "Konto erstellen".into(), href: link.to_string() }),
+            notes: vec![
+                "Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse.".into(),
+                "Wenn du damit nicht gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts.".into(),
+            ],
+            footer: format!("Von Ensydo auf {host}, im Auftrag von {from}."),
+        };
+        let text = format!(
+            "{from} hat dich zu Ensydo auf {host} eingeladen: Ende-zu-Ende-verschlüsselte Aufgaben, \
+             die du teilen kannst.\n\nKonto erstellen: {link}\n\n\
+             Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse. Wenn du damit nicht \
+             gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts."
+        );
+        (
+            (
+                format!("{from} hat dich zu Ensydo eingeladen"),
+                text,
+                content,
+            ),
+            format!("Auf Android? Erstelle zuerst dein Konto, dann hol dir die App: {page}"),
+        )
+    } else {
+        let content = MailContent {
+            lang: "en".into(),
+            preview: "End-to-end encrypted tasks you can share. Create your account.".into(),
+            heading: format!("{from} invited you to Ensydo"),
+            paragraphs: vec![
+                "Ensydo is a task app for you and the people you share lists with. Everything is end-to-end encrypted: not even the server's admin can read your tasks.".into(),
+                format!("{from} invited you to join on {host}."),
+            ],
+            code: None,
+            button: Some(MailButton { label: "Create your account".into(), href: link.to_string() }),
+            notes: vec![
+                "The link works once, for 14 days, with any email address.".into(),
+                "If you didn't expect this, ignore this email: nothing happens without the link.".into(),
+            ],
+            footer: format!("Sent by Ensydo on {host} on behalf of {from}."),
+        };
+        let text = format!(
+            "{from} invited you to Ensydo on {host}: end-to-end encrypted tasks you can share.\n\n\
+             Create your account: {link}\n\n\
+             The link works once, for 14 days, with any email address. If you didn't expect this, \
+             ignore this email: nothing happens without the link."
+        );
+        (
+            (format!("{from} invited you to Ensydo"), text, content),
+            format!("On Android? Create your account first, then get the app: {page}"),
+        )
+    };
+    if android {
+        parts.2.notes.insert(0, android_line.clone());
+        parts.1.push_str("\n\n");
+        parts.1.push_str(&android_line);
+    }
+    MailParts {
+        subject: parts.0,
+        text: parts.1,
+        html: mail_html(&parts.2),
+    }
+}
+
+/// Emails an admin's invitation to create an account; `from` is the inviter. With `android`, it
+/// says where to get the app: `emailJoinInvitation`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_join_invitation(
+    sender: &MailSender,
+    app_url: &Url,
+    to: &str,
+    from: &str,
+    link: &str,
+    locale: &str,
+    android: bool,
+) -> Result<(), MailError> {
+    let m = join_invitation_mail(app_url, from, link, locale, android);
     sender.send(to, &m.subject, &m.text, Some(m.html)).await
 }

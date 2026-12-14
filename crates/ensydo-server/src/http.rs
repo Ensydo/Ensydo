@@ -215,7 +215,7 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for JsonBody<T> {
             .await
             .map_err(|_| ApiError::TooLarge)?;
         let value: serde_json::Value = if json {
-            serde_json::from_slice(&bytes).map_err(|_| ApiError::MalformedJson)?
+            serde_json::from_slice(&lenient_json(&bytes)).map_err(|_| ApiError::MalformedJson)?
         } else {
             serde_json::json!({})
         };
@@ -228,6 +228,92 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for JsonBody<T> {
             .map(Self)
             .map_err(|err| ApiError::Invalid(err.to_string()))
     }
+}
+
+/// A JSON body read now and checked later: for routes whose gates (a reader check, a path
+/// parameter) come before their body's validator in TS, so a bad body doesn't answer first.
+/// Reading fails as [`JsonBody`] does, but only when [`LaterJson::parse`] is called.
+#[derive(Debug)]
+pub struct LaterJson(Result<serde_json::Value, ApiError>);
+
+impl LaterJson {
+    /// The body as `T`: [`JsonBody`]'s errors.
+    ///
+    /// # Errors
+    /// Over the limit, malformed, or not a `T`.
+    pub fn parse<T: DeserializeOwned>(self) -> Result<T, ApiError> {
+        serde_json::from_value(self.0?).map_err(|err| ApiError::Invalid(err.to_string()))
+    }
+}
+
+impl<S: Send + Sync> FromRequest<S> for LaterJson {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, ApiError> {
+        Ok(Self(
+            JsonBody::<serde_json::Value>::from_request(req, state)
+                .await
+                .map(|JsonBody(value)| value),
+        ))
+    }
+}
+
+/// JSON as `JSON.parse` reads it: a lone UTF-16 surrogate (`\ud83d` without its pair, what
+/// cutting a string by UTF-16 units leaves) is a character there, and an error for serde_json.
+/// It becomes U+FFFD, as it does when Node writes such a string as UTF-8.
+#[must_use]
+pub fn lenient_json(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    fn unit(b: &[u8]) -> Option<u16> {
+        let hex = std::str::from_utf8(b.get(..4)?).ok()?;
+        u16::from_str_radix(hex, 16).ok()
+    }
+    let high = |u: u16| (0xD800..0xDC00).contains(&u);
+    let low = |u: u16| (0xDC00..0xE000).contains(&u);
+    let mut out: Option<Vec<u8>> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes.get(i) != Some(&b'\\') {
+            if let Some(out) = out.as_mut() {
+                out.extend(bytes.get(i));
+            }
+            i += 1;
+            continue;
+        }
+        // An escape: `\uXXXX`, or a backslash and one character.
+        let escape = if bytes.get(i + 1) == Some(&b'u') {
+            match bytes.get(i + 2..).and_then(unit) {
+                Some(u) if high(u) => {
+                    let pair = bytes.get(i + 6..i + 8) == Some(b"\\u".as_slice())
+                        && bytes.get(i + 8..).and_then(unit).is_some_and(low);
+                    if pair { 12 } else { 0 }
+                }
+                Some(u) if low(u) => 0,
+                _ => 2,
+            }
+        } else {
+            2
+        };
+        if escape == 0 {
+            out.get_or_insert_with(|| bytes.get(..i).unwrap_or_default().to_vec())
+                .extend_from_slice(b"\\ufffd");
+            i += 6;
+        } else {
+            let end = (i + escape).min(bytes.len());
+            if let Some(out) = out.as_mut() {
+                out.extend_from_slice(bytes.get(i..end).unwrap_or_default());
+            }
+            i = end;
+        }
+    }
+    out.map_or(std::borrow::Cow::Borrowed(bytes), std::borrow::Cow::Owned)
+}
+
+/// A request's media type: origin.ts `mediaType` (the part before `;`, trimmed, lower case).
+#[must_use]
+pub fn media_type(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::CONTENT_TYPE)?;
+    let text = latin1(value);
+    Some(text.split(';').next().unwrap_or("").trim().to_lowercase())
 }
 
 /// hono/validator's `^application\/([\w.-]+\+)?json$` on the media type.
@@ -261,10 +347,6 @@ pub enum BuildError {
     /// The same route twice.
     #[error("route {0} added twice")]
     Twice(String),
-    /// A feedback-inbox route: its gate (feedback.ts `requireReader`, admins and the agents they
-    /// allowed) isn't ported yet, and a handler must not be left to check it alone.
-    #[error("route {0} needs the feedback inbox's gate, which isn't ported yet")]
-    FeedbackGate(String),
 }
 
 /// Hono's path syntax as axum's: `:id` → `{id}`, `:platform{linux|windows}` → `{platform}` (the
@@ -354,9 +436,6 @@ impl Api {
         if self.keys.iter().any(|k| k == key) {
             return Err(BuildError::Twice(key.to_owned()));
         }
-        if policy.access == Access::Feedback {
-            return Err(BuildError::FeedbackGate(key.to_owned()));
-        }
         let gate = Gate {
             state: Arc::clone(&self.state),
             policy: Arc::new(policy),
@@ -420,7 +499,9 @@ struct Gate {
 /// A route's gate, from its policy, after its body limit (`defaultBodyLimit` and the routes'
 /// `bodyLimit`: a declared length over the limit is a 413; a body without one is capped while
 /// it's read, whoever reads it): `requireUser`, then `requireHuman` or `requireAdmin`, then
-/// `requireRecentAuth`. The caller it lets through goes into the request for [`Caller`].
+/// `requireRecentAuth`. The caller it lets through goes into the request for [`Caller`]. The
+/// feedback inbox's routes (`Access::Feedback`) get a session here; their handlers check the
+/// inbox's readers (feedback.ts `requireReader`), after the instance's feedback setting, as TS.
 async fn access(State(gate): State<Gate>, mut req: Request, next: Next) -> Response {
     let Gate {
         state,
