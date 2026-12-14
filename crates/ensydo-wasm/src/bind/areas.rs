@@ -36,7 +36,7 @@ fn list_in(value: &JsValue) -> Result<AreaList, JsValue> {
 
 /// A JS predicate on IDs; the first throw is kept, and later calls answer `false`. Without a
 /// function: `fallback`, or, with none, the `TypeError` calling `undefined` throws.
-fn predicate<'a>(
+pub(super) fn predicate<'a>(
     f: Option<&'a Function>,
     fallback: Option<bool>,
     thrown: &'a RefCell<Option<JsValue>>,
