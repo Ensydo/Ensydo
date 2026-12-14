@@ -18,6 +18,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use deadpool_postgres::Pool;
+use ensydo_server::accounts::{DeleteError, DeleteOptions, Restart, delete_account};
 use ensydo_server::auth::{create_password_user, create_session, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
@@ -70,6 +71,11 @@ struct World {
 }
 
 fn world(url: &str) -> World {
+    world_with(url, &[])
+}
+
+/// A world with these settings on top.
+fn world_with(url: &str, more: &[(&str, &str)]) -> World {
     let env: Env = [
         ("DATABASE_URL", url),
         ("ENSYDO_APP_URL", "http://app.test"),
@@ -79,6 +85,7 @@ fn world(url: &str) -> World {
         ("ENSYDO_SMTP_FROM", "ensydo@app.test"),
     ]
     .iter()
+    .chain(more)
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
@@ -713,4 +720,358 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
         .unwrap()
         .get(0);
     assert_eq!(left, 0);
+});
+
+/// A list `id` with these members, the first its owner.
+async fn list(w: &World, id: Uuid, members: &[(Uuid, &str)]) {
+    let db = w.pool.get().await.unwrap();
+    db.execute("insert into spaces (id, kind) values ($1, 'list')", &[&id])
+        .await
+        .unwrap();
+    for (user, role) in members {
+        db.execute(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, $3)",
+            &[&id, user, role],
+        )
+        .await
+        .unwrap();
+    }
+}
+
+with_db!(deleting_the_account, async |url: String| {
+    let dir = std::env::temp_dir().join(format!(
+        "ensydo-files-{}",
+        Uuid::from_bytes(ensydo_server::random::bytes())
+    ));
+    let w = world_with(&url, &[("ENSYDO_FILES_DIR", dir.to_str().unwrap())]);
+    let db = w.pool.get().await.unwrap();
+    // Ann, the instance's first person and so its admin, signs in with a password.
+    let right: String = ensydo_server::random::bytes::<16>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let right = right.as_str();
+    let hash = ensydo_server::passwords::hash_password(right)
+        .await
+        .unwrap();
+    let ann = create_password_user(
+        &**db,
+        &w.state.data_key,
+        "ann@example.com",
+        &hash,
+        None,
+        true,
+        None,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let token = create_session(&**db, ann, None, false, None, false)
+        .await
+        .unwrap();
+    let (bob, _) = w.person("bob@example.com").await;
+    let (carol, carol_token) = w.person("carol@example.com").await;
+    let agent: Uuid = db
+        .query_one(
+            "insert into users (owner_id, email_verified) values ($1, false) returning id",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get("id");
+    let (shared, alone, gone, carols) = (
+        Uuid::from_u128(1),
+        Uuid::from_u128(2),
+        Uuid::from_u128(3),
+        Uuid::from_u128(4),
+    );
+    list(
+        &w,
+        shared,
+        &[(ann, "owner"), (bob, "editor"), (carol, "viewer")],
+    )
+    .await;
+    list(&w, alone, &[(ann, "owner"), (agent, "editor")]).await;
+    list(&w, gone, &[(ann, "owner"), (bob, "viewer")]).await;
+    list(&w, carols, &[(carol, "owner"), (ann, "editor")]).await;
+    // A file in a list of ann's goes with it; one in carol's list stays.
+    let stored = [(alone, Uuid::from_u128(9)), (carols, Uuid::from_u128(10))];
+    for (space, id) in stored {
+        db.execute(
+            "insert into files (space_id, id, item_id, size) values ($1, $2, $2, 1)",
+            &[&space, &id],
+        )
+        .await
+        .unwrap();
+        tokio::fs::create_dir_all(dir.join(space.to_string()))
+            .await
+            .unwrap();
+        tokio::fs::write(dir.join(space.to_string()).join(id.to_string()), "x")
+            .await
+            .unwrap();
+    }
+    let on_disk =
+        |(space, id): (Uuid, Uuid)| dir.join(space.to_string()).join(id.to_string()).exists();
+
+    let delete =
+        async |body: Value, token: &str| w.call("POST", "/api/me/delete", Some(body), token).await;
+    let refused = |a: Answer| (a.status, a.json()["error"].as_str().unwrap().to_owned());
+    // The password, and only the right one.
+    assert_eq!(
+        refused(delete(json!({}), &token).await),
+        (StatusCode::UNAUTHORIZED, "invalid_credentials".into())
+    );
+    // An empty one is no attempt: however often, it doesn't use up the throttle.
+    for _ in 0..12 {
+        assert_eq!(
+            refused(delete(json!({ "password": "" }), &token).await),
+            (StatusCode::UNAUTHORIZED, "invalid_credentials".into())
+        );
+    }
+    assert_eq!(
+        refused(delete(json!({ "password": "nope" }), &token).await),
+        (StatusCode::UNAUTHORIZED, "invalid_credentials".into())
+    );
+    for bad in [
+        json!({ "password": null }),
+        json!({ "lists": [{ "list": shared.to_string() }] }),
+        json!({ "lists": [[shared.to_string(), null]] }),
+        json!({ "lists": [{ "list": "nope", "to": null }] }),
+        json!([]),
+    ] {
+        assert_eq!(
+            delete(bad.clone(), &token).await.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    // The last admin stays while other people are left.
+    assert_eq!(
+        refused(delete(json!({ "password": right }), &token).await),
+        (StatusCode::CONFLICT, "last_admin".into())
+    );
+    db.execute("update users set role = 'admin' where id = $1", &[&bob])
+        .await
+        .unwrap();
+    // Every list others are in needs a choice.
+    assert_eq!(
+        refused(
+            delete(
+                json!({ "password": right, "lists": [{ "list": shared.to_string(), "to": carol.to_string() }] }),
+                &token
+            )
+            .await
+        ),
+        (StatusCode::CONFLICT, "shared_lists".into())
+    );
+    // A subscription that still bills can't be stopped here.
+    let account: Uuid = db
+        .query_one(
+            "insert into billing_accounts (kind, person_id) values ('person', $1) returning id",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get("id");
+    db.execute(
+        "insert into subscriptions (account_id, provider, external_id, price_id, status,
+           provider_updated_at)
+         values ($1, 'creem', 'sub_1', 'month', 'active', now())",
+        &[&account],
+    )
+    .await
+    .unwrap();
+    let choices = json!([{ "list": shared.to_string(), "to": carol.to_string() }, { "list": gone.to_string(), "to": null }]);
+    let body = json!({ "password": right, "lists": choices });
+    assert_eq!(
+        refused(delete(body.clone(), &token).await),
+        (StatusCode::CONFLICT, "billing_unreachable".into())
+    );
+    db.execute("update subscriptions set status = 'canceled'", &[])
+        .await
+        .unwrap();
+    // Nothing changed so far.
+    let members = db
+        .query_one(
+            "select count(*)::int as n from space_members where user_id = $1",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get::<_, i32>("n");
+    assert_eq!(members, 5);
+
+    let done = delete(body, &token).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    assert_eq!(
+        done.json(),
+        json!({ "handedOver": { shared.to_string(): carol.to_string() },
+                "deletedLists": [gone.to_string()] })
+    );
+    let left = |sql: &'static str| {
+        let db = &db;
+        async move { db.query(sql, &[]).await.unwrap().len() }
+    };
+    let users = db
+        .query(
+            "select 1 from users where id = any($1)",
+            &[&vec![ann, agent]],
+        )
+        .await
+        .unwrap();
+    assert!(users.is_empty());
+    let owner: Uuid = db
+        .query_one(
+            "select user_id from space_members where space_id = $1 and role = 'owner'",
+            &[&shared],
+        )
+        .await
+        .unwrap()
+        .get("user_id");
+    assert_eq!(owner, carol);
+    let deleted: Vec<Uuid> = db
+        .query(
+            "select id from spaces where deleted_at is not null order by id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get("id"))
+        .collect();
+    assert_eq!(deleted, [alone, gone]);
+    assert_eq!(left("select 1 from files").await, 1);
+    assert!(!on_disk(stored[0]) && on_disk(stored[1]));
+    assert_eq!(left("select 1 from billing_accounts").await, 0);
+    // Carol's list and the one handed over: ann left them, so their keys are made again.
+    let rekey = db
+        .query_one(
+            "select rekey_at is not null as rekey from spaces where id = $1",
+            &[&carols],
+        )
+        .await
+        .unwrap()
+        .get::<_, bool>("rekey");
+    assert!(rekey);
+    assert_eq!(left("select 1 from deleted_members").await, 2);
+    // The session is gone with the account.
+    assert_eq!(
+        w.call("GET", "/api/me", None, &token).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Without a password (signs in with passkeys only), a recent sign-in instead.
+    db.execute(
+        "update users set password_hash = null where id = $1",
+        &[&carol],
+    )
+    .await
+    .unwrap();
+    let stale = create_session(&**db, carol, None, false, None, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        refused(delete(json!({}), &stale).await),
+        (StatusCode::FORBIDDEN, "reauth_required".into())
+    );
+    let shared_body = json!({ "lists": [{ "list": shared.to_string(), "to": bob.to_string() }] });
+    let done = delete(shared_body, &carol_token).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    assert_eq!(
+        done.json()["handedOver"][shared.to_string()],
+        bob.to_string()
+    );
+    // Carol's own list went with her, and its file too.
+    assert!(!on_disk(stored[1]));
+    tokio::fs::remove_dir_all(&dir).await.ok();
+});
+
+with_db!(starting_over_keeps_the_login, async |url: String| {
+    let w = world(&url);
+    let (ann, _) = w.person("ann@example.com").await;
+    let (bob, _) = w.person("bob@example.com").await;
+    let list_id = Uuid::from_u128(1);
+    list(&w, list_id, &[(ann, "owner"), (bob, "editor")]).await;
+    let db = w.pool.get().await.unwrap();
+    let account: Uuid = db
+        .query_one(
+            "insert into billing_accounts (kind, person_id) values ('person', $1) returning id",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get("id");
+    db.execute(
+        "insert into grants (account_id, given_by) values ($1, $2)",
+        &[&account, &ann],
+    )
+    .await
+    .unwrap();
+    let before = db
+        .query_one("select email_hmac, role from users where id = $1", &[&ann])
+        .await
+        .unwrap();
+    let options = DeleteOptions {
+        choose_all: false,
+        restart: Some(Restart {
+            hash: "new-hash".into(),
+            kdf: None,
+        }),
+    };
+    // The last admin may start over.
+    let done = delete_account(&w.state, ann, &[], &options)
+        .await
+        .unwrap()
+        .unwrap();
+    let new = done.restarted_as.unwrap();
+    assert_ne!(new, ann);
+    assert_eq!(done.handed_over.get(&list_id), Some(&bob));
+    let after = db
+        .query_one(
+            "select email_hmac, role, password_hash, email_verified from users where id = $1",
+            &[&new],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        after.get::<_, Vec<u8>>("email_hmac"),
+        before.get::<_, Vec<u8>>("email_hmac")
+    );
+    assert_eq!(
+        after.get::<_, String>("role"),
+        before.get::<_, String>("role")
+    );
+    assert_eq!(after.get::<_, String>("password_hash"), "new-hash");
+    assert!(after.get::<_, bool>("email_verified"));
+    // A personal space, the billing account and the free sync they gave themselves.
+    let personal = db
+        .query_opt(
+            "select 1 from space_members where space_id = $1 and user_id = $1 and role = 'owner'",
+            &[&new],
+        )
+        .await
+        .unwrap();
+    assert!(personal.is_some());
+    let moved = db
+        .query_one(
+            "select a.person_id, g.given_by from billing_accounts a join grants g on g.account_id = a.id",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved.get::<_, Uuid>("person_id"), new);
+    assert_eq!(moved.get::<_, Uuid>("given_by"), new);
+    // An agent isn't a person: nothing to delete.
+    assert_eq!(
+        delete_account(
+            &w.state,
+            Uuid::from_u128(77),
+            &[],
+            &DeleteOptions::default()
+        )
+        .await
+        .unwrap()
+        .unwrap_err(),
+        DeleteError::NotFound
+    );
 });
