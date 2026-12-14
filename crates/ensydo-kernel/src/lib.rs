@@ -14,6 +14,7 @@ pub mod cold_path;
 pub mod dates;
 pub mod diff3;
 pub mod encoding;
+pub mod event_reminders;
 pub mod file_types;
 pub mod filters;
 pub mod habits;

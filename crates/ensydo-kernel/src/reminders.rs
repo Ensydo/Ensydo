@@ -149,7 +149,7 @@ fn time_clip(ms: f64) -> f64 {
 }
 
 /// How many `.slice(0, max)` keeps of `len`: a negative `max` counts from the end.
-fn slice_end(len: usize, max: f64) -> usize {
+pub(crate) fn slice_end(len: usize, max: f64) -> usize {
     if max.is_nan() {
         return 0;
     }

@@ -6,6 +6,7 @@ mod calendar_hash;
 mod cold_path;
 mod dates;
 mod encoding;
+mod event_reminders;
 mod file_types;
 mod filters;
 mod habits;

@@ -2,11 +2,14 @@
 # a file once its module is ported and the file passes (`run.sh <file>`). Paths under packages/core/src.
 calendar.test.ts
 dates.test.ts
+event-reminders.test.ts
 file-types.test.ts
 filters.test.ts
+habits-shared.test.ts
 habits.test.ts
 history.test.ts
 hlc.test.ts
+legacy-labels.test.ts
 links.test.ts
 match.test.ts
 merge.property.test.ts
