@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi", "ensydo-store-sqlite"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi", "ensydo-store-sqlite", "ensydo-server"]
 
 [workspace.package]
 version = "0.0.0"
@@ -90,6 +90,38 @@ uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaf
 # in (`bundled`), so every Android version gets the same SQLite. `fallible_uint`: the rows' u64
 # sequence numbers, refused past i64. Never in the core or the WASM build (deny.toml's wrappers).
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
+# The server (ensydo-server, crates/docs/adr-002-server-crates.md): never in the core, the WASM
+# build or the native shells (deny.toml's wrappers).
+# HTTP: routing and extractors on hyper, the tokio ecosystem's standard stack.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "original-uri"] }
+# The async runtime under axum and the Postgres client.
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+# Postgres as postgres.js speaks it: plain SQL with parameters, multi-statement migrations
+# (`batch_execute`), LISTEN/NOTIFY on the connection's message stream, no build-time database.
+tokio-postgres = { version = "0.7.19", default-features = false, features = ["runtime", "with-uuid-1"] }
+# A connection pool for tokio-postgres (postgres.js pools by itself).
+deadpool-postgres = { version = "0.15.0", default-features = false, features = ["rt_tokio_1"] }
+# CORS (hono/cors) and the body limits (hono/body-limit) as tower layers.
+tower-http = { version = "0.7.1", default-features = false, features = ["cors", "limit"] }
+# Request and response types axum is built on, for the middleware.
+http = "1.6.0"
+http-body-util = "0.1.5"
+# Structured logs and spans (the TS server's console lines and OpenTelemetry spans).
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi", "json"] }
+# APP_URL and the other URL settings, parsed as WHATWG URLs like `new URL()`.
+url = "2.5.9"
+# Users', sessions' and records' ids are Postgres uuids.
+uuid = "1.29.3"
+# The server's own randomness (session tokens, IVs, codes): the OS's, through one module.
+getrandom = "0.4.4"
+# The data key (data-key.ts, Node's crypto): HKDF-SHA-256, HMAC-SHA-256 and AES-256-GCM, from
+# RustCrypto on the same digest generation as the kernel's sha2.
+hkdf = "0.13.0"
+hmac = "0.13.0"
+aes-gcm = { version = "0.11.1", features = ["zeroize"] }
+# The server's tests drive its router as a service (`ServiceExt::oneshot`).
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

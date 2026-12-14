@@ -1,0 +1,21 @@
+//! The Ensydo server in Rust: a port of `apps/server` (Hono on Node), phase 2 of the Rust
+//! roadmap. It serves the same HTTP API over the same Postgres schema (`apps/server/migrations`,
+//! used as they are), so the switch needs no data migration. Until then it deploys nowhere: CI
+//! runs the black-box API suite (`apps/server/test/api`) against it.
+//!
+//! Layout: `config` (the `ENSYDO_*` settings, env.ts and config.ts), `db` (the pool and the
+//! migrations, db.ts), `http` (the app and its middleware, app.ts), `policy` (who may call each
+//! route, routes/policy.ts), `auth` (sessions, auth.ts), `routes` (the handlers, src/routes).
+#![forbid(unsafe_code)]
+
+pub mod auth;
+pub mod config;
+pub mod data_key;
+pub mod data_key_check;
+pub mod db;
+pub mod error;
+pub mod http;
+pub mod net;
+pub mod policy;
+pub mod random;
+pub mod routes;

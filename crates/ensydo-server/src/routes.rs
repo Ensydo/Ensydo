@@ -1,0 +1,50 @@
+//! The API's routes, one module per TS route module (`apps/server/src/routes/*.ts`), added to
+//! the app by [`api`]. Each is added under its key in the policy table, which gives it its gate.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use axum::response::{IntoResponse, Response};
+use http::StatusCode;
+
+use crate::http::{Api, AppRef, BuildError};
+
+/// Every route the Rust server has so far: app.ts' `.route()` chain.
+///
+/// # Errors
+/// A route without a policy (a bug, caught by the tests).
+pub fn api(state: AppRef) -> Result<Api, BuildError> {
+    Api::new(state).route("GET /api/health", health)
+}
+
+/// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
+/// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` (the
+/// web build it serves) is left out: this server serves no web app.
+async fn health(State(state): State<AppRef>) -> Response {
+    let state = Arc::clone(&state);
+    let check = async {
+        let db = state.pool.get().await.ok()?;
+        db.simple_query("select 1").await.ok()
+    };
+    let db = tokio::time::timeout(state.health_db_timeout, check)
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    let status = if db {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        Json(serde_json::json!({
+            "ok": db,
+            "version": state.version,
+            "build": state.build,
+            "db": db,
+        })),
+    )
+        .into_response()
+}

@@ -43,18 +43,25 @@ skip = [
   # tsify's derive macro (ensydo-wasm, the test shim) and UniFFI's macros (ensydo-core-uniffi)
   # are on syn 2 as well.
   { crate = "syn@2.0.119", reason = "x25519-dalek's, tsify's and UniFFI's build-time macros; nothing ships" },
+  # Not build time, but never in one build either: the Postgres client (ensydo-server) is on 0.2,
+  # rusqlite (ensydo-store-sqlite, the Android shell) on 0.3.
+  { crate = "fallible-iterator@0.2.0", reason = "ensydo-server's Postgres client; never built together with the native store's" },
+  # mio's, for WASI targets only, which nothing here builds.
+  { crate = "wasi@0.11.1", reason = "mio's on WASI targets only; nothing builds for WASI" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason
 # in its pull request.
 deny = [
   # wasm-bindgen-futures names tokio only for emscripten under an unstable cfg: never built.
-  { crate = "tokio", wrappers = ["wasm-bindgen-futures"] },
+  # The server (ensydo-server) is the one crate that serves: its runtime and HTTP stack are allowed
+  # under it, through these crates only (crates/docs/adr-002-server-crates.md).
+  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime"] },
   { crate = "async-std", wrappers = [] },
   { crate = "smol", wrappers = [] },
-  { crate = "mio", wrappers = [] },
+  { crate = "mio", wrappers = ["tokio"] },
   { crate = "reqwest", wrappers = [] },
-  { crate = "hyper", wrappers = [] },
+  { crate = "hyper", wrappers = ["axum", "hyper-util"] },
   { crate = "ureq", wrappers = [] },
   { crate = "curl", wrappers = [] },
   { crate = "rusqlite", wrappers = ["ensydo-store-sqlite"] },

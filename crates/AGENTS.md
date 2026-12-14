@@ -29,6 +29,13 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`, opened with the key and a fresh seed
   for the nonces. The Android app takes it only into a developer build (`dev/core-android.sh`,
   `-PensydoNative`; apps/android/README.md), never a release.
+- `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
+  policy; not deployed anywhere yet), on axum, tokio-postgres and deadpool
+  ([adr-002](docs/adr-002-server-crates.md)). It runs `apps/server/migrations/` as they are (its
+  `build.rs` embeds them), reads the same env variables as `apps/server/src/config.ts`, and takes
+  each route's gate from `fixtures/route-policies.json`. Its tests need Postgres:
+  `TEST_DATABASE_URL=postgres://…/<db> cargo test -p ensydo-server` (each test makes its own
+  database; without the variable they're skipped).
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
@@ -166,6 +173,10 @@ The fixtures are written by TS, never by hand:
   schema's keys in its order) or BadShareError with valibot's first issue; `tests/sharing.rs` must
   give the same. After changing ShareMessageSchema or upgrading valibot:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-share`, then `pnpm format`.
+- `ensydo-server/fixtures/route-policies.json`: `apps/server/test/rust-policy-fixture.test.ts`
+  checks it holds `ROUTE_POLICIES` (routes/policy.ts); the Rust server registers only routes it
+  names. After changing the policy table: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-policy` in
+  `apps/server`.
 - `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
   random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After
