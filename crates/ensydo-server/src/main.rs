@@ -62,6 +62,13 @@ async fn run() -> Result<(), String> {
                 .into(),
         );
     }
+    if config.files.as_ref().is_some_and(|f| f.s3.is_some()) {
+        return Err(
+            "FILES_S3_*: attachments in S3 aren't in the Rust server yet; \
+                    it would keep them on its disk instead"
+                .into(),
+        );
+    }
     let pool = db::connect(&config.database_url).map_err(|e| e.to_string())?;
     {
         let mut client = pool.get().await.map_err(|e| format!("database: {e}"))?;
@@ -97,7 +104,10 @@ async fn run() -> Result<(), String> {
         setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
     )?);
     // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
-    state.feed.listen(database_url, pool);
+    state.feed.listen(database_url, pool.clone());
+    if let Some(files) = &state.config.files {
+        ensydo_server::files::start_file_cleanup(pool, files.clone());
+    }
     let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
