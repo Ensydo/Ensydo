@@ -9,13 +9,17 @@
 //! The shell hands in time and randomness ([`random::Random`]); nothing here reads a clock or the
 //! OS's random source.
 
+pub mod activity;
+pub mod api_keys;
 pub mod calendar;
 pub mod cold_path;
 pub mod dates;
 pub mod diff3;
 pub mod encoding;
+pub mod evening;
 pub mod file_types;
 pub mod filters;
+pub mod forge;
 pub mod habits;
 pub mod history;
 pub mod hlc;
@@ -27,11 +31,14 @@ pub mod links;
 pub mod matching;
 pub mod members;
 pub mod merge;
+pub mod money;
 pub mod moved;
 pub mod order;
+pub mod own_edits;
 pub mod quickadd;
 pub mod random;
 pub mod record_crypto;
+pub mod redact;
 pub mod rekey;
 pub mod reminders;
 pub mod repeat;

@@ -226,7 +226,7 @@ fn string_array(list: &[String]) -> JsValue {
 }
 
 /// A `LocalRecord` from JS.
-fn record_in(v: &JsValue) -> Result<LocalRecord, JsValue> {
+pub(super) fn record_in(v: &JsValue) -> Result<LocalRecord, JsValue> {
     let text = |name: &str| -> Result<String, JsValue> {
         Ok(get(v, name)?.as_string().unwrap_or_default())
     };
