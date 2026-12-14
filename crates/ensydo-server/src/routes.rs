@@ -15,11 +15,14 @@ mod api_keys;
 mod auth;
 mod changes;
 mod checks;
+mod client;
+mod feedback;
 mod links;
 mod me;
 pub mod params;
 pub mod schema;
 mod sharing;
+mod usage;
 
 /// Every route the Rust server has so far: app.ts' `.route()` chain.
 ///
@@ -44,6 +47,9 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("GET /api/me", me::me)
         .and_then(sharing_routes)
         .and_then(agent_routes)
+        .and_then(feedback::add)
+        .and_then(usage::add)
+        .and_then(client::add)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
