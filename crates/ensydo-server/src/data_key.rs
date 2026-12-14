@@ -107,17 +107,12 @@ impl DataKey {
         Self::new(&bytes)
     }
 
-    /// `value` sealed with the given IV: key ID, IV, ciphertext, tag (`seal`, with the IV from
-    /// the caller).
+    /// `value` sealed under `context` with a random IV: key ID, IV, ciphertext, tag (`seal`).
     ///
     /// # Errors
     /// Only if AES-GCM refuses (it doesn't for these sizes).
-    pub fn seal_with_iv(
-        &self,
-        context: &str,
-        value: &[u8],
-        iv: [u8; IV_BYTES],
-    ) -> Result<Vec<u8>, DataKeyError> {
+    pub fn seal(&self, context: &str, value: &[u8]) -> Result<Vec<u8>, DataKeyError> {
+        let iv: [u8; IV_BYTES] = crate::random::bytes();
         let cipher = Aes256Gcm::new_from_slice(self.seal.as_ref())
             .map_err(|_| DataKeyError("bad key".into()))?;
         let aad = aad(context);
@@ -140,11 +135,6 @@ impl DataKey {
     /// `value` sealed with a random IV: `seal`.
     ///
     /// # Errors
-    /// As [`DataKey::seal_with_iv`].
-    pub fn seal(&self, context: &str, value: &[u8]) -> Result<Vec<u8>, DataKeyError> {
-        self.seal_with_iv(context, value, crate::random::bytes())
-    }
-
     /// What `seal` sealed: `open`.
     ///
     /// # Errors
@@ -266,11 +256,15 @@ mod tests {
     #[test]
     fn seals_as_node_and_opens_what_node_sealed() {
         let k = key();
+        // Sealed by data-key.ts with this key: Rust opens it (same key, layout and AAD).
         let node = "01010101010101010101010101feec8316784461acfb992bc284e23be3e9c059158d54699bbee4126203b8";
-        assert_eq!(
-            hex(&k.seal_with_iv("email", b"a@example.test", [1; 12]).unwrap()),
-            node
-        );
+        let node: Vec<u8> = node
+            .as_bytes()
+            .chunks(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        assert_eq!(k.open_email(&node).unwrap(), "a@example.test");
+        assert!(k.open_text("other", &node).is_err());
         let sealed = k.seal_email("a@example.test").unwrap();
         assert_eq!(k.open_email(&sealed).unwrap(), "a@example.test");
         assert!(k.open_text("totp:x", &sealed).is_err());
