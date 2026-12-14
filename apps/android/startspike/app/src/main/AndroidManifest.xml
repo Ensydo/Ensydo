@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:name=".SpikeApp"
+        android:label="Start spike"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Macrobenchmark and Perfetto read a release build's start: profileable, not debuggable -->
+        <profileable android:shell="true" />
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Writes the made-up account once (bench/: before the starts) -->
+        <activity android:name=".SeedActivity" android:exported="true" />
+    </application>
+</manifest>

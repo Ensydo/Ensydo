@@ -38,7 +38,7 @@
       "entry": ["dev/*.ts", "crates/ensydo-wasm/shim/*.ts", "crates/dev/*.mjs"],
     },
     "apps/android": {
-      "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts"],
+      "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts", "startspike/*.mjs"],
       "ignore": ["android/**"],
     },
     "apps/cli": {
