@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 import { test, openSettings, setUp, tasks } from './helpers';
 
 /**
@@ -9,6 +9,16 @@ import { test, openSettings, setUp, tasks } from './helpers';
  * to it; service workers blocked, or the cached file would come from there.
  */
 
+/**
+ * The chunk the route asks for, fetched: null when the fetch or reading its body fails, as both do
+ * when the test closes its context meanwhile ("Response has been disposed"); nothing waits then.
+ */
+async function fetched(route: Route) {
+  const response = await route.fetch().catch(() => null);
+  const body = await response?.text().catch(() => null);
+  return response && body != null ? { response, body } : null;
+}
+
 /** Holds the app's chunk holding `marker` back until the returned function is called */
 async function holdPart(page: Page, marker: string) {
   let release!: () => void;
@@ -17,10 +27,9 @@ async function holdPart(page: Page, marker: string) {
   let markDone!: () => void;
   const done = new Promise<void>((r) => (markDone = r));
   await page.route('**/_app/immutable/chunks/*.js', async (route) => {
-    // A fetch still going when its test closes the context fails: nothing waits for it then
-    const response = await route.fetch().catch(() => null);
-    if (!response) return;
-    const body = await response.text();
+    const got = await fetched(route);
+    if (!got) return;
+    const { response, body } = got;
     const held = body.includes(marker);
     if (held) {
       asked = true;
@@ -131,9 +140,9 @@ test('Settings whose part can’t load are called off: the URL follows the views
   });
   const a = await ctx.newPage();
   await a.route('**/_app/immutable/chunks/*.js', async (route) => {
-    const response = await route.fetch().catch(() => null);
-    if (!response) return;
-    const body = await response.text();
+    const got = await fetched(route);
+    if (!got) return;
+    const { response, body } = got;
     if (body.includes('settings-sheet')) return route.abort();
     await route.fulfill({ response, body });
   });
