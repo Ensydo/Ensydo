@@ -22,6 +22,7 @@ use serde::Serialize;
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::changes;
 use super::keys::is_uuid;
 use crate::config::discovery_on;
 use crate::error::{ApiError, error_json};
@@ -423,7 +424,12 @@ async fn push(
                 users.push(m);
             }
         }
-        state.feed.notify(&users, Some(session.id));
+        // The stream and the phones (sync.ts passes the pusher as the change's author).
+        let users: Vec<Uuid> = users
+            .iter()
+            .filter_map(|u| Uuid::parse_str(u).ok())
+            .collect();
+        changes::notify_by(&state, &users, Some(session.id), Some(user));
         // And whoever has one of them open through its read-only link.
         if !ids.is_empty() {
             let linked: Vec<String> = db

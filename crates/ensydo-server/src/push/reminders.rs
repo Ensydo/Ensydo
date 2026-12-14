@@ -1,0 +1,340 @@
+//! The reminder scheduler: a port of `sendDueReminders` and `startReminderScheduler` in
+//! `apps/server/src/push.ts` (with `pool.ts`' bounded concurrency). Due reminders are claimed
+//! once, pushed to every device of their user and handed to the email sender.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use deadpool_postgres::Pool;
+use tokio::sync::{Semaphore, watch};
+use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::MissedTickBehavior;
+use uuid::Uuid;
+
+use super::{BoxFuture, PushError, PushSend, Sent, Subscription, reminder_mail, web_push};
+use crate::error::ApiError;
+
+/// push.ts `MAX_LATENESS_MS`: reminders older than this when the scheduler sees them are
+/// dropped, not sent late.
+pub const MAX_LATENESS: Duration = Duration::from_secs(60 * 60);
+/// push.ts `SEND_CONCURRENCY`: pushes in flight at once within a tick.
+pub const SEND_CONCURRENCY: usize = 32;
+/// push.ts `CLAIM_BATCH`: reminders claimed per query; a tick claims batches until one comes
+/// back short.
+pub const CLAIM_BATCH: i64 = 500;
+/// main.ts' scheduler interval (`startReminderScheduler`'s default `intervalMs`, 15 s).
+pub const TICK: Duration = Duration::from_secs(15);
+
+/// A due reminder (push.ts `DueReminder`): its token, with the fire time as the claim read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DueReminder {
+    /// `user_id`
+    pub user_id: Uuid,
+    /// `token`: opaque, the server knows nothing else about the task.
+    pub token: String,
+    /// `fire_at`
+    pub fire_at: SystemTime,
+    /// `+fire_at`: the fire time in whole milliseconds since the epoch (the email link's `at`).
+    pub fire_at_ms: i64,
+    /// `fire_at.toISOString()`: milliseconds and a `Z`.
+    pub fire_at_iso: String,
+}
+
+/// Emails the users of the due reminders (push.ts' `email` callback: mail.ts `emailReminders`).
+pub trait ReminderMail: Send + Sync {
+    /// One email per user who wants it, for these (fresh) reminders.
+    fn send<'a>(&'a self, due: &'a [DueReminder]) -> BoxFuture<'a, Result<(), String>>;
+}
+
+/// The wall clock, for the scheduler's `new Date()`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server is a shell: due reminders are those before the wall clock"
+)]
+pub(crate) fn wall_now() -> SystemTime {
+    SystemTime::now()
+}
+
+/// The push payload (`ReminderPushData`, `JSON.stringify` of `{ type, userId, fireAt, token }`):
+/// the keys in that order, each value escaped by serde_json.
+fn payload(r: &DueReminder) -> String {
+    let s = |v: &str| serde_json::to_string(v).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        "{{\"type\":\"reminder\",\"userId\":{},\"fireAt\":{},\"token\":{}}}",
+        s(&r.user_id.to_string()),
+        s(&r.fire_at_iso),
+        s(&r.token)
+    )
+}
+
+/// push.ts `within`: the push, or `PushError::Timeout` when it takes longer than `timeout`.
+async fn within(
+    send: &dyn PushSend,
+    subscription: &Subscription,
+    payload: &str,
+    timeout: Duration,
+) -> Result<Sent, PushError> {
+    match tokio::time::timeout(timeout, send.send(subscription, payload)).await {
+        Ok(result) => result,
+        Err(_) => Err(PushError::Timeout(timeout)),
+    }
+}
+
+/// The claim: push.ts `sendDueReminders`' `update reminders set sent_at`, all that are due in
+/// batches of [`CLAIM_BATCH`].
+async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiError> {
+    let mut due = Vec::new();
+    loop {
+        let db = pool.get().await?;
+        let rows = db
+            .query(
+                "update reminders set sent_at = $1
+                 where (user_id, token, fire_at) in (
+                   select user_id, token, fire_at from reminders
+                   where sent_at is null and fire_at <= $1
+                   order by fire_at limit $2 for update skip locked)
+                 returning user_id, token, fire_at,
+                   to_char(fire_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
+                     as fire_at_iso,
+                   floor(extract(epoch from fire_at) * 1000)::bigint as fire_at_ms",
+                &[&now, &CLAIM_BATCH],
+            )
+            .await?;
+        drop(db);
+        let batch = rows.len();
+        for row in &rows {
+            due.push(DueReminder {
+                user_id: row.try_get("user_id")?,
+                token: row.try_get("token")?,
+                fire_at: row.try_get("fire_at")?,
+                fire_at_ms: row.try_get("fire_at_ms")?,
+                fire_at_iso: row.try_get("fire_at_iso")?,
+            });
+        }
+        if i64::try_from(batch).map_or(true, |n| n < CLAIM_BATCH) {
+            return Ok(due);
+        }
+    }
+}
+
+/// Sends reminders that are due: push.ts `sendDueReminders`; fixtures: `tests/push_reminders.rs`.
+/// Each is claimed once (at most once delivery): a crash between claiming and sending loses
+/// that reminder rather than sending it twice. All that are due are claimed in batches of
+/// [`CLAIM_BATCH`], so a burst goes out in one tick. Pushes go out [`SEND_CONCURRENCY`] at a
+/// time, each limited to `timeout`, alongside the emails, so one slow push service or SMTP
+/// server doesn't hold up the others. Returns how many reminders were claimed.
+///
+/// # Errors
+/// The database fails while claiming or reading the subscriptions.
+pub async fn send_due_reminders(
+    pool: &Pool,
+    send: Arc<dyn PushSend>,
+    now: SystemTime,
+    email: Option<Arc<dyn ReminderMail>>,
+    timeout: Duration,
+) -> Result<usize, ApiError> {
+    let due = claim(pool, now).await?;
+    let fresh: Vec<DueReminder> = due
+        .iter()
+        .filter(|r| {
+            now.duration_since(r.fire_at)
+                .map_or(true, |late| late <= MAX_LATENESS)
+        })
+        .cloned()
+        .collect();
+    if fresh.len() < due.len() {
+        tracing::warn!(
+            "reminders: dropped {} more than an hour late",
+            due.len() - fresh.len()
+        );
+    }
+    let users: Vec<Uuid> = fresh
+        .iter()
+        .map(|r| r.user_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if users.is_empty() {
+        return Ok(due.len());
+    }
+    let rows = {
+        let db = pool.get().await?;
+        db.query(
+            "select endpoint, user_id, p256dh, auth from push_subscriptions
+             where user_id = any($1)",
+            &[&users],
+        )
+        .await?
+    };
+    let mut subs: BTreeMap<Uuid, Vec<Subscription>> = BTreeMap::new();
+    for row in &rows {
+        subs.entry(row.try_get("user_id")?)
+            .or_default()
+            .push(Subscription {
+                endpoint: row.try_get("endpoint")?,
+                p256dh: row.try_get("p256dh")?,
+                auth: row.try_get("auth")?,
+            });
+    }
+    let pushes = async {
+        let limit = Arc::new(Semaphore::new(SEND_CONCURRENCY));
+        let mut tasks = JoinSet::new();
+        for r in &fresh {
+            let body = Arc::new(payload(r));
+            for subscription in subs.get(&r.user_id).into_iter().flatten() {
+                let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
+                    return;
+                };
+                let (send, pool) = (Arc::clone(&send), pool.clone());
+                let (subscription, body) = (subscription.clone(), Arc::clone(&body));
+                tasks.spawn(async move {
+                    let _permit = permit;
+                    match within(send.as_ref(), &subscription, &body, timeout).await {
+                        Ok(Sent::Gone) => {
+                            let deleted = async {
+                                let db = pool.get().await?;
+                                db.execute(
+                                    "delete from push_subscriptions where endpoint = $1",
+                                    &[&subscription.endpoint],
+                                )
+                                .await?;
+                                Ok::<(), ApiError>(())
+                            }
+                            .await;
+                            if let Err(err) = deleted {
+                                tracing::warn!("push failed: {err}");
+                            }
+                        }
+                        Ok(Sent::Ok | Sent::Skipped) => {}
+                        // Don't log the endpoint: it's a capability URL (the errors never name it).
+                        Err(err) => tracing::warn!("push failed: {err}"),
+                    }
+                });
+            }
+        }
+        while tasks.join_next().await.is_some() {}
+    };
+    let emails = async {
+        if let Some(email) = &email
+            && let Err(err) = email.send(&fresh).await
+        {
+            tracing::warn!("reminder email failed: {err}");
+        }
+    };
+    tokio::join!(pushes, emails);
+    Ok(due.len())
+}
+
+/// Checks for due reminders every interval: push.ts `startReminderScheduler`.
+pub struct Scheduler {
+    stop: watch::Sender<bool>,
+    task: JoinHandle<()>,
+}
+
+impl Scheduler {
+    /// Starts checking every `interval` (the first check after one `interval`, as
+    /// `setInterval`): `startReminderScheduler(sql, send, intervalMs, email, timeoutMs)`. A
+    /// tick runs to completion; ticks that fall due meanwhile are skipped, not queued.
+    #[must_use]
+    pub fn start(
+        pool: Pool,
+        send: Arc<dyn PushSend>,
+        interval: Duration,
+        email: Option<Arc<dyn ReminderMail>>,
+        timeout: Duration,
+    ) -> Self {
+        let (stop, mut stopped) = watch::channel(false);
+        let task = tokio::spawn(async move {
+            let mut ticker =
+                tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+            ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+            loop {
+                // A stop wins over a tick that's due (one overdue after a long tick is due at
+                // once): clearInterval never runs another.
+                tokio::select! {
+                    biased;
+                    _ = stopped.changed() => break,
+                    _ = ticker.tick() => {
+                        if let Err(err) = send_due_reminders(
+                            &pool,
+                            Arc::clone(&send),
+                            wall_now(),
+                            email.clone(),
+                            timeout,
+                        )
+                        .await
+                        {
+                            tracing::error!("reminder scheduler: {err}");
+                        }
+                    }
+                }
+            }
+        });
+        Self { stop, task }
+    }
+
+    /// Stops future ticks and resolves once a tick in flight has finished, so a shutdown
+    /// doesn't drop reminders it already claimed: the function `startReminderScheduler` returns.
+    pub async fn stop(self) {
+        // Nobody listening means the loop has ended already.
+        self.stop.send_replace(true);
+        if let Err(err) = self.task.await {
+            tracing::error!("reminder scheduler: {err}");
+        }
+    }
+}
+
+/// What main.ts does at start: the scheduler over the state's Web Push sender, with emails
+/// when the instance has mail.
+#[must_use]
+pub fn start_for(state: &crate::http::AppRef) -> Scheduler {
+    let email = state.mail.as_ref().map(|mail| {
+        Arc::new(reminder_mail::ReminderEmails::new(
+            state.pool.clone(),
+            mail.clone(),
+            state.config.app_url.clone(),
+            state.counter.clone(),
+            Arc::clone(&state.data_key),
+        )) as Arc<dyn ReminderMail>
+    });
+    Scheduler::start(
+        state.pool.clone(),
+        Arc::clone(&state.push.web),
+        TICK,
+        email,
+        web_push::SEND_TIMEOUT,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn due(token: &str) -> DueReminder {
+        DueReminder {
+            user_id: Uuid::nil(),
+            token: token.into(),
+            fire_at: SystemTime::UNIX_EPOCH,
+            fire_at_ms: 0,
+            fire_at_iso: "1970-01-01T00:00:00.000Z".into(),
+        }
+    }
+
+    #[test]
+    fn the_payload_has_ts_key_order() {
+        assert_eq!(
+            payload(&due("abc")),
+            "{\"type\":\"reminder\",\"userId\":\"00000000-0000-0000-0000-000000000000\",\
+             \"fireAt\":\"1970-01-01T00:00:00.000Z\",\"token\":\"abc\"}"
+        );
+    }
+
+    #[test]
+    fn the_payload_escapes_the_token() {
+        let p = payload(&due("a\"b\\c"));
+        assert!(p.ends_with("\"token\":\"a\\\"b\\\\c\"}"), "{p}");
+        let v: serde_json::Value = serde_json::from_str(&p).unwrap();
+        assert_eq!(v.get("token").and_then(|t| t.as_str()), Some("a\"b\\c"));
+    }
+}

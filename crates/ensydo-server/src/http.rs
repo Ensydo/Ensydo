@@ -64,6 +64,8 @@ pub struct AppState {
     pub mail: Option<MailSender>,
     /// Tells open event streams (`/api/sync/events`) that something changed, across instances.
     pub feed: Arc<crate::feed::ChangeFeed>,
+    /// The push and wake senders.
+    pub push: crate::push::Push,
 }
 
 /// The shared state, as handlers take it.
@@ -90,7 +92,9 @@ impl AppState {
             .map(MailSender::smtp)
             .transpose()
             .map_err(|e| e.to_string())?;
+        let push = crate::push::Push::new(&config, &pool)?;
         Ok(Self {
+            push,
             secure: config.app_url.scheme() == "https",
             policies: crate::policy::route_policies().map_err(|e| e.to_string())?,
             counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),
