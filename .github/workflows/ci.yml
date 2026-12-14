@@ -682,9 +682,11 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Some read the web app's files (packages/release's motion gating its tsconfig).
+      # Some read the web app's files (packages/release's motion gating its tsconfig), some the
+      # checkout's git (same-tree.test.ts): the container's user doesn't own it.
       - name: Test
         run: |
+          git config --global --add safe.directory "$PWD"
           pnpm --filter @ensydo/web exec sh -c 'pnpm i18n && svelte-kit sync'
           pnpm -r --filter '!@ensydo/server' --filter '!@ensydo/web' test:coverage
 
