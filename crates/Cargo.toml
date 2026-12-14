@@ -120,6 +120,9 @@ getrandom = "0.4.4"
 hkdf = "0.13.0"
 hmac = "0.13.0"
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
+# Web Push's P-256 (push.ts's web-push): the server's VAPID key pair, from RustCrypto on the same
+# generation as the kernel's sha2.
+p256 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
 # transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
