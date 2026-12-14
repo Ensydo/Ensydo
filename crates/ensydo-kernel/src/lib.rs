@@ -28,6 +28,7 @@ pub mod matching;
 pub mod members;
 pub mod merge;
 pub mod moved;
+pub mod nudge;
 pub mod order;
 pub mod pq;
 pub mod quickadd;
