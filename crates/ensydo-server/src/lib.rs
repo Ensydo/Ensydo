@@ -29,5 +29,6 @@ pub mod passwords;
 pub mod policy;
 pub mod random;
 pub mod routes;
+pub mod storage;
 pub mod sync;
 pub mod webauthn;
