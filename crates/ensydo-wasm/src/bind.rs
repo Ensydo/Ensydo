@@ -9,6 +9,7 @@ mod cold_path;
 mod dates;
 mod encoding;
 mod evening;
+mod event_reminders;
 mod file_types;
 mod files;
 mod filters;
