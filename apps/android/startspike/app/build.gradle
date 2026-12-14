@@ -1,0 +1,58 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// The Rust core's library and Kotlin bindings, from crates/dev/core-android.sh <dir>.
+def ensydoNative = findProperty('ensydoNative')
+if (!ensydoNative) throw new GradleException('Build with -PensydoNative=<dir> (crates/dev/core-android.sh <dir>)')
+
+android {
+    namespace = 'com.ensydo.startspike'
+    compileSdk = 36
+    defaultConfig {
+        applicationId 'com.ensydo.startspike'
+        minSdkVersion 28
+        targetSdkVersion 36
+        versionCode 1
+        versionName 'spike'
+    }
+    buildTypes {
+        // As the app's release build (R8 on), signed with the debug key; profileable, not
+        // debuggable (the manifest), so Macrobenchmark measures what a user's phone runs.
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.debug
+        }
+    }
+    sourceSets.main {
+        jniLibs.srcDirs += "$ensydoNative/jniLibs"
+        java.srcDirs += "$ensydoNative/kotlin"
+    }
+    packaging {
+        // A stripped library is what a release ships; AGP strips the debug symbols too.
+        jniLibs.useLegacyPackaging = false
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+android.compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+}
+
+dependencies {
+    implementation 'androidx.activity:activity-compose:1.12.0'
+    implementation 'androidx.compose.foundation:foundation:1.9.2'
+    implementation 'androidx.compose.material3:material3:1.4.0'
+    // Would install a baseline profile where Play doesn't (adb install); there is none yet, `Full`
+    // compilation stands in for one. Kept as the real app would ship it (its startup initializer).
+    implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
+    // UniFFI's Kotlin bindings call the library through JNA (the app's choice, ../android).
+    implementation 'net.java.dev.jna:jna:5.17.0@aar'
+}

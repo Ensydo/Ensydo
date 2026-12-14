@@ -1,0 +1,31 @@
+# The JNI side of the native start spike (MAUZHD3D): the same store read as UniFFI's
+# SqliteStore.open + answer, as one coarse JNI call, to compare with JNA. Not in the crates/
+# workspace (nothing ships it); its own Cargo.lock, started from the workspace's.
+[package]
+name = "ensydo-startspike-jni"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ensydo-core = { path = "../../../../crates/ensydo-core" }
+ensydo-kernel = { path = "../../../../crates/ensydo-kernel" }
+ensydo-types = { path = "../../../../crates/ensydo-types" }
+ensydo-store-sqlite = { path = "../../../../crates/ensydo-store-sqlite" }
+# The JNI glue: typed JNIEnv and Java strings and arrays (MIT/Apache-2.0).
+jni = { version = "0.21.1", default-features = false }
+zeroize = "1.9.2"
+
+# As crates/Cargo.toml's release profile, so the libraries compare.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
