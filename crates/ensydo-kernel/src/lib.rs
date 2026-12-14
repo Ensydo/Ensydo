@@ -9,6 +9,7 @@
 //! The shell hands in time and randomness ([`random::Random`]); nothing here reads a clock or the
 //! OS's random source.
 
+pub mod account;
 pub mod activity;
 pub mod api_keys;
 pub mod calendar;
@@ -49,6 +50,7 @@ pub mod repeat;
 pub mod repo;
 pub mod routines;
 pub mod schema;
+pub mod share_requests;
 pub mod sharing;
 pub mod sodium;
 pub mod streak_reminder;

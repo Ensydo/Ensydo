@@ -168,6 +168,12 @@ The fixtures are written by TS, never by hand:
   clear columns, its nonce), parent tags, sealed strings and rows that mustn't open;
   `tests/local_crypto.rs` must open them, and seal them again to the same bytes. After changing
   local-crypto.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-local`, then `pnpm format`.
+- `ensydo-kernel/fixtures/account.fixture.json`: `packages/core/src/rust-account-fixtures.test.ts`
+  keeps what account.ts writes from a counter for random bytes: what `bindDevice` keeps on the
+  device, a master key sealed with todo's label and sealed anew by `unlockOnDevice`, and the key
+  blob `openPasswordKeys` sets up on first use; `tests/account.rs` must write the same bytes from
+  the same counter. After changing account.ts:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-account`, then `pnpm format`.
 - `ensydo-kernel/fixtures/chrono.fixture.json`: `packages/core/src/rust-chrono-fixtures.test.ts`
   keeps what chrono-node's readers find (en casual, en GB, de casual, `forwardDate`) in listed and
   seeded random phrases, at two instants in two zones (it sets `TZ` while it reads);
