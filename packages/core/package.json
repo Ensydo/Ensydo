@@ -16,6 +16,7 @@
     "./uuid": "./src/uuid.ts",
     "./wire": "./src/wire.ts",
     "./storage-cases": "./src/sync/storage-cases.ts",
+    "./fake-server": "./src/sync/fake-server.ts",
     "./fuzz": "./src/fuzz.ts",
     "./forge": "./src/forge.ts"
   },

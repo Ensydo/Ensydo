@@ -22,6 +22,9 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   (`ensydo-types` `parts`). `ensydo-core-wasm/` and `ensydo-core-uniffi/` are its web and native
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`
   times them.
+- `dev/cli-kernel.sh`: ensydo-wasm for the CLI's `ensydo data-check` (apps/cli, the data gate):
+  the shim's crate with web glue and no name section, into `target/cli-kernel/`, which the CLI's
+  build embeds and its tests load (rust.yml's `cli-kernel` job; the release's `cli` job).
 - `ensydo-store-sqlite/`: the native storage shell, the core's storage requests (and every
   `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), its rows sealed with the
   device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of
