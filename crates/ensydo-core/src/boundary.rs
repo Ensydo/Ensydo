@@ -3,9 +3,7 @@
 //! serde derives; the binding crates choose the encoding.
 
 use ensydo_kernel::sync::storage::LocalRecord;
-use ensydo_types::protocol::{
-    ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
-};
+use ensydo_kernel::sync::transport::Method;
 use serde::{Deserialize, Serialize};
 
 /// The id the shell answers a request with ([`crate::Core::resolve`]).
@@ -123,26 +121,25 @@ pub struct RevOf {
     pub rev: u64,
 }
 
-/// The server calls of `packages/core/src/sync/transport.ts` `Transport`, as requests.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
+/// The server calls of `packages/core/src/sync/transport.ts`, as HTTP requests the core builds
+/// (`fetchTransport`'s, from `ensydo_kernel::sync::transport`): the shell only sends them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ServerOp {
-    /// `pull`, from these cursors. Answer: [`Answer::Pulled`] (or [`Answer::Http`]).
-    Pull {
-        /// How far each space was pulled.
-        cursors: Vec<(String, u64)>,
-        /// The sync epoch this device knows.
-        epoch: Option<String>,
-    },
-    /// `push`. Answer: [`Answer::Pushed`] (or [`Answer::Http`]).
-    Push {
-        /// The request body.
-        request: PushRequest,
-    },
-    /// `forget`. Answer: [`Answer::Forgot`] (or [`Answer::Http`]).
-    Forget {
-        /// The request body.
-        request: ForgetRequest,
+    /// Sends a request to the server's API: `path` goes under its base (`/api`), with the
+    /// shell's credentials (the web's `credentials: 'same-origin'`, the session elsewhere).
+    /// Answer: [`Answer::Response`] with whatever status came back, or [`Answer::Failed`] when
+    /// there was no answer (offline, a dropped connection, a timeout): a sync tries again later.
+    Fetch {
+        /// The method.
+        method: Method,
+        /// The path under the API's base, e.g. `/sync/pull`.
+        path: String,
+        /// The headers, `[name, value]`, e.g. `content-type`.
+        headers: Vec<(String, String)>,
+        /// The body (MessagePack for the sync endpoints).
+        #[serde(with = "ensydo_types::parts::bytes")]
+        body: Vec<u8>,
     },
 }
 
@@ -249,27 +246,13 @@ pub enum Answer {
         /// The ids.
         ids: Vec<String>,
     },
-    /// To [`ServerOp::Pull`]: the server's page.
-    Pulled {
-        /// The response.
-        response: PullResponse,
-    },
-    /// To [`ServerOp::Push`]: the server's answer.
-    Pushed {
-        /// The response.
-        response: PushResponse,
-    },
-    /// To [`ServerOp::Forget`]: the server's answer, `None` when it has no `forget`.
-    Forgot {
-        /// The response.
-        response: Option<ForgetResponse>,
-    },
-    /// To a [`ServerOp`]: the server answered with an HTTP error (`HttpError`).
-    Http {
-        /// The status.
+    /// To [`ServerOp::Fetch`]: the server's answer, whatever its status; the core reads it.
+    Response {
+        /// The HTTP status.
         status: u16,
-        /// The server's `error`, e.g. `storage_full`.
-        code: Option<String>,
+        /// The body.
+        #[serde(with = "ensydo_types::parts::bytes")]
+        body: Vec<u8>,
     },
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].

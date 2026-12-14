@@ -342,8 +342,8 @@ spike replaying exactly. The executor didn't fight the async code: the engine's 
   it reaches the trace as a request; meta needs the same care as keys before traces leave a
   developer's machine. An `Open` that fails is final for that core (the secrets were taken):
   the shell makes a new core.
-- **Not in the spike:** files, `rejoin_moved` (it warns and returns), unlocking after `Open`,
-  and the 404 of `forget`.
+- **Not in the spike:** files, `rejoin_moved` (it warns and returns) and unlocking after
+  `Open`.
 
 ### Pull and receive
 
@@ -359,6 +359,21 @@ The kernel's `Shell` hooks the engine awaits (`open_records`, `before_merge`) re
 fails TS's: nothing of that merge (or step; the steps before stay) is written, and the cursor
 doesn't move. `Steps::pause` can fail for the same reason. `tests/sync.rs` shows the waits, the
 held time, both failures and a trace of it replaying.
+
+### The transport
+
+`transport.ts`'s `fetchTransport` is data too (bqs4vblc): `ensydo_kernel::sync::transport` builds
+each server call as an HTTP request (`pull_request`, `push_request`, `forget_request` and the
+files') and reads the answer (`sync_answer`: the MessagePack page, or an `HttpError` with the
+body's `error` as its code). The core asks `ServerOp::Fetch { method, path, headers, body }` and
+the shell sends it as it is, under the API's base and with its credentials, then answers
+`Response { status, body }` whatever the status, or `Failed` when nothing came back. So a shell
+holds no protocol: no MessagePack, no paths, no error codes. A forget the server doesn't know
+(404) reaches the engine as TS's does, which keeps it for later.
+
+File uploads retry as TS's do (`UPLOAD_RETRIES`, then `UPLOAD_PAUSE`; a 409 on a retry is the
+first try's upload): `Upload::after` is that state machine over the time and the device's
+`offline`, which the shell passes in. The files themselves don't run through the core yet.
 
 ## What isn't decided here
 
