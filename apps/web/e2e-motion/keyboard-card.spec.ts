@@ -145,16 +145,22 @@ const why = (page: Page) =>
   });
 
 /**
- * + tapped by a finger (CDP touch events: a WebView's context has no `hasTouch` for Playwright's
- * touchscreen), then the scenario's next title written, as the stage's `new` does
+ * + tapped by a finger, then the scenario's next title written, as the stage's `new` does. The
+ * browser makes the whole tap itself (a 50 ms press, CDP's synthesizeTapGesture; a WebView's
+ * context has no `hasTouch` for Playwright's touchscreen): sent as a touchStart and a touchEnd,
+ * each through adb, the press lasted past +'s hold on a busy emulator, so it was a hold, its menu
+ * opened and no card (zm7bSIdc).
  */
 async function tapNew(page: Page, stage: Stage) {
   const g = await stage.gesture('new');
   if (g?.type !== 'tap') throw new Error(`no + to tap: ${JSON.stringify(g)}`);
   const cdp = await stage.cdp();
   const point = await fabAt(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.send('Input.synthesizeTapGesture', {
+    ...point,
+    duration: 50,
+    gestureSourceType: 'touch',
+  });
   await writeNew(page, g.text!);
 }
 
