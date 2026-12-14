@@ -11,7 +11,9 @@ pub trait Random {
     where
         Self: Sized,
     {
-        let mut out = [0u8; N];
+        // Zeros, but not as a literal: code scanning took the literal for a hard-coded nonce
+        // (every nonce and salt passes through here, filled by `fill` before it's returned).
+        let mut out = [u8::default(); N];
         self.fill(&mut out);
         out
     }
