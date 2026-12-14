@@ -76,37 +76,13 @@ pub fn js_len(value: &str) -> usize {
     value.encode_utf16().count()
 }
 
-/// valibot's `EMAIL_REGEX`:
-/// `/^[\w+-]+(?:\.[\w+-]+)*@[\da-zA-Z]+(?:[.-][\da-zA-Z]+)*\.[a-zA-Z]{2,}$/u`.
-fn valid_email(value: &str) -> bool {
-    let Some((local, domain)) = value.split_once('@') else {
-        return false;
-    };
-    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-');
-    let local_ok = local
-        .split('.')
-        .all(|part| !part.is_empty() && part.chars().all(word));
-    let Some((head, tld)) = domain.rsplit_once('.') else {
-        return false;
-    };
-    // `[\da-zA-Z]+(?:[.-][\da-zA-Z]+)*`: alphanumeric runs joined by single dots or hyphens.
-    let head_ok = head
-        .split(['.', '-'])
-        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
-    let tld_ok = tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic());
-    local_ok && head_ok && tld_ok
-}
-
 /// `EmailSchema`: trimmed, lower-cased, at most 254 characters, an address.
 ///
 /// # Errors
 /// Not an address.
 pub fn email(value: &str) -> Result<String, ApiError> {
-    let email = crate::config::js::trim(value).to_lowercase();
-    if js_len(&email) > 254 || !valid_email(&email) {
-        return Err(ApiError::Invalid("Invalid email".into()));
-    }
-    Ok(email)
+    ensydo_kernel::protocol_email::email(value)
+        .ok_or_else(|| ApiError::Invalid("Invalid email".into()))
 }
 
 /// `LocaleSchema`: `'en' | 'de'`.

@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KDF, kdfFallbacks, LOGIN_KDF, unwrapMasterKey } from './keys';
-import { KdfParamsSchema, type KeyBlob } from './protocol';
+import { isFeedbackEmail, KdfParamsSchema, type KeyBlob } from './protocol';
 
 const GiB = 1024 * 1024 * 1024;
 
@@ -39,5 +39,28 @@ describe('KdfParamsSchema', () => {
       recovery: { nonce: 'bm9uY2U=', ciphertext: 'cmVj' },
     } as KeyBlob;
     await expect(unwrapMasterKey(blob, 'passphrase')).rejects.toThrow(v.ValiError);
+  });
+});
+
+describe('isFeedbackEmail', () => {
+  it('reads an address as valibot does: trimmed, any case, at most 254 characters', () => {
+    expect(isFeedbackEmail(' A.B+c@Example.test ')).toBe(true);
+    expect(isFeedbackEmail('a@b-c.d.example')).toBe(true);
+    expect(isFeedbackEmail(`${'a'.repeat(247)}@x.test`)).toBe(true);
+    expect(isFeedbackEmail(`${'a'.repeat(248)}@x.test`)).toBe(false);
+    for (const bad of [
+      '',
+      'a',
+      'a@b',
+      'a@b.c',
+      'a..b@x.test',
+      '.a@x.test',
+      'a@-x.test',
+      'a@x..test',
+      'a@b@x.test',
+      'ä@x.test',
+      'a@x.t3st',
+    ])
+      expect(isFeedbackEmail(bad), bad).toBe(false);
   });
 });
