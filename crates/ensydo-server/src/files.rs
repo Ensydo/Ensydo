@@ -119,6 +119,17 @@ fn store(cfg: &FilesConfig) -> Disk<'_> {
     Disk(Path::new(&cfg.dir))
 }
 
+/// accounts.ts, after a deleted account's rows went: its stored files, one by one. A failure is
+/// only logged: without a row, the hourly cleanup can't find the file again.
+pub async fn delete_stored(cfg: &FilesConfig, files: &[(Uuid, Uuid)]) {
+    let disk = store(cfg);
+    for &(space, id) in files {
+        if let Err(err) = disk.delete(space, id).await {
+            tracing::warn!("deleting a stored file failed: {err}");
+        }
+    }
+}
+
 /// `roleIn`: the user's role in a space (of any kind) that isn't deleted.
 async fn role_in(
     db: &impl GenericClient,

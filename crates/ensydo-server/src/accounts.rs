@@ -1,0 +1,417 @@
+//! Deleting an account: `accounts.ts` `deleteAccount` (task eZ25CUm9). The person, their agents
+//! and everything that's only theirs go; what they wrote in lists of others stays (comments,
+//! tasks, files), and the members see the author as "Deleted user".
+
+use std::collections::BTreeMap;
+
+use ensydo_types::keys::KdfParams;
+use tokio_postgres::GenericClient;
+use uuid::Uuid;
+
+use crate::auth::{create_personal_space, stored_kdf};
+use crate::error::ApiError;
+use crate::http::AppState;
+
+/// What happens to a list the person owns that others are in: handed to `to` (a person in the
+/// list), or deleted for everyone when `to` is `None`: `ListChoice`.
+#[derive(Debug, Clone, Copy)]
+pub struct ListChoice {
+    /// The list.
+    pub list: Uuid,
+    /// The member who takes it over, or `None` to delete it for everyone.
+    pub to: Option<Uuid>,
+}
+
+/// Starting over after a password reset without the recovery key: the same transaction makes a
+/// new, empty account with the same login and this password hash. Role, block, language and
+/// email settings carry over, so the last admin can start over too.
+#[derive(Debug, Clone)]
+pub struct Restart {
+    /// The new password's argon2 hash.
+    pub hash: String,
+    /// What the new password's login keys were derived with.
+    pub kdf: Option<KdfParams>,
+}
+
+/// How [`delete_account`] runs.
+#[derive(Debug, Clone, Default)]
+pub struct DeleteOptions {
+    /// Self-service: refuses, changing nothing, unless the choices name every list the person
+    /// owns that others are in.
+    pub choose_all: bool,
+    /// Start over instead of only deleting.
+    pub restart: Option<Restart>,
+}
+
+/// What was deleted: `DeletedAccount`.
+#[derive(Debug, Clone, Default)]
+pub struct Deleted {
+    /// Everyone who was in a space with them, to tell their devices.
+    pub notify: Vec<Uuid>,
+    /// Lists handed over, by list id: the new owner.
+    pub handed_over: BTreeMap<Uuid, Uuid>,
+    /// Shared lists deleted for everyone.
+    pub deleted_lists: Vec<Uuid>,
+    /// With [`DeleteOptions::restart`]: the new, empty account under the same login.
+    pub restarted_as: Option<Uuid>,
+}
+
+/// Why [`delete_account`] refused, changing nothing: `DeleteAccountError`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteError {
+    /// No such person (an agent isn't one).
+    NotFound,
+    /// The last admin while other people are left: someone must run the instance.
+    LastAdmin,
+    /// Self-service named not every shared list they own.
+    SharedLists,
+    /// A subscription that still bills couldn't be stopped at its provider.
+    BillingUnreachable,
+}
+
+impl DeleteError {
+    /// The error code the routes answer with.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::LastAdmin => "last_admin",
+            Self::SharedLists => "shared_lists",
+            Self::BillingUnreachable => "billing_unreachable",
+        }
+    }
+}
+
+/// billing.ts `LIVE`: the subscription statuses that still bill.
+const LIVE: [&str; 4] = ["trialing", "active", "past_due", "paused"];
+
+/// Deletes a person's account: their agents, their personal and profile spaces, lists only they
+/// (and their agents) are in, their sessions, devices, passkeys, keys, push subscriptions,
+/// reminders, invitations and shares (most of it by `on delete cascade` from `users`). Lists they
+/// own that other people are in go to the member named in `choices` (`to: None` deletes it), else
+/// to the person who's been in it longest; only a list with no other person in it is deleted.
+/// Lists of others they were in, they leave: the owner's app makes a new key (`rekey_at`). Stored
+/// files of the deleted spaces go at once, after the commit.
+///
+/// Touches only rows of this account, its agents and spaces they own or are in. The last admin
+/// can't be deleted while other people are left. Billing providers aren't ported, so a
+/// subscription that still bills (other than the sandbox's) refuses the deletion, as the admin
+/// CLI does in TS: it would keep charging.
+///
+/// # Errors
+/// [`DeleteError`] for a refusal (nothing changed), [`ApiError`] when the database fails.
+pub async fn delete_account(
+    state: &AppState,
+    user_id: Uuid,
+    choices: &[ListChoice],
+    options: &DeleteOptions,
+) -> Result<Result<Deleted, DeleteError>, ApiError> {
+    let mut db = state.pool.get().await?;
+    let tx = db.transaction().await?;
+    let (deleted, stored) = match delete_in(&*tx, user_id, choices, options).await? {
+        Ok(done) => done,
+        // Dropping the transaction rolls back what the loop changed before.
+        Err(refused) => return Ok(Err(refused)),
+    };
+    tx.commit().await?;
+    drop(db);
+    delete_stored(state, &stored).await;
+    Ok(Ok(deleted))
+}
+
+/// The stored files of the spaces emptied, `(space, id)`: they go after the commit.
+type StoredFiles = Vec<(Uuid, Uuid)>;
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one transaction, step by step as accounts.ts"
+)]
+async fn delete_in(
+    tx: &impl GenericClient,
+    user_id: Uuid,
+    choices: &[ListChoice],
+    options: &DeleteOptions,
+) -> Result<Result<(Deleted, StoredFiles), DeleteError>, ApiError> {
+    // Admin changes and deletions one at a time, so two can't each leave the other as last admin.
+    tx.execute(
+        "select pg_advisory_xact_lock(hashtext('ensydo admin roles'))",
+        &[],
+    )
+    .await?;
+    let Some(user) = tx
+        .query_opt(
+            "select role = 'admin' as admin from users where id = $1 and owner_id is null
+             for update",
+            &[&user_id],
+        )
+        .await?
+    else {
+        return Ok(Err(DeleteError::NotFound));
+    };
+    if user.get::<_, bool>("admin") && options.restart.is_none() {
+        let row = tx
+            .query_one(
+                "select count(*) filter (where role = 'admin' and blocked_at is null)::int as admins,
+                   count(*)::int as people
+                 from users where owner_id is null and id <> $1",
+                &[&user_id],
+            )
+            .await?;
+        if row.get::<_, i32>("people") > 0 && row.get::<_, i32>("admins") == 0 {
+            return Ok(Err(DeleteError::LastAdmin));
+        }
+    }
+    let mut gone = vec![user_id];
+    gone.extend(
+        tx.query("select id from users where owner_id = $1", &[&user_id])
+            .await?
+            .iter()
+            .map(|r| r.get::<_, Uuid>("id")),
+    );
+    let notify: Vec<Uuid> = tx
+        .query(
+            "select distinct m2.user_id from space_members m
+             join space_members m2 on m2.space_id = m.space_id
+             where m.user_id = any($1) and not m2.user_id = any($1)",
+            &[&gone],
+        )
+        .await?
+        .iter()
+        .map(|r| r.get("user_id"))
+        .collect();
+
+    let chosen: BTreeMap<Uuid, Option<Uuid>> = choices.iter().map(|c| (c.list, c.to)).collect();
+    let mut deleted = Deleted {
+        notify,
+        ..Deleted::default()
+    };
+    let mut stored = StoredFiles::new();
+    let owned = tx
+        .query(
+            "select s.id, s.kind, m.user_id as owner from spaces s
+             join space_members m on m.space_id = s.id
+             where m.user_id = any($1) and m.role = 'owner' and s.deleted_at is null
+             for update of s",
+            &[&gone],
+        )
+        .await?;
+    for s in &owned {
+        let space: Uuid = s.get("id");
+        let list = s.get::<_, &str>("kind") == "list";
+        if list {
+            // People who stay, longest in it first (agents never own lists).
+            let heirs: Vec<Uuid> = tx
+                .query(
+                    "select m.user_id from space_members m join users u on u.id = m.user_id
+                     where m.space_id = $1 and u.owner_id is null and not m.user_id = any($2)
+                     order by m.created_at, m.user_id",
+                    &[&space, &gone],
+                )
+                .await?
+                .iter()
+                .map(|r| r.get("user_id"))
+                .collect();
+            // The person decides about each of their lists others are in (7Pck1ZTq); one an
+            // agent of theirs owns goes to the longest in it.
+            let owner: Uuid = s.get("owner");
+            if options.choose_all
+                && owner == user_id
+                && !heirs.is_empty()
+                && !chosen.contains_key(&space)
+            {
+                return Ok(Err(DeleteError::SharedLists));
+            }
+            let heir = match chosen.get(&space) {
+                Some(None) => None,
+                Some(Some(to)) => heirs
+                    .iter()
+                    .find(|h| *h == to)
+                    .or_else(|| heirs.first())
+                    .copied(),
+                None => heirs.first().copied(),
+            };
+            if let Some(heir) = heir {
+                // The heir can't leave meanwhile (removing a member locks the list too); if the
+                // row is gone anyway, nothing is deleted rather than a list left without an owner.
+                let promoted = tx
+                    .execute(
+                        "update space_members set role = 'owner'
+                         where space_id = $1 and user_id = $2",
+                        &[&space, &heir],
+                    )
+                    .await?;
+                if promoted == 0 {
+                    return Err(ApiError::Internal(format!(
+                        "the new owner of list {space} left meanwhile"
+                    )));
+                }
+                deleted.handed_over.insert(space, heir);
+                continue;
+            }
+            if !heirs.is_empty() {
+                deleted.deleted_lists.push(space);
+            }
+        }
+        stored.extend(
+            tx.query(
+                "delete from files where space_id = $1 returning space_id, id",
+                &[&space],
+            )
+            .await?
+            .iter()
+            .map(|r| (r.get::<_, Uuid>("space_id"), r.get::<_, Uuid>("id"))),
+        );
+        tx.execute("delete from records where space_id = $1", &[&space])
+            .await?;
+        tx.execute("delete from space_members where space_id = $1", &[&space])
+            .await?;
+        tx.execute("delete from space_shares where space_id = $1", &[&space])
+            .await?;
+        // A list's row stays, so offline pushes can't create it again (like deleting a list).
+        if list {
+            tx.execute(
+                "update spaces set deleted_at = now() where id = $1",
+                &[&space],
+            )
+            .await?;
+        } else {
+            tx.execute("delete from spaces where id = $1", &[&space])
+                .await?;
+        }
+    }
+
+    // Lists of others: they leave. The owner's app rotates the key, and members see "Deleted
+    // user".
+    let left = tx
+        .query(
+            "select m.space_id, m.user_id from space_members m join spaces s on s.id = m.space_id
+             where m.user_id = any($1) and s.kind = 'list' and s.deleted_at is null",
+            &[&gone],
+        )
+        .await?;
+    let mut rekey: Vec<Uuid> = Vec::new();
+    for row in &left {
+        let space: Uuid = row.get("space_id");
+        let user: Uuid = row.get("user_id");
+        tx.execute(
+            "insert into deleted_members (space_id, user_id) values ($1, $2)
+             on conflict do nothing",
+            &[&space, &user],
+        )
+        .await?;
+        if !rekey.contains(&space) {
+            rekey.push(space);
+        }
+    }
+    if !rekey.is_empty() {
+        tx.execute(
+            "update spaces set rekey_at = now() where id = any($1)",
+            &[&rekey],
+        )
+        .await?;
+    }
+
+    // Nothing refused it: a subscription that still bills stops at its provider, or it keeps
+    // charging. Starting over keeps the billing account and so its subscription. No provider is
+    // ported (`cancelForDeletion` with none), so one that still bills refuses.
+    if options.restart.is_none() && bills(tx, user_id).await? {
+        return Ok(Err(DeleteError::BillingUnreachable));
+    }
+    // The rest goes with the users rows (memberships, shares, sessions, keys, devices, ...).
+    tx.execute("delete from users where owner_id = $1", &[&user_id])
+        .await?;
+    // Starting over keeps the billing account (subscriptions, free sync) for the new id;
+    // deleting the account deletes it.
+    let billing: Option<Uuid> = if options.restart.is_some() {
+        tx.query_opt(
+            "select id from billing_accounts where person_id = $1",
+            &[&user_id],
+        )
+        .await?
+    } else {
+        tx.query_opt(
+            "delete from billing_accounts where person_id = $1 returning id",
+            &[&user_id],
+        )
+        .await?
+    }
+    .map(|r| r.get("id"));
+    // An admin who gave themselves free sync is the old id, which is gone.
+    let self_given: Vec<Uuid> = match billing {
+        Some(account) => tx
+            .query(
+                "select id from grants where account_id = $1 and given_by = $2",
+                &[&account, &user_id],
+            )
+            .await?
+            .iter()
+            .map(|r| r.get("id"))
+            .collect(),
+        None => Vec::new(),
+    };
+    if let Some(restart) = &options.restart {
+        // A new id: the old one's authorship in lists of others stays "Deleted user".
+        let kdf = stored_kdf(restart.kdf.as_ref())?;
+        let row = tx
+            .query_one(
+                "with old as (
+                   delete from users where id = $1
+                   returning role, blocked_at, telemetry, email_reminders, locale, email_enc,
+                     email_hmac
+                 )
+                 insert into users (role, blocked_at, telemetry, email_reminders, locale,
+                   email_enc, email_hmac, password_hash, login_kdf, email_verified)
+                 select role, blocked_at, telemetry, email_reminders, locale, email_enc,
+                   email_hmac, $2, $3::jsonb, true
+                 from old
+                 returning id",
+                &[&user_id, &restart.hash, &kdf],
+            )
+            .await?;
+        let new_id: Uuid = row.get("id");
+        if let Some(account) = billing {
+            tx.execute(
+                "update billing_accounts set person_id = $1 where id = $2",
+                &[&new_id, &account],
+            )
+            .await?;
+            if !self_given.is_empty() {
+                tx.execute(
+                    "update grants set given_by = $1 where id = any($2)",
+                    &[&new_id, &self_given],
+                )
+                .await?;
+            }
+        }
+        create_personal_space(tx, new_id).await?;
+        deleted.restarted_as = Some(new_id);
+    } else {
+        tx.execute("delete from users where id = $1", &[&user_id])
+            .await?;
+    }
+    Ok(Ok((deleted, stored)))
+}
+
+/// Whether a subscription of theirs still bills at a provider (also a duplicate still to
+/// refund: it's live there until then): what `cancelForDeletion` would have to stop.
+async fn bills(tx: &impl GenericClient, person: Uuid) -> Result<bool, ApiError> {
+    let live: Vec<String> = LIVE.iter().map(|s| (*s).to_owned()).collect();
+    Ok(tx
+        .query_opt(
+            "select 1 from subscriptions s join billing_accounts a on a.id = s.account_id
+             where a.person_id = $1 and (s.status = any($2) or s.refund_due)
+               and s.provider <> 'sandbox'
+             limit 1",
+            &[&person, &live],
+        )
+        .await?
+        .is_some())
+}
+
+/// Deletes the stored files of the spaces emptied, after the commit. A failure is only logged:
+/// the hourly cleanup can't find it again (no row), so it's for the admin.
+async fn delete_stored(state: &AppState, stored: &[(Uuid, Uuid)]) {
+    if let Some(files) = &state.config.files {
+        crate::files::delete_stored(files, stored).await;
+    }
+}
