@@ -217,21 +217,67 @@ impl SqliteStore {
     /// request's id. A failure of the store is the answer `failed`, not an exception.
     ///
     /// # Errors
-    /// When the input isn't a storage request.
+    /// When the input isn't a storage request (another effect is refused, so a server's or the
+    /// sync loop's request never reaches the store).
     #[expect(
         clippy::needless_pass_by_value,
         reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
     )]
     pub fn answer(&self, json: &str, bytes: Vec<u8>) -> Result<Message, StoreError> {
-        let op: ensydo_core::StorageOp =
-            from_parts(json, &bytes).map_err(|e| StoreError::Decode {
-                reason: e.to_string(),
-            })?;
+        let op = storage_op(json, &bytes)?;
         let answer = self.0.lock().map_err(|_| StoreError::Poisoned)?.answer(op);
         Ok(to_parts(&answer)
             .map_err(|e| StoreError::Encode {
                 reason: e.to_string(),
             })?
             .into())
+    }
+}
+
+/// The storage op of an effect as the core sent it; any other effect is refused.
+fn storage_op(json: &str, bytes: &[u8]) -> Result<ensydo_core::StorageOp, StoreError> {
+    match from_parts(json, bytes) {
+        Ok(ensydo_core::Effect::Storage(op)) => Ok(op),
+        Ok(_) => Err(StoreError::Decode {
+            reason: "not a storage request".to_owned(),
+        }),
+        Err(e) => Err(StoreError::Decode {
+            reason: e.to_string(),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ensydo_core::StorageOp;
+
+    use super::{StoreError, storage_op};
+
+    #[test]
+    fn reads_storage_ops_from_the_effect_as_sent() {
+        let clear = storage_op(r#"{"effect":"storage","op":"clear"}"#, &[]).unwrap();
+        assert_eq!(clear, StorageOp::Clear);
+        let put = r#"{"effect":"storage","op":"putIfUnchanged","rows":[{"baseRev":0,"baseSeq":0,
+            "record":{"id":"a","spaceId":"s","keyId":"k","payload":null,"seq":0,"dirty":false,
+            "rev":1,"synced":null,"pending":{"space_id":"s","id":"a","key_id":"k","seq":2,
+            "ciphertext":{"$bytes":[1,2]}}}}]}"#;
+        let Ok(StorageOp::PutIfUnchanged { rows }) = storage_op(put, &[9, 7, 8]) else {
+            panic!("not a put")
+        };
+        assert_eq!(rows[0].record.pending.as_ref().unwrap().ciphertext, [7, 8]);
+    }
+
+    #[test]
+    fn refuses_other_effects() {
+        for json in [
+            r#"{"effect":"sync","op":"pushSoon"}"#,
+            r#"{"effect":"server","op":"forget","request":{}}"#,
+            r#"{"op":"clear"}"#,
+        ] {
+            assert!(
+                matches!(storage_op(json, &[]), Err(StoreError::Decode { .. })),
+                "{json}"
+            );
+        }
     }
 }

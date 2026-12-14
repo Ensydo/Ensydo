@@ -28,10 +28,11 @@ private fun SqliteStore.run(core: Core, event: JSONObject): List<String> {
         for (req in queue) {
             val effect = req.getJSONObject("effect")
             log += listOfNotNull(effect.getString("effect"), effect.optString("op").ifEmpty { null }).joinToString(":")
-            if (!req.isNull("id") && effect.getString("effect") == "storage") {
-                val (j, b) = toParts(carry(effect))
-                next += requests(core.resolve(req.getInt("id").toUInt(), j, b))
-            }
+            if (req.isNull("id")) continue
+            // Only the store's requests come up in these flows; anything else would stay open.
+            assertEquals("storage", effect.getString("effect"), "unexpected request $req")
+            val (j, b) = toParts(carry(effect))
+            next += requests(core.resolve(req.getInt("id").toUInt(), j, b))
         }
         queue = next
     }
@@ -50,7 +51,8 @@ private fun task(id: String, title: String, order: String) = JSONObject()
 private fun storage(op: String) = JSONObject().put("effect", "storage").put("op", op)
 
 class SqliteStoreTest {
-    private fun file() = Files.createTempDirectory("ensydo-store").resolve("store.db").toString()
+    private fun file() = Files.createTempDirectory("ensydo-store").also { it.toFile().deleteOnExit() }
+        .resolve("store.db").toString()
 
     @Test
     fun theCoreOpensAndCompletesATaskOnSqliteAndItIsThereAfterReopening() {
@@ -84,6 +86,8 @@ class SqliteStoreTest {
         assertEquals("2026-12-13T10:00:00.000Z", stored.getJSONObject("payload").getJSONObject("fields").getString("completedAt"))
         assertContentEquals(bytes, stored.getJSONObject("pending").get("ciphertext") as ByteArray)
         assertTrue(many.getJSONArray("records").isNull(1))
+        store.close()
+        again.close()
     }
 
     @Test
@@ -99,11 +103,16 @@ class SqliteStoreTest {
         assertEquals("3", store.carry(storage("getMeta").put("key", "q")).getString("value"))
         assertEquals("done", store.carry(storage("clear")).getString("answer"))
         assertTrue(store.carry(storage("getMeta").put("key", "q")).isNull("value"))
+        store.close()
     }
 
     @Test
     fun badInputIsATypedKotlinException() {
-        assertFailsWith<StoreException.Decode> { SqliteStore.open(file()).answer("""{"op":"nope"}""", ByteArray(0)) }
+        SqliteStore.open(file()).use { store ->
+            assertFailsWith<StoreException.Decode> { store.answer("""{"effect":"storage","op":"nope"}""", ByteArray(0)) }
+            // Another effect never reaches the store.
+            assertFailsWith<StoreException.Decode> { store.answer("""{"effect":"sync","op":"pushSoon"}""", ByteArray(0)) }
+        }
         assertFailsWith<StoreException.Open> { SqliteStore.open("/nonexistent/dir/store.db") }
     }
 }
