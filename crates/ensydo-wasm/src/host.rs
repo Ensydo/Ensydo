@@ -102,6 +102,34 @@ pub fn zone() -> Zone {
     })
 }
 
+thread_local! {
+    /// Zones asked for by name (`named_zone`), None for names `Intl` doesn't know.
+    static NAMED: RefCell<BTreeMap<String, Option<Zone>>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// The IANA zone `name` as `Intl` knows it (any case), None when it doesn't: a calendar file's
+/// TZID (`calendar.ts`).
+pub fn named_zone(name: &str) -> Option<Zone> {
+    NAMED.with(|n| {
+        let mut named = n.borrow_mut();
+        if let Some(zone) = named.get(name) {
+            return zone.clone();
+        }
+        let zone = IntlZone::formatter(name).map(|format| {
+            Zone::new(IntlZone {
+                format: Some(format),
+                seen: RefCell::new(BTreeMap::new()),
+            })
+        });
+        // A bound on what a long-lived page keeps: a calendar names a handful
+        if named.len() > 256 {
+            named.clear();
+        }
+        named.insert(name.to_owned(), zone.clone());
+        zone
+    })
+}
+
 /// A zone's offsets from an `Intl.DateTimeFormat` in it (UTC when the host doesn't know it),
 /// each instant's read once.
 struct IntlZone {
@@ -112,36 +140,38 @@ struct IntlZone {
 
 impl IntlZone {
     fn new(name: &str) -> Self {
-        let format = |zone: &str| -> Option<js_sys::Intl::DateTimeFormat> {
-            let options = js_sys::Object::new();
-            for (k, v) in [
-                ("timeZone", zone),
-                ("hourCycle", "h23"),
-                ("era", "short"),
-                ("year", "numeric"),
-                ("month", "numeric"),
-                ("day", "numeric"),
-                ("hour", "numeric"),
-                ("minute", "numeric"),
-                ("second", "numeric"),
-            ] {
-                js_sys::Reflect::set(&options, &k.into(), &v.into()).ok()?;
-            }
-            let intl = js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).ok()?;
-            let ctor: js_sys::Function = js_sys::Reflect::get(&intl, &"DateTimeFormat".into())
-                .ok()?
-                .dyn_into()
-                .ok()?;
-            // `construct`, not `DateTimeFormat::new`: an unknown zone throws a RangeError.
-            js_sys::Reflect::construct(&ctor, &js_sys::Array::of2(&"en-US".into(), &options))
-                .ok()?
-                .dyn_into()
-                .ok()
-        };
         Self {
-            format: format(name).or_else(|| format("UTC")),
+            format: Self::formatter(name).or_else(|| Self::formatter("UTC")),
             seen: RefCell::new(BTreeMap::new()),
         }
+    }
+
+    /// A formatter in `zone`, None when `Intl` doesn't know it
+    fn formatter(zone: &str) -> Option<js_sys::Intl::DateTimeFormat> {
+        let options = js_sys::Object::new();
+        for (k, v) in [
+            ("timeZone", zone),
+            ("hourCycle", "h23"),
+            ("era", "short"),
+            ("year", "numeric"),
+            ("month", "numeric"),
+            ("day", "numeric"),
+            ("hour", "numeric"),
+            ("minute", "numeric"),
+            ("second", "numeric"),
+        ] {
+            js_sys::Reflect::set(&options, &k.into(), &v.into()).ok()?;
+        }
+        let intl = js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).ok()?;
+        let ctor: js_sys::Function = js_sys::Reflect::get(&intl, &"DateTimeFormat".into())
+            .ok()?
+            .dyn_into()
+            .ok()?;
+        // `construct`, not `DateTimeFormat::new`: an unknown zone throws a RangeError.
+        js_sys::Reflect::construct(&ctor, &js_sys::Array::of2(&"en-US".into(), &options))
+            .ok()?
+            .dyn_into()
+            .ok()
     }
 }
 

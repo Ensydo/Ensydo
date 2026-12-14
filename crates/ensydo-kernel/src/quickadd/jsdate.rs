@@ -94,6 +94,14 @@ pub mod tzdb {
             jiff::tz::TimeZone::get(name).unwrap_or(jiff::tz::TimeZone::UTC),
         ))
     }
+
+    /// The IANA zone `name`, None when the database doesn't have it.
+    #[must_use]
+    pub fn get(name: &str) -> Option<Zone> {
+        jiff::tz::TimeZone::get(name)
+            .ok()
+            .map(|z| Zone::new(Named(z)))
+    }
 }
 
 /// A JS `Date`: a time value in ms since the epoch, NaN when invalid
