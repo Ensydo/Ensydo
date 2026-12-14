@@ -637,6 +637,10 @@ pub fn period_of(t: &Track, date: &str, week_start: i64) -> Result<Option<DateRa
             from_done: true, ..
         } => Ok(None),
         Often::Every { n, unit, .. } => {
+            // (No blocks of fewer than one: the TS throws a RangeError on NaN dates there.)
+            if n.is_nan() || *n < 1.0 {
+                return Err(HabitError::InvalidDate);
+            }
             let from = &t.data.start_date;
             if *unit == Period::Month {
                 let k = (float(month_index(date)? - month_index(from)?) / n).floor();
@@ -1009,7 +1013,12 @@ fn period_runs(t: &Track, today: &str, ws: i64) -> Result<(f64, f64)> {
             current = 0.0;
         }
         best = best.max(current);
-        p = period(&shift_date(&p.end, 1)?)?;
+        let next = period(&shift_date(&p.end, 1)?)?;
+        // (A period that doesn't move on would never end.)
+        if !cmp_utf16(&next.start, &p.start).is_gt() {
+            return Err(HabitError::InvalidDate);
+        }
+        p = next;
     }
     Ok((current, best))
 }
@@ -1275,6 +1284,19 @@ mod tests {
             "2026-10-01",
         );
         assert_eq!(period_of(&t, "2026-10-05", 1).unwrap(), None);
+    }
+
+    #[test]
+    fn blocks_of_none_are_an_error_not_a_hang() {
+        for n in [json!(0), json!(null), json!(-2)] {
+            let t = track(
+                &json!({ "often": { "type": "every", "n": n, "unit": "day", "from": "schedule" } }),
+                &[("2026-10-02", json!(1))],
+                "2026-10-01",
+            );
+            assert!(period_of(&t, "2026-10-05", 1).is_err());
+            assert!(routine_stats(&t, "2026-10-05", 1).is_err());
+        }
     }
 
     #[test]

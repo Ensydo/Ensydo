@@ -66,12 +66,20 @@ pub fn streak_setting_of(fields: &JsValue) -> Result<JsValue, JsValue> {
 #[wasm_bindgen(js_name = "streak_reminder__streakSetting")]
 pub fn streak_setting(records: &JsValue) -> Result<JsValue, JsValue> {
     // (Any iterable, as the TS's `for … of`.)
-    let records = js_sys::Array::from(records);
-    let records = records
-        .iter()
-        .map(|r| json_in(&r))
-        .collect::<Result<Vec<_>, _>>()?;
-    setting_json(&streak_reminder::streak_setting(&records))
+    // Only the settings record goes through JSON, not every record's payload.
+    for r in js_sys::Array::from(records).iter() {
+        let payload = crate::convert::get(&r, "payload")?;
+        if payload.is_object()
+            && crate::convert::get(&payload, "type")?
+                .as_string()
+                .as_deref()
+                == Some("settings")
+        {
+            let record = json_in(&r)?;
+            return setting_json(&streak_reminder::streak_setting([&record]));
+        }
+    }
+    setting_json(&streak_reminder::streak_setting_of(None))
 }
 
 /// `streak-reminder.ts` `streakEndsOn`

@@ -307,6 +307,39 @@ mod tests {
     }
 
     #[test]
+    fn a_weekly_goal_reminds_on_the_last_day_it_can_be_met() {
+        let routine = json!({
+            "kind": "build",
+            "often": { "type": "times", "per": "week", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null,
+        });
+        // Week of Mon 2026-10-05 met; the next one has one done by Friday.
+        let checkins = json!({
+            "2026-10-05": { "count": 1, "skipped": false },
+            "2026-10-06": { "count": 1, "skipped": false },
+            "2026-10-07": { "count": 1, "skipped": false },
+            "2026-10-12": { "count": 1, "skipped": false },
+        });
+        let h = StreakHabit::from_json(&json!({
+            "routine": routine, "mine": true, "takesPart": true, "archivedAt": null, "fields": {},
+            "data": { "goal": { "per": "week", "count": 3 }, "startDate": "2026-10-05",
+                      "checkins": checkins, "routine": routine },
+        }));
+        // Two left: Saturday is the last day both still fit.
+        assert!(!streak_ends_on(&h, "2026-10-16", "2026-10-13", 1).unwrap());
+        assert!(streak_ends_on(&h, "2026-10-17", "2026-10-13", 1).unwrap());
+        assert!(!streak_ends_on(&h, "2026-10-12", "2026-10-13", 1).unwrap());
+        // Someone else's (only watched), or archived: none.
+        let mut other = h.clone();
+        other.mine = false;
+        assert!(!streak_ends_on(&other, "2026-10-17", "2026-10-13", 1).unwrap());
+        let mut archived = h;
+        archived.archived = true;
+        assert!(!streak_ends_on(&archived, "2026-10-17", "2026-10-13", 1).unwrap());
+    }
+
+    #[test]
     fn a_daily_streak_reminds_each_evening_until_done() {
         let h = daily(&["2026-10-01", "2026-10-02"]);
         let setting = streak_setting_of(None);
