@@ -50,6 +50,10 @@ skip = [
   { crate = "fallible-iterator@0.2.0", reason = "ensydo-server's Postgres client; never built together with the native store's" },
   # mio's, for WASI targets only, which nothing here builds.
   { crate = "wasi@0.11.1", reason = "mio's on WASI targets only; nothing builds for WASI" },
+  # ring (the server's TLS, ensydo-server only) takes its randomness through getrandom 0.2 and
+  # Windows' through windows-sys 0.52; RustCrypto is on getrandom 0.4.
+  { crate = "getrandom@0.2.17", reason = "ring's, under the server's TLS only" },
+  { crate = "windows-sys@0.52.0", reason = "ring's on Windows only; the server builds for Linux" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason
@@ -58,19 +62,27 @@ deny = [
   # wasm-bindgen-futures names tokio only for emscripten under an unstable cfg: never built.
   # The server (ensydo-server) is the one crate that serves: its runtime and HTTP stack are allowed
   # under it, through these crates only (crates/docs/adr-002-server-crates.md).
-  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime", "lettre"] },
+  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime", "lettre", "hyper-rustls", "tokio-rustls"] },
   { crate = "async-std", wrappers = [] },
   { crate = "smol", wrappers = [] },
   { crate = "mio", wrappers = ["tokio"] },
   { crate = "reqwest", wrappers = [] },
-  { crate = "hyper", wrappers = ["axum", "hyper-util"] },
+  { crate = "hyper", wrappers = ["axum", "hyper-util", "hyper-rustls"] },
   { crate = "ureq", wrappers = [] },
   { crate = "curl", wrappers = [] },
   { crate = "rusqlite", wrappers = ["ensydo-store-sqlite"] },
   { crate = "libsqlite3-sys", wrappers = ["rusqlite"] },
   { crate = "openssl", wrappers = [] },
   { crate = "openssl-sys", wrappers = [] },
-  { crate = "ring", wrappers = [] },
+  # The server's outbound TLS (outbound.rs): rustls on ring, never in the core (ADR 002).
+  { crate = "ring", wrappers = ["rustls", "rustls-webpki"] },
+  # The TLS crates that wrap ring, tokio and hyper are banned in turn: cargo-deny checks a banned
+  # crate's direct parents only, so without these a core crate could reach ring through rustls.
+  { crate = "rustls", wrappers = ["ensydo-server", "hyper-rustls", "tokio-rustls"] },
+  { crate = "rustls-webpki", wrappers = ["rustls"] },
+  { crate = "tokio-rustls", wrappers = ["hyper-rustls"] },
+  { crate = "hyper-rustls", wrappers = ["ensydo-server"] },
+  { crate = "hyper-util", wrappers = ["ensydo-server", "axum", "hyper-rustls"] },
   { crate = "sodiumoxide", wrappers = [] },
   { crate = "libsodium-sys", wrappers = [] },
 ]
