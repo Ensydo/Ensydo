@@ -29,6 +29,11 @@ const SHELL = [
   /^sodium\.ts$/,
   /^sync\/fake-server\.ts$/,
   /^sync\/storage\.ts#MemoryStorage$/,
+  // The storage shell's helpers, per record, in the web's IndexedDB adapter (apps/web storage.ts)
+  // and its start read: a call into the WASM for each row would be main-thread work for a few
+  // property reads. The native stores use the kernel's copies (ensydo-kernel `sync::storage`,
+  // `local_crypto::is_later`), which `tests/storage.rs` keeps the same as these.
+  /^sync\/storage\.ts#(withStart|coldCutoff|completedAtOf|isCold|isLater|isHotRecord|commentTaskOf|parentOf|readHot)$/,
   // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
   /^encoding\.ts#(utf8|fromUtf8|concat)$/,
   // The backup's zip container, streamed through the platform's zip library (fflate on the web);

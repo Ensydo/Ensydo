@@ -358,6 +358,7 @@ pub fn is_sealed_string(stored: &str) -> bool {
 }
 
 /// `isLater` of `sync/storage.ts`: a history chunk or a comment, read after the first screen.
+/// Fixtures: `fixtures/storage.fixture.json`.
 #[must_use]
 pub fn is_later(r: &LocalRecord) -> bool {
     let kind = r
