@@ -372,11 +372,37 @@ pub fn can_seal(public_key: Option<&str>, kem_public_key: Option<&str>) -> bool 
     public_key.is_some_and(|k| !k.is_empty()) && kem_public_key.is_some_and(|k| !k.is_empty())
 }
 
-/// A version number a share message carries, as the key version it names (`None`: beyond what a
-/// key version can be, which no device makes).
+/// `Number.MAX_SAFE_INTEGER`: the largest key version a share message's JSON can name exactly.
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+/// A version number a share message carries, read as `JSON.parse` reads it (an `f64`), as the
+/// key version it names (`None`: above 2^53, which no device makes: TS takes it, the port
+/// refuses it).
 fn version_of(n: &Value) -> Option<u64> {
-    n.as_u64()
-        .or_else(|| number_to_string(n.as_f64()?).parse().ok())
+    let n = n.as_f64()?;
+    if n.fract() != 0.0 || !(0.0..=MAX_SAFE_INTEGER + 1.0).contains(&n) {
+        return None;
+    }
+    number_to_string(n).parse().ok()
+}
+
+/// Wipes the `key` strings of a share message's JSON (and of its `keys`), which serde_json can't
+/// hold in `Zeroizing`.
+fn wipe_keys(value: &mut Value) {
+    use zeroize::Zeroize as _;
+    match value {
+        Value::Object(o) => {
+            for (k, v) in o.iter_mut() {
+                match v {
+                    Value::String(s) if k == "key" => s.zeroize(),
+                    Value::Object(_) | Value::Array(_) => wipe_keys(v),
+                    _ => {}
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(wipe_keys),
+        _ => {}
+    }
 }
 
 /// `sealSpaceKey(engine, spaceId, recipient, extra)`: a list's keys sealed to a user (an
@@ -434,15 +460,24 @@ pub async fn seal_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
         for (k, v) in extra {
             message.insert(k.clone(), v.clone());
         }
-        let text = Zeroizing::new(stringify(&Value::Object(message)));
-        let sealed = pq::seal_for_user(
+        let mut message = Value::Object(message);
+        let text = Zeroizing::new(stringify(&message));
+        wipe_keys(&mut message);
+        let sealed = match pq::seal_for_user(
             &mut rng,
             text.as_bytes(),
             &recipient.public_key,
             Some(kem),
             identity.secret_key.as_slice(),
-        )?;
+        ) {
+            Ok(sealed) => sealed,
+            Err(e) => {
+                keys.iter_mut().for_each(wipe_keys);
+                return Err(e.into());
+            }
+        };
         if sealed.len() <= MAX_SHARE_SEALED || older.is_empty() {
+            keys.iter_mut().for_each(wipe_keys);
             return Ok(sealed);
         }
         first += 1;
@@ -509,8 +544,14 @@ pub async fn open_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     // `JSON.parse(new TextDecoder().decode(…))`: what isn't JSON is no message from their key.
     let text = Zeroizing::new(String::from_utf8_lossy(&opened).into_owned());
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let value: Value = serde_json::from_str(text).map_err(|_| KeyError::WrongSender)?;
-    check_share_message(&value, space_id)
+    // It opened, so it is from their key: JSON serde_json doesn't read (a number beyond f64, a
+    // lone surrogate, nesting past 128, all of which JSON.parse takes) is a share this port can't
+    // use, not a wrong sender (crates/AGENTS.md).
+    let mut value: Value = serde_json::from_str(text)
+        .map_err(|e| SharingError::BadShare(format!("it isn't JSON the kernel reads ({e})")))?;
+    let message = check_share_message(&value, space_id);
+    wipe_keys(&mut value);
+    message
 }
 
 /// `openSpaceKey`'s checks of an opened message: valibot's `ShareMessageSchema` (the first
@@ -607,7 +648,14 @@ fn check_version(v: &Value) -> Check<u64> {
     if n < 1.0 {
         return Err(issue("value", Some(">=1"), &received(Some(v))));
     }
-    version_of(v).ok_or_else(|| issue("value", Some("a key version"), &received(Some(v))))
+    // Beyond 2^53 no key version goes: valibot takes it, the port refuses it (crates/AGENTS.md).
+    version_of(v).ok_or_else(|| {
+        issue(
+            "value",
+            Some(&format!("<={}", number_to_string(MAX_SAFE_INTEGER))),
+            &received(Some(v)),
+        )
+    })
 }
 
 /// valibot's `BASE64_REGEX`, `/^(?:[\da-z+/]{4})*(?:[\da-z+/]{2}==|[\da-z+/]{3}=)?$/iu`:
@@ -659,7 +707,8 @@ fn share_message(value: &Value) -> Check<ShareMessage> {
     json.insert("spaceId".into(), json!(space_id));
     let v = required(o, "version")?;
     let version = check_version(v)?;
-    json.insert("version".into(), v.clone());
+    // As JSON.parse read it: above 2^53, rounded.
+    json.insert("version".into(), json!(version));
     let key = check_key64(required(o, "key")?)?;
     json.insert("key".into(), json!(key));
     let optional = |k: &str| o.and_then(|o| o.get(k));
@@ -670,11 +719,11 @@ fn share_message(value: &Value) -> Check<ShareMessage> {
             let n = required(eo, "version")?;
             let version = check_version(n)?;
             let key = check_key64(required(eo, "key")?)?;
-            Ok((version, key, n.clone()))
+            Ok((version, key))
         })?;
         let mut out = Vec::new();
-        for (version, key, n) in parsed {
-            out.push(json!({ "version": n, "key": key }));
+        for (version, key) in parsed {
+            out.push(json!({ "version": version, "key": key }));
             keys.push((version, key));
         }
         json.insert("keys".into(), Value::Array(out));

@@ -235,18 +235,26 @@ pub fn wrap_master_key(
     params: KdfParams,
 ) -> Result<PassphraseSlot, KeyError> {
     let salt: [u8; SALT_BYTES] = rng.array();
-    for tried in kdf_fallbacks(params) {
-        match derive_kek(passphrase, &salt, &tried) {
-            Ok(kek) => {
-                let sealed = seal(rng, kek.as_slice(), master_key, AAD_PASSPHRASE)?;
-                return Ok(PassphraseSlot {
-                    kdf: tried,
-                    salt: to_base64(&salt),
-                    nonce: sealed.nonce,
-                    ciphertext: sealed.ciphertext,
-                    labels: Some(Num),
-                });
-            }
+    let (kek, kdf) = step_down(params, |tried| derive_kek(passphrase, &salt, tried))?;
+    let sealed = seal(rng, kek.as_slice(), master_key, AAD_PASSPHRASE)?;
+    Ok(PassphraseSlot {
+        kdf,
+        salt: to_base64(&salt),
+        nonce: sealed.nonce,
+        ciphertext: sealed.ciphertext,
+        labels: Some(Num),
+    })
+}
+
+/// The loop of `wrapMasterKey` and `newLoginKeys`: `derive` on each of [`kdf_fallbacks`] until
+/// one isn't refused for memory; any other error stops it.
+fn step_down<T>(
+    target: KdfParams,
+    mut derive: impl FnMut(&KdfParams) -> Result<T, KeyError>,
+) -> Result<(T, KdfParams), KeyError> {
+    for tried in kdf_fallbacks(target) {
+        match derive(&tried) {
+            Ok(out) => return Ok((out, tried)),
             Err(KeyError::KdfMemory) => {}
             Err(other) => return Err(other),
         }
@@ -346,14 +354,7 @@ pub fn new_login_keys(
     password: &str,
     target: KdfParams,
 ) -> Result<(LoginKeyPair, KdfParams), KeyError> {
-    for kdf in kdf_fallbacks(target) {
-        match derive_login_keys(email, password, &kdf) {
-            Ok(keys) => return Ok((keys, kdf)),
-            Err(KeyError::KdfMemory) => {}
-            Err(other) => return Err(other),
-        }
-    }
-    Err(KeyError::KdfMemory)
+    step_down(target, |kdf| derive_login_keys(email, password, kdf))
 }
 
 /// JS `String.prototype.trim` (ECMAScript WhiteSpace and LineTerminator) and `toLowerCase`.
@@ -1326,5 +1327,56 @@ pub fn key_blob(passphrase: UnlockSlot, recovery: RecoverySlot) -> KeyBlob {
         v: Num,
         passphrase,
         recovery,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // TS spies on `crypto_pwhash` for these (keys.test.ts, "a device that can't allocate
+    // 256 MiB"); the kernel can't make libsodium refuse, so they run the loop with a fake derive.
+    use super::{DEFAULT_KDF, KdfParams, KeyError, MIB, step_down};
+
+    fn device_with(mib: u64) -> impl FnMut(&KdfParams) -> Result<(u32, u64), KeyError> {
+        move |kdf| {
+            if kdf.memlimit > mib * MIB {
+                Err(KeyError::KdfMemory)
+            } else {
+                Ok((kdf.opslimit, kdf.memlimit / MIB))
+            }
+        }
+    }
+
+    #[test]
+    fn steps_down_on_a_device_that_cant_allocate_256_mib() {
+        assert_eq!(
+            step_down(DEFAULT_KDF, device_with(256)).unwrap().0,
+            (3, 256)
+        );
+        let (ran, kdf) = step_down(DEFAULT_KDF, device_with(200)).unwrap();
+        assert_eq!(ran, (6, 128));
+        assert_eq!((kdf.opslimit, kdf.memlimit), (6, 128 * MIB));
+        assert_eq!(step_down(DEFAULT_KDF, device_with(64)).unwrap().0, (12, 64));
+    }
+
+    #[test]
+    fn fails_for_memory_when_not_even_the_floor_fits() {
+        let mut tried = Vec::new();
+        let out = step_down(DEFAULT_KDF, |kdf| {
+            tried.push(kdf.memlimit / MIB);
+            Err::<(), _>(KeyError::KdfMemory)
+        });
+        assert_eq!(out.err(), Some(KeyError::KdfMemory));
+        assert_eq!(tried, [256, 128, 64]);
+    }
+
+    #[test]
+    fn lets_other_errors_through() {
+        let mut calls = 0;
+        let out = step_down(DEFAULT_KDF, |_| {
+            calls += 1;
+            Err::<(), _>(KeyError::WrongPassphrase)
+        });
+        assert_eq!(out.err(), Some(KeyError::WrongPassphrase));
+        assert_eq!(calls, 1);
     }
 }

@@ -192,7 +192,12 @@ async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     removed: Option<bool>,
     key_version: Option<u64>,
 ) -> Result<bool> {
-    let Some(key_id) = engine.current_key_id(list_id).await? else {
+    // `keyId && …`: an empty one is none.
+    let Some(key_id) = engine
+        .current_key_id(list_id)
+        .await?
+        .filter(|k| !k.is_empty())
+    else {
         return Ok(false);
     };
     let Some(id_key) = engine.list_id_key(list_id, true).await? else {

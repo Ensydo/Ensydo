@@ -69,3 +69,32 @@ fn public_keys_are_recognized_as_ts_does() {
     assert!(!is_kem_public_key(&format!("_{}==", "A".repeat(1621))));
     assert!(!is_kem_public_key("bm90IGEga2V5"));
 }
+
+#[test]
+fn versions_read_as_json_parse_reads_them() {
+    let key = format!("{}=", "A".repeat(43));
+    let message = |v: &str, older: &str| {
+        serde_json::from_str::<Value>(&format!(
+            r#"{{"spaceId":"list","version":{v},"key":"{key}","keys":[{{"version":{older},"key":"{key}"}}]}}"#
+        ))
+        .unwrap()
+    };
+    // 2^53 + 1 is 2^53 to JS: the same version twice.
+    let twice = check_share_message(&message("9007199254740993", "9007199254740992"), "list");
+    assert_eq!(
+        twice.unwrap_err().to_string(),
+        "This share can't be used: it names a key version twice, or one not older than its own"
+    );
+    // Written back as JS would: integral, without `.0`.
+    let ok = check_share_message(&message("3.0", "2"), "list").unwrap();
+    assert_eq!(
+        (ok.version, stringify(&ok.json["version"])),
+        (3, "3".into())
+    );
+    // Beyond 2^53: refused (TS takes it; no device makes one).
+    let far = check_share_message(&message("1e300", "1"), "list");
+    assert_eq!(
+        far.unwrap_err().to_string(),
+        "This share can't be used: Invalid value: Expected <=9007199254740991 but received 1e+300"
+    );
+}
