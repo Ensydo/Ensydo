@@ -269,7 +269,7 @@ pub fn comments_of(
     let records = super::sync::records_from_js(records)?;
     let ids = opt_strings(item_ids).unwrap_or_default();
     Ok(run(engine, |e| async move {
-        let found = repo::comments::comments_of(&e, &ids, records)
+        let found = repo::comments::comments_of(&e, &ids, records.as_deref())
             .await
             .map_err(on(&e))?;
         let out = js_sys::Array::new();
