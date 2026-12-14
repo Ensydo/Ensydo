@@ -59,4 +59,4 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Not ported yet, and refused rather than let through: invitations and pending shares' sign-up
   links (`invalid_invite`), the setup link (with `SETUP_TOKEN` set, sign-up answers
   `signup_disabled`), and two-step sign-in (an account with it on gets 501 `not_ported` at
-  login). `/api/me` leaves out billing's fields.
+  login). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).

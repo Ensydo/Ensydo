@@ -122,7 +122,8 @@ jobs:
           load: true
           tags: ensydo-rs:api
           cache-from: type=gha,scope=rust-server
-          cache-to: type=gha,scope=rust-server,mode=max
+          # Only main writes the cache, as in ci.yml: pull requests read it.
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=rust-server,mode=max' || '' }}
 
       - name: Start the stack
         run: |

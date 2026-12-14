@@ -21,8 +21,12 @@ pub mod schema;
 pub fn api(state: AppRef) -> Result<Api, BuildError> {
     Api::new(state)
         .route("GET /api/health", health)?
-        .route("POST /api/auth/signup/code", auth::signup_code)?
-        .route("POST /api/auth/signup/code/check", auth::signup_code_check)?
+        .route_with_limit("POST /api/auth/signup/code", 4096, auth::signup_code)?
+        .route_with_limit(
+            "POST /api/auth/signup/code/check",
+            1024,
+            auth::signup_code_check,
+        )?
         .route_with_limit(
             "POST /api/auth/password/signup",
             4096,

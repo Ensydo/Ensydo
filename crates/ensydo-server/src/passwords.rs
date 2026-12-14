@@ -4,6 +4,9 @@
 
 use argon2::password_hash::{PasswordHasher as _, PasswordVerifier as _};
 use argon2::{Algorithm, Argon2, Params, Version};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::SeqCst;
+
 use tokio::sync::{OnceCell, Semaphore};
 
 use crate::error::ApiError;
@@ -108,11 +111,24 @@ pub async fn dummy_hash() -> Result<&'static str, ApiError> {
 
 /// At most `running` argon2 jobs at once and `waiting` more in line; beyond that `run` answers
 /// `None` (the route says 429): `Slots`. Each job takes 64 MiB and a thread.
+///
+/// A request can go away mid-wait (its client disconnects, and the handler's future is
+/// dropped): its place in line is given back on drop, and a job that has started keeps its slot
+/// until its thread is done, so the bound holds for the threads, not just the requests.
 #[derive(Debug)]
 pub struct Slots {
     permits: Semaphore,
-    line: std::sync::atomic::AtomicUsize,
+    line: AtomicUsize,
     waiting: usize,
+}
+
+/// A place in [`Slots`]' line, given back when dropped.
+struct InLine<'a>(&'a AtomicUsize);
+
+impl Drop for InLine<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, SeqCst);
+    }
 }
 
 impl Slots {
@@ -121,30 +137,73 @@ impl Slots {
     pub const fn new(running: usize, waiting: usize) -> Self {
         Self {
             permits: Semaphore::const_new(running),
-            line: std::sync::atomic::AtomicUsize::new(0),
+            line: AtomicUsize::new(0),
             waiting,
         }
     }
 
-    /// `job` in a slot; `None` when the line is full: `run`.
-    pub async fn run<T>(&self, job: impl Future<Output = T>) -> Option<T> {
-        use std::sync::atomic::Ordering::SeqCst;
+    /// `job` on a blocking thread, in a slot it holds until it returns; `None` when the line is
+    /// full: `run`.
+    ///
+    /// # Errors
+    /// The job's thread failed (it panicked).
+    pub async fn run<T: Send + 'static>(
+        &'static self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<Result<T, ApiError>> {
         // Free slot: go. Otherwise join the line, if there's room in it.
         let permit = if let Ok(permit) = self.permits.try_acquire() {
             permit
         } else {
+            let place = InLine(&self.line);
             if self.line.fetch_add(1, SeqCst) >= self.waiting {
-                self.line.fetch_sub(1, SeqCst);
                 return None;
             }
             let got = self.permits.acquire().await;
-            self.line.fetch_sub(1, SeqCst);
+            drop(place);
             got.ok()?
         };
-        let out = job.await;
-        drop(permit);
-        Some(out)
+        Some(
+            blocking(move || {
+                let out = job();
+                drop(permit);
+                out
+            })
+            .await,
+        )
     }
+}
+
+/// [`hash_now`] in one of `slots`: `None` when they're all taken and the line is full.
+pub async fn hash_in(slots: &'static Slots, password: &str) -> Option<Result<String, ApiError>> {
+    let password = password.as_bytes().to_vec();
+    slots
+        .run(move || hash_now(&password))
+        .await
+        .map(|out| out.and_then(|hashed| hashed))
+}
+
+/// [`verify_login`] in one of `slots`, both of its checks in the one slot: `None` when they're
+/// all taken and the line is full.
+pub async fn verify_login_in(
+    slots: &'static Slots,
+    hash: &str,
+    password: &str,
+    old: Option<&str>,
+) -> Option<Result<LoginCheck, ApiError>> {
+    let (hash, password) = (hash.to_owned(), password.as_bytes().to_vec());
+    let old = old.map(|old| old.as_bytes().to_vec());
+    slots
+        .run(move || {
+            if verify_now(&password, &hash) {
+                LoginCheck::Ok
+            } else if old.is_some_and(|old| verify_now(&old, &hash)) {
+                LoginCheck::Old
+            } else {
+                LoginCheck::Wrong
+            }
+        })
+        .await
 }
 
 /// For every argon2 hash or verification a request can start: `argon2Slots`.
@@ -256,6 +315,7 @@ impl LoginThrottle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     // await argon2.hash('test-password-1', { type: argon2.argon2id }) in Node (argon2 0.45)
     const NODE_HASH: &str = "$argon2id$v=19$m=65536,t=3,p=4$s0ZFvuve+sPpwmXIHlLN2A$n6wEgqrJcoLZWfHhAHCcnKLNbfp2u9FRu5io/wbN1j8";
@@ -294,25 +354,73 @@ mod tests {
         assert_eq!(dummy, dummy_hash().await.unwrap());
     }
 
+    /// A job that runs until `release` is sent to (or dropped).
+    fn held() -> (
+        std::sync::mpsc::Sender<()>,
+        impl FnOnce() -> u8 + Send + 'static,
+    ) {
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        (release, move || {
+            let _ = wait.recv();
+            1
+        })
+    }
+
+    fn leaked(running: usize, waiting: usize) -> &'static Slots {
+        Box::leak(Box::new(Slots::new(running, waiting)))
+    }
+
     #[tokio::test]
     async fn slots_refuse_when_the_line_is_full() {
-        let slots = std::sync::Arc::new(Slots::new(1, 1));
-        let gate = std::sync::Arc::new(tokio::sync::Notify::new());
-        let first = {
-            let (slots, gate) = (slots.clone(), gate.clone());
-            tokio::spawn(async move { slots.run(async { gate.notified().await }).await })
-        };
+        let slots = leaked(1, 1);
+        let (release, job) = held();
+        let first = tokio::spawn(slots.run(job));
         tokio::task::yield_now().await;
-        let second = {
-            let slots = slots.clone();
-            tokio::spawn(async move { slots.run(async { 2 }).await })
-        };
+        let second = tokio::spawn(slots.run(|| 2));
         tokio::task::yield_now().await;
         // One running, one waiting: a third is turned away.
-        assert_eq!(slots.run(async { 3 }).await, None);
-        gate.notify_one();
-        assert_eq!(first.await.unwrap(), Some(()));
-        assert_eq!(second.await.unwrap(), Some(2));
-        assert_eq!(slots.run(async { 4 }).await, Some(4));
+        assert!(slots.run(|| 3).await.is_none());
+        release.send(()).unwrap();
+        assert_eq!(first.await.unwrap().unwrap().unwrap(), 1);
+        assert_eq!(second.await.unwrap().unwrap().unwrap(), 2);
+        assert_eq!(slots.run(|| 4).await.unwrap().unwrap(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_request_that_goes_away_gives_its_place_back() {
+        let slots = leaked(1, 1);
+        let (release, job) = held();
+        let first = tokio::spawn(slots.run(job));
+        tokio::task::yield_now().await;
+        // Waits in line, then its client disconnects.
+        let gone = tokio::time::timeout(Duration::from_millis(20), slots.run(|| 2)).await;
+        assert!(gone.is_err());
+        // Its place is free again: the next one may wait.
+        let next = tokio::spawn(slots.run(|| 3));
+        tokio::task::yield_now().await;
+        release.send(()).unwrap();
+        assert_eq!(first.await.unwrap().unwrap().unwrap(), 1);
+        assert_eq!(next.await.unwrap().unwrap().unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_started_job_keeps_its_slot_when_its_request_goes_away() {
+        let slots = leaked(1, 0);
+        let (release, job) = held();
+        let first = tokio::spawn(slots.run(job));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+        // The argon2 thread still runs: its slot isn't free.
+        assert!(slots.run(|| 2).await.is_none());
+        release.send(()).unwrap();
+        for _ in 0..100 {
+            if let Some(out) = slots.run(|| 3).await {
+                assert_eq!(out.unwrap(), 3);
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the slot never came back");
     }
 }

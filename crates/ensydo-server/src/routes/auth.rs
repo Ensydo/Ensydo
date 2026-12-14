@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use ensydo_kernel::keys::acceptable_login_kdf;
 use ensydo_types::keys::KdfParams;
 use http::{HeaderMap, StatusCode};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 use super::schema;
@@ -227,22 +227,50 @@ fn code_refused(check: CodeCheck) -> ApiError {
     )
 }
 
-/// The fields of `PasswordLoginSchema` and `SignupSchema` (routes/auth.ts). Every field is read
-/// as it came; the handlers check them as the schema does.
+/// valibot's `v.optional`: a field may be left out, but `null` isn't a value it takes.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+/// The fields of `SignupSchema` (routes/auth.ts); unknown ones are dropped, as `v.object` does.
+/// `oldPassword` and `device` are `v.never()`: any value, `null` too, is refused.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PasswordBody {
+pub(super) struct SignupBody {
     email: String,
     password: String,
+    #[serde(default, deserialize_with = "present")]
     old_password: Option<Value>,
-    app: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
     device: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    app: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
     kdf: Option<KdfParams>,
+    #[serde(default, deserialize_with = "present")]
     locale: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     invite: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     code: Option<String>,
+    /// `v.fallback`: anything that isn't a valid campaign is dropped.
     #[serde(rename = "ref")]
     signup_ref: Option<Value>,
+}
+
+/// The fields of `PasswordLoginSchema`; unknown ones (a sign-up's `kdf`, say) are dropped.
+/// `oldPassword` and `device` are checked by hand, `null` included.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct LoginBody {
+    email: String,
+    password: String,
+    #[serde(default, deserialize_with = "present")]
+    old_password: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    device: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    app: Option<bool>,
 }
 
 /// `sessionAnswer`: the web app gets the session as a cookie, the Android app its token; with
@@ -270,7 +298,7 @@ fn session_answer(
 pub(super) async fn password_signup(
     State(state): State<AppRef>,
     client: ClientInfo,
-    JsonBody(body): JsonBody<PasswordBody>,
+    JsonBody(body): JsonBody<SignupBody>,
 ) -> Result<Response, ApiError> {
     let email = schema::email(&body.email)?;
     let password_len = schema::js_len(&body.password);
@@ -311,7 +339,7 @@ pub(super) async fn password_signup(
     if body.invite.is_some() {
         return Err(invalid_invite());
     }
-    let mut db = state.pool.get().await?;
+    let db = state.pool.get().await?;
     if proves_emails(&state.config) {
         let Some(code) = &body.code else {
             return Err(refused(StatusCode::BAD_REQUEST, "code_required"));
@@ -330,10 +358,13 @@ pub(super) async fn password_signup(
             return Err(code_refused(check));
         }
     }
-    let hash = ARGON2_SLOTS
-        .run(passwords::hash_password(&body.password))
+    // No connection is held across argon2 (seconds, in a line): a burst of sign-ups and logins
+    // mustn't take the pool from everything else.
+    drop(db);
+    let hash = passwords::hash_in(&ARGON2_SLOTS, &body.password)
         .await
         .ok_or_else(busy)??;
+    let mut db = state.pool.get().await?;
     let tx = tokio_postgres::Client::transaction(&mut db).await?;
     // A code proved the address; without SMTP nobody could confirm it: confirmed either way.
     let user_id = auth::create_password_user(
@@ -376,7 +407,7 @@ pub(super) async fn password_signup(
 pub(super) async fn password_login(
     State(state): State<AppRef>,
     client: ClientInfo,
-    JsonBody(body): JsonBody<PasswordBody>,
+    JsonBody(body): JsonBody<LoginBody>,
 ) -> Result<Response, ApiError> {
     let email = schema::email(&body.email)?;
     schema::at_most(&body.password, 1024, "password")?;
@@ -429,30 +460,33 @@ pub(super) async fn password_login(
     }
     let db = state.pool.get().await?;
     let user = auth::find_password_user(&**db, &state.data_key, &email).await?;
+    // No connection is held across argon2 (seconds, in a line), nor while the throttles' counter
+    // takes its own: a burst of logins mustn't take the pool from everything else.
+    drop(db);
     let hash = match user.as_ref().and_then(|u| u.password_hash.as_deref()) {
         Some(hash) => hash.to_owned(),
         // A wrong email takes as long as a wrong password.
         None => passwords::dummy_hash().await?.to_owned(),
     };
-    let Some(check) = ARGON2_SLOTS
-        .run(passwords::verify_login(&hash, &body.password, old))
-        .await
+    let Some(check) = passwords::verify_login_in(&ARGON2_SLOTS, &hash, &body.password, old).await
     else {
         refund().await?;
         return Err(busy());
     };
+    let check = check?;
     let user = match user {
         Some(user) if user.password_hash.is_some() && check != LoginCheck::Wrong => user,
         _ => return Err(refused(StatusCode::UNAUTHORIZED, "invalid_credentials")),
     };
     if check == LoginCheck::Old {
         // The hash of the authKey from Ensydo's labels takes its place; best effort.
-        match ARGON2_SLOTS
-            .run(passwords::hash_password(&body.password))
-            .await
-        {
+        match passwords::hash_in(&ARGON2_SLOTS, &body.password).await {
             Some(Ok(new)) => {
-                if let Err(err) = auth::upgrade_hash(&**db, user.id, &hash, &new).await {
+                let upgraded = async {
+                    let db = state.pool.get().await?;
+                    auth::upgrade_hash(&**db, user.id, &hash, &new).await
+                };
+                if let Err(err) = upgraded.await {
                     tracing::warn!("upgrading a password hash failed: {err}");
                 }
             }
@@ -467,6 +501,7 @@ pub(super) async fn password_login(
         Some(d) if known => d.to_owned(),
         _ => login_devices::new_login_device(&state.data_key, &email)?,
     };
+    let db = state.pool.get().await?;
     let two_step = db
         .query_opt(
             "select 1 from totp_factors where user_id = $1 and confirmed_at is not null",

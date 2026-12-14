@@ -73,6 +73,14 @@ impl AppState {
     /// # Errors
     /// The policy table doesn't parse, or the mail settings can't be served.
     pub fn new(config: Config, pool: Pool, version: String, build: u64) -> Result<Self, String> {
+        // `/api/me`'s quota and the plans need billing's routes, which aren't ported: a server
+        // that would get them wrong doesn't start.
+        if config.billing.is_some() {
+            return Err(
+                "BILLING isn't served by the Rust server yet: unset ENSYDO_BILLING (or set it to off)"
+                    .into(),
+            );
+        }
         let data_key = Arc::new(config.data_key.clone());
         let mail = config
             .mail

@@ -443,3 +443,62 @@ with_db!(what_isnt_ported_is_refused, async |url: String| {
     );
     assert!(w.outbox.sent().is_empty());
 });
+
+with_db!(
+    bodies_are_checked_as_the_ts_schemas_are,
+    async |url: String| {
+        let w = world(&url, &[]);
+        // bodyLimit 1024 on the code check, 4096 on asking for a code.
+        let a = w
+            .post(
+                "/api/auth/signup/code/check",
+                json!({ "email": "x@example.com", "code": "1", "pad": "x".repeat(2000) }),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::PAYLOAD_TOO_LARGE);
+        let a = w
+            .post(
+                "/api/auth/signup/code",
+                json!({ "email": "x@example.com", "pad": "x".repeat(5000) }),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::PAYLOAD_TOO_LARGE);
+        // `v.optional` takes no null; `v.never` takes nothing at all.
+        for body in [
+            json!({ "email": "x@example.com", "password": PASSWORD, "app": null }),
+            json!({ "email": "x@example.com", "password": PASSWORD, "invite": null }),
+            json!({ "email": "x@example.com", "password": PASSWORD, "device": null }),
+            json!({ "email": "x@example.com", "password": PASSWORD, "oldPassword": null }),
+        ] {
+            let a = w.post("/api/auth/password/signup", body.clone()).await;
+            assert_eq!(a.status, StatusCode::BAD_REQUEST, "{body}: {}", a.body);
+        }
+        for body in [
+            json!({ "email": "x@example.com", "password": PASSWORD, "device": null }),
+            json!({ "email": "x@example.com", "password": PASSWORD, "oldPassword": null }),
+        ] {
+            let a = w.post("/api/auth/password/login", body.clone()).await;
+            assert_eq!(a.status, StatusCode::BAD_REQUEST, "{body}: {}", a.body);
+        }
+    }
+);
+
+with_db!(billing_isnt_served_yet, async |url: String| {
+    let w = world(&url, &[]);
+    let mut env: Env = [
+        ("DATABASE_URL", url.as_str()),
+        ("ENSYDO_APP_URL", "http://app.test"),
+        ("ENSYDO_DATA_KEY", DATA_KEY),
+        ("ENSYDO_BILLING", "sandbox"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    env.insert("ENSYDO_FILES".into(), "off".into());
+    let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+    assert!(config.billing.is_some());
+    let refused = AppState::new(config, w.pool.clone(), "t".into(), 0)
+        .err()
+        .unwrap();
+    assert!(refused.contains("BILLING"), "{refused}");
+});
