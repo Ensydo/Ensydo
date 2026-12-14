@@ -678,7 +678,7 @@ pub(super) async fn methods(State(state): State<AppRef>) -> Result<Json<Value>, 
 }
 
 /// GET /api/instance: for the privacy note, who runs this instance and which outside services
-/// it uses. `billing` is always null: the server doesn't start with it on.
+/// it uses, and the prices with billing on.
 pub(super) async fn instance(State(state): State<AppRef>) -> Json<Value> {
     let config = &state.config;
     let mut operator = Map::new();
@@ -716,7 +716,13 @@ pub(super) async fn instance(State(state): State<AppRef>) -> Json<Value> {
     out.insert("discovery".into(), json!(discovery_on(config)));
     out.insert("files".into(), json!(config.files.is_some()));
     out.insert("fcm".into(), json!(config.fcm.is_some()));
-    out.insert("billing".into(), Value::Null);
+    out.insert(
+        "billing".into(),
+        config
+            .billing
+            .as_ref()
+            .map_or(Value::Null, crate::billing::billing_info),
+    );
     out.insert(
         "donate".into(),
         config

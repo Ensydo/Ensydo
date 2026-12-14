@@ -15,6 +15,7 @@ mod admin;
 mod agents;
 mod api_keys;
 mod auth;
+mod billing;
 mod calendar;
 mod changes;
 mod checks;
@@ -68,6 +69,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(agent_routes)
         .and_then(keys::routes)
         .and_then(auth::add)
+        .and_then(billing::add)
         .and_then(feedback::add)
         .and_then(usage::add)
         .and_then(client::add)

@@ -86,6 +86,23 @@ async fn run() -> Result<(), String> {
         ensydo_server::data_key_check::check_data_key(&**client, &config.data_key)
             .await
             .map_err(|e| e.to_string())?;
+        // The trial hashes, once across instances (prepareDataKey): waits for another
+        // instance's instead of skipping it, as trial checks need the rows keyed.
+        let lock = db::locks::DATA_KEY_BACKFILL;
+        client
+            .execute("select pg_advisory_lock($1)", &[&lock])
+            .await
+            .map_err(|e| format!("database: {e}"))?;
+        let keyed =
+            ensydo_server::trial::key_legacy_trial_hashes(&**client, &config.data_key).await;
+        let _ = client
+            .execute("select pg_advisory_unlock($1)", &[&lock])
+            .await;
+        match keyed {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("data key: keyed {n} trial_emails"),
+            Err(err) => return Err(format!("data key: {err}")),
+        }
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
@@ -98,6 +115,10 @@ async fn run() -> Result<(), String> {
     )?);
     // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
     state.feed.listen(database_url, pool.clone());
+    // The trial's mails and the server copies of trials that ended without a plan.
+    if state.config.billing.is_some() {
+        ensydo_server::trial::start_trial_sweep(pool.clone(), Arc::clone(&state));
+    }
     if let Some(files) = &state.files {
         ensydo_server::files::start_file_cleanup(pool, Arc::clone(files));
     }

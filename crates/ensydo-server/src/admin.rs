@@ -181,7 +181,7 @@ pub struct AccountInfo {
 /// # Errors
 /// The database fails, or an email doesn't open.
 pub async fn list_accounts(
-    db: &impl GenericClient,
+    db: &impl tokio_postgres::GenericClient,
     key: &DataKey,
     now: i64,
 ) -> Result<Vec<AccountInfo>, ApiError> {

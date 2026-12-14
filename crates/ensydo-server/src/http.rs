@@ -81,11 +81,13 @@ impl AppState {
     /// # Errors
     /// The policy table doesn't parse, or the mail settings can't be served.
     pub fn new(config: Config, pool: Pool, version: String, build: u64) -> Result<Self, String> {
-        // `/api/me`'s quota and the plans need billing's routes, which aren't ported: a server
-        // that would get them wrong doesn't start.
-        if config.billing.is_some() {
+        // The payment providers aren't ported yet: a server that would take payments it can't
+        // apply doesn't start. The sandbox and skip modes are served.
+        if let Some(billing) = &config.billing
+            && (billing.provider == crate::config::BillingProvider::Creem || billing.play.is_some())
+        {
             return Err(
-                "BILLING isn't served by the Rust server yet: unset ENSYDO_BILLING (or set it to off)"
+                "BILLING=creem and PLAY_* aren't served by the Rust server yet: use BILLING=sandbox, skip or off"
                     .into(),
             );
         }

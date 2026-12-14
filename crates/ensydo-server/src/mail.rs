@@ -9,6 +9,7 @@
 pub mod html;
 pub mod sharing;
 pub mod templates;
+pub mod trial;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

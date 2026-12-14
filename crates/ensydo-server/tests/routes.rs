@@ -486,13 +486,16 @@ with_db!(
     }
 );
 
-with_db!(billing_isnt_served_yet, async |url: String| {
+with_db!(creem_isnt_served_yet, async |url: String| {
     let w = world(&url, &[]);
     let mut env: Env = [
         ("DATABASE_URL", url.as_str()),
         ("ENSYDO_APP_URL", "http://app.test"),
         ("ENSYDO_DATA_KEY", DATA_KEY),
-        ("ENSYDO_BILLING", "sandbox"),
+        ("ENSYDO_BILLING", "creem"),
+        ("ENSYDO_CREEM_API_KEY", "creem_test_x"),
+        ("ENSYDO_CREEM_WEBHOOK_SECRET", "secret"),
+        ("ENSYDO_CREEM_PRODUCTS", "month:prod_m,year:prod_y"),
     ]
     .iter()
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
