@@ -73,6 +73,16 @@ struct World {
 
 impl World {
     fn new(seed: [u8; 32]) -> Self {
+        Self::opened(seed, false)
+    }
+
+    /// A world whose engine asks `beforeMerge` ([`SyncOp::BeforeMerge`]); [`World::settle`]
+    /// answers it `Done`.
+    fn with_before_merge() -> Self {
+        Self::opened(SEED, true)
+    }
+
+    fn opened(seed: [u8; 32], before_merge: bool) -> Self {
         let mut w = Self {
             core: Core::with_secrets(secrets(seed)),
             records: BTreeMap::new(),
@@ -89,6 +99,7 @@ impl World {
         w.event(SyncEvent::Open {
             now: T0,
             user_id: USER.into(),
+            before_merge,
         });
         w.settle();
         assert_eq!(w.done(), [(Call::Open, None)]);
@@ -186,6 +197,8 @@ impl World {
         match effect {
             Effect::Storage(op) => self.store(op),
             Effect::Server(op) => self.serve(op),
+            // The app is ready for the merge.
+            Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
             other => panic!("not a request: {other:?}"),
         }
     }
@@ -712,6 +725,7 @@ fn calls_before_open_or_without_secrets_fail_and_say_so() {
     let out = core.update(Event::Sync(SyncEvent::Open {
         now: T0,
         user_id: USER.into(),
+        before_merge: false,
     }));
     assert_eq!(
         out,
@@ -760,4 +774,203 @@ fn a_wrong_answer_is_refused_and_ends_the_call() {
         ]
     );
     assert!(!w.records.contains_key("a"));
+}
+
+fn is_before_merge(r: &Request) -> bool {
+    matches!(r.effect, Effect::Sync(SyncOp::BeforeMerge { .. }))
+}
+
+/// The `heldMs` of the open `beforeMerge` requests, oldest first.
+fn holds(w: &World) -> Vec<i64> {
+    w.open
+        .iter()
+        .filter_map(|r| match r.effect {
+            Effect::Sync(SyncOp::BeforeMerge { held_ms }) => Some(held_ms),
+            _ => None,
+        })
+        .collect()
+}
+
+fn stamp() -> String {
+    Hlc::new("remote0001")
+        .unwrap()
+        .now(u64::try_from(T0).unwrap())
+}
+
+/// The pull path: what the server brings is opened in the core, merged into the store, and told
+/// as `Received`. Without `beforeMerge` at open, nothing is asked before the merge.
+#[test]
+fn a_pull_brings_records_in_and_tells_what_it_received() {
+    let mut w = World::new(SEED);
+    let stamp = stamp();
+    w.incoming = vec![incoming("a", "A", &stamp, 1), incoming("b", "B", &stamp, 2)];
+    w.seq = 2;
+    w.event(SyncEvent::Sync { now: T0 });
+    let mut asked_before_merge = false;
+    w.answer_while(|_, r| {
+        asked_before_merge |= is_before_merge(r);
+        true
+    });
+    assert!(!asked_before_merge);
+    assert_eq!(w.done(), [SYNC_OK]);
+    assert_eq!((w.title("a"), w.title("b")), (Some("A"), Some("B")));
+    assert_eq!(w.records["a"].seq, 1);
+    assert!(!w.records["a"].dirty);
+    let received: Vec<&SyncOp> = w
+        .notes
+        .iter()
+        .filter(|n| matches!(n, SyncOp::Received { .. }))
+        .collect();
+    assert_eq!(
+        received,
+        [&SyncOp::Received {
+            ids: vec!["a".into(), "b".into()]
+        }]
+    );
+}
+
+/// `beforeMerge` (FexwPUA7): the merge waits for the shell's answer and reads what's stored
+/// only after it, so an edit made meanwhile is merged with, not written over.
+#[test]
+fn the_merge_waits_for_before_merge_and_keeps_an_edit_made_meanwhile() {
+    let mut w = World::with_before_merge();
+    let stamp = stamp();
+    w.incoming = vec![incoming("a", "A", &stamp, 1)];
+    w.seq = 1;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_before_merge(r));
+    assert_eq!(holds(&w), [0], "asked once, nothing held yet");
+    assert_eq!(w.open.len(), 1, "the merge waits: {:?}", w.open);
+    assert!(w.records.is_empty());
+    // An edit while the shell holds the merge: it carries on, its answers don't wait.
+    w.now = T0 + 1_000;
+    w.write("a", "mine");
+    w.answer_while(|_, r| !is_before_merge(r));
+    assert_eq!(w.done(), [write_ok("a")]);
+    assert_eq!(w.title("a"), Some("mine"));
+    w.settle();
+    assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
+    // The newer local edit wins the title, merged over the server's version (seq 1), and the
+    // same sync pushes the result (seq 2).
+    assert_eq!(w.title("a"), Some("mine"));
+    let a = &w.records["a"];
+    assert_eq!((a.seq, a.dirty), (2, false), "{a:?}");
+    let pushed = ensydo_kernel::record_crypto::decrypt_json(
+        &RecordAddress {
+            space_id: USER,
+            id: "a",
+            key_id: "master",
+        },
+        &MASTER,
+        &w.server["a"].ciphertext,
+    )
+    .unwrap();
+    assert_eq!(pushed["fields"]["title"], "mine");
+}
+
+/// Between the steps of a big page's merge the engine asks again, telling how long the merge
+/// has waited so far, from the times the answers carried.
+#[test]
+fn before_merge_between_steps_is_told_how_long_the_merge_waited() {
+    let mut w = World::with_before_merge();
+    let stamp = stamp();
+    w.incoming = (0..150)
+        .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
+        .collect();
+    w.seq = 150;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_before_merge(r));
+    assert_eq!(holds(&w), [0]);
+    let first = w.open[0].id.unwrap();
+    w.now = T0 + 200;
+    w.answer(first);
+    w.answer_while(|_, r| !is_before_merge(r));
+    assert_eq!(w.records.len(), 100, "the first step is written");
+    assert_eq!(holds(&w), [200]);
+    let second = w.open[0].id.unwrap();
+    w.now = T0 + 250;
+    w.answer(second);
+    w.settle();
+    assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
+    assert_eq!(w.records.len(), 150);
+}
+
+/// A `beforeMerge` that fails fails the sync with its message, as TS's throwing hook does, and
+/// nothing of that merge is written.
+#[test]
+fn a_failing_before_merge_fails_the_sync_and_merges_nothing() {
+    let mut w = World::with_before_merge();
+    let stamp = stamp();
+    w.incoming = vec![incoming("a", "A", &stamp, 1)];
+    w.seq = 1;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_before_merge(r));
+    let id = w.open[0].id.unwrap();
+    w.open.clear();
+    w.step(Input::AnswerAt {
+        id,
+        now: T0,
+        answer: Answer::Failed {
+            message: "page closing".into(),
+        },
+    });
+    w.settle();
+    assert_eq!(w.done(), [(Call::Sync, Some("page closing".into()))]);
+    assert!(w.records.is_empty());
+    assert!(w.notes.contains(&SyncOp::Status {
+        status: "error".into(),
+        error: Some("page closing".into()),
+    }));
+    // The next sync brings the record again (the cursor didn't move) and merges it.
+    w.incoming = vec![incoming("a", "A", &stamp, 1)];
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(w.done().last(), Some(&SYNC_OK));
+    assert_eq!(w.title("a"), Some("A"));
+}
+
+/// Failing between steps: the steps before stay written, no later one runs, the sync fails.
+#[test]
+fn a_failing_before_merge_between_steps_keeps_the_steps_before() {
+    let mut w = World::with_before_merge();
+    let stamp = stamp();
+    w.incoming = (0..150)
+        .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
+        .collect();
+    w.seq = 150;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_before_merge(r));
+    let first = w.open[0].id.unwrap();
+    w.answer(first);
+    w.answer_while(|_, r| !is_before_merge(r));
+    let second = w.open.remove(0).id.unwrap();
+    w.step(Input::AnswerAt {
+        id: second,
+        now: T0,
+        answer: Answer::Failed {
+            message: "busy".into(),
+        },
+    });
+    w.settle();
+    assert_eq!(w.done(), [(Call::Sync, Some("busy".into()))]);
+    assert_eq!(w.records.len(), 100);
+}
+
+/// The pull path's trace, `beforeMerge` included, replays exactly.
+#[test]
+fn a_trace_of_a_pull_with_before_merge_replays_exactly() {
+    let mut w = World::with_before_merge();
+    let stamp = stamp();
+    w.incoming = vec![incoming("a", "A", &stamp, 1), incoming("b", "B", &stamp, 2)];
+    w.seq = 2;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_before_merge(r));
+    w.write("c", "C");
+    w.now = T0 + 40;
+    w.settle();
+    assert!(w.done().contains(&SYNC_OK));
+    assert_eq!(replay_with(secrets(SEED), &w.trace), Ok(()));
+    let json = serde_json::to_string(&w.trace).unwrap();
+    let back: Vec<Step> = serde_json::from_str(&json).unwrap();
+    assert_eq!(replay_with(secrets(SEED), &back), Ok(()));
 }

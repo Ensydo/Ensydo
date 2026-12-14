@@ -17,7 +17,7 @@ use super::{
 use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
-use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter, StorageError};
 use crate::sync::transport::Transport;
 
 /// What `mergeStored` takes: the server's record by ID, with its payload (`None`: can't be
@@ -73,29 +73,39 @@ fn space_kind_name(kind: SpaceKind) -> &'static str {
     }
 }
 
-/// `pauseForPage().then(hold)`: what `modifyInSteps` does between its steps.
+/// `pauseForPage().then(hold)`: what `modifyInSteps` does between its steps. What `hold` threw
+/// is kept in `failed`, for the engine to fail with rather than the storage's error.
 struct HoldSteps<'e, St, T, Sh> {
     engine: &'e SyncEngine<St, T, Sh>,
     held: &'e Cell<i64>,
+    failed: Option<EngineError>,
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> Steps for HoldSteps<'_, St, T, Sh> {
-    async fn pause(&mut self) {
+    async fn pause(&mut self) -> std::result::Result<(), StorageError> {
         self.engine.shell.pause_for_page().await;
-        self.engine.hold_for_merge(self.held).await;
+        self.engine.hold_for_merge(self.held).await.map_err(|e| {
+            let message = e.to_string();
+            self.failed = Some(e);
+            StorageError(message)
+        })
     }
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `hold` (in `mergeStored`): waits for the shell's `beforeMerge`, and counts how long.
-    async fn hold_for_merge(&self, held: &Cell<i64>) {
+    ///
+    /// # Errors
+    /// What `beforeMerge` threw ([`EngineError::Shell`]); the wait isn't counted then.
+    async fn hold_for_merge(&self, held: &Cell<i64>) -> Result<()> {
         let began = self.wall();
-        self.shell.before_merge(held.get()).await;
+        self.shell.before_merge(held.get()).await?;
         let waited = (self.wall() - began).max(0);
         held.set(held.get() + waited);
         #[expect(clippy::cast_precision_loss, reason = "ms of waiting, far below 2^53")]
         let waited_ms = waited as f64;
         self.st().held_ms += waited_ms;
+        Ok(())
     }
 
     /// `mergeStored`: merges incoming records into what's stored, telling `onReceived` what
@@ -113,7 +123,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let ids: Vec<String> = ready.keys().cloned().collect();
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
-        self.hold_for_merge(&held).await;
+        self.hold_for_merge(&held).await?;
         {
             let mut merge = |cur: Option<LocalRecord>,
                              id: &str|
@@ -167,11 +177,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let mut steps = HoldSteps {
                     engine: self,
                     held: &held,
+                    failed: None,
                 };
                 stepped = self
                     .storage
                     .modify_in_steps(&ids, &mut merge, &mut steps)
                     .await;
+                // What `beforeMerge` threw between steps, as TS's caller sees it.
+                if let Some(e) = steps.failed {
+                    return Err(e);
+                }
             }
             let done = match stepped {
                 Some(result) => result,
@@ -578,7 +593,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let results = self
                 .shell
                 .open_records(batch.into_iter().map(|(_, j)| j).collect())
-                .await;
+                .await?;
             if results.len() != used.len() {
                 self.shell.warn(&format!(
                     "openRecords gave {} results for {} records",

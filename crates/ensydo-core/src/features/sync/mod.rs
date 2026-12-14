@@ -8,8 +8,8 @@
 //! time comes with each event and answer, the randomness from the core's [`Secrets`]), so a
 //! trace replays exactly.
 //!
-//! A spike: open, sync and write. Not here yet: file storage, `rejoinMoved` (`repo/moved.ts`),
-//! the shell's `beforeMerge`, unlocking later than at open.
+//! Open, sync (pull, receive, push) and write. Not here yet: file storage, `rejoinMoved`
+//! (`repo/moved.ts`), unlocking later than at open.
 
 pub mod host;
 pub mod random;
@@ -50,6 +50,10 @@ pub enum Event {
         now: i64,
         /// The user, and the id of their personal space.
         user_id: String,
+        /// Whether the engine asks [`SyncOp::BeforeMerge`] before it merges what a pull
+        /// brought (TS's `beforeMerge` option). Off: it merges at once.
+        #[serde(default)]
+        before_merge: bool,
     },
     /// `sync`: pull, then push until nothing is left.
     Sync {
@@ -177,7 +181,7 @@ impl Host {
         }));
     }
 
-    fn open(&mut self, user_id: String) -> Result<(), String> {
+    fn open(&mut self, user_id: String, before_merge: bool) -> Result<(), String> {
         if self.opening {
             return Err("the engine is open already".to_owned());
         }
@@ -194,6 +198,7 @@ impl Host {
         let shell = HostShell {
             bridge: Rc::clone(&bridge),
             random: RefCell::new(Stream::new(&secrets.seed)),
+            before_merge,
         };
         let opts = Options {
             user_id,
@@ -259,9 +264,13 @@ fn new_task() -> Obj {
 /// Handles an event: starts its call on the engine and runs it as far as it goes.
 pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
     match event {
-        Event::Open { now, user_id } => {
+        Event::Open {
+            now,
+            user_id,
+            before_merge,
+        } => {
             host.set_now(now);
-            if let Err(error) = host.open(user_id) {
+            if let Err(error) = host.open(user_id, before_merge) {
                 fx.tell(Effect::Sync(SyncOp::Done {
                     call: Call::Open,
                     error: Some(error),

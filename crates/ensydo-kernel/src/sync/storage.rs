@@ -90,7 +90,8 @@ pub trait StorageAdapter {
     /// `modifyInSteps`, where the storage has it: `modify` in steps, `pause` between them, each
     /// step written in a transaction of its own. When `f` returns `Err(Abort)`, nothing of the
     /// step it's in is stored (steps written before stay, as in TS), no later step runs, and
-    /// this returns `Some(Err(…))`. `None`: it hasn't (the engine calls `modify`).
+    /// this returns `Some(Err(…))`; the same when `pause` fails. `None`: it hasn't (the engine
+    /// calls `modify`).
     async fn modify_in_steps(
         &self,
         ids: &[String],
@@ -122,7 +123,11 @@ pub trait StorageAdapter {
 )]
 pub trait Steps {
     /// Waits before the next step.
-    async fn pause(&mut self);
+    ///
+    /// # Errors
+    /// The pause threw (the engine's `beforeMerge`): no later step runs, and `modifyInSteps`
+    /// fails with this.
+    async fn pause(&mut self) -> Result<(), StorageError>;
 }
 
 /// `withStart`: an item's two names of its start date made one (`normalize`), a template's

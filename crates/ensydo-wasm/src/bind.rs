@@ -24,6 +24,7 @@ mod routines;
 mod schema;
 mod streak_reminder;
 mod sync;
+mod sync_open;
 mod tags;
 mod task_tree;
 mod view;

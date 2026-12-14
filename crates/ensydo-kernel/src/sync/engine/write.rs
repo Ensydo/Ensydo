@@ -802,7 +802,12 @@ mod tests {
         fn on_paused(&self, _: &[String]) {}
         fn on_full(&self, _: &[String]) {}
         fn warn(&self, _: &str) {}
-        async fn before_merge(&self, _: i64) {}
+        async fn before_merge(
+            &self,
+            _: i64,
+        ) -> core::result::Result<(), crate::sync::shell::ShellError> {
+            Ok(())
+        }
         async fn pause_for_page(&self) {}
         async fn rejoin_moved(&self, _: Option<&[String]>) -> core::result::Result<(), String> {
             Ok(())
