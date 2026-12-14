@@ -270,6 +270,8 @@ pub(crate) struct State {
     pub history: Vec<Vec<HistoryChange>>,
     pub id_key: Option<Key>,
     pub identity: Option<crate::keys::Identity>,
+    /// An identity epoch given in place of the stored one ([`SyncEngine::give_identity_epoch`]).
+    pub given_epoch: Option<u32>,
     pub kem_identity: Option<crate::pq::KemKeyPair>,
     pub reminder_key: Option<Key>,
     pub key_record_ids: BTreeMap<(String, u64), String>,
@@ -651,6 +653,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// # Errors
     /// When storage fails.
     pub async fn identity_epoch(&self) -> Result<u32> {
+        if let Some(epoch) = self.st().given_epoch {
+            return Ok(epoch);
+        }
         let Some(saved) = self
             .storage
             .get_meta(meta::IDENTITY)

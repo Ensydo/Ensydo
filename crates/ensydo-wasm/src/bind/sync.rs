@@ -1399,6 +1399,45 @@ impl SyncEngineJs {
         })
     }
 
+    /// The shim's own (no TS twin): gives the engine another identity key pair,
+    /// `{ publicKey, secretKey }`, or its own again for `null` (`runtime.ts`, for `test-world.ts`
+    /// `user({ old: true })`).
+    #[wasm_bindgen(js_name = "giveIdentity")]
+    pub fn give_identity(&self, keys: &JsValue) -> Result<(), JsValue> {
+        if keys.is_null() || keys.is_undefined() {
+            self.inner.give_identity(None);
+            return Ok(());
+        }
+        let public_key = get(keys, "publicKey")?
+            .as_string()
+            .ok_or_else(|| js_sys::TypeError::new("publicKey isn't a string"))?;
+        let secret = opt_bytes(&get(keys, "secretKey")?)
+            .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
+            .ok_or_else(|| js_sys::TypeError::new("secretKey isn't 32 bytes"))?;
+        self.inner
+            .give_identity(Some(ensydo_kernel::keys::Identity {
+                public_key,
+                secret_key: zeroize::Zeroizing::new(secret),
+            }));
+        Ok(())
+    }
+
+    /// The shim's own: gives the engine an identity epoch in place of the stored one, or the
+    /// stored one again for `null` (`runtime.ts`, for `test-world.ts` `user({ old: true })`).
+    #[wasm_bindgen(js_name = "giveIdentityEpoch")]
+    pub fn give_identity_epoch(&self, epoch: &JsValue) -> Result<(), JsValue> {
+        let epoch = match epoch.as_f64() {
+            None if epoch.is_null() || epoch.is_undefined() => None,
+            None => return Err(js_sys::TypeError::new("the epoch isn't a number").into()),
+            Some(n) => Some(
+                u32::try_from(uint(n)?)
+                    .map_err(|_| js_sys::RangeError::new("epoch out of range"))?,
+            ),
+        };
+        self.inner.give_identity_epoch(epoch);
+        Ok(())
+    }
+
     /// `spaceKey(spaceId, version)`: `undefined` for none.
     #[wasm_bindgen(js_name = "spaceKey")]
     pub fn space_key(&self, space_id: String, version: f64) -> js_sys::Promise {

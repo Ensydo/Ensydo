@@ -318,6 +318,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(identity)
     }
 
+    /// Gives the engine another identity key pair than its own: an app's from before the
+    /// identity reset (its `todoiden` key pair), as `test-world.ts` `user({ old: true })` makes
+    /// one by replacing `identity`. `None` takes the engine's own again (its `restart`). Only the
+    /// shim's tests call it.
+    pub fn give_identity(&self, identity: Option<Identity>) {
+        self.st().identity = identity;
+    }
+
+    /// Gives the engine an identity epoch in place of the stored one (`user({ old: true })`
+    /// replaces `identityEpoch` with 1); `None` reads the stored one again. Only the shim's tests
+    /// call it.
+    pub fn give_identity_epoch(&self, epoch: Option<u32>) {
+        self.st().given_epoch = epoch;
+    }
+
     /// `kemIdentity`: the user's post-quantum sharing key pair (`deriveKemIdentity`, oy3ABmLw);
     /// needs the engine unlocked. `shareIdentity` is this and [`Self::identity`] together.
     ///
