@@ -343,12 +343,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// Opens `jobs` in batches of [`OPEN_BATCH`] (the loops of `restoreBackup` and
     /// `backupOwnLists`).
-    async fn open_in_batches(&self, jobs: &[OpenJob]) -> Vec<OpenResult> {
+    ///
+    /// # Errors
+    /// What `openRecords` threw.
+    async fn open_in_batches(&self, jobs: &[OpenJob]) -> Result<Vec<OpenResult>> {
         let mut out = Vec::with_capacity(jobs.len());
         for batch in jobs.chunks(OPEN_BATCH) {
-            out.extend(self.shell.open_records(batch.to_vec()).await);
+            out.extend(self.shell.open_records(batch.to_vec()).await?);
         }
-        out
+        Ok(out)
     }
 
     /// `restoreBackup`'s `fate`: what becomes of a backup's space here (kept (moved, for another
@@ -665,7 +668,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             let mut opened: Vec<(&BackupRecord, Obj)> = Vec::new();
             let open_jobs: Vec<OpenJob> = jobs.iter().map(|(_, j)| j.clone()).collect();
-            let results = self.open_in_batches(&open_jobs).await;
+            let results = self.open_in_batches(&open_jobs).await?;
             for ((r, _), res) in jobs.iter().zip(results) {
                 match res {
                     OpenResult::Payload(payload) => opened.push((r, payload)),
@@ -849,7 +852,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|r| r.key_id == "master" && r.space_id == from)
             .map(|r| job(r, master_key))
             .collect();
-        for res in self.open_in_batches(&master_jobs).await {
+        for res in self.open_in_batches(&master_jobs).await? {
             let OpenResult::Payload(p) = res else {
                 continue;
             };
@@ -866,7 +869,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter_map(|r| keys.get(&r.key_id).map(|k| (r, job(r, k.as_slice()))))
             .collect();
         let list_jobs: Vec<OpenJob> = lists.iter().map(|(_, j)| j.clone()).collect();
-        let results = self.open_in_batches(&list_jobs).await;
+        let results = self.open_in_batches(&list_jobs).await?;
         let opened: Vec<(&str, Option<Obj>)> = lists
             .iter()
             .zip(results)

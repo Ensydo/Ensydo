@@ -1,9 +1,17 @@
 //! What the engine asks of the app around it, besides storage and the server: the clock,
 //! randomness, opening records off the main thread, and the callbacks of `SyncEngineOptions`
 //! (`packages/core/src/sync/engine.ts`). Errors from the shell's callbacks are its own business:
-//! like TS's `try { onReceived(…) } catch { console.warn }`, they don't fail a sync.
+//! like TS's `try { onReceived(…) } catch { console.warn }`, they don't fail a sync. The hooks the
+//! engine awaits are different: what `openRecords` or `beforeMerge` throws fails the call that
+//! awaited it, as in TS ([`ShellError`], [`crate::sync::engine::EngineError::Shell`]).
 
 use crate::sync::open::{OpenJob, OpenResult};
+
+/// What a hook the engine awaits threw (`openRecords`, `beforeMerge`), with its message. The
+/// engine's call fails with it ([`crate::sync::engine::EngineError::Shell`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct ShellError(pub String);
 
 /// `SyncStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,11 +61,18 @@ pub trait Shell {
     fn warn(&self, message: &str);
     /// `openRecords`: decrypts and validates records, maybe in a worker. The default opens them
     /// here ([`crate::sync::open::open_records`]).
-    async fn open_records(&self, jobs: Vec<OpenJob>) -> Vec<OpenResult> {
-        crate::sync::open::open_records(&jobs, self.wall())
+    ///
+    /// # Errors
+    /// What the shell's hook threw: the engine's call fails with it, as TS's `await` does.
+    async fn open_records(&self, jobs: Vec<OpenJob>) -> Result<Vec<OpenResult>, ShellError> {
+        Ok(crate::sync::open::open_records(&jobs, self.wall()))
     }
     /// `beforeMerge`: awaited before merging what a sync brought, and between steps.
-    async fn before_merge(&self, held_ms: i64);
+    ///
+    /// # Errors
+    /// What the shell's hook threw: nothing of that merge (or step) is written, and the engine's
+    /// call fails with it, as TS's `await` does.
+    async fn before_merge(&self, held_ms: i64) -> Result<(), ShellError>;
     /// `pauseForPage`: lets the app's main thread draw between steps of a big merge.
     async fn pause_for_page(&self);
     /// `repo/moved.ts` `rejoinMoved(engine, ids)`: brings what a move left behind over to where

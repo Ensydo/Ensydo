@@ -20,5 +20,6 @@ mod repo;
 mod routines;
 mod schema;
 mod sync;
+mod sync_open;
 mod task_tree;
 mod view;

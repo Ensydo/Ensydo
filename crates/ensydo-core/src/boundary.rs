@@ -162,10 +162,18 @@ pub struct PutRow {
     pub record: LocalRecord,
 }
 
-/// Sync-loop notifications.
+/// Sync-loop notifications, and the engine's `beforeMerge`, which the shell answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SyncOp {
+    /// The engine's `beforeMerge`: asked with an id (unlike the rest) before what a pull brought
+    /// is merged, and between the steps of a big page's merge, when the engine was opened with
+    /// `beforeMerge`. The shell answers [`Answer::Done`] once the app is ready for the merge
+    /// (it isn't busy drawing or typing), or [`Answer::Failed`], which fails the sync.
+    BeforeMerge {
+        /// How long this merge waited already, in ms.
+        held_ms: i64,
+    },
     /// Records are dirty: push soon (the web's debounced `sync-triggers.svelte.ts`).
     PushSoon,
     /// The engine's `onStatus`: `"idle"`, `"syncing"` or `"error"`, with the error's message.
@@ -233,7 +241,8 @@ pub enum Answer {
         /// The value.
         value: Option<String>,
     },
-    /// To a write that returns nothing ([`StorageOp::SetMeta`], `Remove`, `Clear`).
+    /// To a write that returns nothing ([`StorageOp::SetMeta`], `Remove`, `Clear`), and to
+    /// [`SyncOp::BeforeMerge`].
     Done,
     /// To [`StorageOp::RemoveUnchanged`]: the ids that had changed and stay.
     Ids {
