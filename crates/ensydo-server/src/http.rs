@@ -488,7 +488,7 @@ impl Api {
 }
 
 /// Hono's answer to a path or method it doesn't know.
-async fn not_found() -> Response {
+pub(crate) async fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "404 Not Found").into_response()
 }
 

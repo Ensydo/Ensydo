@@ -31,6 +31,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod policy;
 pub mod random;
+pub mod releases;
 pub mod routes;
 pub mod sync;
 pub mod webauthn;
