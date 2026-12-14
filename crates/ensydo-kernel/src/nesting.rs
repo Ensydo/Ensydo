@@ -8,8 +8,8 @@
 //! The server calls go through [`Sharer`] (TS's `Sharer` with its `SharingApi`), which also keeps
 //! the per-engine state TS keeps in `WeakMap`s ([`NestingState`]).
 //!
-//! Of the areas part, `createArea` and `ensurePersonalArea` (ported with backup.ts, 71aNPgjF);
-//! not here yet: `foldPlan`, `foldAreas` and `completePendingInvites`/`resendInvites`.
+//! The areas part folds lists nested from before areas into areas; `createArea` and
+//! `ensurePersonalArea` came with backup.ts (71aNPgjF).
 //!
 //! Tests: `nesting-remove.test.ts`, `view-links.test.ts`, `members.test.ts` on the WASM shim.
 
@@ -21,15 +21,16 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use crate::js::{cmp_utf16, stringify};
-use crate::keys::record_ids;
-use crate::legacy_labels::old_personal_area_ids;
+use crate::keys::{moved_record_id, record_ids};
+use crate::legacy_labels::{old_keyed_record_ids, old_moved_id, old_personal_area_ids};
 use crate::members::{
-    confirm_keys, ever_shared, held_version, list_owner, named_with_key, set_list_owner, vouch,
-    vouch_for_self, vouched,
+    confirm_keys, ever_shared, held_version, list_owner, named_with_key, noted_in, set_list_owner,
+    vouch, vouch_for_self, vouched,
 };
 use crate::merge::{Obj, set_fields};
 use crate::order::order_between;
 use crate::quickadd::text::trim;
+use crate::repo::items::{CopyIds, NoMoved, move_tree};
 use crate::repo::{
     fail, fields_of, iso_string, lists::create_list, lists::update_list, parse_date, str_field,
     type_of,
@@ -43,7 +44,7 @@ use crate::sync::gate::Lock;
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
-use crate::view::{Record, ViewOptions, project};
+use crate::view::{Record, ViewData, ViewOptions, project};
 use crate::view_links::{view_link_handed_over, view_link_of};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
@@ -76,6 +77,19 @@ pub struct MembersResponse {
     pub groups: Vec<String>,
     /// `invited`
     pub invited: Vec<Person>,
+    /// `pending`: invitations by email waiting for an account.
+    pub pending: Vec<PendingInvite>,
+}
+
+/// `PendingInvite` (protocol.ts), what the flows here read of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PendingInvite {
+    /// `email`: the address invited.
+    pub email: String,
+    /// `invitedBy`
+    pub invited_by: Option<String>,
+    /// `user`: the account with that address, once it's ready.
+    pub user: Option<UserInfo>,
 }
 
 impl MembersResponse {
@@ -1461,6 +1475,59 @@ pub async fn leave_list<S: Sharer>(s: &S, lists: &[NestedList], list_id: &str) -
 
 // ---------------------------------------------------------------------------------- Areas
 
+/// `project(await engine.storage.all())`: the view of every local record (TS's defaults: the
+/// Inbox named "Inbox", this user guessed).
+async fn view_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+) -> Result<ViewData, EngineError> {
+    let records = engine
+        .storage
+        .all()
+        .await
+        .map_err(EngineError::from)?
+        .into_iter()
+        .map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        });
+    let watched = IndexMap::new();
+    Ok(project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &watched,
+        },
+    ))
+}
+
+/// A string field of a view object, `None` for null, missing or `''` (JS's falsy string).
+fn text_of(f: &Obj, name: &str) -> Option<String> {
+    str_field(f, name)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// A view list as the sharing flows read it.
+fn nested_of(f: &Obj) -> NestedList {
+    NestedList {
+        id: str_field(f, "id").unwrap_or_default().to_owned(),
+        name: str_field(f, "name").unwrap_or_default().to_owned(),
+        parent: text_of(f, "parent"),
+        shared_parent: text_of(f, "sharedParent"),
+        for_routine: truthy(f, "forRoutine"),
+    }
+}
+
+/// The view's lists of these IDs as the sharing flows read them.
+fn nested_lists<'a>(view: &ViewData, ids: impl IntoIterator<Item = &'a String>) -> Vec<NestedList> {
+    ids.into_iter()
+        .filter_map(|id| view.all_lists.get(id))
+        .map(|l| nested_of(&l.fields))
+        .collect()
+}
+
 /// What an area is made with: `createArea`'s `values`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaValues {
@@ -1499,13 +1566,15 @@ pub async fn create_area<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// `ensurePersonalArea`: the user's own "Personal" area, made when they have no area of their own
 /// that isn't shared, first among their lists. Its ID is worked out (`personalAreaId`), so
 /// devices doing it at once make one; once made (or made before with todo's labels) it isn't
-/// made again. Returns the area's ID and order, or `None`.
+/// made again. `view`: the local data's current view, when the caller keeps one (spares reading
+/// every record). Returns the area's ID and order, or `None`.
 ///
 /// # Errors
 /// The engine's.
 pub async fn ensure_personal_area<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     name: &str,
+    view: Option<ViewData>,
 ) -> Result<Option<(String, String)>, EngineError> {
     let spaces: IndexMap<String, (SpaceRole, u32)> = engine
         .spaces()
@@ -1513,26 +1582,10 @@ pub async fn ensure_personal_area<St: StorageAdapter, T: Transport, Sh: Shell>(
         .into_iter()
         .map(|s| (s.id, (s.role, s.members)))
         .collect();
-    let records = engine
-        .storage
-        .all()
-        .await
-        .map_err(EngineError::from)?
-        .into_iter()
-        .map(|r| Record {
-            id: r.id,
-            space_id: r.space_id,
-            payload: r.payload,
-        });
-    let watched = IndexMap::new();
-    let view = project(
-        records,
-        &ViewOptions {
-            inbox_name: "Inbox",
-            me: None,
-            watched: &watched,
-        },
-    );
+    let view = match view {
+        Some(v) => v,
+        None => view_of(engine).await?,
+    };
     let fields = |id: &String| view.all_lists.get(id).map(|l| &l.fields);
     let own_area = view.lists.iter().any(|id| {
         let Some(f) = fields(id) else {
@@ -1583,6 +1636,562 @@ pub async fn ensure_personal_area<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(Some((id, order)))
 }
 
+/// `FoldList`: what [`fold_plan`] reads of a list.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FoldList {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `inbox`
+    pub inbox: bool,
+    /// `order`
+    pub order: String,
+    /// `parent`: where this user sees it.
+    pub parent: Option<String>,
+    /// `kind`: `area` for an area.
+    pub kind: Option<String>,
+    /// `icon`
+    pub icon: Option<String>,
+    /// `color`
+    pub color: Option<String>,
+}
+
+impl FoldList {
+    /// Whether it's an area.
+    fn is_area(&self) -> bool {
+        self.kind.as_deref() == Some("area")
+    }
+}
+
+/// An area [`fold_plan`] makes from a top-level list with lists inside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoldArea {
+    /// `from`: the list it's made from.
+    pub from: String,
+    /// `name`
+    pub name: String,
+    /// `icon`
+    pub icon: Option<String>,
+    /// `color`
+    pub color: Option<String>,
+    /// `order`
+    pub order: String,
+}
+
+/// Where a [`FoldMove`] puts a list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FoldTarget {
+    /// An area's ID.
+    Area(String),
+    /// `{ from }`: the area made from that list.
+    From(String),
+}
+
+/// A list [`fold_plan`] puts into an area.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoldMove {
+    /// `list`
+    pub list: String,
+    /// `area`
+    pub area: FoldTarget,
+    /// `name`: its new name (its path below the area), for lists that were deeper.
+    pub name: Option<String>,
+    /// `order`: a new place among the area's lists (the former parent goes first).
+    pub order: Option<String>,
+}
+
+/// `FoldPlan`: what [`fold_areas`] does with lists nested from before areas.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FoldPlan {
+    /// `areas`
+    pub areas: Vec<FoldArea>,
+    /// `moves`
+    pub moves: Vec<FoldMove>,
+}
+
+/// `foldPlan`: works out how lists nested from before areas go into areas (pure): a top-level
+/// list with lists inside that this user owns becomes an area of its name, with itself as its
+/// first list; lists further in go into that area too, named by their path below it; lists nested
+/// in a list that's already in an area go into that area. Someone else's waits for its owner.
+///
+/// # Errors
+/// An order that can't be placed before (`orderBetween`).
+pub fn fold_plan(
+    lists: &[FoldList],
+    mine: &mut dyn FnMut(&str) -> bool,
+) -> Result<FoldPlan, EngineError> {
+    let live: Vec<&FoldList> = lists.iter().filter(|l| !l.inbox).collect();
+    let by_id: IndexMap<&str, &FoldList> = live.iter().map(|l| (l.id.as_str(), *l)).collect();
+    let kids = |id: &str| -> Vec<&FoldList> {
+        live.iter()
+            .copied()
+            .filter(|l| l.parent.as_deref() == Some(id))
+            .collect()
+    };
+    let mut plan = FoldPlan::default();
+    for top in &live {
+        if top.is_area() || top.parent.is_some() || kids(&top.id).is_empty() || !mine(&top.id) {
+            continue;
+        }
+        plan.areas.push(FoldArea {
+            from: top.id.clone(),
+            name: top.name.clone(),
+            icon: top.icon.clone(),
+            color: top.color.clone(),
+            order: top.order.clone(),
+        });
+        let first = kids(&top.id)
+            .into_iter()
+            .map(|k| k.order.as_str())
+            .reduce(|min, o| if cmp_utf16(o, min).is_lt() { o } else { min });
+        let order = order_between(None, first).map_err(|e| fail(e.to_string()))?;
+        plan.moves.push(FoldMove {
+            list: top.id.clone(),
+            area: FoldTarget::From(top.id.clone()),
+            name: None,
+            order: Some(order),
+        });
+    }
+    // Every list inside a list (not an area): into the area at its top.
+    for l in &live {
+        let Some(parent_id) = l.parent.as_deref() else {
+            continue;
+        };
+        if l.is_area() {
+            continue;
+        }
+        let Some(parent) = by_id.get(parent_id).copied() else {
+            continue;
+        };
+        if parent.is_area() {
+            continue;
+        }
+        let mut path = vec![*l];
+        let mut at = parent;
+        let mut seen = BTreeSet::from([l.id.as_str()]);
+        while let Some(up_id) = at.parent.as_deref() {
+            if at.is_area() || seen.contains(at.id.as_str()) {
+                break;
+            }
+            seen.insert(&at.id);
+            path.push(at);
+            let Some(up) = by_id.get(up_id).copied() else {
+                break;
+            };
+            at = up;
+        }
+        let area = if at.is_area() {
+            FoldTarget::Area(at.id.clone())
+        } else if plan.areas.iter().any(|a| a.from == at.id) {
+            FoldTarget::From(at.id.clone())
+        } else {
+            // Someone else's: their app folds it.
+            continue;
+        };
+        // Its name: the names below the area, top down.
+        let below: Vec<&str> = path.iter().rev().map(|x| x.name.as_str()).collect();
+        plan.moves.push(FoldMove {
+            list: l.id.clone(),
+            area,
+            name: (below.len() > 1).then(|| below.join(" \u{203a} ")),
+            order: None,
+        });
+    }
+    Ok(plan)
+}
+
+/// A view list as [`fold_plan`] reads it.
+fn fold_of(f: &Obj) -> FoldList {
+    FoldList {
+        id: str_field(f, "id").unwrap_or_default().to_owned(),
+        name: str_field(f, "name").unwrap_or_default().to_owned(),
+        inbox: truthy(f, "inbox"),
+        order: str_field(f, "order").unwrap_or_default().to_owned(),
+        parent: text_of(f, "parent"),
+        kind: str_field(f, "kind").map(str::to_owned),
+        icon: str_field(f, "icon").map(str::to_owned),
+        color: str_field(f, "color").map(str::to_owned),
+    }
+}
+
+/// Each list's role, by ID.
+type Roles = IndexMap<String, SpaceRole>;
+
+/// A list's role (a list not on the server yet: theirs).
+fn role_of(roles: &Roles, id: &str) -> SpaceRole {
+    roles.get(id).copied().unwrap_or(SpaceRole::Owner)
+}
+
+/// `foldAreas`: folds lists nested from before areas into areas ([`fold_plan`]). Idempotent and
+/// cheap once done. Each area's ID is worked out from the list it's made from (`foldedAreaId`),
+/// so the user's devices doing it at once make the same area. `local`: no server. `view`: the
+/// local data's current view, when the caller keeps one: with nothing to fold, nothing is read.
+/// True when it changed something.
+///
+/// # Errors
+/// The engine's, the server's.
+pub async fn fold_areas<S: Sharer>(s: &S, local: bool, view: Option<ViewData>) -> Result<bool> {
+    let engine = s.engine();
+    let roles: Roles = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|x| (x.id, x.role))
+        .collect();
+    let before = match view {
+        Some(v) => v,
+        None => view_of(engine).await?,
+    };
+    let all_ids: Vec<String> = before
+        .lists
+        .iter()
+        .chain(&before.archived_lists)
+        .cloned()
+        .collect();
+    let all: Vec<FoldList> = all_ids
+        .iter()
+        .filter_map(|id| before.all_lists.get(id))
+        .map(|l| fold_of(&l.fields))
+        .collect();
+    let plan = fold_plan(&all, &mut |id| role_of(&roles, id) == SpaceRole::Owner)?;
+    if plan.moves.is_empty() {
+        return Ok(move_out_of_areas(engine, &roles, Some(before)).await?);
+    }
+    let before_lists = nested_lists(&before, &all_ids);
+
+    let mut areas: IndexMap<String, String> = IndexMap::new();
+    let old_key = engine.old_id_key()?;
+    // Asked for only when an area needs a new id, as TS's `foldedAreaId` does.
+    let mut id_key = None;
+    for a in &plan.areas {
+        // One a device made with todo's labels before is the same area.
+        let old = match &old_key {
+            Some(k) => Some(
+                old_keyed_record_ids::folded_area(k.as_slice(), &a.from)
+                    .map_err(|e| fail(e.to_string()))?,
+            ),
+            None => None,
+        };
+        let id = match old.filter(|o| all.iter().any(|l| l.id == *o)) {
+            Some(o) => o,
+            None => {
+                let key = match &id_key {
+                    Some(k) => k,
+                    None => id_key.insert(engine.id_key().await?),
+                };
+                record_ids::folded_area(key.as_slice(), &a.from).map_err(|e| fail(e.to_string()))?
+            }
+        };
+        if !all.iter().any(|l| l.id == id) {
+            let values = AreaValues {
+                name: a.name.clone(),
+                order: a.order.clone(),
+                icon: a.icon.clone(),
+                color: a.color.clone(),
+            };
+            create_area(engine, &values, Some(id.clone())).await?;
+        }
+        areas.insert(a.from.clone(), id);
+    }
+    if !local && !plan.areas.is_empty() {
+        engine.sync().await?;
+    }
+
+    // Who's in each former parent: its area is shared with them (they join it unasked: `holds`).
+    if !local {
+        for a in &plan.areas {
+            let people = people_of(s, &a.from).await.unwrap_or_default();
+            if people.is_empty() {
+                continue;
+            }
+            let area = NestedList {
+                id: areas.get(&a.from).cloned().unwrap_or_default(),
+                name: a.name.clone(),
+                ..NestedList::default()
+            };
+            let already: BTreeSet<String> = people_of(s, &area.id)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+            let holds = [a.from.clone()];
+            for p in &people {
+                if already.contains(&p.id) || !sealable(p) {
+                    continue;
+                }
+                if !vouched(engine, &a.from, p).await? {
+                    continue;
+                }
+                let how = Invitation {
+                    holds: Some(&holds),
+                    ..Invitation::default()
+                };
+                invite(s, &area, p, how).await?;
+            }
+        }
+    }
+
+    let after = view_of(engine).await?;
+    let lists = nested_lists(&after, &after.lists);
+    for m in &plan.moves {
+        let area_id = match &m.area {
+            FoldTarget::Area(id) => id.clone(),
+            FoldTarget::From(from) => areas.get(from).cloned().unwrap_or_default(),
+        };
+        let Some(list) = lists
+            .iter()
+            .chain(&before_lists)
+            .find(|l| l.id == m.list)
+            .cloned()
+        else {
+            continue;
+        };
+        let role = role_of(&roles, &list.id);
+        let can_edit = matches!(role, SpaceRole::Owner | SpaceRole::Editor);
+        if role == SpaceRole::Owner {
+            nest_list(s, &lists, &list, Some(&area_id)).await?;
+        } else if list.shared_parent.is_some() && can_edit {
+            let mut changes = Obj::new();
+            changes.insert("parent".into(), json!(area_id));
+            update_list(engine, &list.id, changes).await?;
+        } else {
+            set_placement(engine, &list.id, Some(&area_id)).await?;
+        }
+        let mut changes = Obj::new();
+        if let Some(name) = m.name.as_ref().filter(|_| can_edit) {
+            changes.insert("name".into(), json!(name));
+        }
+        if let Some(order) = m.order.as_ref().filter(|_| can_edit) {
+            changes.insert("order".into(), json!(order));
+        }
+        if !changes.is_empty() {
+            update_list(engine, &list.id, changes).await?;
+        }
+    }
+    move_out_of_areas(engine, &roles, None).await?;
+    Ok(true)
+}
+
+/// `moveOutOfAreas`: tasks in an area (an older client shows an area as a list) go to the
+/// area's first list, with their subtasks, under IDs everyone derives the same. Not where this
+/// user can't write to both, nor in an area with no list yet. `view`: what was read already.
+async fn move_out_of_areas<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    roles: &Roles,
+    view: Option<ViewData>,
+) -> Result<bool, EngineError> {
+    let view = match view {
+        Some(v) => v,
+        None => view_of(engine).await?,
+    };
+    let writes = |id: &str| matches!(role_of(roles, id), SpaceRole::Owner | SpaceRole::Editor);
+    let field = |id: &str, name: &str| {
+        view.all_lists
+            .get(id)
+            .and_then(|l| str_field(&l.fields, name))
+            .map(str::to_owned)
+    };
+    let areas: Vec<&String> = view
+        .lists
+        .iter()
+        .filter(|id| field(id, "kind").as_deref() == Some("area") && writes(id))
+        .collect();
+    if areas.is_empty() {
+        return Ok(false);
+    }
+    // From the areas' own tasks, not all of them: it runs after every sync.
+    let mut stray: Vec<(String, String)> = Vec::new();
+    for a in &areas {
+        let Some(l) = view.all_lists.get(*a) else {
+            continue;
+        };
+        for t in l.open.iter().chain(&l.done).chain(&l.trashed) {
+            let Some(task) = view.tasks.get(t) else {
+                continue;
+            };
+            if text_of(task, "parent").is_none() {
+                let list_id = str_field(task, "listId").unwrap_or_default().to_owned();
+                stray.push((t.clone(), list_id));
+            }
+        }
+    }
+    let mut moved = false;
+    for (t, list_id) in stray {
+        let mut to: Vec<(&String, String)> = view
+            .lists
+            .iter()
+            .filter(|l| {
+                field(l, "parent").as_deref() == Some(list_id.as_str())
+                    && field(l, "kind").as_deref() != Some("area")
+                    && writes(l)
+            })
+            .map(|l| (l, field(l, "order").unwrap_or_default()))
+            .collect();
+        to.sort_by(|(a, ao), (b, bo)| cmp_utf16(ao, bo).then_with(|| cmp_utf16(a, b)));
+        let Some((to, _)) = to.first() else {
+            continue;
+        };
+        move_tree(
+            engine,
+            &t,
+            to,
+            None,
+            &mut NoMoved,
+            None,
+            &mut MovedIds(engine),
+        )
+        .await?;
+        moved = true;
+    }
+    Ok(moved)
+}
+
+/// `movedIds(engine)` (repo/moved.ts): a record's copy under another task
+/// (`movedRecordId`), or the one from todo's label where this device has a copy under it
+/// already: one record, not two.
+struct MovedIds<'e, St: StorageAdapter, T: Transport, Sh: Shell>(&'e SyncEngine<St, T, Sh>);
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T, Sh> {
+    async fn copy_id(&mut self, old_id: &str, under_id: &str) -> Result<String, EngineError> {
+        let old = old_moved_id(old_id, under_id).map_err(|e| fail(e.to_string()))?;
+        if self
+            .0
+            .storage
+            .get(&old)
+            .await
+            .map_err(EngineError::from)?
+            .is_some()
+        {
+            return Ok(old);
+        }
+        moved_record_id(old_id, under_id).map_err(|e| fail(e.to_string()))
+    }
+}
+
+/// `completePendingInvites`: sends the invitations this user's pending shares waited for
+/// (`SpaceInfo.pendingReady`): only for addresses this user's devices invited ([`note_invited`]),
+/// to the account with that address. The key is trusted on first use; one that changed is left
+/// for the user. A list that fails is tried again after the next sync. Returns how many went
+/// out. `now` in ms.
+///
+/// # Errors
+/// The engine's.
+pub async fn complete_pending_invites<S: Sharer>(s: &S, now: f64) -> Result<u32> {
+    let engine = s.engine();
+    let ready: Vec<SpaceInfo> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .filter(|x| x.pending_ready.is_some() && x.role != SpaceRole::Viewer)
+        .collect();
+    // Almost always none: only then are the lists worked out.
+    if ready.is_empty() {
+        return Ok(0);
+    }
+    let view = view_of(engine).await?;
+    let lists = nested_lists(&view, &view.lists);
+    let mut done = 0;
+    for space in &ready {
+        let Some(list) = lists.iter().find(|l| l.id == space.id) else {
+            continue;
+        };
+        let step = async {
+            let res = s.members(&space.id).await?;
+            for p in &res.pending {
+                let Some(user) = p.user.as_ref() else {
+                    continue;
+                };
+                if p.invited_by.as_deref() != Some(s.me()) {
+                    continue;
+                }
+                let address = address_of(&p.email);
+                if user.email.as_deref().map(address_of).as_deref() != Some(address.as_str()) {
+                    continue;
+                }
+                if !invited_here(engine, &space.id, &address, now).await? {
+                    continue;
+                }
+                let status = check_key(engine, user).await?.status;
+                if status == KeyStatus::Changed {
+                    continue;
+                }
+                if status == KeyStatus::New {
+                    trust_contact(engine, user, false).await?;
+                }
+                invite_to_list(s, &lists, list, user, None).await?;
+                invited_done(engine, &space.id, &address).await?;
+                done += 1;
+            }
+            Ok::<_, SharingError>(())
+        };
+        // Next time (those sent so far count).
+        let _ = step.await;
+    }
+    Ok(done)
+}
+
+/// `resendInvites`: sends again the invitations this user sent that are sealed to keys the
+/// server no longer holds (`SpaceInfo.resend`, after the identity reset), to the invitee's key
+/// now if this user's devices take it. Returns how many went out.
+///
+/// # Errors
+/// The engine's.
+pub async fn resend_invites<S: Sharer>(s: &S) -> Result<u32> {
+    let engine = s.engine();
+    let flagged: Vec<SpaceInfo> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .filter(|x| {
+            x.resend.is_some()
+                && x.kind == SpaceKind::List
+                && matches!(x.role, SpaceRole::Owner | SpaceRole::Editor)
+        })
+        .collect();
+    // Almost always none: only then are the lists worked out.
+    if flagged.is_empty() {
+        return Ok(0);
+    }
+    let view = view_of(engine).await?;
+    let lists = nested_lists(&view, &view.lists);
+    let mut done = 0;
+    for space in &flagged {
+        let Some(list) = lists.iter().find(|l| l.id == space.id) else {
+            continue;
+        };
+        let step = async {
+            let res = s.members(&space.id).await?;
+            for p in &res.invited {
+                if p.invited_by.as_deref() != Some(s.me()) || !sealable(&p.user) {
+                    continue;
+                }
+                if check_key(engine, &p.user).await?.status != KeyStatus::Known {
+                    continue;
+                }
+                // The list names them with another key since the reset: not the one invited.
+                if noted_in(engine, &space.id, &p.user.id).await?
+                    && !vouched(engine, &space.id, &p.user).await?
+                {
+                    continue;
+                }
+                let how = Invitation {
+                    parent: list.shared_parent.as_deref(),
+                    role: p.role,
+                    ..Invitation::default()
+                };
+                invite(s, list, &p.user, how).await?;
+                done += 1;
+            }
+            Ok::<_, SharingError>(())
+        };
+        // Next time (those sent so far count).
+        let _ = step.await;
+    }
+    Ok(done)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1593,6 +2202,96 @@ mod tests {
             parent: parent.map(str::to_owned),
             ..NestedList::default()
         }
+    }
+
+    fn fold(id: &str, parent: Option<&str>, kind: Option<&str>, order: &str) -> FoldList {
+        FoldList {
+            id: id.into(),
+            name: id.into(),
+            order: order.into(),
+            parent: parent.map(str::to_owned),
+            kind: kind.map(str::to_owned),
+            ..FoldList::default()
+        }
+    }
+
+    #[test]
+    fn fold_plan_makes_an_area_of_a_top_list_with_lists_inside() {
+        let lists = [
+            fold("home", None, None, "a1"),
+            fold("garden", Some("home"), None, "a3"),
+            fold("beds", Some("garden"), None, "a4"),
+            fold("kitchen", Some("home"), None, "a2"),
+        ];
+        let plan = fold_plan(&lists, &mut |_| true);
+        let Ok(plan) = plan else {
+            panic!("no plan");
+        };
+        assert_eq!(plan.areas.len(), 1);
+        assert_eq!(plan.areas.first().map(|a| a.from.as_str()), Some("home"));
+        let moves: Vec<_> = plan
+            .moves
+            .iter()
+            .map(|m| {
+                (
+                    m.list.as_str(),
+                    &m.area,
+                    m.name.as_deref(),
+                    m.order.is_some(),
+                )
+            })
+            .collect();
+        let from = FoldTarget::From("home".into());
+        assert_eq!(
+            moves,
+            [
+                ("home", &from, None, true),
+                ("garden", &from, None, false),
+                ("beds", &from, Some("garden \u{203a} beds"), false),
+                ("kitchen", &from, None, false),
+            ]
+        );
+        // The former parent goes first among the area's lists.
+        let first = plan
+            .moves
+            .first()
+            .and_then(|m| m.order.as_deref())
+            .unwrap_or("");
+        assert!(cmp_utf16(first, "a2").is_lt());
+    }
+
+    #[test]
+    fn fold_plan_leaves_someone_elses_and_puts_deeper_lists_into_an_area() {
+        let lists = [
+            fold("theirs", None, None, "a0"),
+            fold("in-theirs", Some("theirs"), None, "a1"),
+            fold("area", None, Some("area"), "a2"),
+            fold("a", Some("area"), None, "a3"),
+            fold("b", Some("a"), None, "a4"),
+            fold("c", Some("b"), None, "a5"),
+        ];
+        let Ok(plan) = fold_plan(&lists, &mut |id| id != "theirs" && id != "area") else {
+            panic!("no plan");
+        };
+        assert!(plan.areas.is_empty());
+        let area = FoldTarget::Area("area".into());
+        assert_eq!(
+            plan.moves,
+            [
+                FoldMove {
+                    list: "b".into(),
+                    area: area.clone(),
+                    name: Some("a \u{203a} b".into()),
+                    order: None,
+                },
+                FoldMove {
+                    list: "c".into(),
+                    area,
+                    name: Some("a \u{203a} b \u{203a} c".into()),
+                    order: None,
+                },
+            ]
+        );
     }
 
     #[test]

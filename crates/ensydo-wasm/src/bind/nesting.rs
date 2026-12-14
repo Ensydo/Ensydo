@@ -1,19 +1,20 @@
 //! `nesting.ts` on `ensydo-kernel`'s `nesting`, its sharing flows. A `Sharer` crosses as the JS
 //! object it is: its `engine` is the WASM engine (`bind/sync.rs`), its `api` is called as JS, and
 //! what that throws reaches the caller as the same value. Lists cross as the view's list objects;
-//! `sublistsDeep` returns the same objects. Of the areas part, `createArea` and
-//! `ensurePersonalArea` run here; the rest isn't ported yet (NotPorted).
+//! `sublistsDeep` returns the same objects.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::{Rc, Weak};
 
+use ensydo_kernel::merge::Obj;
 use ensydo_kernel::nesting::{
-    self as kernel, AreaValues, MembersResponse, NestedList, NestingState, Person, RemoveError,
-    ShareKeyRequest, ShareKind, Sharer,
+    self as kernel, AreaValues, FoldList, FoldTarget, MembersResponse, NestedList, NestingState,
+    PendingInvite, Person, RemoveError, ShareKeyRequest, ShareKind, Sharer,
 };
 use ensydo_kernel::sharing::{SharingError, UserInfo};
 use ensydo_kernel::sync::engine::EngineError;
+use ensydo_kernel::view::{ListOut, ViewData};
 use ensydo_types::protocol::SpaceRole;
 use wasm_bindgen::prelude::*;
 
@@ -21,7 +22,7 @@ use super::repo::{on, run};
 use super::sharing::{sharing_error, user_in};
 use super::sync::{Engine, JsShell, JsStorage, JsTransport, SyncEngineJs, carry};
 use super::view_links::engine_in;
-use crate::convert::{call, error_with, get, items, object, plain, promise, resolve};
+use crate::convert::{call, error_with, get, items, json_in, object, plain, promise, resolve};
 
 thread_local! {
     /// Each engine's [`NestingState`], as TS's `WeakMap`s keep it.
@@ -156,6 +157,20 @@ fn person_in(value: &JsValue) -> Result<Person, JsValue> {
     })
 }
 
+/// A `PendingInvite`.
+fn pending_in(value: &JsValue) -> Result<PendingInvite, JsValue> {
+    let user = get(value, "user")?;
+    Ok(PendingInvite {
+        email: get(value, "email")?.as_string().unwrap_or_default(),
+        invited_by: get(value, "invitedBy")?.as_string(),
+        user: if user.is_object() {
+            Some(user_in(&user)?)
+        } else {
+            None
+        },
+    })
+}
+
 /// A `MembersResponse`.
 fn members_in(value: &JsValue) -> Result<MembersResponse, JsValue> {
     let people = |name: &str| -> Result<Vec<Person>, JsValue> {
@@ -165,6 +180,10 @@ fn members_in(value: &JsValue) -> Result<MembersResponse, JsValue> {
         members: people("members")?,
         groups: strings(&get(value, "groups")?)?,
         invited: people("invited")?,
+        pending: items(&get(value, "pending")?)?
+            .iter()
+            .map(pending_in)
+            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -593,11 +612,18 @@ pub fn create_area(
     }))
 }
 
-/// `ensurePersonalArea(engine, name, view?)`: the view, when given, is worked out again here.
+/// `ensurePersonalArea(engine, name, view?)`: the view, when given, is read for its lists ([`view_in`]).
 #[wasm_bindgen(js_name = "nesting__ensurePersonalArea")]
-pub fn ensure_personal_area(engine: &SyncEngineJs, name: String) -> js_sys::Promise {
-    run(engine, |e| async move {
-        let made = kernel::ensure_personal_area(&e, &name)
+pub fn ensure_personal_area(
+    engine: &SyncEngineJs,
+    name: String,
+    view: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    // Read inside the promise: TS's async function rejects, it doesn't throw.
+    let view = view_in(view);
+    Ok(run(engine, |e| async move {
+        let view = view.map_err(|err| carry(&e, err)).map_err(on(&e))?;
+        let made = kernel::ensure_personal_area(&e, &name, view)
             .await
             .map_err(on(&e))?;
         Ok(match made {
@@ -606,5 +632,177 @@ pub fn ensure_personal_area(engine: &SyncEngineJs, name: String) -> js_sys::Prom
             }
             None => JsValue::NULL,
         })
+    }))
+}
+
+/// A list object as `foldPlan` reads it.
+fn fold_in(value: &JsValue) -> Result<FoldList, JsValue> {
+    let text =
+        |name: &str| -> Result<Option<String>, JsValue> { Ok(get(value, name)?.as_string()) };
+    Ok(FoldList {
+        id: text("id")?.unwrap_or_default(),
+        name: text("name")?.unwrap_or_default(),
+        inbox: get(value, "inbox")?.is_truthy(),
+        order: text("order")?.unwrap_or_default(),
+        parent: id_or_none(&get(value, "parent")?),
+        kind: text("kind")?,
+        icon: text("icon")?,
+        color: text("color")?,
     })
+}
+
+/// `foldPlan(lists, mine)`: `{ areas, moves }`, an area's `icon` and `color` as the list has them.
+#[wasm_bindgen(js_name = "nesting__foldPlan")]
+pub fn fold_plan(lists: &JsValue, mine: &JsValue) -> Result<JsValue, JsValue> {
+    let objs = items(lists)?;
+    let read = objs.iter().map(fold_in).collect::<Result<Vec<_>, _>>()?;
+    let f = mine.dyn_ref::<js_sys::Function>();
+    let thrown = RefCell::new(None);
+    let plan = kernel::fold_plan(&read, &mut super::areas::predicate(f, None, &thrown));
+    if let Some(e) = thrown.take() {
+        return Err(e);
+    }
+    let plan = plan.map_err(plain)?;
+    let original = |id: &str, name: &str| -> Result<JsValue, JsValue> {
+        match read
+            .iter()
+            .position(|l| l.id == id)
+            .and_then(|at| objs.get(at))
+        {
+            Some(o) => get(o, name),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    };
+    let areas = js_sys::Array::new();
+    for a in &plan.areas {
+        areas.push(&object(&[
+            ("from", a.from.as_str().into()),
+            ("name", a.name.as_str().into()),
+            ("icon", original(&a.from, "icon")?),
+            ("color", original(&a.from, "color")?),
+            ("order", a.order.as_str().into()),
+        ])?);
+    }
+    let moves = js_sys::Array::new();
+    for m in &plan.moves {
+        let area = match &m.area {
+            FoldTarget::Area(id) => JsValue::from(id.as_str()),
+            FoldTarget::From(from) => object(&[("from", from.as_str().into())])?,
+        };
+        let mut entries = vec![("list", JsValue::from(m.list.as_str())), ("area", area)];
+        if let Some(name) = &m.name {
+            entries.push(("name", name.as_str().into()));
+        }
+        if let Some(order) = &m.order {
+            entries.push(("order", order.as_str().into()));
+        }
+        moves.push(&object(&entries)?);
+    }
+    object(&[("areas", areas.into()), ("moves", moves.into())])
+}
+
+/// `foldAreas(s, { local, view } = {})`: a Promise of whether it changed something. The view,
+/// when given, is read for its lists ([`view_in`]).
+#[wasm_bindgen(js_name = "nesting__foldAreas")]
+pub fn fold_areas(s: &JsValue, opts: &JsValue) -> js_sys::Promise {
+    let opts = (|| -> Result<(bool, Option<ViewData>), JsValue> {
+        if !opts.is_object() {
+            return Ok((false, None));
+        }
+        Ok((
+            get(opts, "local")?.is_truthy(),
+            view_in(&get(opts, "view")?)?,
+        ))
+    })();
+    with_sharer(s, move |s| async move {
+        let (local, view) = opts.map_err(|e| SharingError::Engine(carry(&s.engine, e)))?;
+        Ok(kernel::fold_areas(&*s, local, view).await?.into())
+    })
+}
+
+/// `completePendingInvites(s, now = currentTime())`: a Promise of how many went out.
+#[wasm_bindgen(js_name = "nesting__completePendingInvites")]
+pub fn complete_pending_invites(s: &JsValue, now: &JsValue) -> js_sys::Promise {
+    let now = super::repo::time_ms(now);
+    with_sharer(s, move |s| async move {
+        Ok(kernel::complete_pending_invites(&*s, now).await?.into())
+    })
+}
+
+/// `resendInvites(s)`: a Promise of how many went out.
+#[wasm_bindgen(js_name = "nesting__resendInvites")]
+pub fn resend_invites(s: &JsValue) -> js_sys::Promise {
+    with_sharer(s, |s| async move {
+        Ok(kernel::resend_invites(&*s).await?.into())
+    })
+}
+
+/// The list fields the areas flows read.
+const LIST_FIELDS: [&str; 10] = [
+    "id",
+    "name",
+    "inbox",
+    "order",
+    "parent",
+    "sharedParent",
+    "kind",
+    "icon",
+    "color",
+    "forRoutine",
+];
+
+/// A caller's `View` as far as the areas flows read it: its lists (`lists`, `archivedLists`,
+/// `trashedLists`), and the tasks of its areas, from the areas' own `open`, `done` and
+/// `trashed` (not `view.tasks`: walking every task is what the view spares, bszVigRP).
+/// `undefined`/`null`: none.
+fn view_in(value: &JsValue) -> Result<Option<ViewData>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    let mut view = ViewData::default();
+    for (name, ids) in [
+        ("lists", &mut view.lists),
+        ("archivedLists", &mut view.archived_lists),
+        ("trashedLists", &mut view.trashed_lists),
+    ] {
+        for l in items(&get(value, name)?)? {
+            let mut fields = Obj::new();
+            for k in LIST_FIELDS {
+                let v = get(&l, k)?;
+                if !v.is_undefined() {
+                    fields.insert(k.into(), json_in(&v)?);
+                }
+            }
+            let id = get(&l, "id")?.as_string().unwrap_or_default();
+            let area = get(&l, "kind")?.as_string().as_deref() == Some("area");
+            let mut tasks = |key: &str| -> Result<Vec<String>, JsValue> {
+                if !area {
+                    return Ok(Vec::new());
+                }
+                let mut out = Vec::new();
+                for t in items(&get(&l, key)?)? {
+                    let task_id = get(&t, "id")?.as_string().unwrap_or_default();
+                    let mut task = Obj::new();
+                    task.insert("id".into(), task_id.clone().into());
+                    task.insert("listId".into(), json_in(&get(&t, "listId")?)?);
+                    let parent = get(&t, "parent")?;
+                    if !parent.is_undefined() {
+                        task.insert("parent".into(), json_in(&parent)?);
+                    }
+                    view.tasks.insert(task_id.clone(), task);
+                    out.push(task_id);
+                }
+                Ok(out)
+            };
+            let out = ListOut {
+                fields,
+                open: tasks("open")?,
+                done: tasks("done")?,
+                trashed: tasks("trashed")?,
+            };
+            view.all_lists.insert(id.clone(), out);
+            ids.push(id);
+        }
+    }
+    Ok(Some(view))
 }
