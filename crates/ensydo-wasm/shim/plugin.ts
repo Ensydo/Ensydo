@@ -8,7 +8,7 @@
  * come from: data, not behaviour. SHELL lists what stays TS for the tests: what the shell, not
  * the kernel, does in the end (the server stand-in, storage, loading libsodium).
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -35,25 +35,17 @@ const SHELL = [
 ];
 
 /**
- * Test files whose subject stays TS (SHELL) or that only write fixtures: not run on the shim, and
- * not counted in its pass share.
+ * Test files marked by one empty file each in `dir` (ported/, not-kernel/; their README.md): the
+ * path under packages/core/src with `/` as `__` and `.<dir>` added, so pull requests that add
+ * different files don't touch the same lines.
  */
-export const NOT_KERNEL_TESTS = [
-  'host.test.ts',
-  'sync/fake-server.test.ts',
-  'sync/storage.test.ts',
-  'rust-account-fixtures.test.ts',
-  'rust-fixtures.test.ts',
-  'rust-files-fixtures.test.ts',
-  'rust-kernel-fixtures.test.ts',
-  'rust-merge-fixtures.test.ts',
-  'rust-record-fixtures.test.ts',
-  'rust-local-fixtures.test.ts',
-  'rust-chrono-fixtures.test.ts',
-  'rust-pq-fixtures.test.ts',
-  'rust-calendar-fixtures.test.ts',
-  'rust-share-fixtures.test.ts',
-];
+export const marked = (dir: string) =>
+  readdirSync(resolve(here, dir))
+    .filter((name) => name.endsWith(`.${dir}`))
+    .map((name) => name.slice(0, -dir.length - 1).replaceAll('__', '/'));
+
+/** Test files whose subject stays TS (SHELL) or that only write fixtures (not-kernel/README.md). */
+export const NOT_KERNEL_TESTS = marked('not-kernel');
 
 const REAL = 'ensydo-real:';
 const STUB = '\0ensydo-shim:';

@@ -180,7 +180,7 @@ for path in std::time::SystemTime::now std::time::Instant::now std::time::Instan
 done
 
 # rustfmt: the file above isn't formatted.
-expect rustfmt "canary/src/lib.rs" "Diff in" cargo fmt --manifest-path "$ws/Cargo.toml" --check
+expect rustfmt "canary/src/lib.rs" "Diff in" "$crates/dev/fmt.sh" --check "$ws"
 
 # cargo-deny: a banned crate, a license that isn't AGPL-compatible, a git dependency.
 printf '//! The canary.\n' >"$ws/canary/src/lib.rs"
