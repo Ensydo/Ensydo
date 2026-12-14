@@ -18,10 +18,13 @@ record-crypto.test.ts
 repeat.test.ts
 repo/subtask-sections.test.ts
 routines.test.ts
+sharing-records.test.ts
 sharing.test.ts
 short-id.test.ts
 shown.test.ts
 sync/hooks.test.ts
+sync/kem-pin.test.ts
+sync/key-length.test.ts
 sync/transport.test.ts
 tags.test.ts
 task-tree.test.ts

@@ -1,17 +1,22 @@
-//! Port of `packages/core/src/members.ts`, the owner record only ([`list_owner`],
-//! [`set_list_owner`]), which `createList` writes. The member records and the checks on keys
-//! aren't ported yet. Tests: `members.test.ts`, `sync/engine.test.ts` on the shim.
+//! Port of `packages/core/src/members.ts`: who a shared list's keys go to and come from, as the
+//! user's own devices know it: the owner record ([`list_owner`], [`set_list_owner`]) and the
+//! member records a list keeps under its own key ([`vouch`], [`confirm_keys`], [`vouched`], …).
+//! Tests: `members.test.ts`, `sync/engine.test.ts` on the shim.
 
 use serde_json::{Value, json};
 
 use crate::keys::record_ids;
+use crate::legacy_labels::{legacy_record_ids, old_keyed_record_ids};
 use crate::merge::{Obj, set_fields};
 use crate::repo::{Result, fields_of, str_field, type_of};
+use crate::sharing::{KeyStatus, UserInfo, check_key, is_public_key};
+use crate::sync::engine::parse_key_id;
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::SpaceRole;
 
 /// `ListOwner`: whom the user takes for a list's owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,4 +112,293 @@ pub async fn set_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
             Ok(out)
         })
         .await
+}
+
+/// A member record's fields (`MemberPayload['fields']`), as [`member_record`] reads them.
+#[derive(Debug, Clone, PartialEq)]
+struct Member {
+    public_key: Option<String>,
+    removed: bool,
+    key_version: Option<u64>,
+    key_epoch: f64,
+}
+
+/// `memberRecord`: a list's member record about a user, if the list has one: under its keyed ID,
+/// or still under an earlier one (todo's labels, or legacy) nobody who may write the list moved.
+async fn member_record<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+) -> Result<Option<Member>> {
+    let mut ids = Vec::new();
+    if let Some(key) = engine.list_id_key(list_id, false).await? {
+        ids.push(record_ids::member(key.as_slice(), user_id)?);
+        ids.push(old_keyed_record_ids::member(key.as_slice(), user_id)?);
+    }
+    ids.push(legacy_record_ids::member(list_id, user_id)?);
+    for r in engine.storage.get_many(&ids).await?.into_iter().flatten() {
+        let Some(p) = r
+            .payload
+            .filter(|p| r.space_id == list_id && type_of(p) == "member")
+        else {
+            continue;
+        };
+        let f = fields_of(&p);
+        if str_field(f, "user") != Some(user_id) {
+            continue;
+        }
+        return Ok(Some(Member {
+            public_key: str_field(f, "publicKey").map(str::to_owned),
+            removed: f.get("removed").and_then(Value::as_bool).unwrap_or(false),
+            key_version: f.get("keyVersion").and_then(Value::as_u64),
+            key_epoch: f.get("keyEpoch").and_then(Value::as_f64).unwrap_or(1.0),
+        }));
+    }
+    Ok(None)
+}
+
+/// `vouch(engine, listId, user, removed)`: writes into a list that someone is in it with this
+/// public key, or that they were taken out. Nothing when the list says so already, or when this
+/// device has no key to write in it. Whether it wrote.
+///
+/// # Errors
+/// The engine's.
+pub async fn vouch<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+    public_key: &str,
+    removed: bool,
+) -> Result<bool> {
+    let cur = member_record(engine, list_id, user_id).await?;
+    match &cur {
+        Some(c) if c.public_key.as_deref() == Some(public_key) && c.removed == removed => {
+            return Ok(false);
+        }
+        None if removed => return Ok(false),
+        _ => {}
+    }
+    write_member(engine, list_id, user_id, public_key, Some(removed), None).await
+}
+
+/// `writeMember`: writes values of someone's member record in a list (a new one if there's none
+/// under its ID), with the generation of identity keys its key is of. Whether it wrote: not
+/// without this list's key.
+async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+    public_key: &str,
+    removed: Option<bool>,
+    key_version: Option<u64>,
+) -> Result<bool> {
+    let Some(key_id) = engine.current_key_id(list_id).await? else {
+        return Ok(false);
+    };
+    let Some(id_key) = engine.list_id_key(list_id, true).await? else {
+        return Ok(false);
+    };
+    let id = record_ids::member(id_key.as_slice(), user_id)?;
+    let clock = engine.edit_clock();
+    let key_epoch = engine.identity_epoch().await?;
+    let mut values: Vec<(String, Option<Value>)> = vec![
+        ("user".into(), Some(json!(user_id))),
+        ("publicKey".into(), Some(json!(public_key))),
+    ];
+    if let Some(r) = removed {
+        values.push(("removed".into(), Some(json!(r))));
+    }
+    if let Some(v) = key_version {
+        values.push(("keyVersion".into(), Some(json!(v))));
+    }
+    values.push(("keyEpoch".into(), Some(json!(key_epoch))));
+    let r = RecordRef {
+        space_id: list_id.to_owned(),
+        id,
+        key_id,
+    };
+    engine
+        .write(&r, |c| {
+            let mut clock = |p: &str| clock(p);
+            if let Some(c) = c.filter(|c| type_of(c) == "member") {
+                return Ok(set_fields(c, &values, &mut clock)?);
+            }
+            // `{ ...rest, ...(removed ? { removed } : {}) }`: `removed` last, and only when set.
+            let mut fields = Obj::new();
+            for (k, v) in &values {
+                if let (false, Some(v)) = (k == "removed", v) {
+                    fields.insert(k.clone(), v.clone());
+                }
+            }
+            if removed == Some(true) {
+                fields.insert("removed".into(), json!(true));
+            }
+            let mut out = Obj::new();
+            out.insert("type".into(), json!("member"));
+            out.insert("schema".into(), json!(PAYLOAD_SCHEMA));
+            out.insert("t".into(), json!(clock("")));
+            out.insert("fields".into(), Value::Object(fields));
+            Ok(out)
+        })
+        .await?;
+    Ok(true)
+}
+
+/// `confirmKeys(engine, listId)`: says in a list which version of its key this user holds (their
+/// member record's `keyVersion`): the newest this device has, where the record says less (or
+/// nothing, or names another key of theirs). Nothing once they were taken out. Whether it wrote.
+///
+/// # Errors
+/// The engine's.
+pub async fn confirm_keys<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<bool> {
+    let version = engine
+        .current_key_id(list_id)
+        .await?
+        .and_then(|k| parse_key_id(&k))
+        .map_or(0, |(_, v)| v);
+    if version == 0 {
+        return Ok(false);
+    }
+    let me = engine.personal_space().to_owned();
+    let cur = member_record(engine, list_id, &me).await?;
+    let public_key = engine.identity()?.public_key;
+    if cur.as_ref().is_some_and(|c| c.removed) {
+        return Ok(false);
+    }
+    let held = cur.as_ref().and_then(|c| c.key_version).unwrap_or(0);
+    let same_key = cur.as_ref().and_then(|c| c.public_key.as_deref()) == Some(public_key.as_str());
+    if held >= version && same_key {
+        return Ok(false);
+    }
+    let key_version = version.max(held);
+    write_member(engine, list_id, &me, &public_key, None, Some(key_version)).await
+}
+
+/// `heldVersion(engine, listId, userId)`: the newest version of a list's key someone holds, as
+/// the list says; 0 if it doesn't say.
+///
+/// # Errors
+/// The engine's.
+pub async fn held_version<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+) -> Result<u64> {
+    Ok(member_record(engine, list_id, user_id)
+        .await?
+        .filter(|m| !m.removed)
+        .and_then(|m| m.key_version)
+        .unwrap_or(0))
+}
+
+/// `vouchForSelf(engine, listId)`: notes in a list that this user is in it with their key.
+/// Whether it wrote.
+///
+/// # Errors
+/// The engine's.
+pub async fn vouch_for_self<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<bool> {
+    let public_key = engine.identity()?.public_key;
+    let me = engine.personal_space().to_owned();
+    vouch(engine, list_id, &me, &public_key, false).await
+}
+
+/// `vouched(engine, listId, user)`: whether the list itself says this user is in it with the
+/// public key the server gives for them now (and the user's devices haven't seen another key of
+/// theirs). A key noted before the identity reset gives way to the server's once, the list told
+/// where this device may write in it.
+///
+/// # Errors
+/// The engine's.
+pub async fn vouched<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user: &UserInfo,
+) -> Result<bool> {
+    let Some(f) = member_record(engine, list_id, &user.id)
+        .await?
+        .filter(|m| !m.removed)
+    else {
+        return Ok(false);
+    };
+    if f.public_key.as_deref() != Some(user.public_key.as_str()) {
+        if !is_public_key(&user.public_key)
+            || f.key_epoch >= f64::from(engine.identity_epoch().await?)
+        {
+            return Ok(false);
+        }
+        let role = engine
+            .spaces()
+            .await?
+            .into_iter()
+            .find(|s| s.id == list_id)
+            .map(|s| s.role);
+        if matches!(role, Some(SpaceRole::Owner | SpaceRole::Editor)) {
+            vouch(engine, list_id, &user.id, &user.public_key, false).await?;
+        }
+    }
+    Ok(check_key(engine, user).await?.status != KeyStatus::Changed)
+}
+
+/// `namedIn(engine, listId, userId)`: whether the list names a user as in it or invited.
+///
+/// # Errors
+/// The engine's.
+pub async fn named_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+) -> Result<bool> {
+    Ok(member_record(engine, list_id, user_id)
+        .await?
+        .is_some_and(|m| !m.removed))
+}
+
+/// `namedWithKey(engine, listId, user)`: whether the list names a user as in it or invited with
+/// the public key given for them now.
+///
+/// # Errors
+/// The engine's.
+pub async fn named_with_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+    public_key: &str,
+) -> Result<bool> {
+    Ok(member_record(engine, list_id, user_id)
+        .await?
+        .is_some_and(|m| !m.removed && m.public_key.as_deref() == Some(public_key)))
+}
+
+/// `notedIn(engine, listId, userId)`: whether the list has a member record about a user.
+///
+/// # Errors
+/// The engine's.
+pub async fn noted_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user_id: &str,
+) -> Result<bool> {
+    Ok(member_record(engine, list_id, user_id).await?.is_some())
+}
+
+/// `everShared(engine, listId)`: whether anyone but this user was ever noted in the list.
+///
+/// # Errors
+/// The engine's.
+pub async fn ever_shared<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<bool> {
+    let me = engine.personal_space();
+    Ok(engine.storage.by_space(list_id).await?.iter().any(|r| {
+        r.payload
+            .as_ref()
+            .is_some_and(|p| type_of(p) == "member" && str_field(fields_of(p), "user") != Some(me))
+    }))
 }
