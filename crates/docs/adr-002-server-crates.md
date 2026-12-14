@@ -89,10 +89,8 @@ Accepted for now; each is fixed when a route that meets it is ported:
   from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
-- Not ported yet, and refused rather than let through: a password reset that starts over with
-  stored data (it deletes the account's data, accounts.ts `deleteAccount`) answers 501
-  `not_ported` before the link is used up, until account deletion is ported (3bfigZmu). With
-  `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Not ported yet, and refused rather than let through: with `BILLING` on the server doesn't start
+  (`/api/me`'s quota needs the plans).
 - Deleting an account can't cancel a subscription (the billing providers aren't ported): one
   that is still live outside the sandbox, or owes a refund, refuses with 409
   `billing_unreachable`, as the TS server does when its provider can't be reached.
