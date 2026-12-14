@@ -5,6 +5,8 @@
 //! `api_key_id`, which the gates read. Also the sign-up side: new sessions, password users and
 //! their personal spaces.
 
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
 use base64ct::{Base64UrlUnpadded, Encoding};
 use ensydo_kernel::keys::{LOGIN_KDF, same_kdf};
 use ensydo_types::keys::KdfParams;
@@ -152,6 +154,131 @@ pub async fn delete_session(db: &impl GenericClient, token: &str) -> Result<(), 
     )
     .await?;
     Ok(())
+}
+
+/// The session proved its person again (a password or passkey): see [`REAUTH_MS`]. `markAuthed`.
+///
+/// # Errors
+/// The database fails.
+pub async fn mark_authed(db: &impl GenericClient, session_id: Uuid) -> Result<(), ApiError> {
+    db.execute(
+        "update sessions set authed_at = now() where id = $1",
+        &[&session_id],
+    )
+    .await?;
+    Ok(())
+}
+
+/// AES-256-GCM over `plain` with `key`: the random 12-byte IV, the ciphertext and the tag, as
+/// auth.ts builds `iv || cipher.update() || cipher.final() || getAuthTag()`.
+fn seal_with(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, ApiError> {
+    let cipher = Aes256Gcm::new(key.into());
+    let iv = crate::random::bytes::<12>();
+    let sealed = cipher
+        .encrypt(&Nonce::from(iv), plain)
+        .map_err(|_| ApiError::Internal("sealing failed".into()))?;
+    Ok([iv.as_slice(), &sealed].concat())
+}
+
+/// [`seal_with`]'s opposite; `None` when it doesn't open (another key, a damaged row).
+fn open_with(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
+    let (iv, rest) = sealed.split_at_checked(12)?;
+    let iv: [u8; 12] = iv.try_into().ok()?;
+    if rest.len() < 16 {
+        return None;
+    }
+    Aes256Gcm::new(key.into())
+        .decrypt(&Nonce::from(iv), rest)
+        .ok()
+}
+
+/// SHA-256 of a label and a secret, a key for what the secret's holder may open.
+fn labelled_key(label: &[u8], secret: &str) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(label)
+        .chain_update(secret.as_bytes())
+        .finalize()
+        .into()
+}
+
+/// The key an app code seals its session token with: `codeKey`.
+fn code_key(code: &str) -> [u8; 32] {
+    labelled_key(b"ensydo app code\0", code)
+}
+
+/// A one-time code for a new session's token, handed to the Android app (or the extension, or
+/// the desktop app) in the sign-in redirect; `challenge` is the SHA-256 of a secret only the app
+/// knows. The database keeps the code's hash and the token sealed with a key from the code.
+/// `createAppCode`.
+///
+/// # Errors
+/// The database fails.
+pub async fn create_app_code(
+    db: &impl GenericClient,
+    token: &str,
+    challenge: &str,
+    ttl_ms: i64,
+) -> Result<String, ApiError> {
+    let code = new_token();
+    let sealed = seal_with(&code_key(&code), token.as_bytes())?;
+    db.execute("delete from app_codes where expires_at < now()", &[])
+        .await?;
+    // `ttl_ms` is a constant of ours, never the client's.
+    let sql = format!(
+        "insert into app_codes (code_hash, token_sealed, challenge, expires_at)
+         values ($1, $2, $3, now() + {ttl_ms} * interval '1 millisecond')"
+    );
+    db.execute(&sql, &[&hash_token(&code), &sealed, &challenge])
+        .await?;
+    Ok(code)
+}
+
+/// An app code that was used up: its session token and the app's challenge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppCode {
+    /// The session token it stands for.
+    pub token: String,
+    /// SHA-256 of the app's secret, base64url.
+    pub challenge: String,
+}
+
+/// Uses up a code: its token and challenge, or `None` when it's unknown, used or expired.
+/// `takeAppCode`.
+///
+/// # Errors
+/// The database fails.
+pub async fn take_app_code(
+    db: &impl GenericClient,
+    code: &str,
+) -> Result<Option<AppCode>, ApiError> {
+    let Some(row) = db
+        .query_opt(
+            "delete from app_codes where code_hash = $1
+             returning token_sealed, challenge, expires_at > now() as live",
+            &[&hash_token(code)],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    if !row.try_get::<_, bool>("live")? {
+        return Ok(None);
+    }
+    let sealed: Vec<u8> = row.try_get("token_sealed")?;
+    let Some(token) = open_with(&code_key(code), &sealed) else {
+        return Ok(None);
+    };
+    // Node's `toString()` reads UTF-8 leniently; a token is base64url, so this never differs.
+    Ok(Some(AppCode {
+        token: String::from_utf8_lossy(&token).into_owned(),
+        challenge: row.try_get("challenge")?,
+    }))
+}
+
+/// `Date.toISOString()` of a `timestamptz` column, in SQL (UTC, milliseconds, `Z`).
+#[must_use]
+pub fn iso(column: &str) -> String {
+    format!(r#"to_char({column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')"#)
 }
 
 /// A request from the browser extension's own pages (its origin), which log in like the web
