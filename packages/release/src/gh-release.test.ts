@@ -397,6 +397,111 @@ describe('no version is skipped after a failed run', () => {
   });
 });
 
+describe('main rewritten under the latest tag (Op7XHxGW)', () => {
+  /**
+   * main as a force-push leaves it: `tagged` (a released commit) replaced by a copy with the same
+   * content, author date and subject but another committer, on the same parent. The copy's sha.
+   */
+  const rewrite = (rp: ReturnType<typeof setup>['rp'], tagged: string, subject = '') => {
+    const meta = rp.git('log', '-1', '--format=%aI%x1f%s', tagged).split('\x1f');
+    const copy = execFileSync(
+      'git',
+      ['commit-tree', `${tagged}^{tree}`, '-p', `${tagged}^`, '-m', subject || meta[1]!],
+      {
+        cwd: rp.dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 't',
+          GIT_AUTHOR_EMAIL: 't@t',
+          GIT_AUTHOR_DATE: meta[0],
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 'other@t',
+        },
+      },
+    ).trim();
+    rp.git('reset', '-q', '--hard', copy);
+    rp.git('update-ref', 'refs/remotes/origin/main', copy);
+    return copy;
+  };
+
+  it('counts from the copy: the next version follows the tag, none skipped or reused', async () => {
+    const { f, rp, out, logs, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    released('v0.2.0');
+    const b2 = rewrite(rp, b);
+    expect(b2).not.toBe(b);
+    expect(rp.g.isAncestor(b, 'origin/main')).toBe(false);
+    expect(rp.g.standIn('v0.2.0', 'origin/main')).toBe(b2);
+
+    // Nothing new on main yet: nothing to release, by either path.
+    expect(await r.version(ctx)).toBeNull();
+    await expect(r.version(ctx, b2)).rejects.toThrow(/nothing to release: v0.2.0 \(on main as/);
+
+    const c = rp.commit('fix: three');
+    f.state.runs.push(run({ head_sha: c }));
+    expect(await r.version(ctx)).toBe('0.2.1');
+    expect(out).toMatchObject({ release: 'true', sha: c, version: '0.2.1', tag: 'v0.2.1' });
+    expect(logs.join('\n')).toMatch(/main was rewritten under its tag/);
+    expect(await r.version(ctx, c)).toBe('0.2.1');
+
+    // The notes: since v0.2.0, only what came after its copy.
+    const text = r.releaseText({ git: rp.g, web: 'w', image: 'i', build: 3 }, c, 'v0.2.1');
+    expect(text).toMatch(/since v0.2.0/);
+    expect(text).toMatch(/three/);
+    expect(text).not.toMatch(/two/);
+  });
+
+  it('a rewritten tag without its release: that version is finished first, then counted from its copy', async () => {
+    const { f, rp, out, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    rp.git('tag', 'v0.2.0', b); // tagged, never published
+    rewrite(rp, b);
+    const c = rp.commit('fix: three');
+    f.state.runs.push(run({ head_sha: c }));
+    expect(await r.version(ctx)).toBe('0.2.0');
+    expect(out).toMatchObject({ sha: b, tag: 'v0.2.0' });
+    rp.git('tag', '-d', 'v0.2.0');
+    released('v0.2.0', b); // that run published it
+    expect(await r.version(ctx)).toBe('0.2.1');
+    expect(out.sha).toBe(c);
+  });
+
+  it("the notes skip a tag on the commit itself, and its copy's", () => {
+    const { rp, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    released('v0.2.0');
+    expect(rp.g.releaseBefore(b)).toEqual({ tag: 'v0.1.0', from: rp.git('rev-parse', 'v0.1.0') });
+    // The copy on main of v0.2.0's commit: its notes start at v0.1.0 too.
+    const b2 = rewrite(rp, b);
+    expect(rp.g.releaseBefore(b2)?.tag).toBe('v0.1.0');
+    const c = rp.commit('fix: three');
+    expect(rp.g.releaseBefore(c)).toEqual({ tag: 'v0.2.0', from: b2 });
+  });
+
+  it('a tag whose content main lacks is refused, saying so', async () => {
+    const { f, rp, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('feat: two');
+    released('v0.2.0');
+    // Rewritten with another subject: not the same commit, so no stand-in.
+    rewrite(rp, b, 'feat: two, reworded');
+    const c = rp.commit('fix: three');
+    f.state.runs.push(run({ head_sha: c }));
+    await expect(r.version(ctx)).rejects.toThrow(
+      /v0.2.0 \(\w+\) isn't on main, and main has no commit/,
+    );
+    await expect(r.version(ctx, c)).rejects.toThrow(/v0.2.0 \(\w+\) isn't on main/);
+  });
+});
+
 describe('buildNumber', () => {
   it('dev/build-number when the checkout has it, else the commit count', () => {
     const { rp } = setup();
