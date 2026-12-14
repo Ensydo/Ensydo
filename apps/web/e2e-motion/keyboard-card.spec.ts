@@ -29,6 +29,41 @@ const keyboardShown = () => /mInputShown=true/.test(adb('shell', 'dumpsys', 'inp
 const keyboardDrawn = () =>
   /mHasSurface=true/.test(adb('shell', 'dumpsys', 'window', 'InputMethod'));
 
+/**
+ * What Android's input method service says about the keyboard (its state lines, the show and hide
+ * requests it saw last, whether it thinks a hardware keyboard is there), for the log
+ */
+const imeState = () =>
+  adb('shell', 'dumpsys', 'input_method')
+    .split('\n')
+    .filter((l) =>
+      /mInputShown|mShowRequested|mShowExplicitly|mShowForced|mCurMethodId|mCurFocusedWindow|mServedView|mImeWindowVis|hardKeyboard|ImeTracker|SHOW_SOFT|HIDE_SOFT|status=|reason=/i.test(
+        l,
+      ),
+    )
+    .slice(-60)
+    .join('\n');
+
+/**
+ * The keyboard asked for and never shown (`mInputShown=false`, the field focused within the tap):
+ * an emulator whose input method came up wrong. It stayed so for every test on it, and on the
+ * retry from its snapshot too (zm7bSIdc): the input method is set back to its default, and the
+ * soft keyboard allowed with a hardware one, before + is tapped once more.
+ */
+function repairIme() {
+  console.log(`no keyboard asked for, the input method:\n${imeState()}`);
+  for (const cmd of [
+    ['settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1'],
+    ['ime', 'reset'],
+  ]) {
+    try {
+      console.log(`${cmd.join(' ')}: ${adb('shell', ...cmd).trim()}`);
+    } catch (e) {
+      console.log(`${cmd.join(' ')} failed: ${String(e)}`);
+    }
+  }
+}
+
 /** The page on the phone: the browser's, or the app's WebView */
 async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || undefined;
@@ -199,10 +234,12 @@ async function tapUntilKeyboard(
       .catch(() => false);
     if (drawn) return;
     if (i > 0) throw new Error(`the keyboard didn't show twice: ${await why(page)}`);
-    console.log(`Android dropped the keyboard's show (mInputShown=${keyboardShown()}), once more`);
+    const asked = keyboardShown();
+    console.log(`Android dropped the keyboard's show (mInputShown=${asked}), once more`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
+    if (!asked) repairIme();
     // (The card's close and the page's resize played out first: + tapped while they still
     // played opened no card twice, its title never had the focus.)
     await stage.settled();
