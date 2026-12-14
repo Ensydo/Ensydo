@@ -25,6 +25,7 @@ mod keys;
 mod link_title;
 mod links;
 mod me;
+mod models;
 pub mod params;
 mod passkeys;
 mod password;
@@ -74,6 +75,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(files::routes)
         .and_then(calendar::add)
         .and_then(link_title::add)
+        .and_then(models::add)
         .and_then(|api| releases::add(api, &releases_state))
 }
 

@@ -68,6 +68,8 @@ pub struct AppState {
     pub files: Option<Arc<crate::files::Files>>,
     /// The push and wake senders.
     pub push: crate::push::Push,
+    /// The downloads bucket (DOWNLOADS_S3_*): search by meaning's model, through signed links.
+    pub downloads: Option<Arc<crate::storage::S3>>,
 }
 
 /// The shared state, as handlers take it.
@@ -107,6 +109,12 @@ impl AppState {
                 .files
                 .clone()
                 .map(crate::files::Files::new)
+                .transpose()?
+                .map(Arc::new),
+            downloads: config
+                .downloads
+                .as_ref()
+                .map(|s3| crate::storage::S3::new(s3, "DOWNLOADS_S3"))
                 .transpose()?
                 .map(Arc::new),
             config,

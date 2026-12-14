@@ -99,7 +99,7 @@ impl Store {
     /// The bucket's settings don't make a bucket, or the system's CA roots can't be read.
     pub fn of(cfg: &FilesConfig) -> Result<Self, String> {
         Ok(match &cfg.s3 {
-            Some(s3) => Self::S3(Box::new(S3::new(s3)?)),
+            Some(s3) => Self::S3(Box::new(S3::new(s3, "FILES_S3")?)),
             None => Self::Disk(PathBuf::from(&cfg.dir)),
         })
     }
@@ -236,14 +236,18 @@ enum Action<'a> {
 }
 
 impl S3 {
-    fn new(cfg: &S3Config) -> Result<Self, String> {
+    /// The bucket `cfg` describes; `env` names its settings in an error (`FILES_S3`).
+    ///
+    /// # Errors
+    /// The endpoint makes no bucket, or the system's CA roots can't be read.
+    pub(crate) fn new(cfg: &S3Config, env: &str) -> Result<Self, String> {
         let bucket = Bucket::new(
             cfg.endpoint.clone(),
             UrlStyle::Path,
             cfg.bucket.clone(),
             cfg.region.clone(),
         )
-        .map_err(|e| format!("FILES_S3_ENDPOINT: {e}"))?;
+        .map_err(|e| format!("{env}_ENDPOINT: {e}"))?;
         let credentials = match &cfg.session_token {
             Some(token) => {
                 Credentials::new_with_token(&cfg.access_key_id, &cfg.secret_access_key, token)
@@ -346,7 +350,20 @@ impl S3 {
         Ok(())
     }
 
-    async fn get(&self, key: &str) -> Result<Option<StoredFile>, ApiError> {
+    /// `presign`: a GET of `key` signed in its query (SigV4) that the bucket takes for
+    /// `valid`: the holder downloads it without our credentials. Expiry only gates the
+    /// request's start, so a slow download that started in time finishes.
+    pub(crate) fn presign_get(&self, key: &str, valid: Duration) -> url::Url {
+        self.bucket
+            .get_object(Some(&self.credentials), key)
+            .sign(valid)
+    }
+
+    /// `get`: the object at `key` as a stream, None when the bucket has none.
+    ///
+    /// # Errors
+    /// The bucket can't be reached or answers an error.
+    pub(crate) async fn get(&self, key: &str) -> Result<Option<StoredFile>, ApiError> {
         let res = self.request(Action::Get, key, None).await?;
         if res.status() == StatusCode::NOT_FOUND {
             drop(res.into_body().collect().await);
@@ -408,14 +425,17 @@ mod tests {
     use super::*;
 
     fn s3() -> S3 {
-        S3::new(&S3Config {
-            endpoint: "https://s3.example.test/base/".parse().unwrap(),
-            bucket: "files".into(),
-            region: "auto".into(),
-            access_key_id: "key".into(),
-            secret_access_key: "secret".into(),
-            session_token: None,
-        })
+        S3::new(
+            &S3Config {
+                endpoint: "https://s3.example.test/base/".parse().unwrap(),
+                bucket: "files".into(),
+                region: "auto".into(),
+                access_key_id: "key".into(),
+                secret_access_key: "secret".into(),
+                session_token: None,
+            },
+            "FILES_S3",
+        )
         .unwrap()
     }
 
@@ -426,6 +446,36 @@ mod tests {
         assert_eq!(method, Method::GET);
         assert_eq!(url.path(), "/base/files/a/b");
         assert!(url.query().unwrap().contains("X-Amz-Signature="));
+    }
+
+    #[test]
+    fn presigned_links_sign_a_get_in_the_query() {
+        let url = s3().presign_get("models/x.gz", Duration::from_secs(60));
+        assert_eq!(url.path(), "/base/files/models/x.gz");
+        let q: std::collections::BTreeMap<_, _> = url.query_pairs().into_owned().collect();
+        assert_eq!(q["X-Amz-Algorithm"], "AWS4-HMAC-SHA256");
+        assert!(q["X-Amz-Credential"].starts_with("key/"));
+        assert!(q["X-Amz-Credential"].ends_with("/auto/s3/aws4_request"));
+        assert_eq!(q["X-Amz-Expires"], "60");
+        assert_eq!(q["X-Amz-SignedHeaders"], "host");
+        assert_eq!(q["X-Amz-Signature"].len(), 64);
+        assert!(!q.contains_key("X-Amz-Security-Token"));
+        assert!(!url.as_str().contains("secret"));
+        let with_token = S3::new(
+            &S3Config {
+                endpoint: "https://s3.example.test/".parse().unwrap(),
+                bucket: "downloads".into(),
+                region: "eu-1".into(),
+                access_key_id: "key".into(),
+                secret_access_key: "secret".into(),
+                session_token: Some("token".into()),
+            },
+            "DOWNLOADS_S3",
+        )
+        .unwrap()
+        .presign_get("models/x.gz", Duration::from_secs(60));
+        let q: std::collections::BTreeMap<_, _> = with_token.query_pairs().into_owned().collect();
+        assert_eq!(q["X-Amz-Security-Token"], "token");
     }
 
     #[test]
