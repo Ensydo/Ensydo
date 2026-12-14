@@ -143,6 +143,8 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
         .unwrap()
         .route_with_limit("POST /api/admin/invitations", 4096, whoami)
         .unwrap()
+        .route_with_limit("POST /api/telemetry/v1/:signal", 512 * 1024, whoami)
+        .unwrap()
         .into_router();
     World { app, pool }
 }
@@ -508,6 +510,23 @@ with_db!(
             .body(Body::from(vec![b' '; 70_000]))
             .unwrap();
         assert_eq!(w.send(huge).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+        // A route that takes more (`largeBody`) checks the session first: over its limit without
+        // one is a 401, with one a 413.
+        let large = |token: Option<&str>| {
+            let mut req = Request::post("/api/telemetry/v1/traces")
+                .header("host", "app.test")
+                .header("content-length", 600_000);
+            if let Some(token) = token {
+                req = req.header("authorization", format!("Bearer {token}"));
+            }
+            req.body(Body::from(vec![b' '; 600_000])).unwrap()
+        };
+        assert_eq!(w.send(large(None)).await.0, StatusCode::UNAUTHORIZED);
+        let (_, token) = w.session(Who::default()).await;
+        assert_eq!(
+            w.send(large(Some(&token))).await.0,
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
         // A handler that reads the body itself gets the limit too, without a declared length.
         let raw = |n: usize| {
             Request::post("/api/client-errors")
