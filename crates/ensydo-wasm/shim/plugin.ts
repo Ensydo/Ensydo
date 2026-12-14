@@ -169,6 +169,9 @@ export function shim({ app = false }: { app?: boolean } = {}): Plugin {
   return {
     name: 'ensydo-shim',
     enforce: 'pre',
+    // The app's service worker stays TS: Kit builds it in its own environment, and a service
+    // worker may not have the loader's top-level await (it would never start).
+    ...(app ? { applyToEnvironment: (env) => env.name !== 'serviceWorker' } : {}),
     async resolveId(source, importer, options) {
       if (source.startsWith(REAL)) return source.slice(REAL.length);
       if (!importer) return null;
