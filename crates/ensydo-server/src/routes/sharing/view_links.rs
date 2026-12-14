@@ -519,7 +519,7 @@ async fn open_file(
         Opened::Link(link) => link,
         Opened::Refused(res) => return Ok(res),
     };
-    let Some(files) = &state.config.files else {
+    let Some(files) = &state.files else {
         return Err(not_found());
     };
     let db = state.pool.get().await?;

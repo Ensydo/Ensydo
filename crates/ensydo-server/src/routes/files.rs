@@ -12,9 +12,8 @@ use uuid::Uuid;
 
 use super::keys::is_uuid;
 use super::schema::objects;
-use crate::config::FilesConfig;
 use crate::error::ApiError;
-use crate::files::{self, Copy, Upload};
+use crate::files::{self, Copy, Files, Upload};
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
 
 /// Files asked about at a time (core's restoreFiles asks 500).
@@ -35,11 +34,10 @@ pub(super) fn routes(api: Api) -> Result<Api, BuildError> {
 }
 
 /// `filesOn`: without FILES_DIR, attachments are off.
-fn files_on(state: &AppRef) -> Result<&FilesConfig, ApiError> {
+fn files_on(state: &AppRef) -> Result<&Files, ApiError> {
     state
-        .config
         .files
-        .as_ref()
+        .as_deref()
         .ok_or(ApiError::refused(StatusCode::NOT_FOUND, "files_off"))
 }
 
