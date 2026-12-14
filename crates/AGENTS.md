@@ -247,8 +247,8 @@ there's none yet. That's the target for every port, from day one.
   `keys-kdf-memory.test.ts`). `shim/ported/` lists the test files that pass in full, one empty
   file each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md): add one
   with a new test file of the kernel's.
-- **The web app on it:** `ENSYDO_CORE=rust pnpm --filter @ensydo/web build` (after `build.sh`;
-  apps/web/vite.config.ts) builds the app and its workers with every core export the app imports
+- **The web app on it:** `ENSYDO_CORE=rust pnpm --filter @ensydo/web build` (after `build.sh --app`,
+  which leaves out the WASM's name section; apps/web/vite.config.ts) builds the app and its workers with every core export the app imports
   swapped the same way (`plugin.ts` `shim({ app: true })`), except that what isn't ported stays the
   real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
   loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
