@@ -61,9 +61,8 @@ Accepted for now; each is fixed when a route that meets it is ported:
   links (`invalid_invite`), the setup link (with `SETUP_TOKEN` set, sign-up answers
   `signup_disabled`), and two-step sign-in (an account with it on gets 501 `not_ported` at
   login). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
-- Removing an agent tells the members of its lists' other devices through Postgres NOTIFY only
-  (as events.ts tells the other server processes); the wake pushes to sleeping phones that the
-  TS server's change feed sends aren't ported yet.
+- The change feed wakes event streams (this process's, and the others' through Postgres NOTIFY)
+  but sends no wake pushes to sleeping phones yet (`onChange`, with web push).
 - A new agent or API key doesn't email its owner yet: auth.ts `signInAdded` comes with the rest
   of auth, and the agents' and API keys' routes call it once it's there.
 - `PUT /api/agents/:id/feedback` is gated as the policy table says (`admin`) before its path and
@@ -72,7 +71,7 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
   case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
   client sends; Rust answers 400 to them.
-- Sharing, groups and read-only links tell devices of a change only through NOTIFY on the change
-  feed's channel (the Rust server has no feed of its own yet), and wake no sleeping phone (no web
-  push yet). A read-only link's files and event stream (`/api/view/:token/files/:id`,
+- A read-only link's files and event stream (`/api/view/:token/files/:id`,
   `/api/view/:token/events`) aren't served yet.
+- A sync body (`/api/sync/pull`, `push`, `forget`) over its limit and not sent as MessagePack gets
+  413 (the gate's body limit first), TS 415. The sync rate limits are per process, as in TS.
