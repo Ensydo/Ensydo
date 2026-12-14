@@ -29,7 +29,7 @@ struct Message<'a> {
     x: Option<String>,
 }
 
-/// Sends `keys` (user ids, later read-only links' viewer keys) to every listener, except the session
+/// Sends `keys` (user ids, or read-only links' viewer keys) to every listener, except the session
 /// `except`. A failure is logged and dropped, as `broadcast`'s are: apps pull when their stream
 /// reconnects.
 async fn broadcast(state: &AppState, keys: Vec<String>, except: Option<Uuid>) {
@@ -73,6 +73,22 @@ pub async fn notify(state: &AppState, users: &[Uuid], except: Option<Uuid>) {
         }
     }
     broadcast(state, keys, except).await;
+}
+
+/// events.ts `viewerKey`: the key read-only links' event streams listen on.
+fn viewer_key(space: Uuid) -> String {
+    format!("view:{space}")
+}
+
+/// `feed.notifyViewers(spaceIds)`: whoever has these lists open through their read-only link
+/// fetches them again; like [`notify`], without waking anyone's phone.
+pub async fn notify_viewers(state: &AppState, spaces: &[Uuid]) {
+    broadcast(
+        state,
+        spaces.iter().copied().map(viewer_key).collect(),
+        None,
+    )
+    .await;
 }
 
 #[cfg(test)]

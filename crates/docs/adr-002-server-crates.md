@@ -72,3 +72,7 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
   case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
   client sends; Rust answers 400 to them.
+- Sharing, groups and read-only links tell devices of a change only through NOTIFY on the change
+  feed's channel (the Rust server has no feed of its own yet), and wake no sleeping phone (no web
+  push yet). A read-only link's files and event stream (`/api/view/:token/files/:id`,
+  `/api/view/:token/events`) aren't served yet.

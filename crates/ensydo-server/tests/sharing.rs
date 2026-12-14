@@ -595,3 +595,411 @@ with_db!(adds_a_device_through_a_link, async |url: String| {
         )
     );
 });
+
+/// A group's sealed name (opaque to the server).
+const NAME: &str = "AmEgZ3JvdXA=";
+
+impl World {
+    async fn groups(&self, user: &User) -> Value {
+        let a = self.get(user, "/api/groups").await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        a.json()
+    }
+
+    async fn member_ids(&self, user: &User, list: Uuid) -> Vec<Value> {
+        self.members(user, list).await["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].clone())
+            .collect()
+    }
+}
+
+with_db!(shares_through_a_group, async |url: String| {
+    let w = world(&url);
+    let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+    let group = new_id();
+    let g = format!("/api/groups/{group}");
+
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            "/api/groups",
+            Some(json!({ "id": group.to_string(), "sealed": NAME })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            "/api/groups",
+            Some(json!({ "id": group.to_string(), "sealed": NAME })),
+        )
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::CONFLICT, r#"{"error":"group_exists"}"#)
+    );
+    let mine = w.groups(&ann).await;
+    assert_eq!(mine["invites"], json!([]));
+    let info = &mine["groups"][0];
+    assert_eq!(info["id"], json!(group.to_string()));
+    assert_eq!(info["owner"], json!(ann.sid));
+    assert_eq!(info["sealed"], NAME);
+    assert_eq!(info["sealedBy"]["id"], json!(ann.sid));
+    assert_eq!(info["members"][0]["publicKey"], json!(ann.public_key));
+    assert_eq!(info["spaces"], json!([]));
+    assert!(info.get("pending").is_none());
+
+    // A list shared with the group; its invitation goes with the group's.
+    let list = w.list(&ann).await;
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("/api/spaces/{list}/groups"),
+            Some(json!({ "group": group.to_string() })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let invite = |to: &User, sealed: &str| {
+        json!({ "to": to.sid, "sealed": sealed,
+                "shares": [{ "spaceId": list.to_string(), "sealed": sealed }] })
+    };
+    // Someone outside the group learns nothing of it; an old share box is told to update.
+    let a = w
+        .call(
+            &bob,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&cy, SEALED)),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&bob, "AWE=")),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::UPGRADE_REQUIRED, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&ann, SEALED)),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&bob, SEALED)),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(
+        w.groups(&ann).await["groups"][0]["invited"][0]["id"],
+        json!(bob.sid)
+    );
+    let invites = w.groups(&bob).await["invites"].clone();
+    assert_eq!(invites[0]["groupId"], json!(group.to_string()));
+    assert_eq!(invites[0]["from"]["id"], json!(ann.sid));
+    assert_eq!(invites[0]["shares"][0]["spaceId"], json!(list.to_string()));
+    assert_eq!(invites[0]["shares"][0]["kind"], "invite");
+    let id = invites[0]["id"].as_str().unwrap().to_owned();
+
+    // Bob accepts: in the group, and in the list through it.
+    let a = w
+        .call(
+            &bob,
+            "POST",
+            &format!("/api/groups/invites/{id}/accept"),
+            None,
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(
+        w.member_ids(&ann, list).await,
+        [json!(ann.sid), json!(bob.sid)]
+    );
+    let bobs = w.groups(&bob).await;
+    assert_eq!(bobs["invites"], json!([]));
+    assert_eq!(bobs["groups"][0]["members"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        bobs["groups"][0]["spaces"][0]["id"],
+        json!(list.to_string())
+    );
+    assert!(bobs["groups"][0]["invited"].as_array().unwrap().is_empty());
+
+    // Cy is invited, then declines.
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&cy, SEALED)),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let id = w.groups(&cy).await["invites"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let a = w
+        .call(&cy, "DELETE", &format!("/api/groups/invites/{id}"), None)
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.groups(&cy).await, json!({ "groups": [], "invites": [] }));
+    assert_eq!(w.groups(&ann).await["groups"][0]["invited"], json!([]));
+
+    // The owner can't leave; renaming is the owner's.
+    let a = w
+        .call(&ann, "DELETE", &format!("{g}/members/{}", ann.id), None)
+        .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    // An item must be an object, as valibot's `v.object` takes one.
+    let a = w
+        .call(
+            &ann,
+            "PUT",
+            &format!("{g}/names"),
+            Some(json!({ "names": [[bob.sid, "AmI="]] })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    let names = json!({ "names": [{ "user": bob.sid, "sealed": "AmI=" }] });
+    let a = w
+        .call(&bob, "PUT", &format!("{g}/names"), Some(names.clone()))
+        .await;
+    assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+    let a = w
+        .call(&ann, "PUT", &format!("{g}/names"), Some(names))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.groups(&bob).await["groups"][0]["sealed"], "AmI=");
+
+    // Cy's declined invitation carried the list's key: it needs a new one already.
+    assert!(w.rekey_at(list).await.is_some());
+    let db = w.pool.get().await.unwrap();
+    db.execute("update spaces set rekey_at = null where id = $1", &[&list])
+        .await
+        .unwrap();
+    drop(db);
+    // Bob leaves: out of the list he had only through it, which needs a new key.
+    let a = w
+        .call(&bob, "DELETE", &format!("{g}/members/{}", bob.id), None)
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.member_ids(&ann, list).await, [json!(ann.sid)]);
+    assert!(w.rekey_at(list).await.is_some());
+    assert_eq!(w.groups(&bob).await["groups"], json!([]));
+
+    // Handed to Cy, who ends it; the list stays Ann's.
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/invites"),
+            Some(invite(&cy, SEALED)),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let id = w.groups(&cy).await["invites"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let a = w
+        .call(
+            &cy,
+            "POST",
+            &format!("/api/groups/invites/{id}/accept"),
+            None,
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/owner"),
+            Some(json!({ "to": bob.sid })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::CONFLICT, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "POST",
+            &format!("{g}/owner"),
+            Some(json!({ "to": cy.sid })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.groups(&ann).await["groups"][0]["owner"], json!(cy.sid));
+    let a = w.call(&ann, "DELETE", &g, None).await;
+    assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+    let a = w.call(&cy, "DELETE", &g, None).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.groups(&ann).await["groups"], json!([]));
+    // What was shared through it stays shared (migration 057's trigger).
+    assert_eq!(
+        w.member_ids(&ann, list).await,
+        [json!(ann.sid), json!(cy.sid)]
+    );
+
+    // Malformed ids are unknown groups.
+    let a = w.call(&ann, "DELETE", "/api/groups/nope", None).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+});
+
+with_db!(opens_a_list_through_its_link, async |url: String| {
+    let w = world(&url);
+    let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+    let list = w.list(&ann).await;
+    let link = format!("/api/spaces/{list}/link");
+    let token = key("viewtoken", 43, "");
+    let view = format!("/api/view/{token}");
+
+    let a = w.get(&ann, &link).await;
+    assert_eq!(a.json(), json!({ "link": null }));
+    let a = w.get(&bob, &link).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+
+    let id = new_id().to_string();
+    let made = json!({ "id": id, "token": token, "sealed": SEALED });
+    let a = w.call(&ann, "POST", &link, Some(made.clone())).await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    let mut made = made;
+    made["expiresAt"] = Value::Null;
+    let a = w.call(&bob, "POST", &link, Some(made.clone())).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    let a = w.call(&ann, "POST", &link, Some(made.clone())).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w.call(&ann, "POST", &link, Some(made)).await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::CONFLICT, r#"{"error":"exists"}"#)
+    );
+    let info = w.get(&ann, &link).await.json()["link"].clone();
+    assert_eq!(info["id"], json!(id));
+    assert_eq!(info["expiresAt"], Value::Null);
+    assert_eq!(info["opens"], 0);
+    assert_eq!(info["lastOpenedAt"], Value::Null);
+
+    // Two records and a purged one.
+    {
+        let db = w.pool.get().await.unwrap();
+        for (seq, key_id, ciphertext) in [
+            (1_i64, Some("k:1"), Some(vec![3_u8, 1])),
+            (2, Some("k:1"), Some(vec![3, 2])),
+            (3, None, None),
+        ] {
+            db.execute(
+                "insert into records (space_id, id, key_id, seq, ciphertext)
+                 values ($1, $2, $3, $4, $5)",
+                &[&list, &new_id(), &key_id, &seq, &ciphertext],
+            )
+            .await
+            .unwrap();
+        }
+    }
+    let a = w.get(&bob, &view).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert_eq!(a.cache.as_deref(), Some("no-store"));
+    let page = a.json();
+    assert_eq!(page["link"], json!(id));
+    assert_eq!(page["space"], json!(list.to_string()));
+    assert_eq!(page["sealed"], SEALED);
+    assert_eq!(page["records"].as_array().unwrap().len(), 2);
+    assert_eq!(page["records"][1]["ciphertext"], "AwI=");
+    assert_eq!(page["records"][1]["seq"], 2);
+    assert_eq!(page["purged"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (page["cursor"].clone(), page["more"].clone()),
+        (json!(3), json!(false))
+    );
+    // Later pages and updates don't count as opens.
+    let page = w.get(&bob, &format!("{view}?since=1")).await.json();
+    assert_eq!(page["records"].as_array().unwrap().len(), 1);
+    let page = w.get(&bob, &format!("{view}?since=9")).await.json();
+    assert_eq!(
+        (page["cursor"].clone(), page["records"].clone()),
+        (json!(9), json!([]))
+    );
+    w.get(&bob, &format!("{view}?again")).await;
+    // What isn't a bigint fails in Postgres, as in TS; what JS reads as NaN is a first page.
+    let a = w.get(&bob, &format!("{view}?since=1.5")).await;
+    assert_eq!(a.status, StatusCode::INTERNAL_SERVER_ERROR, "{}", a.body);
+    let page = w.get(&bob, &format!("{view}?since=--5")).await.json();
+    assert_eq!(page["cursor"], 3);
+    let info = w.get(&ann, &link).await.json()["link"].clone();
+    assert_eq!(info["opens"], 2);
+    assert!(info["lastOpenedAt"].is_string());
+    // Members see the link, not its opens.
+    let share = json!({ "to": bob.sid, "kind": "invite", "sealed": SEALED });
+    w.call(
+        &ann,
+        "POST",
+        &format!("/api/spaces/{list}/shares"),
+        Some(share),
+    )
+    .await;
+    let share = w.shares(&bob).await[0]["id"].as_str().unwrap().to_owned();
+    w.call(&bob, "POST", &format!("/api/shares/{share}/accept"), None)
+        .await;
+    let info = w.get(&bob, &link).await.json()["link"].clone();
+    assert_eq!(info["id"], json!(id));
+    assert!(info.get("opens").is_none());
+    let a = w
+        .call(&bob, "PUT", &link, Some(json!({ "sealed": "AmI=" })))
+        .await;
+    assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+
+    // A new seal; then expired, it's gone.
+    let a = w
+        .call(&ann, "PUT", &link, Some(json!({ "sealed": "AmI=" })))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.get(&bob, &view).await.json()["sealed"], "AmI=");
+    let a = w
+        .call(
+            &ann,
+            "PUT",
+            &link,
+            Some(json!({ "expiresAt": "2000-01-01T00:00" })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    let a = w
+        .call(
+            &ann,
+            "PUT",
+            &link,
+            Some(json!({ "expiresAt": "2000-01-01T00:00:00Z" })),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w.get(&bob, &view).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    assert_eq!(a.cache.as_deref(), Some("no-store"));
+    assert_eq!(w.get(&ann, &link).await.json(), json!({ "link": null }));
+
+    // Deleted: nothing to change any more.
+    let a = w.call(&ann, "DELETE", &link, None).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w
+        .call(&ann, "PUT", &link, Some(json!({ "sealed": "AmI=" })))
+        .await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    let a = w.get(&bob, "/api/view/short").await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+});

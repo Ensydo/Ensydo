@@ -45,49 +45,8 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/profile/space", me::profile_space)?
         .route_with_limit("PUT /api/me/reminder-emails", 1024, me::reminder_emails)?
         .route_with_limit("PUT /api/me/telemetry", 1024, me::telemetry)
-        .and_then(sharing_routes)
+        .and_then(sharing::add)
         .and_then(agent_routes)
-}
-
-/// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
-fn sharing_routes(api: Api) -> Result<Api, BuildError> {
-    api.route_with_limit("PUT /api/identity", 4096, sharing::put_identity)?
-        .route("GET /api/users", sharing::find_user)?
-        .route("GET /api/spaces/:id/members", sharing::members)?
-        .route_with_limit(
-            "POST /api/spaces/:id/shares",
-            sharing::SHARE_BODY_LIMIT,
-            sharing::share,
-        )?
-        .route_with_limit("POST /api/spaces/:id/pending", 1024, sharing::space_pending)?
-        .route_with_limit("POST /api/groups/:id/pending", 1024, sharing::group_pending)?
-        .route(
-            "DELETE /api/groups/:id/pending/:pending",
-            sharing::withdraw_group_pending,
-        )?
-        .route(
-            "DELETE /api/spaces/:id/pending/:pending",
-            sharing::withdraw_space_pending,
-        )?
-        .route(
-            "DELETE /api/spaces/:id/members/:user",
-            sharing::remove_member,
-        )?
-        .route_with_limit("PUT /api/spaces/:id/members/:user", 1024, sharing::set_role)?
-        .route_with_limit("POST /api/spaces/:id/owner", 1024, sharing::make_owner)?
-        .route("DELETE /api/spaces/:id/rekey", sharing::rekeyed)?
-        .route("GET /api/shares", sharing::shares)?
-        .route(
-            "POST /api/shares/requests/:id/:answer",
-            sharing::answer_request,
-        )?
-        .route("POST /api/shares/:id/accept", sharing::accept)?
-        .route("DELETE /api/shares/:id", sharing::decline)?
-        .route_with_limit("POST /api/links", 4096, links::create)?
-        .route("GET /api/links/:id/key", links::key)?
-        .route("GET /api/links/:id", links::state)?
-        .route_with_limit("PUT /api/links/:id", 4096, links::put)?
-        .route("DELETE /api/links/:id", links::delete)
 }
 
 /// routes/agents.ts and routes/api-keys.ts.
