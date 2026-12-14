@@ -15,6 +15,7 @@ quickadd.test.ts
 record-crypto.test.ts
 repeat.test.ts
 routines.test.ts
+sharing.test.ts
 short-id.test.ts
 tags.test.ts
 task-tree.test.ts

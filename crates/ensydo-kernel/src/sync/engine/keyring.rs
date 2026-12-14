@@ -2,10 +2,7 @@
 //! the space keys, the key records and the move of records to their keyed IDs (`rekey`); plus
 //! `reencrypt` and what it needs.
 //!
-//! Left out: `kemIdentity` and `shareIdentity`. They need the post-quantum KEM
-//! (`deriveKemIdentity`), which the kernel doesn't have; the shell keeps that part.
-//!
-//! Derivations TS caches as promises (`idKey`, `identity`, `reminderKey`) are cached as values in
+//! Derivations TS caches as promises (`idKey`, `identity`, `kemIdentity`, `reminderKey`) are cached as values in
 //! [`State`](super::State). Only what reads storage is `async`.
 
 use std::collections::BTreeMap;
@@ -307,7 +304,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `identity`: the user's sharing key pair (derived from the master key); needs the engine
-    /// unlocked. (`kemIdentity` and `shareIdentity` aren't ported: see the module doc.)
+    /// unlocked.
     ///
     /// # Errors
     /// `Locked` while locked.
@@ -318,6 +315,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let identity = keys::derive_identity(master_key.as_slice())?;
         self.st().identity = Some(identity.clone());
+        Ok(identity)
+    }
+
+    /// `kemIdentity`: the user's post-quantum sharing key pair (`deriveKemIdentity`, oy3ABmLw);
+    /// needs the engine unlocked. `shareIdentity` is this and [`Self::identity`] together.
+    ///
+    /// # Errors
+    /// `Locked` while locked.
+    pub fn kem_identity(&self) -> Result<crate::pq::KemKeyPair> {
+        let master_key = self.master_key()?;
+        if let Some(identity) = self.st().kem_identity.clone() {
+            return Ok(identity);
+        }
+        let identity = crate::pq::derive_kem_identity(master_key.as_slice())?;
+        self.st().kem_identity = Some(identity.clone());
         Ok(identity)
     }
 

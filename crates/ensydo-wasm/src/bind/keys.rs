@@ -1,11 +1,13 @@
-//! `keys.ts`, on `ensydo-kernel`'s `keys`. Not bound: what the kernel doesn't port yet (the
-//! post-quantum parts: device links, `sealForUser`/`openFromUser`, `deriveKemIdentity`,
-//! `identityKeys`), `loginKeysWith` (any labels; the kernel knows its two sets) and
-//! `reminderTokenWith` (takes libsodium).
+//! `keys.ts`, on `ensydo-kernel`'s `keys`, and the post-quantum parts it forwards to `pq.ts` on
+//! `ensydo-kernel`'s `pq` (device links, `sealForUser`/`openFromUser`, `deriveKemIdentity`). Not
+//! bound: `loginKeysWith` (any labels; the kernel knows its two sets) and `reminderTokenWith`
+//! (takes libsodium).
 
-use ensydo_kernel::keys::{self as k, SealedKey, record_ids};
+use ensydo_kernel::keys::{self as k, KeyError, SealedKey, record_ids};
+use ensydo_kernel::pq;
 use ensydo_types::keys::{KdfParams, KeyBlob, LoginSlot, PasskeySlot, RecoverySlot, UnlockSlot};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
 use crate::convert::{
     bytes, from_js, get, int, key_error, object, opt_bytes, plain, promise, resolve, settled,
@@ -661,4 +663,193 @@ pub fn key_blob(passphrase: JsValue, recovery: JsValue) -> Result<JsValue, JsVal
     let passphrase: UnlockSlot = from_js(passphrase)?;
     let recovery: RecoverySlot = from_js(recovery)?;
     to_js(&k::key_blob(passphrase, recovery))
+}
+
+/// `{ publicKey, secretKey }` of a device link key.
+fn kem_key_pair(pair: &pq::KemKeyPair) -> Result<JsValue, JsValue> {
+    object(&[
+        ("publicKey", pair.public_key.as_str().into()),
+        ("secretKey", bytes(pair.secret_key.as_slice())),
+    ])
+}
+
+/// A device link's optional string argument (`keyHash`, `secret`): `undefined` is none, a string
+/// itself, anything else a `WrongDeviceLinkError` (TS compares or decodes it, and fails).
+fn link_arg(value: &JsValue) -> Result<Option<String>, JsValue> {
+    if value.is_undefined() {
+        return Ok(None);
+    }
+    value
+        .as_string()
+        .map(Some)
+        .ok_or_else(|| key_error(KeyError::WrongDeviceLink))
+}
+
+/// A secret key argument's bytes, wiped when dropped.
+fn secret_bytes(value: &JsValue) -> Option<Zeroizing<Vec<u8>>> {
+    opt_bytes(value).map(Zeroizing::new)
+}
+
+/// `deriveKemIdentity`: `{ kemPublicKey, kemSecretKey }`.
+#[wasm_bindgen(js_name = "keys__deriveKemIdentity")]
+pub fn derive_kem_identity(master_key: &[u8]) -> js_sys::Promise {
+    settled((|| {
+        let id = pq::derive_kem_identity(master_key).map_err(key_error)?;
+        object(&[
+            ("kemPublicKey", id.public_key.as_str().into()),
+            ("kemSecretKey", bytes(id.secret_key.as_slice())),
+        ])
+    })())
+}
+
+/// `identityKeys`: `{ publicKey, kemPublicKey }`.
+#[wasm_bindgen(js_name = "keys__identityKeys")]
+pub fn identity_keys(master_key: &[u8]) -> js_sys::Promise {
+    settled((|| {
+        let id = k::derive_identity(master_key).map_err(key_error)?;
+        let kem = pq::derive_kem_identity(master_key).map_err(key_error)?;
+        object(&[
+            ("publicKey", id.public_key.as_str().into()),
+            ("kemPublicKey", kem.public_key.as_str().into()),
+        ])
+    })())
+}
+
+/// `newDeviceLinkKey`: `{ publicKey, secretKey }`.
+#[wasm_bindgen(js_name = "keys__newDeviceLinkKey")]
+pub fn new_device_link_key() -> js_sys::Promise {
+    settled(
+        pq::new_device_link_key(&mut HostRandom)
+            .map_err(key_error)
+            .and_then(|pair| kem_key_pair(&pair)),
+    )
+}
+
+/// `deviceLinkKeyHash`
+#[wasm_bindgen(js_name = "keys__deviceLinkKeyHash")]
+pub fn device_link_key_hash(public_key: &str) -> js_sys::Promise {
+    settled(
+        pq::device_link_key_hash(public_key)
+            .map(JsValue::from)
+            .map_err(key_error),
+    )
+}
+
+/// `deviceLinkSecret`
+#[wasm_bindgen(js_name = "keys__deviceLinkSecret")]
+pub fn device_link_secret() -> js_sys::Promise {
+    settled(Ok(pq::device_link_secret(&mut HostRandom).into()))
+}
+
+/// `sealForDevice(masterKey, linkId, publicKey, keyHash?, secret?)`
+#[wasm_bindgen(js_name = "keys__sealForDevice")]
+pub fn seal_for_device(
+    master_key: &[u8],
+    link_id: &str,
+    public_key: &str,
+    key_hash: &JsValue,
+    secret: &JsValue,
+) -> js_sys::Promise {
+    settled((|| {
+        let (key_hash, secret) = (link_arg(key_hash)?, link_arg(secret)?);
+        let sealed = pq::seal_for_device(
+            &mut HostRandom,
+            master_key,
+            link_id,
+            public_key,
+            key_hash.as_deref(),
+            secret.as_deref(),
+        )
+        .map_err(key_error)?;
+        Ok(sealed.into())
+    })())
+}
+
+/// `openFromDevice(sealed, linkId, { publicKey, secretKey }, secret?)`
+#[wasm_bindgen(js_name = "keys__openFromDevice")]
+pub fn open_from_device(
+    sealed: &str,
+    link_id: &str,
+    key: &JsValue,
+    secret: &JsValue,
+) -> js_sys::Promise {
+    settled((|| {
+        let wrong = || key_error(KeyError::WrongDeviceLink);
+        let public_key = get(key, "publicKey").map_err(|_| wrong())?;
+        let public_key = public_key.as_string().ok_or_else(wrong)?;
+        let secret_key =
+            opt_bytes(&get(key, "secretKey").map_err(|_| wrong())?).ok_or_else(wrong)?;
+        let secret = link_arg(secret)?;
+        let mk = pq::open_from_device(sealed, link_id, &public_key, &secret_key, secret.as_deref())
+            .map_err(key_error)?;
+        Ok(bytes(&mk))
+    })())
+}
+
+/// `sealForUser(message, { publicKey, kemPublicKey }, senderSecretKey)`: the message as
+/// `JSON.stringify` writes it.
+#[wasm_bindgen(js_name = "keys__sealForUser")]
+pub fn seal_for_user(
+    message: &JsValue,
+    recipient: &JsValue,
+    sender_secret_key: &[u8],
+) -> js_sys::Promise {
+    settled((|| {
+        let json = js_sys::JSON::stringify(message)?
+            .as_string()
+            .unwrap_or_default();
+        let public_key = get(recipient, "publicKey")?.as_string().unwrap_or_default();
+        let kem_public_key = get(recipient, "kemPublicKey")?.as_string();
+        let sealed = pq::seal_for_user(
+            &mut HostRandom,
+            json.as_bytes(),
+            &public_key,
+            kem_public_key.as_deref(),
+            sender_secret_key,
+        )
+        .map_err(key_error)?;
+        Ok(sealed.into())
+    })())
+}
+
+/// `openFromUser(sealed, senderPublicKey, { publicKey, secretKey, kemPublicKey, kemSecretKey })`:
+/// the message, `JSON.parse`d (what doesn't parse is a `WrongSenderError`, as in TS).
+#[wasm_bindgen(js_name = "keys__openFromUser")]
+pub fn open_from_user(
+    sealed: &str,
+    sender_public_key: &str,
+    recipient: &JsValue,
+) -> js_sys::Promise {
+    settled((|| {
+        let wrong = || key_error(KeyError::WrongSender);
+        let string = |name: &str| -> Result<String, JsValue> {
+            get(recipient, name)
+                .ok()
+                .and_then(|v| v.as_string())
+                .ok_or_else(wrong)
+        };
+        let key = |name: &str| -> Result<Zeroizing<Vec<u8>>, JsValue> {
+            get(recipient, name)
+                .ok()
+                .and_then(|v| secret_bytes(&v))
+                .ok_or_else(wrong)
+        };
+        let (public_key, kem_public_key) = (string("publicKey")?, string("kemPublicKey")?);
+        let (secret_key, kem_secret_key) = (key("secretKey")?, key("kemSecretKey")?);
+        let plain = pq::open_from_user(
+            sealed,
+            sender_public_key,
+            &pq::Recipient {
+                public_key: &public_key,
+                secret_key: &secret_key,
+                kem_public_key: &kem_public_key,
+                kem_secret_key: &kem_secret_key,
+            },
+        )
+        .map_err(key_error)?;
+        // TextDecoder: invalid UTF-8 as U+FFFD, a leading BOM dropped.
+        let text = String::from_utf8_lossy(&plain);
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        js_sys::JSON::parse(text).map_err(|_| wrong())
+    })())
 }

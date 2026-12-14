@@ -222,3 +222,39 @@ pub fn memcmp(a: &[u8], b: &[u8]) -> bool {
     use subtle::ConstantTimeEq as _;
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
+
+/// `crypto_scalarmult_base(secretKey)`: the X25519 public key of a secret key (clamped).
+///
+/// # Errors
+/// [`SodiumError::InvalidUsage`] unless `secret_key` has 32 bytes.
+pub fn scalarmult_base(secret_key: &[u8]) -> Result<[u8; 32], SodiumError> {
+    let secret = to_key(secret_key)?;
+    // StaticSecret wipes its copy on drop.
+    let public = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(*secret));
+    Ok(public.to_bytes())
+}
+
+/// `crypto_box_beforenm(publicKey, secretKey)`: HSalsa20 (zero input) of the X25519 shared
+/// secret, the key crypto_box uses between two key pairs. pq.ts's share box v2 (its static part).
+///
+/// # Errors
+/// [`SodiumError::InvalidUsage`] unless both keys have 32 bytes, and when the shared secret is
+/// all zeros (a small-order public key), which libsodium refuses.
+pub fn box_beforenm(public_key: &[u8], secret_key: &[u8]) -> Result<Key, SodiumError> {
+    use subtle::ConstantTimeEq as _;
+    let public: [u8; 32] = public_key
+        .try_into()
+        .map_err(|_| SodiumError::InvalidUsage)?;
+    let secret = to_key(secret_key)?;
+    let shared = x25519_dalek::StaticSecret::from(*secret)
+        .diffie_hellman(&x25519_dalek::PublicKey::from(public));
+    if bool::from(shared.as_bytes().ct_eq(&[0u8; 32])) {
+        return Err(SodiumError::InvalidUsage);
+    }
+    let mut shared = salsa20::Key::from(*shared.as_bytes());
+    let mut out = salsa20::hsalsa::<salsa20::cipher::consts::U10>(&shared, &[0u8; 16].into());
+    shared.as_mut_slice().zeroize();
+    let key = to_key(out.as_slice());
+    out.as_mut_slice().zeroize();
+    key
+}
