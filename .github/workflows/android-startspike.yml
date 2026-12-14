@@ -1,0 +1,106 @@
+# The native start spike (MAUZHD3D): how fast the final Android stack (Kotlin + the Rust core's
+# native store, through UniFFI) starts cold to the last view's tasks on screen, on the emulator.
+# apps/android/startspike is a project of its own (the Android app's build doesn't see it);
+# Macrobenchmark measures its release build, the table goes into the run's summary. Not a gate:
+# main's ruleset doesn't require it (a path-filtered workflow), and an emulator on a shared runner
+# is a proxy for a phone, not one.
+name: Android start spike
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-startspike-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/android/startspike/**'
+      - 'crates/dev/core-android.sh'
+      - '.github/workflows/android-startspike.yml'
+  workflow_dispatch:
+    inputs:
+      modes:
+        description: Modes (comma-separated; Start.kt), empty for all
+        default: ''
+      iterations:
+        description: Cold starts per test
+        default: '10'
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODES: ${{ inputs.modes || '' }}
+      ITERATIONS: ${{ inputs.iterations || '10' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            crates
+            apps/android/startspike/jni
+          shared-key: android-native
+
+      # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
+      - name: Rust for Android
+        working-directory: crates
+        run: |
+          rustup target add x86_64-linux-android
+          cargo ndk --version 2>/dev/null | grep -q 4.1.2 || cargo install --locked cargo-ndk --version 4.1.2
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      # The emulator's ABI only.
+      - name: The native libraries
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native x86_64
+          # The spike's JNI library (mode jni500), into the same jniLibs
+          (cd apps/android/startspike/jni && ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" \
+            cargo ndk --platform 28 -t x86_64 -o "$GITHUB_WORKSPACE/out/native/jniLibs" build --locked --release)
+
+      - name: The APKs
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          apps/android/android/gradlew -p apps/android/startspike --no-daemon -q \
+            :app:assembleRelease :bench:assembleRelease -PensydoNative="$GITHUB_WORKSPACE/out/native"
+          cp apps/android/startspike/app/build/outputs/apk/release/app-release.apk out/app.apk
+          cp apps/android/startspike/bench/build/outputs/apk/release/bench-release.apk out/bench.apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm && echo "/dev/kvm is there"
+
+      # The emulator image is ~7 GB; the runner's Android SDK isn't needed any more.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: The emulator image
+        run: docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
+
+      - name: Cold starts
+        run: |
+          args=(-e iterations "$ITERATIONS")
+          [ -z "$MODES" ] || args+=(-e modes "$MODES")
+          docker run --rm --device /dev/kvm -v "$PWD:/repo" -w /repo ensydo-android-emu \
+            apps/android/startspike/run-bench.sh out/app.apk out/bench.apk out/bench "${args[@]}" || rc=$?
+          { echo "### Cold start of the native start spike (emulator)"; echo; cat out/bench/summary.md; } >> "$GITHUB_STEP_SUMMARY" || true
+          exit "${rc:-0}"
+
+      - name: The results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-startspike
+          path: out/bench
+          if-no-files-found: ignore

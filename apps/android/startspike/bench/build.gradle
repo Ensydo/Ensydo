@@ -1,0 +1,38 @@
+apply plugin: 'com.android.test'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+// Macrobenchmark of the spike's cold start (StartupBenchmark), against its release build.
+android {
+    namespace = 'com.ensydo.startspike.bench'
+    compileSdk = 36
+    defaultConfig {
+        minSdkVersion 28
+        targetSdkVersion 36
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    // The release variant measures the app's release build.
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+        }
+    }
+    targetProjectPath = ':app'
+    experimentalProperties['android.experimental.self-instrumenting'] = true
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+android.compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+}
+
+dependencies {
+    implementation 'androidx.benchmark:benchmark-macro-junit4:1.4.1'
+    implementation 'androidx.test.ext:junit:1.3.0'
+    implementation 'androidx.test:runner:1.7.0'
+    implementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+}

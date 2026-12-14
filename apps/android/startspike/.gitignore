@@ -1,0 +1,6 @@
+build/
+.gradle/
+app/build/
+bench/build/
+local.properties
+jni/target/
