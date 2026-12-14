@@ -18,9 +18,12 @@ use std::time::Duration;
 
 use deadpool_postgres::Pool;
 use ensydo_server::auth::{create_password_user, create_session, new_token};
+use ensydo_server::config::{FcmConfig, ServiceCredentials};
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
-use ensydo_server::push::wake::{Changed, Transport, WakeSend, WakeSender, WakeTarget, Waker};
+use ensydo_server::push::wake::{
+    Changed, FcmSender, Transport, WakeSend, WakeSender, WakeTarget, Waker,
+};
 use ensydo_server::push::{BoxFuture, PushError, Sent, Urgency, WebPush};
 use uuid::Uuid;
 
@@ -421,13 +424,24 @@ fn target(transport: Transport, endpoint: &str) -> WakeTarget {
     }
 }
 
+/// An FCM config whose key can't be read: wakes are skipped, the server starts (as TS does).
+fn bad_fcm() -> FcmConfig {
+    FcmConfig {
+        project_id: "ensydo-app".to_owned(),
+        credentials: ServiceCredentials {
+            client_email: "wake@ensydo-app.iam.gserviceaccount.test".to_owned(),
+            private_key: "not a key".to_owned(),
+        },
+    }
+}
+
 /// wake-senders.test.ts: never into our own network or over plain http, such a subscription is
 /// gone, and no request goes out (the VAPID key isn't even read: the pool has no database).
 #[tokio::test]
 async fn blocked_endpoints_are_gone() {
     let pool = db::connect("postgres://nobody@127.0.0.1:1/none").unwrap();
     let web = WebPush::new(pool, "mailto:admin@example.test").unwrap();
-    let sender = WakeSender::new(web, false);
+    let sender = WakeSender::new(web, None);
     for endpoint in [
         "http://ntfy.example.test/up",
         "https://127.0.0.1/up",
@@ -437,7 +451,7 @@ async fn blocked_endpoints_are_gone() {
         let t = target(Transport::UnifiedPush, endpoint);
         assert_eq!(sender.send(&t, Urgency::Normal).await.unwrap(), Sent::Gone);
     }
-    // FCM without the server's key: dropped. With it: not sent yet, and kept.
+    // FCM without the server's key: dropped. With one that can't be read: not sent, and kept.
     let fcm = target(Transport::Fcm, "fcm-token");
     assert_eq!(sender.send(&fcm, Urgency::High).await.unwrap(), Sent::Gone);
     let web = WebPush::new(
@@ -445,7 +459,7 @@ async fn blocked_endpoints_are_gone() {
         "mailto:admin@example.test",
     )
     .unwrap();
-    let sender = WakeSender::new(web, true);
+    let sender = WakeSender::new(web, Some(FcmSender::from_config(&bad_fcm())));
     assert_eq!(
         sender.send(&fcm, Urgency::High).await.unwrap(),
         Sent::Skipped

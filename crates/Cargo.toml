@@ -139,7 +139,10 @@ ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
 # payload encryption (`ecdh`, with `arithmetic` for the keys).
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdh", "ecdsa"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"] }
-rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
+# Also the service account's OAuth for FCM wakes (google_auth.rs, google-auth-library's RS256 JWT,
+# later Play billing): `encoding` reads its PEM key, `getrandom` blinds the signature. 0.10 has the
+# fix for RUSTSEC-2023-0071.
+rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15", "encoding", "getrandom"] }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 

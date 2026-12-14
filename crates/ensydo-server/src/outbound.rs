@@ -152,7 +152,7 @@ impl tower::Service<Name> for Resolver {
 }
 
 /// Why an outbound request failed.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum OutboundError {
     /// The host is (or resolves to) a blocked address.
     #[error("blocked address")]
