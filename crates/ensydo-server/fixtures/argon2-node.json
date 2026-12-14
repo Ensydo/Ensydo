@@ -1,0 +1,6 @@
+{
+  "about": "A login password's argon2id hash made by Node: await argon2.hash(password, { type: argon2.argon2id }) with argon2 0.45. src/passwords.rs' tests verify it, and that other doesn't match.",
+  "password": "test-password-1",
+  "other": "test-password-2",
+  "hash": "$argon2id$v=19$m=65536,t=3,p=4$s0ZFvuve+sPpwmXIHlLN2A$n6wEgqrJcoLZWfHhAHCcnKLNbfp2u9FRu5io/wbN1j8"
+}
