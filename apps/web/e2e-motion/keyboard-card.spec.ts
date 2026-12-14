@@ -124,6 +124,43 @@ const recordedFrames = (page: Page) =>
     return w.kbFrames_ as [number, number, number][];
   });
 
+
+/** DIAG: a timeline of the page's input and focus events */
+const recordEvents = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { kbLog_?: string[] };
+    if (w.kbLog_) return;
+    w.kbLog_ = [];
+    const t0 = performance.now();
+    const d = (t: EventTarget | null) =>
+      t instanceof Element
+        ? `${t.tagName}${t.getAttribute('data-testid') ? '#' + t.getAttribute('data-testid') : ''}${t.getAttribute('aria-hidden') ? '(hidden)' : ''}${t.hasAttribute('data-detail-title') ? '(title)' : ''}`
+        : String(t);
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout']) {
+      addEventListener(
+        type,
+        (e) => {
+          const at = Math.round(performance.now() - t0);
+          w.kbLog_!.push(`${at} ${type} ${d(e.target)} ua=${navigator.userActivation?.isActive}`);
+          setTimeout(() => {
+            if (e.defaultPrevented) w.kbLog_!.push(`${at} ${type} prevented`);
+          });
+        },
+        true,
+      );
+    }
+    let last = performance.now();
+    const lag = () => {
+      const now = performance.now();
+      if (now - last > 120) w.kbLog_!.push(`${Math.round(now - t0)} long frame ${Math.round(now - last)}`);
+      last = now;
+      requestAnimationFrame(lag);
+    };
+    requestAnimationFrame(lag);
+  });
+const eventLog = (page: Page) =>
+  page.evaluate(() => ((window as unknown as { kbLog_?: string[] }).kbLog_ ?? []).slice(-80).join('\n'));
+
 /** What the page knows about the keyboard, for failure messages */
 const why = (page: Page) =>
   page.evaluate(() => {
@@ -152,6 +189,8 @@ async function tapNew(page: Page, stage: Stage) {
   const g = await stage.gesture('new');
   if (g?.type !== 'tap') throw new Error(`no + to tap: ${JSON.stringify(g)}`);
   const cdp = await stage.cdp();
+  await recordEvents(page);
+  await page.evaluate(() => (window as unknown as { kbLog_: string[] }).kbLog_.push('--- tap'));
   const point = await fabAt(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -192,8 +231,10 @@ async function tapUntilKeyboard(
       .then(() => true)
       .catch(() => false);
     if (drawn) return;
-    if (i > 0) throw new Error(`the keyboard didn't show twice: ${await why(page)}`);
+    if (i > 0)
+      throw new Error(`the keyboard didn't show twice: ${await why(page)}\n${await eventLog(page)}`);
     console.log(`Android dropped the keyboard's show (mInputShown=${keyboardShown()}), once more`);
+    console.log(`DIAG ${await why(page)}\n${await eventLog(page)}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
