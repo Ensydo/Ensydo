@@ -3,12 +3,16 @@
 //! errors thrown as the core's own classes.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::future::Future;
 
 use ensydo_kernel::keys::KeyError;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
+
+/// A JS object as the kernel reads it.
+type Obj = serde_json::Map<String, serde_json::Value>;
 
 thread_local! {
     /// The core's error classes by name (`installErrors`).
@@ -161,4 +165,34 @@ pub fn error_with(name: &str, arg: &JsValue, fallback: &str) -> JsValue {
     class
         .and_then(|class| js_sys::Reflect::construct(&class, &js_sys::Array::of1(arg)).ok())
         .unwrap_or_else(|| js_sys::Error::new(fallback).into())
+}
+
+/// The items of a JS array (or anything iterable); `undefined` is none.
+pub fn items(value: &JsValue) -> Result<Vec<JsValue>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(Vec::new());
+    }
+    match js_sys::try_iter(value)? {
+        Some(it) => it.collect(),
+        None => Err(js_sys::TypeError::new("not iterable").into()),
+    }
+}
+
+/// A JS object as the kernel reads it (anything else as an empty object).
+pub fn obj(value: &JsValue) -> Result<Obj, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(Obj::new());
+    }
+    Ok(match json_in(value)? {
+        serde_json::Value::Object(m) => m,
+        _ => Obj::new(),
+    })
+}
+
+/// The host's `a.localeCompare(b)`.
+#[must_use]
+pub fn collate(a: &str, b: &str) -> Ordering {
+    js_sys::JsString::from(a)
+        .locale_compare(b, &js_sys::Array::new(), &js_sys::Object::new())
+        .cmp(&0)
 }

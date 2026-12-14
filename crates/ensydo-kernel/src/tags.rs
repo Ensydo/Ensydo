@@ -1,0 +1,367 @@
+//! `tags.ts` (and `tasks.ts` `tagKey`): nested tags are a naming convention ("work/meeting" is
+//! inside "work"), the tree derived from the names in use. Sorting by name is the host's
+//! collation (`localeCompare`), handed in as `collate`.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::quickadd::text::{is_space, trim};
+
+/// `schema.ts` `MAX_TAG_LENGTH`, in UTF-16 code units
+pub const MAX_TAG_LENGTH: usize = 64;
+
+/// The host's `a.localeCompare(b)`.
+pub type Collate<'a> = &'a dyn Fn(&str, &str) -> Ordering;
+
+/// `tasks.ts` `tagKey`: tags as they're compared, "#Work" and "work" the same
+/// (`normalize('NFC').toLowerCase()`).
+#[must_use]
+pub fn tag_key(tag: &str) -> String {
+    tag.nfc().collect::<String>().to_lowercase()
+}
+
+/// The byte offset of the last `/`, as `lastIndexOf('/')`.
+fn last_slash(tag: &str) -> Option<usize> {
+    tag.rfind('/')
+}
+
+/// `parentTag`: "work/meeting/a" → "work/meeting"; none for a top-level tag (or one that starts
+/// with its only "/").
+#[must_use]
+pub fn parent_tag(tag: &str) -> Option<&str> {
+    last_slash(tag)
+        .filter(|&at| at > 0)
+        .and_then(|at| tag.get(..at))
+}
+
+/// `tagLabel`: the last part ("work/meeting" → "meeting").
+#[must_use]
+pub fn tag_label(tag: &str) -> &str {
+    last_slash(tag).map_or(tag, |at| tag.get(at + 1..).unwrap_or_default())
+}
+
+/// `tagWithin`: the tag is `parent` or inside it (any depth), in any spelling.
+#[must_use]
+pub fn tag_within(tag: &str, parent: &str) -> bool {
+    let key = tag_key(tag);
+    let base = tag_key(parent);
+    key == base
+        || key
+            .strip_prefix(&base)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// `hasTagWithin`: the tags include `tag` or one inside it.
+#[must_use]
+pub fn has_tag_within(tags: &[String], tag: &str) -> bool {
+    tags.iter().any(|t| tag_within(t, tag))
+}
+
+/// `matchesTagFilter`: every chosen tag (or one inside it) is there.
+#[must_use]
+pub fn matches_tag_filter(tags: &[String], chosen: &[String]) -> bool {
+    chosen.iter().all(|c| has_tag_within(tags, c))
+}
+
+/// The first `n` UTF-16 code units of `s` (`slice(0, n)`). A pair cut in half is dropped: JS
+/// keeps its lone first half, which a Rust string can't hold (on purpose, not U+FFFD in its place).
+fn first_units(s: &str, n: usize) -> String {
+    let mut units: Vec<u16> = s.encode_utf16().take(n).collect();
+    if units.last().is_some_and(|u| (0xD800..0xDC00).contains(u)) {
+        units.pop();
+    }
+    String::from_utf16_lossy(&units)
+}
+
+/// `cleanTagName`: what's typed as a tag name, made valid (no "#", empty parts or spaces around
+/// the slashes, at most 64 characters); empty if nothing is left.
+#[must_use]
+pub fn clean_tag_name(input: &str) -> String {
+    // `/^\s*#+/`
+    let rest = input.trim_start_matches(is_space);
+    let rest = if rest.starts_with('#') {
+        rest.trim_start_matches('#')
+    } else {
+        input
+    };
+    let joined = rest
+        .split('/')
+        .map(trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("/");
+    first_units(&joined, MAX_TAG_LENGTH)
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+/// `renameTags`: the tags after `from` (and everything inside it) is renamed `to`; tags that
+/// become the same are merged (the first stays). `None` if nothing changes.
+#[must_use]
+pub fn rename_tags(tags: &[String], from: &str, to: &str) -> Option<Vec<String>> {
+    let key = tag_key(from);
+    let base: Vec<&str> = key.split('/').collect();
+    let mut changed = false;
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for tag in tags {
+        let parts: Vec<&str> = tag.split('/').collect();
+        let mut next = tag.clone();
+        if let Some(head) = parts.get(..base.len())
+            && head.iter().zip(&base).all(|(part, b)| tag_key(part) == *b)
+        {
+            let mut all = vec![to];
+            all.extend(parts.iter().skip(base.len()));
+            next = all.join("/");
+        }
+        if next != *tag {
+            changed = true;
+        }
+        if !seen.insert(tag_key(&next)) {
+            changed = true;
+            continue;
+        }
+        out.push(next);
+    }
+    changed.then_some(out)
+}
+
+/// `renameColors`: the colours picked (by tag key) after a rename. Those of the tag and the tags
+/// inside it move to the new names; a colour the new name has already is kept.
+#[must_use]
+pub fn rename_colors(colors: &Map<String, Value>, from: &str, to: &str) -> Map<String, Value> {
+    let base = tag_key(from);
+    let target = tag_key(to);
+    let mut out = Map::new();
+    let mut moved = Map::new();
+    for (key, color) in colors {
+        if *key == base {
+            moved.insert(target.clone(), color.clone());
+        } else if let Some(rest) = key.strip_prefix(&base).filter(|r| r.starts_with('/')) {
+            moved.insert(format!("{target}{rest}"), color.clone());
+        } else {
+            out.insert(key.clone(), color.clone());
+        }
+    }
+    // `{ ...moved, ...out }`
+    for (k, v) in out {
+        moved.insert(k, v);
+    }
+    crate::js::js_order(&mut moved);
+    moved
+}
+
+/// `TagNode`: a tag in the tree.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TagNode {
+    /// The whole name, in the spelling found first
+    pub tag: String,
+    /// Its last part
+    pub label: String,
+    /// 0 at the top
+    pub depth: u32,
+    /// Open tasks with exactly this tag
+    pub own: f64,
+    /// Open tasks with this tag or one inside it
+    pub open: f64,
+    /// Nobody uses this tag itself; it's only the parent of those that are used
+    pub implied: bool,
+    /// The tags right inside it
+    pub children: Vec<TagNode>,
+}
+
+/// `buildTagTree`: the tags in use (`(tag, open)`) as a tree, by name; a nested tag without its
+/// parent in use gets it implied.
+#[must_use]
+pub fn build_tag_tree(tags: &[(String, f64)], collate: Collate<'_>) -> Vec<TagNode> {
+    // Nodes in an arena, by key; children as indexes, in the order they were added.
+    struct Node {
+        tag: String,
+        depth: u32,
+        own: f64,
+        implied: bool,
+        children: Vec<usize>,
+    }
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
+    let mut roots: Vec<usize> = Vec::new();
+    fn node(
+        tag: &str,
+        nodes: &mut Vec<Node>,
+        by_key: &mut BTreeMap<String, usize>,
+        roots: &mut Vec<usize>,
+    ) -> usize {
+        let key = tag_key(tag);
+        if let Some(&n) = by_key.get(&key) {
+            return n;
+        }
+        let parent = parent_tag(tag).map(|p| node(p, nodes, by_key, roots));
+        let depth = parent.and_then(|p| nodes.get(p)).map_or(0, |p| p.depth + 1);
+        let n = nodes.len();
+        nodes.push(Node {
+            tag: tag.to_owned(),
+            depth,
+            own: 0.0,
+            implied: true,
+            children: Vec::new(),
+        });
+        by_key.insert(key, n);
+        match parent.and_then(|p| nodes.get_mut(p)) {
+            Some(p) => p.children.push(n),
+            None => roots.push(n),
+        }
+        n
+    }
+    for (tag, open) in tags {
+        let n = node(tag, &mut nodes, &mut by_key, &mut roots);
+        if let Some(n) = nodes.get_mut(n) {
+            if n.implied {
+                n.tag.clone_from(tag);
+                n.implied = false;
+            }
+            n.own = *open;
+        }
+    }
+    fn build(ids: &[usize], nodes: &[Node], collate: Collate<'_>) -> Vec<TagNode> {
+        let mut out: Vec<TagNode> = ids
+            .iter()
+            .filter_map(|&i| nodes.get(i))
+            .map(|n| {
+                let children = build(&n.children, nodes, collate);
+                TagNode {
+                    tag: n.tag.clone(),
+                    label: tag_label(&n.tag).to_owned(),
+                    depth: n.depth,
+                    own: n.own,
+                    open: n.own + children.iter().map(|c| c.open).sum::<f64>(),
+                    implied: n.implied,
+                    children,
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| collate(&a.label, &b.label));
+        out
+    }
+    build(&roots, &nodes, collate)
+}
+
+/// `visibleTagRows`: the tree as rows in reading order, without what's inside a folded tag (by
+/// key). Over the host's own nodes: `tag` and `children` read one.
+pub fn visible_tag_rows<N: Clone>(
+    roots: &[N],
+    folded: &dyn Fn(&str) -> bool,
+    tag: &dyn Fn(&N) -> String,
+    children: &dyn Fn(&N) -> Vec<N>,
+) -> Vec<N> {
+    fn walk<N: Clone>(
+        list: &[N],
+        rows: &mut Vec<N>,
+        folded: &dyn Fn(&str) -> bool,
+        tag: &dyn Fn(&N) -> String,
+        children: &dyn Fn(&N) -> Vec<N>,
+    ) {
+        for n in list {
+            rows.push(n.clone());
+            if !folded(&tag_key(&tag(n))) {
+                walk(&children(n), rows, folded, tag, children);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    walk(roots, &mut rows, folded, tag, children);
+    rows
+}
+
+/// `filterTags`: the chips for a filter bar, `(tag, count)`: the tags on the tasks with how many
+/// of the tasks each covers (a parent counts its children's), by name.
+#[must_use]
+pub fn filter_tags(task_tags: &[Vec<String>], collate: Collate<'_>) -> Vec<(String, f64)> {
+    let mut found: Vec<(String, f64)> = Vec::new();
+    let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
+    for tags in task_tags {
+        let mut keys = BTreeSet::new();
+        for tag in tags {
+            let mut at = Some(tag.as_str()).filter(|t| !t.is_empty());
+            while let Some(t) = at {
+                let key = tag_key(t);
+                if keys.insert(key.clone()) {
+                    let i = *by_key.entry(key).or_insert_with(|| {
+                        found.push((t.to_owned(), 0.0));
+                        found.len() - 1
+                    });
+                    if let Some(e) = found.get_mut(i) {
+                        e.1 += 1.0;
+                    }
+                }
+                at = parent_tag(t);
+            }
+        }
+    }
+    found.sort_by(|a, b| collate(&a.0, &b.0));
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|&x| x.to_owned()).collect()
+    }
+
+    #[test]
+    fn a_pair_cut_at_the_limit_is_dropped() {
+        let long = format!("{}\u{1F600}", "a".repeat(63));
+        assert_eq!(clean_tag_name(&long), "a".repeat(63));
+    }
+
+    #[test]
+    fn names() {
+        assert_eq!(tag_key("#Work"), "#work");
+        assert_eq!(tag_key("Cafe\u{301}"), "café");
+        assert_eq!(parent_tag("work/meeting/a"), Some("work/meeting"));
+        assert_eq!(parent_tag("/a"), None);
+        assert_eq!(tag_label("work/meeting"), "meeting");
+        assert!(tag_within("Work/Meeting", "work"));
+        assert!(!tag_within("workshop", "work"));
+        assert_eq!(clean_tag_name("  ##work / meeting// "), "work/meeting");
+        assert_eq!(clean_tag_name("a#b"), "a#b");
+        assert_eq!(clean_tag_name(&"x".repeat(70)).len(), 64);
+        assert_eq!(
+            rename_tags(&s(&["Work/a", "home", "work"]), "work", "job"),
+            Some(s(&["job/a", "home", "job"]))
+        );
+        assert_eq!(rename_tags(&s(&["home"]), "work", "job"), None);
+        assert_eq!(
+            rename_tags(&s(&["job", "work"]), "work", "job"),
+            Some(s(&["job"]))
+        );
+        let colors = json!({"home": "red", "work/a": "blue", "work": "green"});
+        let out = rename_colors(colors.as_object().unwrap_or(&Map::new()), "work", "job");
+        assert_eq!(
+            Value::Object(out),
+            json!({"job/a": "blue", "job": "green", "home": "red"})
+        );
+    }
+
+    #[test]
+    fn trees() {
+        let cmp = |a: &str, b: &str| a.cmp(b);
+        let tree = build_tag_tree(&[("b/x".into(), 2.0), ("a".into(), 1.0)], &cmp);
+        assert_eq!(tree.len(), 2);
+        assert_eq!(tree.first().map(|n| n.tag.as_str()), Some("a"));
+        let b = tree.get(1).cloned();
+        assert_eq!(b.as_ref().map(|n| (n.implied, n.open)), Some((true, 2.0)));
+        let chips = filter_tags(&[s(&["w/m", "w"]), s(&["w/x"])], &cmp);
+        assert_eq!(
+            chips,
+            vec![("w".into(), 2.0), ("w/m".into(), 1.0), ("w/x".into(), 1.0)]
+        );
+    }
+}

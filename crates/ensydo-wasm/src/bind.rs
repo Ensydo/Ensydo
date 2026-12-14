@@ -2,6 +2,7 @@
 //! shim"), so the slices that port different modules don't touch the same lines.
 
 mod cold_path;
+mod dates;
 mod encoding;
 mod file_types;
 mod habits;
@@ -10,8 +11,10 @@ mod ids;
 mod keys;
 mod legacy_labels;
 mod links;
+mod r#match;
 mod merge;
 mod moved;
+mod order;
 mod quickadd;
 mod record_crypto;
 mod rekey;
@@ -20,5 +23,6 @@ mod repo;
 mod routines;
 mod schema;
 mod sync;
+mod tags;
 mod task_tree;
 mod view;

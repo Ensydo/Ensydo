@@ -1,6 +1,12 @@
 //! Calendar dates as days since 1970-01-01 (UTC midnights), the arithmetic `repeat.ts`,
 //! `habits.ts` and `routines.ts` do with `Date.UTC` and `toISOString`, with no zone in it. The
-//! host's zone is [`crate::zone`]'s.
+//! host's zone is [`crate::zone`]'s. Also `dates.ts`: `addDays`, `isOverdue` and `compareDue`.
+
+use std::cmp::Ordering;
+
+use serde_json::{Map, Value};
+
+use crate::js::{cmp_utf16, number, number_to_string};
 
 /// Days since 1970-01-01 of a proleptic Gregorian date; `month` and `day` may run over, as
 /// `Date.UTC`'s do.
@@ -56,9 +62,137 @@ pub fn utc_weekday(days: i64) -> i64 {
     (days + 4).rem_euclid(7)
 }
 
+/// `dates.ts` `localDate` of a date's parts: the year as JS's `String()`, month and day padded to
+/// two digits.
+#[must_use]
+pub fn local_date_of(year: f64, month: f64, day: f64) -> String {
+    let pad = |n: f64| {
+        let s = number_to_string(n);
+        if s.encode_utf16().count() < 2 {
+            format!("0{s}")
+        } else {
+            s
+        }
+    };
+    format!("{}-{}-{}", number_to_string(year), pad(month), pad(day))
+}
+
+/// JS's `Date`'s range: ±100,000,000 days from 1970.
+const MAX_DAYS: f64 = 100_000_000.0;
+
+/// `dates.ts` `addDays`: `localDate(new Date(y, m - 1, d + days))` of the date's parts (as
+/// `Number` reads them). A local date has no zone in it: midnight moved by a gap stays on its day.
+/// `NaN-NaN-NaN` for what JS can't read, years 0–99 as 1900–1999 (as `new Date(y, …)` takes them).
+#[must_use]
+pub fn add_days(date: &str, days: f64) -> String {
+    let mut parts = date.split('-').map(number);
+    let mut part = || parts.next().unwrap_or(f64::NAN);
+    let (y, m, d) = (part(), part(), part());
+    let all = [y, m, d, days];
+    if all.iter().any(|n| !n.is_finite()) {
+        return "NaN-NaN-NaN".into();
+    }
+    // As `new Date(y, m - 1, d + days)`: the month and the day are summed first, then truncated.
+    let [y, m, d] = [y, m - 1.0, d + days].map(f64::trunc);
+    let y = if (0.0..=99.0).contains(&y) {
+        y + 1900.0
+    } else {
+        y
+    };
+    let whole = |n: f64| {
+        // Ranges checked: well inside i64.
+        #[expect(clippy::cast_possible_truncation, reason = "a whole number in range")]
+        let i = n as i64;
+        i
+    };
+    if [y, m, d].iter().any(|n| n.abs() > MAX_DAYS * 2.0) {
+        return "NaN-NaN-NaN".into();
+    }
+    let n = days_from_civil(whole(y), whole(m) + 1, whole(d));
+    #[expect(clippy::cast_precision_loss, reason = "days in JS's range")]
+    if (n as f64).abs() > MAX_DAYS {
+        return "NaN-NaN-NaN".into();
+    }
+    let (y, m, d) = civil_from_days(n);
+    #[expect(clippy::cast_precision_loss, reason = "a date's parts")]
+    local_date_of(y as f64, m as f64, d as f64)
+}
+
+/// A field of a JSON object as a string (`None` when it's missing or not a string).
+fn text<'a>(o: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    o.get(key).and_then(Value::as_str)
+}
+
+/// `dates.ts` `isOverdue`: an earlier day, or today at a time that has passed. `today` and
+/// `minutes` (since local midnight) are the host's now.
+#[must_use]
+pub fn is_overdue(due: &Map<String, Value>, today: &str, minutes: f64) -> bool {
+    let date = text(due, "date");
+    if date != Some(today) {
+        return date.is_some_and(|d| cmp_utf16(d, today) == Ordering::Less);
+    }
+    let Some(time) = text(due, "time").filter(|t| !t.is_empty()) else {
+        return false;
+    };
+    let mut hm = time.split(':').map(number);
+    let h = hm.next().unwrap_or(f64::NAN);
+    let m = hm.next().unwrap_or(f64::NAN);
+    minutes > h * 60.0 + m
+}
+
+/// `dates.ts` `compareDue`: by date, then time (all-day first); `None` (`null`) last.
+#[must_use]
+pub fn compare_due(a: Option<&Map<String, Value>>, b: Option<&Map<String, Value>>) -> Ordering {
+    let (Some(a), Some(b)) = (a, b) else {
+        return match (a, b) {
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            _ => Ordering::Equal,
+        };
+    };
+    let (da, db) = (text(a, "date"), text(b, "date"));
+    if da != db {
+        // `a.date < b.date ? -1 : 1`
+        let less = matches!((da, db), (Some(x), Some(y)) if cmp_utf16(x, y) == Ordering::Less);
+        return if less {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
+    }
+    cmp_utf16(
+        text(a, "time").unwrap_or_default(),
+        text(b, "time").unwrap_or_default(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn as_dates_ts() {
+        assert_eq!(add_days("2026-10-19", 13.0), "2026-11-01");
+        assert_eq!(add_days("2026-03-01", -1.0), "2026-02-28");
+        assert_eq!(add_days("2026-12-31", 1.0), "2027-01-01");
+        assert_eq!(add_days("0050-01-01", 0.0), "1950-01-01");
+        assert_eq!(add_days("x", 1.0), "NaN-NaN-NaN");
+        // The day and the days are summed before truncating, as `new Date(y, m - 1, d + days)`.
+        assert_eq!(add_days("2026-03-01", -0.5), "2026-02-28");
+        assert_eq!(add_days("2026-0.5-01", 0.0), "2026-01-01");
+        let due = |v: Value| v.as_object().cloned().unwrap_or_default();
+        let at9 = due(json!({"date": "2026-10-19", "time": "09:00"}));
+        assert!(!is_overdue(&at9, "2026-10-19", 9.0 * 60.0));
+        assert!(is_overdue(&at9, "2026-10-19", 9.0 * 60.0 + 1.0));
+        assert!(is_overdue(&at9, "2026-10-20", 0.0));
+        let all_day = due(json!({"date": "2026-10-19", "time": null}));
+        assert!(!is_overdue(&all_day, "2026-10-19", 1439.0));
+        assert_eq!(compare_due(Some(&all_day), Some(&at9)), Ordering::Less);
+        assert_eq!(compare_due(None, Some(&at9)), Ordering::Greater);
+        assert_eq!(compare_due(None, None), Ordering::Equal);
+    }
 
     #[test]
     fn days_round_trip() {
