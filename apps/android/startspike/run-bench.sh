@@ -37,6 +37,9 @@ echo "--- $(adb shell getprop ro.product.model | tr -d '\r'), Android $(adb shel
 adb install -r "$APP" >/dev/null
 adb install -r "$BENCH" >/dev/null
 DEV=/sdcard/Android/media/com.ensydo.startspike.bench
+# Every start's line (Start.report) kept to the end
+adb logcat -G 16M
+adb logcat -c
 adb shell rm -rf "$DEV"
 set +e
 adb shell am instrument -w -r \
@@ -49,6 +52,6 @@ adb logcat -d -s StartSpike:I > "$OUT/logcat.txt" || true
 adb pull "$DEV" "$OUT/device" >/dev/null || true
 json=$(find "$OUT/device" -name '*benchmarkData.json' | head -1)
 [ -n "$json" ] || { echo "no results; the instrumentation's end:"; tail -40 "$OUT/instrument.txt"; exit 1; }
-node "$HERE/summary.mjs" "$json" | tee "$OUT/summary.md"
+node "$HERE/summary.mjs" "$json" "$OUT/logcat.txt" | tee "$OUT/summary.md"
 grep -q 'FAILURES' "$OUT/instrument.txt" && { echo "some benchmarks failed"; exit 1; }
 exit 0

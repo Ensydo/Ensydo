@@ -34,15 +34,17 @@ class StartupBenchmark(private val mode: String, private val compilation: String
         startupMode = StartupMode.COLD,
         setupBlock = {
             // The account (once per install) and the mode; the seeding app is killed before the start.
-            device.executeShellCommand("logcat -c")
+            // (The log isn't cleared: run-bench.sh reads every start's times from it.)
+            fun seeded() = Regex("\\bseeded\\b").findAll(device.executeShellCommand("logcat -d -s StartSpike:I")).count()
+            val before = seeded()
             device.executeShellCommand("am start -W -n $PKG/.SeedActivity --es mode $mode")
-            var log = ""
+            var done = false
             for (i in 0 until 600) {
-                log = device.executeShellCommand("logcat -d -s StartSpike:I")
-                if ("seeded" in log || "seeding failed" in log) break
+                done = seeded() > before
+                if (done) break
                 Thread.sleep(500)
             }
-            check("seeded" in log) { "the account wasn't seeded: $log" }
+            check(done) { "the account wasn't seeded (or seeding failed: logcat -s StartSpike)" }
             pressHome()
         },
     ) {

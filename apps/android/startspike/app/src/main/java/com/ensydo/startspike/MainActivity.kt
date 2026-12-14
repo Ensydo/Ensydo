@@ -38,6 +38,9 @@ class MainActivity : ComponentActivity() {
 
     override fun reportFullyDrawn() {
         super.reportFullyDrawn()
+        // A frame after the report, which Macrobenchmark's TTFD looks for (a start whose list
+        // was composed in its first frame draws none of its own otherwise).
+        window.decorView.postInvalidate()
         Start.mark("drawn")
         Start.report()
     }
