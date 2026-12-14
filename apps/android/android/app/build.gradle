@@ -65,7 +65,23 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            buildConfigField "boolean", "START_BENCH", "false"
         }
+        debug {
+            buildConfigField "boolean", "START_BENCH", "false"
+        }
+        // The release build as it ships (R8, not debuggable), measurable on the emulator: signed
+        // with the debug key, plain HTTP to localhost (src/bench) and an inspectable WebView, so
+        // test/start-bench.ts reads its start's marks (MAUZHD3D, android-start.yml). Never shipped.
+        bench {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            buildConfigField "boolean", "START_BENCH", "true"
+        }
+    }
+    buildFeatures {
+        buildConfig true
     }
 }
 

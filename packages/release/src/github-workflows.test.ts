@@ -137,8 +137,9 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, the nightlies, Rust, the API suite', () => {
+  it('are there: CI, the Android unit tests and start, the nightlies, Rust, the API suite', () => {
     expect(files.sort()).toEqual([
+      'android-start.yml',
       'android-unit.yml',
       'api.yml',
       'ci.yml',

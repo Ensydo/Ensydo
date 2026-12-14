@@ -38,6 +38,9 @@ class MainActivity : BridgeActivity() {
         registerPlugin(AttachPickerPlugin::class.java)
         registerPlugin(PredictiveBackPlugin::class.java)
         super.onCreate(savedInstanceState)
+        // The bench build (build.gradle): its start's marks are read through DevTools. Capacitor
+        // turned debugging off for a release-like build just above.
+        if (BuildConfig.START_BENCH) WebView.setWebContentsDebuggingEnabled(true)
         val until = SystemClock.uptimeMillis() + SPLASH_MAX_MS
         var drawn = false
         bridge.addWebViewListener(object : WebViewListener() {

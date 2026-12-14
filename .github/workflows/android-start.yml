@@ -1,0 +1,126 @@
+# How fast the Android app's release build starts cold to its first tasks, on the emulator
+# (MAUZHD3D): the bench build (apps/android/android/app/build.gradle `bench`: the release build,
+# R8 and not debuggable, signed with the debug key, its WebView inspectable) against an e2e server,
+# measured by apps/android/test/start-bench.ts (the `app start` span's marks and the native part
+# before the navigation; apps/android/scripts/start-bench-emu.sh). The table goes into the run's
+# summary. Not a required check: main's ruleset doesn't require it (a path-filtered workflow).
+name: Android start
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-start-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/android/android/app/build.gradle'
+      - 'apps/android/android/app/src/main/java/com/ensydo/app/MainActivity.kt'
+      - 'apps/android/android/app/src/main/java/com/ensydo/app/Vault.kt'
+      - 'apps/android/android/app/src/main/java/com/ensydo/app/NativePlugin.kt'
+      - 'apps/android/android/app/src/bench/**'
+      - 'apps/android/test/start-bench.ts'
+      - 'apps/android/scripts/start-bench-emu.sh'
+      - '.github/workflows/android-start.yml'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Cold starts (start-bench.ts --runs)
+        default: '15'
+      records:
+        description: Tasks besides the 25 (start-bench.ts --records)
+        default: '0'
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: ensydo
+          POSTGRES_DB: ensydo
+        ports:
+          - 55432:5432
+        options: --tmpfs /var/lib/postgresql/data
+    env:
+      RUNS: ${{ inputs.runs || '15' }}
+      RECORDS: ${{ inputs.records || '0' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-android-start-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-android-start-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The web app pointed at the e2e server start-bench.ts starts (TEST_INSTANCE 8: port 8870),
+      # reached through `adb reverse`; the e2e server serves the same build.
+      - name: The bench APK
+        env:
+          VITE_DEFAULT_SERVER: http://localhost:8870
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          pnpm -C apps/web build
+          pnpm -C apps/android exec cap sync android
+          cd apps/android/android
+          ./gradlew --no-daemon -q assemblePlayBench
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp app/build/outputs/apk/play/bench/app-play-bench.apk "$GITHUB_WORKSPACE/out/bench.apk"
+          echo "APK: $(stat -c %s "$GITHUB_WORKSPACE/out/bench.apk") bytes"
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm && echo "/dev/kvm is there"
+
+      # The emulator image is ~7 GB; the runner's Android SDK isn't needed any more.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: The emulator image
+        run: docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
+
+      # In the emulator image, on the runner's network (Postgres on 55432), the repo as installed.
+      - name: Cold start
+        run: |
+          docker run --rm --device /dev/kvm --network host -v "$PWD:/repo" -w /repo \
+            -e SUMMARY=/repo/out/summary.md -e CI=1 \
+            -e TEST_ADMIN_DATABASE_URL=postgres://ensydo:ensydo@127.0.0.1:55432/ensydo \
+            ensydo-android-emu bash -c 'corepack enable && apps/android/scripts/start-bench-emu.sh out/bench.apk --runs "$0" --records "$1" --out out/runs.json' "$RUNS" "$RECORDS"
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The runs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-start
+          path: out/runs.json
+          if-no-files-found: ignore

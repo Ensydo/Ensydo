@@ -314,6 +314,9 @@ cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c d
 - **What's left:** each start restyles the whole page (several thousand elements) two or three
   times before painted. Whoever reads layout first pays it, so moving one reader moves the cost.
 
+The Android release build's cold start on the emulator, step by step: `.github/workflows/android-start.yml`
+(the `bench` build, `apps/android/test/start-bench.ts`; apps/android/README.md).
+
 The start's size is held by the start budget (`apps/web/start-budget.json`, `dev/start-budget.ts`,
 enforced in the image build).
 
