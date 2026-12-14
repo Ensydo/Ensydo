@@ -502,3 +502,140 @@ with_db!(billing_isnt_served_yet, async |url: String| {
         .unwrap();
     assert!(refused.contains("BILLING"), "{refused}");
 });
+
+with_db!(two_step_sign_in, async |url: String| {
+    use ensydo_server::two_step::{now_ms, step_of, totp_at};
+    let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+    let email = "two@example.com";
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let auth = [("cookie", cookie_of(&a.headers))];
+    let get = |path: &'static str| w.call("GET", path, None, &auth);
+    let post = |path: &'static str, body: Value| w.call("POST", path, Some(body), &auth);
+
+    let a = get("/api/two-step").await;
+    assert_eq!(a.body, r#"{"on":false,"since":null,"backupCodes":0}"#);
+    let a = post("/api/two-step/setup", json!({})).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let setup = a.json();
+    let uri = setup["uri"].as_str().unwrap();
+    assert!(uri.starts_with("otpauth://totp/Ensydo%20(app.test)%3Atwo%40example.com?secret="));
+    // The secret back from base32, to compute the app's codes.
+    let b32 = setup["secret"].as_str().unwrap();
+    let mut secret = Vec::new();
+    let (mut bits, mut value) = (0u32, 0u32);
+    for c in b32.bytes() {
+        let v = u32::try_from(
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+                .iter()
+                .position(|&x| x == c)
+                .unwrap(),
+        )
+        .unwrap();
+        value = (value << 5) | v;
+        bits += 5;
+        if bits >= 8 {
+            secret.push(u8::try_from((value >> (bits - 8)) & 0xff).unwrap());
+            bits -= 8;
+        }
+    }
+    assert_eq!(secret.len(), 20);
+    let now = step_of(now_ms());
+    let a = post("/api/two-step/confirm", json!({ "code": "000000x" })).await;
+    assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
+    let a = post(
+        "/api/two-step/confirm",
+        json!({ "code": totp_at(&secret, now) }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let codes: Vec<String> = serde_json::from_value(a.json()["codes"].clone()).unwrap();
+    assert_eq!(codes.len(), 10);
+    let a = post("/api/two-step/setup", json!({})).await;
+    assert_eq!(a.body, r#"{"error":"already_on"}"#);
+    let mails = w.mails_to(email, 1).await;
+    assert_eq!(mails.len(), 1, "the notice that it's on");
+
+    // The password alone gives the second step's token, no session.
+    let login = json!({ "email": email, "password": PASSWORD });
+    let a = w.post("/api/auth/password/login", login.clone()).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert!(a.headers.get("set-cookie").is_none());
+    let challenge = a.json()["twoStep"].as_str().unwrap().to_owned();
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": "123 456" }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
+    // The step the setup used doesn't count again; the next one does.
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": totp_at(&secret, now + 1), "app": true }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert!(a.json()["token"].as_str().is_some());
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": totp_at(&secret, now + 1) }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"expired"}"#);
+
+    // A backup code, once, with how many are left.
+    let a = w.post("/api/auth/password/login", login.clone()).await;
+    let challenge = a.json()["twoStep"].as_str().unwrap().to_owned();
+    let backup = codes[0].to_uppercase();
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": backup }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert_eq!(a.json()["backupLeft"], 9);
+    assert!(a.headers.get("set-cookie").is_some());
+    let a = w.post("/api/auth/password/login", login.clone()).await;
+    let challenge = a.json()["twoStep"].as_str().unwrap().to_owned();
+    for _ in 0..5 {
+        let a = w
+            .post(
+                "/api/auth/two-step",
+                json!({ "challenge": challenge, "code": backup }),
+            )
+            .await;
+        assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
+    }
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": codes[1] }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"expired"}"#, "five tries per login");
+
+    let a = post("/api/two-step/backup-codes", json!({})).await;
+    assert_eq!(a.json()["codes"].as_array().unwrap().len(), 10);
+    let a = w
+        .call("DELETE", "/api/two-step", Some(json!({})), &auth)
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        w.mails_to(email, 2).await.len(),
+        2,
+        "the notice that it's off"
+    );
+    let a = post("/api/two-step/backup-codes", json!({})).await;
+    assert_eq!(a.body, r#"{"error":"not_on"}"#);
+    let a = w.post("/api/auth/password/login", login).await;
+    assert!(a.headers.get("set-cookie").is_some());
+});
