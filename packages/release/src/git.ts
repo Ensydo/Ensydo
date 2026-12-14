@@ -53,22 +53,63 @@ export class Git {
     }
   }
 
+  /** The version tags (`v1.2.3`), newest version first. */
+  tags(): string[] {
+    return this.run('tag', '-l', 'v[0-9]*', '--sort=-v:refname')
+      .split('\n')
+      .filter((t) => t);
+  }
+
   /** The newest version tag (`v1.2.3`) by version, or '' for none. */
   latestTag(): string {
-    return this.run('tag', '-l', 'v[0-9]*', '--sort=-v:refname').split('\n')[0] ?? '';
+    return this.tags()[0] ?? '';
   }
 
   tagExists(tag: string): boolean {
     return this.commit(`refs/tags/${tag}`) !== null;
   }
 
-  /** The version tag before a commit (not counting a tag on the commit itself), or ''. */
-  tagBefore(sha: string): string {
+  /**
+   * The commit in `rev`'s history that stands for `tag`: the tag's own commit when `rev` contains
+   * it, else the one that took its place when main was rewritten under it (a force-push that kept
+   * the content, as for v0.693.1, Op7XHxGW): the first-parent commit after the two histories part
+   * with the same tree, author date and subject. null when there's none.
+   */
+  standIn(tag: string, rev: string): string | null {
+    const sha = this.commit(tag);
+    if (!sha || !this.commit(rev)) return null;
+    if (this.isAncestor(sha, rev)) return sha;
+    let base = '';
     try {
-      return this.run('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', `${sha}^`);
+      base = this.run('merge-base', sha, rev);
     } catch {
-      return '';
+      // unrelated histories: look through all of rev's
     }
+    const want = this.run('log', '-1', '--format=%T %at %s', sha);
+    const hit = this.run(
+      'log',
+      '--first-parent',
+      '--format=%H %T %at %s',
+      base ? `${base}..${rev}` : rev,
+    )
+      .split('\n')
+      .find((l) => l.slice(l.indexOf(' ') + 1) === want);
+    return hit ? hit.slice(0, hit.indexOf(' ')) : null;
+  }
+
+  /**
+   * The release before `sha` (not a tag on `sha` itself) and the commit in `sha`'s history its
+   * notes end with (its stand-in, standIn), or nulls for none: the newest version whose tag
+   * stands somewhere in `sha`'s history.
+   */
+  releaseBefore(sha: string): { tag: string; from: string } | null {
+    const self = this.commit(sha);
+    for (const tag of this.tags()) {
+      if (this.commit(tag) === self) continue;
+      const from = this.standIn(tag, sha);
+      if (from && from !== self) return { tag, from };
+    }
+    return null;
   }
 
   /** The commits after `from` ('' for the start) up to `to`, oldest first. */

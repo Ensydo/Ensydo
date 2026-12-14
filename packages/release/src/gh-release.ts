@@ -12,7 +12,9 @@
  *                              newer than the last release), once its CI is green (waits 30 min).
  *                              When the latest tag has no release (its run stopped between the
  *                              tag and publishing), that tag's commit and version again: a
- *                              version is never skipped. Outputs release, sha, version, tag, build.
+ *                              version is never skipped. A tag main was rewritten under counts
+ *                              from its copy on main (Git.standIn), or refuses when there's none.
+ *                              Outputs release, sha, version, tag, build.
  *   draft <sha> <tag>          the release as a draft, with its text (`ensydo-build: <n>` at the end:
  *                              the server offers its APK to phones by it,
  *                              apps/server/src/releases.ts); nobody sees it until `publish`.
@@ -144,7 +146,8 @@ export async function pick(
 ): Promise<string | null> {
   const { git, gh, log } = ctx;
   const latest = git.latestTag();
-  const range = latest ? `${latest}..${main}` : main;
+  const base = released(git, latest, main);
+  const range = base ? `${base}..${main}` : main;
   const shas = git
     .run('rev-list', '--first-parent', '--max-count=50', range)
     .split('\n')
@@ -180,6 +183,22 @@ export async function pick(
   }
   log(`nothing to release: no commit since ${latest || 'the start'} qualifies`);
   return null;
+}
+
+/**
+ * The commit on main that the latest release (`latest`) stands for: its tag's commit, or the one
+ * that took its place when main was rewritten under the tag (Git.standIn). Counting from it, the
+ * next release has the version after `latest`'s: none is skipped or used twice. Refused when main
+ * has neither; '' for no release yet.
+ */
+function released(git: Git, latest: string, main: string): string {
+  if (!latest) return '';
+  const base = git.standIn(latest, main);
+  if (!base)
+    throw new Refused(
+      `${latest} (${git.commit(latest)?.slice(0, 7)}) isn't on main, and main has no commit with its content in its place`,
+    );
+  return base;
 }
 
 /** Waits up to 30 min for the commit's own runs (notPassed) to pass; refuses when one is red. */
@@ -226,13 +245,14 @@ export async function version(
     }
   }
   const latest = git.latestTag();
+  const base = released(git, latest, main);
   if (latest) {
-    if (git.commit(latest) === sha)
-      throw new Refused(`nothing to release: ${latest} is ${sha.slice(0, 7)}`);
-    if (!git.isAncestor(latest, sha))
-      throw new Refused(`${sha.slice(0, 7)} is older than ${latest}`);
+    const at = base === git.commit(latest) ? latest : `${latest} (on main as ${base.slice(0, 7)})`;
+    if (base === sha) throw new Refused(`nothing to release: ${at} is ${sha.slice(0, 7)}`);
+    if (!git.isAncestor(base, sha)) throw new Refused(`${sha.slice(0, 7)} is older than ${at}`);
+    if (at !== latest) log(`${at}: main was rewritten under its tag, counting from there`);
   }
-  const v = bump(latest, git.commits(latest, sha));
+  const v = bump(latest, git.commits(base, sha));
   if (git.tagExists(`v${v}`)) throw new Refused(`v${v} exists already`);
   log(`releasing ${sha.slice(0, 7)} as ${v} (latest ${latest || 'none'})`);
   if (commit) await waitForCi(ctx, sha);
@@ -300,15 +320,15 @@ export function releaseText(
   sha: string,
   tagName: string,
 ): string {
-  const prev = o.git.tagBefore(sha);
+  const prev = o.git.releaseBefore(sha);
   return releaseNotes({
     version: tagName.replace(/^v/, ''),
     sha,
-    prev,
+    prev: prev?.tag ?? '',
     image: o.image,
     web: o.web,
     build: o.build,
-    commits: o.git.commits(prev, sha),
+    commits: o.git.commits(prev?.from ?? '', sha),
   });
 }
 
