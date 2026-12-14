@@ -3,10 +3,10 @@
 //! `packages/core/src/redact.test.ts` (on the shim) and the unit tests below.
 //!
 //! The patterns are the TS's, written as in TS and run as JS runs them (`quickadd::jsre`).
-//! One gap: a `{24,}` count of a quoted value counts characters, JS counts UTF-16 code units, so
-//! a quoted value of fewer than 24 characters made long by emoji stays here and goes in TS.
+//! Counts are in UTF-16 code units, as JS counts them (`long_quoted`).
 
-use crate::quickadd::jsre::{Match, Re, re};
+use crate::quickadd::jsre::{Match, Re, next_char, re};
+use crate::quickadd::text::u16_len;
 
 /// A UUID: a record's, a list's (its space's), a user's, a file's ID (`UUID`)
 const UUID: &str = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -64,11 +64,30 @@ pub fn redact(text: &str) -> String {
         }
     });
     // Long quoted strings are likely values (a title, a note).
-    let quoted = re!("([\"'`])[^\"'`\\n]{24,}\\1", "g");
-    quoted.replace_all(&out, |m| {
-        let q = m.get(&out, 1).unwrap_or("");
-        format!("{q}…{q}")
-    })
+    long_quoted(&out)
+}
+
+/// `/(["'`])[^"'`\n]{24,}\1/g` → `$1…$1`, with the 24 counted in UTF-16 code units. The value
+/// can't hold a quote, so a match runs to the next quote; one too short is passed over by a
+/// character, as the regex would, so its closing quote can open the next.
+fn long_quoted(text: &str) -> String {
+    let quoted = re!("([\"'`])([^\"'`\\n]+)\\1");
+    let mut out = String::new();
+    let mut last = 0;
+    let mut pos = 0;
+    while let Some(m) = quoted.exec_at(text, pos) {
+        if u16_len(m.get(text, 2).unwrap_or("")) < 24 {
+            pos = next_char(text, m.start());
+            continue;
+        }
+        let q = m.get(text, 1).unwrap_or("");
+        out.push_str(text.get(last..m.start()).unwrap_or(""));
+        out.push_str(&format!("{q}…{q}"));
+        last = m.end();
+        pos = m.end();
+    }
+    out.push_str(text.get(last..).unwrap_or(""));
+    out
 }
 
 /// `redact.ts` `redactIds`: `text` with only its IDs replaced (UUIDs, list, filter and task
@@ -162,6 +181,19 @@ mod tests {
         assert_eq!(
             redact_ids("/t/AbCdEfGh-x and /t/AbCdEfGh/"),
             "/t/AbCdEfGh-x and /t/<id>/"
+        );
+        assert!(crate::quickadd::jsre::failed().is_empty());
+    }
+
+    #[test]
+    fn counts_quoted_values_in_utf16_units() {
+        // 12 emoji are 24 UTF-16 units: long in JS.
+        let emoji = "😀".repeat(12);
+        assert_eq!(redact(&format!("x '{emoji}' y")), "x '…' y");
+        // A short value is passed over; its closing quote opens the next (as Node gives).
+        assert_eq!(
+            redact("x 'short' and then a long value here'"),
+            "x 'short'…'"
         );
         assert!(crate::quickadd::jsre::failed().is_empty());
     }
