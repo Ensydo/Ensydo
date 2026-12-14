@@ -62,8 +62,8 @@ function run(env: Record<string, string>) {
 }
 
 const b64 = (s: string) => Buffer.from(s).toString('base64');
-const APP = { APK_KEYSTORE_B64: b64('app-key'), APK_KEYSTORE_PASSWORD: 'p1' };
-const UPLOAD = { UPLOAD_KEYSTORE_B64: b64('upload-key'), UPLOAD_KEYSTORE_PASSWORD: 'p2' };
+const APP = { APK_KEYSTORE_B64: b64('app-key'), APK_KEYSTORE_PASSWORD: 'store-pass-x' };
+const UPLOAD = { UPLOAD_KEYSTORE_B64: b64('upload-key'), UPLOAD_KEYSTORE_PASSWORD: 'key-pass-y' };
 
 describe('sign.sh (the release signs apart from the build)', () => {
   it('signs APKs with the app key and bundles with the upload key, copies the rest', () => {
@@ -79,9 +79,10 @@ describe('sign.sh (the release signs apart from the build)', () => {
     for (const c of signs.filter((x) => x.startsWith('apksigner')))
       expect(c).toMatch(/--ks-key-alias ensydo .*\| ks=app-key /);
     expect(signs.find((c) => c.startsWith('jarsigner'))).toMatch(/ upload \| ks=upload-key /);
-    // Aligned before signing, each APK; passwords only through the environment.
+    // Aligned before signing, each APK; passwords only through the environment (with hyphens, so
+    // no random temp name in the command can hold one, nooVuOZ3).
     expect(r.calls.filter((c) => c.startsWith('zipalign -P 16 -f 4 '))).toHaveLength(2);
-    for (const c of signs) expect(c.split(' | ')[0]).not.toMatch(/p1|p2/);
+    for (const c of signs) expect(c.split(' | ')[0]).not.toMatch(/store-pass-x|key-pass-y/);
     expect(r.left).toEqual(['bin', 'calls.log', 'in', 'out']);
   });
 
