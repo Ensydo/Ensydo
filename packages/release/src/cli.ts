@@ -6,7 +6,7 @@
  *   check <rev-range>           fails on a commit in the range whose subject doesn't follow them (CI)
  *   check-msg <file>            the same for one message (.githooks/commit-msg)
  *   bump <prev-tag> <rev>       the next version after <prev-tag> for the commits up to <rev>
- *   notes <prev-tag> <rev>      those commits as release notes
+ *   notes <prev-tag> <rev>      those commits as the release text's changes (src/release-notes.ts)
  * GitHub's CI (.github/workflows/ci.yml):
  *   pr-gates <base> <head> [--map <file>] [--full]
  *                               what a pull request, merge group or push runs: the affected e2e
@@ -29,7 +29,8 @@
  * The release's steps are gh-release.ts's (.github/workflows/release.yml).
  */
 import { readFileSync } from 'node:fs';
-import { allowed, bump, HELP, notes, subjectOf } from './conventional.ts';
+import { allowed, bump, HELP, subjectOf } from './conventional.ts';
+import { changes } from './release-notes.ts';
 import { Git } from './git.ts';
 import * as quarantine from './quarantine.ts';
 
@@ -60,7 +61,7 @@ export async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'notes':
-      log(notes(new Git().commits(a[0]!, a[1]!)));
+      log(changes(new Git().commits(a[0]!, a[1]!)));
       return 0;
     case 'pr-gates':
       return (await import('./pr-gates.ts')).main(a);

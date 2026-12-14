@@ -90,7 +90,8 @@ function withoutCodes(line: string): string {
  * NOTES_MAX. A release with none says so in one line.
  */
 export function playNotes(body: string, version: string): string {
-  const changes = body.split(/^## Changes since .*$/m)[1] ?? '';
+  // The changes users see: up to the first fold (the internal changes, release-notes.ts).
+  const changes = (body.split(/^## Changes since .*$/m)[1] ?? '').split(/^<details>/m)[0]!;
   const lines: string[] = [];
   for (const raw of changes.split('\n')) {
     const m = /^- (?:\*\*([\w-]+):\*\* )?(.+)$/.exec(raw.trim());

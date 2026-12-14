@@ -126,20 +126,3 @@ export function sortForNotes(commits: Commit[]): {
   }
   return { groups, internal };
 }
-
-/**
- * The commits as release notes (Markdown): Breaking changes, Features, Fixes, Performance, then
- * subjects from before the convention as Changes; the internal types only as a count.
- */
-export function notes(commits: Commit[]): string {
-  const { groups, internal } = sortForNotes(commits);
-  const parts = (Object.keys(NOTE_TITLES) as NoteGroup[])
-    .filter((k) => groups[k].length)
-    .map(
-      (k) =>
-        `### ${NOTE_TITLES[k]}\n\n${groups[k].map((l) => `- ${l.scope ? `**${l.scope}:** ` : ''}${l.text}`).join('\n')}\n`,
-    );
-  if (internal)
-    parts.push(`And ${internal} internal change(s): tests, refactoring, tooling, docs.`);
-  return parts.join('\n');
-}

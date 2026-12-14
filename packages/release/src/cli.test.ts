@@ -65,7 +65,7 @@ describe('cli', () => {
     commit('fix: two');
     expect(await main(['bump', 'v0.1.0', 'HEAD'])).toBe(0);
     expect(await main(['notes', 'v0.1.0', 'HEAD'])).toBe(0);
-    expect(printed).toEqual(['0.1.1', '### Fixes\n\n- two\n']);
+    expect(printed).toEqual(['0.1.1', '### Fixes\n\n- two']);
   });
 
   it('gate prints the verdict of a Playwright run and its rerun alone', async () => {

@@ -119,8 +119,12 @@ sheet. Every screen (`AXE=all`) runs nightly. A finding that can't be fixed at o
 ## Versions and notes
 
 The release's version comes from the conventional commits since the last tag: `feat` → minor,
-otherwise patch; breaking → minor before 1.0, major after. Its notes list Features / Fixes /
-Performance, the rest as a count (`conventional.ts`).
+otherwise patch; breaking → minor before 1.0, major after. Its text on GitHub
+(`release-notes.ts`) is for people: first where to get it (the site's download page and a line of
+install steps per app), then Breaking changes / Features / Fixes / Performance without task codes,
+the internal changes (internal types and the maintainers' tooling scopes, except breaking ones,
+which self-hosters and forks need) folded under them, and
+last, folded too, the build's data for tools (the commit, the image, `ensydo-build: <n>`).
 
 ## Quarantine
 

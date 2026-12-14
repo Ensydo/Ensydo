@@ -77,7 +77,7 @@ export function withArchive(
 }
 
 /** Scopes of the maintainers' tooling: CI, the release tool, dev labs. Readers of the site don't use them. */
-const TOOLING_SCOPES = new Set(['release', 'ci', 'dev', 'deploy', 'ops', 'lab', 'e2e']);
+export const TOOLING_SCOPES = new Set(['release', 'ci', 'dev', 'deploy', 'ops', 'lab', 'e2e']);
 /** A trailing `(AbCd1234)` or `(AbCd1234, EfGh5678)`: the task codes a subject ends with */
 const TRAILING_GROUP = /\s*\(([A-Za-z0-9]{8}(?:, [A-Za-z0-9]{8})*)\)$/;
 
