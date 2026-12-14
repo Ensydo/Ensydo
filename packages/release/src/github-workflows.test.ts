@@ -137,13 +137,14 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, native store and start spike, the nightlies, Rust, the API suite', () => {
+  it('are there: CI, the Android unit tests, native store and start spike, the nightlies, Rust, the API suite, a branch image', () => {
     expect(files.sort()).toEqual([
       'android-native.yml',
       'android-startspike.yml',
       'android-unit.yml',
       'api.yml',
       'ci.yml',
+      'image.yml',
       'nightly.yml',
       'release.yml',
       'rust.yml',
