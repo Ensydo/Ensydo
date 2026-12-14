@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { guardColdPaths } from './cold-path';
 import { linkCode } from './links';
 import { reminderTimeline, remindersSeen, scheduledReminders } from './reminders';
 import type { LocalRecord } from './sync/storage';
@@ -577,6 +578,58 @@ describe('ViewBuilder', () => {
     expect(two.tasks.get(TASKS[1]!)).toBe(one.tasks.get(TASKS[1]!));
     expect(two.tasks).not.toBe(one.tasks);
     expect(two.links.task(linkCode(TASKS[0]!))).toBe(TASKS[0]);
+  });
+
+  it('builds the link codes once: an update changes the index task by task', () => {
+    const list = rec(LISTS[0]!, LISTS[0]!, {
+      type: 'list',
+      schema: 4,
+      t,
+      fields: { name: f('A'), inbox: f(true), order: f('a0'), deletedAt: f(null) },
+    });
+    const other = rec(LISTS[1]!, LISTS[1]!, {
+      type: 'list',
+      schema: 4,
+      t,
+      fields: { name: f('B'), inbox: f(false), order: f('a1'), deletedAt: f(null) },
+    });
+    const task = (id: string, listId: string, title: string) =>
+      rec(id, listId, {
+        type: 'item',
+        schema: 4,
+        t,
+        fields: {
+          kind: f('task'),
+          title: f(title),
+          body: f(''),
+          completedAt: f(null),
+          deletedAt: f(null),
+          order: f('a0'),
+        },
+      });
+    const told: string[] = [];
+    guardColdPaths((name) => told.push(name));
+    try {
+      const builder = new ViewBuilder();
+      const one = builder.reset([
+        list,
+        other,
+        task(TASKS[0]!, LISTS[0]!, 'x'),
+        task(TASKS[1]!, LISTS[1]!, 'y'),
+      ]);
+      // Read once, as the app does ahead of a tap (MainApp's `links.listOf('')`).
+      expect(one.links.listOf(TASKS[0]!)).toBe(LISTS[0]);
+      const two = builder.update([
+        task(TASKS[0]!, LISTS[1]!, 'x'),
+        task(TASKS[2]!, LISTS[0]!, 'z'),
+      ]);
+      expect(two.links.listOf(TASKS[0]!)).toBe(LISTS[1]);
+      expect(two.links.task(linkCode(TASKS[2]!))).toBe(TASKS[2]);
+      expect(two.links.listOf(TASKS[1]!)).toBe(LISTS[1]);
+      expect(told.filter((n) => n === 'link codes')).toHaveLength(1);
+    } finally {
+      guardColdPaths(null);
+    }
   });
 
   it("a habit's check-in keeps the other habits' objects, and the lists' (RB30etuU)", () => {

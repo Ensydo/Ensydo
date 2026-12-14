@@ -140,6 +140,12 @@ impl LinkIndex {
         }
     }
 
+    /// Whether the tasks were read: until then a change needn't be told (`change_task`).
+    #[must_use]
+    pub fn tasks_read(&self) -> bool {
+        self.tasks_read
+    }
+
     /// `setLists`: the lists changed; read again when next asked.
     pub fn set_lists(&mut self) {
         self.lists_read = false;
