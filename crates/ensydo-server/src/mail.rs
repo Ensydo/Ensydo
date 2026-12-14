@@ -293,6 +293,7 @@ impl MailSender {
 
 #[cfg(test)]
 mod tests {
+    use super::templates::{feedback_reply_mail, join_invitation_mail, new_feedback_mail};
     use super::*;
     use crate::config::MailAuth;
     use serde::Deserialize;
@@ -314,6 +315,9 @@ mod tests {
         text: String,
         html: String,
     }
+
+    const FEEDBACK_LINK: &str = "https://app.example.test/settings/feedback";
+    const JOIN_LINK: &str = "https://app.example.test/join#token=abc";
 
     fn fixture() -> Fixture {
         serde_json::from_str(include_str!("../fixtures/mails.json")).unwrap()
@@ -376,13 +380,35 @@ mod tests {
                         sharing::share_notice_mail(&url, "friend@example.test", locale, what)
                     }
                 }
+                "new_feedback" => new_feedback_mail(&url, rest, FEEDBACK_LINK),
+                "feedback_reply" => {
+                    let text = match rest {
+                        "en" => "Thanks!\n\nIt is fixed in 1.2.".to_string(),
+                        "de" => "Danke!\n\nEs ist in 1.2 behoben.".to_string(),
+                        "long" => format!(
+                            "{}\n\n\nSecond paragraph.",
+                            "Thanks for the report, we looked at it. ".repeat(5)
+                        ),
+                        other => panic!("unknown reply case {other}"),
+                    };
+                    let locale = if rest == "de" { "de-AT" } else { "en" };
+                    feedback_reply_mail(&url, locale, &text)
+                }
+                "join_invitation" => {
+                    let (locale, android) = match rest {
+                        "en" => ("en", false),
+                        "de android" => ("de", true),
+                        other => panic!("unknown join case {other}"),
+                    };
+                    join_invitation_mail(&url, "Ann", JOIN_LINK, locale, android)
+                }
                 other => panic!("unknown case {other}"),
             };
             assert_eq!(rendered.subject, m.subject, "{}", m.name);
             assert_eq!(rendered.text, m.text, "{}", m.name);
             assert_eq!(rendered.html, m.html, "{}", m.name);
         }
-        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4);
+        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4 + 7);
     }
 
     #[test]

@@ -39,6 +39,8 @@ thiserror.workspace = true
 lettre.workspace = true
 # The outbound clients' DNS lookup is a tower service (outbound.rs).
 tower.workspace = true
+# Usage reports' days (routes/usage.rs): a real date, near today.
+jiff.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true

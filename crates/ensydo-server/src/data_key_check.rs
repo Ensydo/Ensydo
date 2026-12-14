@@ -1,7 +1,8 @@
 //! The data key at startup: `checkDataKey` of `apps/server/src/data-key-backfill.ts`. The
 //! database keeps the key's check value from the first start; a server started with another key
-//! refuses to start rather than write rows nobody can read. (The feedback backfill stays with the
-//! TS server until the feedback routes are ported.)
+//! refuses to start rather than write rows nobody can read. (The feedback backfill, which seals
+//! rows from before 054, isn't ported: the Rust feedback routes read only the sealed columns, so
+//! until it is, the TS server has to have run on the database first.)
 
 use tokio_postgres::GenericClient;
 

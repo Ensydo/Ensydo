@@ -55,6 +55,22 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - `ENSYDO_DATA_KEY` in base64 with non-zero trailing bits (which Node accepts) is refused.
   Generated keys never have them.
 - Cookie values aren't `decodeURIComponent`-ed: session tokens are base64url.
+- A feedback screenshot in base64 with non-zero trailing bits (which Node decodes) is a 400.
+  Browsers never write one.
+- The feedback inbox's admin-only routes (`reply`, `status`) refuse a non-admin at the policy
+  gate (403 `not_admin`, also with feedback off; an admin's API-key session 403 `api_key`), where
+  TS answers 404 with feedback off and 403 `not_allowed` otherwise.
+- A lone UTF-16 surrogate in a JSON body (`\ud83d` without its pair, which `JSON.parse` takes)
+  is read as U+FFFD, what Node's UTF-8 makes of it when it seals or logs the text. Stored device
+  info keeps it in TS and answers it back; Rust answers U+FFFD.
+- JSON that `JSON.parse` reads but serde_json doesn't is a 400 `Malformed JSON`: numbers past
+  `f64` (`1e400`, Infinity in TS) and nesting deeper than 128.
+- A chunked body (no content-length) over 64 KiB sent signed out to a route with the default limit
+  is a 401; TS reads the stream first and answers 413.
+- The feedback backfill (`backfillFeedback`, sealing rows from before 054) isn't ported: the
+  Rust routes read only the sealed columns.
+- The limits TS keeps in memory (feedback, usage, client errors) count per Rust process too, apart
+  from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
 - Not ported yet, and refused rather than let through: invitations and pending shares' sign-up

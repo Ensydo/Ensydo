@@ -1,8 +1,13 @@
 //! Counters for rate limits that all instances share: a port of `PgCounter` and `SharedLimiter`
 //! from `apps/server/src/limits.ts` (the addresses and networks are in `net`; the in-memory
-//! `RateLimiter` and `MemoryCounter` aren't ported).
+//! `MemoryCounter` isn't ported), and the in-memory `RateLimiter` of the limits that only count
+//! in one process.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use deadpool_postgres::Pool;
 
@@ -159,4 +164,102 @@ impl SharedLimiter {
 #[must_use]
 pub fn wide_max(max: i32) -> i32 {
     max.saturating_mul(i32::try_from(WIDE_FACTOR).unwrap_or(i32::MAX))
+}
+
+/// Keys a [`RateLimiter`] holds before it drops the windows that have ended (limits.ts).
+const SWEEP_ABOVE: usize = 10_000;
+
+/// Counts per key in fixed windows that start with their first hit, in this process' memory
+/// only (limits.ts `RateLimiter`): for limits TS keeps in memory too, such as the feedback and
+/// usage routes' per address, which no database may hold.
+#[derive(Debug)]
+pub struct RateLimiter {
+    max: u64,
+    window: Duration,
+    windows: Mutex<BTreeMap<String, (u64, Instant)>>,
+}
+
+impl RateLimiter {
+    /// At most `max` per `window` for each key.
+    #[must_use]
+    pub const fn new(max: u64, window: Duration) -> Self {
+        Self {
+            max,
+            window,
+            windows: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Counts one hit for `key` now: `take(key)`.
+    pub fn take(&self, key: &str) -> bool {
+        self.take_at(key, Instant::now(), 1)
+    }
+
+    /// Counts `cost` hits for `key` at `now` and says whether it's still within the limit:
+    /// `take(key, now, cost)`.
+    pub fn take_at(&self, key: &str, now: Instant, cost: u64) -> bool {
+        let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
+        let window = self.window;
+        if windows.len() > SWEEP_ABOVE {
+            windows.retain(|_, (_, since)| now.duration_since(*since) <= window);
+        }
+        match windows.get_mut(key) {
+            Some((count, since)) if now.duration_since(*since) <= window => {
+                *count = count.saturating_add(cost);
+                *count <= self.max
+            }
+            _ => {
+                windows.insert(key.to_owned(), (cost, now));
+                self.max >= cost
+            }
+        }
+    }
+
+    /// Whole seconds until `key`'s window ends, at least 1: a 429's `Retry-After`
+    /// (`retryAfter`).
+    pub fn retry_after(&self, key: &str, now: Instant) -> u64 {
+        let windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
+        let left = windows.get(key).map_or(Duration::ZERO, |(_, since)| {
+            (*since + self.window).saturating_duration_since(now)
+        });
+        left.as_millis()
+            .div_ceil(1000)
+            .max(1)
+            .try_into()
+            .unwrap_or(u64::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_counts_then_starts_again() {
+        let limiter = RateLimiter::new(2, Duration::from_secs(60));
+        let t0 = Instant::now();
+        assert!(limiter.take_at("a", t0, 1));
+        assert!(limiter.take_at("a", t0 + Duration::from_secs(1), 1));
+        assert!(!limiter.take_at("a", t0 + Duration::from_secs(2), 1));
+        // Another key has its own window.
+        assert!(limiter.take_at("b", t0, 1));
+        assert_eq!(
+            limiter.retry_after("a", t0 + Duration::from_millis(30_500)),
+            30
+        );
+        assert_eq!(limiter.retry_after("a", t0 + Duration::from_secs(61)), 1);
+        assert_eq!(limiter.retry_after("unknown", t0), 1);
+        // Exactly at the window's end it still counts (`now - since > windowMs` starts anew).
+        assert!(!limiter.take_at("a", t0 + Duration::from_secs(60), 1));
+        assert!(limiter.take_at("a", t0 + Duration::from_millis(60_001), 1));
+    }
+
+    #[test]
+    fn a_cost_over_the_limit_is_refused_at_once() {
+        let limiter = RateLimiter::new(10, Duration::from_secs(60));
+        let t0 = Instant::now();
+        assert!(!limiter.take_at("a", t0, 11));
+        assert!(limiter.take_at("b", t0, 10));
+        assert!(!limiter.take_at("b", t0, 1));
+    }
 }
