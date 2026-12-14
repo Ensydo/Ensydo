@@ -98,18 +98,44 @@ async fn run() -> Result<(), String> {
     )?);
     // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
     state.feed.listen(database_url, pool);
+    // The reminders that are due, every 15 seconds (push.ts `startReminderScheduler`).
+    let reminders = ensydo_server::push::reminders::start_for(&state);
+    let waker = Arc::clone(&state.push.waker);
     let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("can't listen on {addr}: {e}"))?;
     tracing::info!("server listening on http://{addr}");
-    axum::serve(
+    // SIGINT or SIGTERM: the server stops taking requests, and at the same time the scheduler
+    // stops; a tick in flight finishes, so the reminders it claimed still go out, as far as
+    // Docker's 10 s grace allows (main.ts races it against 7 s).
+    let (signal, signalled) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown().await;
+        let _ = signal.send(true);
+    });
+    let mut until_stop = signalled.clone();
+    let stopping = tokio::spawn(async move {
+        let _ = until_stop.wait_for(|s| *s).await;
+        waker.stop();
+        let _ = tokio::time::timeout(Duration::from_secs(7), reminders.stop()).await;
+    });
+    let mut until_drain = signalled;
+    let served = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown())
+    .with_graceful_shutdown(async move {
+        let _ = until_drain.wait_for(|s| *s).await;
+    })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string());
+    if served.is_ok() {
+        let _ = stopping.await;
+    } else {
+        stopping.abort();
+    }
+    served
 }
 
 /// SIGINT or SIGTERM (Docker's stop): the server stops taking requests and finishes those in
