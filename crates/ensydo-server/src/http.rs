@@ -66,6 +66,8 @@ pub struct AppState {
     pub feed: Arc<crate::feed::ChangeFeed>,
     /// Attachments (FILES_DIR, FILES_S3_*), when they're on.
     pub files: Option<Arc<crate::files::Files>>,
+    /// The push and wake senders.
+    pub push: crate::push::Push,
 }
 
 /// The shared state, as handlers take it.
@@ -92,7 +94,9 @@ impl AppState {
             .map(MailSender::smtp)
             .transpose()
             .map_err(|e| e.to_string())?;
+        let push = crate::push::Push::new(&config, &pool)?;
         Ok(Self {
+            push,
             secure: config.app_url.scheme() == "https",
             policies: crate::policy::route_policies().map_err(|e| e.to_string())?,
             counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),
