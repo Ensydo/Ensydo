@@ -1,0 +1,559 @@
+//! The app's middleware and gates, against a real database: what routes/context.ts,
+//! routes/admin.ts, origin.ts, body-limit.ts and app.ts do for every route. Test routes stand in
+//! for handlers that aren't ported yet; their keys are real ones, so the gate is the table's.
+//!
+//! Needs `TEST_DATABASE_URL` (a Postgres the tests may create databases on, e.g.
+//! `postgres://ensydo:dev@localhost:5432/ensydo_rs`); without it every test passes doing nothing.
+
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "tests: the helpers outside #[test] fns may panic too"
+)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use deadpool_postgres::Pool;
+use ensydo_server::auth::{hash_token, new_token};
+use ensydo_server::config::{Env, load_config};
+use ensydo_server::http::{AppState, Caller, JsonBody};
+use ensydo_server::{db, policy, routes};
+use http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read where their database is"
+)]
+fn admin_url() -> Option<String> {
+    std::env::var("TEST_DATABASE_URL").ok()
+}
+
+/// A fresh, migrated database; dropped by the caller with [`drop_db`].
+async fn fresh_db(admin: &str) -> (String, String) {
+    let name = format!(
+        "ensydo_http_{}",
+        new_token().to_lowercase().replace(['-', '_'], "")
+    );
+    let (client, conn) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    client
+        .batch_execute(&format!("create database {name}"))
+        .await
+        .unwrap();
+    let url = match admin.rsplit_once('/') {
+        Some((base, _)) => format!("{base}/{name}"),
+        None => panic!("TEST_DATABASE_URL has no database"),
+    };
+    let pool = db::connect(&url).unwrap();
+    db::migrate(&mut pool.get().await.unwrap()).await.unwrap();
+    (url, name)
+}
+
+async fn drop_db(admin: &str, name: &str) {
+    let (client, conn) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    client
+        .batch_execute(&format!("drop database if exists {name} with (force)"))
+        .await
+        .unwrap();
+}
+
+fn env(url: &str, extra: &[(&str, &str)]) -> Env {
+    let mut env: Env = [
+        ("DATABASE_URL", url),
+        ("ENSYDO_APP_URL", "http://app.test"),
+        ("ENSYDO_DATA_KEY", DATA_KEY),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    for (k, v) in extra {
+        env.insert((*k).to_owned(), (*v).to_owned());
+    }
+    env
+}
+
+/// Echoes who the gate let through.
+async fn whoami(caller: Caller) -> String {
+    caller.session.user.id.to_string()
+}
+
+async fn public() -> &'static str {
+    "public"
+}
+
+#[derive(serde::Deserialize)]
+struct Body4k {
+    email: String,
+}
+
+async fn echo(JsonBody(body): JsonBody<Body4k>) -> String {
+    body.email
+}
+
+struct World {
+    app: Router,
+    pool: Pool,
+}
+
+async fn world(url: &str, extra: &[(&str, &str)]) -> World {
+    let config = load_config(&env(url, extra), &|_| {
+        Err(std::io::ErrorKind::NotFound.into())
+    })
+    .unwrap();
+    let pool = db::connect(url).unwrap();
+    let state = Arc::new(AppState {
+        secure: config.app_url.scheme() == "https",
+        config,
+        pool: pool.clone(),
+        policies: policy::route_policies().unwrap(),
+        version: "test".into(),
+        build: 7,
+        health_db_timeout: Duration::from_secs(5),
+    });
+    let app = routes::api(state)
+        .unwrap()
+        .route("GET /api/me", whoami)
+        .unwrap()
+        .route("GET /api/agents", whoami)
+        .unwrap()
+        .route("POST /api/passkeys", whoami)
+        .unwrap()
+        .route("GET /api/admin/users", whoami)
+        .unwrap()
+        .route("POST /api/auth/logout", public)
+        .unwrap()
+        .route_with_limit("POST /api/auth/password/login", 4096, echo)
+        .unwrap()
+        .into_router();
+    World { app, pool }
+}
+
+#[derive(Default)]
+struct Who {
+    agent: bool,
+    api_key: bool,
+    admin: bool,
+    stale: bool,
+    blocked: bool,
+}
+
+impl World {
+    /// A user and a session; returns (user id, token).
+    async fn session(&self, who: Who) -> (Uuid, String) {
+        let db = self.pool.get().await.unwrap();
+        let make = async |role: &str, owner: Option<Uuid>| -> Uuid {
+            db.query_one(
+                "insert into users (role, owner_id, blocked_at) values ($1, $2,
+                   case when $3 then now() end) returning id",
+                &[&role, &owner, &who.blocked],
+            )
+            .await
+            .unwrap()
+            .get(0)
+        };
+        let person = make(if who.admin { "admin" } else { "user" }, None).await;
+        let user = if who.agent {
+            make("user", Some(person)).await
+        } else {
+            person
+        };
+        let api_key: Option<Uuid> = if who.api_key {
+            Some(
+                db.query_one(
+                    r#"insert into api_keys (id, user_id, name, sealed, auth_hash)
+                     values (gen_random_uuid(), $1, '"k"', '{}', $2) returning id"#,
+                    &[&user, &new_token()],
+                )
+                .await
+                .unwrap()
+                .get(0),
+            )
+        } else {
+            None
+        };
+        let token = new_token();
+        db.execute(
+            "insert into sessions (token_hash, user_id, expires_at, api_key_id, authed_at)
+             values ($1, $2, now() + interval '1 day', $3,
+               case when $4 then now() - interval '11 minutes' else now() end)",
+            &[&hash_token(&token), &user, &api_key, &who.stale],
+        )
+        .await
+        .unwrap();
+        (user, token)
+    }
+
+    async fn send(&self, req: Request<Body>) -> (StatusCode, http::HeaderMap, String) {
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    async fn get(&self, path: &str, token: Option<&str>) -> (StatusCode, String) {
+        let mut req = Request::get(path).header("host", "app.test");
+        if let Some(token) = token {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        let (status, _, body) = self.send(req.body(Body::empty()).unwrap()).await;
+        (status, body)
+    }
+}
+
+macro_rules! with_db {
+    ($name:ident, $body:expr) => {
+        #[tokio::test]
+        async fn $name() {
+            let Some(admin) = admin_url() else { return };
+            let (url, name) = fresh_db(&admin).await;
+            let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
+                &|url| Box::pin($body(url));
+            run(url).await;
+            drop_db(&admin, &name).await;
+        }
+    };
+}
+
+with_db!(health_answers_with_the_database, async |url: String| {
+    let w = world(&url, &[]).await;
+    // On any host, even one the server doesn't serve.
+    let req = Request::get("/api/health")
+        .header("host", "10.1.2.3:8080")
+        .body(Body::empty());
+    let (status, headers, body) = w.send(req.unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, r#"{"ok":true,"version":"test","build":7,"db":true}"#);
+    assert_eq!(headers["cache-control"], "no-store");
+});
+
+with_db!(signed_in_routes_need_a_session, async |url: String| {
+    let w = world(&url, &[]).await;
+    assert_eq!(
+        w.get("/api/me", None).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":"unauthenticated"}"#.into()
+        )
+    );
+    assert_eq!(
+        w.get("/api/me", Some("nope")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (user, token) = w.session(Who::default()).await;
+    assert_eq!(
+        w.get("/api/me", Some(&token)).await,
+        (StatusCode::OK, user.to_string())
+    );
+    // Agents and API-key sessions are signed in too.
+    let (agent, token) = w
+        .session(Who {
+            agent: true,
+            ..Who::default()
+        })
+        .await;
+    assert_eq!(
+        w.get("/api/me", Some(&token)).await,
+        (StatusCode::OK, agent.to_string())
+    );
+    let (_, token) = w
+        .session(Who {
+            api_key: true,
+            ..Who::default()
+        })
+        .await;
+    assert_eq!(w.get("/api/me", Some(&token)).await.0, StatusCode::OK);
+    // A blocked account's session is none.
+    let (_, token) = w
+        .session(Who {
+            blocked: true,
+            ..Who::default()
+        })
+        .await;
+    assert_eq!(
+        w.get("/api/me", Some(&token)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+});
+
+with_db!(
+    the_web_app_s_cookie_signs_in_over_http,
+    async |url: String| {
+        let w = world(&url, &[]).await;
+        let (user, token) = w.session(Who::default()).await;
+        let req = Request::get("/api/me")
+            .header("host", "app.test")
+            .header("cookie", format!("ensydo_session={token}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(w.send(req).await.2, user.to_string());
+        // Over http the __Host- cookie isn't the session's.
+        let req = Request::get("/api/me")
+            .header("host", "app.test")
+            .header("cookie", format!("__Host-ensydo_session={token}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(w.send(req).await.0, StatusCode::UNAUTHORIZED);
+        // An empty Bearer token is no session, even with a cookie (`bearer ?? cookie`).
+        let req = Request::get("/api/me")
+            .header("host", "app.test")
+            .header("authorization", "Bearer ")
+            .header("cookie", format!("ensydo_session={token}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(w.send(req).await.0, StatusCode::UNAUTHORIZED);
+    }
+);
+
+with_db!(human_admin_and_recent_gates, async |url: String| {
+    let w = world(&url, &[]).await;
+    let refused = |code: &str| (StatusCode::FORBIDDEN, format!(r#"{{"error":"{code}"}}"#));
+    let (_, person) = w.session(Who::default()).await;
+    let (_, agent) = w
+        .session(Who {
+            agent: true,
+            ..Who::default()
+        })
+        .await;
+    let (_, key) = w
+        .session(Who {
+            api_key: true,
+            ..Who::default()
+        })
+        .await;
+    let (_, stale) = w
+        .session(Who {
+            stale: true,
+            ..Who::default()
+        })
+        .await;
+    let (_, admin) = w
+        .session(Who {
+            admin: true,
+            ..Who::default()
+        })
+        .await;
+    let (_, admin_key) = w
+        .session(Who {
+            admin: true,
+            api_key: true,
+            ..Who::default()
+        })
+        .await;
+    // human
+    assert_eq!(w.get("/api/agents", Some(&person)).await.0, StatusCode::OK);
+    assert_eq!(w.get("/api/agents", Some(&agent)).await, refused("agent"));
+    assert_eq!(w.get("/api/agents", Some(&key)).await, refused("api_key"));
+    // admin
+    assert_eq!(
+        w.get("/api/admin/users", Some(&person)).await,
+        refused("not_admin")
+    );
+    assert_eq!(
+        w.get("/api/admin/users", Some(&admin)).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        w.get("/api/admin/users", Some(&admin_key)).await,
+        refused("api_key")
+    );
+    // recent (a POST: a Bearer token passes the origin check)
+    let post = |token: &str| {
+        Request::post("/api/passkeys")
+            .header("host", "app.test")
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(w.send(post(&person)).await.0, StatusCode::OK);
+    let (status, _, body) = w.send(post(&stale)).await;
+    assert_eq!((status, body), refused("reauth_required"));
+    let (status, _, body) = w.send(post(&agent)).await;
+    assert_eq!((status, body), refused("agent"));
+});
+
+with_db!(
+    cookie_writes_only_from_the_app_s_pages,
+    async |url: String| {
+        let w = world(&url, &[]).await;
+        let (_, token) = w.session(Who::default()).await;
+        let logout = |headers: &[(&str, &str)]| {
+            let mut req = Request::post("/api/auth/logout")
+                .header("host", "app.test")
+                .header("cookie", format!("ensydo_session={token}"));
+            for (k, v) in headers {
+                req = req.header(*k, *v);
+            }
+            req.body(Body::empty()).unwrap()
+        };
+        let cross = (
+            StatusCode::FORBIDDEN,
+            r#"{"error":"cross_origin"}"#.to_owned(),
+        );
+        let send = async |req| {
+            let (s, _, b) = w.send(req).await;
+            (s, b)
+        };
+        assert_eq!(
+            send(logout(&[("sec-fetch-site", "same-site")])).await,
+            cross
+        );
+        assert_eq!(send(logout(&[("origin", "http://evil.test")])).await, cross);
+        assert_eq!(
+            send(logout(&[("origin", "http://app.test")])).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(logout(&[("origin", "https://localhost")])).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(logout(&[("sec-fetch-site", "same-origin")])).await.0,
+            StatusCode::OK
+        );
+        // Not from a browser: passes.
+        assert_eq!(send(logout(&[])).await.0, StatusCode::OK);
+        // With a Bearer token: passes.
+        let bearer = format!("Bearer {token}");
+        assert_eq!(
+            send(logout(&[
+                ("origin", "http://evil.test"),
+                ("authorization", &bearer)
+            ]))
+            .await
+            .0,
+            StatusCode::OK
+        );
+    }
+);
+
+with_db!(
+    bodies_are_limited_and_read_as_hono_does,
+    async |url: String| {
+        let w = world(&url, &[]).await;
+        let login = |body: &str, content_type: &str| {
+            Request::post("/api/auth/password/login")
+                .header("host", "app.test")
+                .header("content-type", content_type)
+                .header("content-length", body.len())
+                .body(Body::from(body.to_owned()))
+                .unwrap()
+        };
+        let (s, _, b) = w
+            .send(login(r#"{"email":"a@b.test"}"#, "application/json"))
+            .await;
+        assert_eq!((s, b.as_str()), (StatusCode::OK, "a@b.test"));
+        let big = format!(r#"{{"email":"{}"}}"#, "a".repeat(5000));
+        let (s, _, b) = w.send(login(&big, "application/json")).await;
+        assert_eq!(
+            (s, b.as_str()),
+            (StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large")
+        );
+        let (s, _, b) = w.send(login("{", "application/json")).await;
+        assert_eq!(
+            (s, b.as_str()),
+            (StatusCode::BAD_REQUEST, "Malformed JSON in request body")
+        );
+        // Not JSON: read as {}, which the schema refuses.
+        let (s, _, b) = w.send(login(r#"{"email":"a@b.test"}"#, "text/plain")).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert!(b.contains(r#""success":false"#), "{b}");
+        // A body without a length is capped where it's read.
+        let chunked = Request::post("/api/auth/password/login")
+            .header("host", "app.test")
+            .header("content-type", "application/json")
+            .body(Body::from(big.clone()))
+            .unwrap();
+        assert_eq!(w.send(chunked).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+        // The default limit (64 KiB) on routes without their own.
+        let huge = Request::post("/api/passkeys")
+            .header("host", "app.test")
+            .header("content-length", 70_000)
+            .body(Body::from(vec![b' '; 70_000]))
+            .unwrap();
+        assert_eq!(w.send(huge).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+);
+
+with_db!(unknown_hosts_and_routes, async |url: String| {
+    let w = world(&url, &[("ENSYDO_PASSKEY_ORIGINS", "https://other.test")]).await;
+    let host = |h: &str| {
+        Request::get("/api/me")
+            .header("host", h)
+            .body(Body::empty())
+            .unwrap()
+    };
+    for known in [
+        "app.test",
+        "APP.test.",
+        "localhost:5173",
+        "127.0.0.1",
+        "[::1]:80",
+        "other.test",
+    ] {
+        assert_eq!(
+            w.send(host(known)).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{known}"
+        );
+    }
+    let (s, _, b) = w.send(host("evil.test")).await;
+    assert_eq!(
+        (s, b.as_str()),
+        (StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#)
+    );
+    // A route or method the server doesn't have: Hono's 404.
+    assert_eq!(
+        w.get("/api/nothing", None).await,
+        (StatusCode::NOT_FOUND, "404 Not Found".into())
+    );
+    let delete = Request::delete("/api/me")
+        .header("host", "app.test")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(w.send(delete).await.0, StatusCode::NOT_FOUND);
+});
+
+with_db!(
+    only_the_apps_call_from_other_origins,
+    async |url: String| {
+        let w = world(&url, &[]).await;
+        let preflight = |origin: &str, path: &str| {
+            Request::options(path)
+                .header("host", "app.test")
+                .header("origin", origin)
+                .header("access-control-request-method", "POST")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let allowed = async |origin: &str, path: &str| {
+            w.send(preflight(origin, path))
+                .await
+                .1
+                .get("access-control-allow-origin")
+                .map(|v| v.to_str().unwrap().to_owned())
+        };
+        assert_eq!(
+            allowed("https://localhost", "/api/me").await.as_deref(),
+            Some("https://localhost")
+        );
+        assert_eq!(
+            allowed("app://local", "/api/me").await.as_deref(),
+            Some("app://local")
+        );
+        assert_eq!(allowed("https://evil.test", "/api/me").await, None);
+    }
+);

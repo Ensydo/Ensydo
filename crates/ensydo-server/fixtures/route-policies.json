@@ -1,0 +1,580 @@
+{
+  "GET /api/health": {
+    "access": "public",
+    "why": "the platform health check; says nothing per person"
+  },
+  "POST /api/client-errors": {
+    "access": "public",
+    "why": "error reports from pages that may not be signed in; rate-limited"
+  },
+  "POST /api/problem-reports": {
+    "access": "public",
+    "why": "problem reports from pages that may not be signed in; rate-limited"
+  },
+  "POST /api/usage": {
+    "access": "public",
+    "why": "anonymous usage counts under a random device ID, no session read; rate-limited (pYYOGHqD)"
+  },
+  "POST /api/telemetry/v1/:signal": {
+    "access": "signedIn"
+  },
+  "GET /api/auth/methods": {
+    "access": "public",
+    "why": "which sign-in methods the instance offers"
+  },
+  "GET /api/instance": {
+    "access": "public",
+    "why": "the instance's public settings, for the sign-in page"
+  },
+  "POST /api/auth/password/signup": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/password/params": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/signup/code": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/signup/code/check": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/email/code": {
+    "access": "human"
+  },
+  "POST /api/auth/password/login": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/two-step": {
+    "access": "public",
+    "why": "the second sign-in step: needs the first step's ticket"
+  },
+  "POST /api/auth/password/forgot": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/password/reset/check": {
+    "access": "public",
+    "why": "needs the reset token from the mail"
+  },
+  "POST /api/auth/password/reset": {
+    "access": "public",
+    "why": "needs the reset token from the mail"
+  },
+  "POST /api/auth/password/change": {
+    "access": "human"
+  },
+  "POST /api/auth/password/strengthen": {
+    "access": "human"
+  },
+  "POST /api/auth/email/change": {
+    "access": "human"
+  },
+  "POST /api/auth/password/verify": {
+    "access": "human"
+  },
+  "POST /api/auth/invitation": {
+    "access": "public",
+    "why": "needs the invitation token from the mail"
+  },
+  "POST /api/auth/invitation/handle": {
+    "access": "public",
+    "why": "needs a working invitation token; rate-limited per address"
+  },
+  "POST /api/auth/invitation/claim": {
+    "access": "public",
+    "why": "the one-time handle is the secret; rate-limited per address"
+  },
+  "POST /api/auth/email/confirm": {
+    "access": "human"
+  },
+  "GET /api/auth/app-done": {
+    "access": "public",
+    "why": "the page the apps' sign-in ends on; shows nothing"
+  },
+  "GET /api/auth/app-callback": {
+    "access": "public",
+    "why": "hands a one-time code to the app; the code is the secret"
+  },
+  "POST /api/auth/app-handoff": {
+    "access": "human"
+  },
+  "POST /api/auth/app-token": {
+    "access": "public",
+    "why": "trades a one-time login code for a token",
+    "cookieless": "never reads the session cookie: the extension calls it with the site's cookie along"
+  },
+  "POST /api/auth/logout": {
+    "access": "public",
+    "why": "ends the session it was called with, if any"
+  },
+  "POST /api/auth/passkey/options": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/passkey": {
+    "access": "public",
+    "why": "a sign-in step: no session yet, rate-limited"
+  },
+  "POST /api/auth/agent": {
+    "access": "public",
+    "why": "an agent redeems its pairing secret"
+  },
+  "POST /api/auth/key": {
+    "access": "public",
+    "why": "a script signs in with its API key"
+  },
+  "PUT /api/identity": {
+    "access": "signedIn"
+  },
+  "GET /api/users": {
+    "access": "signedIn"
+  },
+  "GET /api/spaces/:id/members": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "POST /api/spaces/:id/shares": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "POST /api/spaces/:id/pending": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "DELETE /api/spaces/:id/pending/:pending": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "DELETE /api/spaces/:id/members/:user": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "PUT /api/spaces/:id/members/:user": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "POST /api/spaces/:id/owner": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "DELETE /api/spaces/:id/rekey": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "GET /api/shares": {
+    "access": "signedIn"
+  },
+  "POST /api/shares/requests/:id/:answer": {
+    "access": "signedIn",
+    "scope": "recipient"
+  },
+  "POST /api/shares/:id/accept": {
+    "access": "signedIn",
+    "scope": "recipient"
+  },
+  "DELETE /api/shares/:id": {
+    "access": "signedIn",
+    "scope": "recipient"
+  },
+  "GET /api/groups": {
+    "access": "signedIn"
+  },
+  "POST /api/groups": {
+    "access": "human"
+  },
+  "PUT /api/groups/:id/names": {
+    "access": "signedIn"
+  },
+  "POST /api/groups/:id/invites": {
+    "access": "signedIn"
+  },
+  "DELETE /api/groups/invites/:id": {
+    "access": "signedIn"
+  },
+  "POST /api/groups/invites/:id/accept": {
+    "access": "signedIn"
+  },
+  "DELETE /api/groups/:id/members/:user": {
+    "access": "signedIn"
+  },
+  "POST /api/groups/:id/owner": {
+    "access": "signedIn"
+  },
+  "DELETE /api/groups/:id": {
+    "access": "signedIn"
+  },
+  "POST /api/groups/:id/pending": {
+    "access": "signedIn"
+  },
+  "DELETE /api/groups/:id/pending/:pending": {
+    "access": "signedIn"
+  },
+  "POST /api/spaces/:id/groups": {
+    "access": "signedIn"
+  },
+  "DELETE /api/spaces/:id/groups/:group": {
+    "access": "signedIn"
+  },
+  "GET /api/me": {
+    "access": "signedIn"
+  },
+  "POST /api/profile/space": {
+    "access": "signedIn"
+  },
+  "POST /api/me/delete": {
+    "access": "human"
+  },
+  "PUT /api/me/reminder-emails": {
+    "access": "signedIn"
+  },
+  "PUT /api/me/telemetry": {
+    "access": "signedIn"
+  },
+  "GET /api/keys": {
+    "access": "signedIn"
+  },
+  "PUT /api/keys": {
+    "access": "human"
+  },
+  "GET /api/session/key": {
+    "access": "signedIn"
+  },
+  "PUT /api/session/key": {
+    "access": "signedIn"
+  },
+  "GET /api/session/recent": {
+    "access": "human",
+    "recent": true
+  },
+  "GET /api/sessions": {
+    "access": "signedIn"
+  },
+  "DELETE /api/sessions": {
+    "access": "human"
+  },
+  "DELETE /api/sessions/:id": {
+    "access": "human",
+    "scope": "own"
+  },
+  "GET /api/assetlinks.json": {
+    "access": "public",
+    "why": "Android's Digital Asset Links: the app's signing key, public"
+  },
+  "GET /api/passkeys": {
+    "access": "signedIn"
+  },
+  "POST /api/passkeys/options": {
+    "access": "human",
+    "recent": true
+  },
+  "POST /api/passkeys": {
+    "access": "human",
+    "recent": true
+  },
+  "PUT /api/passkeys/:id/key": {
+    "access": "human",
+    "scope": "own"
+  },
+  "POST /api/passkeys/:id/used": {
+    "access": "signedIn",
+    "scope": "own"
+  },
+  "DELETE /api/passkeys/:id": {
+    "access": "human",
+    "scope": "own"
+  },
+  "POST /api/session/reauth/passkey/options": {
+    "access": "human"
+  },
+  "POST /api/session/reauth/passkey": {
+    "access": "human"
+  },
+  "POST /api/links": {
+    "access": "signedIn"
+  },
+  "GET /api/links/:id": {
+    "access": "signedIn",
+    "scope": "own"
+  },
+  "GET /api/links/:id/key": {
+    "access": "signedIn",
+    "scope": "own"
+  },
+  "PUT /api/links/:id": {
+    "access": "signedIn",
+    "scope": "own"
+  },
+  "DELETE /api/links/:id": {
+    "access": "signedIn",
+    "scope": "own"
+  },
+  "GET /api/agents": {
+    "access": "human"
+  },
+  "POST /api/agents": {
+    "access": "human",
+    "recent": true
+  },
+  "DELETE /api/agents/:id": {
+    "access": "human",
+    "scope": "own"
+  },
+  "DELETE /api/agents/:id/sessions": {
+    "access": "human",
+    "scope": "own"
+  },
+  "DELETE /api/agents/:id/sessions/:session": {
+    "access": "human",
+    "scope": "own"
+  },
+  "PUT /api/agents/:id/feedback": {
+    "access": "admin",
+    "scope": "own"
+  },
+  "POST /api/agents/:id/pairing": {
+    "access": "human",
+    "recent": true,
+    "scope": "own"
+  },
+  "DELETE /api/agents/:id/pairing": {
+    "access": "human",
+    "scope": "own"
+  },
+  "GET /api/api-keys": {
+    "access": "human"
+  },
+  "POST /api/api-keys": {
+    "access": "human",
+    "recent": true
+  },
+  "DELETE /api/api-keys/:id": {
+    "access": "human",
+    "scope": "own"
+  },
+  "GET /api/admin/invitations": {
+    "access": "admin"
+  },
+  "POST /api/admin/invitations": {
+    "access": "admin"
+  },
+  "DELETE /api/admin/invitations/:id": {
+    "access": "admin"
+  },
+  "GET /api/admin/join-requests": {
+    "access": "admin"
+  },
+  "POST /api/admin/join-requests/dismiss": {
+    "access": "admin"
+  },
+  "GET /api/admin/users": {
+    "access": "admin"
+  },
+  "PUT /api/admin/users/:id": {
+    "access": "admin"
+  },
+  "DELETE /api/admin/users/:id": {
+    "access": "admin",
+    "recent": true
+  },
+  "POST /api/billing/checkout": {
+    "access": "human"
+  },
+  "POST /api/billing/verify": {
+    "access": "human"
+  },
+  "POST /api/billing/creem": {
+    "access": "public",
+    "why": "the provider's webhook: checked by its signature"
+  },
+  "POST /api/billing/google": {
+    "access": "public",
+    "why": "Google Play's notifications: checked by their token"
+  },
+  "POST /api/billing/trial": {
+    "access": "human"
+  },
+  "POST /api/billing/portal": {
+    "access": "human"
+  },
+  "POST /api/billing/sandbox/plan": {
+    "access": "public",
+    "why": "the placeholder checkout (sandbox provider only): needs its signed ref"
+  },
+  "POST /api/billing/sandbox": {
+    "access": "public",
+    "why": "the placeholder checkout (sandbox provider only): needs its signed ref"
+  },
+  "POST /api/sync/pull": {
+    "access": "signedIn"
+  },
+  "GET /api/sync/events": {
+    "access": "signedIn"
+  },
+  "POST /api/sync/push": {
+    "access": "signedIn"
+  },
+  "POST /api/sync/forget": {
+    "access": "signedIn"
+  },
+  "GET /api/push/key": {
+    "access": "signedIn"
+  },
+  "GET /api/push/subscription": {
+    "access": "signedIn"
+  },
+  "PUT /api/push/subscription": {
+    "access": "signedIn"
+  },
+  "DELETE /api/push/subscription": {
+    "access": "signedIn"
+  },
+  "GET /api/push/wake": {
+    "access": "signedIn"
+  },
+  "PUT /api/push/wake": {
+    "access": "signedIn"
+  },
+  "DELETE /api/push/wake": {
+    "access": "signedIn"
+  },
+  "GET /api/reminders": {
+    "access": "signedIn"
+  },
+  "PUT /api/reminders": {
+    "access": "signedIn"
+  },
+  "PUT /api/spaces/:space/files/:id": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "GET /api/spaces/:space/files/:id": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "DELETE /api/spaces/:space/files/:id": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "POST /api/spaces/:space/files/:id/copy": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "POST /api/files/missing": {
+    "access": "signedIn"
+  },
+  "GET /api/spaces/:id/link": {
+    "access": "signedIn",
+    "scope": "member"
+  },
+  "POST /api/spaces/:id/link": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "PUT /api/spaces/:id/link": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "DELETE /api/spaces/:id/link": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
+  "GET /api/view/:token": {
+    "access": "public",
+    "why": "a read-only view link: the token is the secret"
+  },
+  "GET /api/view/:token/files/:id": {
+    "access": "public",
+    "why": "a read-only view link: the token is the secret"
+  },
+  "GET /api/view/:token/events": {
+    "access": "public",
+    "why": "a read-only view link: the token is the secret"
+  },
+  "POST /api/calendar/fetch": {
+    "access": "signedIn"
+  },
+  "POST /api/link-title": {
+    "access": "signedIn"
+  },
+  "GET /api/two-step": {
+    "access": "human"
+  },
+  "POST /api/two-step/setup": {
+    "access": "human",
+    "recent": true
+  },
+  "POST /api/two-step/confirm": {
+    "access": "human",
+    "recent": true
+  },
+  "POST /api/two-step/backup-codes": {
+    "access": "human",
+    "recent": true
+  },
+  "DELETE /api/two-step": {
+    "access": "human",
+    "recent": true
+  },
+  "GET /api/app/releases": {
+    "access": "public",
+    "why": "the app downloads: public files"
+  },
+  "GET /api/app/latest": {
+    "access": "public",
+    "why": "the app downloads: public files"
+  },
+  "GET /api/app/latest.apk": {
+    "access": "public",
+    "why": "the app downloads: public files"
+  },
+  "GET /api/app/latest/:platform{linux|windows|wear}": {
+    "access": "public",
+    "why": "the app downloads: public files"
+  },
+  "GET /api/models/:file{[0-9a-f]{64}\\.gz}": {
+    "access": "public",
+    "why": "search by meaning's model, a public file; apps in local mode have no session; rate-limited"
+  },
+  "GET /api/app/download/:tag/:name": {
+    "access": "public",
+    "why": "the app downloads: public files"
+  },
+  "POST /api/feedback": {
+    "access": "public",
+    "why": "anyone may send feedback, from any page; rate-limited"
+  },
+  "POST /api/feedback/threads/:id": {
+    "access": "public",
+    "why": "needs the thread's reply key"
+  },
+  "POST /api/feedback/replies": {
+    "access": "public",
+    "why": "needs the thread's reply key"
+  },
+  "GET /api/feedback/admin": {
+    "access": "feedback"
+  },
+  "GET /api/feedback/admin/:id": {
+    "access": "feedback"
+  },
+  "GET /api/feedback/admin/:id/screenshot/:message": {
+    "access": "feedback"
+  },
+  "PUT /api/feedback/admin/:id/draft": {
+    "access": "feedback"
+  },
+  "DELETE /api/feedback/admin/:id/draft": {
+    "access": "feedback"
+  },
+  "POST /api/feedback/admin/:id/reply": {
+    "access": "admin"
+  },
+  "POST /api/feedback/admin/:id/status": {
+    "access": "admin"
+  }
+}

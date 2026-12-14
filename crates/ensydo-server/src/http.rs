@@ -1,0 +1,622 @@
+//! The API app and its middleware: a port of `apps/server/src/app.ts` (the middleware chain and
+//! `/api/health`), `origin.ts` (`sameOriginWrites`, `knownHosts`), `body-limit.ts`, the gates of
+//! `routes/context.ts` (`requireUser`, `requireHuman`, `requireRecentAuth`) and `routes/admin.ts`
+//! (`requireAdmin`), and `limits.ts`'s `proxyOnly`.
+//!
+//! Every route is added with [`Api::route`] under its key in the policy table (`GET /api/me`),
+//! which picks its gate: a route can't be added without a policy, or with another gate than TS's.
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Request, State};
+use axum::handler::Handler;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodFilter, MethodRouter, on};
+use deadpool_postgres::Pool;
+use http::request::Parts;
+use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use serde::de::DeserializeOwned;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+use crate::auth::{self, Session};
+use crate::config::Config;
+use crate::error::{ApiError, error_json};
+use crate::net::{self, Networks};
+use crate::policy::{Access, Policies, Policy};
+
+/// Where the Android app's WebView runs, allowed to call the API: `APP_ORIGIN`.
+pub const APP_ORIGIN: &str = "https://localhost";
+/// Where the desktop app's window runs, allowed the same: `DESKTOP_ORIGIN`.
+pub const DESKTOP_ORIGIN: &str = "app://local";
+/// Every request body is capped at this unless its route asks for more: `DEFAULT_BODY_LIMIT`.
+pub const DEFAULT_BODY_LIMIT: usize = 64 * 1024;
+
+/// What the handlers share (one per app): `RouteContext`.
+pub struct AppState {
+    /// The settings.
+    pub config: Config,
+    /// The database.
+    pub pool: Pool,
+    /// Who may call each route.
+    pub policies: Policies,
+    /// The app is served over https: cookies are `__Host-` and `Secure`.
+    pub secure: bool,
+    /// The running code's version (`ENSYDO_VERSION`, `dev` when unset), for `/api/health`.
+    pub version: String,
+    /// The commit count on main of the running code (`ENSYDO_BUILD`, 0 when unknown).
+    pub build: u64,
+    /// How long `/api/health` waits for the database.
+    pub health_db_timeout: Duration,
+}
+
+/// The shared state, as handlers take it.
+pub type AppRef = Arc<AppState>;
+
+impl AppState {
+    /// The trusted proxies (TRUSTED_PROXIES; private addresses when unset).
+    #[must_use]
+    pub fn trusted(&self) -> Networks {
+        self.config
+            .trusted_proxies
+            .clone()
+            .unwrap_or_else(Networks::private)
+    }
+
+    /// The session token: the apps' `Bearer` header, else the web app's cookie (`sessionToken`).
+    /// An empty one is none.
+    #[must_use]
+    pub fn session_token(&self, headers: &HeaderMap) -> Option<String> {
+        let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
+        let token = match header(header::AUTHORIZATION).and_then(|a| a.strip_prefix("Bearer ")) {
+            Some(bearer) => bearer,
+            None => header(header::COOKIE)
+                .and_then(|c| auth::cookie(c, auth::session_cookie_name(self.secure)))
+                .unwrap_or(""),
+        };
+        (!token.is_empty()).then(|| token.to_owned())
+    }
+
+    /// The signed-in session, if any: `currentSession`.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn current_session(&self, headers: &HeaderMap) -> Result<Option<Caller>, ApiError> {
+        let Some(token) = self.session_token(headers) else {
+            return Ok(None);
+        };
+        let db = self.pool.get().await?;
+        Ok(auth::find_session(&**db, &self.config.data_key, &token)
+            .await?
+            .map(|session| Caller { token, session }))
+    }
+
+    /// The client's address for rate limits, through the trusted proxies: `clientIp`.
+    #[must_use]
+    pub fn client_ip(&self, parts: &Parts) -> Option<String> {
+        let peer = peer(&parts.extensions);
+        let forwarded = parts
+            .headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok());
+        net::client_ip(peer.as_deref(), forwarded, &self.trusted())
+    }
+}
+
+fn peer(extensions: &http::Extensions) -> Option<String> {
+    extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| addr.ip().to_string())
+}
+
+/// The caller a gate let through: the session and its token. Handlers of routes that aren't
+/// public take it as an extractor.
+#[derive(Debug, Clone)]
+pub struct Caller {
+    /// The session token the request came with.
+    pub token: String,
+    /// Its session.
+    pub session: Session,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, ApiError> {
+        // Only a gate puts it there: a public route asking for it is a bug, answered as signed out.
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or(ApiError::refused(
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+            ))
+    }
+}
+
+/// A route's own body limit, read by [`JsonBody`] (`bodyLimit({ maxSize })`).
+#[derive(Debug, Clone, Copy)]
+struct BodyLimit(usize);
+
+/// A JSON body, as hono/validator's `json` target and a schema check read it: a body that isn't
+/// sent as JSON reads as `{}`, one that doesn't parse is `Malformed JSON in request body` (400),
+/// one that doesn't fit `T` is a 400, and one over the route's limit is a 413.
+#[derive(Debug)]
+pub struct JsonBody<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for JsonBody<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, _: &S) -> Result<Self, ApiError> {
+        let limit = req
+            .extensions()
+            .get::<BodyLimit>()
+            .map_or(DEFAULT_BODY_LIMIT, |l| l.0);
+        let json = req
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(is_json);
+        let bytes = axum::body::to_bytes(req.into_body(), limit)
+            .await
+            .map_err(|_| ApiError::TooLarge)?;
+        let value: serde_json::Value = if json {
+            serde_json::from_slice(&bytes).map_err(|_| ApiError::MalformedJson)?
+        } else {
+            serde_json::json!({})
+        };
+        serde_json::from_value(value)
+            .map(Self)
+            .map_err(|err| ApiError::Invalid(err.to_string()))
+    }
+}
+
+/// hono/validator's `^application\/([\w.-]+\+)?json$` on the media type.
+fn is_json(content_type: &str) -> bool {
+    let media = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    media.strip_prefix("application/").is_some_and(|sub| {
+        sub == "json"
+            || sub.strip_suffix("+json").is_some_and(|pre| {
+                !pre.is_empty()
+                    && pre
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+            })
+    })
+}
+
+/// Why the app couldn't be put together.
+#[derive(Debug, thiserror::Error)]
+pub enum BuildError {
+    /// A route whose key isn't in the policy table (routes/policy.ts).
+    #[error("route {0} has no policy in routes/policy.ts")]
+    NoPolicy(String),
+    /// A key that isn't `METHOD /api/path`.
+    #[error("route key {0} isn't `METHOD /api/path`")]
+    BadKey(String),
+    /// The same route twice.
+    #[error("route {0} added twice")]
+    Twice(String),
+}
+
+/// Hono's path syntax as axum's: `:id` → `{id}`, `:platform{linux|windows}` → `{platform}` (the
+/// handler checks the pattern).
+fn axum_path(hono: &str) -> String {
+    hono.split('/')
+        .map(|segment| match segment.strip_prefix(':') {
+            Some(param) => format!("{{{}}}", param.split('{').next().unwrap_or(param)),
+            None => segment.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn method_filter(method: &str) -> Option<MethodFilter> {
+    match method {
+        "GET" => Some(MethodFilter::GET),
+        "POST" => Some(MethodFilter::POST),
+        "PUT" => Some(MethodFilter::PUT),
+        "DELETE" => Some(MethodFilter::DELETE),
+        _ => None,
+    }
+}
+
+/// The API's routes, each with its policy's gate: the Rust side of app.ts' `.route()` chain.
+pub struct Api {
+    state: AppRef,
+    paths: BTreeMap<String, MethodRouter<AppRef>>,
+    keys: Vec<String>,
+}
+
+impl Api {
+    /// An empty API over `state`.
+    #[must_use]
+    pub fn new(state: AppRef) -> Self {
+        Self {
+            state,
+            paths: BTreeMap::new(),
+            keys: Vec::new(),
+        }
+    }
+
+    /// The keys added so far (`METHOD path`), for the tests.
+    #[must_use]
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    /// Adds `handler` as the route `key` (`GET /api/me`), behind the gate its policy names,
+    /// with the default body limit.
+    ///
+    /// # Errors
+    /// The key isn't in the policy table, isn't one, or was added before.
+    pub fn route<H, T>(self, key: &str, handler: H) -> Result<Self, BuildError>
+    where
+        H: Handler<T, AppRef>,
+        T: 'static,
+    {
+        self.route_with_limit(key, DEFAULT_BODY_LIMIT, handler)
+    }
+
+    /// As [`Api::route`], with the route's own body limit (`bodyLimit({ maxSize })` or
+    /// `largeBody`).
+    ///
+    /// # Errors
+    /// As [`Api::route`].
+    pub fn route_with_limit<H, T>(
+        mut self,
+        key: &str,
+        limit: usize,
+        handler: H,
+    ) -> Result<Self, BuildError>
+    where
+        H: Handler<T, AppRef>,
+        T: 'static,
+    {
+        let policy = self
+            .state
+            .policies
+            .get(key)
+            .cloned()
+            .ok_or_else(|| BuildError::NoPolicy(key.to_owned()))?;
+        let (method, path) = key
+            .split_once(' ')
+            .ok_or_else(|| BuildError::BadKey(key.to_owned()))?;
+        let filter = method_filter(method).ok_or_else(|| BuildError::BadKey(key.to_owned()))?;
+        if self.keys.iter().any(|k| k == key) {
+            return Err(BuildError::Twice(key.to_owned()));
+        }
+        let gate = Gate {
+            state: Arc::clone(&self.state),
+            policy: Arc::new(policy),
+            limit,
+        };
+        let route: MethodRouter<AppRef> =
+            on(filter, handler).layer(middleware::from_fn_with_state(gate, access));
+        let path = axum_path(path);
+        let merged = match self.paths.remove(&path) {
+            Some(existing) => existing.merge(route),
+            None => route,
+        };
+        self.paths.insert(path, merged);
+        self.keys.push(key.to_owned());
+        Ok(self)
+    }
+
+    /// The app with app.ts' middleware around the routes, and `main.ts`'s host checks around
+    /// that: `createApp` with `knownHosts` and `proxyOnly`.
+    pub fn into_router(self) -> Router {
+        let state = self.state;
+        let mut router: Router<AppRef> = Router::new();
+        for (path, route) in self.paths {
+            // Another method on a known path is a 404 in Hono, not a 405.
+            router = router.route(&path, route.fallback(not_found));
+        }
+        // Layers wrap what's added before them: the last one here runs first.
+        router
+            .fallback(not_found)
+            .layer(middleware::from_fn_with_state(
+                Arc::clone(&state),
+                same_origin_writes,
+            ))
+            .layer(middleware::from_fn(no_store))
+            .layer(cors(&state))
+            .layer(middleware::from_fn_with_state(
+                Arc::clone(&state),
+                known_hosts,
+            ))
+            .layer(middleware::from_fn_with_state(
+                Arc::clone(&state),
+                proxy_only,
+            ))
+            .with_state(state)
+    }
+}
+
+/// Hono's answer to a path or method it doesn't know.
+async fn not_found() -> Response {
+    (StatusCode::NOT_FOUND, "404 Not Found").into_response()
+}
+
+#[derive(Clone)]
+struct Gate {
+    state: AppRef,
+    policy: Arc<Policy>,
+    limit: usize,
+}
+
+/// A route's gate, from its policy, after its body limit (`defaultBodyLimit` and the routes'
+/// `bodyLimit`: a declared length over the limit is a 413 before anything runs; a body without
+/// one is capped where it's read, [`JsonBody`]): `requireUser`, then `requireHuman` or `requireAdmin`, then
+/// `requireRecentAuth`. The caller it lets through goes into the request for [`Caller`].
+async fn access(State(gate): State<Gate>, mut req: Request, next: Next) -> Response {
+    let Gate {
+        state,
+        policy,
+        limit,
+    } = gate;
+    if content_length(req.headers()).is_some_and(|n| n > limit) {
+        return ApiError::TooLarge.into_response();
+    }
+    req.extensions_mut().insert(BodyLimit(limit));
+    if policy.access == Access::Public {
+        return next.run(req).await;
+    }
+    let caller = match state.current_session(req.headers()).await {
+        Ok(Some(caller)) => caller,
+        Ok(None) => return error_json(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        Err(err) => return err.into_response(),
+    };
+    let user = &caller.session.user;
+    let refused = match policy.access {
+        Access::Human if user.agent_of.is_some() => Some("agent"),
+        Access::Admin if !user.admin || user.agent_of.is_some() => Some("not_admin"),
+        Access::Human | Access::Admin if caller.session.api_key_id.is_some() => Some("api_key"),
+        _ if policy.needs_recent() && !caller.session.recently_authed => Some("reauth_required"),
+        _ => None,
+    };
+    if let Some(code) = refused {
+        return error_json(StatusCode::FORBIDDEN, code);
+    }
+    req.extensions_mut().insert(caller);
+    next.run(req).await
+}
+
+fn content_length(headers: &HeaderMap) -> Option<usize> {
+    headers
+        .get(header::CONTENT_LENGTH)?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()
+}
+
+/// API answers are per person: a cache in between must never keep one (`no-store` unless the
+/// route set its own `Cache-Control`; event streams always).
+async fn no_store(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let stream = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| t.starts_with("text/event-stream"));
+    if stream || !res.headers().contains_key(header::CACHE_CONTROL) {
+        res.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    res
+}
+
+/// Whether a page may send feedback here from anywhere: feedback.ts `isOpenFeedbackPath`.
+fn open_feedback_path(path: &str) -> bool {
+    path == "/api/feedback"
+        || path == "/api/feedback/replies"
+        || path
+            .strip_prefix("/api/feedback/threads/")
+            .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
+
+/// Only the Android and desktop apps call from another origin, with their token, and any page
+/// may send feedback when the instance takes it: app.ts' `cors`.
+fn cors(state: &AppState) -> CorsLayer {
+    let feedback = state.config.feedback;
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(move |origin, parts| {
+            origin == APP_ORIGIN
+                || origin == DESKTOP_ORIGIN
+                || (feedback && open_feedback_path(parts.uri.path()))
+        }))
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::HeaderName::from_static("traceparent"),
+            header::HeaderName::from_static("tracestate"),
+        ])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+        .max_age(Duration::from_secs(86400))
+}
+
+/// origin.ts `sameOriginWrites`: writes that ride on the session cookie only from the app's
+/// own pages. Requests with a Bearer token, without a session cookie, or without
+/// `Sec-Fetch-Site` and `Origin` (not from a browser) pass.
+async fn same_origin_writes(State(state): State<AppRef>, req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let cookies = text("cookie").unwrap_or("");
+    let has_cookie = auth::cookie(cookies, auth::HOST_SESSION_COOKIE).is_some()
+        || auth::cookie(cookies, auth::SESSION_COOKIE).is_some();
+    let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let path = req.uri().path();
+    let cookieless = crate::policy::cookieless_paths(&state.policies)
+        .iter()
+        .any(|p| p == path);
+    let bearer = text("authorization").is_some_and(|a| a.starts_with("Bearer "));
+    if safe || cookieless || bearer || !has_cookie {
+        return next.run(req).await;
+    }
+    let app_origin = state.config.app_url.origin().ascii_serialization();
+    let site_refused = text("sec-fetch-site").is_some_and(|s| s != "same-origin" && s != "none");
+    let origin_refused = text("origin").is_some_and(|o| o != app_origin && o != APP_ORIGIN);
+    if site_refused || origin_refused {
+        return error_json(StatusCode::FORBIDDEN, "cross_origin");
+    }
+    next.run(req).await
+}
+
+/// The host of a Host header or an origin, comparable: lower case, the default ports and one
+/// trailing dot dropped (origin.ts `hostOf`).
+fn host_of(value: &str) -> Option<String> {
+    let url = if value.contains("://") {
+        url::Url::parse(value)
+    } else {
+        url::Url::parse(&format!("http://{value}"))
+    }
+    .ok()?;
+    let host = url.host_str()?;
+    let mut text = match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    };
+    for default in [":80", ":443"] {
+        if let Some(stripped) = text.strip_suffix(default) {
+            text = stripped.to_owned();
+            break;
+        }
+    }
+    // `.replace(/\.(?=:|$)/, '')`: the first dot right before a port or the end.
+    let at = text
+        .char_indices()
+        .find(|&(i, c)| c == '.' && matches!(text.get(i + 1..i + 2), None | Some(":")))
+        .map(|(i, _)| i);
+    if let Some(i) = at {
+        text.replace_range(i..=i, "");
+    }
+    Some(text)
+}
+
+/// `host.replace(/:\d+$/, '')`
+fn strip_port(host: &str) -> &str {
+    match host.rsplit_once(':') {
+        Some((bare, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => bare,
+        _ => host,
+    }
+}
+
+/// origin.ts `knownHosts`: 404 when the request's Host isn't APP_URL's, a PASSKEY_ORIGINS one
+/// or localhost on any port. `/api/health` answers on any host.
+async fn known_hosts(State(state): State<AppRef>, req: Request, next: Next) -> Response {
+    if req.uri().path() == "/api/health" {
+        return next.run(req).await;
+    }
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .and_then(host_of);
+    let app_host = host_of(&state.config.app_url.origin().ascii_serialization());
+    let known = host.is_some_and(|host| {
+        matches!(strip_port(&host), "localhost" | "127.0.0.1" | "[::1]")
+            || app_host.as_deref() == Some(host.as_str())
+            || state
+                .config
+                .passkey_origins
+                .iter()
+                .any(|o| host_of(o.as_str()).as_deref() == Some(host.as_str()))
+    });
+    if known {
+        next.run(req).await
+    } else {
+        error_json(StatusCode::NOT_FOUND, "not_found")
+    }
+}
+
+/// limits.ts `proxyOnly` (PROXY_ONLY): only connections from a trusted proxy or this host.
+async fn proxy_only(State(state): State<AppRef>, req: Request, next: Next) -> Response {
+    if let (true, Some(trusted)) = (state.config.proxy_only, &state.config.trusted_proxies)
+        && let Some(peer) = peer(req.extensions())
+        && !trusted.contains(&peer)
+        && !Networks::loopback().contains(&peer)
+    {
+        return (StatusCode::FORBIDDEN, "Only through the reverse proxy").into_response();
+    }
+    next.run(req).await
+}
+
+/// Helper for handlers that answer with no body (`c.body(null, 204)`).
+#[must_use]
+pub fn no_content() -> Response {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .body(Body::empty())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_become_axum_s() {
+        assert_eq!(
+            axum_path("/api/spaces/:id/members/:user"),
+            "/api/spaces/{id}/members/{user}"
+        );
+        assert_eq!(
+            axum_path("/api/app/latest/:platform{linux|windows|wear}"),
+            "/api/app/latest/{platform}"
+        );
+        assert_eq!(
+            axum_path("/api/models/:file{[0-9a-f]{64}\\.gz}"),
+            "/api/models/{file}"
+        );
+    }
+
+    #[test]
+    fn json_media_types() {
+        assert!(is_json("application/json"));
+        assert!(is_json("Application/JSON; charset=utf-8"));
+        assert!(is_json("application/merge-patch+json"));
+        assert!(!is_json("text/plain"));
+        assert!(!is_json("application/+json"));
+        assert!(!is_json("application/jsonx"));
+    }
+
+    #[test]
+    fn hosts_compare_as_origin_ts() {
+        assert_eq!(host_of("Example.COM:443").as_deref(), Some("example.com"));
+        assert_eq!(host_of("example.com.").as_deref(), Some("example.com"));
+        assert_eq!(
+            host_of("example.com.:8080").as_deref(),
+            Some("example.com:8080")
+        );
+        assert_eq!(
+            host_of("http://localhost:8080").as_deref(),
+            Some("localhost:8080")
+        );
+        assert_eq!(
+            host_of("https://app.example").as_deref(),
+            Some("app.example")
+        );
+        assert_eq!(host_of("[::1]:5173").as_deref(), Some("[::1]:5173"));
+        assert_eq!(host_of(""), None);
+    }
+
+    #[test]
+    fn open_feedback_paths() {
+        assert!(open_feedback_path("/api/feedback"));
+        assert!(open_feedback_path("/api/feedback/threads/abc"));
+        assert!(!open_feedback_path("/api/feedback/threads/abc/x"));
+        assert!(!open_feedback_path("/api/feedback/admin"));
+    }
+}
