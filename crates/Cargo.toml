@@ -123,6 +123,11 @@ aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 # Web Push's P-256 (push.ts's web-push): the server's VAPID key pair, its ES256 JWT (ecdsa) and
 # RFC 8291's payload encryption (ecdh), from RustCrypto on the same generation as the kernel's sha2.
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdh", "ecdsa"] }
+# The service account's OAuth for FCM wakes (and later Play billing): google-auth-library signs its
+# JWT with RS256 (RSASSA-PKCS1-v1_5, SHA-256) from the key's PKCS#8 PEM. RustCrypto's rsa, on the
+# same digest generation as the kernel's sha2; 0.10 has the fix for RUSTSEC-2023-0071. `encoding`
+# reads the PKCS#8 PEM, `pkcs1v15` is RS256, `getrandom` the OS randomness for its blinding.
+rsa = { version = "0.10.0", default-features = false, features = ["encoding", "getrandom", "pkcs1v15"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
 # transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
