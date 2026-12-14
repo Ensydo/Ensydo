@@ -14,6 +14,7 @@ import {
   emailInvitation,
   emailShareJoin,
   emailShareNotice,
+  emailSignInAdded,
   type MailSender,
 } from '../src/mail';
 import { MAIL_ICON_PNG } from '../src/mail-icon';
@@ -39,6 +40,31 @@ async function render(name: string, run: (send: MailSender) => Promise<void>): P
   });
   if (!mail) throw new Error(`${name}: nothing was sent`);
   return mail;
+}
+
+const SIGN_IN_ADDED = [
+  ['passkey', 'en', 'Firefox · Android', true, 2],
+  ['passkey', 'en', 'Firefox · Android', false, 1],
+  ['api_key', 'de', 'Firefox · Android', true, 0],
+  ['agent', 'de', null, true, 1],
+  ['agent', 'en', null, false, 3],
+] as const;
+
+function renderSignInAdded([
+  kind,
+  locale,
+  device,
+  password,
+  passkeys,
+]: (typeof SIGN_IN_ADDED)[number]) {
+  const name = `sign_in_added ${kind} ${locale} ${device ? 'device' : 'nodevice'} ${password ? 'password' : 'nopassword'} ${passkeys}`;
+  return render(name, (send) =>
+    emailSignInAdded(send, new URL(APP_URL), TO, locale, {
+      added: { kind },
+      device,
+      methods: { password, passkeys },
+    }),
+  );
 }
 
 async function fixture() {
@@ -72,6 +98,7 @@ async function fixture() {
           ]),
         ),
       )),
+      ...(await Promise.all(SIGN_IN_ADDED.map(renderSignInAdded))),
     ],
   };
 }
