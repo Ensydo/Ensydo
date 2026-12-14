@@ -192,6 +192,26 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
 #[derive(Debug, Clone, Copy)]
 struct BodyLimit(usize);
 
+/// A raw body up to the route's limit; past it a 413 as Hono's `bodyLimit` answers it (axum's
+/// `Bytes` would answer its own text).
+#[derive(Debug)]
+pub struct RawBody(pub axum::body::Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for RawBody {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, _: &S) -> Result<Self, ApiError> {
+        let limit = req
+            .extensions()
+            .get::<BodyLimit>()
+            .map_or(DEFAULT_BODY_LIMIT, |l| l.0);
+        axum::body::to_bytes(req.into_body(), limit)
+            .await
+            .map(Self)
+            .map_err(|_| ApiError::TooLarge)
+    }
+}
+
 /// A JSON body, as hono/validator's `json` target and a schema check read it: a body that isn't
 /// sent as JSON reads as `{}`, one that doesn't parse is `Malformed JSON in request body` (400),
 /// one that doesn't fit `T` is a 400, and one over the route's limit is a 413.

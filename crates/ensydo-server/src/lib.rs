@@ -31,4 +31,5 @@ pub mod policy;
 pub mod random;
 pub mod releases;
 pub mod routes;
+pub mod telemetry;
 pub mod webauthn;
