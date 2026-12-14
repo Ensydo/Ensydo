@@ -1,5 +1,6 @@
 //! `local-crypto.ts`, on `ensydo-kernel`'s `local_crypto`. `localCrypto()` gives a
-//! `LocalCrypto` whose keys are kernel `LocalKey`s (opaque to JS, as TS's are to its callers).
+//! `LocalCrypto` whose keys are kernel `LocalKey`s, with TS's `key` and `index` bytes readable
+//! (the web app seals `key` with the master key).
 //! Values sealed as JSON (`sealJson`) go through `JSON.stringify` with TS's replacer and
 //! `JSON.parse` with its reviver, so their bytes are the TS's.
 
@@ -30,6 +31,23 @@ fn local_error(e: LocalError) -> JsValue {
 /// `LocalKey`: the storage key, as the kernel keeps it.
 #[wasm_bindgen(js_name = "local_crypto__LocalKey")]
 pub struct LocalKey(Kernel);
+
+#[wasm_bindgen(js_class = "local_crypto__LocalKey")]
+impl LocalKey {
+    /// `key`: the storage key's bytes, which the web app seals with the master key.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn key(&self) -> JsValue {
+        bytes(self.0.key_bytes())
+    }
+
+    /// `index`: the index key's bytes.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn index(&self) -> JsValue {
+        bytes(self.0.index_bytes())
+    }
+}
 
 /// `LocalCrypto`
 #[wasm_bindgen(js_name = "local_crypto__LocalCrypto")]
