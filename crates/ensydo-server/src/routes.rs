@@ -47,6 +47,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route_with_limit("PUT /api/me/telemetry", 1024, me::telemetry)
         .and_then(sharing_routes)
         .and_then(agent_routes)
+        .and_then(auth::add)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
@@ -113,7 +114,7 @@ fn agent_routes(api: Api) -> Result<Api, BuildError> {
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
 /// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` (the
 /// web build it serves) is left out: this server serves no web app.
-async fn health(State(state): State<AppRef>) -> Response {
+pub async fn health(State(state): State<AppRef>) -> Response {
     let state = Arc::clone(&state);
     let check = async {
         let db = state.pool.get().await.ok()?;
