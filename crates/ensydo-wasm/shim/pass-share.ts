@@ -5,7 +5,7 @@
  * and the unported functions that fail the most tests first. With $GITHUB_STEP_SUMMARY set (CI),
  * writes the same there. `--json <file>` also writes the numbers as JSON.
  *
- * Fails when a test file listed in `ported.txt` doesn't pass in full: a ported module that broke.
+ * Fails when a test file marked in `ported/` doesn't pass in full: a ported module that broke.
  *
  * Usage: `node crates/ensydo-wasm/shim/pass-share.ts [--json <file>]`
  */
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { argv, env, exit } from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { NOT_KERNEL_TESTS } from './plugin.ts';
+import { marked, NOT_KERNEL_TESTS } from './plugin.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
@@ -125,18 +125,17 @@ if (env.GITHUB_STEP_SUMMARY)
     ].join('\n'),
   );
 
-/** Test files that pass in full on the shim, and must stay so (one per line, `#` comments). */
-const ported = readFileSync(join(here, 'ported.txt'), 'utf8')
-  .split('\n')
-  .map((line) => line.replace(/#.*/, '').trim())
-  .filter(Boolean);
+/** Test files that pass in full on the shim, and must stay so (ported/README.md). */
+const ported = marked('ported');
 const broken = ported.filter((file) => {
   const [p, n] = byFile.get(file) ?? [0, 0];
   return !n || p < n;
 });
 for (const file of broken) {
   const [p, n] = byFile.get(file) ?? [0, 0];
-  console.error(`::error::${file} is in ported.txt but only ${p}/${n} of its tests pass on Rust`);
+  console.error(
+    `::error::${file} is marked in ported/ but only ${p}/${n} of its tests pass on Rust`,
+  );
 }
 
 const json = argv.indexOf('--json');

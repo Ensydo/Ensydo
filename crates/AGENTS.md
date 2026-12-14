@@ -34,7 +34,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 
 ## Commands
 
-From `crates/`: `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test`,
+From `crates/`: `dev/fmt.sh` (rustfmt on every file, [why](#module-lists)),
+`cargo clippy --all-targets -- -D warnings`, `cargo test`,
 `cargo deny check` (install: `cargo install --locked cargo-deny`), `dev/wasm-size.sh`,
 `dev/guardrails.sh`. CI runs them all (`.github/workflows/rust.yml`), on pull requests that touch
 `crates/` or the workflow. It isn't a required check (a path-filtered one can't be): read it
@@ -118,6 +119,22 @@ crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. A new rule gets its cana
 - MessagePack goes through `ensydo_types::wire` (structs as maps, as `wire.ts`), never
   `rmp_serde::to_vec` (structs as arrays, which the server refuses).
 
+## Module lists
+
+`ensydo-wasm`'s `bind.rs` has no `mod` lines to edit: its `build.rs` writes one for every
+`<name>.rs` and `<name>/mod.rs` in `src/bind/`, sorted, `r#` for a keyword (`match.rs`), and
+`bind.rs` `include!`s the list from `OUT_DIR`. So a new binding is its file, and pull requests that
+port different modules don't conflict on the list. A binding with submodules is a `<name>/mod.rs`
+(next to a `#[path]`ed `<name>.rs`, `mod x;` looks in `src/bind/`, not `src/bind/<name>/`); one
+that needs a `#[cfg]` can't be in the directory.
+
+Each generated `mod` has its absolute `#[path]` (an `include!`d file's `mod` looks next to it), so
+the checkout's path lands in the bindings' panic locations. That's fine for the shim, which no
+build ships, but not for the kernel: `ensydo-kernel`'s `lib.rs` keeps its hand-written list.
+
+`cargo fmt` doesn't follow `include!`, so it would skip every binding: `dev/fmt.sh` runs rustfmt on
+each `.rs` file instead (rust.yml's `fmt`, and `guardrails.sh` checks it fires).
+
 ## Fixtures
 
 The fixtures are written by TS, never by hand:
@@ -199,17 +216,19 @@ there's none yet. That's the target for every port, from day one.
   `wasm-bindgen-cli` at the version `Cargo.lock` pins (`build.sh` says which).
 - **The number:** `node crates/ensydo-wasm/shim/pass-share.ts` prints how many core tests pass on
   Rust, per file, and the unported functions that fail the most tests first. rust.yml's `shim`
-  job writes it into its summary. Test files of what stays TS (`NOT_KERNEL_TESTS` in `plugin.ts`)
-  aren't counted.
-- **The gate:** `shim/ported.txt` lists the test files that pass in full on Rust; the job fails
-  when one doesn't. Add a file there in the pull request whose port makes it pass.
+  job writes it into its summary. Test files of what stays TS (`shim/not-kernel/`, marked as in
+  `ported/`) aren't run or counted.
+- **The gate:** `shim/ported/` marks the test files that pass in full on Rust, one empty file
+  each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md); the job fails
+  when one doesn't. Add the file in the pull request whose port makes it pass.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
   a class). Tests that only need ported code then pass, without a change to them. The logic goes
   in `ensydo-kernel`; `ensydo-wasm` only converts values and reads the host (the clock and random
   bytes through `host.ts`, so a test's `setHost` reaches Rust: `host::HostRandom`).
-- **Bindings** live in `src/bind/<module>.rs`, one file per TS module, listed in `src/bind.rs`;
+- **Bindings** live in `src/bind/<module>.rs`, one file per TS module (no list to edit:
+  [module lists](#module-lists));
   `src/convert.rs` has the conversions: bytes as `Uint8Array`, Promises for async TS functions
   (`settled`, or `promise` for one that awaits a JS callback), payloads through `JSON.stringify`
   and `JSON.parse` (`json_in`, `json_out`, so JS's numbers and dropped `undefined`s hold), and
