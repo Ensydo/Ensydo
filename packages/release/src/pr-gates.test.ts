@@ -94,6 +94,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(rust('crates/ensydo-types/src/keys.rs')).toBe(true);
     expect(rust('crates/Cargo.lock')).toBe(true);
     expect(rust('apps/web/vite.config.ts')).toBe(true);
+    expect(rust('.github/actions/stack/action.yml')).toBe(true);
     expect(rust('crates/ensydo-server/src/main.rs')).toBe(false);
     expect(rust('crates/ensydo-core/src/lib.rs')).toBe(false);
     expect(rust('apps/web/src/lib/x.ts')).toBe(false);

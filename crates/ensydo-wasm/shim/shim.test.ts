@@ -274,22 +274,45 @@ describe('the shim', () => {
     ) => number;
     expect(applyPush(1)).toBe(2);
     class Store {
+      static #count = 0;
       static open() {
+        Store.#count++;
         return new this();
       }
     }
     const Ts = app('repo.ts', 'Store', Store) as typeof Store;
+    // Called on the stand-in, a static runs on the class itself (its #private is there).
     const store = Ts.open();
     expect(store).toBeInstanceOf(Store);
     expect(store).toBeInstanceOf(Ts);
+    expect(Ts.open).toBe(Ts.open);
     class Sub extends Ts {}
     expect(new Sub()).toBeInstanceOf(Store);
+    // A partly ported class: its port's methods count as the kernel's, what it lacks as a gap.
+    const told: string[] = [];
+    const counted = standIns(wasm, 'ts', {
+      threw: (module, name, err) => told.push(`${module} ${name} ${(err as Error).name}`),
+      ran: (module, name, core) => ran.push(`${core} ${module} ${name}`),
+    });
+    class TsHlc {
+      now() {}
+      unported() {}
+    }
+    const Hlc = counted('hlc.ts', 'Hlc', TsHlc) as new (device: string) => {
+      now(): string;
+      unported(): void;
+    };
+    const hlc = new Hlc('aa');
+    expect(hlc.now).toBe(hlc.now);
+    expect(() => hlc.unported()).toThrow(NotPorted);
+    expect(told).toEqual(['hlc.ts Hlc.unported NotPorted']);
     expect(ran).toEqual([
       'rust hlc.ts compareHlc',
       'ts sync/engine.ts applyPush',
       'ts repo.ts Store.open',
       'ts repo.ts Store',
-      'ts repo.ts Store',
+      'rust hlc.ts Hlc',
+      'gap hlc.ts Hlc.unported',
     ]);
   });
 
