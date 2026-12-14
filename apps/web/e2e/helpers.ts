@@ -287,6 +287,24 @@ export const LAYOUT_SHIFT_BUDGET = 0.1;
 /** Contexts tests made with `browser.newContext` and haven't closed yet (closed after the test) */
 const opened = new Set<BrowserContext>();
 
+/**
+ * The web app built with ENSYDO_CORE=rust only (crates/ensydo-wasm/shim/browser.ts): the core's
+ * calls of this test, `{"rust|ts module export": n}`, that ran on the kernel or fell back to TS,
+ * attached to the test as `ensydo-core-calls` for the job summary (e2e-share.ts).
+ */
+const coreCalls = new Map<string, number>();
+/** Contexts whose pages counted core calls: flushed before they close */
+const counting = new Set<BrowserContext>();
+const CORE_CALLS = 'ensydo-core-calls ';
+function countCoreCalls(ctx: BrowserContext) {
+  ctx.on('console', (msg) => {
+    if (msg.type() !== 'debug' || !msg.text().startsWith(CORE_CALLS)) return;
+    counting.add(ctx);
+    const got = JSON.parse(msg.text().slice(CORE_CALLS.length)) as Record<string, number>;
+    for (const [k, n] of Object.entries(got)) coreCalls.set(k, (coreCalls.get(k) ?? 0) + n);
+  });
+}
+
 export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
   browser: [
     async ({ browser }, use, workerInfo) => {
@@ -302,6 +320,7 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
         });
         opened.add(ctx);
         ctx.on('close', () => opened.delete(ctx));
+        countCoreCalls(ctx);
         // E2E_COVERAGE only (e2e/coverage.ts).
         await recordCoverage(ctx);
         if (cardsView) await yearView(ctx);
@@ -321,6 +340,7 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
     // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures it needs from it
     async ({}, use, testInfo) => {
       hotPaths.length = 0;
+      coreCalls.clear();
       await use();
       cardsView = false;
       listGroups = false;
@@ -341,6 +361,18 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
             );
         }
       for (const f of found) testInfo.annotations.push({ type: 'motion-check', description: f });
+      for (const ctx of counting)
+        for (const page of ctx.pages())
+          await page
+            .evaluate(() => (globalThis as { __ensydoCoreFlush?(): void }).__ensydoCoreFlush?.())
+            .catch(() => {});
+      counting.clear();
+      if (coreCalls.size)
+        await testInfo.attach('ensydo-core-calls', {
+          body: JSON.stringify(Object.fromEntries(coreCalls)),
+          contentType: 'application/json',
+        });
+      coreCalls.clear();
       await Promise.all([...opened].map((ctx) => ctx.close().catch(() => {})));
       // (Before the motion checks: a builder in a tap is the cause of a slow frame, not its effect.)
       expect(hotPaths.splice(0), 'the hot-path guard: a whole-account builder in a tap').toEqual(
