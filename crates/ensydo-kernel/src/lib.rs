@@ -11,6 +11,7 @@
 
 pub mod activity;
 pub mod api_keys;
+pub mod backup;
 pub mod calendar;
 pub mod cold_path;
 pub mod dates;

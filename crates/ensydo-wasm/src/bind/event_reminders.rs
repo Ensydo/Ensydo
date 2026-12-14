@@ -106,7 +106,12 @@ pub fn event_reminders(
     }
     let skip = skip.dyn_ref::<Function>();
     let mut failed: Option<JsValue> = None;
-    let max = max.as_f64().unwrap_or(kernel::MAX_EVENT_REMINDERS);
+    // A default for `undefined` only: `slice(0, null)` keeps none.
+    let max = if max.is_undefined() {
+        kernel::MAX_EVENT_REMINDERS
+    } else {
+        max.as_f64().unwrap_or(0.0)
+    };
     let out = {
         let mut skips = |ci: usize, oi: usize| -> bool {
             let (Some(f), Some((calendar, occurrences))) = (skip, js.get(ci)) else {

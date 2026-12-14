@@ -3,6 +3,7 @@
 
 mod activity;
 mod api_keys;
+mod backup;
 mod calendar;
 mod calendar_hash;
 mod cold_path;

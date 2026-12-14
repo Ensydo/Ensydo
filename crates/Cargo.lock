@@ -302,6 +302,7 @@ dependencies = [
  "jiff",
  "poly1305",
  "regex-syntax",
+ "rmp-serde",
  "ryu-js",
  "salsa20",
  "serde",
