@@ -101,7 +101,9 @@ and applies the floors.
   events, sharing, attachments, billing webhooks, the `426` for old builds. It needs a running
   stack, so `pnpm test` leaves it out; `.github/workflows/api.yml` runs it against the image with
   `pnpm --filter @ensydo/server test:api` and prints the pass share and the routes no test calls.
-  The same suite is the bar for the Rust server ([how to run it](../apps/server/test/api/README.md)).
+  The same suite is the bar for the Rust server: api.yml's `rust` job runs it on
+  `crates/ensydo-server`'s image and fails on a red test, as the TS job does
+  ([how to run it](../apps/server/test/api/README.md)).
 
 ## e2e tests
 
