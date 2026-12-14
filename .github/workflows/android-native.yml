@@ -1,7 +1,7 @@
 # The Rust core's native store in the Android app (fawPkq8d): what it adds to the APK per ABI and
 # what it costs a cold start on the emulator. The store reaches only a developer build
 # (-PensydoNative, apps/android/android/app/build.gradle) behind its dev flag; release builds don't
-# carry it. Not a gate: main's ruleset doesn't require it (a path-filtered workflow), and its
+# carry it. Run by hand only (Run workflow), so no pull request waits for it. Not a gate: its
 # timings are reported in the run's summary, not judged (a shared runner's are too noisy). It fails
 # when the library doesn't build or the store doesn't open on the phone.
 name: Android native
@@ -14,25 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'crates/ensydo-core/**'
-      - 'crates/ensydo-core-uniffi/**'
-      - 'crates/ensydo-kernel/**'
-      - 'crates/ensydo-store-sqlite/**'
-      - 'crates/ensydo-types/**'
-      - 'crates/Cargo.toml'
-      - 'crates/Cargo.lock'
-      - 'crates/dev/core-android.sh'
-      - 'apps/android/android/app/src/nativeStore/**'
-      - 'apps/android/android/app/src/debug/AndroidManifest.xml'
-      - 'apps/android/android/app/build.gradle'
-      - 'apps/android/android/variables.gradle'
-      - 'dev/android-emu.Dockerfile'
-      - 'apps/android/scripts/native-start.sh'
-      - '.github/workflows/android-native.yml'
   workflow_dispatch:
 
 jobs:
