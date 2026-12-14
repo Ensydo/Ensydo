@@ -22,14 +22,14 @@ pub struct MailParts {
 pub use crate::email_codes::CodePurpose;
 
 /// `new URL('/', appUrl).href`
-fn root_link(app_url: &Url) -> String {
+pub(super) fn root_link(app_url: &Url) -> String {
     app_url
         .join("/")
         .map_or_else(|_| app_url.to_string(), |u| u.to_string())
 }
 
 /// `appUrl.host`: the host, with the port when it isn't the scheme's default.
-fn host(app_url: &Url) -> String {
+pub(super) fn host(app_url: &Url) -> String {
     let name = app_url.host_str().unwrap_or("");
     match app_url.port() {
         Some(port) => format!("{name}:{port}"),
@@ -37,7 +37,7 @@ fn host(app_url: &Url) -> String {
     }
 }
 
-fn de(locale: &str) -> bool {
+pub(super) fn de(locale: &str) -> bool {
     locale == "de"
 }
 
