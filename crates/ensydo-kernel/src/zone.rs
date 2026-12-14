@@ -9,4 +9,7 @@ pub trait Zone {
     /// `+new Date(\`${date}T${time}\`)`: the time in ms of a local date and time (`HH:MM`), NaN
     /// when JS can't read it.
     fn local_ms(&self, date: &str, time: &str) -> f64;
+    /// The local wall-clock time of `ms`, `HH:MM` (`getHours`, `getMinutes`, padded), as
+    /// `streak-reminder.ts` `isStreakReminder` writes it.
+    fn local_time(&self, ms: f64) -> String;
 }
