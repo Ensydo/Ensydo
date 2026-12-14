@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi", "ensydo-store-sqlite"]
 
 [workspace.package]
 version = "0.0.0"
@@ -82,6 +82,10 @@ wasm-bindgen-futures = "0.4.57"
 # The native binding (ensydo-core-uniffi): Rust as Kotlin (and later Swift) classes, for the
 # Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
+# The native storage shell (ensydo-store-sqlite): the core's storage requests on SQLite, compiled
+# in (`bundled`), so every Android version gets the same SQLite with JSON functions. Never in the
+# core or the WASM build (deny.toml's wrappers).
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,109 @@
+// The native storage shell (ensydo-store-sqlite) through its UniFFI binding: the core's storage
+// requests handed to SqliteStore as they came, its answers back to the core. The store's own
+// cases are tested in Rust (crates/ensydo-store-sqlite/tests); this tests the binding and the
+// driver loop a native shell runs.
+
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.Core
+import uniffi.ensydo_core_uniffi.SqliteStore
+import uniffi.ensydo_core_uniffi.StoreException
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** One storage request through the native store: its effect in, its answer out. */
+private fun SqliteStore.carry(effect: JSONObject): JSONObject =
+    toParts(effect).let { (j, b) -> answer(j, b) }.let { fromParts(it.json, it.bytes) as JSONObject }
+
+/** The driver loop: sends an event, hands every storage request to the store until none is left. */
+private fun SqliteStore.run(core: Core, event: JSONObject): List<String> {
+    val log = mutableListOf<String>()
+    var queue = toParts(event).let { (j, b) -> requests(core.update(j, b)) }
+    while (queue.isNotEmpty()) {
+        val next = mutableListOf<JSONObject>()
+        for (req in queue) {
+            val effect = req.getJSONObject("effect")
+            log += listOfNotNull(effect.getString("effect"), effect.optString("op").ifEmpty { null }).joinToString(":")
+            if (!req.isNull("id") && effect.getString("effect") == "storage") {
+                val (j, b) = toParts(carry(effect))
+                next += requests(core.resolve(req.getInt("id").toUInt(), j, b))
+            }
+        }
+        queue = next
+    }
+    return log
+}
+
+private val bytes = byteArrayOf(0, 1, 2, -2, -1)
+
+private fun task(id: String, title: String, order: String) = JSONObject()
+    .put("id", id).put("spaceId", "s1").put("keyId", "s1:1")
+    .put("payload", JSONObject().put("type", "item").put("schema", 4).put("t", "0000000070000dev1")
+        .put("fields", JSONObject().put("title", title).put("order", order)))
+    .put("seq", 3).put("dirty", false).put("rev", 1)
+    .put("synced", JSONObject.NULL).put("pending", JSONObject.NULL)
+
+private fun storage(op: String) = JSONObject().put("effect", "storage").put("op", op)
+
+class SqliteStoreTest {
+    private fun file() = Files.createTempDirectory("ensydo-store").resolve("store.db").toString()
+
+    @Test
+    fun theCoreOpensAndCompletesATaskOnSqliteAndItIsThereAfterReopening() {
+        val path = file()
+        val store = SqliteStore.open(path)
+        val a = task("a", "First", "a0").put("pending", JSONObject()
+            .put("space_id", "s1").put("id", "a").put("key_id", "s1:1").put("seq", 4).put("ciphertext", bytes))
+        val rows = JSONArray(listOf(a, task("b", "Second", "a1")).map {
+            JSONObject().put("baseRev", 0).put("baseSeq", 0).put("record", it)
+        })
+        assertEquals(0, store.carry(storage("putIfUnchanged").put("rows", rows)).getJSONArray("conflicts").length())
+
+        val core = Core()
+        val open = JSONObject().put("feature", "list").put("event", "open").put("spaceId", "s1")
+        assertEquals(listOf("storage:bySpace", "render", "render"), store.run(core, open))
+        val titles = JSONObject(core.view()).getJSONArray("items").map { (it as JSONObject).getString("title") }
+        assertEquals(listOf("First", "Second"), titles)
+
+        val complete = JSONObject().put("feature", "complete").put("event", "complete")
+            .put("id", "a").put("now", "2026-12-13T10:00:00.000Z").put("stamp", "0000000080000dev1")
+        assertEquals(listOf("storage:getMany", "storage:putIfUnchanged", "sync:pushSoon", "render"), store.run(core, complete))
+        assertTrue(JSONObject(core.view()).getJSONArray("items").getJSONObject(0).getBoolean("done"))
+
+        // The app starts again: the same file, a new store.
+        val again = SqliteStore.open(path)
+        val many = again.carry(storage("getMany").put("ids", JSONArray(listOf("a", "missing"))))
+        assertEquals("many", many.getString("answer"))
+        val stored = many.getJSONArray("records").getJSONObject(0)
+        assertEquals(2L, stored.getLong("rev"))
+        assertTrue(stored.getBoolean("dirty"))
+        assertEquals("2026-12-13T10:00:00.000Z", stored.getJSONObject("payload").getJSONObject("fields").getString("completedAt"))
+        assertContentEquals(bytes, stored.getJSONObject("pending").get("ciphertext") as ByteArray)
+        assertTrue(many.getJSONArray("records").isNull(1))
+    }
+
+    @Test
+    fun metaAndItsCompareAndSet() {
+        val store = SqliteStore.open(file())
+        val setIf = { expected: String?, value: String ->
+            store.carry(storage("setMetaIf").put("key", "q").put("expected", expected ?: JSONObject.NULL).put("value", value))
+                .getJSONArray("conflicts").length()
+        }
+        assertEquals(0, setIf(null, "1"))
+        assertEquals(1, setIf(null, "2"))
+        assertEquals(0, setIf("1", "3"))
+        assertEquals("3", store.carry(storage("getMeta").put("key", "q")).getString("value"))
+        assertEquals("done", store.carry(storage("clear")).getString("answer"))
+        assertTrue(store.carry(storage("getMeta").put("key", "q")).isNull("value"))
+    }
+
+    @Test
+    fun badInputIsATypedKotlinException() {
+        assertFailsWith<StoreException.Decode> { SqliteStore.open(file()).answer("""{"op":"nope"}""", ByteArray(0)) }
+        assertFailsWith<StoreException.Open> { SqliteStore.open("/nonexistent/dir/store.db") }
+    }
+}

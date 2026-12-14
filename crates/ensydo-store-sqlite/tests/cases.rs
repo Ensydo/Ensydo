@@ -1,0 +1,615 @@
+//! `packages/core/src/sync/storage-cases.ts`, what every `StorageAdapter` must do, run against
+//! the SQLite store; then the core's own storage requests (`StorageOp`), each answered as
+//! `crates/docs/core-pattern.md` says.
+#![expect(
+    clippy::unwrap_used,
+    clippy::unreachable,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use ensydo_core::{Answer, PutRow, RevOf, StorageOp};
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::sync::storage::{Abort, LocalRecord, StorageError};
+use ensydo_store_sqlite::SqliteStore;
+use ensydo_types::protocol::ServerRecord;
+use serde_json::{Value, json};
+
+/// The cases' `now`, and what `coldCutoff(now)` and `ago(days)` give for it.
+const CUTOFF: &str = "2026-06-08T12:00:00.000Z";
+fn ago(days: u32) -> String {
+    match days {
+        1 => "2026-06-14T12:00:00.000Z",
+        3 => "2026-06-12T12:00:00.000Z",
+        45 => "2026-05-01T12:00:00.000Z",
+        60 => "2026-04-16T12:00:00.000Z",
+        90 => "2026-03-17T12:00:00.000Z",
+        _ => unreachable!(),
+    }
+    .into()
+}
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => unreachable!(),
+    }
+}
+
+/// `record` of storage-cases.ts: a list when `fields` has a name, else an item.
+fn record(id: &str, space: &str, fields: Option<Value>) -> LocalRecord {
+    let payload = fields.map(|f| {
+        let kind = if f.get("name").is_some() {
+            "list"
+        } else {
+            "item"
+        };
+        obj(json!({ "type": kind, "schema": 4, "ts": {}, "fields": f }))
+    });
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k".into(),
+        payload,
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn item(extra: Value) -> Option<Value> {
+    let mut f = obj(json!({ "title": "t", "order": "a0" }));
+    f.extend(obj(extra));
+    Some(Value::Object(f))
+}
+
+fn comment(id: &str, space: &str, task: &str, created: &str) -> LocalRecord {
+    LocalRecord {
+        payload: Some(obj(json!({
+            "type": "comment", "schema": 4, "ts": {},
+            "fields": { "item": task, "body": "b", "author": "u", "createdAt": created },
+        }))),
+        ..record(id, space, None)
+    }
+}
+
+/// Stores `records` with one `modify`.
+fn store(s: &SqliteStore, records: &[LocalRecord]) {
+    let ids: Vec<String> = records.iter().map(|r| r.id.clone()).collect();
+    s.modify(&ids, &mut |_, id| {
+        Ok(records.iter().find(|r| r.id == id).cloned())
+    })
+    .unwrap();
+}
+
+fn ids<'r>(rs: impl IntoIterator<Item = &'r LocalRecord>) -> Vec<&'r str> {
+    let mut ids: Vec<&str> = rs.into_iter().map(|r| r.id.as_str()).collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn strings(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|&id| id.to_owned()).collect()
+}
+
+/// `readHot`: the hot records, the cold children of open tasks and the parents of hot
+/// subtasks, until nothing new turns up.
+fn read_hot(s: &SqliteStore, cutoff: &str) -> Vec<LocalRecord> {
+    let mut records = s.hot(cutoff).unwrap();
+    let mut seen: Vec<String> = records.iter().map(|r| r.id.clone()).collect();
+    let mut added = records.clone();
+    while !added.is_empty() {
+        let open: Vec<String> = added
+            .iter()
+            .filter(|r| {
+                r.payload.as_ref().is_some_and(|p| p["type"] == "item")
+                    && ensydo_kernel::sync::storage::completed_at_of(r).is_none()
+            })
+            .map(|r| r.id.clone())
+            .collect();
+        let parents: Vec<String> = added
+            .iter()
+            .filter_map(ensydo_kernel::sync::storage::parent_of)
+            .filter(|p| !seen.iter().any(|s| s == p))
+            .map(str::to_owned)
+            .collect();
+        let mut found = s.cold_children(cutoff, &open).unwrap();
+        found.extend(s.get_many(&parents).unwrap().into_iter().flatten());
+        added = Vec::new();
+        for r in found {
+            if !seen.contains(&r.id) {
+                seen.push(r.id.clone());
+                added.push(r);
+            }
+        }
+        records.extend(added.iter().cloned());
+    }
+    records
+}
+
+#[test]
+fn reads_cold_records_apart() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    store(
+        &s,
+        &[
+            record("L", "L", Some(json!({ "name": "List" }))),
+            record("open", "L", item(json!({ "completedAt": null }))),
+            record("recent", "L", item(json!({ "completedAt": ago(3) }))),
+            record("old", "L", item(json!({ "completedAt": ago(60) }))),
+            // A done subtask of an open task shows under it: read with it.
+            record(
+                "oldChild",
+                "L",
+                item(json!({ "completedAt": ago(60), "parent": "open" })),
+            ),
+            // An open subtask of a long-done task shows under it: its parent is read too.
+            record("openChild", "L", item(json!({ "parent": "oldParent" }))),
+            record("oldParent", "L", item(json!({ "completedAt": ago(90) }))),
+            record("elsewhere", "M", item(json!({ "completedAt": ago(45) }))),
+            // Not decrypted yet: never cold.
+            record("locked", "M", None),
+        ],
+    );
+    assert_eq!(
+        ids(&s.hot(CUTOFF).unwrap()),
+        ["L", "locked", "open", "openChild", "recent"]
+    );
+    assert_eq!(
+        ids(&s.cold(CUTOFF, None).unwrap()),
+        ["elsewhere", "old", "oldChild", "oldParent"]
+    );
+    assert_eq!(
+        ids(&s.cold(CUTOFF, Some("L")).unwrap()),
+        ["old", "oldChild", "oldParent"]
+    );
+    assert_eq!(s.cold_count(CUTOFF, Some("L")).unwrap(), 3);
+    assert_eq!(s.cold_count(CUTOFF, Some("none")).unwrap(), 0);
+    assert_eq!(s.cold_count(CUTOFF, None).unwrap(), 4);
+    assert_eq!(
+        ids(&s
+            .cold_children(CUTOFF, &strings(&["open", "recent"]))
+            .unwrap()),
+        ["oldChild"]
+    );
+    let many = s.get_many(&strings(&["old", "missing", "L"])).unwrap();
+    let many: Vec<Option<&str>> = many
+        .iter()
+        .map(|r| r.as_ref().map(|r| r.id.as_str()))
+        .collect();
+    assert_eq!(many, [Some("old"), None, Some("L")]);
+    assert_eq!(
+        ids(&read_hot(&s, CUTOFF)),
+        [
+            "L",
+            "locked",
+            "oldChild",
+            "oldParent",
+            "open",
+            "openChild",
+            "recent"
+        ]
+    );
+    // Reopened (by any client, an old one too): hot at once.
+    s.modify(&strings(&["old"]), &mut |cur, _| {
+        Ok(cur.map(|mut r| {
+            r.payload.as_mut().unwrap()["fields"]["completedAt"] = Value::Null;
+            r
+        }))
+    })
+    .unwrap();
+    assert!(s.hot(CUTOFF).unwrap().iter().any(|r| r.id == "old"));
+    assert_eq!(s.cold_count(CUTOFF, Some("L")).unwrap(), 2);
+}
+
+/// Tasks completed on the cutoff's own day, a moment before and after it: cold and hot as the
+/// exact times say.
+#[test]
+fn splits_the_cutoff_day_by_the_exact_time() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    store(
+        &s,
+        &[
+            record("P", "S", item(json!({ "completedAt": null }))),
+            record(
+                "justBefore",
+                "S",
+                item(json!({ "completedAt": "2026-06-08T11:59:59.000Z", "parent": "P" })),
+            ),
+            record(
+                "justAfter",
+                "S",
+                item(json!({ "completedAt": "2026-06-08T12:00:01.000Z", "parent": "P" })),
+            ),
+        ],
+    );
+    assert_eq!(ids(&s.hot(CUTOFF).unwrap()), ["P", "justAfter"]);
+    assert_eq!(ids(&s.cold(CUTOFF, None).unwrap()), ["justBefore"]);
+    assert_eq!(ids(&s.cold(CUTOFF, Some("S")).unwrap()), ["justBefore"]);
+    assert_eq!(s.cold_count(CUTOFF, None).unwrap(), 1);
+    assert_eq!(s.cold_count(CUTOFF, Some("S")).unwrap(), 1);
+    assert_eq!(
+        ids(&s.cold_children(CUTOFF, &strings(&["P"])).unwrap()),
+        ["justBefore"]
+    );
+}
+
+#[test]
+fn removes_only_unchanged_records() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    let records: Vec<LocalRecord> = ["a", "b", "c"]
+        .iter()
+        .map(|id| record(id, "L", Some(json!({ "title": id, "order": "a0" }))))
+        .collect();
+    store(&s, &records);
+    s.modify(&strings(&["b"]), &mut |cur, _| {
+        Ok(cur.map(|r| LocalRecord {
+            rev: 2,
+            dirty: true,
+            ..r
+        }))
+    })
+    .unwrap();
+    let changed = s
+        .remove_unchanged(&[("a".into(), 1), ("b".into(), 1), ("missing".into(), 1)])
+        .unwrap();
+    assert_eq!(changed, ["b"]);
+    let left = s.get_many(&strings(&["a", "b", "c"])).unwrap();
+    let left: Vec<Option<&str>> = left
+        .iter()
+        .map(|r| r.as_ref().map(|r| r.id.as_str()))
+        .collect();
+    assert_eq!(left, [None, Some("b"), Some("c")]);
+}
+
+#[test]
+fn finds_subtasks_and_comments_by_their_task() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    let created = "2026-01-01T00:00:00Z";
+    store(
+        &s,
+        &[
+            record("P", "L", item(json!({}))),
+            record("Q", "M", item(json!({}))),
+            record("kid", "L", item(json!({ "parent": "P" }))),
+            record(
+                "gone",
+                "L",
+                item(json!({ "parent": "P", "deletedAt": created })),
+            ),
+            record("grandkid", "L", item(json!({ "parent": "kid" }))),
+            record("qKid", "M", item(json!({ "parent": "Q" }))),
+            record("other", "L", item(json!({ "parent": "R" }))),
+            record("top", "L", item(json!({}))),
+            comment("cP", "L", "P", created),
+            comment("cQ", "M", "Q", created),
+            comment("cKid", "L", "kid", created),
+        ],
+    );
+    let of = |parents: &[&str]| -> Vec<String> {
+        let rs = s.children_of(&strings(parents)).unwrap();
+        ids(&rs).into_iter().map(str::to_owned).collect()
+    };
+    assert_eq!(of(&["P", "Q"]), ["cP", "cQ", "gone", "kid", "qKid"]);
+    assert_eq!(of(&["kid"]), ["cKid", "grandkid"]);
+    assert!(of(&["top"]).is_empty());
+    assert!(of(&[]).is_empty());
+}
+
+#[test]
+fn reads_only_what_quick_add_needs() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    let log = LocalRecord {
+        payload: Some(obj(
+            json!({ "type": "log", "schema": 4, "by": "u", "t": "0001", "entries": [] }),
+        )),
+        ..record("history", "L", None)
+    };
+    store(
+        &s,
+        &[
+            record("L", "L", Some(json!({ "name": "List" }))),
+            record("M", "M", Some(json!({ "name": "Other" }))),
+            record("open", "L", item(json!({ "completedAt": null }))),
+            record("recent", "L", item(json!({ "completedAt": ago(3) }))),
+            record("old", "L", item(json!({ "completedAt": ago(60) }))),
+            record("openChild", "L", item(json!({ "parent": "old" }))),
+            comment("c-open", "L", "open", &ago(1)),
+            log,
+            record("elsewhere", "M", item(json!({ "completedAt": null }))),
+            // Not decrypted yet: no list to add to
+            record("P", "P", None),
+        ],
+    );
+    assert_eq!(ids(&s.list_records().unwrap()), ["L", "M"]);
+    assert_eq!(
+        ids(&s.hot_of("L", CUTOFF).unwrap()),
+        ["L", "open", "openChild", "recent"]
+    );
+    assert!(s.hot_of("none", CUTOFF).unwrap().is_empty());
+}
+
+// Beyond storage-cases.ts: what the engine and the core rely on.
+
+fn pending(seq: u64, ciphertext: &[u8]) -> ServerRecord {
+    ServerRecord {
+        space_id: "L".into(),
+        id: "a".into(),
+        key_id: "k".into(),
+        seq,
+        ciphertext: ciphertext.to_vec(),
+        trashed: None,
+    }
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn keeps_a_pending_ciphertext_as_bytes_and_survives_reopening() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let path = path.to_str().unwrap();
+    let a = LocalRecord {
+        pending: Some(pending(4, &[0, 1, 2, 255])),
+        dirty: true,
+        // Floats and key order come back as they went in.
+        payload: Some(obj(
+            json!({ "type": "item", "schema": 4, "ts": {}, "fields": { "z": 0.1, "a": 1e300 } }),
+        )),
+        ..record("a", "L", None)
+    };
+    {
+        let s = SqliteStore::open(path).unwrap();
+        store(&s, std::slice::from_ref(&a));
+        s.set_meta("cursor", "7").unwrap();
+    }
+    let s = SqliteStore::open(path).unwrap();
+    assert_eq!(s.get("a").unwrap(), Some(a.clone()));
+    assert_eq!(s.pending().unwrap(), std::slice::from_ref(&a));
+    assert_eq!(s.dirty().unwrap(), [a]);
+    assert_eq!(s.get_meta("cursor").unwrap().as_deref(), Some("7"));
+    // A dirty record without a payload isn't pushed.
+    store(
+        &s,
+        &[LocalRecord {
+            dirty: true,
+            ..record("b", "L", None)
+        }],
+    );
+    assert_eq!(ids(&s.dirty().unwrap()), ["a"]);
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_aborted_modify_stores_nothing() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    store(&s, &[record("a", "L", item(json!({})))]);
+    let mut calls = 0;
+    let err = s
+        .modify(&strings(&["a", "b"]), &mut |cur, id| {
+            calls += 1;
+            if id == "b" {
+                return Err(Abort);
+            }
+            Ok(cur.map(|r| LocalRecord { rev: 9, ..r }))
+        })
+        .unwrap_err();
+    assert_eq!(err, StorageError::aborted());
+    assert_eq!(calls, 2);
+    assert_eq!(s.get("a").unwrap().unwrap().rev, 1);
+    assert_eq!(s.get("b").unwrap(), None);
+}
+
+#[test]
+fn update_meta_reads_and_writes_in_one_go() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    s.update_meta("q", &mut |cur| {
+        assert_eq!(cur, None);
+        Some("1".into())
+    })
+    .unwrap();
+    s.update_meta("q", &mut |cur| cur.map(|v| format!("{v}2")))
+        .unwrap();
+    s.update_meta("q", &mut |_| None).unwrap();
+    assert_eq!(s.get_meta("q").unwrap().as_deref(), Some("12"));
+    s.clear().unwrap();
+    assert_eq!(s.get_meta("q").unwrap(), None);
+}
+
+fn put(base_rev: u64, base_seq: u64, base_pending_seq: Option<u64>, r: LocalRecord) -> PutRow {
+    PutRow {
+        base_rev,
+        base_seq,
+        base_pending_seq,
+        record: r,
+    }
+}
+
+#[test]
+fn put_if_unchanged_writes_all_rows_or_none() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    let a = record("a", "L", item(json!({})));
+    let b = record("b", "L", item(json!({})));
+    // Missing records are at 0, 0, none.
+    let answer = s.answer(StorageOp::PutIfUnchanged {
+        rows: vec![put(0, 0, None, a.clone()), put(0, 0, None, b.clone())],
+    });
+    assert_eq!(answer, Answer::Put { conflicts: vec![] });
+    // b moved (its seq: a push acknowledged): neither row is written.
+    let a2 = LocalRecord {
+        rev: 2,
+        ..a.clone()
+    };
+    let b2 = LocalRecord {
+        rev: 2,
+        ..b.clone()
+    };
+    let answer = s.answer(StorageOp::PutIfUnchanged {
+        rows: vec![put(1, 1, None, a2.clone()), put(1, 0, None, b2.clone())],
+    });
+    assert_eq!(
+        answer,
+        Answer::Put {
+            conflicts: vec!["b".into()]
+        }
+    );
+    assert_eq!(s.get("a").unwrap(), Some(a.clone()));
+    // A pending copy that moved conflicts too.
+    store(
+        &s,
+        &[LocalRecord {
+            pending: Some(pending(5, b"x")),
+            ..b.clone()
+        }],
+    );
+    let answer = s.answer(StorageOp::PutIfUnchanged {
+        rows: vec![put(1, 1, Some(4), b2.clone())],
+    });
+    assert_eq!(
+        answer,
+        Answer::Put {
+            conflicts: vec!["b".into()]
+        }
+    );
+    let answer = s.answer(StorageOp::PutIfUnchanged {
+        rows: vec![put(1, 1, None, a2.clone()), put(1, 1, Some(5), b2.clone())],
+    });
+    assert_eq!(answer, Answer::Put { conflicts: vec![] });
+    assert_eq!(
+        s.get_many(&strings(&["a", "b"])).unwrap(),
+        [Some(a2), Some(b2)]
+    );
+}
+
+#[test]
+fn answers_every_storage_op() {
+    let s = SqliteStore::open_in_memory().unwrap();
+    let list = record("L", "L", Some(json!({ "name": "List" })));
+    let a = LocalRecord {
+        dirty: true,
+        ..record("a", "L", item(json!({ "parent": "P" })))
+    };
+    let p = LocalRecord {
+        pending: Some(pending(3, b"ct")),
+        ..record("P", "M", item(json!({})))
+    };
+    store(&s, &[list.clone(), a.clone(), p.clone()]);
+    let records = |rs: Vec<LocalRecord>| Answer::Records { records: rs };
+    let mut by_space = s.answer(StorageOp::BySpace {
+        space_id: "L".into(),
+    });
+    if let Answer::Records { records } = &mut by_space {
+        records.sort_by(|x, y| x.id.cmp(&y.id));
+    }
+    assert_eq!(by_space, records(vec![list.clone(), a.clone()]));
+    assert_eq!(
+        s.answer(StorageOp::GetMany {
+            ids: strings(&["a", "nope"])
+        }),
+        Answer::Many {
+            records: vec![Some(a.clone()), None]
+        }
+    );
+    let Answer::Records { records: all } = s.answer(StorageOp::All) else {
+        panic!()
+    };
+    assert_eq!(ids(&all), ["L", "P", "a"]);
+    assert_eq!(
+        s.answer(StorageOp::ListRecords),
+        records(vec![list.clone()])
+    );
+    assert_eq!(
+        s.answer(StorageOp::ChildrenOf {
+            parents: strings(&["P"])
+        }),
+        records(vec![a.clone()])
+    );
+    assert_eq!(s.answer(StorageOp::Dirty), records(vec![a.clone()]));
+    assert_eq!(s.answer(StorageOp::Pending), records(vec![p.clone()]));
+    assert_eq!(
+        s.answer(StorageOp::RemoveUnchanged {
+            revs: vec![RevOf {
+                id: "a".into(),
+                rev: 2
+            }]
+        }),
+        Answer::Ids {
+            ids: vec!["a".into()]
+        }
+    );
+    assert_eq!(
+        s.answer(StorageOp::Remove {
+            ids: strings(&["a", "nope"])
+        }),
+        Answer::Done
+    );
+    assert_eq!(s.get("a").unwrap(), None);
+    assert_eq!(
+        s.answer(StorageOp::GetMeta { key: "k".into() }),
+        Answer::Meta { value: None }
+    );
+    assert_eq!(
+        s.answer(StorageOp::SetMetaIf {
+            key: "k".into(),
+            expected: None,
+            value: "1".into()
+        }),
+        Answer::Put { conflicts: vec![] }
+    );
+    assert_eq!(
+        s.answer(StorageOp::SetMetaIf {
+            key: "k".into(),
+            expected: None,
+            value: "2".into()
+        }),
+        Answer::Put {
+            conflicts: vec!["k".into()]
+        }
+    );
+    assert_eq!(
+        s.answer(StorageOp::SetMeta {
+            key: "k".into(),
+            value: "3".into()
+        }),
+        Answer::Done
+    );
+    assert_eq!(
+        s.answer(StorageOp::GetMeta { key: "k".into() }),
+        Answer::Meta {
+            value: Some("3".into())
+        }
+    );
+    assert_eq!(s.answer(StorageOp::Clear), Answer::Done);
+    assert_eq!(s.answer(StorageOp::All), records(vec![]));
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn a_row_that_doesnt_read_fails_its_answer() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let s = SqliteStore::open(path.to_str().unwrap()).unwrap();
+    store(&s, &[record("a", "L", item(json!({})))]);
+    // Another writer left something that isn't a record.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute("update records set data = '{\"id\":1}' where id = 'a'", [])
+        .unwrap();
+    let Answer::Failed { message } = s.answer(StorageOp::All) else {
+        panic!("not failed")
+    };
+    assert!(message.contains("invalid type"), "{message}");
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

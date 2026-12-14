@@ -1,0 +1,23 @@
+[package]
+name = "ensydo-store-sqlite"
+description = "The native storage shell: the core's storage requests (StorageAdapter) on SQLite, for Android and later iOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ensydo-core = { path = "../ensydo-core" }
+ensydo-kernel = { path = "../ensydo-kernel" }
+ensydo-types = { path = "../ensydo-types" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The core's sync engine on this store (tests/core.rs).
+zeroize.workspace = true
+
+[lints]
+workspace = true

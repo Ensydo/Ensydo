@@ -229,6 +229,10 @@ switches on one field.
 An op enters the enum with the first feature that uses it, so no shell implements an effect
 nothing asks for.
 
+On native the shell doesn't carry them out itself: `ensydo-store-sqlite` does, on SQLite
+(`SqliteStore::answer`, each op one transaction), and Kotlin hands it each storage request as it
+came (`SqliteStore.answer(json, bytes)` in `ensydo-core-uniffi`). The web keeps Dexie.
+
 ## Encoding
 
 The core's API is typed Rust values and the core never encodes. Both bindings speak **JSON plus
