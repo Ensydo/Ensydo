@@ -147,7 +147,9 @@ futures-util = { version = "0.3.34", default-features = false }
 # COSE keys, and the signatures of the three algorithms the server asks for (EdDSA, ES256, RS256).
 # webauthn-rs needs OpenSSL (crates/docs/adr-002-server-crates.md).
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
-p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+# Also Web Push (push.ts's web-push): the server's VAPID key pair, its ES256 JWT and RFC 8291's
+# payload encryption (`ecdh`, with `arithmetic` for the keys).
+p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdh", "ecdsa"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"] }
 rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
