@@ -4,8 +4,6 @@
 //! inline icon the sender attaches ([`MAIL_ICON_CID`]). Every value is escaped: names come from
 //! users. The output is byte for byte what the TS renders (`fixtures/mails.json`).
 
-use std::fmt::Write as _;
-
 /// The Content-ID of the icon attachment the HTML part shows: `MAIL_ICON_CID`.
 pub const MAIL_ICON_CID: &str = "icon@ensydo";
 
@@ -211,10 +209,7 @@ pub fn mail_html(m: &MailContent) -> String {
         .filter(|h| !h.is_empty())
         .map(|href| fill(LINK, &[("href", href)]))
         .unwrap_or_default();
-    let mut pad = String::new();
-    for _ in 0..60 {
-        let _ = write!(pad, "{PREVIEW_PAD_UNIT}");
-    }
+    let pad = PREVIEW_PAD_UNIT.repeat(60);
     fill(
         PAGE,
         &[
