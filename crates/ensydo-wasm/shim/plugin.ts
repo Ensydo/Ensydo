@@ -29,8 +29,6 @@ const SHELL = [
   /^sync\/storage\.ts#MemoryStorage$/,
   // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
   /^encoding\.ts#(utf8|fromUtf8|concat)$/,
-  // Locale formatting (Intl on the web, the platform's formatter on native), as label collation.
-  /^money\.ts$/,
 ];
 
 /**
@@ -41,7 +39,6 @@ export const NOT_KERNEL_TESTS = [
   'host.test.ts',
   'sync/fake-server.test.ts',
   'sync/storage.test.ts',
-  'money.test.ts',
   'rust-fixtures.test.ts',
   'rust-kernel-fixtures.test.ts',
   'rust-merge-fixtures.test.ts',

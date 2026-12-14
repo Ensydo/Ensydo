@@ -29,6 +29,7 @@ pub mod links;
 pub mod matching;
 pub mod members;
 pub mod merge;
+pub mod money;
 pub mod moved;
 pub mod order;
 pub mod own_edits;

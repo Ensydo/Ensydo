@@ -13,6 +13,7 @@ links.test.ts
 match.test.ts
 merge.property.test.ts
 merge.test.ts
+money.test.ts
 own-edits.test.ts
 quickadd-titles.test.ts
 quickadd.property.test.ts
