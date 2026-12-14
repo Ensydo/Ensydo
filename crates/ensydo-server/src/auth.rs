@@ -355,7 +355,7 @@ pub async fn create_personal_space(db: &impl GenericClient, user_id: Uuid) -> Re
 
 /// Login parameters as stored: `None` (null) for `LOGIN_KDF`, what older accounts have, so rows
 /// from before and rows on it look the same: `storedKdf`.
-fn stored_kdf(kdf: Option<&KdfParams>) -> Result<Option<serde_json::Value>, ApiError> {
+pub fn stored_kdf(kdf: Option<&KdfParams>) -> Result<Option<serde_json::Value>, ApiError> {
     kdf.filter(|k| !same_kdf(k, &LOGIN_KDF))
         .map(serde_json::to_value)
         .transpose()
