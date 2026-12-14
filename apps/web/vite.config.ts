@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { execSync } from 'node:child_process';
-import { defineConfig } from 'vite';
+import { defineConfig, type PluginOption } from 'vite';
 import { excalidrawAssets } from './dev/excalidraw-assets.js';
 import { licenses } from './dev/licenses.js';
 import { noGzAssets } from './dev/no-gz-assets.js';
@@ -46,9 +46,10 @@ async function rustCore() {
   // A computed URL, so bundling this config doesn't look for crates/: the image's build copies
   // only the apps and packages (Dockerfile).
   const plugin = new URL('../../crates/ensydo-wasm/shim/plugin.ts', import.meta.url).href;
-  const { shim } = (await import(
-    /* @vite-ignore */ plugin
-  )) as typeof import('../../crates/ensydo-wasm/shim/plugin.ts');
+  // Typed here, not by its import: the web's type check doesn't take in the shim (its own config).
+  const { shim } = (await import(/* @vite-ignore */ plugin)) as {
+    shim(options: { app: boolean }): PluginOption;
+  };
   return [shim({ app: true })];
 }
 const rustPlugins = await rustCore();
