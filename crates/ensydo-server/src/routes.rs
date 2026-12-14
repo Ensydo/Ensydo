@@ -18,6 +18,7 @@ mod checks;
 mod links;
 mod me;
 pub mod params;
+mod passkeys;
 pub mod schema;
 mod sharing;
 
@@ -120,7 +121,25 @@ fn auth_routes(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/auth/app-done", auth::app_done)?
         .route("GET /api/auth/app-callback", auth::app_callback)?
         .route("POST /api/auth/app-handoff", auth::app_handoff)?
-        .route("POST /api/auth/app-token", auth::app_token)
+        .route("POST /api/auth/app-token", auth::app_token)?
+        .route("GET /api/assetlinks.json", passkeys::assetlinks)?
+        .route("GET /api/passkeys", passkeys::list)?
+        .route("POST /api/passkeys/options", passkeys::register_options)?
+        .route_with_limit("POST /api/passkeys", 32 * 1024, passkeys::register)?
+        .route_with_limit("PUT /api/passkeys/:id/key", 4096, passkeys::set_key)?
+        .route("POST /api/passkeys/:id/used", passkeys::used)?
+        .route("DELETE /api/passkeys/:id", passkeys::delete)?
+        .route(
+            "POST /api/session/reauth/passkey/options",
+            passkeys::reauth_options,
+        )?
+        .route_with_limit(
+            "POST /api/session/reauth/passkey",
+            32 * 1024,
+            passkeys::reauth,
+        )?
+        .route("POST /api/auth/passkey/options", passkeys::login_options)?
+        .route_with_limit("POST /api/auth/passkey", 32 * 1024, passkeys::login)
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when

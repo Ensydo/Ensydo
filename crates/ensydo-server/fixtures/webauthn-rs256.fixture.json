@@ -1,0 +1,17 @@
+{
+  "note": "An RS256 sign-in made with Node crypto and checked by @simplewebauthn/server 14 (verified, newCounter 7) against the stored key publicKey (hex) and counter 3: challenge Y2hhbGxlbmdl, origin http://localhost:5173, RP ID localhost.",
+  "verified": true,
+  "newCounter": 7,
+  "publicKey": "a401030339010020590100bf1a1d1cfc753f2189e9283ae9ccbd10185fc183b277736878bf140c1b832c2c9b903f5d2e79e9983df5b0ecd244ff008cdf407c330e03286ee6a3503d6aff2dd245d8ed1b386eaf8b538210bb321bd9a316c9a4292ae1c4b3945d3f4d6eeb551caed8dcbc17b7f49b4b8cf386715cab4be656911fbdfe00a21063cd885dc565e606b98a21413e633db2d87be099e6d6d75a2be896fc94b44bbe8aa97158f9ddbe2e5b02283b04dcc4e8804e1d177d879a1afe897080fed9bc59d542c6dec1833d210bec688c96b03cf12f4a3806b8859fccb3cfd0015d48130fc4aab274f249d9e1bdd4396bbcfbbddd4847a373c983356c2e0441b85bb609c22877550a9d3b2143010001",
+  "credential": {
+    "id": "AQID",
+    "rawId": "AQID",
+    "type": "public-key",
+    "response": {
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWTJoaGJHeGxibWRsIiwib3JpZ2luIjoiaHR0cDovL2xvY2FsaG9zdDo1MTczIn0",
+      "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+      "signature": "GuiMCH5N7eGxjmtzIruNEJNJvlvl1omaI9ALQxUWY_ZNAf5DSgPBvauWUtRBC3SnPFjGPG-ntNqBN2FklspjWiNSkXQkYgBgfXK71nQZu1eRHxG1MP6rmuI3-Pt8WMUG2ZmVXMW8i777eaFI_kKaoFi9zoNObRSDaYfEckgq-SxIIg5tgxQGmAp8rjXxWlPNxwSb2mCga2SazHYPIbgID4M1epImTtH8F07m7me1C6xJ5Dgohd78_MkunM6vIz47-QEN7JOJq0qgws61G-7A8i7kfS2BCEDWQZieP_9gSB-sl5ugTOCLDmUlAT7-sQ5oAB1_0mGeQNMcA5_n7UKa9Q"
+    },
+    "clientExtensionResults": {}
+  }
+}

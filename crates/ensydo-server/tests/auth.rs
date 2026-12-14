@@ -450,3 +450,100 @@ async fn app_codes() {
     drop(client);
     db.finish().await;
 }
+
+#[tokio::test]
+async fn passkeys_and_their_challenges() {
+    use ensydo_server::passkeys::{self, MAX_PASSKEYS, NewPasskey};
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let id = user(&db, "p@example.test").await.unwrap();
+    let other = user(&db, "q@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+
+    // A challenge is taken once, by the user it was started for.
+    let flow = passkeys::start_challenge(c, "chal", Some(id))
+        .await
+        .unwrap();
+    assert_eq!(flow.len(), 24);
+    assert_eq!(
+        passkeys::take_challenge(c, &flow, Some(other))
+            .await
+            .unwrap(),
+        None
+    );
+    let flow = passkeys::start_challenge(c, "chal", Some(id))
+        .await
+        .unwrap();
+    assert_eq!(
+        passkeys::take_challenge(c, &flow, Some(id))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("chal")
+    );
+    assert_eq!(
+        passkeys::take_challenge(c, &flow, Some(id)).await.unwrap(),
+        None
+    );
+    let flow = passkeys::start_challenge(c, "open", None).await.unwrap();
+    assert_eq!(
+        passkeys::take_challenge(c, &flow, Some(id)).await.unwrap(),
+        None
+    );
+
+    // Stored, listed newest first, at most MAX_PASSKEYS, and only the owner changes one.
+    let transports = vec!["internal".to_owned()];
+    let slot = serde_json::json!({ "nonce": "bm9uY2U=", "ciphertext": "Y2lwaGVydGV4dA==" });
+    for n in 0..MAX_PASSKEYS {
+        let pk = format!("pk-{n}");
+        let key = (n == 0).then_some(&slot);
+        let new = NewPasskey {
+            id: &pk,
+            user_id: id,
+            public_key: &[1, 2, 3],
+            counter: 5,
+            transports: &transports,
+            aaguid: "00000000-0000-0000-0000-000000000000",
+            backed_up: true,
+            key,
+        };
+        assert!(passkeys::add(c, &new).await.unwrap());
+        assert!(!passkeys::add(c, &new).await.unwrap(), "a duplicate");
+    }
+    let extra = NewPasskey {
+        id: "pk-extra",
+        user_id: id,
+        public_key: &[1],
+        counter: 0,
+        transports: &[],
+        aaguid: "00000000-0000-0000-0000-000000000000",
+        backed_up: false,
+        key: None,
+    };
+    assert!(!passkeys::add(c, &extra).await.unwrap(), "over the limit");
+    let list = passkeys::list(c, id).await.unwrap();
+    assert_eq!(list.len(), 20);
+    let first = passkeys::find(c, "pk-0").await.unwrap().unwrap();
+    assert_eq!(first.counter, 5);
+    assert_eq!(first.public_key, [1, 2, 3]);
+    assert_eq!(first.info.key.as_ref(), Some(&slot));
+    assert_eq!(first.info.last_used_at, None);
+    assert!(first.info.created_at.ends_with('Z'));
+
+    assert!(
+        !passkeys::set_key(c, other, "pk-1", Some(&slot))
+            .await
+            .unwrap()
+    );
+    assert!(passkeys::set_key(c, id, "pk-1", Some(&slot)).await.unwrap());
+    assert!(!passkeys::touch(c, other, "pk-1").await.unwrap());
+    assert!(passkeys::touch(c, id, "pk-1").await.unwrap());
+    passkeys::used(c, "pk-2", 9, false).await.unwrap();
+    let used = passkeys::find(c, "pk-2").await.unwrap().unwrap();
+    assert_eq!((used.counter, used.info.backed_up), (9, false));
+    assert!(used.info.last_used_at.is_some());
+    assert!(!passkeys::delete(c, other, "pk-1").await.unwrap());
+    assert!(passkeys::delete(c, id, "pk-1").await.unwrap());
+    assert!(passkeys::find(c, "pk-1").await.unwrap().is_none());
+}
