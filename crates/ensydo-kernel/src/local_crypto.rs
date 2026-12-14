@@ -78,6 +78,19 @@ impl LocalKey {
         Zeroizing::new(Base64::encode_string(key.as_slice()))
     }
 
+    /// `LocalKey.key`: the storage key's bytes. The web app seals them with the master key, so a
+    /// new device and a restored backup get the same storage key (apps/web `local-key.ts`).
+    #[must_use]
+    pub fn key_bytes(&self) -> &[u8] {
+        self.key.as_slice()
+    }
+
+    /// `LocalKey.index`: the index key's bytes.
+    #[must_use]
+    pub fn index_bytes(&self) -> &[u8] {
+        self.index.as_slice()
+    }
+
     /// `key`: the storage key from its stored form (base64), with its index key
     /// (`crypto_generichash(32, "ensydo local index key", key)`).
     ///

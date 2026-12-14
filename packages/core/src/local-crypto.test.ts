@@ -34,6 +34,19 @@ const record = (over: Partial<LocalRecord> = {}): LocalRecord => ({
 const bytes = (row: SealedRow) => new TextDecoder().decode(row.ct);
 
 describe('local records sealed at rest', () => {
+  // The web app seals the key's bytes with the master key (apps/web local-key.ts): on the Rust
+  // kernel they weren't readable, and signing up failed there (nwRrWGTQ).
+  it("gives its key's bytes and its index key's", async () => {
+    const c = await localCrypto();
+    const stored = c.newKey();
+    const k = c.key(stored);
+    expect(k.key).toEqual(new Uint8Array(Buffer.from(stored, 'base64')));
+    expect(k.index).toBeInstanceOf(Uint8Array);
+    expect(k.index).toHaveLength(32);
+    expect(k.index).not.toEqual(k.key);
+    expect(c.key(stored).index).toEqual(k.index);
+  });
+
   it('round-trips a record, bytes of a pending version included', async () => {
     const c = await localCrypto();
     const k = c.key(c.newKey());
