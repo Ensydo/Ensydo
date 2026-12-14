@@ -342,6 +342,7 @@ jobs:
       motion_specs: ${{ steps.p.outputs.motion_specs }}
       android: ${{ steps.p.outputs.android }}
       shim: ${{ steps.p.outputs.shim }}
+      rust_e2e: ${{ steps.p.outputs.rust_e2e }}
       timings: ${{ steps.timings.outputs.found }}
     steps:
       # The whole history: the diff's base and the coverage map's commit.
@@ -867,7 +868,7 @@ jobs:
   # them, and passed on as an artifact. Its build cache is written on main only (as the image's).
   test-image:
     needs: plan
-    if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true') && inputs.only != 'android'
+    if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true' || needs.plan.outputs.rust_e2e == 'true') && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -986,6 +987,213 @@ jobs:
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # ── The web on the Rust kernel (nwRrWGTQ): numbers, not gates ────────────────────────────────
+  # The web app built with ENSYDO_CORE=rust (apps/web/vite.config.ts: the core's exports from the
+  # WASM kernel where they're ported, crates/AGENTS.md "The WASM shim"), on this run's server: the
+  # whole e2e suite's pass share, the failures by cause, the WASM's size and the start times next
+  # to the TS build's. In full runs and when the kernel, its shim or the switch changed (plan);
+  # never in the merge queue. Not in `gate`: red only when it can't be measured.
+  rust-web:
+    needs: [plan, image]
+    if: needs.plan.outputs.rust_e2e == 'true' && github.event_name != 'merge_group' && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The `shim` job's cache: the same build.
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: shim
+          save-if: false
+
+      # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
+      - name: Install wasm-bindgen-cli
+        working-directory: crates
+        run: |
+          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
+            cargo install --locked --force wasm-bindgen-cli --version "$want"
+
+      # The shim's WASM, then the app on it, with the copies the server sends compressed (as the
+      # Dockerfile makes them).
+      - name: Build the web app on the Rust kernel
+        run: |
+          crates/ensydo-wasm/shim/build.sh
+          ENSYDO_CORE=rust pnpm --filter @ensydo/web build 2>&1 | tee web-build.log | grep -E '^(start-budget|start-check|preload):' || true
+          node apps/server/src/precompress.ts apps/web/build
+
+      - name: The WASM's size
+        run: |
+          wasm=$(find apps/web/build/_app/immutable -maxdepth 2 -name 'ensydo_wasm_bg*.wasm' | head -n 1)
+          kb() { echo $(($1 / 1024)); }
+          raw=$(stat -c %s "$wasm") gz=$(gzip -9c "$wasm" | wc -c) br=
+          [ -f "$wasm.br" ] && br=$(stat -c %s "$wasm.br")
+          {
+            echo "### The web app on the Rust kernel"
+            echo
+            echo "ensydo-wasm: $(kb "$raw") KB, $(kb "$gz") KB gzipped${br:+, $(kb "$br") KB as the server sends it (brotli)}."
+            echo "$(find apps/web/build -name 'ensydo_wasm_bg*.wasm' | wc -l) copies in the build (the app's and its workers')."
+            echo
+            grep -E '^start-budget:' web-build.log | sed 's/ Load the new part later.*//' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+
+      # This run's image with the Rust build as the files it serves (ENSYDO_STATIC_DIR), next to
+      # the TS one: the server is the same, and e2e-rust-start compares the two.
+      - name: The image on the Rust kernel
+        run: |
+          gunzip -c images.tar.gz | docker load
+          rm images.tar.gz
+          mkdir rust-image
+          mv apps/web/build rust-image/public
+          printf '%s\n' 'FROM ensydo:ci' 'COPY public /app/public-rust' 'ENV ENSYDO_STATIC_DIR=/app/public-rust' \
+            | docker build -t ensydo:rust -f - rust-image
+          docker save ensydo:ci ensydo:rust | gzip -1 > images.tar.gz
+
+      - name: Upload the images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-rust
+          path: images.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  # The whole e2e suite on the Rust build, in 4 shards. The tests' own verdict doesn't fail the
+  # job; each shard's counts and failures (with the page's errors from the retry's trace) go to
+  # e2e-rust-report.
+  e2e-rust:
+    needs: [plan, rust-web, test-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ENSYDO_IMAGE: ensydo:rust
+      COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the stack
+        uses: ./.github/actions/stack
+        with:
+          images: images-rust
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Run the suite
+        env:
+          SHARD: ${{ matrix.shard }}
+          FULL: ${{ needs.plan.outputs.full }}
+        run: |
+          sw=()
+          [ "$FULL" = true ] || sw=(-e E2E_SERVICE_WORKERS=block)
+          timeout 60m docker exec "${sw[@]}" -e PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/report.json e2e \
+            pnpm exec playwright test --shard="$SHARD/4" --reporter=list,json 2>&1 | tee e2e-rust.log | grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped)' || true
+          docker cp e2e:/tmp/report.json report.json || true
+          docker cp e2e:/repo/apps/web/test-results test-results || true
+          node crates/ensydo-wasm/shim/e2e-share.ts collect report.json test-results "e2e-rust-$SHARD.json"
+
+      - name: Upload the counts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-rust-${{ matrix.shard }}
+          path: e2e-rust-${{ matrix.shard }}.json
+          retention-days: 7
+
+  # The start (apps/web/dev/start-bench.spec.ts) on one runner: the TS build, then the same stack
+  # with the app on the Rust build.
+  e2e-rust-start:
+    needs: [rust-web, test-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ENSYDO_IMAGE: ensydo:ci
+      COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the stack
+        uses: ./.github/actions/stack
+        with:
+          images: images-rust
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Start times, TS and Rust
+        run: |
+          for core in ci rust; do
+            ENSYDO_IMAGE=ensydo:$core $COMPOSE up -d --wait --no-deps ensydo
+            timeout 12m docker exec e2e pnpm exec playwright test -c dev/start-bench.config.ts --trace off 2>&1 | tee "start-$core.log" || true
+          done
+          node crates/ensydo-wasm/shim/e2e-share.ts start start-ci.log start-rust.log
+
+  # The shards' counts together: the pass share and the failures by cause, in the summary.
+  e2e-rust-report:
+    needs: e2e-rust
+    if: ${{ !cancelled() && needs.e2e-rust.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the counts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-rust-*
+          merge-multiple: true
+
+      - name: Pass share
+        run: |
+          shopt -s nullglob
+          files=(e2e-rust-*.json)
+          [ ${#files[@]} -eq 4 ] || { echo "::error::${#files[@]} of 4 shards reported"; exit 1; }
+          node crates/ensydo-wasm/shim/e2e-share.ts report "${files[@]}"
 
   # The desktop app's e2e (apps/desktop/e2e, Playwright's Electron support on its build).
   desktop-e2e:

@@ -33,6 +33,21 @@ function tag(): string {
   return d ? d[1] + (d[2] ? `+${d[2]}` : '') : '';
 }
 
+/**
+ * ENSYDO_CORE=rust: the core's exports from the Rust kernel where they're ported, through the WASM
+ * shim (crates/AGENTS.md, "The WASM shim"; nwRrWGTQ), in the app and its workers. For CI's e2e on
+ * the kernel (ci.yml `rust-web`) and by hand; needs the shim's WASM built first
+ * (crates/ensydo-wasm/shim/build.sh). Unset, the core is the TS and the build is as before.
+ */
+async function rustCore() {
+  const core = process.env.ENSYDO_CORE;
+  if (!core) return [];
+  if (core !== 'rust') throw new Error(`ENSYDO_CORE=${core}: only "rust" is known`);
+  const { shim } = await import('../../crates/ensydo-wasm/shim/plugin.ts');
+  return [shim({ app: true })];
+}
+const rustPlugins = await rustCore();
+
 const apiTarget = process.env.API_URL ?? 'http://127.0.0.1:8787';
 
 const devServer = {
@@ -48,6 +63,7 @@ const devServer = {
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version()), __APP_TAG__: JSON.stringify(tag()) },
   plugins: [
+    ...rustPlugins,
     // English and German; the language follows the browser unless chosen in Settings.
     paraglideVitePlugin({
       project: './project.inlang',
@@ -99,6 +115,8 @@ export default defineConfig({
   // The browsers Tailwind 4 needs anyway. With Vite's older default (Firefox before :has()),
   // lightningcss wrapped every selector list holding a :has() in :is(), which Chrome tries on
   // every element it restyles (A1iihzSy).
+  // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
+  ...(rustPlugins.length ? { worker: { format: 'es' as const, plugins: () => [rustCore()] } } : {}),
   build: {
     cssTarget: ['chrome111', 'edge111', 'safari16.4', 'firefox128'],
     // SOURCEMAP=1: maps next to the scripts, for the e2e coverage run only (e2e/coverage.ts).
