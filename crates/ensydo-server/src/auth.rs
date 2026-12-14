@@ -2,9 +2,13 @@
 //! `session-cookie.ts`. A session is a random token the client holds (the web app's cookie, the
 //! apps' and the CLI's `Bearer` header); the database keeps its SHA-256 only. Agents and API keys
 //! sign in to sessions too (`/auth/agent`, `/auth/key`): their sessions carry `agent_of` and
-//! `api_key_id`, which the gates read.
+//! `api_key_id`, which the gates read. Also the sign-up side: new sessions, password users and
+//! their personal spaces.
 
 use base64ct::{Base64UrlUnpadded, Encoding};
+use ensydo_kernel::keys::{LOGIN_KDF, same_kdf};
+use ensydo_types::keys::KdfParams;
+use http::StatusCode;
 use sha2::{Digest, Sha256};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
@@ -145,6 +149,196 @@ pub async fn delete_session(db: &impl GenericClient, token: &str) -> Result<(), 
     db.execute(
         "delete from sessions where token_hash = $1",
         &[&hash_token(token)],
+    )
+    .await?;
+    Ok(())
+}
+
+/// A request from the browser extension's own pages (its origin), which log in like the web
+/// app: `fromExtension`.
+#[must_use]
+pub fn from_extension(origin: Option<&str>) -> bool {
+    origin.is_some_and(|o| {
+        ["chrome-extension://", "moz-extension://"]
+            .iter()
+            .any(|scheme| o.starts_with(scheme))
+    })
+}
+
+/// A new session for the user and its token; `ApiError::Refused` 403 `blocked` when the account
+/// (or the person an agent belongs to) is blocked (`BlockedError`): `createSession`.
+/// `extension`: the browser extension, listed as "Chrome extension". `api_key_id`: logged in with
+/// this key, so the session goes when the key is revoked. `authed`: the user just proved who they
+/// are (a password or passkey sign-in), which TS defaults to `api_key_id.is_none()`.
+///
+/// # Errors
+/// Blocked, or the database fails.
+pub async fn create_session(
+    db: &impl GenericClient,
+    user_id: Uuid,
+    user_agent: Option<&str>,
+    extension: bool,
+    api_key_id: Option<Uuid>,
+    authed: bool,
+) -> Result<String, ApiError> {
+    // Housekeeping: logins are rare, so this is a cheap place to drop expired sessions.
+    db.execute("delete from sessions where expires_at <= now()", &[])
+        .await?;
+    let token = new_token();
+    // Only the device's coarse name ("Firefox · Android"), for the device list.
+    let coarse = ensydo_kernel::devices::coarse_user_agent(user_agent, extension);
+    let sql = format!(
+        "insert into sessions (token_hash, user_id, user_agent, expires_at, api_key_id, authed_at)
+         select $1::bytea, $2::uuid, $3::text, now() + make_interval(days => {SESSION_DAYS}),
+           $4::uuid, case when $5::bool then now() end
+         from users u left join users o on o.id = u.owner_id
+         where u.id = $2::uuid and u.blocked_at is null and o.blocked_at is null
+         returning user_id"
+    );
+    let rows = db
+        .query(
+            &sql,
+            &[&hash_token(&token), &user_id, &coarse, &api_key_id, &authed],
+        )
+        .await?;
+    if rows.is_empty() {
+        return Err(ApiError::refused(StatusCode::FORBIDDEN, "blocked"));
+    }
+    Ok(token)
+}
+
+/// Every user has a personal space with the user's id: `createPersonalSpace`.
+///
+/// # Errors
+/// The database fails.
+pub async fn create_personal_space(db: &impl GenericClient, user_id: Uuid) -> Result<(), ApiError> {
+    db.execute(
+        "insert into spaces (id, kind) values ($1, 'personal') on conflict do nothing",
+        &[&user_id],
+    )
+    .await?;
+    db.execute(
+        "insert into space_members (space_id, user_id, role) values ($1, $1, 'owner')
+         on conflict do nothing",
+        &[&user_id],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Login parameters as stored: `None` (null) for `LOGIN_KDF`, what older accounts have, so rows
+/// from before and rows on it look the same: `storedKdf`.
+fn stored_kdf(kdf: Option<&KdfParams>) -> Result<Option<serde_json::Value>, ApiError> {
+    kdf.filter(|k| !same_kdf(k, &LOGIN_KDF))
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|err| ApiError::Internal(format!("login kdf: {err}")))
+}
+
+/// Creates a password user and its personal space in the caller's transaction (TS begins its own
+/// and takes a callback; here the caller runs what else must happen with the new id, such as
+/// using up an invitation, and commits, or drops the transaction to undo). `None` if the email
+/// is taken. `email` must be lower-cased; `verified` only when someone vouches for it (the admin
+/// CLI, an invitation sent to it); `signup_ref` is the campaign of the link that opened the app.
+/// The instance's first person is its admin (until there's one): `createPasswordUser`.
+///
+/// # Errors
+/// The database fails.
+pub async fn create_password_user(
+    tx: &impl GenericClient,
+    key: &DataKey,
+    email: &str,
+    password_hash: &str,
+    kdf: Option<&KdfParams>,
+    verified: bool,
+    signup_ref: Option<&str>,
+) -> Result<Option<Uuid>, ApiError> {
+    let row = tx
+        .query_opt(
+            "insert into users (password_hash, login_kdf, email_verified, role, email_enc,
+               email_hmac, signup_ref)
+             values ($1, $2::jsonb, $3,
+               (select case when exists (select 1 from users where role = 'admin') then 'user'
+                  else 'admin' end),
+               $4, $5, $6)
+             on conflict (email_hmac) do nothing
+             returning id",
+            &[
+                &password_hash,
+                &stored_kdf(kdf)?,
+                &verified,
+                &key.seal_email(email)?,
+                &key.email_lookup(email)?,
+                &signup_ref,
+            ],
+        )
+        .await?;
+    let Some(row) = row else { return Ok(None) };
+    let id: Uuid = row.try_get("id")?;
+    create_personal_space(tx, id).await?;
+    Ok(Some(id))
+}
+
+/// A password account as the login reads it: `PasswordUser`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordUser {
+    /// The account's id.
+    pub id: Uuid,
+    /// Its argon2 hash, if it has a password.
+    pub password_hash: Option<String>,
+    /// What the login keys are derived with (`LOGIN_KDF` when the row has none).
+    pub login_kdf: KdfParams,
+    /// Which labels the hash was made from: 2 Ensydo's, `None` todo's (or Ensydo's, unknown).
+    pub labels: Option<i16>,
+}
+
+/// A password user by (lower-cased) email: `findPasswordUser`.
+///
+/// # Errors
+/// The database fails, or the stored parameters aren't any.
+pub async fn find_password_user(
+    db: &impl GenericClient,
+    key: &DataKey,
+    email: &str,
+) -> Result<Option<PasswordUser>, ApiError> {
+    let row = db
+        .query_opt(
+            "select id, password_hash, login_kdf, password_labels from users
+             where email_hmac = $1 and owner_id is null",
+            &[&key.email_lookup(email)?],
+        )
+        .await?;
+    let Some(row) = row else { return Ok(None) };
+    let login_kdf = row
+        .try_get::<_, Option<serde_json::Value>>("login_kdf")?
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|err| ApiError::Internal(format!("login kdf: {err}")))?
+        .unwrap_or(LOGIN_KDF);
+    Ok(Some(PasswordUser {
+        id: row.try_get("id")?,
+        password_hash: row.try_get("password_hash")?,
+        login_kdf,
+        labels: row.try_get("password_labels")?,
+    }))
+}
+
+/// A login matched the hash of the password's authKey from todo's labels (`verify_login`'s
+/// `Old`): the one from Ensydo's takes its place, unless the password changed meanwhile.
+/// Sessions stay, it's the same password: `upgradeHash`.
+///
+/// # Errors
+/// The database fails.
+pub async fn upgrade_hash(
+    db: &impl GenericClient,
+    user_id: Uuid,
+    old_hash: &str,
+    new_hash: &str,
+) -> Result<(), ApiError> {
+    db.execute(
+        "update users set password_hash = $1, password_labels = 2
+         where id = $2 and password_hash = $3",
+        &[&new_hash, &user_id, &old_hash],
     )
     .await?;
     Ok(())

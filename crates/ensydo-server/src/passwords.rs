@@ -196,9 +196,7 @@ impl LoginThrottle {
             return Ok(true);
         }
         match self.wide(key) {
-            Some(wide) => {
-                Ok(self.counter.get(&wide, self.window_ms).await? >= wide_max(self.max))
-            }
+            Some(wide) => Ok(self.counter.get(&wide, self.window_ms).await? >= wide_max(self.max)),
             None => Ok(false),
         }
     }
@@ -281,7 +279,10 @@ mod tests {
     #[tokio::test]
     async fn hashes_as_node_does() {
         let hash = hash_password("test-password-1").await.unwrap();
-        assert!(hash.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"), "{hash}");
+        assert!(
+            hash.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"),
+            "{hash}"
+        );
         // 16-byte salt and 32-byte hash, unpadded base64: 22 and 43 characters.
         let parts: Vec<&str> = hash.split('$').collect();
         assert_eq!(parts.get(4).map(|s| s.len()), Some(22));

@@ -32,7 +32,9 @@ pub enum CodePurpose {
 
 /// `new URL('/', appUrl).href`
 fn root_link(app_url: &Url) -> String {
-    app_url.join("/").map_or_else(|_| app_url.to_string(), |u| u.to_string())
+    app_url
+        .join("/")
+        .map_or_else(|_| app_url.to_string(), |u| u.to_string())
 }
 
 /// `appUrl.host`: the host, with the port when it isn't the scheme's default.
@@ -50,12 +52,7 @@ fn de(locale: &str) -> bool {
 
 /// The subject, text and HTML of a one-time code's email: `CODE_TEXTS` of `emailCode`.
 #[must_use]
-pub fn email_code_mail(
-    app_url: &Url,
-    code: &str,
-    purpose: CodePurpose,
-    locale: &str,
-) -> MailParts {
+pub fn email_code_mail(app_url: &Url, code: &str, purpose: CodePurpose, locale: &str) -> MailParts {
     let host = host(app_url);
     if de(locale) {
         let why = match purpose {

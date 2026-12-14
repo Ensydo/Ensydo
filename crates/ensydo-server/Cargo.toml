@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ensydo-kernel = { path = "../ensydo-kernel" }
+ensydo-types = { path = "../ensydo-types" }
 axum.workspace = true
 tokio.workspace = true
 tokio-postgres = { workspace = true, features = ["with-serde_json-1"] }

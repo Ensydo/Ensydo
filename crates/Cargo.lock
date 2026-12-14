@@ -515,6 +515,7 @@ dependencies = [
  "base64ct",
  "deadpool-postgres",
  "ensydo-kernel",
+ "ensydo-types",
  "getrandom",
  "hkdf",
  "hmac",
