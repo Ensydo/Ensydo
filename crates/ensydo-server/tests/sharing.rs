@@ -72,7 +72,10 @@ struct World {
 }
 
 fn world(url: &str) -> World {
+    let files = std::env::temp_dir().join(format!("ensydo-sharing-{}", new_id().simple()));
+    let files = files.to_str().unwrap().to_owned();
     let env: Env = [
+        ("ENSYDO_FILES_DIR", files.as_str()),
         ("DATABASE_URL", url),
         ("ENSYDO_APP_URL", "http://app.test"),
         ("ENSYDO_DATA_KEY", DATA_KEY),
@@ -905,6 +908,107 @@ with_db!(caps_bodies_at_64_kib, async |url: String| {
         );
     }
 });
+
+// `/api/view/:token/files/:id`: a file of the list behind the link, and nothing else.
+with_db!(
+    serves_a_list_s_files_through_its_link,
+    async |url: String| {
+        let w = world(&url);
+        let ann = w.user("ann").await;
+        let (list, other) = (w.list(&ann).await, w.list(&ann).await);
+        let token = key("filetoken", 43, "");
+        let made = json!({ "id": new_id().to_string(), "token": token, "sealed": SEALED, "expiresAt": null });
+        let a = w
+            .call(
+                &ann,
+                "POST",
+                &format!("/api/spaces/{list}/link"),
+                Some(made),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+
+        let upload = async |space: &Uuid, id: &str, bytes: &'static [u8]| {
+            let req = Request::builder()
+                .method("PUT")
+                .uri(format!("/api/spaces/{space}/files/{id}?item={}", new_id()))
+                .header("host", "app.test")
+                .header("authorization", format!("Bearer {}", ann.token))
+                .header("content-length", bytes.len())
+                .body(Body::from(bytes))
+                .unwrap();
+            let res = w.app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::NO_CONTENT);
+        };
+        let (file, elsewhere) = (new_id().to_string(), new_id().to_string());
+        upload(&list, &file, b"sealed file bytes").await;
+        upload(&other, &elsewhere, b"another list").await;
+
+        let fetch = async |path: String| {
+            let req = Request::builder()
+                .uri(path)
+                .header("host", "app.test")
+                .body(Body::empty())
+                .unwrap();
+            let res = w.app.clone().oneshot(req).await.unwrap();
+            let header = |name: &str| {
+                res.headers()
+                    .get(name)
+                    .map(|v| v.to_str().unwrap().to_owned())
+            };
+            let heads = [
+                header("content-type"),
+                header("content-length"),
+                header("cache-control"),
+                header("x-robots-tag"),
+            ];
+            let status = res.status();
+            let body = res.into_body().collect().await.unwrap().to_bytes();
+            (status, heads, String::from_utf8_lossy(&body).into_owned())
+        };
+        let some = |s: &str| Some(s.to_owned());
+        let (status, heads, body) = fetch(format!("/api/view/{token}/files/{file}")).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "sealed file bytes")
+        );
+        assert_eq!(
+            heads,
+            [
+                some("application/octet-stream"),
+                some("17"),
+                some("no-store"),
+                some("noindex, nofollow")
+            ]
+        );
+        // Another list's file, one that isn't there, a link that isn't: all the same 404.
+        for path in [
+            format!("/api/view/{token}/files/{elsewhere}"),
+            format!("/api/view/{token}/files/{}", new_id()),
+            format!("/api/view/{}/files/{file}", key("unknown", 43, "")),
+        ] {
+            let (status, heads, body) = fetch(path.clone()).await;
+            assert_eq!(
+                (status, body.as_str(), heads[3].as_deref()),
+                (
+                    StatusCode::NOT_FOUND,
+                    r#"{"error":"not_found"}"#,
+                    Some("noindex, nofollow")
+                ),
+                "{path}"
+            );
+        }
+        let (status, _, _) = fetch(format!("/api/view/{token}/files/nope")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let a = w
+            .call(&ann, "DELETE", &format!("/api/spaces/{list}/link"), None)
+            .await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        let (status, _, _) = fetch(format!("/api/view/{token}/files/{file}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+);
 
 // `/api/view/:token/events`: `ready`, a `sync` for each change, and a last `sync` once the link
 // stops working.

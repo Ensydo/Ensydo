@@ -753,12 +753,13 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
         .route("DELETE /api/groups/:id", groups::end)?
         .route_with_limit("POST /api/spaces/:id/groups", 1024, groups::link)?
         .route("DELETE /api/spaces/:id/groups/:group", groups::unlink_route)?
-        // Read-only links, but their files.
+        // Read-only links.
         .route("GET /api/spaces/:id/link", view_links::link_of)?
         .route_with_limit("POST /api/spaces/:id/link", plain(view_links::BODY_LIMIT), view_links::create)?
         .route_with_limit("PUT /api/spaces/:id/link", plain(view_links::BODY_LIMIT), view_links::update)?
         .route("DELETE /api/spaces/:id/link", view_links::delete)?
         .route("GET /api/view/:token", view_links::view)?
+        .route("GET /api/view/:token/files/:id", view_links::file)?
         .route("GET /api/view/:token/events", view_links::events)
 }
 

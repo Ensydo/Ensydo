@@ -95,7 +95,6 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
   case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
   client sends; Rust answers 400 to them.
-- A read-only link's files (`/api/view/:token/files/:id`) aren't served yet.
 - A sync body (`/api/sync/pull`, `push`, `forget`) over its limit and not sent as MessagePack gets
   413 (the gate's body limit first), TS 415. The sync rate limits are per process, as in TS.
 - Attachments are kept in FILES_DIR only: with `FILES_S3_*` set the server doesn't start (S3
