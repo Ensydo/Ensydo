@@ -20,6 +20,7 @@ http-body-util.workspace = true
 hyper-util.workspace = true
 hyper-rustls.workspace = true
 rustls.workspace = true
+futures-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
@@ -45,9 +46,6 @@ rsa.workspace = true
 tower.workspace = true
 # Usage reports' days (routes/usage.rs): a real date, near today.
 jiff.workspace = true
-
-[dev-dependencies]
-futures-util.workspace = true
 
 [lints]
 workspace = true

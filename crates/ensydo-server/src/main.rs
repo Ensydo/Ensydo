@@ -89,12 +89,15 @@ async fn run() -> Result<(), String> {
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
+    let database_url = config.database_url.clone();
     let state = Arc::new(AppState::new(
         config,
-        pool,
+        pool.clone(),
         setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
         setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
     )?);
+    // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
+    state.feed.listen(database_url, pool);
     let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
