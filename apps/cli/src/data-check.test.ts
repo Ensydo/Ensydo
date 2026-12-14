@@ -1,17 +1,133 @@
+// data-check against an account on core's FakeServer: with stand-ins for the kernel (TS itself,
+// or one that reads some records differently), and with the real Rust kernel when it's built
+// (crates/dev/cli-kernel.sh). rust.yml's `cli-kernel` job builds it and sets
+// ENSYDO_KERNEL_TEST=required, so there those can't be skipped; elsewhere (`pnpm test`, without a
+// Rust toolchain) they run when the kernel has been built.
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  bindDevice,
+  createItem,
   createList,
+  encryptJson,
+  fromBase64,
   generateKey,
   MemoryStorage,
+  newId,
   openFromUser,
   openRecords,
+  sealForUser,
   SyncEngine,
   unlockOnDevice,
+  type IncomingShare,
+  type OpenJob,
   type OpenResult,
   type Payload,
 } from '@ensydo/core';
+import { FakeServer } from '@ensydo/core/fake-server';
 import { dataCheck, differingFields, formatReport, verdict, type Kernel } from './data-check';
-import { payloadFixtures, seedAccount, type Seeded } from './data-check.fixture';
+import { loadKernel } from './kernel';
+import { loadKernelPackage } from './kernel-pkg';
+
+/** The payloads the Rust types' fixtures hold (crates/ensydo-types/fixtures/json/payload.*) */
+const fixturesDir = new URL('../../../crates/ensydo-types/fixtures/json/', import.meta.url);
+const payloadFixtures = (): { name: string; payload: Payload }[] =>
+  readdirSync(fixturesDir)
+    .filter((f) => f.startsWith('payload.'))
+    .map((f) => ({
+      name: f,
+      payload: JSON.parse(readFileSync(new URL(f, fixturesDir), 'utf8')) as Payload,
+    }));
+
+interface Seeded {
+  server: FakeServer;
+  userId: string;
+  masterKey: Uint8Array;
+  /** The device's storage, with its copy of the master key (bindDevice) */
+  device: MemoryStorage;
+  /** A share from another user, waiting on the server */
+  shares: IncomingShare[];
+  listId: string;
+  sharedListId: string;
+  items: string[];
+}
+
+/**
+ * An account as an app leaves it on the server: an own list with tasks, a list shared with the
+ * user (its records under its own key), and every payload fixture in the personal space, all
+ * written and pushed by the TS engine.
+ */
+async function seedAccount(): Promise<Seeded> {
+  const server = new FakeServer();
+  const userId = server.userId;
+  const masterKey = await generateKey();
+  const storage = new MemoryStorage();
+  const engine = await SyncEngine.create({
+    storage,
+    transport: server.transport(),
+    userId,
+    masterKey,
+  });
+  const listId = await createList(engine, { name: 'Groceries', order: 'a0' });
+  const sharedListId = await createList(engine, { name: 'Shared', order: 'a1' });
+  const items = [
+    await createItem(engine, listId, { title: 'Buy milk', order: 'a0' }),
+    await createItem(engine, listId, { title: 'Bread', order: 'a1', body: 'whole grain' }),
+    await createItem(engine, sharedListId, { title: 'Plan the trip', order: 'a0' }),
+  ];
+  for (const { payload } of payloadFixtures())
+    await engine.write(
+      { spaceId: engine.personalSpace, id: await newId(), keyId: 'master' },
+      () => payload,
+    );
+  await engine.sync();
+  // The same ID in another space (the server keys records by both): a copy of the first task, a
+  // record of its own there.
+  const squatted = { spaceId: sharedListId, id: items[0]!, keyId: `${sharedListId}:1` };
+  const task = await storage.get(items[0]!);
+  server.records.set(`${sharedListId}/${items[0]!}`, {
+    space_id: squatted.spaceId,
+    id: squatted.id,
+    key_id: squatted.keyId,
+    seq: ++server.seq,
+    ciphertext: await encryptJson(
+      squatted,
+      (await engine.spaceKey(sharedListId, 1))!,
+      task!.payload,
+    ),
+  });
+  // Someone else's list now, which the user is in.
+  server.roles.set(sharedListId, 'editor');
+  server.members.set(sharedListId, 2);
+
+  const device = new MemoryStorage();
+  await bindDevice(device, { putSessionKey: async () => {} } as never, userId, masterKey);
+
+  // A list key someone sent, sealed to the user's identity.
+  const other = await SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: new FakeServer(undefined, '00000000-0000-4000-8000-000000000002').transport(),
+    userId: '00000000-0000-4000-8000-000000000002',
+    masterKey: await generateKey(),
+  });
+  const [me, them] = [await engine.shareIdentity(), await other.shareIdentity()];
+  const spaceId = await newId();
+  const sealed = await sealForUser(
+    { spaceId, version: 1, key: 'a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=' },
+    me,
+    them.secretKey,
+  );
+  const shares: IncomingShare[] = [
+    {
+      id: 'share-1',
+      spaceId,
+      kind: 'invite',
+      from: { id: other.personalSpace, email: null, publicKey: them.publicKey },
+      sealed,
+    },
+  ];
+  return { server, userId, masterKey, device, shares, listId, sharedListId, items };
+}
 
 /** TS itself as the kernel: what a kernel that reads everything as TS does reports. */
 const asTs: Kernel = { openRecords, openFromUser, unlockOnDevice };
@@ -245,5 +361,61 @@ describe('verdict', () => {
     expect(differingFields(a, reordered)).toEqual(['key order']);
     expect(differingFields(a, item('b'))).toEqual(['fields.title']);
     expect(differingFields(a, { ...a, t: 'y' } as Payload)).toEqual(['t']);
+  });
+});
+
+const built = !!(await loadKernelPackage());
+if (!built && process.env.ENSYDO_KERNEL_TEST === 'required')
+  throw new Error("The Rust kernel isn't built: run crates/dev/cli-kernel.sh");
+
+/** record-crypto.ts's records (crates/ensydo-kernel/fixtures): every format, broken ones too */
+interface RecordFixture {
+  key: string;
+  records: { address: OpenJob['address']; data: string }[];
+}
+
+describe.runIf(built)('ensydo data-check with the Rust kernel', () => {
+  it('reads a seeded account as TS does, legacy shapes included', async () => {
+    const seeded = await seedAccount();
+    const report = await dataCheck({
+      transport: seeded.server.transport(),
+      storage: new MemoryStorage(),
+      userId: seeded.userId,
+      masterKey: seeded.masterKey,
+      kernel: await loadKernel(),
+      shares: async () => seeded.shares,
+      device: seeded.device,
+    });
+    expect(report.failures).toEqual([]);
+    expect(report.unreadable).toEqual([]);
+    expect(report.same).toBe(
+      [...seeded.server.records.values()].filter((r) => r.ciphertext).length,
+    );
+    expect(report.shares).toBe(1);
+    expect(report.masterKey).toBe('same');
+  });
+
+  it("agrees with TS on every record format and every way one can't be read", async () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        new URL('../../../crates/ensydo-kernel/fixtures/records.fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as RecordFixture;
+    const key = await fromBase64(fixture.key);
+    const jobs: OpenJob[] = await Promise.all(
+      fixture.records.map(async (r) => ({
+        address: r.address,
+        key,
+        data: await fromBase64(r.data),
+      })),
+    );
+    const kernel = await loadKernel();
+    const [ts, rust] = [await openRecords(jobs), await kernel.openRecords(jobs)];
+    expect(ts.map((t, i) => verdict(t, rust[i]!))).toEqual(jobs.map(() => null));
+    // Both ways a record can't be opened came up (its payloads aren't whole ones: schema).
+    expect(new Set(ts.map((t) => ('error' in t ? t.error : 'payload')))).toEqual(
+      new Set(['schema', 'decrypt']),
+    );
   });
 });
