@@ -1,9 +1,8 @@
 //! Admin: invitations, join requests and accounts (routes/admin.ts). The gate lets only the
 //! instance's admins through, signed in themselves: never agents, never a session made with an
-//! API key (`Access::Admin`).
-//!
-//! Deleting someone else's account (`DELETE /api/admin/users/:id`) isn't ported yet: it goes
-//! with deleting one's own account (accounts.ts), and answers 501 until then.
+//! API key (`Access::Admin`). Deleting someone else's account goes through the same deletion as
+//! one's own (`crate::accounts`), without the lists' choices: shared lists they own go to the
+//! member who's been in them longest, as in TS.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -16,6 +15,7 @@ use uuid::Uuid;
 use super::changes;
 use super::later;
 use super::schema::{self, js_len, present};
+use crate::accounts::{self, DeleteError, DeleteOptions};
 use crate::admin;
 use crate::billing;
 use crate::config::js;
@@ -384,10 +384,36 @@ async fn update(
     Ok(no_content())
 }
 
-/// DELETE /api/admin/users/:id: not ported yet (accounts.ts `deleteAccount`).
-async fn delete_account(Path(id): Path<String>) -> Result<Response, ApiError> {
-    path_id(&id)?;
-    Err(refused(StatusCode::NOT_IMPLEMENTED, "not_ported"))
+/// DELETE /api/admin/users/:id: deletes someone else's account (their own goes through
+/// POST /api/me/delete). Their shared lists are handed over or deleted as they would be when
+/// they leave; the answer says which.
+async fn delete_account(
+    State(state): State<AppRef>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = path_id(&id)?;
+    let me = caller.session.user.id;
+    if id == me {
+        return Err(refused(StatusCode::CONFLICT, "self"));
+    }
+    let deleted = match accounts::delete_account(&state, id, &[], &DeleteOptions::default()).await?
+    {
+        Ok(deleted) => deleted,
+        Err(DeleteError::NotFound) => return Err(refused(StatusCode::NOT_FOUND, "not_found")),
+        Err(err) => return Err(refused(StatusCode::CONFLICT, err.code())),
+    };
+    changes::notify_by(&state, &deleted.notify, Some(caller.session.id), Some(me));
+    let handed_over: serde_json::Map<String, Value> = deleted
+        .handed_over
+        .iter()
+        .map(|(list, to)| (list.to_string(), Value::String(to.to_string())))
+        .collect();
+    Ok(Json(json!({
+        "handedOver": handed_over,
+        "deletedLists": deleted.deleted_lists.iter().map(Uuid::to_string).collect::<Vec<_>>(),
+    }))
+    .into_response())
 }
 
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
