@@ -17,6 +17,7 @@ mod changes;
 mod checks;
 mod client;
 mod feedback;
+mod files;
 mod keys;
 mod links;
 mod me;
@@ -59,6 +60,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(usage::add)
         .and_then(client::add)
         .and_then(sync::routes)
+        .and_then(files::routes)
 }
 
 /// routes/agents.ts and routes/api-keys.ts.

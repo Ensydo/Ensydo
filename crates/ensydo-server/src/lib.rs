@@ -17,6 +17,7 @@ pub mod email_codes;
 pub mod error;
 pub mod feed;
 pub mod feedback;
+pub mod files;
 pub mod http;
 pub mod limits;
 pub mod login_devices;

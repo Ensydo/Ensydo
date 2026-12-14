@@ -94,8 +94,9 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 # build or the native shells (deny.toml's wrappers).
 # HTTP: routing and extractors on hyper, the tokio ecosystem's standard stack.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "original-uri"] }
-# The async runtime under axum and the Postgres client.
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+# The async runtime under axum and the Postgres client; `fs` and `io-util` for attachments on
+# FILES_DIR (files.rs).
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "fs", "io-util"] }
 # Postgres as postgres.js speaks it: plain SQL with parameters, multi-statement migrations
 # (`batch_execute`), LISTEN/NOTIFY on the connection's message stream, no build-time database.
 tokio-postgres = { version = "0.7.19", default-features = false, features = ["runtime", "with-uuid-1"] }
