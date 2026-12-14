@@ -1,0 +1,160 @@
+//! local_crypto.rs against rows local-crypto.ts sealed (`fixtures/local.fixture.json`, written by
+//! `packages/core/src/rust-local-fixtures.test.ts`).
+#![cfg(test)]
+
+use ensydo_kernel::encoding::{from_base64, to_base64};
+use ensydo_kernel::local_crypto::{LocalError, LocalKey, SealedRow, is_sealed_string};
+use ensydo_kernel::random::Random;
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+
+fn fixtures() -> Value {
+    serde_json::from_str(include_str!("../fixtures/local.fixture.json")).unwrap()
+}
+
+fn key() -> LocalKey {
+    LocalKey::from_stored(fixtures()["key"].as_str().unwrap()).unwrap()
+}
+
+/// The nonce a row was sealed with, given back to seal it again.
+struct Fixed(Vec<u8>);
+impl Random for Fixed {
+    fn fill(&mut self, dest: &mut [u8]) {
+        dest.copy_from_slice(&self.0);
+    }
+}
+
+struct Counter(u8);
+impl Random for Counter {
+    fn fill(&mut self, dest: &mut [u8]) {
+        for b in dest {
+            self.0 = self.0.wrapping_add(1);
+            *b = self.0;
+        }
+    }
+}
+
+fn row(v: &Value) -> SealedRow {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+    let flag = |k: &str| v.get(k).is_some_and(|f| f == 1);
+    SealedRow {
+        id: s("id").unwrap(),
+        space_id: s("spaceId").unwrap(),
+        key_id: s("keyId").unwrap(),
+        seq: v["seq"].as_u64().unwrap(),
+        rev: v["rev"].as_u64().unwrap(),
+        dirty: v["dirty"].as_bool().unwrap(),
+        d: flag("d"),
+        p: flag("p"),
+        c: s("c"),
+        pa: s("pa"),
+        l: flag("l"),
+        h: s("h"),
+        n: from_base64(&s("n").unwrap()).unwrap().try_into().unwrap(),
+        ct: from_base64(&s("ct").unwrap()).unwrap(),
+    }
+}
+
+/// A row as the fixture writes it.
+fn as_json(r: &SealedRow) -> Value {
+    let mut v = json!({
+        "id": r.id, "spaceId": r.space_id, "keyId": r.key_id,
+        "seq": r.seq, "rev": r.rev, "dirty": r.dirty,
+    });
+    let o = v.as_object_mut().unwrap();
+    if r.d {
+        o.insert("d".into(), json!(1));
+    }
+    if r.p {
+        o.insert("p".into(), json!(1));
+    }
+    for (k, f) in [("c", &r.c), ("pa", &r.pa)] {
+        if let Some(f) = f {
+            o.insert(k.into(), json!(f));
+        }
+    }
+    if r.l {
+        o.insert("l".into(), json!(1));
+    }
+    if let Some(h) = &r.h {
+        o.insert("h".into(), json!(h));
+    }
+    o.insert("v".into(), json!(1));
+    o.insert("n".into(), json!(to_base64(&r.n)));
+    o.insert("ct".into(), json!(to_base64(&r.ct)));
+    v
+}
+
+#[test]
+fn opens_what_ts_sealed_and_seals_it_to_the_same_bytes() {
+    let f = fixtures();
+    let k = key();
+    let cases = f["records"].as_array().unwrap();
+    assert!(cases.len() >= 9);
+    for c in cases {
+        let sealed = row(&c["row"]);
+        let opened = k.open_record(&sealed).unwrap();
+        let want: LocalRecord = serde_json::from_value(c["record"].clone()).unwrap();
+        assert_eq!(opened, want, "{}", sealed.id);
+        let again = k
+            .seal_record(&mut Fixed(sealed.n.to_vec()), &opened)
+            .unwrap();
+        assert_eq!(as_json(&again), c["row"], "{}", sealed.id);
+    }
+}
+
+#[test]
+fn tags_parents_as_ts_does() {
+    let k = key();
+    for t in fixtures()["tags"].as_array().unwrap() {
+        assert_eq!(
+            k.parent_tag(t["parent"].as_str().unwrap()).unwrap(),
+            t["tag"].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn opens_strings_ts_sealed_and_its_own() {
+    let k = key();
+    for s in fixtures()["strings"].as_array().unwrap() {
+        let (table, id) = (s["table"].as_str().unwrap(), s["id"].as_str().unwrap());
+        let sealed = s["sealed"].as_str().unwrap();
+        assert!(is_sealed_string(sealed));
+        assert_eq!(
+            k.open_string(table, id, sealed).unwrap(),
+            s["value"].as_str().unwrap()
+        );
+        // Sealed again with TS's nonce: the same string.
+        let nonce = from_base64(sealed.strip_prefix("lk1:").unwrap()).unwrap()[..24].to_vec();
+        let again = k.seal_string(&mut Fixed(nonce), table, id, s["value"].as_str().unwrap());
+        assert_eq!(again.unwrap(), sealed);
+        let own = k.seal_string(&mut Counter(0), table, id, "again").unwrap();
+        assert_eq!(k.open_string(table, id, &own).unwrap(), "again");
+        // Bound to its place
+        assert!(matches!(
+            k.open_string(table, "elsewhere", &own),
+            Err(LocalError::Decrypt(_))
+        ));
+    }
+    assert!(!is_sealed_string("plain"));
+}
+
+#[test]
+fn refuses_rows_moved_or_changed() {
+    let k = key();
+    for r in fixtures()["bad"].as_array().unwrap() {
+        assert!(matches!(
+            k.open_record(&row(r)),
+            Err(LocalError::Decrypt(_))
+        ));
+    }
+}
+
+#[test]
+fn refuses_what_isnt_a_key() {
+    assert!(LocalKey::from_stored("AAAA").is_err());
+    assert!(LocalKey::from_stored("not base64!").is_err());
+    let stored = LocalKey::new_stored(&mut Counter(7));
+    assert!(LocalKey::from_stored(&stored).is_ok());
+}

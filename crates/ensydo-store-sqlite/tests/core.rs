@@ -10,6 +10,7 @@
 
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp};
+use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_store_sqlite::SqliteStore;
@@ -18,6 +19,11 @@ use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse};
 use ensydo_types::wire::{decode_wire, encode_wire};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
+
+/// The device's storage key (each open gets its own seed for the nonces).
+fn key() -> LocalKey {
+    LocalKey::from_stored("BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=").unwrap()
+}
 
 const USER: &str = "u";
 const T0: i64 = 1_765_000_000_000;
@@ -173,7 +179,7 @@ fn the_engine_writes_and_pushes_through_sqlite() {
     let path = dir.join("store.db");
     let path = path.to_str().unwrap();
 
-    let mut shell = Shell::new(SqliteStore::open(path).unwrap());
+    let mut shell = Shell::new(SqliteStore::open(path, key(), &Zeroizing::new([1; 32])).unwrap());
     shell.write("a", "A");
     shell.write("b", "B");
     assert_eq!(
@@ -196,7 +202,7 @@ fn the_engine_writes_and_pushes_through_sqlite() {
     drop(shell);
 
     // The app starts again: a new core over the same file.
-    let shell = Shell::new(SqliteStore::open(path).unwrap());
+    let shell = Shell::new(SqliteStore::open(path, key(), &Zeroizing::new([2; 32])).unwrap());
     let b = shell.store.get("b").unwrap().unwrap();
     assert!(!b.dirty && b.seq >= 1, "{b:?}");
     assert_eq!(b.payload.as_ref().unwrap()["fields"]["title"], "B");

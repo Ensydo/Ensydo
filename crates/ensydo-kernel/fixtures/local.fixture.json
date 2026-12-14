@@ -1,0 +1,401 @@
+{
+  "key": "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+  "records": [
+    {
+      "record": {
+        "id": "L",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "list",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "name": "List"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "L",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "h": "~",
+        "v": 1,
+        "n": "3NLVI6qKqwPBCciJywC7iz1kgWoJUt6o",
+        "ct": "ik4vdD5zBjtbGTwsrPAdEM2OViAhICmWpiyyHeLwQOyXZn5S/wOQJn6BMbiQCMJ1w3SqKnhCQeerq/ptNjTyN+MBo4GoCZapP+YgGdX0Rss22FrEqPGjJ1OzxQEKom6m2ZYwvmv2+EF1qQ7x4ql0ofXy78o="
+      }
+    },
+    {
+      "record": {
+        "id": "open",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "Buy milk",
+            "order": "a0",
+            "completedAt": null
+          }
+        },
+        "seq": 3,
+        "dirty": true,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "open",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": true,
+        "d": 1,
+        "h": "~",
+        "v": 1,
+        "n": "f7W6AxhzovGeGwS4YZYtGorS+MaGOn6q",
+        "ct": "gGJCd79m69/UurTvjGioSev1qOQERfNSjZepeZeOEG4VoOp+8I20E8m/rS/xcDpMDQZDdX8XTIroOUABqRUk+/qvLT5XEULnN/jKd+9+1+p7hmgzJN0y7wuZfWLeoX9YHeaFLoD6XISmU1Wegvs18vAvy5tw5Yk36mQWAHNlXwMzZLvIM1gyQ2cCr+XlcKtpt63CpRpuq9Bu"
+      }
+    },
+    {
+      "record": {
+        "id": "done",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "t",
+            "order": "a1",
+            "completedAt": "2026-06-08T11:59:59.000Z"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "done",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "c": "2026-06-08",
+        "h": "2026-06-08",
+        "v": 1,
+        "n": "H59DpSW8jnrO1yFUqdmSIRxjd39OKemj",
+        "ct": "pGHFe0mSDWjBdpuJpTC3ALZJ9OTa3WqbxE6GSdLNtVgztEop1cDV98E2aOLva4dJYBnTQ5Ea0nHjGsYJCYAd6pnKo+63iGBKICHG5tM0WwDQZqOsRqok0wX2Vo4b/4tfXZx3qgdn2nd2/LW+HWflrYwEMLUQh7s984vX7WhIEK7WX6fdV0bVYZVbHJvXZb1uH2dQxwYhfpT2td9EQnSYU78ekxEYh4Me"
+      }
+    },
+    {
+      "record": {
+        "id": "kid",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "k",
+            "order": "a0",
+            "parent": "P",
+            "n": [1e21, 0.1, 0, 5e-324]
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "kid",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "pa": "t+yKWJgtiEMgMlWSmRkxFw",
+        "h": "~",
+        "v": 1,
+        "n": "eJzHfT4lGzpo6RbkKIHTmdQuOwnGCd5/",
+        "ct": "iB8SdDJsniGnzbB7ZnTPm8oJD9LfToOigxrm0rdCv64w+Ud6ajX0355rxSJd5yZgdF1wqcEzEGPqO+ehC0mVflMzLdn467Jut+EN/YogjcvEQfjqymhIkfw6YedDXFwisxpWrAm+PJ0ejkWuBlEOWk3yxC4M17bUtRi4WBe+T9uFVqeuAPfWKyLL3nV76V+w96I1B1oDsWcCR3Ty6hNNKFdWvEie"
+      }
+    },
+    {
+      "record": {
+        "id": "kid-done",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "k2",
+            "parent": "P",
+            "completedAt": "2026-05-01T00:00:00Z"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "kid-done",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "c": "2026-05-01",
+        "pa": "t+yKWJgtiEMgMlWSmRkxFw",
+        "h": "2026-05-01",
+        "v": 1,
+        "n": "etwUJuodPNG79JZsRIfwVugidrfm3vRw",
+        "ct": "5YqY9/JjPXFtfPEGOfNMS1JD1Q2JWXm2yd6ciH6R/Chw+ODBC330DmMOALmcTUTIvwWbx9SJncP5PLE7cSbThkd5srYIT59YcZUdPP5cKHYvhKtkCwTuEGHCz9Vdg/TZHWYUoXbLtDCh243/WQwf8AMi6tHyVJwyM+WrMCI9XYZ8PAhxVrWZSJJCZwTLBQBd+bah9dud0rKuKzcsQWTf59Ud5sBf"
+      }
+    },
+    {
+      "record": {
+        "id": "c1",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "comment",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "item": "task-1",
+            "body": "é😀",
+            "author": "u",
+            "createdAt": "2026-01-01T00:00:00Z"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "c1",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "pa": "MLHy1o7s/c963d2Ia4xUhw",
+        "l": 1,
+        "v": 1,
+        "n": "Mw6XNeOWsOxgGa6EC1z5f+uwbvGCdwMB",
+        "ct": "P3z2AVZYDwOzWjSZqtp3Fm7D2kedAe//lSz7ubmCGtBgW2DPkpIL+17CJht8ggYlqgr+vGzE+coP93z5cjWsYFN60HLyKD/GALNBvbjyTa2iEw+U+XhH3hyYGjNuk4S6Ho/0qfSErl01NIkWWtbR4otqlRYwDyzP8pFgcRoDT72vjFKYiv5xYA4kqWivjBNJjSTKtFkwLWDYQwu/p+R+6KARNRBHrLAbow18dfpTp4eHWedSew9nrzo="
+      }
+    },
+    {
+      "record": {
+        "id": "history",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "payload": {
+          "type": "log",
+          "schema": 4,
+          "by": "u",
+          "t": "0001",
+          "entries": []
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": null,
+        "pending": null
+      },
+      "row": {
+        "id": "history",
+        "spaceId": "L",
+        "keyId": "L:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "l": 1,
+        "v": 1,
+        "n": "slXtHmAbB8Idj7tbyy81rReUVqSlmNvi",
+        "ct": "s9wzXG2Iftu0hLheyzHH/nQnHf6Uy4cRBMgGta+OJtJ5sLqR3c/9khEiScdOQiXQGYHs+4pLkKume1AU5FHxk8/FWTMIKn2c+1JiSfpdwJdQvNVgDkF+zVp3jpuJy4LlINewBupTDTN700Zn1GTkj5AaOQ=="
+      }
+    },
+    {
+      "record": {
+        "id": "locked",
+        "spaceId": "M",
+        "keyId": "M:1",
+        "payload": null,
+        "seq": 3,
+        "dirty": true,
+        "rev": 2,
+        "synced": null,
+        "pending": {
+          "space_id": "M",
+          "id": "locked",
+          "key_id": "M:2",
+          "seq": 9,
+          "ciphertext": [0, 1, 2, 254, 255],
+          "trashed": true
+        }
+      },
+      "row": {
+        "id": "locked",
+        "spaceId": "M",
+        "keyId": "M:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": true,
+        "p": 1,
+        "h": "~",
+        "v": 1,
+        "n": "6zSlpcv7LiZmYNkWQNNbOC8O2Si/sXOt",
+        "ct": "j2tu2NLdPb/+Psk+mJo4r3Wc6gRPt9OLuhbMPMC0Bze1oBDS4ZeVLcTSuX8vVyyJzbfGjzQWi6j2zHLvDpboFJXJ2l91pesvk0/pGbcD3IksPoAOORnPKZJbr9pxLXubV0XBcj+fMRoSgIfZz4feTGND9vXF2Qu4M9PQ+p3tedZgQ0IVSjsTtDwQRDaO8N38EieRXWrYpDI/tSvmSA=="
+      }
+    },
+    {
+      "record": {
+        "id": "synced",
+        "spaceId": "späce😀",
+        "keyId": "späce😀:1",
+        "payload": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "new",
+            "order": "b"
+          }
+        },
+        "seq": 3,
+        "dirty": false,
+        "rev": 2,
+        "synced": {
+          "type": "item",
+          "schema": 4,
+          "ts": {},
+          "fields": {
+            "title": "old",
+            "order": "b"
+          }
+        },
+        "pending": {
+          "space_id": "späce😀",
+          "id": "synced",
+          "key_id": "späce😀:1",
+          "seq": 4,
+          "ciphertext": [],
+          "trashed": false
+        }
+      },
+      "row": {
+        "id": "synced",
+        "spaceId": "späce😀",
+        "keyId": "späce😀:1",
+        "seq": 3,
+        "rev": 2,
+        "dirty": false,
+        "p": 1,
+        "h": "~",
+        "v": 1,
+        "n": "KKg2grNSv2Pcm8G7ZbmcLA72k0IXfxf1",
+        "ct": "OdUgBvN6rvka6JbDf1pQUPugF9KtqXfgH+Y7Azq4VQRMR7L8BIZNb+u1WDmD/1igXVYAOd+bAUPkFcVIAqTw7MSr2tizehbcxHYsjdTBJwGqlTNAzUQ0vjM2gTRzaglxZXhy2VYcr+a/oMOh2HILTYZsyo19aFs7S32MHJYce1EJLhIrbArDJoRiTjTHC77vzgIAB5lHLiBRVICrdV1N8OgW/5ZQFTAzrf75vfl7K3f4l+XEmyjlJcdKJV1rfa/0PUjGh+H5LgOMkvmMnhEbzv/Bq0YdnsdY0UsVUVGcZG6Ag4deDahtN0d89mXolqrx32LUD0Hg5atJFjflBsvyLxAQzboRQrCXM65FxW8rloWEOh4CfqoSuki8rd9potc0/amyHaFVsNpWK0BCo7M="
+      }
+    }
+  ],
+  "tags": [
+    {
+      "parent": "P",
+      "tag": "t+yKWJgtiEMgMlWSmRkxFw"
+    },
+    {
+      "parent": "task-1",
+      "tag": "MLHy1o7s/c963d2Ia4xUhw"
+    },
+    {
+      "parent": "späce😀",
+      "tag": "q/98VYOUXvOxpXpXs55SQg"
+    },
+    {
+      "parent": "",
+      "tag": "Kxot0/5o8k5donX2hzoRgQ"
+    }
+  ],
+  "strings": [
+    {
+      "table": "meta",
+      "id": "queue",
+      "value": "[{\"a\":1}]",
+      "sealed": "lk1:yi12+uhH/kBOGPkv9mGDQzHoMlaClGj0gF5aE4xE+zhtKWAXnABnrSJhX5FK6w36Hg=="
+    },
+    {
+      "table": "meta",
+      "id": "é",
+      "value": "",
+      "sealed": "lk1:fywZh+8FBxZhlPhRdrmzcxQzAAivObw+WrLGE6lXhOndGM+HymxCQg=="
+    }
+  ],
+  "bad": [
+    {
+      "id": "other",
+      "spaceId": "L",
+      "keyId": "L:1",
+      "seq": 3,
+      "rev": 2,
+      "dirty": true,
+      "d": 1,
+      "h": "~",
+      "v": 1,
+      "n": "HrIQdzbUHpc/jiCXS96/VpI3X/9mD8K5",
+      "ct": "BulHB1qxhXoy9xWFL12aGBpwlfn5/1wedYkqROpydKxeu68vFfG8U1v0yrhm1zufowBGfoHvNCsYZyylPJVyHwHEc4EZK9ptdvPkIDOWb9MCLUPeqP72Pwq+xcbZs/UDdEoecdBiBzkSHV2SvOW7Aj8wN1feOzuh0+e67m90IkP7Xgcq1L/d/G3Yv+eoQDSx55e7QZ9TOUET"
+    },
+    {
+      "id": "open",
+      "spaceId": "M",
+      "keyId": "L:1",
+      "seq": 3,
+      "rev": 2,
+      "dirty": true,
+      "d": 1,
+      "h": "~",
+      "v": 1,
+      "n": "HrIQdzbUHpc/jiCXS96/VpI3X/9mD8K5",
+      "ct": "BulHB1qxhXoy9xWFL12aGBpwlfn5/1wedYkqROpydKxeu68vFfG8U1v0yrhm1zufowBGfoHvNCsYZyylPJVyHwHEc4EZK9ptdvPkIDOWb9MCLUPeqP72Pwq+xcbZs/UDdEoecdBiBzkSHV2SvOW7Aj8wN1feOzuh0+e67m90IkP7Xgcq1L/d/G3Yv+eoQDSx55e7QZ9TOUET"
+    },
+    {
+      "id": "open",
+      "spaceId": "L",
+      "keyId": "L:1",
+      "seq": 3,
+      "rev": 2,
+      "dirty": true,
+      "d": 1,
+      "h": "~",
+      "v": 1,
+      "n": "HrIQdzbUHpc/jiCXS96/VpI3X/9mD8K5",
+      "ct": "B+lHB1qxhXoy9xWFL12aGBpwlfn5/1wedYkqROpydKxeu68vFfG8U1v0yrhm1zufowBGfoHvNCsYZyylPJVyHwHEc4EZK9ptdvPkIDOWb9MCLUPeqP72Pwq+xcbZs/UDdEoecdBiBzkSHV2SvOW7Aj8wN1feOzuh0+e67m90IkP7Xgcq1L/d/G3Yv+eoQDSx55e7QZ9TOUET"
+    }
+  ]
+}

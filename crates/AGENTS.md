@@ -23,10 +23,11 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`
   times them.
 - `ensydo-store-sqlite/`: the native storage shell, the core's storage requests (and every
-  `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), a port of the CLI's
-  `SqliteStorage`. Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`. It keeps records
-  unsealed: no user data goes into it until it seals them with the storage key
-  (`docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md`).
+  `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), its rows sealed with the
+  device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of
+  `local-crypto.ts`; `docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md`).
+  Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`, opened with the key and a fresh seed
+  for the nonces.
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
@@ -162,6 +163,11 @@ The fixtures are written by TS, never by hand:
   keeps records record-crypto.ts encrypted with what each decrypts to (or its error);
   `tests/record_crypto.rs` must decrypt them the same. After changing record-crypto.ts or the
   dictionary: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-record`, then `pnpm format`.
+- `ensydo-kernel/fixtures/local.fixture.json`: `packages/core/src/rust-local-fixtures.test.ts`
+  keeps rows local-crypto.ts sealed with the device's storage key (the record each opens to, its
+  clear columns, its nonce), parent tags, sealed strings and rows that mustn't open;
+  `tests/local_crypto.rs` must open them, and seal them again to the same bytes. After changing
+  local-crypto.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-local`, then `pnpm format`.
 - `ensydo-kernel/fixtures/chrono.fixture.json`: `packages/core/src/rust-chrono-fixtures.test.ts`
   keeps what chrono-node's readers find (en casual, en GB, de casual, `forwardDate`) in listed and
   seeded random phrases, at two instants in two zones (it sets `TZ` while it reads);

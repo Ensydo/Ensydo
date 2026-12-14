@@ -87,9 +87,9 @@ wasm-bindgen-futures = "0.4.57"
 # Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 # The native storage shell (ensydo-store-sqlite): the core's storage requests on SQLite, compiled
-# in (`bundled`), so every Android version gets the same SQLite with JSON functions. Never in the
-# core or the WASM build (deny.toml's wrappers).
-rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+# in (`bundled`), so every Android version gets the same SQLite. `fallible_uint`: the rows' u64
+# sequence numbers, refused past i64. Never in the core or the WASM build (deny.toml's wrappers).
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

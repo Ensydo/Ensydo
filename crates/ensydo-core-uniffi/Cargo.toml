@@ -12,11 +12,14 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 ensydo-core = { path = "../ensydo-core" }
+# The storage key (`local_crypto::LocalKey`) the store is opened with.
+ensydo-kernel = { path = "../ensydo-kernel" }
 ensydo-types = { path = "../ensydo-types" }
 # The native storage shell, as `SqliteStore` (Kotlin).
 ensydo-store-sqlite = { path = "../ensydo-store-sqlite" }
 uniffi.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true
