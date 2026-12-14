@@ -88,6 +88,50 @@ pub fn signup_ref(value: &str) -> bool {
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// `UuidSchema`: valibot's `uuid` (`/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i`), the
+/// hyphenated form only.
+///
+/// # Errors
+/// Not one.
+pub fn uuid(value: &str, what: &str) -> Result<uuid::Uuid, ApiError> {
+    let shaped = value.len() == 36
+        && value.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        });
+    shaped
+        .then(|| uuid::Uuid::parse_str(value).ok())
+        .flatten()
+        .ok_or_else(|| ApiError::Invalid(format!("{what}: Invalid UUID")))
+}
+
+/// 32 bytes as 43 base64 (or base64url) characters, with `=` after them in base64
+/// (`/^[A-Za-z0-9+/]{43}=$/`) and none in base64url. Read as Node's `Buffer.from` does: the last
+/// character's two spare bits are ignored, where a strict decoder refuses them.
+#[must_use]
+pub fn base64_key32(value: &str, url: bool) -> Option<[u8; 32]> {
+    use base64ct::{Base64, Base64UrlUnpadded, Encoding};
+    const STD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let alphabet = if url { URL } else { STD };
+    let chars = if url { value } else { value.strip_suffix('=')? };
+    if chars.len() != 43 {
+        return None;
+    }
+    let (head, last) = chars.split_at(42);
+    let last = alphabet.iter().position(|&c| last.as_bytes() == [c])?;
+    // The last character holds 4 bits of the 32nd byte and 2 spare ones, which Node drops.
+    let canonical = char::from(*alphabet.get(last & !0b11)?);
+    let mut out = [0u8; 32];
+    let text = format!("{head}{canonical}");
+    let decoded = if url {
+        Base64UrlUnpadded::decode(&text, &mut out).map(<[u8]>::len)
+    } else {
+        Base64::decode(format!("{text}="), &mut out).map(<[u8]>::len)
+    };
+    (decoded.ok()? == 32).then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +169,34 @@ mod tests {
             &"a_-".repeat(14).chars().chain(['x']).collect::<String>()
         ));
         assert!(!token43("short"));
+    }
+
+    #[test]
+    fn uuids_as_valibot_reads_them() {
+        let id = "0190A6B2-7C1D-7E3F-8A9B-0C1D2E3F4A5B";
+        assert_eq!(uuid(id, "id").unwrap().to_string(), id.to_lowercase());
+        for bad in [
+            "0190a6b27c1d7e3f8a9b0c1d2e3f4a5b",
+            "{0190a6b2-7c1d-7e3f-8a9b-0c1d2e3f4a5b}",
+            "0190a6b2-7c1d-7e3f-8a9b-0c1d2e3f4a5",
+            "0190a6b2-7c1d-7e3f-8a9b_0c1d2e3f4a5b",
+        ] {
+            assert!(uuid(bad, "id").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn keys_read_as_node_reads_them() {
+        // Buffer.alloc(32, 0xff).toString('base64'): '/' last, which holds 2 spare bits.
+        let ff = format!("{}8=", "/".repeat(42));
+        assert_eq!(base64_key32(&ff, false), Some([0xff; 32]));
+        // The spare bits set: Node ignores them (Buffer.from(…, 'base64') gives the same bytes).
+        let spare = format!("{}/=", "/".repeat(42));
+        assert_eq!(base64_key32(&spare, false), Some([0xff; 32]));
+        let url = format!("{}_", "_".repeat(42));
+        assert_eq!(base64_key32(&url, true), Some([0xff; 32]));
+        assert_eq!(base64_key32(ff.trim_end_matches('='), false), None);
+        assert_eq!(base64_key32(&format!("{}=", "_".repeat(43)), false), None);
+        assert_eq!(base64_key32("short", true), None);
     }
 }
