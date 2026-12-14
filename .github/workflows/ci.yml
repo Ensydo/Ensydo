@@ -866,7 +866,7 @@ jobs:
   # them, and passed on as an artifact. Its build cache is written on main only (as the image's).
   test-image:
     needs: plan
-    if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true' || needs.plan.outputs.rust_e2e == 'true') && inputs.only != 'android'
+    if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true' || (needs.plan.outputs.rust_e2e == 'true' && github.event_name != 'merge_group')) && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1039,11 +1039,12 @@ jobs:
             cargo install --locked --force wasm-bindgen-cli --version "$want"
 
       # The shim's WASM, then the app on it, with the copies the server sends compressed (as the
-      # Dockerfile makes them).
+      # Dockerfile makes them). The build's own checks (start-check, later-files…) fail the job.
       - name: Build the web app on the Rust kernel
         run: |
+          set -o pipefail
           crates/ensydo-wasm/shim/build.sh
-          ENSYDO_CORE=rust pnpm --filter @ensydo/web build 2>&1 | tee web-build.log | grep -E '^(start-budget|start-check|preload):' || true
+          ENSYDO_CORE=rust pnpm --filter @ensydo/web build 2>&1 | tee web-build.log
           node apps/server/src/precompress.ts apps/web/build
 
       - name: The WASM's size
@@ -1056,6 +1057,7 @@ jobs:
             echo "### The web app on the Rust kernel"
             echo
             echo "ensydo-wasm: $(kb "$raw") KB, $(kb "$gz") KB gzipped${br:+, $(kb "$br") KB as the server sends it (brotli)}."
+            echo "Unstripped (build.sh keeps the names for the shim's tests): a shipped build would be smaller."
             echo "$(find apps/web/build -name 'ensydo_wasm_bg*.wasm' | wc -l) copies in the build (the app's and its workers')."
             echo
             grep -E '^start-budget:' web-build.log | sed 's/ Load the new part later.*//' || true
@@ -1086,17 +1088,18 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # The whole e2e suite on the Rust build, in 4 shards. The tests' own verdict doesn't fail the
-  # job; each shard's counts and failures (with the page's errors from the retry's trace) go to
-  # e2e-rust-report.
+  # The whole e2e suite on the Rust build, in 8 shards: no retries (a failing test costs its
+  # timeouts once), a trace of each failure. The tests' own verdict doesn't fail the job; each
+  # shard's counts, failures (with the page's errors from the trace) and core calls go to
+  # e2e-rust-report. Playwright's --global-timeout stops a slow shard with its report written.
   e2e-rust:
     needs: [plan, rust-web, test-image]
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       ENSYDO_IMAGE: ensydo:rust
       COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
@@ -1121,8 +1124,9 @@ jobs:
         run: |
           sw=()
           [ "$FULL" = true ] || sw=(-e E2E_SERVICE_WORKERS=block)
-          timeout 60m docker exec "${sw[@]}" -e PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/report.json e2e \
-            pnpm exec playwright test --shard="$SHARD/4" --reporter=list,json 2>&1 | tee e2e-rust.log | grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped)' || true
+          timeout 75m docker exec "${sw[@]}" -e PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/report.json e2e \
+            pnpm exec playwright test --shard="$SHARD/8" --retries=0 --trace=retain-on-failure \
+            --global-timeout=3900000 --reporter=list,json 2>&1 | tee e2e-rust.log | grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|interrupted|did not run)' || true
           docker cp e2e:/tmp/report.json report.json || true
           docker cp e2e:/repo/apps/web/test-results test-results || true
           node crates/ensydo-wasm/shim/e2e-share.ts collect report.json test-results "e2e-rust-$SHARD.json"
@@ -1190,7 +1194,7 @@ jobs:
         run: |
           shopt -s nullglob
           files=(e2e-rust-*.json)
-          [ ${#files[@]} -eq 4 ] || { echo "::error::${#files[@]} of 4 shards reported"; exit 1; }
+          [ ${#files[@]} -eq 8 ] || { echo "::error::${#files[@]} of 8 shards reported"; exit 1; }
           node crates/ensydo-wasm/shim/e2e-share.ts report "${files[@]}"
 
   # The desktop app's e2e (apps/desktop/e2e, Playwright's Electron support on its build).

@@ -4,7 +4,7 @@
  *
  *   node crates/ensydo-wasm/shim/e2e-share.ts collect <report.json> <test-results dir> <out.json>
  *     One shard: Playwright's JSON report, plus the page's errors from each failed test's trace
- *     (`trace: 'on-first-retry'`) and the core's calls each test counted (e2e/helpers.ts's
+ *     (ci.yml: `--trace=retain-on-failure`) and the core's calls each test counted (e2e/helpers.ts's
  *     `ensydo-core-calls` attachment), into a small file.
  *   node crates/ensydo-wasm/shim/e2e-share.ts report <out.json>…
  *     All shards: the pass share, the failures by cause and the calls that fell back to TS, to
@@ -38,7 +38,7 @@ export interface Failure {
   test: string;
   /** The first line of the test's own error */
   error: string;
-  /** The page's errors and console errors, from the retry's trace */
+  /** The page's errors and console errors, from its trace */
   page: string[];
 }
 
@@ -49,6 +49,8 @@ export interface Shard {
   failed: number;
   skipped: number;
   failures: Failure[];
+  /** The run left no report (it was killed, or didn't start): its tests are unknown */
+  missing?: boolean;
   /** The core's calls, `"rust|ts module export"` → how many (browser.ts `ran`) */
   calls?: Record<string, number>;
 }
@@ -90,8 +92,9 @@ export function traceErrors(lines: string): string[] {
 
 /**
  * Why a test failed, as a group for the table: a shim gap (a partly ported class's missing
- * method), a panic in the kernel, an error a port threw, another error on the page, or only the
- * test's own check.
+ * method), a panic in the kernel, an unexpected error a port threw (a TypeError and the like: the
+ * binding's), another error on the page, or only the test's own check. A port's own errors (a
+ * wrong password, a bad record) can be what the app expects, so they don't count as the cause.
  */
 export function cause(f: Failure): string {
   const all = [...f.page, f.error];
@@ -101,19 +104,23 @@ export function cause(f: Failure): string {
   }
   for (const m of all)
     if (/RuntimeError|panicked at/.test(m)) return `kernel panic: ${m.slice(0, 120)}`;
-  // What a port threw (browser.ts `tell`).
+  // What a port threw (browser.ts `threw`).
   for (const m of f.page) {
-    const threw = /^ensydo-rust: (\S+ \S+) threw (\S+)/.exec(m);
+    const threw = /^ensydo-rust: (\S+ \S+) threw ((?:Type|Range|Reference|Syntax)Error)\b/.exec(m);
     if (threw) return `kernel error: ${threw[1]} threw ${threw[2]}`;
   }
-  const page = f.page.find((m) => !/Failed to load resource|net::ERR_/.test(m));
+  const page = f.page.find((m) => !/Failed to load resource|net::ERR_|^ensydo-rust: /.test(m));
   if (page) return `page error: ${page.slice(0, 120)}`;
   return `test only: ${f.error.slice(0, 120)}`;
 }
 
-function* specs(suites: Suite[] = [], path: string[] = []): Generator<[string, Suite['specs']]> {
+/** Each suite's specs with its describe titles; the top suites are the files. */
+function* specs(
+  suites: Suite[] = [],
+  path: string[] | null = null,
+): Generator<[string, Suite['specs']]> {
   for (const s of suites) {
-    const here = s.file && !path.length ? [] : [...path, s.title].filter(Boolean);
+    const here = path ? [...path, s.title].filter(Boolean) : [];
     yield [here.join(' › '), s.specs];
     yield* specs(s.suites, here);
   }
@@ -187,9 +194,16 @@ export function summary(shards: Shard[]): string {
   }
   const rows = [...byCause].sort((a, b) => b[1].length - a[1].length);
   const cell = (s: string) => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
+  const missing = shards.filter((s) => s.missing).length;
   return [
     `### Web e2e on the Rust kernel: ${passed}/${run} passed (${share} %)`,
     '',
+    ...(missing
+      ? [
+          `**${missing} of ${shards.length} shards left no report: their tests aren't counted.**`,
+          '',
+        ]
+      : []),
     `${sum('flaky')} of them only on the retry, ${sum('skipped')} skipped. The app built with`,
     'ENSYDO_CORE=rust (crates/AGENTS.md, "The WASM shim"); a number, not a gate.',
     ...(rows.length
@@ -220,6 +234,7 @@ export function callsTable(shards: Shard[]): string[] {
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const rust = on('rust');
   const ts = on('ts');
+  const gaps = on('gap');
   const total = (list: (readonly [string, number])[]) => list.reduce((n, [, c]) => n + c, 0);
   if (!all.size)
     return [
@@ -239,6 +254,14 @@ export function callsTable(shards: Shard[]): string[] {
           '| Calls | Fell back to TS |',
           '| ---: | --- |',
           ...ts.map(([k, n]) => `| ${n} | ${k} |`),
+        ]
+      : []),
+    ...(gaps.length
+      ? [
+          '',
+          '| Calls | Not ported (threw NotPorted) |',
+          '| ---: | --- |',
+          ...gaps.map(([k, n]) => `| ${n} | ${k} |`),
         ]
       : []),
     ...(rust.length
@@ -302,9 +325,9 @@ function main(args: string[]): number {
   const [cmd, ...rest] = args;
   if (cmd === 'collect' && rest.length === 3) {
     const [report, results, out] = rest as [string, string, string];
-    const shard = existsSync(report)
+    const shard: Shard = existsSync(report)
       ? collect(JSON.parse(readFileSync(report, 'utf8')) as Report, results)
-      : { passed: 0, flaky: 0, failed: 0, skipped: 0, failures: [] };
+      : { passed: 0, flaky: 0, failed: 0, skipped: 0, failures: [], missing: true };
     if (!existsSync(report)) console.log(`no report at ${report}: the run didn't finish`);
     else if (existsSync(results)) console.log(`${readdirSync(results).length} failed test folders`);
     writeFileSync(out, JSON.stringify(shard, null, 1));
@@ -316,7 +339,8 @@ function main(args: string[]): number {
     const text = summary(shards);
     console.log(text);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
-    return 0;
+    // A share without a shard's tests isn't the suite's: red, as it couldn't be measured.
+    return shards.some((s) => s.missing) ? 1 : 0;
   }
   if (cmd === 'start' && rest.length === 2) {
     const [ts, rust] = rest.map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : '')) as [

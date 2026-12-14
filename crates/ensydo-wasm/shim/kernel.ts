@@ -84,12 +84,13 @@ const members = (cls: { prototype?: object }) =>
 
 /**
  * What the app (`standIns`' `watch`) is told: `threw`, what a port threw (the module, the export
- * as `Class.method`, the error); `ran`, each call, on the kernel ('rust') or on the TS it fell back
- * to ('ts'), so the e2e shows what ran where (e2e-share.ts).
+ * as `Class.method`, the error); `ran`, each call, on the kernel ('rust'), on the TS it fell back
+ * to ('ts'), or of a partly ported class's missing member ('gap', which throws NotPorted), so the
+ * e2e shows what ran where (e2e-share.ts).
  */
 export interface Watch {
   threw(module: string, name: string, err: unknown): void;
-  ran(module: string, name: string, core: 'rust' | 'ts'): void;
+  ran(module: string, name: string, core: 'rust' | 'ts' | 'gap'): void;
 }
 
 /** `fn`, a port: counted, and what it throws or rejects with told before it's passed on. */
@@ -118,7 +119,9 @@ function watched(watch: Watch | undefined, module: string, name: string, fn: unk
  */
 function fellBack(watch: Watch | undefined, module: string, name: string, real: unknown): unknown {
   if (!watch || typeof real !== 'function') return real;
-  return new Proxy(real, {
+  // One wrapper per static, so reading it twice gives the same function.
+  const statics = new Map<string, (...args: unknown[]) => unknown>();
+  const proxy: unknown = new Proxy(real, {
     apply(target, self, args) {
       watch.ran(module, name, 'ts');
       return Reflect.apply(target, self, args);
@@ -131,12 +134,34 @@ function fellBack(watch: Watch | undefined, module: string, name: string, real: 
       const value: unknown = Reflect.get(target, prop, receiver);
       if (typeof prop !== 'string' || typeof value !== 'function' || !Object.hasOwn(target, prop))
         return value;
-      return function (this: unknown, ...args: unknown[]) {
-        watch.ran(module, `${name}.${prop}`, 'ts');
-        return Reflect.apply(value, this, args);
-      };
+      let wrapper = statics.get(prop);
+      if (!wrapper) {
+        // Called on the stand-in, `this` is the class itself (a static #private needs it).
+        wrapper = function (this: unknown, ...args: unknown[]) {
+          watch.ran(module, `${name}.${prop}`, 'ts');
+          return Reflect.apply(value, this === proxy ? target : this, args);
+        };
+        statics.set(prop, wrapper);
+      }
+      return wrapper;
     },
   });
+  return proxy;
+}
+
+/** What a partly ported class lacks: NotPorted, told and counted in the app. */
+function gap(watch: Watch | undefined, module: string, name: string) {
+  const stub = notPorted(module, name);
+  if (!watch) return stub;
+  return function notPorted() {
+    watch.ran(module, name, 'gap');
+    try {
+      stub();
+    } catch (err) {
+      watch.threw(module, name, err);
+      throw err;
+    }
+  };
 }
 
 /**
@@ -153,15 +178,23 @@ function partly(
 ) {
   const own = new Set(Object.getOwnPropertyNames((real.prototype ?? {}) as object));
   const all = members(real);
+  // One wrapper per method (shared by the instances: `this` is the call's), so `a.m === a.m`.
+  const methods = new Map<unknown, unknown>();
+  const statics = new Map<unknown, unknown>();
+  const gaps = new Map<string, unknown>();
+  const missingMember = (member: string) => {
+    if (!gaps.has(member)) gaps.set(member, gap(watch, module, `${name}.${member}`));
+    return gaps.get(member);
+  };
   const wrap = (instance: object) =>
     new Proxy(instance, {
       get(o, prop) {
-        if (typeof prop === 'string' && !(prop in o) && own.has(prop))
-          return notPorted(module, `${name}.${prop}`);
+        if (typeof prop === 'string' && !(prop in o) && own.has(prop)) return missingMember(prop);
         const value: unknown = Reflect.get(o, prop, o);
-        return typeof prop === 'string' && typeof value === 'function' && own.has(prop)
-          ? watched(watch, module, `${name}.${prop}`, value)
-          : value;
+        if (typeof prop !== 'string' || typeof value !== 'function' || !own.has(prop)) return value;
+        if (!methods.has(value))
+          methods.set(value, watched(watch, module, `${name}.${prop}`, value));
+        return methods.get(value);
       },
       // On the instance itself, as `get` reads it (a setter then sees the same `this`).
       set(o, prop, value) {
@@ -178,6 +211,7 @@ function partly(
         : v;
   return new Proxy(ported, {
     construct(target, args) {
+      watch?.ran(module, name, 'rust');
       try {
         return wrap(Reflect.construct(target as new (...a: unknown[]) => object, args));
       } catch (err) {
@@ -187,16 +221,17 @@ function partly(
     },
     get(target, prop, receiver) {
       if (typeof prop === 'string' && !(prop in target) && all.has(prop))
-        return notPorted(module, `${name}.${prop}`);
+        return missingMember(prop);
       const value: unknown = Reflect.get(target, prop, receiver);
       if (typeof value !== 'function' || prop === 'constructor' || !Object.hasOwn(target, prop))
         return value;
-      const call = watched(watch, module, `${name}.${prop}`, (...args: unknown[]) =>
-        Reflect.apply(value, target, args),
-      ) as (...args: unknown[]) => unknown;
-      return function (this: unknown, ...args: unknown[]) {
-        return wrapped(call(...args));
-      };
+      if (!statics.has(value)) {
+        const call = watched(watch, module, `${name}.${String(prop)}`, (...args: unknown[]) =>
+          Reflect.apply(value, target, args),
+        ) as (...args: unknown[]) => unknown;
+        statics.set(value, (...args: unknown[]) => wrapped(call(...args)));
+      }
+      return statics.get(value);
     },
   });
 }
