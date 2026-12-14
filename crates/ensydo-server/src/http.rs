@@ -762,6 +762,30 @@ mod tests {
         );
     }
 
+    /// Every path of the policy table in one router: axum panics on two that clash. matchit 0.8
+    /// takes differently named parameters at one place (`/api/spaces/{space}/files/{id}` beside
+    /// `/api/spaces/{id}/members`), so the names stay Hono's.
+    #[test]
+    fn every_policy_path_fits_one_router() {
+        let policies = crate::policy::route_policies().unwrap();
+        let mut paths: BTreeMap<String, MethodRouter> = BTreeMap::new();
+        for key in policies.keys() {
+            let (method, path) = key.split_once(' ').unwrap();
+            let route = on(method_filter(method).unwrap(), || async { "" });
+            let path = axum_path(path);
+            let merged = match paths.remove(&path) {
+                Some(existing) => existing.merge(route),
+                None => route,
+            };
+            paths.insert(path, merged);
+        }
+        let mut router = Router::new();
+        for (path, route) in paths {
+            router = router.route(&path, route);
+        }
+        drop(router);
+    }
+
     #[test]
     fn json_media_types() {
         assert!(is_json("application/json"));
