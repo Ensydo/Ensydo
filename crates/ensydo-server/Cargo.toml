@@ -34,6 +34,8 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 lettre.workspace = true
+# Usage reports' days (routes/usage.rs): a real date, near today.
+jiff.workspace = true
 
 [dev-dependencies]
 tower.workspace = true

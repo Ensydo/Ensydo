@@ -8,12 +8,22 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { emailCode, emailHaveAccount, type MailSender } from '../src/mail';
+import {
+  emailCode,
+  emailFeedbackReply,
+  emailHaveAccount,
+  emailJoinInvitation,
+  emailNewFeedback,
+  type MailSender,
+} from '../src/mail';
 import { MAIL_ICON_PNG } from '../src/mail-icon';
 
 const FILE = new URL('../../../crates/ensydo-server/fixtures/mails.json', import.meta.url);
 const APP_URL = 'https://app.example.test/';
 const TO = 'person@example.test';
+const FEEDBACK_LINK = 'https://app.example.test/settings/feedback';
+const JOIN_LINK = 'https://app.example.test/join#token=abc';
+const LONG = `${'Thanks for the report, we looked at it. '.repeat(5)}\n\n\nSecond paragraph.`;
 
 interface Mail {
   name: string;
@@ -42,6 +52,47 @@ async function fixture() {
       await render('email_code signup de', (s) => emailCode(s, url, TO, '012345', 'signup', 'de')),
       await render('email_have_account en', (s) => emailHaveAccount(s, url, TO, 'en')),
       await render('email_have_account de', (s) => emailHaveAccount(s, url, TO, 'de')),
+      await render('new_feedback en', (s) =>
+        emailNewFeedback(s, url, { email: TO, locale: 'en' }, FEEDBACK_LINK),
+      ),
+      await render('new_feedback de', (s) =>
+        emailNewFeedback(s, url, { email: TO, locale: 'de' }, FEEDBACK_LINK),
+      ),
+      await render('feedback_reply en', (s) =>
+        emailFeedbackReply(s, url, {
+          to: TO,
+          locale: 'en',
+          text: 'Thanks!\n\nIt is fixed in 1.2.',
+        }),
+      ),
+      await render('feedback_reply de', (s) =>
+        emailFeedbackReply(s, url, {
+          to: TO,
+          locale: 'de-AT',
+          text: 'Danke!\n\nEs ist in 1.2 behoben.',
+        }),
+      ),
+      await render('feedback_reply long', (s) =>
+        emailFeedbackReply(s, url, { to: TO, locale: 'en', text: LONG }),
+      ),
+      await render('join_invitation en', (s) =>
+        emailJoinInvitation(s, url, {
+          to: TO,
+          from: 'Ann',
+          link: JOIN_LINK,
+          locale: 'en',
+          android: false,
+        }),
+      ),
+      await render('join_invitation de android', (s) =>
+        emailJoinInvitation(s, url, {
+          to: TO,
+          from: 'Ann',
+          link: JOIN_LINK,
+          locale: 'de',
+          android: true,
+        }),
+      ),
     ],
   };
 }
