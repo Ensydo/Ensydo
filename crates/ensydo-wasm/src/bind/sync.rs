@@ -57,7 +57,7 @@ pub(crate) type Engine = SyncEngine<JsStorage, JsTransport, JsShell>;
 /// so the caller gets the JS value itself back. The newest few only: one the kernel swallows
 /// (a warning) is never asked for.
 #[derive(Default)]
-struct Thrown(RefCell<Vec<(String, JsValue)>>);
+pub(crate) struct Thrown(RefCell<Vec<(String, JsValue)>>);
 
 impl Thrown {
     const KEPT: usize = 32;
@@ -73,7 +73,7 @@ impl Thrown {
     }
 
     /// Keeps `e` under its message.
-    fn keep(&self, e: JsValue) -> String {
+    pub(crate) fn keep(&self, e: JsValue) -> String {
         self.keep_as(message_of(&e), e)
     }
 
@@ -119,7 +119,7 @@ fn js_string(value: &JsValue) -> String {
 
 /// An engine error as what TS throws: the core's class, or the JS value a storage, transport or
 /// callback threw.
-fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
+pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
     let message = e.to_string();
     match e {
         EngineError::Locked => error_with("LockedError", &JsValue::UNDEFINED, &message),
@@ -1908,6 +1908,12 @@ impl SyncEngineJs {
 /// An engine call's error as JS ([`fail`]).
 pub(crate) fn error_of(e: &Engine, err: EngineError) -> JsValue {
     fail(e, err)
+}
+
+/// Where the engine keeps what its JS callbacks threw: a JS object the engine's caller hands
+/// beside it (an API client) keeps there too, so [`error_of`] gives the JS value back.
+pub(crate) fn thrown_of(e: &Engine) -> Rc<Thrown> {
+    e.shell.thrown.clone()
 }
 
 /// What a JS callback threw, as the kernel's error: [`error_of`] gives the JS value back.

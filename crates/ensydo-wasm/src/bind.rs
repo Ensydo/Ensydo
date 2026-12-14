@@ -1,6 +1,7 @@
 //! The bindings of the kernel's modules, one file per TS module (crates/AGENTS.md, "The WASM
 //! shim"), so the slices that port different modules don't touch the same lines.
 
+mod account;
 mod activity;
 mod api_keys;
 mod backup;
@@ -52,6 +53,7 @@ mod repo_templates;
 mod repo_trash;
 mod routines;
 mod schema;
+mod share_requests;
 mod sharing;
 mod streak_reminder;
 mod sync;

@@ -42,6 +42,7 @@ export const NOT_KERNEL_TESTS = [
   'host.test.ts',
   'sync/fake-server.test.ts',
   'sync/storage.test.ts',
+  'rust-account-fixtures.test.ts',
   'rust-fixtures.test.ts',
   'rust-files-fixtures.test.ts',
   'rust-kernel-fixtures.test.ts',

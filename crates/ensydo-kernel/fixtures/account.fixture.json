@@ -1,0 +1,26 @@
+{
+  "user": "00000000-0000-4000-8000-0000000000a1",
+  "masterKey": "AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tk=",
+  "localKey": "CRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+I=",
+  "wrapKey": "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+  "bind": {
+    "sessionKey": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+    "sealedMasterKey": "{\"nonce\":\"ISIjJCUmJygpKissLS4vMDEyMzQ1Njc4\",\"ciphertext\":\"xocQnTdun+xmZKPQORvZMnf/nSX7VdfPwbaFewvx81HSv/+aOtUgWaiGC8rkgrOZ\"}",
+    "sessionKeyCopy": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+  },
+  "reseal": {
+    "old": "{\"nonce\":\"OTo7PD0+P0BBQkNERUZHSElKS0xNTk9Q\",\"ciphertext\":\"ANFXPUobLQ/it7amlX3nZgpWANdV8AfocSPhZhl/kqzReGwIsU3KrwzJa7oU0iEx\"}",
+    "opened": "AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tk=",
+    "sealedMasterKey": "{\"nonce\":\"UVJTVFVWV1hZWltcXV5fYGFiY2RlZmdo\",\"ciphertext\":\"WoWu+62wz0cYF/AbFnRieNjVU1Whb67xiToUYgJ8snwFkxOaIT7bigGtHcKT/yCu\"}"
+  },
+  "firstUse": {
+    "kdf": {
+      "alg": "argon2id13",
+      "opslimit": 3,
+      "memlimit": 67108864
+    },
+    "blob": "{\"v\":2,\"passphrase\":{\"login\":true,\"nonce\":\"iYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+g\",\"ciphertext\":\"6uJO1kt4ORRTkppdOQ9dueol1d6FeBB6aLwl6HiMLWD8tHAM1BX7kq0uJ8VPeM6u\",\"labels\":2},\"recovery\":{\"nonce\":\"tba3uLm6u7y9vr/AwcLDxMXGx8jJysvM\",\"ciphertext\":\"tfL3zNoSW7l7BTeD5V0NgNwlyguKLyS1lJGw1flDEQHtaB+hwAT0eEV2j0t6AUxZ\",\"labels\":2}}",
+    "masterKey": "aWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4g=",
+    "recoveryKey": "M6HA-7955-MTKT-HADA-NEPA-VBNF-P2RV-5CXM"
+  }
+}
