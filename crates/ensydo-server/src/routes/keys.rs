@@ -18,7 +18,7 @@ use tokio_postgres::GenericClient;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::schema::js_len;
+use super::schema::{js_len, object};
 use crate::auth::hash_token;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
@@ -89,6 +89,10 @@ fn recovery_ok(slot: &RecoverySlot) -> bool {
 /// `v.union([PassphraseSlotSchema, LoginSlotSchema])`: the first that takes it, as valibot
 /// tries them (an object that fails the passphrase schema may still be a login slot).
 fn unlock_slot(value: &Value) -> Option<UnlockSlot> {
+    // Both are `v.object`s, their `kdf` too: serde would take arrays for them.
+    if !value.is_object() || value.get("kdf").is_some_and(|kdf| !kdf.is_object()) {
+        return None;
+    }
     if let Ok(slot) = PassphraseSlot::deserialize(value)
         && passphrase_ok(&slot)
     {
@@ -103,6 +107,7 @@ fn unlock_slot(value: &Value) -> Option<UnlockSlot> {
 /// `PutKeysSchema` as the body comes, before the slot union is picked.
 #[derive(Deserialize)]
 struct PutKeysBody {
+    #[serde(deserialize_with = "object")]
     blob: BlobBody,
     rev: u64,
 }
@@ -111,19 +116,21 @@ struct PutKeysBody {
 struct BlobBody {
     v: ensydo_types::js::Num<2>,
     passphrase: Value,
+    #[serde(deserialize_with = "object")]
     recovery: RecoverySlot,
 }
 
 /// `PutKeysSchema`'s output: the blob as valibot hands it on (unknown keys dropped), or a 400.
 fn put_keys_blob(body: BlobBody) -> Result<ensydo_types::keys::KeyBlob, ApiError> {
     let passphrase = unlock_slot(&body.passphrase).ok_or_else(|| invalid("blob.passphrase"))?;
-    if !recovery_ok(&body.recovery) {
+    let recovery = body.recovery;
+    if !recovery_ok(&recovery) {
         return Err(invalid("blob.recovery"));
     }
     Ok(ensydo_types::keys::KeyBlob {
         v: body.v,
         passphrase,
-        recovery: body.recovery,
+        recovery,
     })
 }
 
@@ -510,6 +517,28 @@ mod tests {
         both["salt"] = json!("a".repeat(400));
         both["login"] = json!(true);
         assert!(matches!(unlock_slot(&both), Some(UnlockSlot::Login(_))));
+    }
+
+    /// valibot's `v.object`s refuse arrays, which serde would read as the fields in order.
+    #[test]
+    fn slots_and_the_blob_are_objects() {
+        let kdf = json!({ "alg": "argon2id13", "opslimit": 3, "memlimit": 67_108_864 });
+        let pass = json!([kdf, "c2FsdA==", "bm9uY2U=", "Y2lwaA=="]);
+        assert!(unlock_slot(&pass).is_none());
+        let kdf_list = json!({
+            "kdf": ["argon2id13", 3, 67_108_864],
+            "salt": "c2FsdA==", "nonce": "bm9uY2U=", "ciphertext": "Y2lwaA==",
+        });
+        assert!(unlock_slot(&kdf_list).is_none());
+        let slot = json!({ "nonce": "bm9uY2U=", "ciphertext": "Y2lwaA==" });
+        let body =
+            |blob: Value| serde_json::from_value::<PutKeysBody>(json!({ "blob": blob, "rev": 0 }));
+        assert!(body(json!({ "v": 2, "passphrase": {}, "recovery": slot })).is_ok());
+        assert!(body(json!([2, {}, slot])).is_err());
+        assert!(
+            body(json!({ "v": 2, "passphrase": {}, "recovery": ["bm9uY2U=", "Y2lwaA=="] }))
+                .is_err()
+        );
     }
 
     #[test]

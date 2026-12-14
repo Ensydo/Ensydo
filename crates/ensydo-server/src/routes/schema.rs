@@ -35,6 +35,19 @@ pub fn present_object<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     T::deserialize(value).map(Some).map_err(D::Error::custom)
 }
 
+/// `v.object(…)` nested in a body: an object, as [`present_object`] but required. For
+/// `#[serde(deserialize_with = "object")]`.
+///
+/// # Errors
+/// The value isn't an object, or not a `T`.
+pub fn object<'de, D: Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<T, D::Error> {
+    let value = Value::deserialize(d)?;
+    if !value.is_object() {
+        return Err(D::Error::custom("Invalid type: Expected Object"));
+    }
+    T::deserialize(value).map_err(D::Error::custom)
+}
+
 /// `v.array(v.object(…))`: a list whose entries are objects (as [`present_object`]). For
 /// `#[serde(deserialize_with = "objects")]`.
 ///
@@ -281,5 +294,27 @@ mod tests {
         assert_eq!(base64_key32(ff.trim_end_matches('='), false), None);
         assert_eq!(base64_key32(&format!("{}=", "_".repeat(43)), false), None);
         assert_eq!(base64_key32("short", true), None);
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Pair {
+        a: String,
+        b: u8,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Holds {
+        #[serde(deserialize_with = "super::object")]
+        pair: Pair,
+    }
+
+    #[test]
+    fn a_nested_object_is_an_object_not_an_array() {
+        let ok: Holds = serde_json::from_str(r#"{"pair":{"a":"x","b":1}}"#).unwrap();
+        assert_eq!((ok.pair.a.as_str(), ok.pair.b), ("x", 1));
+        assert!(serde_json::from_str::<Pair>(r#"["x",1]"#).is_ok());
+        assert!(serde_json::from_str::<Holds>(r#"{"pair":["x",1]}"#).is_err());
+        assert!(serde_json::from_str::<Holds>(r#"{"pair":{"a":"x"}}"#).is_err());
+        assert!(serde_json::from_str::<Holds>(r#"{}"#).is_err());
     }
 }
