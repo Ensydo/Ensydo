@@ -4,23 +4,28 @@ import { test, setUp, anotherDevice, tasks } from './helpers';
 
 /**
  * Holds the page's pulls while `hold.on`: they wait for `hold.release`, then go through (or fail
- * like a dropped connection with `hold.fail`). One route for the whole test.
+ * like a dropped connection with `hold.fail`, until `hold.failUntil` says otherwise). One route for
+ * the whole test.
  */
 async function holdPulls(page: Page) {
   let open!: () => void;
   const hold = {
     on: true,
     fail: false,
+    /** While `fail`: fails until this says true */
+    failUntil: null as null | (() => Promise<boolean>),
     released: new Promise<void>((r) => (open = r)),
     release() {
       hold.on = false;
       open();
     },
   };
+  const fails = async () =>
+    hold.fail && !(hold.failUntil && (await hold.failUntil().catch(() => false)));
   await page.route('**/api/sync/pull', async (route: Route) => {
-    if (hold.fail) return route.abort('internetdisconnected');
+    if (await fails()) return route.abort('internetdisconnected');
     if (hold.on) await hold.released;
-    if (hold.fail) return route.abort('internetdisconnected');
+    if (await fails()) return route.abort('internetdisconnected');
     await route.continue();
   });
   return hold;
@@ -76,7 +81,20 @@ test('phone: a first sync that can\'t reach the server says so, and "Try again" 
   await expect(first).toHaveAttribute('data-state', 'offline', { timeout: 15_000 });
   await expect(first).toContainText("Can't reach the server");
 
-  hold.fail = false;
+  // Pulls fail until "Try again" is pressed: the app may sync again by itself meanwhile (its
+  // stream to the server connecting says 'ready'), which would bring the tasks before the press,
+  // its button gone.
+  await b.evaluate(() =>
+    document.addEventListener(
+      'click',
+      (e) => {
+        const w = window as unknown as { __tried?: boolean };
+        if ((e.target as Element).closest('[data-testid=first-sync] button')) w.__tried = true;
+      },
+      { capture: true },
+    ),
+  );
+  hold.failUntil = () => b.evaluate(() => !!(window as unknown as { __tried?: boolean }).__tried);
   await first.getByRole('button', { name: 'Try again' }).click();
   await expect(first).toHaveCount(0, { timeout: 15_000 });
   await expect(tasks(b).filter({ hasText: 'Water the plants' })).toBeVisible();
