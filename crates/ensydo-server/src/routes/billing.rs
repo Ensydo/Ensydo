@@ -3,16 +3,17 @@
 //! pays at once). Only on a server with billing (404 otherwise), only for people themselves (the
 //! policy table keeps agents and API keys out).
 //!
-//! The payment providers (Creem's checkout and webhooks, Google Play's purchases and
-//! notifications) aren't ported yet: the server refuses to start with them (http.rs), so here
-//! `/billing/verify`, `/billing/creem` and `/billing/google` answer as on a server without them.
+//! Creem's checkout, portal and webhooks are billing_creem.rs's. Google Play's purchases and
+//! notifications aren't ported yet: the server refuses to start with them (http.rs), so here
+//! `/billing/verify` and `/billing/google` answer as on a server without them.
 
 use std::sync::Arc;
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use http::StatusCode;
+use http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -23,6 +24,8 @@ use crate::billing::{
     self, Sandbox, SandboxCurrent, SandboxKind, apply_subscription, holds_plan, person_account,
     plan_info, plan_of,
 };
+use crate::billing_creem::{Checkout, creem_event_subscription, creem_signed};
+use crate::billing_providers::{Event, Outcome, report};
 use crate::config::{BillingProvider, PriceId};
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
@@ -102,6 +105,41 @@ fn notify(state: &AppRef, user: Uuid) {
     state.feed.notify(&[user.to_string()], None);
 }
 
+/// The people a subscription's account pays for: their devices start or stop syncing
+/// (`notifyAccount`). An ID that isn't one is nobody's; a failed lookup only skips the nudge, as
+/// TS's `.catch(() => [])` does (the event is applied already).
+async fn notify_account(state: &AppRef, account: Option<&str>) {
+    let Some(account) = account.and_then(|a| Uuid::parse_str(a).ok()) else {
+        return;
+    };
+    let person = async {
+        state
+            .pool
+            .get()
+            .await?
+            .query_opt(
+                "select person_id from billing_accounts where id = $1",
+                &[&account],
+            )
+            .await?
+            .map(|r| r.try_get::<_, Option<Uuid>>("person_id"))
+            .transpose()
+            .map(Option::flatten)
+            .map_err(ApiError::from)
+    };
+    if let Ok(Some(person)) = person.await {
+        notify(state, person);
+    }
+}
+
+/// The days left of a running free trial (a Creem checkout then starts billing at its end):
+/// `trialDaysLeft`.
+fn trial_days_left(until: Option<i64>, now: i64) -> i64 {
+    const DAY: i64 = 24 * 60 * 60_000;
+    let left = until.map_or(0, |u| u - now);
+    if left > 0 { (left + DAY - 1) / DAY } else { 0 }
+}
+
 /// What the sandbox reports for a person's account, as a provider's webhook would; false: no
 /// account (`sandboxEvent`).
 async fn sandbox_event(
@@ -176,9 +214,36 @@ async fn checkout(
         url.set_fragment(Some(&hash));
         return Ok(Json(json!({ "url": url.to_string() })).into_response());
     }
-    if billing.provider == BillingProvider::Creem {
-        // Refused at start until billing-creem is ported (http.rs).
-        return Err(ApiError::Internal("Creem isn't ported".into()));
+    if let Some(creem) = state.providers.creem() {
+        let db = state.pool.get().await?;
+        let Some(account) = person_account(&**db, user).await? else {
+            return Err(refused(StatusCode::CONFLICT, "no_account"));
+        };
+        let sealed: Option<Vec<u8>> = db
+            .query_opt("select email_enc from users where id = $1", &[&user])
+            .await?
+            .map(|r| r.try_get("email_enc"))
+            .transpose()?
+            .flatten();
+        let email = sealed.map(|s| state.data_key.open_email(&s)).transpose()?;
+        let trial_days =
+            trial_days_left(billing::trial_until(&plan_of(&**db, user).await?), now_ms());
+        drop(db);
+        let success = app_url
+            .join("/billing/return")
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let account = account.to_string();
+        let url = creem
+            .checkout(&Checkout {
+                account_id: &account,
+                price: price.id,
+                email: email.as_deref(),
+                success_url: success.as_str(),
+                trial_days,
+            })
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        return Ok(Json(json!({ "url": url })).into_response());
     }
     Ok(Json(json!({ "url": sandbox.checkout_url(app_url, user, price.id) })).into_response())
 }
@@ -238,12 +303,34 @@ async fn start_trial(state: &AppRef, user: Uuid, body: TrialBody) -> Result<Resp
 
 /// POST /api/billing/portal: where to manage the plan.
 async fn portal(state: &AppRef, sandbox: &Sandbox, user: Uuid) -> Result<Response, ApiError> {
-    let Some(billing) = state.config.billing.as_ref() else {
+    if state.config.billing.is_none() {
         return Err(refused(StatusCode::NOT_FOUND, "no_billing"));
-    };
-    if billing.provider == BillingProvider::Creem {
-        // Refused at start until billing-creem is ported (http.rs).
-        return Err(ApiError::Internal("Creem isn't ported".into()));
+    }
+    if let Some(creem) = state.providers.creem() {
+        // Its latest Creem subscription's customer (Play's is managed in Play).
+        let customer: Option<String> = state
+            .pool
+            .get()
+            .await?
+            .query_opt(
+                "select s.customer_id from subscriptions s
+                 join billing_accounts a on a.id = s.account_id
+                 where a.person_id = $1 and s.provider = 'creem'
+                   and s.customer_id is not null
+                 order by s.updated_at desc limit 1",
+                &[&user],
+            )
+            .await?
+            .map(|r| r.try_get("customer_id"))
+            .transpose()?;
+        let Some(customer) = customer.filter(|c| !c.is_empty()) else {
+            return Err(refused(StatusCode::NOT_FOUND, "no_subscription"));
+        };
+        let url = creem
+            .portal(&customer)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        return Ok(Json(json!({ "url": url })).into_response());
     }
     Ok(Json(json!({ "url": sandbox.portal_url(&state.config.app_url, user) })).into_response())
 }
@@ -310,6 +397,79 @@ async fn sandbox_post(
     Ok(no_content())
 }
 
+/// POST /api/billing/creem: Creem's webhooks, signed; the subscription is then fetched and
+/// applied. Errors answer 500: Creem tries again (its retries keep the event's ID).
+async fn creem_webhook(
+    state: &AppRef,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<Response, ApiError> {
+    let Some(creem) = state.providers.get("creem") else {
+        return Err(refused(StatusCode::NOT_FOUND, "no_provider"));
+    };
+    let Some(config) = state.providers.creem().map(|c| &c.config) else {
+        return Err(refused(StatusCode::NOT_FOUND, "no_provider"));
+    };
+    // `c.req.text()`: the body as UTF-8, what isn't replaced.
+    let text = String::from_utf8_lossy(body);
+    let signature = headers
+        .get("creem-signature")
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
+    if !creem_signed(&config.webhook_secret, &text, signature.as_deref()) {
+        return Err(refused(StatusCode::UNAUTHORIZED, "invalid_signature"));
+    }
+    let Ok(event) = serde_json::from_str::<Value>(&text) else {
+        return Err(refused(StatusCode::BAD_REQUEST, "invalid_body"));
+    };
+    let Some(event_id) = event.get("id").and_then(Value::as_str) else {
+        return Err(refused(StatusCode::BAD_REQUEST, "invalid_body"));
+    };
+    let Some(subscription) = creem_event_subscription(&event) else {
+        return Ok(no_content());
+    };
+    let kind = event
+        .get("eventType")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let done = report(
+        &state.pool,
+        creem,
+        subscription,
+        Event {
+            id: event_id,
+            kind,
+            payload: Some(event.clone()),
+            ended: kind == "dispute.created",
+        },
+    )
+    .await?;
+    if matches!(
+        done.outcome,
+        Outcome::Applied(billing::Applied::NoAccount) | Outcome::Claimed
+    ) {
+        tracing::error!(
+            "billing: creem {kind} {event_id}: {}",
+            match done.outcome {
+                Outcome::Claimed => "claimed",
+                _ => "no_account",
+            }
+        );
+    }
+    // Not in the config (yet): Creem tries again until it is.
+    if done.outcome == Outcome::UnknownProduct {
+        return Err(refused(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unknown_product",
+        ));
+    }
+    notify_account(
+        state,
+        done.sub.as_ref().and_then(|s| s.account_id.as_deref()),
+    )
+    .await;
+    Ok(no_content())
+}
+
 /// POST /api/billing/verify: a purchase in an app store. No store is ported yet.
 fn verify(state: &AppRef, body: &VerifyBody) -> Result<Response, ApiError> {
     if body.provider != "google_play" {
@@ -351,10 +511,14 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
             verify(&state, &body)
         },
     )?
-    // Creem's webhooks and Google Play's notifications: no provider here yet.
-    .route_with_limit("POST /api/billing/creem", 256 * 1024, async || {
-        refused(StatusCode::NOT_FOUND, "no_provider").into_response()
-    })?
+    .route_with_limit(
+        "POST /api/billing/creem",
+        256 * 1024,
+        |State(state): State<AppRef>, headers: HeaderMap, body: Bytes| async move {
+            creem_webhook(&state, &headers, &body).await
+        },
+    )?
+    // Google Play's notifications: no provider here yet.
     .route_with_limit("POST /api/billing/google", 64 * 1024, async || {
         refused(StatusCode::NOT_FOUND, "no_provider").into_response()
     })?

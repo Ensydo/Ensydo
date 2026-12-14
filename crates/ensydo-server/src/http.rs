@@ -70,6 +70,8 @@ pub struct AppState {
     pub push: crate::push::Push,
     /// The downloads bucket (DOWNLOADS_S3_*): search by meaning's model, through signed links.
     pub downloads: Option<Arc<crate::storage::S3>>,
+    /// The payment providers billing's config sets up (none without billing, or the sandbox).
+    pub providers: crate::billing_providers::Providers,
 }
 
 /// The shared state, as handlers take it.
@@ -81,16 +83,13 @@ impl AppState {
     /// # Errors
     /// The policy table doesn't parse, or the mail settings can't be served.
     pub fn new(config: Config, pool: Pool, version: String, build: u64) -> Result<Self, String> {
-        // The payment providers aren't ported yet: a server that would take payments it can't
-        // apply doesn't start. The sandbox and skip modes are served.
-        if let Some(billing) = &config.billing
-            && (billing.provider == crate::config::BillingProvider::Creem || billing.play.is_some())
-        {
-            return Err(
-                "BILLING=creem and PLAY_* aren't served by the Rust server yet: use BILLING=sandbox, skip or off"
-                    .into(),
-            );
+        // Google Play isn't ported yet: a server that would take payments it can't apply
+        // doesn't start.
+        if config.billing.as_ref().is_some_and(|b| b.play.is_some()) {
+            return Err("PLAY_* isn't served by the Rust server yet: leave PLAY_* unset".into());
         }
+        let providers = crate::billing_providers::Providers::new(config.billing.as_ref())
+            .map_err(|e| e.to_string())?;
         let data_key = Arc::new(config.data_key.clone());
         let mail = config
             .mail
@@ -119,6 +118,7 @@ impl AppState {
                 .map(|s3| crate::storage::S3::new(s3, "DOWNLOADS_S3"))
                 .transpose()?
                 .map(Arc::new),
+            providers,
             config,
             pool,
             version,

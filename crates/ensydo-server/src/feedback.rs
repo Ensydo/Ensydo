@@ -193,7 +193,7 @@ async fn insert_message(
 }
 
 /// A version 4 UUID from the OS's randomness: `randomUUID()`.
-fn random_uuid() -> Uuid {
+pub(crate) fn random_uuid() -> Uuid {
     uuid::Builder::from_random_bytes(crate::random::bytes()).into_uuid()
 }
 

@@ -486,7 +486,7 @@ with_db!(
     }
 );
 
-with_db!(creem_isnt_served_yet, async |url: String| {
+with_db!(creem_is_served, async |url: String| {
     let w = world(&url, &[]);
     let mut env: Env = [
         ("DATABASE_URL", url.as_str()),
@@ -503,10 +503,8 @@ with_db!(creem_isnt_served_yet, async |url: String| {
     env.insert("ENSYDO_FILES".into(), "off".into());
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     assert!(config.billing.is_some());
-    let refused = AppState::new(config, w.pool.clone(), "t".into(), 0)
-        .err()
-        .unwrap();
-    assert!(refused.contains("BILLING"), "{refused}");
+    let state = AppState::new(config, w.pool.clone(), "t".into(), 0).unwrap();
+    assert!(state.providers.get("creem").is_some());
 });
 
 with_db!(two_step_sign_in, async |url: String| {
