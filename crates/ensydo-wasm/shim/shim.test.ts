@@ -10,7 +10,7 @@ import { setHost } from '../../../packages/core/src/host.ts';
 import { MemoryStorage } from '../../../packages/core/src/sync/storage.ts';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 import { standIns } from './kernel.ts';
-import { exportsOf, portName } from './plugin.ts';
+import { exportsOf, portName, shim } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
 const source = (text: string) => {
@@ -20,6 +20,12 @@ const source = (text: string) => {
 };
 
 describe('the shim', () => {
+  it("leaves the app's service worker TS: it may not have the loader's top-level await", () => {
+    const { applyToEnvironment } = shim({ app: true });
+    expect(applyToEnvironment?.({ name: 'serviceWorker' } as never)).toBe(false);
+    expect(applyToEnvironment?.({ name: 'client' } as never)).toBe(true);
+  });
+
   it('names a port after its module and export', () => {
     expect(portName('hlc.ts', 'compareHlc')).toBe('hlc__compareHlc');
     expect(portName('sync/engine.ts', 'SyncEngine')).toBe('sync_engine__SyncEngine');
