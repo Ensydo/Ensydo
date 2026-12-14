@@ -12,7 +12,7 @@
 
 pub mod chrono;
 mod jsdate;
-mod jsre;
+pub(crate) mod jsre;
 mod marks;
 mod rules;
 pub(crate) mod text;
