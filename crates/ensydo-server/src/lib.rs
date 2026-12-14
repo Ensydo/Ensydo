@@ -26,4 +26,5 @@ pub mod passwords;
 pub mod policy;
 pub mod random;
 pub mod routes;
+pub mod two_step;
 pub mod webauthn;

@@ -1,8 +1,8 @@
 //! routes/auth.ts: password sign-up and login, logout, what the login screen and the privacy note
 //! read (`/auth/methods`, `/instance`, `/auth/password/params`), and the apps' sign-in through the
-//! browser (`/auth/app-*`). Invitations, the setup link and two-step sign-in
-//! aren't ported yet: a request that needs one is refused rather than let through
-//! (see each handler).
+//! browser (`/auth/app-*`), and two-step sign-in's second step. Invitations and the setup link
+//! aren't ported yet: a request that needs one is refused rather than let through (see each
+//! handler).
 
 use axum::Json;
 use axum::extract::State;
@@ -408,8 +408,7 @@ pub(super) async fn password_signup(
 
 /// POST /api/auth/password/login. Failures count per address and email, per address, and per
 /// email (or per device token, for a device that signed in to the address before); a success
-/// gives back what it counted. Two-step sign-in isn't ported: an account with it on is refused
-/// (501 `not_ported`), never let in without its code.
+/// gives back what it counted. With two-step sign-in on, the answer is the second step's token.
 pub(super) async fn password_login(
     State(state): State<AppRef>,
     client: ClientInfo,
@@ -508,15 +507,11 @@ pub(super) async fn password_login(
         _ => login_devices::new_login_device(&state.data_key, &email)?,
     };
     let db = state.pool.get().await?;
-    let two_step = db
-        .query_opt(
-            "select 1 from totp_factors where user_id = $1 and confirmed_at is not null",
-            &[&user.id],
-        )
-        .await?
-        .is_some();
-    if two_step {
-        return Err(refused(StatusCode::NOT_IMPLEMENTED, "not_ported"));
+    // Two-step sign-in on (nLGOWYoo): no session yet, the code comes first (POST
+    // /auth/two-step with this token).
+    if crate::two_step::is_on(&**db, user.id).await? {
+        let challenge = crate::two_step::create_challenge(&**db, user.id).await?;
+        return Ok(Json(json!({ "twoStep": challenge, "device": fresh })).into_response());
     }
     let token = auth::create_session(
         &**db,
@@ -1003,6 +998,76 @@ pub(crate) fn sign_in_added(
     });
 }
 
+#[derive(Deserialize)]
+pub(super) struct TwoStepBody {
+    challenge: String,
+    code: String,
+    #[serde(default, deserialize_with = "present")]
+    app: Option<bool>,
+}
+
+/// POST /api/auth/two-step: the login's second step with two-step sign-in on: the
+/// authenticator's code (or a backup code) for the token the password login answered with. Five
+/// wrong codes per token, then it starts with the password again; wrong codes count against the
+/// address as well.
+pub(super) async fn two_step(
+    State(state): State<AppRef>,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<TwoStepBody>,
+) -> Result<Response, ApiError> {
+    use crate::two_step::{Answer, Used};
+    schema::at_most(&body.challenge, 64, "challenge")?;
+    super::two_step::code(&body.code)?;
+    let limits = Limits::of(&state);
+    let ip = client.ip.as_deref().unwrap_or("unknown");
+    if !limits.ip_failures.take(ip).await? {
+        return Err(too_many());
+    }
+    let code_failures = LoginThrottle::new(state.counter.clone(), "two-step-code");
+    let db = state.pool.get().await?;
+    let answer = crate::two_step::answer_challenge(
+        &**db,
+        &state.data_key,
+        &body.challenge,
+        &body.code,
+        |id| {
+            let throttle = &code_failures;
+            async move { throttle.take(&id.to_string()).await }
+        },
+        crate::two_step::now_ms(),
+    )
+    .await?;
+    let (user_id, used) = match answer {
+        Answer::Done(user_id, used) => (user_id, used),
+        Answer::TooMany => return Err(too_many()),
+        Answer::Expired => return Err(refused(StatusCode::BAD_REQUEST, "expired")),
+        Answer::Wrong => return Err(refused(StatusCode::BAD_REQUEST, "wrong_code")),
+    };
+    limits.ip_failures.refund(ip).await?;
+    code_failures.succeed(&user_id.to_string()).await?;
+    let token = auth::create_session(
+        &**db,
+        user_id,
+        client.user_agent.as_deref(),
+        auth::from_extension(client.origin.as_deref()),
+        None,
+        true,
+    )
+    .await?;
+    let mut headers = HeaderMap::new();
+    let mut answer = Map::new();
+    if body.app == Some(true) {
+        answer.insert("token".into(), Value::String(token));
+    } else {
+        cookies::set(&mut headers, &client, &token, state.secure);
+    }
+    if used == Used::Backup {
+        let left = crate::two_step::state(&**db, user_id).await?.backup_codes;
+        answer.insert("backupLeft".into(), json!(left));
+    }
+    Ok((StatusCode::OK, headers, Json(Value::Object(answer))).into_response())
+}
+
 /// The routes of routes/auth.ts beyond sign-up and login, then the rest of auth's modules
 /// (task 9bHpm352).
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
@@ -1012,6 +1077,8 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/auth/app-done", app_done)?
         .route("GET /api/auth/app-callback", app_callback)?
         .route("POST /api/auth/app-handoff", app_handoff)?
-        .route("POST /api/auth/app-token", app_token)
+        .route("POST /api/auth/app-token", app_token)?
+        .route_with_limit("POST /api/auth/two-step", 1024, two_step)
         .and_then(super::passkeys::add)
+        .and_then(super::two_step::add)
 }

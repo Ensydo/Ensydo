@@ -65,9 +65,8 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
 - Not ported yet, and refused rather than let through: invitations and pending shares' sign-up
-  links (`invalid_invite`), the setup link (with `SETUP_TOKEN` set, sign-up answers
-  `signup_disabled`), and two-step sign-in (an account with it on gets 501 `not_ported` at
-  login). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+  links (`invalid_invite`), and the setup link (with `SETUP_TOKEN` set, sign-up answers
+  `signup_disabled`). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
 - Removing an agent tells the members of its lists' other devices through Postgres NOTIFY only
   (as events.ts tells the other server processes); the wake pushes to sleeping phones that the
   TS server's change feed sends aren't ported yet.

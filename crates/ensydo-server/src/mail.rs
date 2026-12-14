@@ -22,8 +22,10 @@ use url::Url;
 use crate::config::{MailAuth, MailConfig, MailTransport};
 pub use html::{MAIL_ICON_CID, MailButton, MailContent, mail_html};
 pub use templates::{
-    Added, CodePurpose, MailParts, SignInAddedNotice, email_code_mail, email_have_account_mail,
-    send_email_code, send_email_have_account, send_sign_in_added, sign_in_added_mail,
+    Added, CodePurpose, MailParts, SignInAddedNotice, email_changed_mail, email_code_mail,
+    email_have_account_mail, password_reset_mail, send_email_changed, send_email_code,
+    send_email_have_account, send_password_reset, send_sign_in_added, send_two_step_changed,
+    sign_in_added_mail, two_step_changed_mail,
 };
 
 /// The icon of the HTML part (`apps/web/static/icons/icon-192.png`): `MAIL_ICON_PNG`.
@@ -395,13 +397,26 @@ mod tests {
                     };
                     sign_in_added_mail(&url, locale, &notice)
                 }
+                "two_step_changed" => {
+                    // `two_step_changed <on|off> <locale> <device|nodevice>`
+                    let p: Vec<&str> = rest.split(' ').collect();
+                    let [state, locale, device] = p.as_slice() else {
+                        panic!("bad case {}", m.name)
+                    };
+                    let device = (*device == "device").then_some("Firefox · Android");
+                    two_step_changed_mail(&url, locale, *state == "on", device)
+                }
+                "password_reset" => {
+                    password_reset_mail(&url, "per son+x@example.test", "tok/en=1&x y", rest)
+                }
+                "email_changed" => email_changed_mail(&url, "new.address@example.test", rest),
                 other => panic!("unknown case {other}"),
             };
             assert_eq!(rendered.subject, m.subject, "{}", m.name);
             assert_eq!(rendered.text, m.text, "{}", m.name);
             assert_eq!(rendered.html, m.html, "{}", m.name);
         }
-        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4 + 5);
+        assert_eq!(f.mails.len(), 4 + 6 + 4 + 4 + 5 + 8);
     }
 
     #[test]

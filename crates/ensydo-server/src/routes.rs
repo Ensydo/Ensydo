@@ -22,6 +22,7 @@ pub mod params;
 mod passkeys;
 pub mod schema;
 mod sharing;
+mod two_step;
 
 /// Every route the Rust server has so far: app.ts' `.route()` chain.
 ///

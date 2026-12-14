@@ -9,12 +9,15 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  emailChanged,
   emailCode,
   emailHaveAccount,
   emailInvitation,
+  emailPasswordReset,
   emailShareJoin,
   emailShareNotice,
   emailSignInAdded,
+  emailTwoStepChanged,
   type MailSender,
 } from '../src/mail';
 import { MAIL_ICON_PNG } from '../src/mail-icon';
@@ -99,6 +102,30 @@ async function fixture() {
         ),
       )),
       ...(await Promise.all(SIGN_IN_ADDED.map(renderSignInAdded))),
+      await render('two_step_changed on en device', (s) =>
+        emailTwoStepChanged(s, url, TO, 'en', true, 'Firefox · Android'),
+      ),
+      await render('two_step_changed off en nodevice', (s) =>
+        emailTwoStepChanged(s, url, TO, 'en', false, null),
+      ),
+      await render('two_step_changed on de device', (s) =>
+        emailTwoStepChanged(s, url, TO, 'de', true, 'Firefox · Android'),
+      ),
+      await render('two_step_changed off de nodevice', (s) =>
+        emailTwoStepChanged(s, url, TO, 'de', false, ''),
+      ),
+      await render('password_reset en', (s) =>
+        emailPasswordReset(s, url, 'per son+x@example.test', 'tok/en=1&x y', 'en'),
+      ),
+      await render('password_reset de', (s) =>
+        emailPasswordReset(s, url, 'per son+x@example.test', 'tok/en=1&x y', 'de'),
+      ),
+      await render('email_changed en', (s) =>
+        emailChanged(s, url, TO, 'new.address@example.test', 'en'),
+      ),
+      await render('email_changed de', (s) =>
+        emailChanged(s, url, TO, 'new.address@example.test', 'de'),
+      ),
     ],
   };
 }

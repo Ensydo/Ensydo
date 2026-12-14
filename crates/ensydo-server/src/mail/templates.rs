@@ -342,3 +342,253 @@ pub async fn send_sign_in_added(
     let m = sign_in_added_mail(app_url, locale, notice);
     sender.send(to, &m.subject, &m.text, Some(m.html)).await
 }
+
+/// The subject, text and HTML of the "two-step sign-in was turned on or off" email:
+/// `TWO_STEP_TEXTS` of `emailTwoStepChanged`. An empty `device` reads as none, as in TS.
+#[must_use]
+pub fn two_step_changed_mail(
+    app_url: &Url,
+    locale: &str,
+    on: bool,
+    device: Option<&str>,
+) -> MailParts {
+    let german = de(locale);
+    let link = app_url
+        .join("/settings/privacy")
+        .map_or_else(|_| app_url.to_string(), |u| u.to_string());
+    let host = host(app_url);
+    let device = device.filter(|d| !d.is_empty());
+
+    let (subject, what, not_you, button, preview, footer) = if german {
+        let base = if on {
+            "Für dein Ensydo-Konto wurde die Zwei-Faktor-Authentifizierung eingeschaltet: Die Anmeldung mit deinem Passwort fragt jetzt auch nach einem Code aus deiner Authenticator-App"
+        } else {
+            "Für dein Ensydo-Konto wurde die Zwei-Faktor-Authentifizierung ausgeschaltet: Dein Passwort allein meldet wieder an"
+        };
+        (
+            if on {
+                "Die Zwei-Faktor-Authentifizierung ist für dein Ensydo-Konto an"
+            } else {
+                "Die Zwei-Faktor-Authentifizierung wurde ausgeschaltet"
+            },
+            device.map_or_else(|| format!("{base}."), |d| format!("{base} (von {d}).")),
+            "Wenn du das nicht warst, melde unter Einstellungen › Datenschutz & Sicherheit deine anderen Geräte ab und ändere dein Passwort.",
+            "Anmeldemöglichkeiten ansehen",
+            "Prüfe, ob du das warst.",
+            format!("Von Ensydo auf {host}, weil sich die Anmeldung deines Kontos geändert hat."),
+        )
+    } else {
+        let base = if on {
+            "Two-factor authentication was turned on for your Ensydo account: signing in with your password now also asks for a code from your authenticator app"
+        } else {
+            "Two-factor authentication was turned off for your Ensydo account: your password alone signs in again"
+        };
+        (
+            if on {
+                "Two-factor authentication is on for your Ensydo account"
+            } else {
+                "Two-factor authentication was turned off"
+            },
+            device.map_or_else(|| format!("{base}."), |d| format!("{base} (from {d}).")),
+            "If this wasn't you, sign out your other devices in Settings › Privacy & security and change your password.",
+            "Review sign-in methods",
+            "Check that it was you.",
+            format!("Sent by Ensydo on {host} because your account's sign-in changed."),
+        )
+    };
+
+    let content = MailContent {
+        lang: if german { "de" } else { "en" }.into(),
+        preview: preview.into(),
+        heading: subject.into(),
+        paragraphs: vec![what.clone()],
+        code: None,
+        button: Some(MailButton {
+            label: button.into(),
+            href: link.clone(),
+        }),
+        notes: vec![not_you.into()],
+        footer,
+    };
+    MailParts {
+        subject: subject.into(),
+        text: format!("{what}\n\n{not_you}\n\n{button}: {link}"),
+        html: mail_html(&content),
+    }
+}
+
+/// Tells the user that two-step sign-in was turned on or off: `emailTwoStepChanged`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_two_step_changed(
+    sender: &MailSender,
+    app_url: &Url,
+    to: &str,
+    locale: &str,
+    on: bool,
+    device: Option<&str>,
+) -> Result<(), MailError> {
+    let m = two_step_changed_mail(app_url, locale, on, device);
+    sender.send(to, &m.subject, &m.text, Some(m.html)).await
+}
+
+/// The subject, text and HTML of the password reset email: `RESET_TEXTS` of `emailPasswordReset`.
+/// The token and email go in the link's fragment (form-encoded, as `URLSearchParams` does), so
+/// they never reach a server's logs or another site as a referrer.
+#[must_use]
+pub fn password_reset_mail(app_url: &Url, email: &str, token: &str, locale: &str) -> MailParts {
+    let german = de(locale);
+    let host = host(app_url);
+    let link = {
+        let mut url = app_url
+            .join("/reset-password")
+            .unwrap_or_else(|_| app_url.clone());
+        let fragment = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("token", token)
+            .append_pair("email", email)
+            .finish();
+        url.set_fragment(Some(&fragment));
+        url.to_string()
+    };
+
+    let (subject, body, content) = if german {
+        let p = "Jemand (hoffentlich du) möchte das Passwort deines Ensydo-Kontos zurücksetzen.";
+        let n1 = "Der Link funktioniert einmal, eine Stunde lang. Halte deinen Wiederherstellungsschlüssel bereit: Ohne ihn kann niemand deine Aufgaben je wieder öffnen.";
+        let n2 =
+            "Wenn du das nicht warst, ignoriere diese E-Mail; dein Passwort bleibt, wie es ist.";
+        (
+            "Passwort zurücksetzen",
+            format!("{p}\n\nNeues Passwort festlegen: {link}\n\n{n1} {n2}"),
+            MailContent {
+                lang: "de".into(),
+                preview: "Lege ein neues Passwort für dein Ensydo-Konto fest.".into(),
+                heading: "Passwort zurücksetzen".into(),
+                paragraphs: vec![p.into()],
+                code: None,
+                button: Some(MailButton {
+                    label: "Neues Passwort festlegen".into(),
+                    href: link.clone(),
+                }),
+                notes: vec![n1.into(), n2.into()],
+                footer: format!(
+                    "Von Ensydo auf {host}, weil für diese Adresse ein neues Passwort angefragt wurde."
+                ),
+            },
+        )
+    } else {
+        let p = "Someone (hopefully you) asked to reset the password of your Ensydo account.";
+        let n1 = "The link works once, for an hour. Have your recovery key ready: without it, your tasks can't be opened again, by anyone.";
+        let n2 = "If you didn't ask for this, ignore this email; your password stays as it is.";
+        (
+            "Reset your password",
+            format!("{p}\n\nSet a new password: {link}\n\n{n1} {n2}"),
+            MailContent {
+                lang: "en".into(),
+                preview: "Set a new password for your Ensydo account.".into(),
+                heading: "Reset your password".into(),
+                paragraphs: vec![p.into()],
+                code: None,
+                button: Some(MailButton {
+                    label: "Set a new password".into(),
+                    href: link.clone(),
+                }),
+                notes: vec![n1.into(), n2.into()],
+                footer: format!(
+                    "Sent by Ensydo on {host} because a password reset was asked for this address."
+                ),
+            },
+        )
+    };
+    MailParts {
+        subject: subject.into(),
+        text: body,
+        html: mail_html(&content),
+    }
+}
+
+/// Mails a password reset link: `emailPasswordReset`.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_password_reset(
+    sender: &MailSender,
+    app_url: &Url,
+    email: &str,
+    token: &str,
+    locale: &str,
+) -> Result<(), MailError> {
+    let m = password_reset_mail(app_url, email, token, locale);
+    sender.send(email, &m.subject, &m.text, Some(m.html)).await
+}
+
+/// The subject, text and HTML of the notice to an account's old address that it moved to `to`:
+/// `CHANGED_TEXTS` of `emailChanged`.
+#[must_use]
+pub fn email_changed_mail(app_url: &Url, to: &str, locale: &str) -> MailParts {
+    let link = root_link(app_url);
+    let host = host(app_url);
+    if de(locale) {
+        let p = format!(
+            "Dein Ensydo-Konto meldet sich jetzt mit {to} an, nicht mehr mit dieser Adresse. Geändert wurde das mit dem Passwort des Kontos und einem Code, der an {to} ging."
+        );
+        let note = "Warst du das nicht, wende dich an den Admin des Servers.";
+        let content = MailContent {
+            lang: "de".into(),
+            preview: format!("Dein Konto meldet sich jetzt mit {to} an."),
+            heading: "Deine E-Mail-Adresse wurde geändert".into(),
+            paragraphs: vec![p.clone()],
+            code: None,
+            button: Some(MailButton {
+                label: "Ensydo öffnen".into(),
+                href: link.clone(),
+            }),
+            notes: vec![note.into()],
+            footer: format!("Von Ensydo auf {host} an die Adresse, die dein Konto bisher hatte."),
+        };
+        MailParts {
+            subject: "Deine Ensydo-E-Mail-Adresse wurde geändert".into(),
+            text: format!("{p}\n\n{note}\n\n{link}"),
+            html: mail_html(&content),
+        }
+    } else {
+        let p = format!(
+            "Your Ensydo account signs in with {to} now, not with this address. It was changed with the account's password and a code sent to {to}."
+        );
+        let note = "If that wasn't you, ask the server's admin.";
+        let content = MailContent {
+            lang: "en".into(),
+            preview: format!("Your account signs in with {to} now."),
+            heading: "Your email was changed".into(),
+            paragraphs: vec![p.clone()],
+            code: None,
+            button: Some(MailButton {
+                label: "Open Ensydo".into(),
+                href: link.clone(),
+            }),
+            notes: vec![note.into()],
+            footer: format!("Sent by Ensydo on {host} to the address your account had until now."),
+        };
+        MailParts {
+            subject: "Your Ensydo email was changed".into(),
+            text: format!("{p}\n\n{note}\n\n{link}"),
+            html: mail_html(&content),
+        }
+    }
+}
+
+/// Tells the account's old address that it moved to `to`: `emailChanged`. `email` is the old
+/// address the notice goes to.
+///
+/// # Errors
+/// [`MailError`] when the message can't be built or sent.
+pub async fn send_email_changed(
+    sender: &MailSender,
+    app_url: &Url,
+    email: &str,
+    to: &str,
+    locale: &str,
+) -> Result<(), MailError> {
+    let m = email_changed_mail(app_url, to, locale);
+    sender.send(email, &m.subject, &m.text, Some(m.html)).await
+}
