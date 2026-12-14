@@ -42,6 +42,13 @@ pub enum DbError {
     Tls(String),
 }
 
+/// SQL for a `timestamptz` column as JavaScript's `Date#toISOString` writes it (UTC,
+/// milliseconds, `Z`): what postgres.js' `Date`s become in the TS server's JSON.
+#[must_use]
+pub fn iso(column: &str) -> String {
+    format!("to_char({column} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
+}
+
 /// Advisory lock keys of the jobs only one server process runs at a time (db.ts `LOCKS`).
 pub mod locks {
     /// `LOCKS.migrate`.
