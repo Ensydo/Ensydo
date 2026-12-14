@@ -1,8 +1,7 @@
 /**
  * Admin (black box): invitations, join requests and the accounts' list, for the instance's
  * admins only. The admin is the database's first account (setup.ts signs it up, the same one for
- * every file of a run), so on a database another run used first the admin's own tests are skipped. Deleting someone else's
- * account stays in the in-process tests.
+ * every file of a run), so on a database another run used first the admin's own tests are skipped.
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +44,7 @@ describe('admin', () => {
       ['POST', '/api/admin/invitations', { email: invitee() }],
       ['DELETE', `/api/admin/invitations/${randomUUID()}`],
       ['PUT', `/api/admin/users/${randomUUID()}`, { freePlan: { until: null } }],
+      ['DELETE', `/api/admin/users/${randomUUID()}`],
     ] as const) {
       const res = await person.json(path, method, body);
       expect(res.status, `${method} ${path}`).toBe(403);
@@ -139,6 +139,25 @@ describe('admin', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'blocked' });
     expect((await c.json(`/api/admin/users/${id}`, 'PUT', { blocked: false })).status).toBe(204);
+  });
+
+  it("deletes someone else's account, not their own", async (ctx) => {
+    const c = await admin();
+    if (!c) return ctx.skip();
+    const person = await loggedIn(`deleted-${randomUUID()}`);
+    const { id } = await person.me();
+    const res = await c.request(`/api/admin/users/${id}`, { method: 'DELETE' });
+    expect(res.status).toBe(200);
+    // Nothing of theirs was shared: nothing handed over, no list deleted for others.
+    expect(await res.json()).toEqual({ handedOver: {}, deletedLists: [] });
+    expect((await person.request('/api/me')).status).toBe(401);
+    expect((await c.get<Account[]>('/api/admin/users')).some((a) => a.id === id)).toBe(false);
+    const again = await c.request(`/api/admin/users/${id}`, { method: 'DELETE' });
+    expect(again.status).toBe(404);
+    expect(await again.json()).toEqual({ error: 'not_found' });
+    const self = await c.request(`/api/admin/users/${(await c.me()).id}`, { method: 'DELETE' });
+    expect(self.status).toBe(409);
+    expect(await self.json()).toEqual({ error: 'self' });
   });
 
   it('lists join requests and turns unknown ones down with 404', async (ctx) => {
