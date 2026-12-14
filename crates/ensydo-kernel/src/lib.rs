@@ -36,6 +36,7 @@ pub mod repo;
 pub mod routines;
 pub mod schema;
 pub mod sodium;
+pub mod streak_reminder;
 pub mod sync;
 pub mod task_tree;
 pub mod view;

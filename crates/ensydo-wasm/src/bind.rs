@@ -19,6 +19,7 @@ mod repeat;
 mod repo;
 mod routines;
 mod schema;
+mod streak_reminder;
 mod sync;
 mod task_tree;
 mod view;

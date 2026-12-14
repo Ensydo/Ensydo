@@ -25,7 +25,7 @@ pub enum HabitError {
 type Result<T> = std::result::Result<T, HabitError>;
 
 /// `parse`: a date's day since 1970-01-01 (`Date.UTC` of its parts).
-fn parse(date: &str) -> Result<i64> {
+pub(crate) fn parse(date: &str) -> Result<i64> {
     let part = |from: usize, to: usize| -> Result<i64> {
         let s: String = date.chars().skip(from).take(to - from).collect();
         let s = s.trim();

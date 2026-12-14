@@ -36,6 +36,22 @@ impl Zone for JsZone {
     fn local_ms(&self, date: &str, time: &str) -> f64 {
         js_sys::Date::new(&JsValue::from(format!("{date}T{time}"))).get_time()
     }
+
+    fn local_time(&self, ms: f64) -> String {
+        let d = js_sys::Date::new(&JsValue::from(ms));
+        if d.get_time().is_nan() {
+            return "NaN:NaN".into();
+        }
+        let pad = |n: f64| {
+            let s = ensydo_kernel::js::number_to_string(n);
+            if s.len() < 2 { format!("0{s}") } else { s }
+        };
+        format!(
+            "{}:{}",
+            pad(d.get_hours().into()),
+            pad(d.get_minutes().into())
+        )
+    }
 }
 
 fn error(e: &RepeatError) -> JsValue {
