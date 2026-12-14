@@ -134,13 +134,13 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
         .unwrap()
         .route("GET /api/admin/users", whoami)
         .unwrap()
-        .route("POST /api/problem-reports", public)
+        .route("POST /api/billing/sandbox/plan", public)
         .unwrap()
         .route_with_limit("POST /api/auth/password/params", 4096, echo)
         .unwrap()
-        .route("POST /api/client-errors", raw)
+        .route("POST /api/billing/sandbox", raw)
         .unwrap()
-        .route_with_limit("POST /api/admin/invitations", 4096, whoami)
+        .route_with_limit("POST /api/billing/trial", 4096, whoami)
         .unwrap()
         .into_router();
     World { app, pool }
@@ -406,7 +406,7 @@ with_db!(
         let w = world(&url, &[]).await;
         let (_, token) = w.session(Who::default()).await;
         let logout = |headers: &[(&str, &str)]| {
-            let mut req = Request::post("/api/problem-reports")
+            let mut req = Request::post("/api/billing/sandbox/plan")
                 .header("host", "app.test")
                 .header("cookie", format!("ensydo_session={token}"));
             for (k, v) in headers {
@@ -506,7 +506,7 @@ with_db!(
         assert_eq!(w.send(huge).await.0, StatusCode::PAYLOAD_TOO_LARGE);
         // A handler that reads the body itself gets the limit too, without a declared length.
         let raw = |n: usize| {
-            Request::post("/api/client-errors")
+            Request::post("/api/billing/sandbox")
                 .header("host", "app.test")
                 .body(Body::from(vec![b' '; n]))
                 .unwrap()
@@ -521,7 +521,7 @@ with_db!(
             .unwrap();
         assert_eq!(w.send(get).await.0, StatusCode::OK);
         // A route's own smaller limit comes after its gate (TS: `bodyLimit` after `requireUser`).
-        let invite = Request::post("/api/admin/invitations")
+        let invite = Request::post("/api/billing/trial")
             .header("host", "app.test")
             .header("content-length", 10_000)
             .body(Body::from(vec![b' '; 10_000]))
@@ -530,25 +530,19 @@ with_db!(
     }
 );
 
-with_db!(
-    feedback_inbox_routes_wait_for_their_gate,
-    async |url: String| {
-        let config = load_config(&env(&url, &[]), &|_| {
-            Err(std::io::ErrorKind::NotFound.into())
-        })
-        .unwrap();
-        let state =
-            Arc::new(AppState::new(config, db::connect(&url).unwrap(), "test".into(), 7).unwrap());
-        let refused = routes::api(state)
-            .unwrap()
-            .route("GET /api/feedback/admin", whoami)
-            .err();
-        assert!(
-            matches!(refused, Some(BuildError::FeedbackGate(_))),
-            "{refused:?}"
-        );
-    }
-);
+with_db!(feedback_inbox_routes_are_in_the_api, async |url: String| {
+    let config = load_config(&env(&url, &[]), &|_| {
+        Err(std::io::ErrorKind::NotFound.into())
+    })
+    .unwrap();
+    let state =
+        Arc::new(AppState::new(config, db::connect(&url).unwrap(), "test".into(), 7).unwrap());
+    let refused = routes::api(state)
+        .unwrap()
+        .route("GET /api/feedback/admin", whoami)
+        .err();
+    assert!(matches!(refused, Some(BuildError::Twice(_))), "{refused:?}");
+});
 
 with_db!(
     only_the_proxy_may_call_with_proxy_only,
@@ -662,3 +656,22 @@ with_db!(
         );
     }
 );
+
+#[test]
+fn lone_surrogates_read_as_json_parse_reads_them() {
+    use ensydo_server::http::lenient_json;
+    let read = |s: &str| -> serde_json::Value {
+        serde_json::from_slice(&lenient_json(s.as_bytes())).unwrap()
+    };
+    // Cut after the first half of 😀: JSON.parse takes it, serde_json wouldn't.
+    assert_eq!(read(r#"{"a":"x\ud83d"}"#)["a"], "x\u{fffd}");
+    assert_eq!(read(r#"{"a":"\ude00y"}"#)["a"], "\u{fffd}y");
+    assert_eq!(read(r#"{"a":"\ud83d😀"}"#)["a"], "\u{fffd}😀");
+    // A pair, an escaped backslash before a `u`, other escapes: as they were.
+    let fine = r#"{"a":"😀 \\ud83d \n é"}"#;
+    assert!(matches!(
+        lenient_json(fine.as_bytes()),
+        std::borrow::Cow::Borrowed(_)
+    ));
+    assert_eq!(read(fine)["a"], "😀 \\ud83d \n é");
+}
