@@ -39,3 +39,60 @@ impl<S: Send + Sync> FromRequestParts<S> for Ids {
             .map(Self)
     }
 }
+
+/// A path parameter as Hono gives it (`tryDecode(…, decodeURIComponent)`): decoded, or when that
+/// throws, each run of `%XX` that decodes on its own, the rest as it came. axum's `Path` refuses
+/// such a parameter (400) where Hono's route goes on with it. `raw` is the parameter as the URL
+/// has it.
+pub fn hono_param(raw: &str) -> String {
+    if !raw.contains('%') {
+        return raw.to_owned();
+    }
+    if let Some(decoded) = crate::config::js::decode_uri_component(raw) {
+        return decoded;
+    }
+    let bytes = raw.as_bytes();
+    let escape = |i: usize| {
+        bytes.get(i) == Some(&b'%')
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+    };
+    let mut out = String::with_capacity(raw.len());
+    let (mut i, mut plain) = (0, 0);
+    while i < bytes.len() {
+        if escape(i) {
+            let start = i;
+            while escape(i) {
+                i += 3;
+            }
+            let run = raw.get(start..i).unwrap_or_default();
+            out.push_str(raw.get(plain..start).unwrap_or_default());
+            match crate::config::js::decode_uri_component(run) {
+                Some(decoded) => out.push_str(&decoded),
+                None => out.push_str(run),
+            }
+            plain = i;
+        } else {
+            i += 1;
+        }
+    }
+    out.push_str(raw.get(plain..).unwrap_or_default());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hono_param;
+
+    #[test]
+    fn parameters_decode_as_hono_s_try_decode() {
+        assert_eq!(hono_param("plain"), "plain");
+        assert_eq!(hono_param("a%20b%2Fc"), "a b/c");
+        assert_eq!(hono_param("%C3%A9"), "é");
+        // `%FF` alone is no UTF-8: kept, the runs around it decoded.
+        assert_eq!(hono_param("%FF.apk"), "%FF.apk");
+        assert_eq!(hono_param("%41 %FF %C3%A9"), "A %FF é");
+        assert_eq!(hono_param("100%"), "100%");
+        assert_eq!(hono_param("%zz%41"), "%zzA");
+    }
+}
