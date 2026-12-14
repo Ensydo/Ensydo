@@ -39,6 +39,7 @@ pub mod repeat;
 pub mod repo;
 pub mod routines;
 pub mod schema;
+pub mod sharing;
 pub mod sodium;
 pub mod streak_reminder;
 pub mod sync;
