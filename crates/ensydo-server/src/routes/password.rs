@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::auth::present;
 use super::schema;
+use crate::accounts::{self, DeleteOptions, Restart};
 use crate::auth;
 use crate::config::{discovery_on, proves_emails};
 use crate::email_codes::{self, CodeCheck, CodePurpose};
@@ -333,8 +334,8 @@ pub(super) struct ResetBody {
 
 /// POST /api/auth/password/reset: a new password with a reset link's token, signed in. Ends
 /// every session and revokes API keys, agents' sessions and passkeys but the one that opened
-/// the data. An account with data sends its master key wrapped with the new password; starting
-/// over (deleting the data) isn't ported and is refused before the token is used up.
+/// the data. An account with data sends its master key wrapped with the new password, or starts
+/// over: its data is deleted and the login carries on in a new, empty account.
 pub(super) async fn reset(
     State(state): State<AppRef>,
     client: ClientInfo,
@@ -376,9 +377,6 @@ pub(super) async fn reset(
         (Some((slot, _, _)), Some(keys)) if keys.blob.recovery != *slot => {
             return Err(invalid_request());
         }
-        // Starting over deletes the account's data (accounts.ts deleteAccount): not ported.
-        // TODO(3bfigZmu): call the account deletion once it's ported, with the new password.
-        (Some(_), None) => return Err(refused(StatusCode::NOT_IMPLEMENTED, "not_ported")),
         _ => {}
     }
     if stored.two_step {
@@ -403,26 +401,50 @@ pub(super) async fn reset(
     // The token is used up only once there's a slot to hash the new password in.
     let hash = hash_new(&body.password).await?;
     let mut db = state.pool.get().await?;
-    let Some(user_id) =
+    let Some(mut user_id) =
         logins::take_password_reset(&**db, &state.data_key, &body.token, &email).await?
     else {
         return Err(refused(StatusCode::BAD_REQUEST, "invalid_token"));
     };
-    if !logins::set_password(
-        &mut db,
-        user_id,
-        &hash,
-        body.kdf.as_ref(),
-        None,
-        keys.as_ref(),
-    )
-    .await?
-    {
-        // Another device changed the keys since the page asked: the link is used up.
-        return Err(refused(StatusCode::CONFLICT, "keys_changed"));
-    }
-    let keep = keys.as_ref().and(body.passkey.as_deref());
-    let revoked = logins::revoke_ways_in(&**db, user_id, keep).await?;
+    let revoked = if start_over && stored.keys.is_some() {
+        // Starting over: the data goes, the login stays with the new password (deleteAccount's
+        // restart), and the account carries on under a new id.
+        drop(db);
+        let restart = Restart {
+            hash,
+            kdf: body.kdf,
+        };
+        let options = DeleteOptions {
+            choose_all: false,
+            restart: Some(restart),
+        };
+        let deleted = match accounts::delete_account(&state, user_id, &[], &options).await? {
+            Ok(deleted) => deleted,
+            Err(refused_with) => return Err(refused(StatusCode::CONFLICT, refused_with.code())),
+        };
+        super::changes::notify_by(&state, &deleted.notify, None, Some(user_id));
+        user_id = deleted
+            .restarted_as
+            .ok_or_else(|| ApiError::Internal("a restart without a new account".into()))?;
+        db = state.pool.get().await?;
+        logins::Revoked::default()
+    } else {
+        if !logins::set_password(
+            &mut db,
+            user_id,
+            &hash,
+            body.kdf.as_ref(),
+            None,
+            keys.as_ref(),
+        )
+        .await?
+        {
+            // Another device changed the keys since the page asked: the link is used up.
+            return Err(refused(StatusCode::CONFLICT, "keys_changed"));
+        }
+        let keep = keys.as_ref().and(body.passkey.as_deref());
+        logins::revoke_ways_in(&**db, user_id, keep).await?
+    };
     // The link came by email, so the address is theirs.
     logins::mark_email_verified(&**db, user_id).await?;
     let token = auth::create_session(

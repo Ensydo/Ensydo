@@ -653,6 +653,79 @@ fn reset_token_of(text: &str) -> String {
         .collect()
 }
 
+with_db!(a_reset_starts_over, async |url: String| {
+    let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+    let email = "over@example.com";
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let auth = [("cookie", cookie_of(&a.headers))];
+    let me = w.call("GET", "/api/me", None, &auth).await.json();
+    let old_id = me["id"].as_str().unwrap().to_owned();
+    // Data whose key is lost: a key blob the reset can't carry over.
+    let blob = json!({
+        "v": 2,
+        "passphrase": { "login": true, "nonce": "AAAA", "ciphertext": "BBBB", "labels": 2 },
+        "recovery": { "nonce": "RAAA", "ciphertext": "RBBB" },
+    });
+    let db = w.pool.get().await.unwrap();
+    db.execute(
+        "insert into key_blobs (user_id, blob, rev) select id, $1::text::jsonb, 1 from users",
+        &[&blob.to_string()],
+    )
+    .await
+    .unwrap();
+
+    let a = w
+        .post("/api/auth/password/forgot", json!({ "email": email }))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let token = reset_token_of(&w.mails_to(email, 1).await.last().unwrap().1);
+    let a = w
+        .post(
+            "/api/auth/password/reset",
+            json!({ "token": token, "email": email, "password": "a new start", "startOver": true }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let fresh = [("cookie", cookie_of(&a.headers))];
+
+    // The same login in a new, empty account; the old one and its sessions are gone.
+    let me = w.call("GET", "/api/me", None, &fresh).await;
+    assert_eq!(me.status, StatusCode::OK, "{}", me.body);
+    let new_id = me.json()["id"].as_str().unwrap().to_owned();
+    assert_ne!(new_id, old_id);
+    assert_eq!(
+        w.call("GET", "/api/me", None, &auth).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let blobs: i64 = db
+        .query_one("select count(*) from key_blobs", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(blobs, 0, "the lost key's data is deleted");
+    let a = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": email, "password": "a new start" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    // The link is used up.
+    let a = w
+        .post(
+            "/api/auth/password/reset",
+            json!({ "token": token, "email": email, "password": "again and again", "startOver": true }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"invalid_token"}"#);
+});
+
 with_db!(passwords_and_addresses, async |url: String| {
     let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
     let email = "pw@example.com";
@@ -762,10 +835,6 @@ with_db!(passwords_and_addresses, async |url: String| {
         w.post("/api/auth/password/reset", body)
     };
     assert_eq!(reset(json!({})).await.body, r#"{"error":"keys_required"}"#);
-    assert_eq!(
-        reset(json!({ "startOver": true })).await.status,
-        StatusCode::NOT_IMPLEMENTED
-    );
     let mut keys = json!({ "blob": blob, "rev": 1 });
     keys["blob"]["recovery"] = slot("X");
     assert_eq!(
