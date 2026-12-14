@@ -91,10 +91,21 @@ fn xwing_refuses_what_noble_refuses() {
 
 #[test]
 fn xwing_refuses_wrong_lengths() {
-    assert!(pq::kem_public_key(&[0; 31]).is_err());
-    assert!(pq::kem_encapsulate(&[0; 1215], &[0; 64]).is_err());
-    assert!(pq::kem_decapsulate(&[0; 32], &[0; 1119]).is_err());
-    assert!(pq::kem_decapsulate(&[0; 33], &[0; 1120]).is_err());
+    // The fixture's own values, a byte short or long.
+    let f = fixtures();
+    let case = &f["xwing"]["encapsulate"][0];
+    let (seed, rand, ct) = (
+        unhex(&case["seed"]),
+        unhex(&case["rand"]),
+        unhex(&case["cipherText"]),
+    );
+    let pk = pq::kem_public_key(&seed).unwrap();
+    let rand: [u8; 64] = rand.try_into().unwrap();
+    let longer = |b: &[u8]| [b, &b[..1]].concat();
+    assert!(pq::kem_public_key(&seed[1..]).is_err());
+    assert!(pq::kem_encapsulate(&pk[1..], &rand).is_err());
+    assert!(pq::kem_decapsulate(&seed, &ct[1..]).is_err());
+    assert!(pq::kem_decapsulate(&longer(&seed), &ct).is_err());
 }
 
 #[test]
@@ -213,7 +224,8 @@ fn device_links_check_the_key_hash_and_secret() {
         );
         assert_eq!(opened.unwrap_err(), KeyError::WrongDeviceLink);
     }
-    let opened = pq::open_from_device(&sealed, "l", &key.public_key, &[1; 31], Some(&secret));
+    let short = &key.secret_key[1..];
+    let opened = pq::open_from_device(&sealed, "l", &key.public_key, short, Some(&secret));
     assert_eq!(opened.unwrap_err(), KeyError::WrongDeviceLink);
 }
 
