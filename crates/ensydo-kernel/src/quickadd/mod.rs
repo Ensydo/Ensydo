@@ -15,7 +15,7 @@ mod jsdate;
 mod jsre;
 mod marks;
 mod rules;
-mod text;
+pub(crate) mod text;
 mod words;
 
 use serde::Serialize;

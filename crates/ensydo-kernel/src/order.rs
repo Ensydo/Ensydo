@@ -322,6 +322,52 @@ pub fn order_between(before: Option<&str>, after: Option<&str>) -> Result<String
     generate_key_between(before, upper(before, after).as_deref())
 }
 
+/// `generateNKeysBetween(a, b, n)`: `n` keys in order between `a` and `b`.
+fn keys_between(a: Option<&str>, b: Option<&str>, n: usize) -> Result<Vec<String>> {
+    match n {
+        0 => return Ok(Vec::new()),
+        1 => return Ok(vec![generate_key_between(a, b)?]),
+        _ => {}
+    }
+    match (a, b) {
+        (_, None) => {
+            let mut c = generate_key_between(a, b)?;
+            let mut out = vec![c.clone()];
+            for _ in 1..n {
+                c = generate_key_between(Some(&c), b)?;
+                out.push(c.clone());
+            }
+            Ok(out)
+        }
+        (None, Some(_)) => {
+            let mut c = generate_key_between(a, b)?;
+            let mut out = vec![c.clone()];
+            for _ in 1..n {
+                c = generate_key_between(a, Some(&c))?;
+                out.push(c.clone());
+            }
+            out.reverse();
+            Ok(out)
+        }
+        (Some(_), Some(_)) => {
+            let mid = n / 2;
+            let c = generate_key_between(a, b)?;
+            let mut out = keys_between(a, Some(&c), mid)?;
+            out.push(c.clone());
+            out.extend(keys_between(Some(&c), b, n - mid - 1)?);
+            Ok(out)
+        }
+    }
+}
+
+/// `order.ts` `ordersBetween`: `n` keys in order between two neighbours.
+///
+/// # Errors
+/// As [`generate_key_between`].
+pub fn orders_between(before: Option<&str>, after: Option<&str>, n: usize) -> Result<Vec<String>> {
+    keys_between(before, upper(before, after).as_deref(), n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{generate_key_between as between, order_between};
@@ -381,6 +427,18 @@ mod tests {
         assert_eq!(between(Some("a1-"), Some("a2")).unwrap(), "a1V");
         assert_eq!(between(Some("a~"), None).unwrap(), "a1");
         assert_eq!(between(Some("b00"), Some("a5")).unwrap(), "a6");
+    }
+
+    #[test]
+    fn n_keys_in_order() {
+        use super::orders_between;
+        assert_eq!(orders_between(None, None, 0).unwrap(), Vec::<String>::new());
+        assert_eq!(orders_between(None, None, 3).unwrap(), ["a0", "a1", "a2"]);
+        assert_eq!(orders_between(None, Some("a0"), 2).unwrap(), ["Zy", "Zz"]);
+        let keys = orders_between(Some("a0"), Some("a2"), 5).unwrap();
+        assert!(keys.windows(2).all(|w| w.first() < w.last()));
+        assert!(keys.iter().all(|k| k.as_str() > "a0" && k.as_str() < "a2"));
+        assert_eq!(orders_between(Some("a0"), Some("a0"), 1).unwrap(), ["a00V"]);
     }
 
     #[test]
