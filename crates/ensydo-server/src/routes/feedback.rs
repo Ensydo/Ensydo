@@ -25,6 +25,8 @@ use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, JsonBody, LaterJs
 use crate::limits::RateLimiter;
 use crate::mail::templates;
 
+use super::later;
+
 /// A message's body: the text, an error and a screenshot of 2 MB (base64: 4/3 of it):
 /// `FEEDBACK_BODY_LIMIT`.
 pub const FEEDBACK_BODY_LIMIT: usize = 3 * 1024 * 1024;
@@ -232,18 +234,6 @@ fn no_store(mut res: Response) -> Response {
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
-}
-
-/// Runs `job` after the answer, logging its failure as TS's `void …catch(console.warn)` does.
-fn later<F>(what: &'static str, job: F)
-where
-    F: Future<Output = Result<(), ApiError>> + Send + 'static,
-{
-    tokio::spawn(async move {
-        if let Err(err) = job.await {
-            tracing::warn!(error = %err, "{what} failed");
-        }
-    });
 }
 
 /// POST /api/feedback: a new thread. Signed in on this server, a person's account goes along

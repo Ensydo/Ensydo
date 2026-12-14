@@ -77,6 +77,13 @@ Accepted for now; each is fixed when a route that meets it is ported:
   is a 401; TS reads the stream first and answers 413.
 - The feedback backfill (`backfillFeedback`, sealing rows from before 054) isn't ported: the
   Rust routes read only the sealed columns.
+- `DELETE /api/admin/users/:id` answers 501 `not_ported` until deleting an account is ported.
+- Admin changes to a free plan don't tell the person's devices at once (the live feed isn't
+  ported yet): they see the plan at their next `/api/me`.
+- A free plan's `until` that valibot passes but JavaScript's `Date` can't read (`T…+01` without
+  minutes, a space before the offset after `T`) is a 400; TS answered 500. The rest is read as `Date`
+  reads it (days past the month's end, offsets to 23:59), but not its fallback parser's quirks:
+  `0000-01-01 00:00:00Z`, with a space, is year 0 here and 2000 in TS.
 - The limits TS keeps in memory (feedback, usage, client errors) count per Rust process too, apart
   from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to

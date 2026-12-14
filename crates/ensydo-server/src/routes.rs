@@ -8,8 +8,10 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 
+use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError};
 
+mod admin;
 mod agents;
 mod api_keys;
 mod auth;
@@ -59,6 +61,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/profile/space", me::profile_space)?
         .route_with_limit("PUT /api/me/reminder-emails", 1024, me::reminder_emails)?
         .route_with_limit("PUT /api/me/telemetry", 1024, me::telemetry)
+        .and_then(admin::add)
         .and_then(sharing::add)
         .and_then(agent_routes)
         .and_then(keys::routes)
@@ -72,6 +75,18 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(calendar::add)
         .and_then(link_title::add)
         .and_then(|api| releases::add(api, &releases_state))
+}
+
+/// Runs `job` after the answer, logging its failure as TS's `void …catch(console.warn)` does.
+pub(super) fn later<F>(what: &'static str, job: F)
+where
+    F: Future<Output = Result<(), ApiError>> + Send + 'static,
+{
+    tokio::spawn(async move {
+        if let Err(err) = job.await {
+            tracing::warn!(error = %err, "{what} failed");
+        }
+    });
 }
 
 /// routes/agents.ts and routes/api-keys.ts.

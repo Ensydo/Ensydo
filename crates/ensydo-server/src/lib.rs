@@ -8,7 +8,9 @@
 //! route, routes/policy.ts), `auth` (sessions, auth.ts), `routes` (the handlers, src/routes).
 #![forbid(unsafe_code)]
 
+pub mod admin;
 pub mod auth;
+pub mod billing;
 pub mod calendar;
 pub mod config;
 pub mod data_key;
