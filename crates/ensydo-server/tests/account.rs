@@ -1,7 +1,8 @@
 //! The account's own routes end to end against a real database: agents and API keys (making
 //! them, pairing an agent and logging in with a key, what those sessions may do, the notice mail,
-//! signing out and removing) and routes/me.ts' settings. The API suite
-//! (`apps/server/test/api/agents.test.ts`, `me.test.ts`) checks the same against both servers.
+//! signing out and removing), routes/me.ts' settings and routes/push.ts. The API suite
+//! (`apps/server/test/api/agents.test.ts`, `me.test.ts`, `push.test.ts`) checks the same against
+//! both servers.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 //! People are made in the database with a session that just proved them (no password hashing).
@@ -577,4 +578,139 @@ with_db!(the_profile_space_and_settings, async |url: String| {
             .status,
         StatusCode::BAD_REQUEST
     );
+});
+
+with_db!(push_subscriptions_and_reminders, async |url: String| {
+    let w = world(&url);
+    let (ann, token) = w.person("ann@example.com").await;
+    let db = w.pool.get().await.unwrap();
+
+    let key = w.call("GET", "/api/push/key", None, &token).await.json();
+    let again = w.call("GET", "/api/push/key", None, &token).await.json();
+    assert_eq!(key, again);
+    let stored: String = db
+        .query_one("select value from server_keys where name = 'vapid'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored["publicKey"], key["key"]);
+    assert_eq!(stored["privateKey"].as_str().map(str::len), Some(43));
+
+    let sub = json!({
+        "endpoint": "https://push.example.test/x",
+        "keys": { "p256dh": "BPk", "auth": "a1" },
+    });
+    let a = w
+        .call("PUT", "/api/push/subscription", Some(sub.clone()), &token)
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let status = w.call("GET", "/api/push/subscription", None, &token).await;
+    assert_eq!(status.json(), json!({ "subscribed": true }));
+    let mut local = sub.clone();
+    local["endpoint"] = json!("https://[::ffff:10.0.0.1]/x");
+    let a = w
+        .call("PUT", "/api/push/subscription", Some(local), &token)
+        .await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"blocked"}"#)
+    );
+
+    let wake = json!({ "transport": "unifiedpush", "endpoint": "https://up.example.test/u", "keys": { "p256dh": "BPk", "auth": "a1" } });
+    let a = w.call("PUT", "/api/push/wake", Some(wake), &token).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let info = w.call("GET", "/api/push/wake", None, &token).await.json();
+    assert_eq!(
+        info,
+        json!({ "vapidKey": key["key"], "fcmProject": null, "transport": "unifiedpush" })
+    );
+    let fcm = json!({ "transport": "fcm", "token": "t" });
+    let a = w.call("PUT", "/api/push/wake", Some(fcm), &token).await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"no fcm"}"#)
+    );
+
+    let token_a = "0".repeat(32);
+    let upload = json!({
+        "protocol": 5,
+        "reminders": [{ "token": token_a, "fire_at": "2099-01-01T10:00:00+02:00" }],
+        "events": [{ "token": "e".repeat(32), "fire_at": "2099-01-02T00:00:00Z" }],
+    });
+    let a = w.call("PUT", "/api/reminders", Some(upload), &token).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let listed = w.call("GET", "/api/reminders", None, &token).await.json();
+    assert_eq!(
+        listed,
+        json!({ "reminders": [
+            { "token": token_a, "fire_at": "2099-01-01T08:00:00.000Z" },
+            { "token": "e".repeat(32), "fire_at": "2099-01-02T00:00:00.000Z" },
+        ] })
+    );
+    let protocol: Option<i16> = db
+        .query_one(
+            "select reminders_protocol from users where id = $1",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(protocol, Some(5));
+    // Without events, the event slot stays.
+    let a = w
+        .call(
+            "PUT",
+            "/api/reminders",
+            Some(json!({ "protocol": 5, "reminders": [] })),
+            &token,
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let listed = w.call("GET", "/api/reminders", None, &token).await.json();
+    assert_eq!(
+        listed,
+        json!({ "reminders": [{ "token": "e".repeat(32), "fire_at": "2099-01-02T00:00:00.000Z" }] })
+    );
+    let old = w
+        .call(
+            "PUT",
+            "/api/reminders",
+            Some(json!({ "reminders": [] })),
+            &token,
+        )
+        .await;
+    assert_eq!(
+        (old.status, old.body.as_str()),
+        (StatusCode::UPGRADE_REQUIRED, r#"{"error":"update"}"#)
+    );
+
+    // `largeBody` skips the default limit, so the gate answers first; past the route's own
+    // limit, a 413 once signed in.
+    let big = |token: &str| {
+        let mut req = Request::put("/api/reminders")
+            .header("host", "app.test")
+            .header("content-type", "application/json")
+            .header("content-length", 600_000);
+        if !token.is_empty() {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        req.body(Body::from(vec![b' '; 600_000])).unwrap()
+    };
+    let status = |req: Request<Body>| async { w.app.clone().oneshot(req).await.unwrap().status() };
+    assert_eq!(status(big("")).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(status(big(&token)).await, StatusCode::PAYLOAD_TOO_LARGE);
+
+    // Signing out drops this device's subscriptions.
+    w.call("POST", "/api/auth/logout", None, &token).await;
+    let left: i64 = db
+        .query_one(
+            "select (select count(*) from push_subscriptions where user_id = $1)
+               + (select count(*) from wake_subscriptions where user_id = $1)",
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(left, 0);
 });
