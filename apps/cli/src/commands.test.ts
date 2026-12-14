@@ -13,7 +13,7 @@ const dispatch = source.slice(source.indexOf('async function dispatch('));
 /** The top-level commands: dispatch()'s cases (4 spaces in: its own switch), and `mcp` (main.ts). */
 const cases = [
   ...new Set(
-    [...dispatch.slice(0, dispatch.indexOf('\n}\n')).matchAll(/^ {4}case '([a-z]+)':/gm)].map(
+    [...dispatch.slice(0, dispatch.indexOf('\n}\n')).matchAll(/^ {4}case '([a-z-]+)':/gm)].map(
       (m) => m[1]!,
     ),
   ),

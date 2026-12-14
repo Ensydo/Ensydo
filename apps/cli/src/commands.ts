@@ -48,6 +48,10 @@ export const COMMAND_GROUPS: CommandGroup[] = [
         text: "deletes the local data; not while changes made here haven't reached the server (--force drops them; a login as another account checks the same)",
       },
       { usage: ['whoami'], text: 'account, server and key fingerprint' },
+      {
+        usage: ['data-check'],
+        text: "reads every record of this account with the Rust kernel too and compares (the Rust core's data gate): counts per type and the IDs of any record read differently, never contents; exits 1 on any. Only reads: nothing changes here or on the server",
+      },
     ],
   },
   {
