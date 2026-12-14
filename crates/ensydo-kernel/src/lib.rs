@@ -40,6 +40,7 @@ pub mod members;
 pub mod merge;
 pub mod money;
 pub mod moved;
+pub mod nesting;
 pub mod nudge;
 pub mod order;
 pub mod own_edits;

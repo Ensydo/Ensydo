@@ -1,0 +1,1642 @@
+//! Port of `packages/core/src/nesting.ts`, its sharing flows: sharing lists, and lists inside
+//! lists (docs/decisions.md). Where a user puts a list is their own (a placement record in their
+//! personal space), except inside a shared list: a shared parent shares all its content, so lists
+//! inside it are shared with its members too, and the nesting (the list's own `parent` field) is
+//! the same for everyone. Removing someone removes them from those lists as well, and every list
+//! they were a member of gets a new key.
+//!
+//! The server calls go through [`Sharer`] (TS's `Sharer` with its `SharingApi`), which also keeps
+//! the per-engine state TS keeps in `WeakMap`s ([`NestingState`]).
+//!
+//! Of the areas part, `createArea` and `ensurePersonalArea` (ported with backup.ts, 71aNPgjF);
+//! not here yet: `foldPlan`, `foldAreas` and `completePendingInvites`/`resendInvites`.
+//!
+//! Tests: `nesting-remove.test.ts`, `view-links.test.ts`, `members.test.ts` on the WASM shim.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use indexmap::IndexMap;
+
+use serde_json::{Value, json};
+
+use crate::js::{cmp_utf16, stringify};
+use crate::keys::record_ids;
+use crate::legacy_labels::old_personal_area_ids;
+use crate::members::{
+    confirm_keys, ever_shared, held_version, list_owner, named_with_key, set_list_owner, vouch,
+    vouch_for_self, vouched,
+};
+use crate::merge::{Obj, set_fields};
+use crate::order::order_between;
+use crate::quickadd::text::trim;
+use crate::repo::{
+    fail, fields_of, iso_string, lists::create_list, lists::update_list, parse_date, str_field,
+    type_of,
+};
+use crate::sharing::{
+    KeyStatus, SharingError, UserInfo, can_seal, check_key, get_contact, rotate_space_key,
+    seal_space_key, set_placement, trust_contact,
+};
+use crate::sync::engine::{EngineError, REENCRYPT_STEP, RecordRef, SyncEngine, parse_key_id};
+use crate::sync::gate::Lock;
+use crate::sync::shell::Shell;
+use crate::sync::storage::StorageAdapter;
+use crate::sync::transport::Transport;
+use crate::view::{Record, ViewOptions, project};
+use crate::view_links::{view_link_handed_over, view_link_of};
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
+
+/// What the flows here return.
+type Result<T, E = SharingError> = core::result::Result<T, E>;
+
+/// A person in `MembersResponse` (`members` or `invited`): their `UserInfo` and what the server
+/// says of them in the list.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Person {
+    /// Their `UserInfo`.
+    pub user: UserInfo,
+    /// `role`: a member's role; an invitation's (only ever `viewer`), if any.
+    pub role: Option<SpaceRole>,
+    /// `direct`: `false` when they're in the list only through groups.
+    pub direct: Option<bool>,
+    /// `groups`: the groups they're in it through.
+    pub groups: Vec<String>,
+    /// `invitedBy`: who sent the invitation.
+    pub invited_by: Option<String>,
+}
+
+/// `MembersResponse` (protocol.ts), what the flows here read of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MembersResponse {
+    /// `members`
+    pub members: Vec<Person>,
+    /// `groups`: the groups the list is shared with.
+    pub groups: Vec<String>,
+    /// `invited`
+    pub invited: Vec<Person>,
+}
+
+impl MembersResponse {
+    /// `[...members, ...invited]`
+    fn everyone(&self) -> impl Iterator<Item = &Person> {
+        self.members.iter().chain(&self.invited)
+    }
+}
+
+/// `shareKey`'s `kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareKind {
+    /// `invite`
+    Invite,
+    /// `key`: a new key version for a member.
+    Key,
+}
+
+/// `shareKey`'s request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareKeyRequest {
+    /// `to`
+    pub to: String,
+    /// `kind`
+    pub kind: ShareKind,
+    /// `sealed`
+    pub sealed: String,
+    /// `group`: an invitation sent because the list is shared with that group.
+    pub group: Option<String>,
+    /// `role`: (6p0xZrPZ) an invitation to read only.
+    pub role: Option<SpaceRole>,
+}
+
+/// What TS keeps by engine in `WeakMap`s: `rotations` (one key change at a time, and the rekey
+/// marks cleared) and `settled` (lists with nothing left to re-encrypt).
+#[derive(Default)]
+pub struct NestingState {
+    /// `oneAtATime`'s queue.
+    rotations: Lock,
+    /// `cleared`: each list's rekey mark as cleared.
+    cleared: RefCell<BTreeMap<String, String>>,
+    /// `settled`: each list's newest key version when nothing was left under older ones.
+    settled: RefCell<BTreeMap<String, u64>>,
+}
+
+/// `Sharer` with its `SharingApi`: the engine, this user's ID, and the server calls.
+#[expect(
+    async_fn_in_trait,
+    reason = "the kernel names no executor; the shell's futures stay local"
+)]
+pub trait Sharer {
+    /// The engine's storage.
+    type St: StorageAdapter;
+    /// The engine's transport.
+    type T: Transport;
+    /// The engine's shell.
+    type Sh: Shell;
+    /// `engine`
+    fn engine(&self) -> &SyncEngine<Self::St, Self::T, Self::Sh>;
+    /// `me`: this user's ID.
+    fn me(&self) -> &str;
+    /// The engine's [`NestingState`] (one per engine, like TS's `WeakMap`s).
+    fn state(&self) -> &NestingState;
+    /// `api.members`
+    async fn members(&self, space_id: &str) -> Result<MembersResponse, EngineError>;
+    /// `api.shareKey`
+    async fn share_key(&self, space_id: &str, req: &ShareKeyRequest) -> Result<(), EngineError>;
+    /// `api.removeMember`: removes a member or withdraws an invitation.
+    async fn remove_member(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
+    /// Whether `api.setRole` is there (a client without viewers has none).
+    fn has_set_role(&self) -> bool;
+    /// `api.setRole`
+    async fn set_role(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        role: SpaceRole,
+    ) -> Result<(), EngineError>;
+    /// `api.makeOwner`
+    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
+    /// `api.rekeyed`
+    async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<(), EngineError>;
+    /// Whether `api.linkGroup` is there (a client without groups has none).
+    fn has_link_group(&self) -> bool;
+    /// `api.linkGroup`
+    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError>;
+    /// `refused(err)`: the server said no (status 400, 403 or 404), as opposed to not answering.
+    fn refused(&self, err: &SharingError) -> bool;
+}
+
+/// `NestedList`: what the flows read of a list.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NestedList {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `parent`: where this user sees it.
+    pub parent: Option<String>,
+    /// `sharedParent`: the list's own `parent` field.
+    pub shared_parent: Option<String>,
+    /// `forRoutine`: an invitation to watch a routine (6p0xZrPZ).
+    pub for_routine: bool,
+}
+
+/// What [`remove_from_list`] fails with.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum RemoveError {
+    /// Any other failure.
+    #[error(transparent)]
+    Sharing(#[from] SharingError),
+    /// `StillInListsError`: the person is still in lists shared inside the one they were removed
+    /// from (the server couldn't be reached, or failed, for those). Removing them again finishes
+    /// it.
+    #[error("They're still in {} list(s) inside it (the server didn't answer): remove them again", lists.len())]
+    StillInLists {
+        /// The lists they're still in.
+        lists: Vec<String>,
+        /// The first failure.
+        cause: SharingError,
+    },
+}
+
+impl From<EngineError> for RemoveError {
+    fn from(err: EngineError) -> Self {
+        Self::Sharing(err.into())
+    }
+}
+
+/// `sublistsDeep`: the lists inside a list, theirs, and so on (as this user sees them). A cycle
+/// (which TS never leaves) stops where it comes back.
+pub fn sublists_deep<'a>(lists: &'a [NestedList], id: &str) -> Vec<&'a NestedList> {
+    fn walk<'a>(
+        lists: &'a [NestedList],
+        id: &str,
+        seen: &mut BTreeSet<&'a str>,
+        out: &mut Vec<&'a NestedList>,
+    ) {
+        for k in lists.iter().filter(|l| l.parent.as_deref() == Some(id)) {
+            out.push(k);
+            if seen.insert(&k.id) {
+                walk(lists, &k.id, seen, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(lists, id, &mut BTreeSet::new(), &mut out);
+    out
+}
+
+/// `spaceOf`
+async fn space_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<Option<SpaceInfo>, EngineError> {
+    Ok(engine.spaces().await?.into_iter().find(|s| s.id == id))
+}
+
+/// `roleIn`: this user's role in a list (a list not on the server yet: theirs).
+async fn role_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<SpaceRole, EngineError> {
+    Ok(space_of(engine, id)
+        .await?
+        .map_or(SpaceRole::Owner, |s| s.role))
+}
+
+/// `owns`
+async fn owns<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool, EngineError> {
+    Ok(role_in(engine, id).await? == SpaceRole::Owner)
+}
+
+/// `shared`
+async fn shared<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool, EngineError> {
+    Ok(space_of(engine, id).await?.map_or(1, |s| s.members) > 1)
+}
+
+/// `canSeal(user)`
+fn sealable(user: &UserInfo) -> bool {
+    can_seal(Some(&user.public_key), user.kem_public_key.as_deref())
+}
+
+/// `peopleOf`: everyone in a list or invited to it but this user; `None` when the server can't
+/// be reached.
+async fn people_of<S: Sharer>(s: &S, id: &str) -> Option<Vec<UserInfo>> {
+    let res = s.members(id).await.ok()?;
+    Some(
+        res.everyone()
+            .filter(|p| p.user.id != s.me())
+            .map(|p| p.user.clone())
+            .collect(),
+    )
+}
+
+/// `ownsKeys`: whether this user acts as a list's owner for its keys: the server says so, and so
+/// do this user's own devices, or the owner said they hand it to this user (then that's noted
+/// now).
+async fn owns_keys<S: Sharer>(s: &S, id: &str) -> Result<bool> {
+    let engine = s.engine();
+    if !owns(engine, id).await? {
+        return Ok(false);
+    }
+    let owner = list_owner(engine, id).await?;
+    let next_is_me = owner.as_ref().and_then(|o| o.next.as_deref()) == Some(s.me());
+    if next_is_me {
+        set_list_owner(engine, id, s.me(), None, None).await?;
+    }
+    Ok(owner.is_some_and(|o| o.user == s.me()) || next_is_me)
+}
+
+/// `ownerFor`: the list's owner as this user knows them, for an invitation (`None` if unknown):
+/// `(id, publicKey)`. A key noted before the identity reset is first checked against the one the
+/// server has now.
+async fn owner_for<S: Sharer>(s: &S, id: &str) -> Result<Option<(String, String)>> {
+    let engine = s.engine();
+    let Some(owner) = list_owner(engine, id).await? else {
+        return Ok(None);
+    };
+    if owner.user == s.me() {
+        return Ok(Some((s.me().to_owned(), engine.identity()?.public_key)));
+    }
+    let mut contact = get_contact(engine, &owner.user).await?;
+    let epoch = f64::from(engine.identity_epoch().await?);
+    if contact.as_ref().is_some_and(|c| c.key_epoch < epoch) {
+        let now = people_of(s, id)
+            .await
+            .and_then(|p| p.into_iter().find(|p| p.id == owner.user));
+        let Some(now) = now else {
+            return Ok(None);
+        };
+        if check_key(engine, &now).await?.status != KeyStatus::Known {
+            return Ok(None);
+        }
+        contact = get_contact(engine, &owner.user).await?;
+    }
+    Ok(contact.map(|c| (owner.user, c.public_key)))
+}
+
+/// What [`invite`] seals besides the keys.
+#[derive(Default)]
+struct Invitation<'a> {
+    /// `parent`: the list it's inside, which the invitee joins it in.
+    parent: Option<&'a str>,
+    /// `holds`: the lists an area holds, which the invitee joins with it.
+    holds: Option<&'a [String]>,
+    /// `group`
+    group: Option<&'a str>,
+    /// `role`
+    role: Option<SpaceRole>,
+}
+
+/// `invite`: invites someone to a list and notes them in it (a member record).
+async fn invite<S: Sharer>(
+    s: &S,
+    list: &NestedList,
+    user: &UserInfo,
+    how: Invitation<'_>,
+) -> Result<()> {
+    let engine = s.engine();
+    let owner = owner_for(s, &list.id).await?;
+    let mut extra = Obj::new();
+    extra.insert("name".into(), json!(list.name));
+    if let Some(parent) = how.parent {
+        extra.insert("parent".into(), json!(parent));
+    }
+    if let Some((id, public_key)) = owner {
+        extra.insert("owner".into(), json!({ "id": id, "publicKey": public_key }));
+    }
+    if let Some(holds) = how.holds {
+        extra.insert("holds".into(), json!(holds));
+    }
+    if list.for_routine {
+        extra.insert("routine".into(), json!(true));
+    }
+    let sealed = seal_space_key(engine, &list.id, user, &extra).await?;
+    let req = ShareKeyRequest {
+        to: user.id.clone(),
+        kind: ShareKind::Invite,
+        sealed,
+        group: how.group.map(str::to_owned),
+        role: how.role.filter(|r| *r == SpaceRole::Viewer),
+    };
+    s.share_key(&list.id, &req).await?;
+    vouch_for_self(engine, &list.id).await?;
+    vouch(engine, &list.id, &user.id, &user.public_key, false).await?;
+    Ok(())
+}
+
+/// `groupsOfParent`: for each person in `parent` only through groups, the group to invite them
+/// through into a list inside it (gpdH6hma), after linking the list to each of the parent's
+/// groups this user is in. Empty without groups, or offline.
+async fn groups_of_parent<S: Sharer>(s: &S, list: &str, parent: &str) -> BTreeMap<String, String> {
+    let mut through = BTreeMap::new();
+    if !s.has_link_group() {
+        return through;
+    }
+    let Ok(res) = s.members(parent).await else {
+        return through;
+    };
+    let mut linked = BTreeSet::new();
+    for g in &res.groups {
+        // Not in that group (or offline): its people are invited directly.
+        if s.link_group(list, g).await.is_ok() {
+            linked.insert(g.as_str());
+        }
+    }
+    for m in &res.members {
+        if m.direct != Some(false) {
+            continue;
+        }
+        if let Some(g) = m.groups.iter().find(|g| linked.contains(g.as_str())) {
+            through.insert(m.user.id.clone(), g.clone());
+        }
+    }
+    through
+}
+
+/// `shareWith`: invites people to a list inside `parent` (those not in it or invited yet), naming
+/// the parent. Only people the parent itself says are in it.
+async fn share_with<S: Sharer>(
+    s: &S,
+    list: &NestedList,
+    parent: &str,
+    people: &[UserInfo],
+    role: Option<SpaceRole>,
+) -> Result<()> {
+    let already: BTreeSet<String> = people_of(s, &list.id)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let through = groups_of_parent(s, &list.id, parent).await;
+    for p in people {
+        if p.id == s.me() || already.contains(&p.id) || !sealable(p) {
+            continue;
+        }
+        if !vouched(s.engine(), parent, p).await? {
+            continue;
+        }
+        let how = Invitation {
+            parent: Some(parent),
+            group: through.get(&p.id).map(String::as_str),
+            role,
+            ..Invitation::default()
+        };
+        invite(s, list, p, how).await?;
+    }
+    Ok(())
+}
+
+/// `shareSublists`: shares the lists inside a shared list with the people given, and makes their
+/// nesting shared. Lists this user owns are shared on; someone else's only if they're already
+/// shared inside it and this user is an editor.
+///
+/// # Errors
+/// The engine's, the server's.
+pub async fn share_sublists<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    parent: &str,
+    people: &[UserInfo],
+    role: Option<SpaceRole>,
+) -> Result<()> {
+    let engine = s.engine();
+    engine.sync().await?;
+    for sub in sublists_deep(lists, parent) {
+        let Some(sub_parent) = sub.parent.as_deref() else {
+            continue;
+        };
+        let mine = role_in(engine, &sub.id).await?;
+        let shared_here = sub.shared_parent == sub.parent;
+        if mine != SpaceRole::Owner && !(mine == SpaceRole::Editor && shared_here) {
+            continue;
+        }
+        if !shared_here {
+            let mut changes = Obj::new();
+            changes.insert("parent".into(), json!(sub_parent));
+            update_list(engine, &sub.id, changes).await?;
+        }
+        share_with(s, sub, sub_parent, people, role).await?;
+    }
+    Ok(())
+}
+
+/// `inviteToList`: invites someone to a list (the caller has checked their key), and to the lists
+/// shared inside it. `role` `viewer`: to read only.
+///
+/// # Errors
+/// The engine's, the server's, [`SharingError::NoKemKey`].
+pub async fn invite_to_list<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list: &NestedList,
+    user: &UserInfo,
+    role: Option<SpaceRole>,
+) -> Result<()> {
+    // The list must be on the server before someone can join it.
+    s.engine().sync().await?;
+    let how = Invitation {
+        role,
+        ..Invitation::default()
+    };
+    invite(s, list, user, how).await?;
+    share_sublists(s, lists, &list.id, std::slice::from_ref(user), role).await
+}
+
+/// `setRole`: (6p0xZrPZ) the owner makes someone in a list an editor or a viewer, and in the lists
+/// shared inside it that the owner owns.
+///
+/// # Errors
+/// `setRole: not supported`, the server's.
+pub async fn set_role<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list_id: &str,
+    user_id: &str,
+    role: SpaceRole,
+) -> Result<()> {
+    if !s.has_set_role() {
+        return Err(fail("setRole: not supported").into());
+    }
+    s.set_role(list_id, user_id, role).await?;
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent != sub.parent
+            || role_in(s.engine(), &sub.id).await? != SpaceRole::Owner
+        {
+            continue;
+        }
+        let people = people_of(s, &sub.id).await;
+        if people.is_some_and(|p| p.iter().any(|p| p.id == user_id)) {
+            s.set_role(&sub.id, user_id, role).await?;
+        }
+    }
+    Ok(())
+}
+
+/// `nestList`: puts a list inside another one (or at the top, `None`). Inside a list with other
+/// people in it, a list this user owns is shared with them; elsewhere only this user's sidebar
+/// changes.
+///
+/// # Errors
+/// The engine's.
+pub async fn nest_list<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list: &NestedList,
+    parent: Option<&str>,
+) -> Result<()> {
+    let engine = s.engine();
+    if let Some(parent) = parent
+        && owns(engine, &list.id).await?
+    {
+        let people = people_of(s, parent).await;
+        // Offline, a shared parent still takes it in; it's shared the next time it's moved or
+        // the parent is shared.
+        let into = match &people {
+            None => shared(engine, parent).await?,
+            Some(p) => !p.is_empty(),
+        };
+        if into {
+            let mut changes = Obj::new();
+            changes.insert("parent".into(), json!(parent));
+            update_list(engine, &list.id, changes).await?;
+            set_placement(engine, &list.id, None).await?;
+            let Some(people) = people else {
+                return Ok(());
+            };
+            let shared_on = async {
+                engine.sync().await?;
+                share_with(s, list, parent, &people, None).await?;
+                // Lists inside it come along.
+                share_sublists(s, lists, &list.id, &people, None).await
+            };
+            // Offline meanwhile: as above.
+            let _ = shared_on.await;
+            return Ok(());
+        }
+    }
+    // Out of a shared parent: for everyone (it stays shared with whoever has it).
+    let role = role_in(engine, &list.id).await?;
+    if list.shared_parent.is_some() && matches!(role, SpaceRole::Owner | SpaceRole::Editor) {
+        let mut changes = Obj::new();
+        changes.insert("parent".into(), Value::Null);
+        update_list(engine, &list.id, changes).await?;
+    }
+    set_placement(engine, &list.id, parent).await?;
+    Ok(())
+}
+
+/// A member record's `keyEpoch` (`?? 1`).
+fn key_epoch_of(f: &Obj) -> f64 {
+    f.get("keyEpoch").and_then(Value::as_f64).unwrap_or(1.0)
+}
+
+/// JS truthiness of a field.
+fn truthy(f: &Obj, name: &str) -> bool {
+    f.get(name).is_some_and(|v| match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    })
+}
+
+/// `markGone`: notes in a list that the people it names but the server no longer lists are gone.
+/// Not for a record from before the identity reset.
+async fn mark_gone<S: Sharer>(s: &S, space_id: &str, listed: &[UserInfo]) -> Result<()> {
+    let engine = s.engine();
+    let here: BTreeSet<&str> = std::iter::once(s.me())
+        .chain(listed.iter().map(|p| p.id.as_str()))
+        .collect();
+    let epoch = f64::from(engine.identity_epoch().await?);
+    let mut seen = BTreeSet::new();
+    for r in engine
+        .storage
+        .by_space(space_id)
+        .await
+        .map_err(EngineError::from)?
+    {
+        let Some(p) = &r.payload else { continue };
+        if type_of(p) != "member" {
+            continue;
+        }
+        let f = fields_of(p);
+        let user = str_field(f, "user").unwrap_or_default();
+        if truthy(f, "removed") || here.contains(user) || seen.contains(user) {
+            continue;
+        }
+        seen.insert(user.to_owned());
+        if key_epoch_of(f) < epoch {
+            continue;
+        }
+        let public_key = str_field(f, "publicKey").unwrap_or_default();
+        vouch(engine, space_id, user, public_key, true).await?;
+    }
+    Ok(())
+}
+
+/// `rotateFor`: a new key for a list, sent to the members who stay if the list says they're in
+/// it with that key; returns the others. `listed`: everyone the server lists who stays.
+async fn rotate_for<S: Sharer>(
+    s: &S,
+    space_id: &str,
+    stay: &[UserInfo],
+    listed: &[UserInfo],
+) -> Result<Vec<UserInfo>> {
+    let engine = s.engine();
+    mark_gone(s, space_id, listed).await?;
+    // Syncs before and after, and returns once the server has the new key.
+    rotate_space_key(engine, space_id).await?;
+    let mut skipped = Vec::new();
+    for other in stay {
+        if !sealable(other) || !vouched(engine, space_id, other).await? {
+            skipped.push(other.clone());
+            continue;
+        }
+        let sealed = seal_space_key(engine, space_id, other, &Obj::new()).await?;
+        let req = key_request(other, sealed);
+        s.share_key(space_id, &req).await?;
+    }
+    Ok(skipped)
+}
+
+/// A `kind: 'key'` request.
+fn key_request(to: &UserInfo, sealed: String) -> ShareKeyRequest {
+    ShareKeyRequest {
+        to: to.id.clone(),
+        kind: ShareKind::Key,
+        sealed,
+        group: None,
+        role: None,
+    }
+}
+
+/// `clearRekey`: clears a list's rekey mark as the last pull showed it.
+async fn clear_rekey<S: Sharer>(s: &S, id: &str) -> Result<()> {
+    let mark = space_of(s.engine(), id).await?.and_then(|x| x.rekey);
+    let Some(mark) = mark.filter(|m| !m.is_empty()) else {
+        return Ok(());
+    };
+    // Not cleared: rekeyLists makes another version later, which does no harm.
+    if s.rekeyed(id, &mark).await.is_ok() {
+        s.state().cleared.borrow_mut().insert(id.to_owned(), mark);
+    }
+    Ok(())
+}
+
+/// The users of people.
+fn users<'a>(people: impl IntoIterator<Item = &'a Person>) -> Vec<UserInfo> {
+    people.into_iter().map(|p| p.user.clone()).collect()
+}
+
+/// `removeFrom` in [`remove_from_list`]: whether they were a member of the list.
+async fn remove_from<S: Sharer>(
+    s: &S,
+    id: &str,
+    user_id: &str,
+    removed: &mut BTreeSet<String>,
+) -> Result<bool> {
+    let engine = s.engine();
+    let people = s.members(id).await?;
+    let Some(them) = people.everyone().find(|p| p.user.id == user_id).cloned() else {
+        return Ok(false);
+    };
+    let was_member = people.members.iter().any(|p| p.user.id == user_id);
+    // Lists from before member records: noted as they are now, first.
+    ensure_owner(s, id, Some(&people)).await?;
+    s.remove_member(id, user_id).await?;
+    removed.insert(id.to_owned());
+    vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
+    if owns(engine, id).await? {
+        let _held = s.state().rotations.lock().await;
+        let stay = users(
+            people
+                .members
+                .iter()
+                .filter(|p| p.user.id != s.me() && p.user.id != user_id),
+        );
+        let listed = users(people.everyone().filter(|p| p.user.id != user_id));
+        rotate_for(s, id, &stay, &listed).await?;
+        clear_rekey(s, id).await?;
+    }
+    Ok(was_member)
+}
+
+/// `removeFromList`: removes someone from a list this user owns, or withdraws their invitation,
+/// and does the same in every list shared inside it. Each list they were in gets a new key where
+/// this user owns it. Returns whether they were a member of the list itself.
+///
+/// # Errors
+/// [`RemoveError::StillInLists`] when lists inside it failed; the engine's, the server's.
+pub async fn remove_from_list<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list_id: &str,
+    user_id: &str,
+) -> Result<bool, RemoveError> {
+    // Lists the server took them out of: a failure after that (the new key) is the rekey mark's.
+    let mut removed = BTreeSet::new();
+    let was_member = remove_from(s, list_id, user_id, &mut removed).await?;
+    let mut failed = Vec::new();
+    let mut cause = None;
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent.is_none() || role_in(s.engine(), &sub.id).await? == SpaceRole::Viewer {
+            continue;
+        }
+        // An editor only withdraws invitations they sent; the server refuses the rest.
+        if let Err(err) = remove_from(s, &sub.id, user_id, &mut removed).await {
+            // Refused or gone meanwhile: left as it is. No connection: they're still in it.
+            if s.refused(&err) || removed.contains(&sub.id) {
+                continue;
+            }
+            failed.push(sub.id.clone());
+            cause.get_or_insert(err);
+        }
+    }
+    if let Some(cause) = cause {
+        return Err(RemoveError::StillInLists {
+            lists: failed,
+            cause,
+        });
+    }
+    Ok(was_member)
+}
+
+/// `rotateListKey`: a new key version for a list this user owns, sent to the members who stay
+/// (those the list vouches for): after its read-only link was turned off or expired.
+///
+/// # Errors
+/// The engine's, the server's.
+pub async fn rotate_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
+    let _held = s.state().rotations.lock().await;
+    let people = s.members(list_id).await?;
+    let stay = users(people.members.iter().filter(|p| p.user.id != s.me()));
+    rotate_for(s, list_id, &stay, &users(people.everyone())).await?;
+    Ok(())
+}
+
+/// `linked`: whether a list has a read-only link of this user's whose key rotation isn't done.
+async fn linked<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool, EngineError> {
+    Ok(view_link_of(engine, id)
+        .await?
+        .is_some_and(|link| !(truthy(&link, "off") && truthy(&link, "rekeyed"))))
+}
+
+/// `announceOwner`: tells the members of a list this user owns whom it's handed to (the newest
+/// key again, naming the new owner). Only to someone the list itself names with the key the
+/// server gives for them.
+async fn announce_owner<S: Sharer>(s: &S, id: &str, to: &str) -> Result<()> {
+    let engine = s.engine();
+    let res = s.members(id).await?;
+    let next = res.members.iter().find(|p| p.user.id == to);
+    let next = match next {
+        Some(n) if vouched(engine, id, &n.user).await? => n,
+        _ => {
+            return Err(
+                fail("The list does not name the one it would be handed to with that key").into(),
+            );
+        }
+    };
+    // A read-only link goes with the handover: first a new key version, while this user may
+    // still make one.
+    if linked(engine, id).await? {
+        rotate_list_key(s, id).await?;
+    }
+    vouch_for_self(engine, id).await?;
+    engine.sync().await?;
+    let mut extra = Obj::new();
+    extra.insert(
+        "owner".into(),
+        json!({ "id": to, "publicKey": next.user.public_key }),
+    );
+    for p in &res.members {
+        if p.user.id == s.me() || !sealable(&p.user) || !vouched(engine, id, &p.user).await? {
+            continue;
+        }
+        let sealed = seal_space_key(engine, id, &p.user, &extra).await?;
+        s.share_key(id, &key_request(&p.user, sealed)).await?;
+    }
+    Ok(())
+}
+
+/// One list's handover in [`make_owner`].
+async fn hand_over<S: Sharer>(s: &S, id: &str, user_id: &str) -> Result<()> {
+    ensure_owner(s, id, None).await?;
+    announce_owner(s, id, user_id).await?;
+    s.make_owner(id, user_id).await?;
+    set_list_owner(s.engine(), id, user_id, None, None).await?;
+    view_link_handed_over(s.engine(), id).await?;
+    Ok(())
+}
+
+/// `makeOwner`: hands a list this user owns to another member, and the lists shared inside it
+/// that this user owns and they're in; this user stays as an editor. Returns how many lists
+/// inside it went along.
+///
+/// # Errors
+/// The engine's, the server's, "The list does not name …".
+pub async fn make_owner<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list_id: &str,
+    user_id: &str,
+) -> Result<u32> {
+    let mut subs = Vec::new();
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent.is_some() && owns(s.engine(), &sub.id).await? {
+            subs.push(sub);
+        }
+    }
+    hand_over(s, list_id, user_id).await?;
+    let mut along = 0;
+    for sub in subs {
+        // Not in it (they left it), or no connection: it stays this user's.
+        if hand_over(s, &sub.id, user_id).await.is_ok() {
+            along += 1;
+        }
+    }
+    // The roles change with the next pull.
+    s.engine().sync().await?;
+    Ok(along)
+}
+
+/// `rekeyLists`: new key versions for lists this user owns that someone who held the key went
+/// from (`SpaceInfo.rekey`). A list that fails is tried again after the next sync. Returns how
+/// many.
+///
+/// # Errors
+/// The engine's.
+pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
+    let _held = s.state().rotations.lock().await;
+    let mut done = 0;
+    for space in s.engine().spaces().await? {
+        let Some(rekey) = space.rekey.as_deref().filter(|r| !r.is_empty()) else {
+            continue;
+        };
+        if space.role != SpaceRole::Owner {
+            continue;
+        }
+        let cleared = s.state().cleared.borrow().get(&space.id).cloned();
+        if cmp_utf16(rekey, cleared.as_deref().unwrap_or("")).is_le() {
+            continue;
+        }
+        // Only lists this user's devices know they own and that were shared.
+        if !owns_keys(s, &space.id).await? || !ever_shared(s.engine(), &space.id).await? {
+            continue;
+        }
+        let step = async {
+            let people = s.members(&space.id).await?;
+            let stay = users(people.members.iter().filter(|p| p.user.id != s.me()));
+            rotate_for(s, &space.id, &stay, &users(people.everyone())).await?;
+            s.rekeyed(&space.id, rekey).await?;
+            Ok::<_, SharingError>(())
+        };
+        // Next time.
+        if step.await.is_ok() {
+            s.state()
+                .cleared
+                .borrow_mut()
+                .insert(space.id.clone(), rekey.to_owned());
+            done += 1;
+        }
+    }
+    Ok(done)
+}
+
+/// `confirmKeyVersions`: says in each shared list this user is in, but doesn't own, which version
+/// of its key they hold. Returns how many lists it wrote in.
+///
+/// # Errors
+/// The engine's.
+pub async fn confirm_key_versions<S: Sharer>(s: &S) -> Result<u32> {
+    let engine = s.engine();
+    let mut done = 0;
+    for space in engine.spaces().await? {
+        if space.kind != SpaceKind::List || space.members <= 1 || space.role == SpaceRole::Viewer {
+            continue;
+        }
+        // An owner says no version, only its key, where the list still names one from before
+        // the identity reset.
+        let wrote = if space.role == SpaceRole::Owner {
+            vouch_for_self(engine, &space.id).await
+        } else {
+            confirm_keys(engine, &space.id).await
+        };
+        // An error: next time.
+        if wrote.unwrap_or(false) {
+            done += 1;
+        }
+    }
+    Ok(done)
+}
+
+/// `SENT_AGAIN`: meta, the key versions [`reencrypt_lists`] sent someone again, by
+/// `<list>:<user>:<their key>`, on this device.
+pub const SENT_AGAIN: &str = "keysSentAgain:v2";
+
+/// `reencryptLists`: re-encrypts what's still under older key versions in the lists this user
+/// owns, once everyone in the list holds the newest version. A step at a time, each pushed by the
+/// next sync. Returns how many records it marked.
+///
+/// # Errors
+/// The engine's.
+pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
+    let engine = s.engine();
+    let mut marked = 0;
+    for space in engine.spaces().await? {
+        if space.kind != SpaceKind::List || space.role != SpaceRole::Owner {
+            continue;
+        }
+        let version = engine
+            .current_key_id(&space.id)
+            .await?
+            .and_then(|k| parse_key_id(&k))
+            .map_or(0, |(_, v)| v);
+        // Never rotated, or nothing left at that version.
+        if version < 2 || s.state().settled.borrow().get(&space.id) == Some(&version) {
+            continue;
+        }
+        let step = async {
+            if !owns_keys(s, &space.id).await? {
+                return Ok(0);
+            }
+            if engine.stale_key_count(&space.id).await? == 0 {
+                s.state()
+                    .settled
+                    .borrow_mut()
+                    .insert(space.id.clone(), version);
+                return Ok(0);
+            }
+            if !everyone_holds(s, &space.id, version).await? {
+                return Ok(0);
+            }
+            Ok::<_, SharingError>(engine.reencrypt(&space.id, REENCRYPT_STEP).await?)
+        };
+        // An error: next time.
+        marked += step.await.unwrap_or(0);
+    }
+    Ok(marked)
+}
+
+/// `everyoneHolds`: whether everyone in a list holds its newest key version, as the list says.
+/// Those whose record says an older version get the newest key again; a viewer counts once it
+/// was sent to them.
+async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> {
+    let engine = s.engine();
+    let res = s.members(id).await?;
+    if !res.invited.is_empty() {
+        return Ok(false);
+    }
+    let mut all = true;
+    for p in &res.members {
+        if p.user.id == s.me() {
+            continue;
+        }
+        if !sealable(&p.user) || !vouched(engine, id, &p.user).await? {
+            all = false;
+            continue;
+        }
+        // A viewer can't write a member record to say which version they hold.
+        if p.role == Some(SpaceRole::Viewer) {
+            send_again(s, id, &p.user, version).await?;
+            continue;
+        }
+        let held = held_version(engine, id, &p.user.id).await?;
+        if held >= version {
+            continue;
+        }
+        all = false;
+        if held > 0 {
+            send_again(s, id, &p.user, version).await?;
+        }
+    }
+    Ok(all)
+}
+
+/// A map kept in meta ([`SENT_AGAIN`], [`KEYS_SEEN`]) as stored (`'{}'` for none).
+fn meta_map(saved: Option<&str>) -> Result<serde_json::Map<String, Value>, EngineError> {
+    let text = saved.filter(|t| !t.is_empty()).unwrap_or("{}");
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Ok(serde_json::Map::new()),
+        Err(e) => Err(fail(format!("SyntaxError: {e}"))),
+    }
+}
+
+/// `sendAgain`: sends a member a list's newest key again, unless this device did already, to
+/// that key of theirs.
+async fn send_again<S: Sharer>(s: &S, id: &str, user: &UserInfo, version: u64) -> Result<()> {
+    let engine = s.engine();
+    let storage = &engine.storage;
+    let saved = storage
+        .get_meta(SENT_AGAIN)
+        .await
+        .map_err(EngineError::from)?;
+    let sent = meta_map(saved.as_deref())?;
+    let at = format!("{id}:{}:{}", user.id, user.public_key);
+    #[expect(clippy::cast_precision_loss, reason = "key versions stay below 2^53")]
+    let v = version as f64;
+    if sent.get(&at).and_then(Value::as_f64).unwrap_or(0.0) >= v {
+        return Ok(());
+    }
+    let sealed = seal_space_key(engine, id, user, &Obj::new()).await?;
+    s.share_key(id, &key_request(user, sealed)).await?;
+    let mut bad = None;
+    storage
+        .update_meta(SENT_AGAIN, &mut |saved| match meta_map(saved.as_deref()) {
+            Ok(mut m) => {
+                m.insert(at.clone(), json!(version));
+                Some(stringify(&Value::Object(m)))
+            }
+            Err(e) => {
+                bad = Some(e);
+                saved
+            }
+        })
+        .await
+        .map_err(EngineError::from)?;
+    match bad {
+        Some(e) => Err(e.into()),
+        None => Ok(()),
+    }
+}
+
+/// How long a pending share lasts on the server, and a day to spare.
+pub const PENDING_MS: f64 = 15.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+
+/// An address as noted: trimmed, lower case.
+fn address_of(email: &str) -> String {
+    trim(email).to_lowercase()
+}
+
+/// The `invited` record of an address in a list.
+async fn invited_ref<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    address: &str,
+) -> Result<RecordRef, EngineError> {
+    let id = record_ids::invited(engine.id_key().await?.as_slice(), list_id, address)
+        .map_err(|e| fail(e.to_string()))?;
+    Ok(RecordRef {
+        space_id: engine.personal_space().to_owned(),
+        id,
+        key_id: "master".into(),
+    })
+}
+
+/// `noteInvited`: notes that this user invited an address to a list by email (a pending share),
+/// so their app sends that address's account the list's keys once it's ready. `now` in ms.
+///
+/// # Errors
+/// The engine's; an invalid `now`.
+pub async fn note_invited<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    email: &str,
+    now: f64,
+) -> Result<(), EngineError> {
+    let address = address_of(email);
+    let r = invited_ref(engine, list_id, &address).await?;
+    let clock = engine.edit_clock();
+    let mut next = |prev: &str| clock(prev);
+    let at = iso_string(now)?;
+    let values = vec![
+        ("list".to_owned(), Some(json!(list_id))),
+        ("email".to_owned(), Some(json!(address))),
+        ("at".to_owned(), Some(json!(at))),
+        ("done".to_owned(), Some(json!(false))),
+    ];
+    engine
+        .write(&r, |cur| {
+            if let Some(cur) = cur.filter(|c| type_of(c) == "invited") {
+                return Ok(set_fields(cur, &values, &mut next)?);
+            }
+            let mut fields = Obj::new();
+            fields.insert("list".into(), json!(list_id));
+            fields.insert("email".into(), json!(address));
+            fields.insert("at".into(), json!(at));
+            let mut p = Obj::new();
+            p.insert("type".into(), json!("invited"));
+            p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
+            p.insert("t".into(), json!(next("")));
+            p.insert("fields".into(), Value::Object(fields));
+            Ok(p)
+        })
+        .await
+}
+
+/// `invitedDone`: the invitation to an address went out, or the user withdrew it.
+///
+/// # Errors
+/// The engine's.
+pub async fn invited_done<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    email: &str,
+) -> Result<(), EngineError> {
+    let r = invited_ref(engine, list_id, &address_of(email)).await?;
+    let cur = engine.personal_record(&r.id).await?.and_then(|r| r.payload);
+    if !cur.is_some_and(|p| type_of(&p) == "invited" && !truthy(fields_of(&p), "done")) {
+        return Ok(());
+    }
+    let clock = engine.edit_clock();
+    let mut next = |prev: &str| clock(prev);
+    let values = vec![("done".to_owned(), Some(json!(true)))];
+    engine
+        .write(&r, |cur| match cur {
+            Some(c) if type_of(c) == "invited" => Ok(set_fields(c, &values, &mut next)?),
+            Some(c) => Ok(c.clone()),
+            None => Err(fail("The invitation record is gone")),
+        })
+        .await
+}
+
+/// `invitedHere`: whether this user's devices invited the address to the list by email, lately
+/// and still open. `now` in ms.
+///
+/// # Errors
+/// The engine's.
+pub async fn invited_here<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    address: &str,
+    now: f64,
+) -> Result<bool, EngineError> {
+    let r = invited_ref(engine, list_id, address).await?;
+    let Some(p) = engine.personal_record(&r.id).await?.and_then(|r| r.payload) else {
+        return Ok(false);
+    };
+    if type_of(&p) != "invited" {
+        return Ok(false);
+    }
+    let f = fields_of(&p);
+    let at = str_field(f, "at").map_or(f64::NAN, parse_date);
+    Ok(str_field(f, "list") == Some(list_id)
+        && str_field(f, "email") == Some(address)
+        && !truthy(f, "done")
+        && now - at < PENDING_MS)
+}
+
+/// `KEYS_SEEN`: meta, each shared list's `membersTag` when [`take_new_keys`] last looked at its
+/// members, on this device.
+pub const KEYS_SEEN: &str = "newKeysSeen";
+
+/// `takeNewKeys`: after the identity reset (M51bVT2d), takes the new keys of the people in this
+/// user's shared lists as soon as the server has them, so a key the server swaps in later warns.
+/// A list is looked at again only when its members changed. Returns how many lists it asked the
+/// server about.
+///
+/// # Errors
+/// The engine's; a stored map that isn't JSON.
+pub async fn take_new_keys<S: Sharer>(s: &S) -> Result<u32> {
+    let engine = s.engine();
+    let epoch = engine.identity_epoch().await?;
+    if epoch < 2 {
+        return Ok(0);
+    }
+    let saved = engine
+        .storage
+        .get_meta(KEYS_SEEN)
+        .await
+        .map_err(EngineError::from)?;
+    let mut seen = meta_map(saved.as_deref())?;
+    let mut done = 0;
+    let mut noted = false;
+    for space in engine.spaces().await? {
+        if space.kind != SpaceKind::List || space.members <= 1 {
+            continue;
+        }
+        let Some(tag) = space.members_tag.as_deref().filter(|t| !t.is_empty()) else {
+            continue;
+        };
+        if seen.get(&space.id).and_then(Value::as_str) == Some(tag) {
+            continue;
+        }
+        let step = async {
+            // Only where the list or this user's contacts still name someone by an older key.
+            if !older_keys_in(engine, &space.id, s.me(), f64::from(epoch)).await? {
+                return Ok(false);
+            }
+            let res = s.members(&space.id).await?;
+            for p in &res.members {
+                let p = &p.user;
+                if p.id == s.me() || p.public_key.is_empty() {
+                    continue;
+                }
+                if check_key(engine, p).await?.status == KeyStatus::New {
+                    continue;
+                }
+                vouched(engine, &space.id, p).await?;
+            }
+            Ok::<_, SharingError>(true)
+        };
+        // An error: next time.
+        let Ok(asked) = step.await else { continue };
+        if asked {
+            done += 1;
+        }
+        seen.insert(space.id.clone(), json!(tag));
+        noted = true;
+    }
+    if noted {
+        engine
+            .storage
+            .set_meta(KEYS_SEEN, &stringify(&Value::Object(seen)))
+            .await
+            .map_err(EngineError::from)?;
+    }
+    Ok(done)
+}
+
+/// `olderKeysIn`: whether a list's member records, or this user's contacts of its members, hold
+/// a key of an older generation.
+async fn older_keys_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    me: &str,
+    epoch: f64,
+) -> Result<bool> {
+    for r in engine
+        .storage
+        .by_space(list_id)
+        .await
+        .map_err(EngineError::from)?
+    {
+        let Some(p) = &r.payload else { continue };
+        if type_of(p) != "member" {
+            continue;
+        }
+        let f = fields_of(p);
+        let user = str_field(f, "user").unwrap_or_default();
+        if user == me || truthy(f, "removed") {
+            continue;
+        }
+        if key_epoch_of(f) < epoch {
+            return Ok(true);
+        }
+        let contact = get_contact(engine, user).await?;
+        if contact.map_or(epoch, |c| c.key_epoch) < epoch {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `ensureOwner`: notes a list's owner, and if it's this user's and shared, who's in it or
+/// invited, as the server says now: once, for a list from before these records. A list that has
+/// member records already takes the server's owner only if those records name them with the key
+/// the server gives for them. `people`: the list's members and invitations, if the caller has
+/// them. Whether it noted one.
+async fn ensure_owner<S: Sharer>(
+    s: &S,
+    id: &str,
+    people: Option<&MembersResponse>,
+) -> Result<bool> {
+    let engine = s.engine();
+    if list_owner(engine, id).await?.is_some() {
+        return Ok(false);
+    }
+    let Some(space) = space_of(engine, id).await? else {
+        return Ok(false);
+    };
+    if space.kind != SpaceKind::List {
+        return Ok(false);
+    }
+    if space.role == SpaceRole::Owner && space.members <= 1 {
+        set_list_owner(engine, id, s.me(), None, None).await?;
+        return Ok(true);
+    }
+    let fetched;
+    let res = match people {
+        Some(p) => p,
+        None => {
+            fetched = s.members(id).await?;
+            &fetched
+        }
+    };
+    let Some(owner) = res
+        .members
+        .iter()
+        .find(|p| p.role == Some(SpaceRole::Owner))
+    else {
+        return Ok(false);
+    };
+    let owner = &owner.user;
+    if has_member_records(engine, id).await? {
+        let named = if owner.id == s.me() {
+            let key = engine.identity()?.public_key;
+            named_with_key(engine, id, &owner.id, &key).await?
+        } else {
+            vouched(engine, id, owner).await?
+        };
+        if !named {
+            return Ok(false);
+        }
+        if owner.id != s.me() && check_key(engine, owner).await?.status == KeyStatus::New {
+            trust_contact(engine, owner, false).await?;
+        }
+        set_list_owner(engine, id, &owner.id, None, None).await?;
+        return Ok(true);
+    }
+    for p in res.everyone() {
+        let p = &p.user;
+        if p.id == s.me() || p.public_key.is_empty() {
+            continue;
+        }
+        let status = check_key(engine, p).await?.status;
+        if status == KeyStatus::Changed {
+            continue;
+        }
+        if p.id == owner.id && status == KeyStatus::New {
+            trust_contact(engine, p, false).await?;
+        }
+        // A member notes only the owner (and themselves): the others note themselves.
+        if owner.id == s.me() || p.id == owner.id {
+            vouch(engine, id, &p.id, &p.public_key, false).await?;
+        }
+    }
+    if space.role != SpaceRole::Viewer {
+        vouch_for_self(engine, id).await?;
+    }
+    set_list_owner(engine, id, &owner.id, None, None).await?;
+    Ok(true)
+}
+
+/// `hasMemberRecords`: whether a list has any member record.
+async fn has_member_records<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool, EngineError> {
+    Ok(engine
+        .storage
+        .by_space(id)
+        .await?
+        .iter()
+        .any(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "member")))
+}
+
+/// `followHeir`: after the owner this user's devices know left the list without handing it over,
+/// the member the server handed it to is the owner from now on, if it's this user or someone
+/// the list itself names with the key the server gives for them. The owner who left stays as
+/// `prior`. Whether it noted one.
+async fn follow_heir<S: Sharer>(
+    s: &S,
+    space: &SpaceInfo,
+    owner: &crate::members::ListOwner,
+) -> Result<bool> {
+    let engine = s.engine();
+    if owner.user == s.me() {
+        return Ok(false);
+    }
+    let named = if space.role == SpaceRole::Owner {
+        Some(s.me())
+    } else {
+        space.owner.as_deref()
+    };
+    // The one the owner said they hand it to: their first key version makes them the owner.
+    let Some(named) = named.filter(|n| !n.is_empty()) else {
+        return Ok(false);
+    };
+    if named == owner.user || Some(named) == owner.next.as_deref() {
+        return Ok(false);
+    }
+    let res = s.members(&space.id).await?;
+    // Still in it: handed over the usual way, and the owner's word is on its way.
+    if res.members.iter().any(|p| p.user.id == owner.user) {
+        return Ok(false);
+    }
+    if space.role == SpaceRole::Owner {
+        set_list_owner(engine, &space.id, s.me(), None, Some(Some(&owner.user))).await?;
+        return Ok(true);
+    }
+    let Some(heir) = res
+        .members
+        .iter()
+        .find(|p| p.role == Some(SpaceRole::Owner))
+    else {
+        return Ok(false);
+    };
+    let heir = &heir.user;
+    if heir.id == s.me() || !vouched(engine, &space.id, heir).await? {
+        return Ok(false);
+    }
+    if check_key(engine, heir).await?.status == KeyStatus::New {
+        trust_contact(engine, heir, false).await?;
+    }
+    set_list_owner(engine, &space.id, &heir.id, None, Some(Some(&owner.user))).await?;
+    Ok(true)
+}
+
+/// `ensureOwners`: notes the owner (and members) of each list that has no owner record yet, and
+/// the new owner of a list whose owner deleted their account. A list that fails is tried again
+/// next time. Returns how many were noted.
+///
+/// # Errors
+/// The engine's.
+pub async fn ensure_owners<S: Sharer>(s: &S) -> Result<u32> {
+    let mut done = 0;
+    for space in s.engine().spaces().await? {
+        if space.kind != SpaceKind::List {
+            continue;
+        }
+        let step = async {
+            match list_owner(s.engine(), &space.id).await? {
+                Some(owner) => follow_heir(s, &space, &owner).await,
+                None => ensure_owner(s, &space.id, None).await,
+            }
+        };
+        // An error: next time.
+        if step.await.unwrap_or(false) {
+            done += 1;
+        }
+    }
+    Ok(done)
+}
+
+/// `leaveList`: leaves a list shared with this user, and the lists shared inside it.
+///
+/// # Errors
+/// The engine's, the server's.
+pub async fn leave_list<S: Sharer>(s: &S, lists: &[NestedList], list_id: &str) -> Result<()> {
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent.is_none() || owns(s.engine(), &sub.id).await? {
+            continue;
+        }
+        let _ = s.remove_member(&sub.id, s.me()).await;
+    }
+    s.remove_member(list_id, s.me()).await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------- Areas
+
+/// What an area is made with: `createArea`'s `values`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaValues {
+    /// Its name.
+    pub name: String,
+    /// Its place among the lists.
+    pub order: String,
+    /// Its icon, if any.
+    pub icon: Option<String>,
+    /// Its colour, if any.
+    pub color: Option<String>,
+}
+
+/// `createArea`: an area, a list record with `kind: 'area'` that holds lists and no tasks, with
+/// its own space, key and owner like any list. `id`: a worked-out one, else a new one.
+///
+/// # Errors
+/// The engine's.
+pub async fn create_area<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    values: &AreaValues,
+    id: Option<String>,
+) -> Result<String, EngineError> {
+    let mut first = Obj::new();
+    first.insert("name".into(), Value::from(values.name.clone()));
+    first.insert("order".into(), Value::from(values.order.clone()));
+    let area = create_list(engine, &first, id).await?;
+    let mut then = Obj::new();
+    then.insert("kind".into(), json!("area"));
+    then.insert("icon".into(), json!(values.icon));
+    then.insert("color".into(), json!(values.color));
+    update_list(engine, &area, then).await?;
+    Ok(area)
+}
+
+/// `ensurePersonalArea`: the user's own "Personal" area, made when they have no area of their own
+/// that isn't shared, first among their lists. Its ID is worked out (`personalAreaId`), so
+/// devices doing it at once make one; once made (or made before with todo's labels) it isn't
+/// made again. Returns the area's ID and order, or `None`.
+///
+/// # Errors
+/// The engine's.
+pub async fn ensure_personal_area<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    name: &str,
+) -> Result<Option<(String, String)>, EngineError> {
+    let spaces: IndexMap<String, (SpaceRole, u32)> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|s| (s.id, (s.role, s.members)))
+        .collect();
+    let records = engine
+        .storage
+        .all()
+        .await
+        .map_err(EngineError::from)?
+        .into_iter()
+        .map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        });
+    let watched = IndexMap::new();
+    let view = project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &watched,
+        },
+    );
+    let fields = |id: &String| view.all_lists.get(id).map(|l| &l.fields);
+    let own_area = view.lists.iter().any(|id| {
+        let Some(f) = fields(id) else {
+            return false;
+        };
+        let (role, members) = spaces
+            .get(id)
+            .map_or((SpaceRole::Owner, 1), |(role, members)| (*role, *members));
+        f.get("kind").and_then(Value::as_str) == Some("area")
+            && role == SpaceRole::Owner
+            && members <= 1
+    });
+    if own_area {
+        return Ok(None);
+    }
+    let personal = engine.personal_space().to_owned();
+    let id = record_ids::personal_area(engine.id_key().await?.as_slice(), &personal)?;
+    // (Or made before, with todo's labels: areas are spaces, their IDs never move.)
+    let before = match engine.old_id_key()? {
+        Some(key) => old_personal_area_ids(key.as_slice(), &personal)?.to_vec(),
+        None => Vec::new(),
+    };
+    let made = view
+        .lists
+        .iter()
+        .chain(&view.archived_lists)
+        .chain(&view.trashed_lists)
+        .any(|l| *l == id || before.contains(l));
+    if made {
+        return Ok(None);
+    }
+    let first = view
+        .lists
+        .iter()
+        .filter_map(fields)
+        .filter(|f| !crate::js::truthy(f.get("inbox")))
+        .filter_map(|f| f.get("order").and_then(Value::as_str))
+        .min_by(|a, b| cmp_utf16(a, b));
+    let order = order_between(None, first).map_err(|e| fail(e.to_string()))?;
+    // A house on teal, changed like any area's.
+    let values = AreaValues {
+        name: name.to_owned(),
+        order: order.clone(),
+        icon: Some("lucide:house".into()),
+        color: Some("teal".into()),
+    };
+    create_area(engine, &values, Some(id.clone())).await?;
+    Ok(Some((id, order)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(id: &str, parent: Option<&str>) -> NestedList {
+        NestedList {
+            id: id.into(),
+            parent: parent.map(str::to_owned),
+            ..NestedList::default()
+        }
+    }
+
+    #[test]
+    fn sublists_deep_goes_depth_first() {
+        let lists = [
+            list("a", None),
+            list("b", Some("a")),
+            list("c", Some("b")),
+            list("d", Some("a")),
+        ];
+        let ids: Vec<_> = sublists_deep(&lists, "a")
+            .iter()
+            .map(|l| l.id.as_str())
+            .collect();
+        assert_eq!(ids, ["b", "c", "d"]);
+    }
+
+    #[test]
+    fn sublists_deep_stops_at_a_cycle() {
+        let lists = [list("a", Some("b")), list("b", Some("a"))];
+        let ids: Vec<_> = sublists_deep(&lists, "a")
+            .iter()
+            .map(|l| l.id.as_str())
+            .collect();
+        assert_eq!(ids, ["b", "a", "b"]);
+    }
+
+    #[test]
+    fn still_in_lists_says_how_many() {
+        let err = RemoveError::StillInLists {
+            lists: vec!["x".into(), "y".into()],
+            cause: SharingError::NoKemKey,
+        };
+        assert_eq!(
+            err.to_string(),
+            "They're still in 2 list(s) inside it (the server didn't answer): remove them again"
+        );
+    }
+
+    #[test]
+    fn meta_map_reads_what_was_stored() {
+        assert!(meta_map(None).is_ok_and(|m| m.is_empty()));
+        assert!(meta_map(Some("")).is_ok_and(|m| m.is_empty()));
+        assert!(meta_map(Some(r#"{"a":2}"#)).is_ok_and(|m| m.get("a") == Some(&json!(2))));
+        assert!(meta_map(Some("{")).is_err());
+    }
+}
