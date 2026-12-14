@@ -32,7 +32,7 @@ import { UNSEEN } from './unseen.ts';
 /**
  * What the web app on the Rust kernel (ENSYDO_CORE=rust, ci.yml `e2e-rust`) is made of besides the
  * app itself: the kernel, its WASM binding and shim, the switch in the web's build, and the stack
- * its jobs start. Not ci.yml itself (most of its changes are other jobs'): a full run covers it.
+ * its jobs start. A change to CI itself runs it too (`own`), as it does the shim.
  */
 const RUST_E2E_SEES = [
   /^\.github\/actions\/stack\//,
@@ -68,8 +68,8 @@ export interface Plan {
   /** The core's tests on the Rust kernel (the WASM shim), every one of which must pass */
   shim: boolean;
   /**
-   * The whole web e2e suite on the Rust kernel too: a number, not a gate (crates/AGENTS.md, "The
-   * WASM shim"). In full runs and when the kernel, its shim or the switch changed.
+   * The whole web e2e suite on the Rust kernel too (crates/AGENTS.md, "The WASM shim"), a gate on
+   * pull requests like `e2e`. In full runs and when the kernel, its shim or the switch changed.
    */
   rustE2e: boolean;
   /** One line per part: what runs and why */
@@ -174,10 +174,10 @@ export function plan(
   );
 
   const forRust = changed.filter((f) => RUST_E2E_SEES.some((re) => re.test(f)));
-  const rustE2e = full || forRust.length > 0;
+  const rustE2e = full || own.length > 0 || forRust.length > 0;
   why.push(
     rustE2e
-      ? `e2e on the Rust kernel: ${full ? 'full run' : `changed: ${forRust.slice(0, 3).join(', ')}`}`
+      ? `e2e on the Rust kernel: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forRust.slice(0, 3).join(', ')}`}`
       : 'e2e on the Rust kernel: neither the kernel nor its shim changed',
   );
 

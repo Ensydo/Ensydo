@@ -184,8 +184,8 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // main's cache warm-up checks nothing (A0PReBJ8).
     const warm = ['warm', 'warm-pnpm', 'warm-pnpm-site'];
     expect(jobs).toEqual(expect.arrayContaining(warm));
-    // The web on the Rust kernel is a number until the switch, not a gate (nwRrWGTQ).
-    const rust = ['rust-web', 'e2e-rust', 'e2e-rust-start', 'e2e-rust-report'];
+    // The web on the Rust kernel gates pull requests (ZybIBs80); its start times are a number.
+    const rust = ['e2e-rust-start'];
     expect(jobs).toEqual(expect.arrayContaining(rust));
     expect(needs.sort()).toEqual(
       jobs
@@ -195,6 +195,20 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(ci).toMatch(
       /^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) && inputs\.only != 'android' \}\}$/m,
     );
+  });
+
+  // ZybIBs80: the Rust kernel's web e2e and the Rust server's API suite fail like the TS ones.
+  it('the Rust parity checks gate: e2e-rust judges its reruns, the Rust API suite fails its job', () => {
+    const job = (code: string, name: string) =>
+      jobsOf(code.replace(/^\s*#.*$/gm, '')).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    const rust = job(read('ci.yml'), 'e2e-rust');
+    expect(rust).toMatch(/--last-failed/);
+    expect(rust).toMatch(/cli\.ts gate /);
+    expect(rust).toMatch(/^ {8}if: github\.event_name == 'pull_request'$/m);
+    expect(rust).not.toMatch(/continue-on-error/);
+    const api = job(read('api.yml'), 'rust');
+    expect(api).toMatch(/test:api/);
+    expect(api).not.toMatch(/continue-on-error/);
   });
 
   // krdx8s1t: a merge group whose tree its pull request's run passed runs nothing else; every job
