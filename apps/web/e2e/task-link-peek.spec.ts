@@ -100,8 +100,11 @@ test('desktop: the mouse resting on a link to a task shows its card beside it', 
   await chip.click();
   await expect(a).toHaveURL(venue);
   await expect(peek).toHaveCount(0);
-  await expect(a.getByRole('region', { name: 'Book the venue' })).toHaveCount(1);
-  await expect.poll(() => titles(a)).toContain('Book the venue');
+  // Open in the side panel (setUp's setting), not only the peek's card still fading out: a
+  // region and the titles counted that one, gone sooner on other timings (DcvqsCyF).
+  await expect(a.getByTestId('detail-panel').getByLabel('Title', { exact: true })).toHaveValue(
+    'Book the venue',
+  );
   await ctx.close();
 });
 
