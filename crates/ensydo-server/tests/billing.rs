@@ -693,6 +693,8 @@ struct CreemMock {
     refunds_fail: bool,
     /// Transactions are refunded already.
     refunded: bool,
+    /// Cancels answer 500.
+    cancels_fail: bool,
 }
 
 type Mock = Arc<std::sync::Mutex<CreemMock>>;
@@ -732,6 +734,9 @@ async fn creem_mock(mock: Mock) -> String {
                  Path(id): Path<String>,
                  axum::Json(b): axum::Json<Value>| async move {
                     log(&m, format!("cancel {id}"), b.clone());
+                    if m.lock().unwrap().cancels_fail {
+                        return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({})));
+                    }
                     let status = if b["mode"] == "immediate" {
                         "canceled"
                     } else {
@@ -740,7 +745,7 @@ async fn creem_mock(mock: Mock) -> String {
                     if let Some(s) = m.lock().unwrap().subs.get_mut(&id) {
                         s["status"] = json!(status);
                     }
-                    axum::Json(json!({}))
+                    (StatusCode::OK, axum::Json(json!({})))
                 },
             ),
         )
@@ -1241,5 +1246,59 @@ with_db!(
             .collect();
         assert!(!calls.contains(&"refund".to_owned()), "{calls:?}");
         assert!(calls.contains(&"cancel sub_e2".to_owned()), "{calls:?}");
+    }
+);
+
+with_db!(
+    deleting_an_account_stops_its_subscription_first,
+    async |url: String| {
+        let mock = Mock::default();
+        let w = creem_world(&url, mock.clone()).await;
+        let (ann, ann_id) = w.sign_up("ann@example.com").await;
+        let account = w.account_of(ann_id).await;
+        mock.lock().unwrap().subs.insert(
+            "sub_d".into(),
+            creem_sub("sub_d", account, "prod_m", "active"),
+        );
+        let paid =
+            json!({ "id": "evt_d", "eventType": "subscription.paid", "object": { "id": "sub_d" } });
+        assert_eq!(
+            w.creem(&paid.to_string(), Some(CREEM_SECRET)).await.status,
+            StatusCode::NO_CONTENT
+        );
+        let delete = json!({ "password": PASSWORD, "lists": [] });
+
+        // Creem can't be reached: refused, nothing deleted.
+        mock.lock().unwrap().cancels_fail = true;
+        let a = w.post("/api/me/delete", delete.clone(), &ann).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::CONFLICT, r#"{"error":"billing_unreachable"}"#)
+        );
+        assert_eq!(w.me(&ann).await["plan"]["syncs"], true);
+
+        // Stopped at the period's end at Creem, then the account goes.
+        mock.lock().unwrap().cancels_fail = false;
+        let a = w.post("/api/me/delete", delete, &ann).await;
+        assert!(a.status.is_success(), "{} {}", a.status, a.body);
+        let cancels: Vec<_> = mock
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .filter(|(call, _)| call == "cancel sub_d")
+            .map(|(_, body)| body.clone())
+            .collect();
+        assert_eq!(cancels.last(), Some(&json!({ "mode": "scheduled" })));
+        let left: i64 = w
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one("select count(*) from users where id = $1", &[&ann_id])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(left, 0);
     }
 );
