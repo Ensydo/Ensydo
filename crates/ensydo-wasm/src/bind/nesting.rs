@@ -268,7 +268,7 @@ fn id_or_none(value: &JsValue) -> Option<String> {
 }
 
 /// A list object as the flows read it.
-fn list_in(value: &JsValue) -> Result<NestedList, JsValue> {
+pub(crate) fn list_in(value: &JsValue) -> Result<NestedList, JsValue> {
     Ok(NestedList {
         id: get(value, "id")?.as_string().unwrap_or_default(),
         name: get(value, "name")?.as_string().unwrap_or_default(),
@@ -279,7 +279,7 @@ fn list_in(value: &JsValue) -> Result<NestedList, JsValue> {
 }
 
 /// The lists given, as the kernel's and as the JS objects.
-fn lists_in(value: &JsValue) -> Result<(Vec<NestedList>, Vec<JsValue>), JsValue> {
+pub(crate) fn lists_in(value: &JsValue) -> Result<(Vec<NestedList>, Vec<JsValue>), JsValue> {
     let objs = items(value)?;
     let lists = objs.iter().map(list_in).collect::<Result<_, _>>()?;
     Ok((lists, objs))
@@ -416,23 +416,31 @@ pub fn remove_from_list(
         let (lists, list) = args?;
         match kernel::remove_from_list(&*s, &lists, &list, &user_id).await {
             Ok(was) => Ok(was.into()),
-            Err(RemoveError::Sharing(e)) => Err(s.fail(e)),
-            Err(RemoveError::StillInLists { lists, cause }) => {
-                let ids = js_sys::Array::new();
-                for id in &lists {
-                    ids.push(&id.as_str().into());
-                }
-                let message = RemoveError::StillInLists {
-                    lists: lists.clone(),
-                    cause: cause.clone(),
-                }
-                .to_string();
-                let err = error_with("StillInListsError", &ids, &message);
-                js_sys::Reflect::set(&err, &"cause".into(), &s.fail(cause))?;
-                Err(err)
-            }
+            Err(err) => Err(remove_error(&s, err)?),
         }
     })
+}
+
+/// A [`RemoveError`] as what TS throws: `StillInListsError` is the core's class, with the first
+/// failure as its `cause`.
+pub(crate) fn remove_error(s: &JsSharer, err: RemoveError) -> Result<JsValue, JsValue> {
+    match err {
+        RemoveError::Sharing(e) => Ok(s.fail(e)),
+        RemoveError::StillInLists { lists, cause } => {
+            let ids = js_sys::Array::new();
+            for id in &lists {
+                ids.push(&id.as_str().into());
+            }
+            let message = RemoveError::StillInLists {
+                lists: lists.clone(),
+                cause: cause.clone(),
+            }
+            .to_string();
+            let err = error_with("StillInListsError", &ids, &message);
+            js_sys::Reflect::set(&err, &"cause".into(), &s.fail(cause))?;
+            Ok(err)
+        }
+    }
 }
 
 /// `rotateListKey(s, listId)`

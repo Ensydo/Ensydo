@@ -4,10 +4,13 @@
 //! server keeps the group, its members and what's shared with it; the name it never sees: each
 //! member's copy is sealed for them (share box v2) by the owner.
 //!
-//! The flows that invite to lists (nesting.ts' `inviteToList`, `makeOwner`, the email
-//! invitations' notes) follow with nesting.ts. Tests: `groups.test.ts` on the shim once those are
-//! in, and a unit test of the sealed name's JSON as TS writes it.
+//! The flows that invite to lists take nesting.ts' [`Sharer`]. Tests: `groups.test.ts` on the
+//! shim, and unit tests of the sealed name's JSON as TS writes and reads it.
 
+use core::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_types::protocol::SpaceRole;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -15,13 +18,18 @@ use crate::account::{AccountResult, IncomingShare, ShareKind, take_invitation};
 use crate::ids::new_id;
 use crate::js::stringify;
 use crate::members::vouch_for_self;
+use crate::nesting::{
+    MembersResponse, NestedList, NestingState, ShareKeyRequest, ShareKind as KeyKind, Sharer,
+    invite_to_list, invited_done, invited_here, make_owner, note_invited,
+};
 use crate::pq::{self, Recipient};
 use crate::protocol_groups::{GroupInfo, GroupInvite, GroupRequest, GroupsResponse};
+use crate::quickadd::text::trim;
 use crate::repo::Result;
 use crate::share_requests::{
     ShareRequestApi, accept_share_request, expected_done, expected_invite,
 };
-use crate::sharing::{UserInfo, can_seal};
+use crate::sharing::{KeyStatus, SharingError, UserInfo, can_seal, check_key, trust_contact};
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::StorageAdapter;
@@ -51,6 +59,44 @@ pub trait GroupsApi {
     /// # Errors
     /// What the call threw.
     async fn accept_invite(&self, invite_id: &str) -> Result<bool>;
+    /// `invite(groupId, { to, sealed, shares })`: `shares` as `(spaceId, sealed)`.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn invite(
+        &self,
+        group_id: &str,
+        to: &str,
+        sealed: &str,
+        shares: &[(String, String)],
+    ) -> Result<()>;
+    /// `remove(groupId, userId)`.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn remove(&self, group_id: &str, user_id: &str) -> Result<()>;
+    /// `link(spaceId, groupId)`: shares a list with everyone in the group.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn link(&self, space_id: &str, group_id: &str) -> Result<()>;
+    /// What `invitePending` answers (`PendingInviteResult | null`), as the shell has it.
+    type Pending;
+    /// `invitePending(groupId, email, locale?)`.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn invite_pending(
+        &self,
+        group_id: &str,
+        email: &str,
+        locale: Option<&str>,
+    ) -> Result<Self::Pending>;
+    /// `withdrawPending(groupId, pendingId)`.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn withdraw_pending(&self, group_id: &str, pending_id: &str) -> Result<()>;
 }
 
 /// `JSON.stringify({ groupId, name: name.slice(0, MAX_GROUP_NAME) })`, as TS writes it: a
@@ -337,6 +383,389 @@ pub async fn join_expected_group<St: StorageAdapter, T: Transport, Sh: Shell>(
         accept_group_invitation(engine, api, &invitation.id, &invitation.shares, false).await?;
     expected_done(engine, &invitation.group_id, &invitation.from.id).await?;
     Ok(ok)
+}
+
+/// `address.trim().toLowerCase()`.
+fn address(email: &str) -> String {
+    trim(email).to_lowercase()
+}
+
+/// What a group's list invitations do once the list is linked: kept for a group invitation
+/// (`inviteToGroup`), or sent tagged with the group (`inviteMissing`).
+enum Sending {
+    Keep(RefCell<Vec<(String, String)>>),
+    Tag,
+}
+
+/// `forGroup(s, api, group, linked, send)`: a Sharer whose list invitations go out for a group:
+/// each list they're for is shared with the group first, then `send` takes the invitation.
+struct ForGroup<'a, S: Sharer, A: GroupsApi> {
+    s: &'a S,
+    api: &'a A,
+    group_id: &'a str,
+    linked: RefCell<BTreeSet<String>>,
+    send: Sending,
+}
+
+impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
+    type St = S::St;
+    type T = S::T;
+    type Sh = S::Sh;
+    fn engine(&self) -> &SyncEngine<S::St, S::T, S::Sh> {
+        self.s.engine()
+    }
+    fn me(&self) -> &str {
+        self.s.me()
+    }
+    fn state(&self) -> &NestingState {
+        self.s.state()
+    }
+    async fn members(&self, space_id: &str) -> Result<MembersResponse> {
+        self.s.members(space_id).await
+    }
+    async fn share_key(&self, space_id: &str, req: &ShareKeyRequest) -> Result<()> {
+        if req.kind != KeyKind::Invite {
+            return self.s.share_key(space_id, req).await;
+        }
+        let linked = self.linked.borrow().contains(space_id);
+        if !linked {
+            self.api.link(space_id, self.group_id).await?;
+            self.linked.borrow_mut().insert(space_id.to_owned());
+        }
+        match &self.send {
+            Sending::Keep(shares) => {
+                shares
+                    .borrow_mut()
+                    .push((space_id.to_owned(), req.sealed.clone()));
+                Ok(())
+            }
+            Sending::Tag => {
+                let tagged = ShareKeyRequest {
+                    to: req.to.clone(),
+                    kind: KeyKind::Invite,
+                    sealed: req.sealed.clone(),
+                    group: Some(self.group_id.to_owned()),
+                    role: None,
+                };
+                self.s.share_key(space_id, &tagged).await
+            }
+        }
+    }
+    async fn remove_member(&self, space_id: &str, user_id: &str) -> Result<()> {
+        self.s.remove_member(space_id, user_id).await
+    }
+    fn has_set_role(&self) -> bool {
+        self.s.has_set_role()
+    }
+    async fn set_role(&self, space_id: &str, user_id: &str, role: SpaceRole) -> Result<()> {
+        self.s.set_role(space_id, user_id, role).await
+    }
+    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<()> {
+        self.s.make_owner(space_id, user_id).await
+    }
+    async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<()> {
+        self.s.rekeyed(space_id, seen).await
+    }
+    fn has_link_group(&self) -> bool {
+        self.s.has_link_group()
+    }
+    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<()> {
+        self.s.link_group(space_id, group_id).await
+    }
+    fn refused(&self, err: &SharingError) -> bool {
+        self.s.refused(err)
+    }
+}
+
+/// `takesKey(s, user, firstUse)`: whether this user's devices take `user`'s key: the one they
+/// know, or (`first_use`) a first one, trusted on first use. A changed key isn't taken.
+async fn takes_key<S: Sharer>(s: &S, user: &UserInfo, first_use: bool) -> Result<bool> {
+    if !can_seal(Some(&user.public_key), user.kem_public_key.as_deref()) {
+        return Ok(false);
+    }
+    let known = check_key(s.engine(), user).await?;
+    if known.status == KeyStatus::Known {
+        return Ok(true);
+    }
+    if known.status == KeyStatus::Changed || !first_use {
+        return Ok(false);
+    }
+    trust_contact(s.engine(), user, false).await?;
+    Ok(true)
+}
+
+/// `rolesOf(s)`: this user's role in each list, as the last pull said; a list it doesn't name is
+/// one this user made and hasn't pushed yet (theirs).
+async fn roles_of<S: Sharer>(s: &S) -> Result<impl Fn(&str) -> SpaceRole> {
+    let roles: BTreeMap<String, SpaceRole> = s
+        .engine()
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|sp| (sp.id, sp.role))
+        .collect();
+    Ok(move |id: &str| roles.get(id).copied().unwrap_or(SpaceRole::Owner))
+}
+
+fn may_invite(role: SpaceRole) -> bool {
+    matches!(role, SpaceRole::Owner | SpaceRole::Editor)
+}
+
+/// `inviteToGroup(s, api, lists, group, user)`.
+pub async fn invite_to_group<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    group: &GroupInfo,
+    name: Option<&str>,
+    user: &UserInfo,
+) -> core::result::Result<(), SharingError> {
+    let bundle = ForGroup {
+        s,
+        api,
+        group_id: &group.id,
+        linked: RefCell::new(group.spaces.iter().map(|sp| sp.id.clone()).collect()),
+        send: Sending::Keep(RefCell::default()),
+    };
+    let role = roles_of(s).await?;
+    for sp in &group.spaces {
+        let Some(list) = lists.iter().find(|l| l.id == sp.id) else {
+            continue;
+        };
+        let Sending::Keep(shares) = &bundle.send else {
+            continue;
+        };
+        if !may_invite(role(&sp.id)) || shares.borrow().iter().any(|(id, _)| *id == sp.id) {
+            continue;
+        }
+        invite_to_list(&bundle, lists, list, user, None).await?;
+    }
+    let Sending::Keep(shares) = bundle.send else {
+        return Ok(());
+    };
+    let sealed = seal_group_name(
+        s.engine(),
+        &user.public_key,
+        user.kem_public_key.as_deref(),
+        &group.id,
+        name.unwrap_or(""),
+    )?;
+    api.invite(&group.id, &user.id, &sealed, &shares.into_inner())
+        .await?;
+    Ok(())
+}
+
+/// `shareWithGroup(s, api, lists, list, group)`: shares a list (or an area, with the lists inside
+/// it) with everyone in a group: notes it, then invites the group's people not in it yet.
+pub async fn share_with_group<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    list: &NestedList,
+    group: &GroupInfo,
+) -> Result<u32> {
+    // The list must be on the server before it can be shared.
+    s.engine().sync().await?;
+    api.link(&list.id, &group.id).await?;
+    let people: Vec<String> = group.members.iter().map(|m| m.user.id.clone()).collect();
+    invite_missing(s, api, lists, list, group, &people, true).await
+}
+
+/// `inviteMissing(…)`: invites the given people of a group to a list shared with it, as the
+/// group's. One who can't be invited (in it meanwhile, no connection) is left for the next round.
+async fn invite_missing<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    list: &NestedList,
+    group: &GroupInfo,
+    people: &[String],
+    first_use: bool,
+) -> Result<u32> {
+    let mut linked: BTreeSet<String> = group.spaces.iter().map(|sp| sp.id.clone()).collect();
+    linked.insert(list.id.clone());
+    let tagged = ForGroup {
+        s,
+        api,
+        group_id: &group.id,
+        linked: RefCell::new(linked),
+        send: Sending::Tag,
+    };
+    let mut invited = 0;
+    for id in people {
+        let Some(person) = group.members.iter().find(|m| m.user.id == *id) else {
+            continue;
+        };
+        if person.user.id == s.me() || person.agent_of.as_deref().is_some_and(|a| !a.is_empty()) {
+            continue;
+        }
+        if !takes_key(s, &person.user, first_use).await? {
+            continue;
+        }
+        // In it meanwhile, or no connection: the next round sees what's still missing.
+        if invite_to_list(&tagged, lists, list, &person.user, None)
+            .await
+            .is_ok()
+        {
+            invited += 1;
+        }
+    }
+    Ok(invited)
+}
+
+/// `keepGroupsInStep(s, api, lists, groups)`: someone in a group and not yet in a list shared
+/// with it is invited by the list's owner, by whoever shared it with the group, and by the
+/// group's owner. Returns how many invitations went out.
+pub async fn keep_groups_in_step<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    groups: &[GroupInfo],
+) -> Result<u32> {
+    let role_of = roles_of(s).await?;
+    let mut invited = 0;
+    for group in groups {
+        for sp in &group.spaces {
+            if sp.missing.is_empty() {
+                continue;
+            }
+            let role = role_of(&sp.id);
+            if !may_invite(role) {
+                continue;
+            }
+            if role != SpaceRole::Owner
+                && sp.added_by.as_deref() != Some(s.me())
+                && group.owner != s.me()
+            {
+                continue;
+            }
+            let Some(list) = lists.iter().find(|l| l.id == sp.id) else {
+                continue;
+            };
+            invited += invite_missing(s, api, lists, list, group, &sp.missing, false).await?;
+        }
+    }
+    Ok(invited)
+}
+
+/// `leaveGroup(s, api, lists, group, handOver)`: leaves a group, the lists in `hand_over` handed
+/// to the group's owner first. Returns those that stayed this user's (a hand-over failed).
+///
+/// # Errors
+/// The API's (leaving).
+pub async fn leave_group<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    group: &GroupInfo,
+    hand_over: &[String],
+) -> Result<Vec<String>> {
+    let mut kept = Vec::new();
+    for id in hand_over {
+        if make_owner(s, lists, id, &group.owner).await.is_err() {
+            kept.push(id.clone());
+        }
+    }
+    api.remove(&group.id, s.me()).await?;
+    Ok(kept)
+}
+
+/// `ownedInGroup(s, group)`: the lists and areas this user owns that are shared with the group
+/// and can go to its owner (the owner is in them). Offline: none offered.
+///
+/// # Errors
+/// The engine's.
+pub async fn owned_in_group<S: Sharer>(s: &S, group: &GroupInfo) -> Result<Vec<String>> {
+    let role = roles_of(s).await?;
+    let mut owned = Vec::new();
+    for sp in &group.spaces {
+        if role(&sp.id) != SpaceRole::Owner || group.owner == s.me() {
+            continue;
+        }
+        if let Ok(res) = s.members(&sp.id).await
+            && res.members.iter().any(|m| m.user.id == group.owner)
+        {
+            owned.push(sp.id.clone());
+        }
+    }
+    Ok(owned)
+}
+
+/// `invitePendingToGroup(s, api, group, email, locale)`: the owner invites an address by email:
+/// noted first (only this user's devices send that account the group invitation), then a pending
+/// share for the group. `now`: `currentTime()`.
+///
+/// # Errors
+/// The engine's and the API's.
+pub async fn invite_pending_to_group<St: StorageAdapter, T: Transport, Sh: Shell, A: GroupsApi>(
+    engine: &SyncEngine<St, T, Sh>,
+    api: &A,
+    group_id: &str,
+    email: &str,
+    locale: Option<&str>,
+    now: f64,
+) -> Result<A::Pending> {
+    note_invited(engine, group_id, email, now).await?;
+    engine.sync().await?;
+    api.invite_pending(group_id, &address(email), locale).await
+}
+
+/// `withdrawPendingFromGroup(s, api, group, pending)`: the owner withdraws an invitation by email.
+///
+/// # Errors
+/// The engine's and the API's.
+pub async fn withdraw_pending_from_group<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    api: &impl GroupsApi,
+    group_id: &str,
+    pending_id: &str,
+    email: &str,
+) -> Result<()> {
+    api.withdraw_pending(group_id, pending_id).await?;
+    invited_done(engine, group_id, email).await
+}
+
+/// `completePendingGroupInvites(s, api, lists, groups, now)`: sends the group invitations this
+/// user's invitations by email waited for. Returns how many went out.
+pub async fn complete_pending_group_invites<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    groups: &[(GroupInfo, Option<String>)],
+    now: f64,
+) -> u32 {
+    let mut done = 0;
+    for (group, name) in groups {
+        if group.owner != s.me() {
+            continue;
+        }
+        for p in &group.pending {
+            let Some(user) = &p.user else { continue };
+            if p.invited_by != s.me() {
+                continue;
+            }
+            let address = address(&p.email);
+            if user.email.as_deref().map(self::address) != Some(address.clone()) {
+                continue;
+            }
+            // Next time, whatever fails.
+            let sent = async {
+                if !invited_here(s.engine(), &group.id, &address, now).await? {
+                    return Ok::<_, SharingError>(false);
+                }
+                if !takes_key(s, user, true).await? {
+                    return Ok(false);
+                }
+                invite_to_group(s, api, lists, group, name.as_deref(), user).await?;
+                invited_done(s.engine(), &group.id, &address).await?;
+                Ok(true)
+            };
+            if matches!(sent.await, Ok(true)) {
+                done += 1;
+            }
+        }
+    }
+    done
 }
 
 #[cfg(test)]
