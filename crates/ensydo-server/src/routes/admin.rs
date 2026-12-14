@@ -340,7 +340,7 @@ async fn dismiss(
 /// GET /api/admin/users
 async fn accounts(State(state): State<AppRef>) -> Result<Response, ApiError> {
     let db = state.pool.get().await?;
-    Ok(Json(admin::list_accounts(&db, &state.data_key, now_ms()).await?).into_response())
+    Ok(Json(admin::list_accounts(&**db, &state.data_key, now_ms()).await?).into_response())
 }
 
 /// PUT /api/admin/users/:id: make or remove an admin, block or unblock, give or take a free
@@ -369,7 +369,7 @@ async fn update(
         None => {}
     }
     match plan {
-        Some(FreePlan::Remove) => billing::remove_free_plan(&db, id).await?,
+        Some(FreePlan::Remove) => billing::remove_free_plan(&**db, id).await?,
         Some(FreePlan::Give(until))
             if !billing::set_free_plan(&mut db, id, Some(me), until).await? =>
         {

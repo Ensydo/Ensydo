@@ -99,8 +99,8 @@ jobs:
           $COMPOSE logs --no-color --timestamps --tail 300 ensydo ensydo-billing ensydo-creem
 
   # The same suite against the Rust server (crates/ensydo-server/Dockerfile) in the same stack:
-  # its own database and Mailpit, without the billing servers (their tests are skipped). The suite
-  # doesn't fail the job: the summary's pass share says how far the port is.
+  # its own database, Mailpit and the sandbox billing server (Creem's isn't served yet: its tests
+  # are skipped). The suite doesn't fail the job: the summary's pass share says how far the port is.
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -128,7 +128,7 @@ jobs:
       - name: Start the stack
         run: |
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
-          $COMPOSE up -d --wait ensydo mailpit ||
+          $COMPOSE up -d --wait ensydo ensydo-billing mailpit ||
             { dev/stack-logs.sh $COMPOSE; exit 1; }
 
       - name: Run the API suite
@@ -138,6 +138,7 @@ jobs:
             -v "$GITHUB_STEP_SUMMARY:/summary.md" -e GITHUB_STEP_SUMMARY=/summary.md \
             -e API_SERVER='Rust server' \
             -e API_BASE_URL=http://localhost:8080 \
+            -e API_BILLING_URL=http://localhost:8085 \
             -e API_MAILPIT_URL=http://localhost:8025 \
             node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
             sh -c 'corepack enable && pnpm install --frozen-lockfile --filter "@ensydo/server..." && pnpm --filter @ensydo/server test:api'
@@ -146,4 +147,4 @@ jobs:
         if: ${{ always() }}
         run: |
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
-          $COMPOSE logs --no-color --timestamps --tail 300 ensydo
+          $COMPOSE logs --no-color --timestamps --tail 300 ensydo ensydo-billing

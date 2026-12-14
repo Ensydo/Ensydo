@@ -1,6 +1,7 @@
 //! routes/me.ts: GET /api/me, the profile space, reminder emails and the telemetry switch.
-//! Billing isn't ported: with BILLING set, the plan, the store account and the trial are left
-//! out of /api/me's answer. Deleting the account: POST /api/me/delete (`crate::accounts`).
+//! With BILLING set, /api/me says the plan, whether the free trial can start, and (with Play)
+//! the billing account a store purchase names. Deleting the account: POST /api/me/delete
+//! (`crate::accounts`).
 
 use std::collections::BTreeMap;
 
@@ -78,6 +79,18 @@ pub(super) async fn me(
         )
         .await?;
     }
+    let now = jiff::Timestamp::now().as_millisecond();
+    let plan = match &config.billing {
+        Some(_) => Some(crate::billing::plan_of(&**db, user.id).await?),
+        None => None,
+    };
+    let keep = config
+        .billing
+        .as_ref()
+        .and_then(|b| i64::try_from(b.trial.keep_days).ok());
+    let info = plan
+        .as_ref()
+        .map(|p| crate::billing::plan_info(Some(p), now, keep));
     let files = match &config.files {
         None => Value::Null,
         Some(files) => {
@@ -90,9 +103,16 @@ pub(super) async fn me(
                 )
                 .await?
                 .try_get("used")?;
+            // On the trial alone: its smaller quota (TRIAL_FILES_MB).
+            let quota = match (&plan, &config.billing) {
+                (Some(plan), Some(billing)) if crate::billing::trial_only(plan, now) => {
+                    files.quota_bytes.min(billing.trial.files_bytes)
+                }
+                _ => files.quota_bytes,
+            };
             json!({
                 "maxFileBytes": files.max_file_bytes,
-                "quotaBytes": files.quota_bytes,
+                "quotaBytes": quota,
                 "usedBytes": used,
             })
         }
@@ -132,6 +152,38 @@ pub(super) async fn me(
         "apiKey".into(),
         json!(session.api_key_id.map(|id| id.to_string())),
     );
+    if let Some(info) = &info {
+        me.insert("plan".into(), json!(info));
+    }
+    // A store purchase names it (Play: obfuscatedAccountId).
+    if config.billing.as_ref().is_some_and(|b| b.play.is_some())
+        && user.agent_of.is_none()
+        && session.api_key_id.is_none()
+    {
+        let found = db
+            .query_opt(
+                "select id from billing_accounts where person_id = $1",
+                &[&user.id],
+            )
+            .await?
+            .map(|r| r.try_get::<_, Uuid>("id"))
+            .transpose()?;
+        let account = match found {
+            Some(id) => Some(id),
+            None => crate::billing::person_account(&**db, user.id).await?,
+        };
+        me.insert(
+            "billingAccount".into(),
+            json!(account.map(|id| id.to_string())),
+        );
+    }
+    // No plan yet: whether the free trial can still start (the app offers it only then).
+    if let (Some(billing), Some(None)) = (&config.billing, &info) {
+        me.insert(
+            "trialOpen".into(),
+            json!(crate::trial::trial_open(&**db, &state.data_key, &billing.trial, user.id).await?),
+        );
+    }
     // Admin › Feedback, with its dot.
     if config.feedback && feedback_access(&db, user, session.api_key_id).await? {
         let open: i32 = db

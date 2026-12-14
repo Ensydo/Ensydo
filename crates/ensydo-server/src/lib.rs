@@ -43,5 +43,6 @@ pub mod routes;
 pub mod storage;
 pub mod sync;
 pub mod telemetry;
+pub mod trial;
 pub mod two_step;
 pub mod webauthn;

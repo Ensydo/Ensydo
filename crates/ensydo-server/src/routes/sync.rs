@@ -1,7 +1,8 @@
 //! Pull, push, forget and the event stream that tells devices to sync: routes/sync.ts. The
 //! queries are in [`crate::sync`]; the bodies are MessagePack (`ensydo_types::wire`).
 //!
-//! Billing isn't ported (the Rust server doesn't start with it), so no list is ever paused.
+//! With billing on, a push leaves out the records of lists whose owner's plan doesn't sync and
+//! names those lists in `paused` (`pausedSpaces`).
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -354,7 +355,7 @@ async fn push(
         Ok(bytes) => bytes,
         Err(res) => return Ok(res),
     };
-    let Some(req) = decode_wire::<PushRequest>(&bytes)
+    let Some(mut req) = decode_wire::<PushRequest>(&bytes)
         .ok()
         .and_then(checked_push)
     else {
@@ -390,12 +391,37 @@ async fn push(
             return Ok(json_error(StatusCode::TOO_MANY_REQUESTS, "too_many_writes"));
         }
     }
-    // Billing's hook (routes/sync.ts): with billing on, the records of `pausedSpaces` are left
-    // out of `req` here and the response gets `paused: [...]`. The Rust server refuses BILLING
-    // until crate::billing ports it.
     let mut db = state.pool.get().await?;
+    // With billing on: records in lists whose owner's plan doesn't sync stay on the device.
+    let mut paused: Vec<String> = Vec::new();
+    if state.config.billing.is_some() {
+        let mut spaces: Vec<Uuid> = Vec::new();
+        for r in &req.records {
+            if let Ok(id) = Uuid::parse_str(&r.space_id)
+                && !spaces.contains(&id)
+            {
+                spaces.push(id);
+            }
+        }
+        let now_ms = jiff::Timestamp::now().as_millisecond();
+        let found = crate::billing::paused_spaces(&**db, user, &spaces, now_ms).await?;
+        // In the order the push named them, as TS's Set.
+        paused = spaces
+            .iter()
+            .filter(|id| found.contains(id))
+            .map(Uuid::to_string)
+            .collect();
+        if !paused.is_empty() {
+            req.records.retain(|r| !paused.contains(&r.space_id));
+        }
+    }
     let res = match sync::push(&mut db, user, &req, &sync.quota, limits::LISTS).await {
-        Ok(res) => res,
+        Ok(mut res) => {
+            if !paused.is_empty() {
+                res.paused = Some(paused);
+            }
+            res
+        }
         Err(SyncError::Rejected { status, message }) => return Ok(json_error(status, &message)),
         Err(SyncError::Api(err)) => return Err(err),
     };

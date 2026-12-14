@@ -2,7 +2,8 @@
 //! S3-compatible bucket ([`crate::storage`]); a port of files.ts. The server sees a file's list,
 //! its item (a record ID) and its size, never its content.
 //!
-//! Billing isn't either, so no account is on the trial's smaller quota (TRIAL_FILES_MB).
+//! With billing on, an account on its free trial alone has the trial's smaller quota
+//! (TRIAL_FILES_MB).
 
 use std::path::Path;
 
@@ -155,6 +156,16 @@ async fn check_quota(
 ) -> Result<(), ApiError> {
     let used = u64::try_from(used_bytes(db, owner).await?).unwrap_or(0) + adding;
     if used > files.cfg.quota_bytes {
+        return Err(refused(StatusCode::PAYLOAD_TOO_LARGE, "quota"));
+    }
+    // The free trial's smaller quota (TRIAL_FILES_MB), looked up only past it.
+    if let Some(trial) = files.cfg.trial_quota_bytes
+        && used > trial
+        && crate::billing::trial_only(
+            &crate::billing::plan_of(db, owner).await?,
+            jiff::Timestamp::now().as_millisecond(),
+        )
+    {
         return Err(refused(StatusCode::PAYLOAD_TOO_LARGE, "quota"));
     }
     // Many tiny files fill the table and the disk's inodes long before the quota (quotas.ts).
@@ -573,6 +584,18 @@ pub async fn clean_up_files(
             .await?;
     }
     Ok(orphans.len())
+}
+
+/// `deleteStoredFiles`: removes stored files of a list whose rows are gone already (a trial's
+/// server copy, trial.rs).
+///
+/// # Errors
+/// The disk fails.
+pub async fn delete_stored_files(files: &Files, space: Uuid, ids: &[Uuid]) -> Result<(), ApiError> {
+    for id in ids {
+        files.store.delete(space, *id).await?;
+    }
+    Ok(())
 }
 
 /// `startFileCleanup`: runs the cleanup every hour, one process at a time.

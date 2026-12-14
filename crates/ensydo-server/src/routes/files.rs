@@ -41,6 +41,25 @@ fn files_on(state: &AppRef) -> Result<&Files, ApiError> {
         .ok_or(ApiError::refused(StatusCode::NOT_FOUND, "files_off"))
 }
 
+/// With billing on, a list whose owner's plan doesn't sync takes no new files: 402 `sync_paused`.
+async fn paused(state: &AppRef, user: Uuid, space: Uuid) -> Result<(), ApiError> {
+    if state.config.billing.is_none() {
+        return Ok(());
+    }
+    let db = state.pool.get().await?;
+    let now = jiff::Timestamp::now().as_millisecond();
+    if crate::billing::paused_spaces(&**db, user, &[space], now)
+        .await?
+        .contains(&space)
+    {
+        return Err(ApiError::refused(
+            StatusCode::PAYMENT_REQUIRED,
+            "sync_paused",
+        ));
+    }
+    Ok(())
+}
+
 /// `UuidSchema` on one value: a UUID, any case.
 fn uuid(value: &str, name: &str) -> Result<Uuid, ApiError> {
     if !is_uuid(value) {
@@ -66,6 +85,7 @@ async fn put_file(
     let (space, id) = params(&path)?;
     let item = uuid(query.get("item").map_or("", String::as_str), "item")?;
     let cfg = files_on(&state)?;
+    paused(&state, caller.session.user.id, space).await?;
     let length = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -147,6 +167,7 @@ async fn copy_file(
         id,
         user: caller.session.user.id,
     };
+    paused(&state, copy.user, space).await?;
     let cfg = files_on(&state)?;
     let mut db = state.pool.get().await?;
     files::copy_file_to(&mut db, cfg, copy).await?;
