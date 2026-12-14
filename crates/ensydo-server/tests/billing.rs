@@ -1,6 +1,7 @@
 //! Billing end to end against a real database: the sandbox's checkout and webhooks, the free
-//! trial (its start, its mails and the deletion of its server copy), paused lists, and how
-//! provider reports are applied (`apps/server/test/billing.test.ts`, `trial.test.ts`).
+//! trial (its start, its mails and the deletion of its server copy), paused lists, how
+//! provider reports are applied, and Creem against a stand-in for its API
+//! (`apps/server/test/billing.test.ts`, `billing-creem.test.ts`, `trial.test.ts`).
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 
@@ -19,7 +20,7 @@ use axum::body::Body;
 use deadpool_postgres::Pool;
 use ensydo_server::auth::new_token;
 use ensydo_server::billing::{self, Applied, SubscriptionState, apply_subscription};
-use ensydo_server::config::{Env, load_config};
+use ensydo_server::config::{Config, Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::trial::{self, SweepTo};
@@ -74,6 +75,11 @@ struct World {
 }
 
 fn world(url: &str, extra: &[(&str, &str)]) -> World {
+    world_with(url, extra, &|_| {})
+}
+
+/// As [`world`], with the config changed before the app is made.
+fn world_with(url: &str, extra: &[(&str, &str)], tweak: &dyn Fn(&mut Config)) -> World {
     let mut env: Env = [
         ("DATABASE_URL", url),
         ("ENSYDO_APP_URL", "http://app.test"),
@@ -91,7 +97,8 @@ fn world(url: &str, extra: &[(&str, &str)]) -> World {
     for (k, v) in extra {
         env.insert((*k).to_owned(), (*v).to_owned());
     }
-    let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+    let mut config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+    tweak(&mut config);
     let pool = db::connect(url).unwrap();
     let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
@@ -674,5 +681,565 @@ with_db!(
             .unwrap()
             .get("status");
         assert_eq!(status, "canceled");
+    }
+);
+
+/// A stand-in for Creem's API: the subscriptions it knows, and the calls it got.
+#[derive(Default)]
+struct CreemMock {
+    subs: std::collections::BTreeMap<String, Value>,
+    calls: Vec<(String, Value)>,
+    /// Refunds answer 500.
+    refunds_fail: bool,
+    /// Transactions are refunded already.
+    refunded: bool,
+}
+
+type Mock = Arc<std::sync::Mutex<CreemMock>>;
+
+/// Serves the mock on a free local port: its base URL.
+async fn creem_mock(mock: Mock) -> String {
+    use axum::extract::{Path, Query, State};
+    use axum::routing::{get, post};
+    use std::collections::BTreeMap;
+    fn log(m: &Mock, call: String, body: Value) {
+        m.lock().unwrap().calls.push((call, body));
+    }
+    let app = Router::new()
+        .route(
+            "/v1/subscriptions",
+            get(
+                |State(m): State<Mock>,
+                 headers: HeaderMap,
+                 Query(q): Query<BTreeMap<String, String>>| async move {
+                    assert_eq!(headers["x-api-key"], "creem_test_x");
+                    let id = q["subscription_id"].clone();
+                    log(&m, format!("GET sub {id}"), Value::Null);
+                    match m.lock().unwrap().subs.get(&id) {
+                        Some(s) => (StatusCode::OK, axum::Json(s.clone())),
+                        None => (
+                            StatusCode::NOT_FOUND,
+                            axum::Json(json!({ "error": "nope" })),
+                        ),
+                    }
+                },
+            ),
+        )
+        .route(
+            "/v1/subscriptions/{id}/cancel",
+            post(
+                |State(m): State<Mock>,
+                 Path(id): Path<String>,
+                 axum::Json(b): axum::Json<Value>| async move {
+                    log(&m, format!("cancel {id}"), b.clone());
+                    let status = if b["mode"] == "immediate" {
+                        "canceled"
+                    } else {
+                        "scheduled_cancel"
+                    };
+                    if let Some(s) = m.lock().unwrap().subs.get_mut(&id) {
+                        s["status"] = json!(status);
+                    }
+                    axum::Json(json!({}))
+                },
+            ),
+        )
+        .route(
+            "/v1/checkouts",
+            post(
+                |State(m): State<Mock>, axum::Json(b): axum::Json<Value>| async move {
+                    log(&m, "checkout".into(), b);
+                    axum::Json(json!({ "checkout_url": "https://creem.test/checkout/1" }))
+                },
+            ),
+        )
+        .route(
+            "/v1/customers/billing",
+            post(
+                |State(m): State<Mock>, axum::Json(b): axum::Json<Value>| async move {
+                    log(&m, "portal".into(), b);
+                    axum::Json(json!({ "customer_portal_link": "https://creem.test/portal/1" }))
+                },
+            ),
+        )
+        .route(
+            "/v1/transactions",
+            get(
+                |State(m): State<Mock>, Query(q): Query<BTreeMap<String, String>>| async move {
+                    log(
+                        &m,
+                        format!("GET transaction {}", q["transaction_id"]),
+                        Value::Null,
+                    );
+                    let refunded = m.lock().unwrap().refunded;
+                    axum::Json(json!({ "status": if refunded { "refunded" } else { "paid" } }))
+                },
+            ),
+        )
+        .route(
+            "/v1/refunds",
+            post(
+                |State(m): State<Mock>, axum::Json(b): axum::Json<Value>| async move {
+                    log(&m, "refund".into(), b);
+                    if m.lock().unwrap().refunds_fail {
+                        return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({})));
+                    }
+                    (StatusCode::OK, axum::Json(json!({})))
+                },
+            ),
+        )
+        .with_state(mock);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+const CREEM_SECRET: &str = "creem-webhook-secret";
+
+/// The app on Creem, its API the mock's.
+async fn creem_world(url: &str, mock: Mock) -> World {
+    let base = creem_mock(mock).await;
+    let w = world_with(
+        url,
+        &[
+            ("ENSYDO_BILLING", "creem"),
+            ("ENSYDO_CREEM_API_KEY", "creem_test_x"),
+            ("ENSYDO_CREEM_WEBHOOK_SECRET", CREEM_SECRET),
+            ("ENSYDO_CREEM_PRODUCTS", "month:prod_m,year:prod_y"),
+        ],
+        &|config| {
+            let creem = config.billing.as_mut().unwrap().creem.as_mut().unwrap();
+            creem.api_base = base.parse().unwrap();
+        },
+    );
+    w.sign_up("root@example.com").await;
+    w
+}
+
+impl World {
+    /// A Creem webhook, signed with `secret` (none: unsigned).
+    async fn creem(&self, body: &str, secret: Option<&str>) -> Answer {
+        use hmac::{KeyInit, Mac};
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/billing/creem")
+            .header("host", "app.test")
+            .header("x-forwarded-for", "198.18.0.1")
+            .header("content-type", "application/json");
+        if let Some(secret) = secret {
+            let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+            mac.update(body.as_bytes());
+            let sig: String = mac
+                .finalize()
+                .into_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            req = req.header("creem-signature", sig);
+        }
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(Body::from(body.to_owned())).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Answer {
+            status,
+            headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    async fn account_of(&self, user: Uuid) -> Uuid {
+        let db = self.pool.get().await.unwrap();
+        billing::person_account(&**db, user).await.unwrap().unwrap()
+    }
+
+    async fn sub_row(&self, external: &str) -> (String, bool, Option<String>) {
+        let db = self.pool.get().await.unwrap();
+        let r = db
+            .query_one(
+                "select status, refund_due, customer_id from subscriptions where external_id = $1",
+                &[&external],
+            )
+            .await
+            .unwrap();
+        (r.get("status"), r.get("refund_due"), r.get("customer_id"))
+    }
+}
+
+fn creem_sub(id: &str, account: Uuid, product: &str, status: &str) -> Value {
+    let end = jiff::Timestamp::from_millisecond(now_ms() + 20 * DAY_MS).unwrap();
+    json!({
+        "id": id,
+        "status": status,
+        "product": { "id": product },
+        "customer": { "id": "cust_1" },
+        "current_period_end_date": end.to_string(),
+        "last_transaction_id": format!("tx_{id}"),
+        "metadata": { "account": account.to_string() },
+    })
+}
+
+with_db!(
+    creem_sells_through_its_checkout_and_webhooks,
+    async |url: String| {
+        let mock = Mock::default();
+        let w = creem_world(&url, mock.clone()).await;
+        let (ann, ann_id) = w.sign_up("ann@example.com").await;
+        let account = w.account_of(ann_id).await;
+        assert_eq!(
+            w.post("/api/billing/trial", json!({}), &ann).await.json()["started"],
+            true
+        );
+
+        // The checkout: the account in its metadata, the address, the trial's days left.
+        let a = w
+            .post("/api/billing/checkout", json!({ "price": "year" }), &ann)
+            .await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        assert_eq!(a.json(), json!({ "url": "https://creem.test/checkout/1" }));
+        let (call, body) = mock.lock().unwrap().calls.last().cloned().unwrap();
+        assert_eq!(call, "checkout");
+        assert_eq!(
+            body,
+            json!({
+                "product_id": "prod_y",
+                "request_id": account.to_string(),
+                "success_url": "http://app.test/billing/return",
+                "metadata": { "account": account.to_string() },
+                "customer": { "email": "ann@example.com" },
+                "trial_period_days": 14,
+            })
+        );
+        // No subscription yet: no portal.
+        let a = w.post("/api/billing/portal", json!({}), &ann).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::NOT_FOUND, r#"{"error":"no_subscription"}"#)
+        );
+
+        // Webhooks: signed, with an ID, about a subscription.
+        let event = |id: &str, kind: &str, sub: &str| {
+            json!({ "id": id, "eventType": kind, "created_at": 1, "object": { "id": sub } })
+                .to_string()
+        };
+        let paid = event("evt_1", "subscription.paid", "sub_1");
+        let a = w.creem(&paid, None).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::UNAUTHORIZED, r#"{"error":"invalid_signature"}"#)
+        );
+        let a = w.creem(&paid, Some("wrong")).await;
+        assert_eq!(a.status, StatusCode::UNAUTHORIZED);
+        let a = w.creem("{nope", Some(CREEM_SECRET)).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::BAD_REQUEST, r#"{"error":"invalid_body"}"#)
+        );
+        let a = w
+            .creem(r#"{"eventType":"subscription.paid"}"#, Some(CREEM_SECRET))
+            .await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST);
+        let a = w
+            .creem(&event("evt_0", "credits.added", "x"), Some(CREEM_SECRET))
+            .await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT);
+
+        // Paid: fetched from the API and applied, once.
+        mock.lock().unwrap().subs.insert(
+            "sub_1".into(),
+            creem_sub("sub_1", account, "prod_y", "active"),
+        );
+        let a = w.creem(&paid, Some(CREEM_SECRET)).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert_eq!(
+            w.sub_row("sub_1").await,
+            ("active".into(), false, Some("cust_1".into()))
+        );
+        let plan = &w.me(&ann).await["plan"];
+        assert_eq!(
+            (&plan["plan"], &plan["store"]),
+            (&json!("year"), &json!("web")),
+            "{plan}"
+        );
+        let a = w.creem(&paid, Some(CREEM_SECRET)).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT);
+        let a = w
+            .post("/api/billing/checkout", json!({ "price": "month" }), &ann)
+            .await;
+        assert_eq!(a.status, StatusCode::CONFLICT);
+
+        // The portal: its customer's.
+        let a = w.post("/api/billing/portal", json!({}), &ann).await;
+        assert_eq!(a.json(), json!({ "url": "https://creem.test/portal/1" }));
+        assert_eq!(
+            mock.lock().unwrap().calls.last().cloned().unwrap(),
+            ("portal".into(), json!({ "customer_id": "cust_1" }))
+        );
+
+        // A product the config doesn't know: 500, Creem tries again.
+        mock.lock().unwrap().subs.insert(
+            "sub_x".into(),
+            creem_sub("sub_x", account, "prod_x", "active"),
+        );
+        let a = w
+            .creem(
+                &event("evt_2", "subscription.paid", "sub_x"),
+                Some(CREEM_SECRET),
+            )
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                r#"{"error":"unknown_product"}"#
+            )
+        );
+        // One Creem doesn't know: nothing to do.
+        let a = w
+            .creem(
+                &event("evt_3", "subscription.paid", "sub_gone"),
+                Some(CREEM_SECRET),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT);
+
+        // A dispute: it ends now, and Creem stops charging.
+        let dispute = json!({ "id": "evt_4", "eventType": "dispute.created", "created_at": 1,
+                          "object": { "subscription": "sub_1" } })
+        .to_string();
+        let a = w.creem(&dispute, Some(CREEM_SECRET)).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert_eq!(w.sub_row("sub_1").await.0, "canceled");
+        assert!(
+            mock.lock()
+                .unwrap()
+                .calls
+                .contains(&("cancel sub_1".into(), json!({ "mode": "scheduled" })))
+        );
+    }
+);
+
+with_db!(
+    creem_refunds_a_second_plan_and_rechecks_daily,
+    async |url: String| {
+        use ensydo_server::billing_providers::{cancel_for_deletion, recheck_subscriptions};
+        let mock = Mock::default();
+        let w = creem_world(&url, mock.clone()).await;
+        let (_, bea_id) = w.sign_up("bea@example.com").await;
+        let account = w.account_of(bea_id).await;
+        {
+            let mut m = mock.lock().unwrap();
+            m.subs.insert(
+                "sub_a".into(),
+                creem_sub("sub_a", account, "prod_y", "active"),
+            );
+            m.subs.insert(
+                "sub_b".into(),
+                creem_sub("sub_b", account, "prod_m", "active"),
+            );
+        }
+        let event = |id: &str, sub: &str| {
+            json!({ "id": id, "eventType": "subscription.active", "created_at": 1, "object": { "id": sub } })
+            .to_string()
+        };
+        assert_eq!(
+            w.creem(&event("e1", "sub_a"), Some(CREEM_SECRET))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        // A raced second one: refunded and ended at once.
+        assert_eq!(
+            w.creem(&event("e2", "sub_b"), Some(CREEM_SECRET))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        let calls: Vec<String> = mock
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .map(|c| c.0.clone())
+            .collect();
+        assert!(
+            calls.contains(&"GET transaction tx_sub_b".to_owned()),
+            "{calls:?}"
+        );
+        assert!(calls.contains(&"refund".to_owned()), "{calls:?}");
+        assert!(calls.contains(&"cancel sub_b".to_owned()), "{calls:?}");
+        assert!(!w.sub_row("sub_b").await.1, "refunded once");
+        assert_eq!(w.sub_row("sub_a").await.0, "active");
+
+        // The daily re-check: a lost webhook (cancelled at Creem) can't keep the plan on.
+        mock.lock().unwrap().subs.get_mut("sub_a").unwrap()["status"] = json!("canceled");
+        let providers = &w.state.providers;
+        let none = recheck_subscriptions(&w.pool, providers).await.unwrap();
+        assert_eq!(
+            (none.checked, none.failed),
+            (0, 0),
+            "checked less than 20 hours ago"
+        );
+        w.pool
+            .get()
+            .await
+            .unwrap()
+            .execute(
+                "update subscriptions set updated_at = now() - interval '21 hours'",
+                &[],
+            )
+            .await
+            .unwrap();
+        let done = recheck_subscriptions(&w.pool, providers).await.unwrap();
+        assert_eq!((done.checked, done.failed), (1, 0));
+        assert_eq!(w.sub_row("sub_a").await.0, "canceled");
+
+        // Deleting an account stops what still bills.
+        let (_, cy_id) = w.sign_up("cy@example.com").await;
+        let cy = w.account_of(cy_id).await;
+        mock.lock()
+            .unwrap()
+            .subs
+            .insert("sub_c".into(), creem_sub("sub_c", cy, "prod_y", "active"));
+        w.creem(&event("e3", "sub_c"), Some(CREEM_SECRET)).await;
+        let db = w.pool.get().await.unwrap();
+        assert!(cancel_for_deletion(&**db, providers, cy_id).await.unwrap());
+        assert_eq!(
+            mock.lock().unwrap().subs["sub_c"]["status"],
+            "scheduled_cancel"
+        );
+        // Without Creem set up here, nothing can stop it: no deletion.
+        let none = ensydo_server::billing_providers::Providers::default();
+        assert!(!cancel_for_deletion(&**db, &none, cy_id).await.unwrap());
+    }
+);
+
+with_db!(
+    creem_purchases_stay_with_their_account,
+    async |url: String| {
+        let mock = Mock::default();
+        let w = creem_world(&url, mock.clone()).await;
+        let (_, dee_id) = w.sign_up("dee@example.com").await;
+        let (_, eli_id) = w.sign_up("eli@example.com").await;
+        let dee = w.account_of(dee_id).await;
+        let eli = w.account_of(eli_id).await;
+        let event = |id: &str, sub: &str| {
+            json!({ "id": id, "eventType": "subscription.active", "created_at": 1, "object": { "id": sub } })
+            .to_string()
+        };
+        let count = async |external: &str| -> i64 {
+            w.pool
+                .get()
+                .await
+                .unwrap()
+                .query_one(
+                    "select count(*)::int8 as n from subscriptions where external_id = $1",
+                    &[&external],
+                )
+                .await
+                .unwrap()
+                .get("n")
+        };
+
+        // No account of ours in it (or not a UUID): acknowledged, nothing applied.
+        let mut none = creem_sub("sub_n", dee, "prod_y", "active");
+        none["metadata"] = json!({});
+        let mut odd = creem_sub("sub_o", dee, "prod_y", "active");
+        odd["metadata"] = json!({ "account": "not-a-uuid" });
+        mock.lock().unwrap().subs.insert("sub_n".into(), none);
+        mock.lock().unwrap().subs.insert("sub_o".into(), odd);
+        assert_eq!(
+            w.creem(&event("n1", "sub_n"), Some(CREEM_SECRET))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            w.creem(&event("o1", "sub_o"), Some(CREEM_SECRET))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!((count("sub_n").await, count("sub_o").await), (0, 0));
+
+        // Dee's; later reported for Eli: a purchase is never moved.
+        mock.lock()
+            .unwrap()
+            .subs
+            .insert("sub_d".into(), creem_sub("sub_d", dee, "prod_y", "active"));
+        w.creem(&event("d1", "sub_d"), Some(CREEM_SECRET)).await;
+        mock.lock().unwrap().subs.get_mut("sub_d").unwrap()["metadata"] =
+            json!({ "account": eli.to_string() });
+        assert_eq!(
+            w.creem(&event("d2", "sub_d"), Some(CREEM_SECRET))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        let owner: Uuid = w
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "select account_id from subscriptions where external_id = 'sub_d'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get("account_id");
+        assert_eq!(owner, dee);
+        // Without an account in it, the one it continues: still Dee's, applied.
+        mock.lock().unwrap().subs.get_mut("sub_d").unwrap()["metadata"] = json!(null);
+        mock.lock().unwrap().subs.get_mut("sub_d").unwrap()["status"] = json!("past_due");
+        w.creem(&event("d3", "sub_d"), Some(CREEM_SECRET)).await;
+        assert_eq!(w.sub_row("sub_d").await.0, "past_due");
+
+        // Eli's raced second plan: a refund that fails is due again (the re-check tries later); one
+        // refunded already isn't refunded twice.
+        {
+            let mut m = mock.lock().unwrap();
+            m.subs.insert(
+                "sub_e1".into(),
+                creem_sub("sub_e1", eli, "prod_y", "active"),
+            );
+            m.subs.insert(
+                "sub_e2".into(),
+                creem_sub("sub_e2", eli, "prod_m", "active"),
+            );
+            m.refunds_fail = true;
+        }
+        w.creem(&event("e1", "sub_e1"), Some(CREEM_SECRET)).await;
+        let a = w.creem(&event("e2", "sub_e2"), Some(CREEM_SECRET)).await;
+        assert_eq!(
+            a.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Creem tries again"
+        );
+        assert!(w.sub_row("sub_e2").await.1, "the refund is due again");
+        {
+            let mut m = mock.lock().unwrap();
+            m.refunds_fail = false;
+            m.refunded = true;
+            m.calls.clear();
+        }
+        let a = w.creem(&event("e2", "sub_e2"), Some(CREEM_SECRET)).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert!(!w.sub_row("sub_e2").await.1);
+        let calls: Vec<String> = mock
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .map(|c| c.0.clone())
+            .collect();
+        assert!(!calls.contains(&"refund".to_owned()), "{calls:?}");
+        assert!(calls.contains(&"cancel sub_e2".to_owned()), "{calls:?}");
     }
 );

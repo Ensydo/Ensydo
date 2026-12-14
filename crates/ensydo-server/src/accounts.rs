@@ -9,6 +9,7 @@ use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
 use crate::auth::{create_personal_space, stored_kdf};
+use crate::billing_providers::{Providers, cancel_for_deletion};
 use crate::error::ApiError;
 use crate::http::AppState;
 
@@ -82,9 +83,6 @@ impl DeleteError {
     }
 }
 
-/// billing.ts `LIVE`: the subscription statuses that still bill.
-const LIVE: [&str; 4] = ["trialing", "active", "past_due", "paused"];
-
 /// Deletes a person's account: their agents, their personal and profile spaces, lists only they
 /// (and their agents) are in, their sessions, devices, passkeys, keys, push subscriptions,
 /// reminders, invitations and shares (most of it by `on delete cascade` from `users`). Lists they
@@ -94,9 +92,9 @@ const LIVE: [&str; 4] = ["trialing", "active", "past_due", "paused"];
 /// files of the deleted spaces go at once, after the commit.
 ///
 /// Touches only rows of this account, its agents and spaces they own or are in. The last admin
-/// can't be deleted while other people are left. Billing providers aren't ported, so a
-/// subscription that still bills (other than the sandbox's) refuses the deletion, as the admin
-/// CLI does in TS: it would keep charging.
+/// can't be deleted while other people are left. A subscription that still bills stops at its
+/// provider first; one that can't be stopped (its provider isn't set up here or didn't answer)
+/// refuses the deletion: it would keep charging.
 ///
 /// # Errors
 /// [`DeleteError`] for a refusal (nothing changed), [`ApiError`] when the database fails.
@@ -108,11 +106,12 @@ pub async fn delete_account(
 ) -> Result<Result<Deleted, DeleteError>, ApiError> {
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
-    let (deleted, stored) = match delete_in(&*tx, user_id, choices, options).await? {
-        Ok(done) => done,
-        // Dropping the transaction rolls back what the loop changed before.
-        Err(refused) => return Ok(Err(refused)),
-    };
+    let (deleted, stored) =
+        match delete_in(&*tx, &state.providers, user_id, choices, options).await? {
+            Ok(done) => done,
+            // Dropping the transaction rolls back what the loop changed before.
+            Err(refused) => return Ok(Err(refused)),
+        };
     tx.commit().await?;
     drop(db);
     delete_stored(state, &stored).await;
@@ -128,6 +127,7 @@ type StoredFiles = Vec<(Uuid, Uuid)>;
 )]
 async fn delete_in(
     tx: &impl GenericClient,
+    providers: &Providers,
     user_id: Uuid,
     choices: &[ListChoice],
     options: &DeleteOptions,
@@ -312,9 +312,8 @@ async fn delete_in(
     }
 
     // Nothing refused it: a subscription that still bills stops at its provider, or it keeps
-    // charging. Starting over keeps the billing account and so its subscription. No provider is
-    // ported (`cancelForDeletion` with none), so one that still bills refuses.
-    if options.restart.is_none() && bills(tx, user_id).await? {
+    // charging. Starting over keeps the billing account and so its subscription.
+    if options.restart.is_none() && !cancel_for_deletion(tx, providers, user_id).await? {
         return Ok(Err(DeleteError::BillingUnreachable));
     }
     // The rest goes with the users rows (memberships, shares, sessions, keys, devices, ...).
@@ -390,22 +389,6 @@ async fn delete_in(
             .await?;
     }
     Ok(Ok((deleted, stored)))
-}
-
-/// Whether a subscription of theirs still bills at a provider (also a duplicate still to
-/// refund: it's live there until then): what `cancelForDeletion` would have to stop.
-async fn bills(tx: &impl GenericClient, person: Uuid) -> Result<bool, ApiError> {
-    let live: Vec<String> = LIVE.iter().map(|s| (*s).to_owned()).collect();
-    Ok(tx
-        .query_opt(
-            "select 1 from subscriptions s join billing_accounts a on a.id = s.account_id
-             where a.person_id = $1 and (s.status = any($2) or s.refund_due)
-               and s.provider <> 'sandbox'
-             limit 1",
-            &[&person, &live],
-        )
-        .await?
-        .is_some())
 }
 
 /// Deletes the stored files of the spaces emptied, after the commit. A failure is only logged:

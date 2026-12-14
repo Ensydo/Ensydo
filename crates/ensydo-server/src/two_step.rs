@@ -101,7 +101,7 @@ pub fn match_step(secret: &[u8], code: &str, now: i64, after: i64) -> Option<i64
 }
 
 /// `encodeURIComponent`
-fn uri_component(value: &str) -> String {
+pub(crate) fn uri_component(value: &str) -> String {
     let mut out = String::new();
     for b in value.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {

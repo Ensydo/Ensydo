@@ -119,6 +119,10 @@ async fn run() -> Result<(), String> {
     if state.config.billing.is_some() {
         ensydo_server::trial::start_trial_sweep(pool.clone(), Arc::clone(&state));
     }
+    // Each provider subscription fetched again about daily: a lost webhook can't stick.
+    if !state.providers.is_empty() {
+        ensydo_server::billing_providers::start_billing_recheck(pool.clone(), Arc::clone(&state));
+    }
     if let Some(files) = &state.files {
         ensydo_server::files::start_file_cleanup(pool, Arc::clone(files));
     }
