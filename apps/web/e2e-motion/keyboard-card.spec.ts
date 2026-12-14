@@ -183,7 +183,9 @@ const why = (page: Page) =>
 
 /**
  * + tapped by a finger (CDP touch events: a WebView's context has no `hasTouch` for Playwright's
- * touchscreen), then the scenario's next title written, as the stage's `new` does
+ * touchscreen), then the scenario's next title written, as the stage's `new` does. The lift is
+ * sent with the press, not after its answer: that round trip through adb took longer than +'s hold
+ * (HOLD_MS) on a busy emulator, so the tap was a hold, its menu opened and no card (zm7bSIdc).
  */
 async function tapNew(page: Page, stage: Stage) {
   const g = await stage.gesture('new');
@@ -192,8 +194,10 @@ async function tapNew(page: Page, stage: Stage) {
   await recordEvents(page);
   await page.evaluate(() => (window as unknown as { kbLog_: string[] }).kbLog_.push('--- tap'));
   const point = await fabAt(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await Promise.all([
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] }),
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+  ]);
   await writeNew(page, g.text!);
 }
 
