@@ -401,3 +401,52 @@ async fn counters_throttles_and_limiters_count_in_the_database() {
     drop(client);
     db.finish().await;
 }
+
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(hex.get(i..i + 2).unwrap(), 16).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn app_codes() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+
+    // An app code gives its token once; one Node sealed opens; an expired one gives nothing.
+    let code = auth::create_app_code(c, "the-token", "challenge", 60_000)
+        .await
+        .unwrap();
+    let taken = auth::take_app_code(c, &code).await.unwrap().unwrap();
+    assert_eq!(
+        (taken.token.as_str(), taken.challenge.as_str()),
+        ("the-token", "challenge")
+    );
+    assert_eq!(auth::take_app_code(c, &code).await.unwrap(), None);
+    c.execute(
+        "insert into app_codes (code_hash, token_sealed, challenge, expires_at)
+         values ($1, $2, 'ch', now() + interval '1 minute')",
+        &[
+            &auth::hash_token("code-1"),
+            &unhex("030303030303030303030303cf5e96bb0388f2cef8ee2516d7fa132b790f6e6c2d66bbc880"),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        auth::take_app_code(c, "code-1")
+            .await
+            .unwrap()
+            .unwrap()
+            .token,
+        "the-token"
+    );
+    let old = auth::create_app_code(c, "t", "ch", -1).await.unwrap();
+    assert_eq!(auth::take_app_code(c, &old).await.unwrap(), None);
+
+    drop(client);
+    db.finish().await;
+}
