@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod auth;
+pub mod calendar;
 pub mod config;
 pub mod data_key;
 pub mod data_key_check;
@@ -17,9 +18,11 @@ pub mod email_codes;
 pub mod error;
 pub mod feed;
 pub mod feedback;
+pub mod fetch;
 pub mod files;
 pub mod http;
 pub mod limits;
+pub mod link_title;
 pub mod login_devices;
 pub mod mail;
 pub mod net;
