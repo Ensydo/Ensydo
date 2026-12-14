@@ -178,6 +178,21 @@ pub fn items(value: &JsValue) -> Result<Vec<JsValue>, JsValue> {
     }
 }
 
+/// JS `String(v)`.
+///
+/// # Errors
+/// What a `toString` throws.
+pub fn string_of(v: &JsValue) -> Result<String, JsValue> {
+    if let Some(s) = v.as_string() {
+        return Ok(s);
+    }
+    let string: js_sys::Function = get(&js_sys::global(), "String")?.dyn_into()?;
+    Ok(string
+        .call1(&JsValue::NULL, v)?
+        .as_string()
+        .unwrap_or_default())
+}
+
 /// A JS object as the kernel reads it (anything else as an empty object).
 pub fn obj(value: &JsValue) -> Result<Obj, JsValue> {
     if value.is_undefined() || value.is_null() {
