@@ -44,9 +44,11 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          # Lab branch only (not for main): the Rust server instead of the TS one.
+          file: crates/ensydo-server/Dockerfile
           load: true
           tags: ensydo:ci
-          cache-from: type=gha,scope=app
+          cache-from: type=gha,scope=rust-server
           build-args: |
             VERSION=${{ steps.vars.outputs.sources }}
             COMMIT=${{ github.sha }}
