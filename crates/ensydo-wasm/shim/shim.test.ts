@@ -274,10 +274,11 @@ describe('the shim', () => {
     ) => number;
     expect(applyPush(1)).toBe(2);
     class Store {
-      static #count = 0;
+      static #made(store: Store) {
+        return store;
+      }
       static open() {
-        Store.#count++;
-        return new this();
+        return this.#made(new this());
       }
     }
     const Ts = app('repo.ts', 'Store', Store) as typeof Store;
