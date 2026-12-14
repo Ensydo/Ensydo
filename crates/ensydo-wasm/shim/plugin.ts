@@ -34,6 +34,12 @@ const SHELL = [
   // property reads. The native stores use the kernel's copies (ensydo-kernel `sync::storage`,
   // `local_crypto::is_later`), which `tests/storage.rs` keeps the same as these.
   /^sync\/storage\.ts#(withStart|coldCutoff|completedAtOf|isCold|isLater|isHotRecord|commentTaskOf|parentOf|readHot)$/,
+  // The page's turn between a big merge's steps (scheduler.yield or a timeout): the browser's,
+  // as the kernel's engine asks its host for it (`SyncShell::pause_for_page`).
+  /^sync\/engine\.ts#pauseForPage$/,
+  // The reminder key kept in the device's storage for the service worker, which stays TS and
+  // reads it there (`storedReminderKey`) to match a push while the app is locked.
+  /^reminders\.ts#rememberReminderKey$/,
   // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
   /^encoding\.ts#(utf8|fromUtf8|concat)$/,
   // The backup's zip container, streamed through the platform's zip library (fflate on the web);

@@ -48,6 +48,7 @@ pub mod order;
 pub mod own_edits;
 pub mod page_title;
 pub mod pq;
+pub mod protocol_email;
 pub mod protocol_groups;
 pub mod quickadd;
 pub mod random;
