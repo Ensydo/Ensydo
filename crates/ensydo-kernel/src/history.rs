@@ -1,9 +1,13 @@
-//! Port of the writing half of `packages/core/src/history.ts`: the activity history entries the
-//! engine writes into `log` chunks (`itemEntries`, `listEntries`, `withVia`, `appendEntries`,
-//! `chunkRipe`, `chunkOpen`). Reading (`historyEvents`, `HistoryIndex`) stays in TS.
+//! Port of `packages/core/src/history.ts`: the activity history entries the engine writes into
+//! `log` chunks (`itemEntries`, `listEntries`, `withVia`, `appendEntries`, `chunkRipe`,
+//! `chunkOpen`), and reading them back (`historyEvents`, `HistoryIndex`, in `history/read.rs`).
 //!
 //! Entries are JSON objects (`LogEntry`); their key order is TS's object literal order, as the
 //! records they end up in are compared byte for byte.
+
+mod read;
+
+pub use read::{HistoryEvent, HistoryIndex, HistoryOptions, Updated, history_events};
 
 use serde_json::{Map, Value};
 

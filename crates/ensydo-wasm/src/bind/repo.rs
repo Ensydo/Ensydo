@@ -211,6 +211,29 @@ pub fn update_fields_many(
     }))
 }
 
+/// `withChanges(engine, cur, asked, next)`: `cur` with `asked` set by the engine's user (and what
+/// an item's change also sets), stamped by `next`.
+#[wasm_bindgen(js_name = "repo_write__withChanges")]
+pub fn with_changes(
+    engine: &SyncEngineJs,
+    cur: &JsValue,
+    asked: &JsValue,
+    next: &js_sys::Function,
+) -> Result<JsValue, JsValue> {
+    let e = engine.engine();
+    let failed = std::cell::RefCell::new(None);
+    let result = write::changed_by(
+        e.personal_space(),
+        &obj_in(cur)?,
+        &changes_in(asked)?,
+        &mut super::merge::next_fn(next, &failed),
+    );
+    if let Some(thrown) = failed.into_inner() {
+        return Err(thrown);
+    }
+    obj_out(result.map_err(|err| error_of(&e, err))?)
+}
+
 // ---- members.ts (the owner record)
 
 /// `listOwner(engine, listId)`: `{ user, next, prior? }` or `null`.
