@@ -17,7 +17,8 @@ const UNSEEN_BY_ALL = [
   // The other workflows (ci.yml's own changes run every part: pr-gates.ts OWN_WORKFLOW).
   /^\.github\/workflows\/(release|nightly|android-unit|android-native|android-startspike|rust|api)\.yml$/,
   // The Rust workspace: inert for users until the switch (crates/AGENTS.md); rust.yml checks it.
-  /^crates\//,
+  // Not its build output (target/, gitignored, so in no diff): the CLI reads the kernel from there.
+  /^crates\/(?!target\/)/,
   // The native start spike (MAUZHD3D): a project of its own, android-startspike.yml runs it.
   /^apps\/android\/startspike\//,
   // The pull-request tools (packages/release src/pr.ts, affected-specs.ts) run nothing a check sees.

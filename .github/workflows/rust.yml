@@ -214,7 +214,7 @@ jobs:
         working-directory: apps/cli
         env:
           ENSYDO_KERNEL_TEST: required
-        run: pnpm exec vitest run src/data-check.kernel.test.ts
+        run: pnpm exec vitest run src/data-check.test.ts
 
       - name: The CLI's build embeds it
         working-directory: apps/cli
