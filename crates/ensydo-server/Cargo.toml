@@ -52,9 +52,11 @@ zlib-rs.workspace = true
 brotli-decompressor.workspace = true
 encoding_rs.workspace = true
 fancy-regex.workspace = true
-
-[dev-dependencies]
+# The release download's body, streamed under its deadline (releases.rs).
 futures-util.workspace = true
+# Numbers as JSON.stringify writes them: release sizes (releases.rs), the clients' telemetry
+# (telemetry.rs).
+ryu-js.workspace = true
 
 [lints]
 workspace = true

@@ -725,6 +725,7 @@ dependencies = [
  "p256",
  "rsa",
  "rustls",
+ "ryu-js",
  "serde",
  "serde_json",
  "sha2",
