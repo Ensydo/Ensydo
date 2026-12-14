@@ -12,6 +12,7 @@
 pub mod account;
 pub mod activity;
 pub mod api_keys;
+pub mod areas;
 pub mod backup;
 pub mod calendar;
 pub mod cold_path;
@@ -61,4 +62,5 @@ pub mod tags;
 pub mod task_tree;
 pub mod tasks;
 pub mod view;
+pub mod view_links;
 pub mod zone;
