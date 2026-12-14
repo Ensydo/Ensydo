@@ -13,3 +13,4 @@ apps/server/test/calendar.test.ts : 192.168.7.25
 apps/server/test/link-title.test.ts : 192.168.7.25
 apps/server/test/push.test.ts : 192.168.7.25
 crates/ensydo-server/src/outbound.rs : 192.168.7.25
+crates/ensydo-server/tests/fetch.rs : 192.168.7.25
