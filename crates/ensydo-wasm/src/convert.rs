@@ -183,6 +183,17 @@ pub fn error_with(name: &str, arg: &JsValue, fallback: &str) -> JsValue {
         .unwrap_or_else(|| js_sys::Error::new(fallback).into())
 }
 
+/// valibot's `ValiError`, with one issue saying what didn't parse.
+pub fn vali_error(message: &str) -> JsValue {
+    let issue = object(&[
+        ("kind", "schema".into()),
+        ("type", "payload".into()),
+        ("message", message.into()),
+    ])
+    .unwrap_or_else(|_| message.into());
+    error_with("ValiError", &js_sys::Array::of1(&issue), message)
+}
+
 /// The items of a JS array (or anything iterable); `undefined` is none.
 pub fn items(value: &JsValue) -> Result<Vec<JsValue>, JsValue> {
     if value.is_undefined() || value.is_null() {

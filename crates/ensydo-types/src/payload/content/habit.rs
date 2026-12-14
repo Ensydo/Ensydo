@@ -1,9 +1,36 @@
 //! Habits, their logs, prefs and categories.
 
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, Unexpected};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::super::{Extra, Stamped};
 use crate::js::Record;
+
+/// `MAX_REMINDERS`: reminder times in a habit's old form.
+pub const MAX_REMINDERS: usize = 10;
+/// `MAX_HABIT_REMINDERS`: reminder times in a habitPrefs (one an hour).
+pub const MAX_HABIT_REMINDERS: usize = 24;
+
+/// `v.pipe(v.array(v.pipe(v.string(), v.isoTime())), v.maxLength(MAX))`: up to `MAX` times
+/// "HH:MM" (a newer client's longer list is refused, as TS refuses it, and its record kept).
+fn reminder_times<'de, const MAX: usize, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let times = Vec::<String>::deserialize(d)?;
+    if let Some(bad) = times.iter().find(|t| !super::settings::is_hh_mm(t)) {
+        return Err(D::Error::invalid_value(
+            Unexpected::Str(bad),
+            &"a time HH:mm",
+        ));
+    }
+    if times.len() > MAX {
+        return Err(D::Error::invalid_length(
+            times.len(),
+            &"fewer reminder times",
+        ));
+    }
+    Ok(Some(times))
+}
 
 /// `HabitGoalSchema.per`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -166,8 +193,12 @@ pub struct HabitFields {
     pub color: Option<Option<String>>,
     /// Its goal.
     pub goal: HabitGoal,
-    /// Old form: reminder times ("HH:MM").
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Old form: reminder times ("HH:MM"), up to `MAX_REMINDERS`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "reminder_times::<MAX_REMINDERS, _>"
+    )]
     pub reminders: Option<Vec<String>>,
     /// Fractional index.
     pub order: String,
@@ -261,8 +292,12 @@ pub struct HabitLogFields {
 pub struct HabitPrefsFields {
     /// The habit's record ID.
     pub habit: String,
-    /// Reminder times ("HH:MM", local).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Reminder times ("HH:MM", local), up to `MAX_HABIT_REMINDERS`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "reminder_times::<MAX_HABIT_REMINDERS, _>"
+    )]
     pub reminders: Option<Vec<String>>,
     /// Fractional index, for the order on the Habits page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
