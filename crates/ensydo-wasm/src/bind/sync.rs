@@ -1506,12 +1506,14 @@ impl SyncEngineJs {
     /// `write(ref, fn)`: `fn(current, ref)` returns the new payload, synchronously.
     pub fn write(&self, r: &JsValue, f: js_sys::Function) -> js_sys::Promise {
         let refs = js_sys::Array::of1(r);
-        // TS's `(cur) => fn(cur)`: `fn` gets the current payload only, not the ref.
-        let only_current = js_sys::Function::new_with_args("f", "return (cur) => f(cur)")
-            .call1(&JsValue::UNDEFINED, &f)
-            .ok()
-            .and_then(|g| g.dyn_into::<js_sys::Function>().ok())
-            .unwrap_or(f);
+        // TS's `(cur) => fn(cur)`: `fn` gets the current payload only, not the ref. A closure, not
+        // `new Function`: the app's CSP has no 'unsafe-eval'.
+        let only_current =
+            Closure::<dyn Fn(JsValue) -> Result<JsValue, JsValue>>::new(move |cur: JsValue| {
+                f.call1(&JsValue::UNDEFINED, &cur)
+            })
+            .into_js_value()
+            .unchecked_into::<js_sys::Function>();
         self.write_many(refs.into(), only_current, &JsValue::UNDEFINED)
     }
 
