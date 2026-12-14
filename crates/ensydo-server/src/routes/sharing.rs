@@ -590,14 +590,20 @@ pub(super) async fn make_owner(
     Ok(no_content())
 }
 
-/// valibot's `isoTimestamp` (`ISO_TIMESTAMP_REGEX`): `YYYY-MM-DD`, `T` or a space,
-/// `HH:MM[:SS[.fraction]]`, then `Z` or an offset `±HH[[:]MM]`.
-fn iso_timestamp(value: &str) -> bool {
-    /// Two digits as a number, if they're digits.
-    fn num(a: u8, b: u8) -> Option<u8> {
-        (a.is_ascii_digit() && b.is_ascii_digit()).then(|| (a - b'0') * 10 + (b - b'0'))
+/// What `seen` (a query value) is to the TS server: `None` when valibot's `isoTimestamp`
+/// refuses it (400), `Some(None)` when it passes but `new Date` makes it NaN (postgres.js
+/// then fails: 500), else `Some(Some(ms))`, the milliseconds since 1970 JS reads from it
+/// (a day past the month's end rolls over, fraction digits past the third are cut).
+fn seen_millis(value: &str) -> Option<Option<i64>> {
+    // valibot 1.5 ISO_TIMESTAMP_REGEX: `\d{4}-(?:0[1-9]|1[0-2])-(?:[12]\d|0[1-9]|3[01])[T ]
+    // (?:0\d|1\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{1,9})?(?:Z| ?[+-](?:0\d|1\d|2[0-3])(?::?[0-5]\d)?)`
+    fn num(digits: &[u8]) -> Option<i64> {
+        digits.iter().try_fold(0i64, |n, b| {
+            b.is_ascii_digit().then(|| n * 10 + i64::from(b - b'0'))
+        })
     }
-    let in_range = |a, b, min, max| num(a, b).is_some_and(|n| (min..=max).contains(&n));
+    let bytes = value.as_bytes();
+    let (head, rest) = bytes.split_at_checked(19)?;
     let [
         y1,
         y2,
@@ -609,48 +615,80 @@ fn iso_timestamp(value: &str) -> bool {
         b'-',
         d1,
         d2,
-        sep,
+        b'T' | b' ',
         h1,
         h2,
         b':',
         n1,
         n2,
-        rest @ ..,
-    ] = value.as_bytes()
+        b':',
+        s1,
+        s2,
+    ] = head
     else {
-        return false;
+        return None;
     };
-    let head = [y1, y2, y3, y4].iter().all(|b| b.is_ascii_digit())
-        && in_range(*m1, *m2, 1, 12)
-        && in_range(*d1, *d2, 1, 31)
-        && matches!(sep, b'T' | b't' | b' ')
-        && in_range(*h1, *h2, 0, 23)
-        && in_range(*n1, *n2, 0, 59);
-    if !head {
-        return false;
-    }
-    // `(?::[0-5]\d(?:[.,]\d+)?)?`
-    let zone = match rest {
-        [b':', s1, s2, more @ ..] if in_range(*s1, *s2, 0, 59) => match more {
-            [b'.' | b',', fraction @ ..] => {
-                let digits = fraction.iter().take_while(|b| b.is_ascii_digit()).count();
-                if digits == 0 {
-                    return false;
-                }
-                fraction.get(digits..).unwrap_or_default()
+    let year = num(&[*y1, *y2, *y3, *y4])?;
+    let month = num(&[*m1, *m2]).filter(|m| (1..=12).contains(m))?;
+    let day = num(&[*d1, *d2]).filter(|d| (1..=31).contains(d))?;
+    let hour = num(&[*h1, *h2]).filter(|h| (0..=23).contains(h))?;
+    let minute = num(&[*n1, *n2]).filter(|m| (0..=59).contains(m))?;
+    let second = num(&[*s1, *s2]).filter(|s| (0..=59).contains(s))?;
+    let (millis, zone) = match rest {
+        [b'.', fraction @ ..] => {
+            let digits = fraction.iter().take_while(|b| b.is_ascii_digit()).count();
+            if !(1..=9).contains(&digits) {
+                return None;
             }
-            _ => more,
-        },
-        _ => rest,
-    };
-    match zone {
-        [b'Z' | b'z'] => true,
-        [b'+' | b'-', h1, h2] => in_range(*h1, *h2, 0, 23),
-        [b'+' | b'-', h1, h2, m1, m2] | [b'+' | b'-', h1, h2, b':', m1, m2] => {
-            in_range(*h1, *h2, 0, 23) && in_range(*m1, *m2, 0, 59)
+            let (fraction, zone) = fraction.split_at_checked(digits)?;
+            let mut first = fraction.iter().copied().chain([b'0'; 3]).take(3);
+            let ms = num(&[first.next()?, first.next()?, first.next()?])?;
+            (ms, zone)
         }
-        _ => false,
-    }
+        _ => (0, rest),
+    };
+    let hours = |h1: &u8, h2: &u8| num(&[*h1, *h2]).filter(|h| (0..=23).contains(h));
+    let minutes = |m1: &u8, m2: &u8| num(&[*m1, *m2]).filter(|m| (0..=59).contains(m));
+    // The offset in minutes, or `None` for one valibot takes and `new Date` doesn't (a space
+    // before it, or hours alone).
+    let offset: Option<i64> = match zone {
+        [b'Z'] => Some(0),
+        [b' ', b'+' | b'-', h1, h2] => {
+            hours(h1, h2)?;
+            None
+        }
+        [b' ', b'+' | b'-', h1, h2, m1, m2] | [b' ', b'+' | b'-', h1, h2, b':', m1, m2] => {
+            hours(h1, h2)?;
+            minutes(m1, m2)?;
+            None
+        }
+        [b'+' | b'-', h1, h2] => {
+            hours(h1, h2)?;
+            None
+        }
+        [sign @ (b'+' | b'-'), h1, h2, m1, m2] | [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
+            let total = hours(h1, h2)? * 60 + minutes(m1, m2)?;
+            Some(if *sign == b'-' { -total } else { total })
+        }
+        _ => return None,
+    };
+    let Some(offset) = offset else {
+        return Some(None);
+    };
+    // Days from 1970-01-01 to the first of the month (Howard Hinnant's days_from_civil),
+    // then the day added as JS does, past the month's end included.
+    let (y, m) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468 + (day - 1);
+    let seconds = days * 86_400 + hour * 3_600 + (minute - offset) * 60 + second;
+    Some(Some(seconds * 1_000 + millis))
 }
 
 /// DELETE /api/spaces/:id/rekey?seen=: the owner made a new key version after a member left;
@@ -662,18 +700,15 @@ pub(super) async fn rekeyed(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Response, ApiError> {
     let space = path_id(&id)?;
-    let Some(seen) = query.get("seen").filter(|s| iso_timestamp(s)) else {
+    let Some(seen) = query.get("seen").and_then(|s| seen_millis(s)) else {
         return Err(ApiError::Invalid("seen: Invalid timestamp".into()));
     };
+    // postgres.js can't send an Invalid Date: the TS server answers 500.
+    let Some(seen) = seen else {
+        return Err(ApiError::Internal("seen: Invalid Date".into()));
+    };
     let mut db = state.pool.get().await?;
-    if lists::rekeyed(
-        &mut db,
-        space,
-        caller.session.user.id,
-        &seen.replace(',', "."),
-    )
-    .await?
-    {
+    if lists::rekeyed(&mut db, space, caller.session.user.id, seen).await? {
         Ok(no_content())
     } else {
         Err(refused(StatusCode::NOT_FOUND, "not_found"))
@@ -757,26 +792,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn iso_timestamps_as_valibot() {
-        for ok in [
-            "2026-12-14T10:00:00.123Z",
-            "2026-12-14T10:00Z",
-            "2026-12-14 10:00:00+01:00",
-            "2026-12-14T10:00:00,5-0130",
-            "2026-12-14T10:00:00+01",
+    fn seen_as_valibot_then_js_date() {
+        // Node's `new Date(s).getTime()` for each.
+        for (s, ms) in [
+            ("2026-12-14T10:00:00Z", 1_797_242_400_000),
+            ("2026-12-14 10:00:00Z", 1_797_242_400_000),
+            ("2026-02-31T10:00:00Z", 1_772_532_000_000),
+            ("2026-12-14T10:00:00+0100", 1_797_238_800_000),
+            ("2026-12-14T10:00:00.123456789Z", 1_797_242_400_123),
+            ("2026-12-14T10:00:00.5-01:30", 1_797_247_800_500),
+            ("0000-01-01T00:00:00Z", -62_167_219_200_000),
+            ("2026-04-31T23:59:59.9999Z", 1_777_679_999_999),
         ] {
-            assert!(iso_timestamp(ok), "{ok}");
+            assert_eq!(seen_millis(s), Some(Some(ms)), "{s}");
+        }
+        // valibot takes them, `new Date` doesn't.
+        for s in [
+            "2026-12-14T10:00:00 +01:00",
+            "2026-12-14T10:00:00+01",
+            "2026-12-14T10:00:00 +01",
+            "2026-12-14T10:00:00 -0130",
+        ] {
+            assert_eq!(seen_millis(s), Some(None), "{s}");
         }
         for bad in [
             "",
             "2026-12-14",
-            "2026-13-14T10:00Z",
-            "2026-12-14T24:00Z",
+            "2026-12-14T10:00Z",
+            "2026-13-14T10:00:00Z",
+            "2026-12-00T10:00:00Z",
+            "2026-12-14T24:00:00Z",
             "2026-12-14T10:00:00",
-            "2026-12-14T10:00.5Z",
-            "x026-12-14T10:00Z",
+            "2026-12-14t10:00:00Z",
+            "2026-12-14T10:00:00z",
+            "2026-12-14T10:00:00,5Z",
+            "2026-12-14T10:00:00.Z",
+            "2026-12-14T10:00:00.1234567890Z",
+            "2026-12-14T10:00:00+24:00",
+            "2026-12-14T10:00:00+01:60",
+            "x026-12-14T10:00:00Z",
         ] {
-            assert!(!iso_timestamp(bad), "{bad}");
+            assert_eq!(seen_millis(bad), None, "{bad}");
         }
     }
 
