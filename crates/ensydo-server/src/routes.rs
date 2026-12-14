@@ -21,6 +21,7 @@ mod me;
 pub mod params;
 pub mod schema;
 mod sharing;
+mod sync;
 
 /// Every route the Rust server has so far: app.ts' `.route()` chain.
 ///
@@ -49,6 +50,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .and_then(sharing::add)
         .and_then(agent_routes)
         .and_then(keys::routes)
+        .and_then(sync::routes)
 }
 
 /// routes/agents.ts and routes/api-keys.ts.
