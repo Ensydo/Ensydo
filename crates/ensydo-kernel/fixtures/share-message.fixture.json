@@ -1,0 +1,839 @@
+{
+  "spaceId": "list",
+  "cases": [
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      }
+    },
+    {
+      "input": {
+        "unknown": 5,
+        "owner": {
+          "publicKey": "pk",
+          "id": "o",
+          "extra": 1
+        },
+        "holds": ["a", "b"],
+        "parent": "p",
+        "routine": true,
+        "name": "Groceries",
+        "keys": [
+          {
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "version": 1
+          },
+          {
+            "version": 2,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "extra": true
+          }
+        ],
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "version": 3,
+        "spaceId": "list"
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 3,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 1,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          {
+            "version": 2,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          }
+        ],
+        "name": "Groceries",
+        "routine": true,
+        "parent": "p",
+        "holds": ["a", "b"],
+        "owner": {
+          "id": "o",
+          "publicKey": "pk"
+        }
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1000,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "routine": false,
+        "holds": [],
+        "keys": []
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1000,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [],
+        "routine": false,
+        "holds": []
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "ſKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "ſKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      }
+    },
+    {
+      "input": "not a message",
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received \"not a message\""
+    },
+    {
+      "input": null,
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received null"
+    },
+    {
+      "input": 5,
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received 5"
+    },
+    {
+      "input": [],
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"spaceId\" but received undefined"
+    },
+    {
+      "input": {},
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"spaceId\" but received undefined"
+    },
+    {
+      "input": {
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"spaceId\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": 5,
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received 5"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": "1",
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected number but received \"1\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1.5,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid integer: Received 1.5"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 0,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid value: Expected >=1 but received 0"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": -2,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid value: Expected >=1 but received -2"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": null,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected number but received null"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": true,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected number but received true"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"key\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "abc"
+      },
+      "error": "BadShareError: This share can't be used: Invalid Base64: Received \"abc\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAA"
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected 44 but received 16"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: Invalid Base64: Received \"-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==="
+      },
+      "error": "BadShareError: This share can't be used: Invalid Base64: Received \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA===\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": ["x"]
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received Array"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": "x"
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Array but received \"x\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": {}
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Array but received Object"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [5]
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received 5"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [null]
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received null"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 1
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"key\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 3,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 1,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          {
+            "version": "x"
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected number but received \"x\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 0,
+            "key": "bad"
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: Invalid value: Expected >=1 but received 0"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected <=500 but received 501"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected <=500 but received 502"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "name": null
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received null"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "routine": "yes"
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected boolean but received \"yes\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "parent": 1
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received 1"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "holds": "a"
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Array but received \"a\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "holds": [1]
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received 1"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "holds": [
+          "h0",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "h7",
+          "h8",
+          "h9",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15",
+          "h16",
+          "h17",
+          "h18",
+          "h19",
+          "h20",
+          "h21",
+          "h22",
+          "h23",
+          "h24",
+          "h25",
+          "h26",
+          "h27",
+          "h28",
+          "h29",
+          "h30",
+          "h31",
+          "h32",
+          "h33",
+          "h34",
+          "h35",
+          "h36",
+          "h37",
+          "h38",
+          "h39",
+          "h40",
+          "h41",
+          "h42",
+          "h43",
+          "h44",
+          "h45",
+          "h46",
+          "h47",
+          "h48",
+          "h49",
+          "h50",
+          "h51",
+          "h52",
+          "h53",
+          "h54",
+          "h55",
+          "h56",
+          "h57",
+          "h58",
+          "h59",
+          "h60",
+          "h61",
+          "h62",
+          "h63",
+          "h64",
+          "h65",
+          "h66",
+          "h67",
+          "h68",
+          "h69",
+          "h70",
+          "h71",
+          "h72",
+          "h73",
+          "h74",
+          "h75",
+          "h76",
+          "h77",
+          "h78",
+          "h79",
+          "h80",
+          "h81",
+          "h82",
+          "h83",
+          "h84",
+          "h85",
+          "h86",
+          "h87",
+          "h88",
+          "h89",
+          "h90",
+          "h91",
+          "h92",
+          "h93",
+          "h94",
+          "h95",
+          "h96",
+          "h97",
+          "h98",
+          "h99",
+          "h100"
+        ]
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected <=100 but received 101"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "holds": [
+          "h0",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "h7",
+          "h8",
+          "h9",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15",
+          "h16",
+          "h17",
+          "h18",
+          "h19",
+          "h20",
+          "h21",
+          "h22",
+          "h23",
+          "h24",
+          "h25",
+          "h26",
+          "h27",
+          "h28",
+          "h29",
+          "h30",
+          "h31",
+          "h32",
+          "h33",
+          "h34",
+          "h35",
+          "h36",
+          "h37",
+          "h38",
+          "h39",
+          "h40",
+          "h41",
+          "h42",
+          "h43",
+          "h44",
+          "h45",
+          "h46",
+          "h47",
+          "h48",
+          "h49",
+          "h50",
+          "h51",
+          "h52",
+          "h53",
+          "h54",
+          "h55",
+          "h56",
+          "h57",
+          "h58",
+          "h59",
+          "h60",
+          "h61",
+          "h62",
+          "h63",
+          "h64",
+          "h65",
+          "h66",
+          "h67",
+          "h68",
+          "h69",
+          "h70",
+          "h71",
+          "h72",
+          "h73",
+          "h74",
+          "h75",
+          "h76",
+          "h77",
+          "h78",
+          "h79",
+          "h80",
+          "h81",
+          "h82",
+          "h83",
+          "h84",
+          "h85",
+          "h86",
+          "h87",
+          "h88",
+          "h89",
+          "h90",
+          "h91",
+          "h92",
+          "h93",
+          "h94",
+          "h95",
+          "h96",
+          "h97",
+          "h98",
+          "h99"
+        ]
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "holds": [
+          "h0",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "h7",
+          "h8",
+          "h9",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15",
+          "h16",
+          "h17",
+          "h18",
+          "h19",
+          "h20",
+          "h21",
+          "h22",
+          "h23",
+          "h24",
+          "h25",
+          "h26",
+          "h27",
+          "h28",
+          "h29",
+          "h30",
+          "h31",
+          "h32",
+          "h33",
+          "h34",
+          "h35",
+          "h36",
+          "h37",
+          "h38",
+          "h39",
+          "h40",
+          "h41",
+          "h42",
+          "h43",
+          "h44",
+          "h45",
+          "h46",
+          "h47",
+          "h48",
+          "h49",
+          "h50",
+          "h51",
+          "h52",
+          "h53",
+          "h54",
+          "h55",
+          "h56",
+          "h57",
+          "h58",
+          "h59",
+          "h60",
+          "h61",
+          "h62",
+          "h63",
+          "h64",
+          "h65",
+          "h66",
+          "h67",
+          "h68",
+          "h69",
+          "h70",
+          "h71",
+          "h72",
+          "h73",
+          "h74",
+          "h75",
+          "h76",
+          "h77",
+          "h78",
+          "h79",
+          "h80",
+          "h81",
+          "h82",
+          "h83",
+          "h84",
+          "h85",
+          "h86",
+          "h87",
+          "h88",
+          "h89",
+          "h90",
+          "h91",
+          "h92",
+          "h93",
+          "h94",
+          "h95",
+          "h96",
+          "h97",
+          "h98",
+          "h99"
+        ]
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": "x"
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received \"x\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": []
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"id\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": {
+          "id": "o"
+        }
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"publicKey\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": {
+          "id": "o",
+          "publicKey": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected <=64 but received 65"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": {
+          "id": 5,
+          "publicKey": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected string but received 5"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 0,
+        "key": "bad"
+      },
+      "error": "BadShareError: This share can't be used: Invalid value: Expected >=1 but received 0"
+    },
+    {
+      "input": {
+        "spaceId": "another",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      },
+      "error": "BadShareError: This share can't be used: the key is for another list"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 1,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: it names a key version twice, or one not older than its own"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 2,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 3,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: it names a key version twice, or one not older than its own"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 3,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "keys": [
+          {
+            "version": 2,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          {
+            "version": 2,
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          }
+        ]
+      },
+      "error": "BadShareError: This share can't be used: it names a key version twice, or one not older than its own"
+    }
+  ]
+}

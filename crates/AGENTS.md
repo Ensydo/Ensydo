@@ -139,6 +139,11 @@ The fixtures are written by TS, never by hand:
   share boxes sealed from fixed random bytes; `tests/pq.rs` must compute and seal the same, and
   open them. After changing pq.ts or upgrading @noble/post-quantum:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-pq`, then `pnpm format`.
+- `ensydo-kernel/fixtures/share-message.fixture.json`: `packages/core/src/rust-share-fixtures.test.ts`
+  keeps what sharing.ts's openSpaceKey makes of good and bad share messages: valibot's output (the
+  schema's keys in its order) or BadShareError with valibot's first issue; `tests/sharing.rs` must
+  give the same. After changing ShareMessageSchema or upgrading valibot:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-share`, then `pnpm format`.
 - `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
   random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After
