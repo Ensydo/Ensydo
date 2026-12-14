@@ -20,7 +20,7 @@ use super::sync::{Engine, SyncEngineJs, carry, error_of, record_js};
 use crate::convert::{get, json_in, json_out, object, plain, promise, resolve};
 
 /// A JS object as JSON (`null` or `undefined` throw, as TS reading a field of them does).
-fn obj_in(value: &JsValue) -> Result<Obj, JsValue> {
+pub(crate) fn obj_in(value: &JsValue) -> Result<Obj, JsValue> {
     if !value.is_object() {
         return Err(js_sys::TypeError::new("Cannot read properties of a non-object").into());
     }
@@ -32,7 +32,7 @@ fn obj_in(value: &JsValue) -> Result<Obj, JsValue> {
 
 /// Changes to a record as JSON. In TS a key set to `undefined` removes the field, which the
 /// kernel's `changes` can't say yet: such a key throws rather than being dropped unseen.
-fn changes_in(value: &JsValue) -> Result<Obj, JsValue> {
+pub(crate) fn changes_in(value: &JsValue) -> Result<Obj, JsValue> {
     if value.is_object() {
         for entry in js_sys::Object::entries(value.unchecked_ref()).iter() {
             let pair = js_sys::Array::from(&entry);
@@ -55,7 +55,7 @@ fn entries_in(value: &JsValue) -> Result<IndexMap<String, Obj>, JsValue> {
         .collect())
 }
 
-fn obj_out(o: Obj) -> Result<JsValue, JsValue> {
+pub(crate) fn obj_out(o: Obj) -> Result<JsValue, JsValue> {
     json_out(&Value::Object(o))
 }
 
@@ -89,7 +89,7 @@ fn updates_out(updates: Vec<items::Update>) -> Result<JsValue, JsValue> {
     Ok(out.into())
 }
 
-fn strings_out(list: &[String]) -> JsValue {
+pub(crate) fn strings_out(list: &[String]) -> JsValue {
     list.iter()
         .map(|s| JsValue::from(s.as_str()))
         .collect::<js_sys::Array>()
@@ -97,7 +97,7 @@ fn strings_out(list: &[String]) -> JsValue {
 }
 
 /// An array of strings, `None` for `undefined`.
-fn opt_strings(value: &JsValue) -> Option<Vec<String>> {
+pub(crate) fn opt_strings(value: &JsValue) -> Option<Vec<String>> {
     js_sys::Array::is_array(value).then(|| {
         js_sys::Array::from(value)
             .iter()
@@ -107,7 +107,7 @@ fn opt_strings(value: &JsValue) -> Option<Vec<String>> {
 }
 
 /// A `Date` argument in ms, the host's clock when it's left out.
-fn date_ms(value: &JsValue) -> f64 {
+pub(crate) fn date_ms(value: &JsValue) -> f64 {
     if value.is_undefined() {
         crate::host::now()
     } else {
@@ -118,7 +118,7 @@ fn date_ms(value: &JsValue) -> f64 {
 }
 
 /// A time in ms, the host's clock when it's left out.
-fn time_ms(value: &JsValue) -> f64 {
+pub(crate) fn time_ms(value: &JsValue) -> f64 {
     if value.is_undefined() {
         crate::host::now()
     } else if value.is_null() {
@@ -153,7 +153,7 @@ fn options(value: &JsValue, name: &str) -> Result<JsValue, JsValue> {
 }
 
 /// A Promise of a repo call on the engine: its value as JS, its error as TS's.
-fn run<F, Fut>(engine: &SyncEngineJs, f: F) -> js_sys::Promise
+pub(crate) fn run<F, Fut>(engine: &SyncEngineJs, f: F) -> js_sys::Promise
 where
     F: FnOnce(Rc<Engine>) -> Fut,
     Fut: Future<Output = Result<JsValue, (Rc<Engine>, EngineError)>> + 'static,
@@ -163,7 +163,7 @@ where
 }
 
 /// Pairs an engine error with its engine, for [`run`].
-fn on(e: &Rc<Engine>) -> impl Fn(EngineError) -> (Rc<Engine>, EngineError) + '_ {
+pub(crate) fn on(e: &Rc<Engine>) -> impl Fn(EngineError) -> (Rc<Engine>, EngineError) + '_ {
     move |err| (e.clone(), err)
 }
 
@@ -259,21 +259,17 @@ pub fn set_list_owner(
 
 // ---- repo/comments.ts, repo/trash.ts
 
-/// `commentsOf(engine, itemIds)` (records from storage; `records` given: not ported).
+/// `commentsOf(engine, itemIds, records?)`
 #[wasm_bindgen(js_name = "repo_comments__commentsOf")]
 pub fn comments_of(
     engine: &SyncEngineJs,
     item_ids: &JsValue,
     records: &JsValue,
 ) -> Result<js_sys::Promise, JsValue> {
-    if !records.is_undefined() {
-        return Err(plain(
-            "commentsOf with records isn't ported (crates/ensydo-wasm)",
-        ));
-    }
+    let records = super::sync::records_from_js(records)?;
     let ids = opt_strings(item_ids).unwrap_or_default();
     Ok(run(engine, |e| async move {
-        let found = repo::comments::comments_of(&e, &ids, None)
+        let found = repo::comments::comments_of(&e, &ids, records)
             .await
             .map_err(on(&e))?;
         let out = js_sys::Array::new();
