@@ -102,8 +102,13 @@ for (const setup of ['phone app', 'desktop web'] as const) {
       for (let i = 1; i <= 25; i++) await addTask(page, `Task ${i}`);
       // The first start made the Inbox and synced; the next ones are like every day's.
       if (phone) await page.setViewportSize({ width: 412, height: 915 });
+      // The phone's sidebar is closed, so wait for the start's mark, not a list in it.
       await page.reload();
-      await expect(page.getByTestId('list').first()).toBeVisible();
+      await page.waitForFunction(
+        () => performance.getEntriesByName('ensydo:painted').length > 0,
+        null,
+        { timeout: 30_000 },
+      );
       if (phone) {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
