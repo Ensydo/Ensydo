@@ -15,6 +15,7 @@ mod api_keys;
 mod auth;
 mod changes;
 mod checks;
+mod keys;
 mod links;
 mod me;
 pub mod params;
@@ -47,6 +48,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route_with_limit("PUT /api/me/telemetry", 1024, me::telemetry)
         .and_then(sharing_routes)
         .and_then(agent_routes)
+        .and_then(keys::routes)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
