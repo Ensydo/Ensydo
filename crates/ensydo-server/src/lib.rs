@@ -30,4 +30,5 @@ pub mod policy;
 pub mod random;
 pub mod routes;
 pub mod sync;
+pub mod two_step;
 pub mod webauthn;
