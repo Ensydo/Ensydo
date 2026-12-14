@@ -1,0 +1,141 @@
+# The Rust core's native store in the Android app (fawPkq8d): what it adds to the APK per ABI and
+# what it costs a cold start on the emulator. The store reaches only a developer build
+# (-PensydoNative, apps/android/android/app/build.gradle) behind its dev flag; release builds don't
+# carry it. Not a gate: main's ruleset doesn't require it (a path-filtered workflow), and its
+# timings are reported in the run's summary, not judged (a shared runner's are too noisy). It fails
+# when the library doesn't build or the store doesn't open on the phone.
+name: Android native
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'crates/ensydo-core/**'
+      - 'crates/ensydo-core-uniffi/**'
+      - 'crates/ensydo-kernel/**'
+      - 'crates/ensydo-store-sqlite/**'
+      - 'crates/ensydo-types/**'
+      - 'crates/Cargo.toml'
+      - 'crates/Cargo.lock'
+      - 'crates/dev/core-android.sh'
+      - 'apps/android/android/app/src/nativeStore/**'
+      - 'apps/android/android/app/src/debug/AndroidManifest.xml'
+      - 'apps/android/android/app/build.gradle'
+      - 'apps/android/android/variables.gradle'
+      - 'dev/android-emu.Dockerfile'
+      - 'apps/android/scripts/native-start.sh'
+      - '.github/workflows/android-native.yml'
+  workflow_dispatch:
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-android-native-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-android-native-
+
+      # The web app (what the APK shows) and the Android app's Capacitor plugins, as release.yml.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: android-native
+
+      # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
+      - name: Rust for Android
+        working-directory: crates
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo ndk --version 2>/dev/null | grep -q 4.1.2 || cargo install --locked cargo-ndk --version 4.1.2
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      - name: The native library
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native
+          {
+            echo "### The native library per ABI (bytes)"
+            echo
+            echo "| ABI | libensydo_core_uniffi.so | gzip -9 |"
+            echo "|---|---|---|"
+            for so in out/native/jniLibs/*/libensydo_core_uniffi.so; do
+              echo "| $(basename "$(dirname "$so")") | $(stat -c %s "$so") | $(gzip -9c "$so" | wc -c) |"
+            done
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The APKs
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          pnpm -C apps/web build
+          pnpm -C apps/android exec cap sync android
+          cd apps/android/android
+          ./gradlew --no-daemon -q assembleFossDebug
+          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/base.apk
+          ./gradlew --no-daemon -q assembleFossDebug -PensydoNative="$GITHUB_WORKSPACE/out/native"
+          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/native.apk
+          cd "$GITHUB_WORKSPACE"
+          {
+            echo "### The debug APK (bytes; release builds don't change)"
+            echo
+            echo "| | APK |"
+            echo "|---|---|"
+            echo "| without the native store | $(stat -c %s out/base.apk) |"
+            echo "| with it (every ABI, and JNA's) | $(stat -c %s out/native.apk) |"
+            echo
+            echo '```'
+            unzip -lv out/native.apk | grep '\.so$' || true
+            echo '```'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm && echo "/dev/kvm is there"
+
+      # The emulator image is ~7 GB; the runner's Android SDK isn't needed any more.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: The emulator image
+        run: docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
+
+      - name: Cold start
+        run: |
+          docker run --rm --device /dev/kvm -v "$PWD:/repo" -w /repo \
+            -e SUMMARY=/repo/out/summary.md ensydo-android-emu \
+            apps/android/scripts/native-start.sh out/base.apk out/native.apk
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"

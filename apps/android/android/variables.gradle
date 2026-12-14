@@ -28,6 +28,8 @@ ext {
     // The watch app's Compose UI tests (WearLayoutTest); the Compose UI version wear-compose brings
     composeUiTestVersion = '1.9.2'
     junitVersion = '4.13.2'
+    // The Rust core's Kotlin bindings, in developer builds only (app/build.gradle, ensydoNative)
+    jnaVersion = '5.17.0'
     robolectricVersion = '4.17'
     androidxTestCoreVersion = '1.7.0'
 }

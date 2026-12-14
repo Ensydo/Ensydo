@@ -233,7 +233,8 @@ On native the shell doesn't carry them out itself: `ensydo-store-sqlite` does, o
 (`SqliteStore::answer`, each op one transaction), every row and meta value sealed with the
 device's storage key, and Kotlin hands it each storage request as it came
 (`SqliteStore.open(path, key, seed)`, then `SqliteStore.answer(json, bytes)` in
-`ensydo-core-uniffi`). The web keeps Dexie.
+`ensydo-core-uniffi`). The web keeps Dexie, and the Android app its own storage: the store is in
+a developer build only, behind a dev flag (apps/android/README.md).
 
 ## Encoding
 

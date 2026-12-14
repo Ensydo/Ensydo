@@ -27,7 +27,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of
   `local-crypto.ts`; `docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md`).
   Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`, opened with the key and a fresh seed
-  for the nonces.
+  for the nonces. The Android app takes it only into a developer build (`dev/core-android.sh`,
+  `-PensydoNative`; apps/android/README.md), never a release.
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.

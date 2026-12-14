@@ -6,6 +6,15 @@
     <application android:networkSecurityConfig="@xml/debug_network_security_config">
         <!-- The reliability test's hooks (TestHooks.kt). -->
         <receiver android:name=".TestHooks" android:exported="true" />
+        <!-- The Rust core's native store, opened at start behind its dev flag (NativeStoreProbe.kt
+             in src/nativeStore): only in a build made with -PensydoNative (app/build.gradle),
+             which also brings the class. In any other debug build it stays off, never created. -->
+        <provider
+            android:name=".NativeStoreProbe"
+            android:authorities="${applicationId}.nativestore"
+            android:enabled="${nativeStore}"
+            android:exported="false"
+            tools:ignore="MissingClass" />
         <!-- What autofill sees of the app's forms (TestAutofillService.kt). -->
         <service
             android:name=".TestAutofillService"

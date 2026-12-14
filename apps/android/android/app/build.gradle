@@ -122,6 +122,22 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// The Rust core's native store (ensydo-store-sqlite through UniFFI, fawPkq8d), in a debug build
+// only and only when asked for: -PensydoNative=<dir> from crates/dev/core-android.sh (its
+// libraries and Kotlin bindings). Without it no build changes; a release build never takes it.
+// The store is reached only from NativeStoreProbe (src/nativeStore), behind its dev flag.
+def ensydoNative = findProperty('ensydoNative')
+android.buildTypes.debug.manifestPlaceholders += [nativeStore: ensydoNative ? 'true' : 'false']
+if (ensydoNative) {
+    android.sourceSets.debug.jniLibs.srcDirs += "$ensydoNative/jniLibs"
+    android.sourceSets.debug.java.srcDirs += ["$ensydoNative/kotlin", 'src/nativeStore/java']
+    // The ABIs core-android.sh builds (JNA's AAR also brings armeabi, mips and x86).
+    android.buildTypes.debug.ndk.abiFilters += ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+    // UniFFI's Kotlin bindings call the library through JNA (its Android build, with its own
+    // native part per ABI).
+    dependencies { debugImplementation "net.java.dev.jna:jna:$jnaVersion@aar" }
+}
+
 // FCM needs the Firebase project's google-services.json (not a secret) in src/play/. Without it
 // the Play build has no FCM and wakes through UnifiedPush like the F-Droid build.
 if (file('src/play/google-services.json').exists()) {
