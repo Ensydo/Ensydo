@@ -85,6 +85,10 @@ pub enum EngineError {
     /// A key derivation or sealing failed.
     #[error(transparent)]
     Key(#[from] crate::keys::KeyError),
+    /// A hook the engine awaits threw (`openRecords`, `beforeMerge`): TS's call rejects with
+    /// what it threw.
+    #[error(transparent)]
+    Shell(#[from] crate::sync::shell::ShellError),
     /// Anything TS throws as a plain `Error`, with its message.
     #[error("{0}")]
     Other(String),

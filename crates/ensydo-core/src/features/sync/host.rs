@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use ensydo_kernel::sync::open::{OpenJob, OpenResult};
-use ensydo_kernel::sync::shell::{Received, Shell, SyncStatus};
+use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
 };
@@ -346,8 +346,10 @@ impl StorageAdapter for HostStorage {
         steps: &mut impl Steps,
     ) -> Option<Result<(), StorageError>> {
         for (n, part) in ids.chunks(MODIFY_PART).enumerate() {
-            if n > 0 {
-                steps.pause().await;
+            if n > 0
+                && let Err(e) = steps.pause().await
+            {
+                return Some(Err(e));
             }
             if let Err(e) = self.modify_once(part, &mut *f).await {
                 return Some(Err(e));
@@ -483,13 +485,15 @@ impl Transport for HostTransport {
 }
 
 /// `Shell`: the time from the last answer, random bytes from the core's stream, the callbacks as
-/// notifications ([`SyncOp`]).
+/// notifications ([`SyncOp`]), `beforeMerge` as a request.
 #[derive(Debug)]
 pub struct HostShell {
     /// The bridge.
     pub bridge: Rc<Bridge>,
     /// The core's random stream.
     pub random: RefCell<Stream>,
+    /// Whether to ask [`SyncOp::BeforeMerge`] (the shell opened the engine with it).
+    pub before_merge: bool,
 }
 
 impl Shell for HostShell {
@@ -530,12 +534,22 @@ impl Shell for HostShell {
         }));
     }
     /// Here, as the default: the jobs hold keys, which mustn't reach a request.
-    async fn open_records(&self, jobs: Vec<OpenJob>) -> Vec<OpenResult> {
-        ensydo_kernel::sync::open::open_records(&jobs, self.wall())
+    async fn open_records(&self, jobs: Vec<OpenJob>) -> Result<Vec<OpenResult>, ShellError> {
+        Ok(ensydo_kernel::sync::open::open_records(&jobs, self.wall()))
     }
-    /// Nothing to wait for yet: the shell's `beforeMerge` (the app busy drawing) becomes a
-    /// request once a shell needs it.
-    async fn before_merge(&self, _: i64) {}
+    /// [`SyncOp::BeforeMerge`], when the shell asked for it at open: the merge waits for its
+    /// answer, and a failure fails the sync. The answer's time ends the wait (`heldMs`).
+    async fn before_merge(&self, held_ms: i64) -> Result<(), ShellError> {
+        if !self.before_merge {
+            return Ok(());
+        }
+        let op = Effect::Sync(SyncOp::BeforeMerge { held_ms });
+        match self.bridge.ask(op, Expects::Done).await {
+            Answer::Done => Ok(()),
+            Answer::Failed { message } => Err(ShellError(message)),
+            _ => Err(ShellError("the wrong kind of answer".to_owned())),
+        }
+    }
     /// The other tasks get a turn.
     async fn pause_for_page(&self) {
         yield_now().await;

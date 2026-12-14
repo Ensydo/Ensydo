@@ -342,13 +342,29 @@ spike replaying exactly. The executor didn't fight the async code: the engine's 
   it reaches the trace as a request; meta needs the same care as keys before traces leave a
   developer's machine. An `Open` that fails is final for that core (the secrets were taken):
   the shell makes a new core.
-- **Not in the spike:** files, `rejoin_moved` (it warns and returns), `before_merge` (no pause),
-  unlocking after `Open`, and the 404 of `forget`.
+- **Not in the spike:** files, `rejoin_moved` (it warns and returns), unlocking after `Open`,
+  and the 404 of `forget`.
+
+### Pull and receive
+
+The pull path runs through the same host (bqs4vblc): a `Sync` pulls, opens what came in the core
+(`open_records` stays there: its jobs hold keys), merges it through the store's requests and
+tells `Received`. The shell's `beforeMerge` is a request with an id, `SyncOp::BeforeMerge
+{ heldMs }`, asked only when `Open` said `beforeMerge: true`: before the merge reads what's
+stored and between the steps of a big page, answered `done` once the app is ready, or `failed`.
+The time the merge waited (`heldMs`) comes from the times the answers carried.
+
+The kernel's `Shell` hooks the engine awaits (`open_records`, `before_merge`) return a
+`ShellError`, and the engine's call fails with it (`EngineError::Shell`), as a throwing hook
+fails TS's: nothing of that merge (or step; the steps before stay) is written, and the cursor
+doesn't move. `Steps::pause` can fail for the same reason. `tests/sync.rs` shows the waits, the
+held time, both failures and a trace of it replaying.
 
 ## What isn't decided here
 
-- **The sync engine:** (b), decided by the orchestrator 2026-12-13; the spike holds (above). The
-  other paths (pull, files, moved records) and the shells' side are their own tasks.
+- **The sync engine:** (b), decided by the orchestrator 2026-12-13; the spike holds (above), and
+  pull and receive run on it. The other paths (files, moved records) and the shells' side are
+  their own tasks.
 - **The HLC** moves into the core with the sync engine. Until then the shell passes the stamp,
   and saving the clock (`saveClock`) stays with the shell's engine that made it.
 - **Starting up**: keys, device and lock state come in through an event of their own with the

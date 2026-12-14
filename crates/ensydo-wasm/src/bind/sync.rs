@@ -21,7 +21,7 @@ use ensydo_kernel::merge::{MergeError, Obj};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{self as eng, EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::open::{OpenJob, OpenResult};
-use ensydo_kernel::sync::shell::{Received, Shell, SyncStatus};
+use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
 };
@@ -77,6 +77,15 @@ impl Thrown {
         self.keep_as(message_of(&e), e)
     }
 
+    /// The newest value kept under `message`, left kept.
+    fn peek(&self, message: &str) -> Option<JsValue> {
+        let list = self.0.borrow();
+        list.iter()
+            .rev()
+            .find(|(m, _)| m == message)
+            .map(|(_, e)| e.clone())
+    }
+
     /// The newest value kept under `message`.
     fn take(&self, message: &str) -> Option<JsValue> {
         let mut list = self.0.borrow_mut();
@@ -121,7 +130,7 @@ fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
             error_with("NewerDataError", &JsValue::from(schema), &message)
         }
         EngineError::Storage(s) => thrown.take(&s.0).unwrap_or_else(|| plain(&s.0)),
-        EngineError::Transport(_) | EngineError::Other(_) => {
+        EngineError::Transport(_) | EngineError::Shell(_) | EngineError::Other(_) => {
             thrown.take(&message).unwrap_or_else(|| plain(&message))
         }
         // TS reads `MERGE_STRATEGIES[type]` of an unknown type: a TypeError there.
@@ -335,33 +344,35 @@ impl JsStorage {
         let ids = string_array(ids);
         let answer = match steps {
             None => match call(&self.obj, name, &[&ids, each.as_js_value()]) {
-                Ok(p) => resolve(p).await,
-                Err(e) => Err(e),
+                Ok(p) => resolve(p).await.map_err(Stopped::Threw),
+                Err(e) => Err(Stopped::Threw(e)),
             },
             Some(steps) => self.in_steps(name, &ids, each.as_js_value(), steps).await,
         };
         drop(each);
         match answer {
             Ok(_) => Ok(()),
-            Err(e) if e == abort => Err(StorageError::aborted()),
-            Err(e) => Err(self.failed(e)),
+            Err(Stopped::Threw(e)) if e == abort => Err(StorageError::aborted()),
+            Err(Stopped::Threw(e)) => Err(self.failed(e)),
+            Err(Stopped::Paused(e)) => Err(e),
         }
     }
 
     /// `modifyInSteps(ids, fn, pause)`: each `pause()` the storage calls runs the kernel's
-    /// `Steps::pause` before its Promise resolves.
+    /// `Steps::pause` before its Promise resolves. A pause that fails rejects it (the storage
+    /// stops there), and the storage's call ends with the pause's error.
     async fn in_steps(
         &self,
         name: &str,
         ids: &JsValue,
         each: &JsValue,
         steps: &mut dyn PauseSteps,
-    ) -> Result<JsValue, JsValue> {
-        let asked: RefCell<Option<js_sys::Function>> = RefCell::new(None);
+    ) -> Result<JsValue, Stopped> {
+        let asked: RefCell<Option<(js_sys::Function, js_sys::Function)>> = RefCell::new(None);
         let waker: RefCell<Option<Waker>> = RefCell::new(None);
         let mut pause = || -> JsValue {
             let mut done = None;
-            let p = js_sys::Promise::new(&mut |res, _| done = Some(res));
+            let p = js_sys::Promise::new(&mut |res, rej| done = Some((res, rej)));
             *asked.borrow_mut() = done;
             if let Some(w) = waker.borrow_mut().take() {
                 w.wake();
@@ -369,7 +380,8 @@ impl JsStorage {
             p.into()
         };
         let pause = Closure::<dyn FnMut() -> JsValue>::borrow_mut(&mut pause);
-        let p = call(&self.obj, name, &[ids, each, pause.as_js_value()])?;
+        let p = call(&self.obj, name, &[ids, each, pause.as_js_value()]).map_err(Stopped::Threw)?;
+        let mut paused: Option<StorageError> = None;
         let mut done = Box::pin(wasm_bindgen_futures::JsFuture::from(
             js_sys::Promise::resolve(&p),
         ));
@@ -388,23 +400,42 @@ impl JsStorage {
             })
             .await;
             match next {
-                Ok(r) => return r,
-                Err(res) => {
-                    steps.pause_dyn().await;
-                    let _ = res.call0(&JsValue::UNDEFINED);
+                Ok(r) => {
+                    return match paused {
+                        Some(e) => Err(Stopped::Paused(e)),
+                        None => r.map_err(Stopped::Threw),
+                    };
                 }
+                Err((res, rej)) => match steps.pause_dyn().await {
+                    Ok(()) => drop(res.call0(&JsValue::UNDEFINED)),
+                    // Rejected with what the hook threw, as TS's pause is. A storage that
+                    // catches it and goes on still ends with the pause's error here (TS would
+                    // go on writing): the engine fails the merge either way.
+                    Err(e) => {
+                        let thrown = self.thrown.peek(&e.0).unwrap_or_else(|| plain(&e.0));
+                        let _ = rej.call1(&JsValue::UNDEFINED, &thrown);
+                        paused = Some(e);
+                    }
+                },
             }
         }
     }
 }
 
+/// How a storage call ended early: the storage threw, or a step's pause failed (the engine's
+/// `beforeMerge`, whose own error the kernel keeps).
+enum Stopped {
+    Threw(JsValue),
+    Paused(StorageError),
+}
+
 /// [`Steps`] as a trait object (its `pause` is generic).
 trait PauseSteps {
-    fn pause_dyn(&mut self) -> Pin<Box<dyn Future<Output = ()> + '_>>;
+    fn pause_dyn(&mut self) -> Pin<Box<dyn Future<Output = Result<(), StorageError>> + '_>>;
 }
 
 impl<S: Steps> PauseSteps for S {
-    fn pause_dyn(&mut self) -> Pin<Box<dyn Future<Output = ()> + '_>> {
+    fn pause_dyn(&mut self) -> Pin<Box<dyn Future<Output = Result<(), StorageError>> + '_>> {
         Box::pin(self.pause())
     }
 }
@@ -912,9 +943,9 @@ impl Shell for JsShell {
         console_warn(&message.into(), None);
     }
 
-    async fn open_records(&self, jobs: Vec<OpenJob>) -> Vec<OpenResult> {
+    async fn open_records(&self, jobs: Vec<OpenJob>) -> Result<Vec<OpenResult>, ShellError> {
         let Some(f) = &self.open_records else {
-            return ensydo_kernel::sync::open::open_records(&jobs, self.wall());
+            return Ok(ensydo_kernel::sync::open::open_records(&jobs, self.wall()));
         };
         let opened = async {
             let list = jobs
@@ -927,22 +958,21 @@ impl Shell for JsShell {
                 .map(|r| open_result_in(&r))
                 .collect::<Result<Vec<_>, JsValue>>()
         };
-        // Kernel gap: a throwing `openRecords` fails TS's sync; here its records stay unopened.
-        opened.await.unwrap_or_else(|e| {
-            console_warn(&"openRecords failed".into(), Some(&e));
-            Vec::new()
-        })
+        // What it threw fails the sync, and reaches its caller as itself.
+        opened.await.map_err(|e| ShellError(self.thrown.keep(e)))
     }
 
-    async fn before_merge(&self, held_ms: i64) {
+    async fn before_merge(&self, held_ms: i64) -> Result<(), ShellError> {
         let Some(f) = &self.before_merge else {
-            return;
+            return Ok(());
         };
         #[expect(clippy::cast_precision_loss, reason = "ms of waiting, far below 2^53")]
         let held = JsValue::from(held_ms as f64);
-        if let Ok(p) = f.call1(&JsValue::UNDEFINED, &held) {
-            let _ = resolve(p).await;
-        }
+        let done = match f.call1(&JsValue::UNDEFINED, &held) {
+            Ok(p) => resolve(p).await,
+            Err(e) => Err(e),
+        };
+        done.map(drop).map_err(|e| ShellError(self.thrown.keep(e)))
     }
 
     async fn pause_for_page(&self) {
