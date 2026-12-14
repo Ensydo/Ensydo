@@ -13,6 +13,7 @@ use crate::http::{Api, AppRef, BuildError};
 mod auth;
 mod changes;
 mod checks;
+mod keys;
 mod links;
 mod me;
 pub mod schema;
@@ -40,6 +41,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         .route("POST /api/auth/logout", auth::logout)?
         .route("GET /api/me", me::me)
         .and_then(sharing_routes)
+        .and_then(keys::routes)
 }
 
 /// routes/sharing.ts and routes/links.ts (task FTZSgj7r).
