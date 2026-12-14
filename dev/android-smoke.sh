@@ -130,6 +130,10 @@ boot() {
   # the phone's localhost (a secure context).
   adb -s $SERIAL shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
   adb -s $SERIAL shell am set-debug-app --persistent "$BROWSER" >/dev/null
+  # No crash or "isn't responding" dialogs: on a slow emulator one could come up over the browser
+  # and take its window's focus, and no keyboard came for a field the page had focused (zm7bSIdc).
+  adb -s $SERIAL shell settings put global hide_error_dialogs 1
+  adb -s $SERIAL shell settings put secure anr_show_background 0
   t0=$SECONDS
   out=$(adb -s $SERIAL emu avd snapshot save ready 2>&1 | tr -d '\r')
   if [[ $out == *OK* ]]; then

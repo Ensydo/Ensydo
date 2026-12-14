@@ -241,7 +241,15 @@ async function tapUntilKeyboard(
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
-    if (!asked) noShowSeen(WEBVIEW ? 'webview' : 'browser');
+    if (!asked) {
+      noShowSeen(WEBVIEW ? 'webview' : 'browser');
+      // (A system dialog over the browser, if that's what took the focus: closed.)
+      try {
+        adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
+      } catch (e) {
+        console.log(`couldn't close the system dialogs: ${String(e)}`);
+      }
+    }
     // (The card's close and the page's resize played out first: + tapped while they still
     // played opened no card twice, its title never had the focus.)
     await stage.settled();
