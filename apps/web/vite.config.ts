@@ -54,6 +54,21 @@ async function rustCore() {
 }
 const rustPlugins = await rustCore();
 
+/**
+ * The workers' bundles name the WASM as the app's does (Kit: `<appDir>/immutable/assets/
+ * [name].[hash]`, not `workers/assets/[name]-[hash]`), so the same bytes get the same URL and the
+ * browser downloads them once for the main thread and every worker.
+ */
+const oneWasm = (): PluginOption => ({
+  name: 'ensydo-one-wasm',
+  outputOptions(output) {
+    const names = output.assetFileNames;
+    if (typeof names !== 'string' || !names.includes('/workers/assets/')) return;
+    const app = names.replace('/workers/assets/[name]-[hash]', '/assets/[name].[hash]');
+    output.assetFileNames = (asset) => (asset.names.includes('ensydo_wasm_bg.wasm') ? app : names);
+  },
+});
+
 const apiTarget = process.env.API_URL ?? 'http://127.0.0.1:8787';
 
 const devServer = {
@@ -119,7 +134,9 @@ export default defineConfig({
     }),
   ],
   // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
-  ...(rustPlugins.length ? { worker: { format: 'es' as const, plugins: () => [rustCore()] } } : {}),
+  ...(rustPlugins.length
+    ? { worker: { format: 'es' as const, plugins: () => [rustCore(), oneWasm()] } }
+    : {}),
   // The browsers Tailwind 4 needs anyway. With Vite's older default (Firefox before :has()),
   // lightningcss wrapped every selector list holding a :has() in :is(), which Chrome tries on
   // every element it restyles (A1iihzSy).
