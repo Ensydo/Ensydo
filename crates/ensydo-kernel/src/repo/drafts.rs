@@ -1,0 +1,964 @@
+//! Port of `packages/core/src/repo/drafts.ts` (W1W0v2AG): what this device changed in a task
+//! that has nowhere to go any more, kept by the engine ([`Rescued`]), shown as drafts until the
+//! user restores one or lets it go. A comment left behind in another list than the one a
+//! draft is restored to would move with `repo/moved.ts` `moveComment`, which isn't ported: that
+//! case fails. Tests: `sync/engine.test.ts` on the shim.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
+use std::pin::Pin;
+
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+use super::comments::{CommentValues, create_comment};
+use super::items::{MAX_FORMER_IDS, create_item};
+use super::write::update_fields;
+use super::{Result, fail, fields_of, str_field, truthy, type_of};
+use crate::hlc::parse_hlc;
+use crate::js::{cmp_utf16, num_value, number_to_string, to_number};
+use crate::merge::{MERGE_STRATEGIES, Obj, Strategy};
+use crate::sync::engine::{Rescued, SyncEngine};
+use crate::sync::shell::Shell;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_types::protocol::SpaceRole;
+
+/// `DATES`: the fields a draft's row calls "dates".
+const DATES: [&str; 10] = [
+    "start",
+    "deadline",
+    "repeat",
+    "repeatEnd",
+    "reminders",
+    "deadlineReminders",
+    "someday",
+    "evening",
+    "duration",
+    "snoozedUntil",
+];
+
+/// `ms`: an HLC timestamp's wall time, 0 when it isn't one.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "an HLC wall time in ms, below 2^53 as in JS"
+)]
+fn ms(hlc: &str) -> f64 {
+    parse_hlc(hlc).map_or(0.0, |p| p.wall as f64)
+}
+
+/// JS `a > b` of two strings.
+fn gt(a: &str, b: &str) -> bool {
+    cmp_utf16(a, b).is_gt()
+}
+
+/// `newest`: the newest time of an entry (a checklist line, an attachment); `None` where it has
+/// no `t` (JS's `undefined`, which compares false with everything).
+fn newest(e: &Value) -> Option<String> {
+    let mut best = e.get("t").and_then(Value::as_str).map(str::to_owned);
+    if let Some(Value::Object(ts)) = e.get("ts") {
+        for v in ts.values() {
+            if let (Some(b), Some(a)) = (v.as_str(), best.as_deref())
+                && gt(b, a)
+            {
+                best = Some(b.to_owned());
+            }
+        }
+    }
+    best
+}
+
+/// `MERGE_STRATEGIES[type][name] === 'entries'`
+fn is_entries(kind: &str, name: &str) -> bool {
+    MERGE_STRATEGIES
+        .iter()
+        .find(|(t, _)| *t == kind)
+        .and_then(|(_, s)| s.iter().find(|(n, _)| *n == name))
+        .is_some_and(|(_, s)| *s == Strategy::Entries)
+}
+
+/// JS `String(x ?? '')`.
+fn js_string(v: Option<&Value>) -> String {
+    match v {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(b)) => b.to_string(),
+        Some(Value::Number(n)) => number_to_string(n.as_f64().unwrap_or(f64::NAN)),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|x| match x {
+                Value::Null => String::new(),
+                other => js_string(Some(other)),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Some(Value::Object(_)) => "[object Object]".to_owned(),
+    }
+}
+
+/// `s.trim() === ''`: JS's whitespace is Unicode's (without U+0085) and the BOM.
+fn blank(s: &str) -> bool {
+    s.chars()
+        .all(|c| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+}
+
+/// One thing changed here, as a draft's row tells it (`DraftChange`), as JSON.
+type Change = Value;
+
+/// `changesOf`: a kept record's own changes since its last synced version, and when the newest
+/// was made (an HLC timestamp, '' for none).
+fn changes_of(kept: &Rescued) -> (Vec<Change>, String) {
+    let p = &kept.payload;
+    let kind = type_of(p);
+    let was = kept.synced.as_ref().filter(|s| type_of(s) == kind);
+    let since = was
+        .and_then(|w| w.get("t"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let f = fields_of(p);
+    let empty = Obj::new();
+    let before = was.map_or(&empty, |w| fields_of(w));
+    let s_t = p.get("t").and_then(Value::as_str).unwrap_or("");
+    let ts = p.get("ts").and_then(Value::as_object);
+    let mut at = String::new();
+    let mut changed: Vec<&str> = Vec::new();
+    let mut entries: BTreeMap<&str, u32> = BTreeMap::new();
+    if !kept.context.unwrap_or(false) {
+        for (name, value) in f {
+            if is_entries(kind, name) {
+                let mut n = 0;
+                if let Value::Object(es) = value {
+                    for e in es.values() {
+                        let t = newest(e);
+                        // `t <= since`: an undefined `t` never is (nor `> at`).
+                        if let Some(t) = &t
+                            && !gt(t, since)
+                        {
+                            continue;
+                        }
+                        n += 1;
+                        if let Some(t) = t
+                            && gt(&t, &at)
+                        {
+                            at = t;
+                        }
+                    }
+                }
+                if n > 0 {
+                    entries.insert(name, n);
+                }
+                continue;
+            }
+            let t = ts
+                .and_then(|ts| ts.get(name))
+                .and_then(Value::as_str)
+                .unwrap_or(s_t);
+            if !gt(t, since) {
+                continue;
+            }
+            if gt(t, &at) {
+                t.clone_into(&mut at);
+            }
+            changed.push(name);
+        }
+    }
+    let mut out: Vec<Change> = Vec::new();
+    let field = |name: &str| f.get(name).cloned();
+    let with = |what: &str, key: &str, v: Option<Value>| {
+        let mut o = Obj::new();
+        o.insert("what".into(), json!(what));
+        if let Some(v) = v {
+            o.insert(key.into(), v);
+        }
+        Value::Object(o)
+    };
+    let count = |what: &str, n: u32| json!({ "what": what, "count": n });
+    if kind == "comment" {
+        out.push(with("comment", "body", field("body")));
+        if let Some(n) = entries.get("attachments") {
+            out.push(count("files", *n));
+        }
+        return (out, at);
+    }
+    let has = |name: &str| changed.contains(&name);
+    if has("title") {
+        out.push(with("title", "title", field("title")));
+    }
+    if has("body") {
+        let old = js_string(before.get("body"));
+        let now = js_string(f.get("body"));
+        let mut pool: Vec<&str> = old.split('\n').collect();
+        let mut added: Vec<Value> = Vec::new();
+        for line in now.split('\n') {
+            if let Some(i) = pool.iter().position(|l| *l == line) {
+                pool.remove(i);
+            } else if !blank(line) {
+                added.push(json!(line));
+            }
+        }
+        let removed = pool.iter().filter(|l| !blank(l)).count();
+        out.push(json!({ "what": "body", "added": added, "removed": removed }));
+    }
+    if let Some(n) = entries.get("checklist") {
+        out.push(count("checklist", *n));
+    }
+    if let Some(n) = entries.get("attachments") {
+        out.push(count("files", *n));
+    }
+    if has("completedAt") {
+        let what = if truthy(f.get("completedAt")) {
+            "completed"
+        } else {
+            "reopened"
+        };
+        out.push(json!({ "what": what }));
+    }
+    if changed.iter().any(|n| DATES.contains(n)) {
+        out.push(json!({ "what": "dates" }));
+    }
+    if has("tags") {
+        out.push(json!({ "what": "tags" }));
+    }
+    if has("priority") {
+        out.push(json!({ "what": "priority" }));
+    }
+    // (Who completed it goes with completing it.)
+    let told = |n: &str| {
+        [
+            "title",
+            "body",
+            "completedAt",
+            "completedBy",
+            "cancelled",
+            "tags",
+            "priority",
+        ]
+        .contains(&n)
+            || DATES.contains(&n)
+    };
+    if changed.iter().any(|n| !told(n)) {
+        out.push(json!({ "what": "other" }));
+    }
+    (out, at)
+}
+
+/// `Draft`: a kept task (or a comment kept without its task) as History's Drafts tab shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Draft {
+    /// The kept task's ID, or a comment's when only that was kept.
+    pub id: String,
+    /// `item` or `comment`.
+    pub kind: String,
+    /// The list it was in.
+    pub space_id: String,
+    /// The task's title (`None`: the record has none; a comment's: '').
+    pub title: Option<Value>,
+    /// When this device kept it (ms).
+    pub at: f64,
+    /// When it was last changed here (ms), if known.
+    pub changed_at: Option<f64>,
+    /// What changed here, as `DraftChange` JSON objects.
+    pub changes: Vec<Value>,
+    /// The kept records that go with it.
+    pub with: Vec<String>,
+    /// Comments on it that are still here.
+    pub left: Vec<String>,
+    /// A comment's task, by ID (`None`: undefined).
+    pub item: Option<Value>,
+}
+
+impl Draft {
+    /// As TS builds the object (`item` only for a comment).
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let mut o = Obj::new();
+        o.insert("id".into(), json!(self.id));
+        o.insert("type".into(), json!(self.kind));
+        o.insert("spaceId".into(), json!(self.space_id));
+        if let Some(t) = &self.title {
+            o.insert("title".into(), t.clone());
+        }
+        o.insert("at".into(), num_value(self.at));
+        o.insert(
+            "changedAt".into(),
+            self.changed_at.map_or(Value::Null, num_value),
+        );
+        o.insert("changes".into(), Value::Array(self.changes.clone()));
+        o.insert("with".into(), json!(self.with));
+        o.insert("left".into(), json!(self.left));
+        if self.kind == "comment"
+            && let Some(item) = &self.item
+        {
+            o.insert("item".into(), item.clone());
+        }
+        Value::Object(o)
+    }
+}
+
+/// `drafts`: the drafts in what the engine kept, newest first: one per kept task with its kept
+/// comments and subtasks and the comments left on it in `records` (the local ones), and one per
+/// comment kept without its task.
+#[must_use]
+pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
+    // Changes from elsewhere on their way to a moved copy are no task of their own.
+    let kept: Vec<&Rescued> = rescued
+        .iter()
+        .filter(|k| !k.partial.unwrap_or(false))
+        .collect();
+    if kept.is_empty() {
+        return Vec::new();
+    }
+    let by_id: IndexMap<&str, &Rescued> = kept.iter().map(|k| (k.id.as_str(), *k)).collect();
+    let mut left: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for r in records {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        if type_of(p) != "comment" || truthy(fields_of(p).get("deletedAt")) {
+            continue;
+        }
+        let Some(on) = str_field(fields_of(p), "item").and_then(|i| by_id.get(i)) else {
+            continue;
+        };
+        if type_of(&on.payload) == "item" && on.space_id == r.space_id {
+            left.entry(on.id.as_str()).or_default().push(r.id.clone());
+        }
+    }
+    let parent_of = |k: &Rescued| -> Option<String> {
+        let p = &k.payload;
+        let id = match type_of(p) {
+            "item" => str_field(fields_of(p), "parent"),
+            "comment" => str_field(fields_of(p), "item"),
+            _ => None,
+        }?;
+        (!id.is_empty() && by_id.get(id).is_some_and(|k| type_of(&k.payload) == "item"))
+            .then(|| id.to_owned())
+    };
+    let mut under: IndexMap<String, Vec<&Rescued>> = IndexMap::new();
+    for k in &kept {
+        if let Some(parent) = parent_of(k) {
+            under.entry(parent).or_default().push(k);
+        }
+    }
+    let mut out: Vec<Draft> = Vec::new();
+    // Each draft's newest change here (HLC, so ordered even within a millisecond).
+    let mut newest_here: BTreeMap<String, String> = BTreeMap::new();
+    for k in &kept {
+        let kind = type_of(&k.payload);
+        if (kind != "item" && kind != "comment") || parent_of(k).is_some() {
+            continue;
+        }
+        // Everything below it (a loop of parents is cut where it closes).
+        let mut all: Vec<&Rescued> = Vec::new();
+        let mut seen: BTreeSet<&str> = BTreeSet::from([k.id.as_str()]);
+        let mut i = 0;
+        let mut next: Vec<&Rescued> = under.get(&k.id).cloned().unwrap_or_default();
+        loop {
+            for c in next {
+                if seen.insert(c.id.as_str()) {
+                    all.push(c);
+                }
+            }
+            let Some(c) = all.get(i) else {
+                break;
+            };
+            next = under.get(&c.id).cloned().unwrap_or_default();
+            i += 1;
+        }
+        let left_on: Vec<String> = std::iter::once(*k)
+            .chain(all.iter().copied())
+            .flat_map(|c| left.get(c.id.as_str()).cloned().unwrap_or_default())
+            .collect();
+        // Only a comment's task, and the comment let go: nothing of it was changed here.
+        if k.context.unwrap_or(false) && all.is_empty() && left_on.is_empty() {
+            continue;
+        }
+        let (own, mut at) = changes_of(k);
+        let mut comments = left_on.len();
+        let mut subtasks = 0_usize;
+        for c in &all {
+            let (_, t) = changes_of(c);
+            if gt(&t, &at) {
+                at = t;
+            }
+            if type_of(&c.payload) == "comment" {
+                comments += 1;
+            } else {
+                subtasks += 1;
+            }
+        }
+        let mut changes = own;
+        if subtasks > 0 {
+            changes.push(json!({ "what": "subtasks", "count": subtasks }));
+        }
+        if comments > 0 {
+            changes.push(json!({ "what": "comments", "count": comments }));
+        }
+        let changed_at = if at.is_empty() {
+            None
+        } else {
+            Some(ms(&at)).filter(|m| *m != 0.0)
+        };
+        newest_here.insert(k.id.clone(), at);
+        let f = fields_of(&k.payload);
+        out.push(Draft {
+            id: k.id.clone(),
+            kind: kind.to_owned(),
+            space_id: k.space_id.clone(),
+            title: if kind == "item" {
+                f.get("title").cloned()
+            } else {
+                Some(json!(""))
+            },
+            at: k.at,
+            changed_at,
+            changes,
+            with: all.iter().map(|c| c.id.clone()).collect(),
+            left: left_on,
+            item: if kind == "comment" {
+                f.get("item").cloned()
+            } else {
+                None
+            },
+        });
+    }
+    // Kept in the same sync: the one changed last first.
+    let changed = |d: &Draft| newest_here.get(&d.id).cloned().unwrap_or_default();
+    out.sort_by(|a, b| {
+        let by_at = b.at - a.at;
+        if by_at != 0.0 && !by_at.is_nan() {
+            return if by_at > 0.0 {
+                core::cmp::Ordering::Greater
+            } else {
+                core::cmp::Ordering::Less
+            };
+        }
+        let (ca, cb) = (changed(a), changed(b));
+        if ca == cb {
+            cmp_utf16(&a.id, &b.id)
+        } else if gt(&ca, &cb) {
+            core::cmp::Ordering::Less
+        } else {
+            core::cmp::Ordering::Greater
+        }
+    });
+    out
+}
+
+/// `draftFate`: what happened to a draft's task, from the history in its list's records:
+/// `{ how: 'moved', by, to? }` or `{ how: 'deleted', by }`. `kind`, `id`, `item` and `space_id`
+/// are the draft's.
+#[must_use]
+pub fn draft_fate(
+    records: &[LocalRecord],
+    kind: &str,
+    id: &str,
+    item: Option<&str>,
+    space_id: &str,
+) -> Value {
+    let id = if kind == "item" { Some(id) } else { item };
+    // (at, by, to)
+    let mut moved: Option<(f64, Option<Value>, Option<String>)> = None;
+    let mut deleted: Option<(f64, Option<Value>)> = None;
+    for r in records {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        if type_of(p) != "log" || r.space_id != space_id {
+            continue;
+        }
+        let Some(Value::Array(entries)) = p.get("entries") else {
+            continue;
+        };
+        for e in entries {
+            if e.get("item").and_then(Value::as_str) != id || truthy(e.get("on")) {
+                continue;
+            }
+            let at = to_number(e.get("at"));
+            let by = p.get("by").cloned();
+            match e.get("k").and_then(Value::as_str) {
+                Some("movedOut") if moved.as_ref().is_none_or(|m| at > m.0) => {
+                    let to = e.get("to").and_then(Value::as_str).map(str::to_owned);
+                    moved = Some((at, by, to));
+                }
+                Some("deleted") if deleted.as_ref().is_none_or(|d| at > d.0) => {
+                    deleted = Some((at, by));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut o = Obj::new();
+    if let Some((_, by, to)) = moved {
+        o.insert("how".into(), json!("moved"));
+        if let Some(by) = by {
+            o.insert("by".into(), by);
+        }
+        if let Some(to) = to.filter(|t| !t.is_empty()) {
+            o.insert("to".into(), json!(to));
+        }
+    } else {
+        o.insert("how".into(), json!("deleted"));
+        let by = deleted.and_then(|d| d.1).unwrap_or(Value::Null);
+        o.insert("by".into(), if by.is_null() { Value::Null } else { by });
+    }
+    Value::Object(o)
+}
+
+/// `copyFiles`: copies files over to the new record (`item` in space `to`); leaves out those the
+/// server no longer has (purged with their task), fails on other failures.
+async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    from: &str,
+    to: &str,
+    item: &str,
+    attachments: Option<&Value>,
+) -> Result<Obj> {
+    let mut out = Obj::new();
+    let Some(Value::Object(all)) = attachments else {
+        return Ok(out);
+    };
+    for (id, a) in all {
+        if truthy(a.get("fields").and_then(|f| f.get("deletedAt"))) {
+            continue;
+        }
+        let file = FileRef {
+            space: from.to_owned(),
+            id: id.clone(),
+        };
+        match engine.files()?.copy(&file, to, item, None).await {
+            Ok(()) => {
+                out.insert(id.clone(), a.clone());
+            }
+            Err(TransportError::Http { status: 404, .. }) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(out)
+}
+
+/// `live`: a list, section or task that's here and not in the trash.
+fn live(r: Option<&LocalRecord>, kind: &str, space_id: &str) -> bool {
+    r.is_some_and(|r| {
+        r.space_id == space_id
+            && r.payload.as_ref().is_some_and(|p| {
+                type_of(p) == kind
+                    && p.contains_key("fields")
+                    && !truthy(fields_of(p).get("deletedAt"))
+            })
+    })
+}
+
+/// `draftOf`: a draft as `drafts` makes it, with what's left of it in its list.
+async fn draft_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kept: &[Rescued],
+    id: &str,
+) -> Result<Option<Draft>> {
+    let Some(k) = kept.iter().find(|k| k.id == id) else {
+        return Ok(None);
+    };
+    let records = engine.storage.by_space(&k.space_id).await?;
+    Ok(drafts(kept, &records).into_iter().find(|d| d.id == id))
+}
+
+/// What [`restore_draft`] works with.
+struct Restore<'e, St: StorageAdapter, T: Transport, Sh: Shell> {
+    engine: &'e SyncEngine<St, T, Sh>,
+    kept: Vec<Rescued>,
+    draft: Draft,
+    left: IndexMap<String, Vec<LocalRecord>>,
+    there: bool,
+    space_id: String,
+    now: String,
+}
+
+type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + 'a>>;
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
+    /// `restoreItem`: a kept task again, under `parent`, with its comments and subtasks.
+    fn item<'a>(&'a self, k: &'a Rescued, parent: Option<String>) -> Boxed<'a, String> {
+        Box::pin(async move {
+            let engine = self.engine;
+            let f = fields_of(&k.payload);
+            let section = match str_field(f, "section") {
+                Some(s) if !s.is_empty() && self.there => {
+                    let r = engine.storage.get(s).await?;
+                    live(r.as_ref(), "section", &self.space_id).then(|| s.to_owned())
+                }
+                _ => None,
+            };
+            let mut values = f.clone();
+            values.insert("attachments".into(), json!({}));
+            values.insert("section".into(), section.map_or(Value::Null, Value::String));
+            values.insert("parent".into(), parent.map_or(Value::Null, Value::String));
+            values.insert("deletedAt".into(), Value::Null);
+            // Links to it go on working.
+            let mut former: Vec<Value> = match f.get("formerIds") {
+                Some(Value::Array(a)) => a.clone(),
+                _ => Vec::new(),
+            };
+            former.push(json!(k.id));
+            let skip = former.len().saturating_sub(MAX_FORMER_IDS);
+            values.insert(
+                "formerIds".into(),
+                Value::Array(former.into_iter().skip(skip).collect()),
+            );
+            if !self.there {
+                values.insert("assignee".into(), Value::Null);
+                values.insert("assignedBy".into(), Value::Null);
+            }
+            let copy = create_item(engine, &self.space_id, &values, None).await?;
+            let attachments = copy_files(
+                engine,
+                &k.space_id,
+                &self.space_id,
+                &copy,
+                f.get("attachments"),
+            )
+            .await?;
+            if !attachments.is_empty() {
+                let mut changes = Obj::new();
+                changes.insert("attachments".into(), Value::Object(attachments));
+                update_fields(engine, "item", &copy, changes).await?;
+            }
+            // Those left behind come along: under it in the same list.
+            for r in self.left.get(&k.id).into_iter().flatten() {
+                if r.space_id != self.space_id {
+                    return Err(fail(
+                        "restoring a draft's comment into another list needs repo/moved.ts \
+                         moveComment, which isn't ported (crates/ensydo-kernel)",
+                    ));
+                }
+                let mut changes = Obj::new();
+                changes.insert("item".into(), json!(copy));
+                update_fields(engine, "comment", &r.id, changes).await?;
+            }
+            for c in &self.kept {
+                let p = &c.payload;
+                let pf = fields_of(p);
+                if type_of(p) == "comment" && str_field(pf, "item") == Some(k.id.as_str()) {
+                    self.comment(c, &copy, &self.space_id).await?;
+                } else if type_of(p) == "item"
+                    && str_field(pf, "parent") == Some(k.id.as_str())
+                    && self.draft.with.contains(&c.id)
+                {
+                    self.item(c, Some(copy.clone())).await?;
+                }
+            }
+            Ok(copy)
+        })
+    }
+
+    /// `restoreComment`: a kept comment, again: a new one on task `on_id` (in `on_space`), with
+    /// its files where they can be copied.
+    async fn comment(&self, k: &Rescued, on_id: &str, on_space: &str) -> Result<()> {
+        let engine = self.engine;
+        let f = fields_of(&k.payload);
+        let values = CommentValues {
+            body: f.get("body").cloned(),
+            author: f.get("author").cloned(),
+            created_at: str_field(f, "createdAt").map(str::to_owned),
+            via: (str_field(f, "via") == Some("mcp")).then(|| json!("mcp")),
+            attachments: None,
+            id: None,
+        };
+        let id = create_comment(engine, on_id, values, &self.now).await?;
+        let attachments =
+            copy_files(engine, &k.space_id, on_space, &id, f.get("attachments")).await?;
+        let edited = f.get("editedAt").filter(|e| truthy(Some(e)));
+        if !attachments.is_empty() || edited.is_some() {
+            let mut changes = Obj::new();
+            if !attachments.is_empty() {
+                changes.insert("attachments".into(), Value::Object(attachments));
+            }
+            if let Some(e) = edited {
+                changes.insert("editedAt".into(), e.clone());
+            }
+            update_fields(engine, "comment", &id, changes).await?;
+        }
+        Ok(())
+    }
+}
+
+/// `restoreDraft`: makes a draft a task again (a new one): in the list it was in if that's still
+/// there and this user can write it, else in the Inbox (`inbox_id`), with the comments and
+/// subtasks kept with it. A comment kept on its own goes back on its task if that's still here,
+/// else on a task made for it. Then the draft is gone. `now`: the ISO time comments without one
+/// get. Returns the task's ID.
+///
+/// # Errors
+/// `No draft …`; the engine's; a file copy's other than a 404.
+pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    inbox_id: &str,
+    now: &str,
+) -> Result<String> {
+    let kept = engine.rescued().await?;
+    let Some(draft) = draft_of(engine, &kept, id).await? else {
+        return Err(fail(format!("No draft {id}")));
+    };
+    let mut left: IndexMap<String, Vec<LocalRecord>> = IndexMap::new();
+    for r in engine.storage.by_space(&draft.space_id).await? {
+        let Some(item) = r
+            .payload
+            .as_ref()
+            .filter(|p| type_of(p) == "comment" && draft.left.contains(&r.id))
+            .and_then(|p| str_field(fields_of(p), "item"))
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        left.entry(item).or_default().push(r);
+    }
+    let roles: BTreeMap<String, SpaceRole> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s.role))
+        .collect();
+    let viewer = |space: &str| roles.get(space) == Some(&SpaceRole::Viewer);
+    let list = engine.storage.get(&draft.space_id).await?;
+    let there = live(list.as_ref(), "list", &draft.space_id) && !viewer(&draft.space_id);
+    let space_id = if there {
+        draft.space_id.clone()
+    } else {
+        inbox_id.to_owned()
+    };
+    let Some(k) = kept.iter().find(|k| k.id == id).cloned() else {
+        return Err(fail(format!("No draft {id}")));
+    };
+    let forget: Vec<String> = std::iter::once(id.to_owned())
+        .chain(draft.with.iter().cloned())
+        .collect();
+    let item = draft.item.clone();
+    let kind = draft.kind.clone();
+    let restore = Restore {
+        engine,
+        kept,
+        draft,
+        left,
+        there,
+        space_id,
+        now: now.to_owned(),
+    };
+    let task = if kind == "item" {
+        let f = fields_of(&k.payload);
+        let parent = match str_field(f, "parent") {
+            Some(p) if !p.is_empty() && there => engine.storage.get(p).await?,
+            _ => None,
+        };
+        let parent = parent
+            .filter(|p| live(Some(p), "item", &restore.space_id))
+            .map(|p| p.id);
+        restore.item(&k, parent).await?
+    } else {
+        let on = match item.as_ref().and_then(Value::as_str) {
+            Some(i) => engine.storage.get(i).await?,
+            None => None,
+        };
+        match on.filter(|on| {
+            on.payload.as_ref().is_some_and(|p| type_of(p) == "item") && !viewer(&on.space_id)
+        }) {
+            Some(on) => {
+                restore.comment(&k, &on.id, &on.space_id).await?;
+                on.id
+            }
+            None => {
+                let values = json!({ "title": "", "order": "a0" });
+                let values = values.as_object().cloned().unwrap_or_default();
+                let task = create_item(engine, &restore.space_id, &values, None).await?;
+                restore.comment(&k, &task, &restore.space_id).await?;
+                task
+            }
+        }
+    };
+    engine.forget_rescued(&forget).await?;
+    Ok(task)
+}
+
+/// `letGoDraft`: lets a draft go, with what was kept along with it: gone from this device for
+/// good. Comments left on it are deleted for good everywhere.
+///
+/// # Errors
+/// The engine's.
+pub async fn let_go_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<()> {
+    let draft = draft_of(engine, &engine.rescued().await?, id).await?;
+    let mut forget = vec![id.to_owned()];
+    if let Some(d) = &draft {
+        forget.extend(d.with.iter().cloned());
+    }
+    engine.forget_rescued(&forget).await?;
+    if let Some(d) = draft.filter(|d| !d.left.is_empty()) {
+        engine.purge(&d.left, &[], &[]).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{blank, draft_fate, drafts};
+    use crate::merge::Obj;
+    use crate::sync::engine::Rescued;
+    use crate::sync::storage::LocalRecord;
+
+    fn obj(v: Value) -> Obj {
+        match v {
+            Value::Object(o) => o,
+            _ => panic!("not an object"),
+        }
+    }
+
+    fn kept(id: &str, payload: Value, synced: Option<Value>, at: f64) -> Rescued {
+        Rescued {
+            id: id.into(),
+            space_id: "l".into(),
+            key_id: "l:1".into(),
+            payload: obj(payload),
+            synced: synced.map(obj),
+            at,
+            context: None,
+            partial: None,
+            local: None,
+        }
+    }
+
+    fn record(id: &str, space: &str, payload: Value) -> LocalRecord {
+        LocalRecord {
+            id: id.into(),
+            space_id: space.into(),
+            key_id: "l:1".into(),
+            payload: Some(obj(payload)),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        }
+    }
+
+    // HLC timestamps: 9 digits of wall, 4 of counter, then the device.
+    const T1: &str = "0000000010000aa";
+    const T2: &str = "0000000020000aa";
+
+    #[test]
+    fn tells_what_changed_since_the_synced_version() {
+        let task = kept(
+            "t",
+            json!({ "type": "item", "t": T1, "ts": { "title": T2, "body": T2, "priority": T2, "start": T2, "color": T2 },
+                    "fields": { "title": "New", "body": "a\nb\nc", "priority": 2, "start": null, "color": "x", "order": "a0" } }),
+            Some(
+                json!({ "type": "item", "t": T1, "fields": { "title": "Old", "body": "a\nz\n " } }),
+            ),
+            5.0,
+        );
+        let comment = kept(
+            "c",
+            json!({ "type": "comment", "t": T2, "fields": { "item": "t", "body": "hi" } }),
+            None,
+            5.0,
+        );
+        let out = drafts(&[task, comment], &[]);
+        assert_eq!(out.len(), 1);
+        let d = out[0].to_json();
+        assert_eq!(d["id"], json!("t"));
+        assert_eq!(d["with"], json!(["c"]));
+        assert_eq!(
+            d["changes"],
+            json!([
+                { "what": "title", "title": "New" },
+                { "what": "body", "added": ["b", "c"], "removed": 1 },
+                { "what": "dates" },
+                { "what": "priority" },
+                { "what": "other" },
+                { "what": "comments", "count": 1 },
+            ])
+        );
+        assert!(d.get("item").is_none());
+    }
+
+    #[test]
+    fn newest_first_then_last_changed() {
+        let a = kept(
+            "a",
+            json!({ "type": "item", "t": T1, "fields": { "title": "A" } }),
+            None,
+            1.0,
+        );
+        let b = kept(
+            "b",
+            json!({ "type": "item", "t": T2, "fields": { "title": "B" } }),
+            None,
+            1.0,
+        );
+        let c = kept(
+            "c",
+            json!({ "type": "item", "t": T1, "fields": { "title": "C" } }),
+            None,
+            2.0,
+        );
+        let ids: Vec<String> = drafts(&[a, b, c], &[]).into_iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["c", "b", "a"]);
+    }
+
+    #[test]
+    fn partial_ones_and_a_lone_context_are_no_drafts() {
+        let mut p = kept(
+            "p",
+            json!({ "type": "item", "t": T1, "fields": {} }),
+            None,
+            1.0,
+        );
+        p.partial = Some(true);
+        let mut ctx = kept(
+            "x",
+            json!({ "type": "item", "t": T1, "fields": {} }),
+            None,
+            1.0,
+        );
+        ctx.context = Some(true);
+        assert!(drafts(&[p, ctx.clone()], &[]).is_empty());
+        // With a comment left on it here, it is one.
+        let left = record(
+            "lc",
+            "l",
+            json!({ "type": "comment", "t": T1, "fields": { "item": "x", "body": "b" } }),
+        );
+        let out = drafts(&[ctx], &[left]);
+        assert_eq!(out[0].left, ["lc"]);
+    }
+
+    #[test]
+    fn fate_reads_the_lists_log() {
+        let log = record(
+            "log",
+            "l",
+            json!({ "type": "log", "by": "u1", "entries": [
+                { "item": "t", "k": "movedOut", "at": 1, "to": "l2" },
+                { "item": "t", "k": "deleted", "at": 2 },
+                { "item": "t", "k": "movedOut", "at": 3, "on": true },
+            ] }),
+        );
+        assert_eq!(
+            draft_fate(std::slice::from_ref(&log), "item", "t", None, "l"),
+            json!({ "how": "moved", "by": "u1", "to": "l2" })
+        );
+        assert_eq!(
+            draft_fate(&[log], "item", "other", None, "l"),
+            json!({ "how": "deleted", "by": null })
+        );
+    }
+
+    #[test]
+    fn blank_as_js_trims() {
+        assert!(blank(" \t\u{a0}\u{2028}\u{feff}"));
+        assert!(!blank("\u{85}"));
+        assert!(!blank(" x "));
+    }
+}
