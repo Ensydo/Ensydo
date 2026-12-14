@@ -4,7 +4,7 @@
 //! ([`StorageOp`], answered with an [`Answer`]; `crates/docs/core-pattern.md`, "Storage effects")
 //! and has every method of `packages/core/src/sync/storage.ts` `StorageAdapter`, including the
 //! kernel's trait ([`StorageAdapter`]) for the engine. Android and later iOS reach it through
-//! `ensydo-core-uniffi`'s `Store`.
+//! `ensydo-core-uniffi`'s `SqliteStore`.
 //!
 //! A port of the CLI's `apps/cli/src/storage.ts` `SqliteStorage`: the same tables, columns and
 //! indexes, so its queries and their reasons carry over. Records are kept as JSON; `dirty` and
@@ -38,6 +38,8 @@ const SCHEMA: &str = "
   -- With WAL, a crash of the app loses nothing and the file can't corrupt at this level; only a
   -- power cut (or OS crash) may lose the last commits. Far fewer fsyncs.
   pragma synchronous = normal;
+  -- The schema's version, so a later change migrates the file instead of failing on it.
+  pragma user_version = 1;
   create table if not exists records (
     id text primary key,
     dirty integer not null,
@@ -137,6 +139,12 @@ impl SqliteStore {
         Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(failed)
     }
 
+    /// One transaction that only reads, for reads of several statements: another connection to
+    /// the file can't write between them.
+    fn read(&self) -> Result<Transaction<'_>> {
+        Transaction::new_unchecked(&self.db, TransactionBehavior::Deferred).map_err(failed)
+    }
+
     /// The records a query selects (`data, ciphertext`).
     fn records(&self, sql: &str, params: impl Params) -> Result<Vec<LocalRecord>> {
         let mut statement = self.db.prepare_cached(sql).map_err(failed)?;
@@ -168,6 +176,7 @@ impl SqliteStore {
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>> {
+        let _tx = self.read()?;
         ids.iter().map(|id| self.get(id)).collect()
     }
 
@@ -245,6 +254,7 @@ impl SqliteStore {
         let sql = format!(
             "{SELECT} where parent_id = ? and completed_at is not null and completed_at < ?"
         );
+        let _tx = self.read()?;
         let mut out = Vec::new();
         for parent in parents {
             out.extend(
@@ -263,6 +273,7 @@ impl SqliteStore {
     /// As [`SqliteStore::get`].
     pub fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>> {
         let sql = format!("{SELECT} where parent_id = ?1 or item_id = ?1");
+        let _tx = self.read()?;
         let mut out = Vec::new();
         for parent in parents {
             out.extend(self.records(&sql, [parent])?.into_iter().filter(|r| {
@@ -348,7 +359,9 @@ impl SqliteStore {
     }
 
     /// `modify`: reads, transforms and writes `ids` in one transaction. `f` returning `Ok(None)`
-    /// leaves a record as it is; `Err(Abort)` stores nothing and fails the call.
+    /// leaves a record as it is; `Err(Abort)` stores nothing and fails the call. What `f` returns
+    /// is stored under its own `id`, as the core's stores do (TS's under the id asked; they
+    /// differ only for a callback that changes the id, which none does).
     ///
     /// # Errors
     /// SQLite failed, or `f` aborted ([`StorageError::aborted`]).
