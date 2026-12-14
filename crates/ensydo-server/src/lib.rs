@@ -22,6 +22,7 @@ pub mod feed;
 pub mod feedback;
 pub mod fetch;
 pub mod files;
+pub mod google_auth;
 pub mod http;
 pub mod invitations;
 pub mod limits;

@@ -5,8 +5,10 @@
 //! for user-given addresses (`web_push`). The routes that store subscriptions and reminders are
 //! routes/push.rs.
 //!
-//! FCM wakes (wake.ts `fcmSender`, Google's OAuth with the service account) aren't ported yet:
-//! with FCM_SERVICE_ACCOUNT set, FCM devices are skipped and keep their subscription.
+//! FCM wakes (wake.ts `fcmSender`) go to Firebase's HTTP v1 API with an access token for the
+//! service account (`google_auth`), where FCM_SERVICE_ACCOUNT is set. A key that can't be read
+//! doesn't stop the server (TS fails at the first send): FCM devices are skipped and keep their
+//! subscription.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -96,6 +98,12 @@ pub enum PushError {
     /// The VAPID key couldn't be read.
     #[error("VAPID key: {0}")]
     Db(String),
+    /// FCM answered this status (wake.ts `FCM answered ${status}`).
+    #[error("FCM answered {0}")]
+    Fcm(u16),
+    /// No access token for FCM.
+    #[error("FCM sign-in: {0}")]
+    Auth(crate::google_auth::GoogleAuthError),
     /// The send took longer than the scheduler allows.
     #[error("timed out after {} ms", .0.as_millis())]
     Timeout(Duration),
@@ -106,7 +114,7 @@ impl PushError {
     #[must_use]
     pub fn status(&self) -> Option<u16> {
         match self {
-            Self::Status(status) => Some(*status),
+            Self::Status(status) | Self::Fcm(status) => Some(*status),
             _ => None,
         }
     }
@@ -177,7 +185,10 @@ impl Push {
     /// The system's CA certificates can't be read.
     pub fn new(config: &Config, pool: &Pool) -> Result<Self, String> {
         let web = WebPush::new(pool.clone(), &config.vapid_subject).map_err(|e| e.to_string())?;
-        let wake = wake::WakeSender::new(web.clone(), config.fcm.is_some());
+        let wake = wake::WakeSender::new(
+            web.clone(),
+            config.fcm.as_ref().map(wake::FcmSender::from_config),
+        );
         Ok(Self {
             waker: wake::Waker::new(pool.clone(), Some(Arc::new(wake)), wake::DEBOUNCE),
             web: Arc::new(web),

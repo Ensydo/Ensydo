@@ -391,6 +391,7 @@ checksum = "c20ddcb723ddbfd26159cd407e040dcfd3b07b1021a0d9548a8a63d3bdd47ddd"
 dependencies = [
  "cpubits",
  "ctutils",
+ "getrandom 0.4.4",
  "hybrid-array",
  "num-traits",
  "rand_core",
@@ -1945,6 +1946,7 @@ dependencies = [
  "rand_core",
  "sha2",
  "signature",
+ "spki",
  "zeroize",
 ]
 

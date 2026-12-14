@@ -59,5 +59,9 @@ fancy-regex.workspace = true
 # (telemetry.rs).
 ryu-js.workspace = true
 
+[dev-dependencies]
+# Test keys are generated from the OS's randomness (no key is committed).
+getrandom = { workspace = true, features = ["sys_rng"] }
+
 [lints]
 workspace = true
