@@ -40,6 +40,21 @@ const trace = [
     },
   }),
   JSON.stringify({ type: 'console', messageType: 'error', text: 'boom' }),
+  // An init script's, in a frame that may not read localStorage: the test's, not the app's.
+  JSON.stringify({
+    type: 'event',
+    method: 'pageError',
+    params: {
+      error: {
+        error: {
+          name: 'SecurityError',
+          message: "Failed to read the 'localStorage' property from 'Window'",
+          stack:
+            "SecurityError: Failed to read the 'localStorage' property from 'Window'\n    at <anonymous>:29:5\n    at <anonymous>:30:7",
+        },
+      },
+    },
+  }),
   'not json "console"',
 ].join('\n');
 
