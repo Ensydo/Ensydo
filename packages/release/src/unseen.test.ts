@@ -97,6 +97,13 @@ const sees = (check: string, path: string) => !UNSEEN[check]!.some((re) => re.te
  */
 const LAB_LIST = 'apps/web/src/lib/dev-labs.ts';
 
+/**
+ * The web's build on the Rust kernel (vite.config.ts, ENSYDO_CORE=rust): only that build loads the
+ * WASM shim, which the browser checks never run; the Rust e2e jobs see it (pr-gates.ts
+ * RUST_E2E_SEES).
+ */
+const RUST_CORE = { file: 'apps/web/vite.config.ts', path: 'crates/ensydo-wasm/shim/plugin.ts' };
+
 /** Where the browser checks' specs live: a `/dev/<lab>` they name is a lab they may open. */
 const SPEC_PLACES = /^apps\/web\/(e2e[^/]*\/|playwright[^/]*\.ts$)/;
 
@@ -121,7 +128,11 @@ describe('UNSEEN', () => {
       const bad: string[] = [];
       for (const file of code.filter((f) => sees(check, f)))
         for (const { spec, path } of dependencies(file))
-          if (!sees(check, path) && path !== LAB_LIST)
+          if (
+            !sees(check, path) &&
+            path !== LAB_LIST &&
+            !(file === RUST_CORE.file && path === RUST_CORE.path)
+          )
             bad.push(`${file} imports '${spec}' (${path})`);
       expect(bad, `add these to what ${check} sees (unseen.ts UNSEEN) or drop the import`).toEqual(
         [],
