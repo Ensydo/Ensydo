@@ -12,8 +12,8 @@
 #   on that image (PRs run only the affected specs), `site` takes the website's pictures with it
 #   and builds the website image. The images that passed are the ones published, with only
 #   ENSYDO_VERSION added to the app's config.
-# - `draft` once all of that is green: the GitHub release as a draft and its text (`ensydo-build:
-#   <n>` last: the server offers its APK to phones by it). Nobody sees a draft, and it has no tag.
+# - `draft` once all of that is green: the GitHub release as a draft and its text (release-notes.ts;
+#   `ensydo-build: <n>` at the end: the server offers its APK to phones by it). Nobody sees a draft, and it has no tag.
 #   `attach` puts the files below onto it; once every one is there, `tag`, then `images`
 #   (ghcr.io, public, for self-hosters), then `publish`, the run's last write: the draft published
 #   as the release and GitHub's latest; after it `extension-publish` (the rolling pre-release

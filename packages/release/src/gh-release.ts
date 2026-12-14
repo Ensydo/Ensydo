@@ -13,7 +13,7 @@
  *                              When the latest tag has no release (its run stopped between the
  *                              tag and publishing), that tag's commit and version again: a
  *                              version is never skipped. Outputs release, sha, version, tag, build.
- *   draft <sha> <tag>          the release as a draft, with its text (`ensydo-build: <n>` last:
+ *   draft <sha> <tag>          the release as a draft, with its text (`ensydo-build: <n>` at the end:
  *                              the server offers its APK to phones by it,
  *                              apps/server/src/releases.ts); nobody sees it until `publish`.
  *                              Deletes the drafts of runs that never published theirs
@@ -36,7 +36,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { bump, notes } from './conventional.ts';
+import { bump } from './conventional.ts';
+import { releaseNotes } from './release-notes.ts';
 import { Git } from './git.ts';
 import { GitHub, type GhRun } from './github.ts';
 import * as play from './play.ts';
@@ -293,29 +294,22 @@ export async function tag(ctx: GhCtx, sha: string, tagName: string): Promise<voi
   );
 }
 
-/** The release text: what's in it, how to install, the changes, and `ensydo-build: <n>` last. */
+/** The release text (release-notes.ts): how to get it, what changed, `ensydo-build: <n>` folded at the end. */
 export function releaseText(
   o: { git: Git; web: string; image: string; build: number },
   sha: string,
   tagName: string,
 ): string {
-  const v = tagName.replace(/^v/, '');
   const prev = o.git.tagBefore(sha);
-  return `ensydo ${v}, built from ${sha.slice(0, 7)}: the server image \`${o.image}:${v}\` (the image this release's e2e run tested), the Android app, the browser extensions, the desktop apps and the CLI.
-
-Android: install the APK (outside Google Play the app offers new ones in its account menu).
-
-Browser extension: ensydo-extension.zip (Chrome, Brave, Edge), ensydo-extension.xpi (Firefox, signed by Mozilla); see [apps/extension](${o.web}/tree/main/apps/extension). The rolling release \`extension\` always has the newest.
-
-Desktop: the Linux Flatpak and the Windows installer.
-
-CLI: ensydo.mjs, run with Node 24 (\`node ensydo.mjs help\`).
-
-## Changes since ${prev || 'the start'}
-
-${notes(o.git.commits(prev, sha))}
-
-ensydo-build: ${o.build}`;
+  return releaseNotes({
+    version: tagName.replace(/^v/, ''),
+    sha,
+    prev,
+    image: o.image,
+    web: o.web,
+    build: o.build,
+    commits: o.git.commits(prev, sha),
+  });
 }
 
 /**
@@ -329,7 +323,7 @@ export async function draft(ctx: GhCtx, sha: string, tagName: string, image: str
   if (await gh.release(tagName)) return log(`${tagName} is published already (a rerun)`);
   // Only the drafts this workflow made (its text ends in the build number), not one made by hand.
   const drafts = (await gh.drafts()).filter(
-    (r) => /^v\d/.test(r.tag_name) && /\nensydo-build: \d+$/.test(r.body),
+    (r) => /^v\d/.test(r.tag_name) && /^ensydo-build: \d+$/m.test(r.body),
   );
   const mine = drafts.find((r) => r.tag_name === tagName && r.target_commitish === sha);
   for (const d of drafts.filter((r) => r !== mine)) {

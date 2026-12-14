@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowed, bump, notes, parse, subjectOf, type Commit } from './conventional.ts';
+import { allowed, bump, parse, subjectOf, type Commit } from './conventional.ts';
 
 const c = (subject: string, body = ''): Commit => ({ subject, body });
 
@@ -58,34 +58,5 @@ describe('bump', () => {
 
   it('starts from 0.0.0 without a release', () => {
     expect(bump('', [c('feat: first')])).toBe('0.1.0');
-  });
-});
-
-describe('notes', () => {
-  it('groups by type, breaking first, old subjects as Changes, internal ones counted', () => {
-    const text = notes([
-      c('fix: a'),
-      c('test(e2e): b'),
-      c('feat(web): c (abc)'),
-      c('refactor: d', 'BREAKING CHANGE: e'),
-      c('perf(android)!: f'),
-      c('perf: g'),
-      c('Old style subject'),
-      c('Merge branch x'),
-    ]);
-    expect(text).toBe(
-      [
-        '### Breaking changes\n\n- d\n- **android:** f\n',
-        '### Features\n\n- **web:** c (abc)\n',
-        '### Fixes\n\n- a\n',
-        '### Performance\n\n- g\n',
-        '### Changes\n\n- Old style subject\n',
-        'And 2 internal change(s): tests, refactoring, tooling, docs.',
-      ].join('\n'),
-    );
-  });
-
-  it('is empty without commits', () => {
-    expect(notes([])).toBe('');
   });
 });

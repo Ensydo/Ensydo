@@ -420,9 +420,10 @@ describe('the release', () => {
     const rel = f.state.releases[0]!;
     expect(rel).toMatchObject({ draft: true, target_commitish: b, name: 'ensydo 0.2.0' });
     expect(rel.body).toMatch(/`ghcr\.io\/o\/r:0\.2\.0`/);
-    expect(rel.body).toMatch(/https:\/\/github\.com\/o\/r\/tree\/main\/apps\/extension/);
+    expect(rel.body).toMatch(/https:\/\/github\.com\/o\/r\/blob\/main\/deploy\/README\.md/);
     expect(rel.body).toMatch(/## Changes since v0.1.0\n\n[\s\S]*the new thing/);
-    expect(rel.body.split('\n').at(-1)).toBe('ensydo-build: 2');
+    expect(rel.body).toMatch(/^## Get Ensydo 0\.2\.0\n/);
+    expect(rel.body).toMatch(/\n\nensydo-build: 2\n\n<\/details>$/);
     // Not GitHub's "latest" before its files are there (S13 of the review before going public).
     expect(rel.make_latest).toBe('false');
     expect(f.state.refs['refs/tags/v0.2.0']).toBeUndefined();

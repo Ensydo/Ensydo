@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Release } from './common.ts';
 import * as play from './play.ts';
+import { releaseNotes } from './release-notes.ts';
 
 const BODY = `ensydo 0.653.0, built from f4c5e38: the server image \`forge.example/owner/ensydo:0.653.0\`, the Android app, the browser extensions and the CLI.
 
@@ -68,6 +69,37 @@ describe('trackFor', () => {
 });
 
 describe('playNotes', () => {
+  it("takes the changes users see from release-notes.ts's text, not the internal ones folded under them", () => {
+    const body = releaseNotes({
+      version: '1.1.0',
+      sha: 'abcdef0',
+      prev: 'v1.0.0',
+      image: 'ghcr.io/o/r',
+      web: 'https://github.com/o/r',
+      build: 7,
+      commits: [
+        { subject: 'feat(web): a thing (AbCd1234)', body: '' },
+        { subject: 'test: more tests', body: '' },
+        { subject: 'chore(android): bump gradle', body: '' },
+      ],
+    });
+    expect(play.playNotes(body, '1.1.0')).toBe('• A thing');
+    expect(
+      play.playNotes(
+        releaseNotes({
+          version: '0.1.0',
+          sha: 'a',
+          prev: '',
+          image: 'i',
+          web: 'w',
+          build: 1,
+          commits: [{ subject: 'fix: b', body: '' }],
+        }),
+        '0.1.0',
+      ),
+    ).toBe('• B');
+  });
+
   it('lists the changes users see, without scopes, task codes or markdown', () => {
     expect(play.playNotes(BODY, '0.653.0')).toBe(
       [
