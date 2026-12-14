@@ -1,18 +1,26 @@
 //! Port of `packages/core/src/repo.ts` and the core of `repo/`: local edits on top of the sync
 //! engine, every changed field with a fresh HLC timestamp. One module per TS module: [`write`]
 //! (`repo/write.ts`), [`lists`] (`repo/lists.ts`), [`items`] (`repo/items.ts`), [`complete`]
-//! (`repo/complete.ts`), and what those call of the rest: [`comments`] (`commentsOf`),
-//! [`trash`] (`purgeItems`). The other modules of `repo/` (attachments, drafts, habits,
-//! templates, comments' edits, marks, …) aren't ported yet.
+//! (`repo/complete.ts`), [`comments`], [`trash`], [`settings`], [`marks`], [`calendars`],
+//! [`filters`], [`shown`], [`subtask_sections`], and what those call of [`habits`]
+//! (`habitRecordsOf`). The other modules of `repo/` (attachments, drafts, habits, templates,
+//! moved) aren't ported yet.
 //!
 //! Tested by `packages/core/src/sync/engine.test.ts` and the repo's tests on the WASM shim.
 //! Payloads are JSON objects ([`Obj`]), as the engine keeps them; values a TS caller leaves
 //! `undefined` are simply absent.
 
+pub mod calendars;
 pub mod comments;
 pub mod complete;
+pub mod filters;
+pub mod habits;
 pub mod items;
 pub mod lists;
+pub mod marks;
+pub mod settings;
+pub mod shown;
+pub mod subtask_sections;
 pub mod trash;
 pub mod write;
 

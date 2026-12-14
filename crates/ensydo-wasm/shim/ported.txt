@@ -14,8 +14,10 @@ quickadd.property.test.ts
 quickadd.test.ts
 record-crypto.test.ts
 repeat.test.ts
+repo/subtask-sections.test.ts
 routines.test.ts
 short-id.test.ts
+shown.test.ts
 tags.test.ts
 task-tree.test.ts
 uuid.test.ts
