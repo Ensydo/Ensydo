@@ -2,13 +2,16 @@
 //! a server restore, and the file checks.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use ensydo_types::js::Record;
 use ensydo_types::protocol::{Purge, SpaceInfo, SpaceRole};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, meta};
+use super::{
+    EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, SyncRun, meta,
+};
 use crate::sync::shell::{Shell, SyncStatus};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, Transport};
@@ -111,26 +114,45 @@ pub(crate) fn parse_iso_ms(s: &str) -> Option<f64> {
         - offset * 60_000))
 }
 
+/// A sync run ending (`finally { this.running = undefined }`): no longer the running one, and
+/// the calls that joined it are let go.
+struct RunEnds<'a, St, T, Sh> {
+    engine: &'a SyncEngine<St, T, Sh>,
+    run: &'a Rc<SyncRun>,
+}
+
+impl<St, T, Sh> Drop for RunEnds<'_, St, T, Sh> {
+    fn drop(&mut self) {
+        self.engine.state.borrow_mut().running = None;
+        self.run.done.open();
+    }
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `sync`: pulls, then pushes until nothing is left. Calls during a sync fold into one
-    /// follow-up run.
-    ///
-    /// Divergence: TS hands a caller that comes in during a sync the running promise, so it gets
-    /// that run's error too. Here it waits for the lock and returns `Ok`: the running sync's
-    /// extra round (`again`) covers its call, and the error, if any, goes to the first caller.
+    /// follow-up run: they wait for the running one and get what it ended with, its error too
+    /// (TS hands them its `running` promise).
     ///
     /// # Errors
     /// [`EngineError::Locked`] without a master key, or what a pull or push fails with.
     pub async fn sync(&self) -> Result<()> {
-        if self.sync_lock.is_held() {
+        let joined = self.st().running.clone();
+        if let Some(run) = joined {
             self.st().again = true;
-            let _done = self.sync_lock.lock().await;
-            return Ok(());
+            run.done.wait().await;
+            return run.failed.borrow().clone().map_or(Ok(()), Err);
         }
         if self.locked() {
             return Err(EngineError::Locked);
         }
-        let _running = self.sync_lock.lock().await;
+        let run = Rc::new(SyncRun::default());
+        run.done.shut();
+        self.st().running = Some(run.clone());
+        // Done however it ends (dropped too): the calls that joined it go on.
+        let _ending = RunEnds {
+            engine: self,
+            run: &run,
+        };
         self.shell.on_status(SyncStatus::Syncing, None);
         match self.sync_rounds().await {
             Ok(()) => {
@@ -140,6 +162,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             Err(err) => {
                 self.shell
                     .on_status(SyncStatus::Error, Some(&err.to_string()));
+                *run.failed.borrow_mut() = Some(err.clone());
                 Err(err)
             }
         }

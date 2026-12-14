@@ -120,6 +120,21 @@ fn js_string(value: &JsValue) -> String {
 /// An engine error as what TS throws: the core's class, or the JS value a storage, transport or
 /// callback threw.
 pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
+    error_as_js(thrown, e, Thrown::take)
+}
+
+/// [`engine_error`], the value thrown left kept: what `sync` failed with goes to every call that
+/// joined its run too (TS's `running` promise rejects them all with the same value), after the
+/// first one has its answer.
+fn run_error(thrown: &Thrown, e: EngineError) -> JsValue {
+    error_as_js(thrown, e, Thrown::peek)
+}
+
+fn error_as_js(
+    thrown: &Thrown,
+    e: EngineError,
+    find: fn(&Thrown, &str) -> Option<JsValue>,
+) -> JsValue {
     let message = e.to_string();
     match e {
         EngineError::Locked => error_with("LockedError", &JsValue::UNDEFINED, &message),
@@ -129,9 +144,9 @@ pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
         EngineError::NewerData { schema } => {
             error_with("NewerDataError", &JsValue::from(schema), &message)
         }
-        EngineError::Storage(s) => thrown.take(&s.0).unwrap_or_else(|| plain(&s.0)),
+        EngineError::Storage(s) => find(thrown, &s.0).unwrap_or_else(|| plain(&s.0)),
         EngineError::Transport(_) | EngineError::Shell(_) | EngineError::Other(_) => {
-            thrown.take(&message).unwrap_or_else(|| plain(&message))
+            find(thrown, &message).unwrap_or_else(|| plain(&message))
         }
         // TS reads `MERGE_STRATEGIES[type]` of an unknown type: a TypeError there.
         EngineError::Merge(MergeError::UnknownType(_)) => js_sys::TypeError::new(&message).into(),
@@ -1748,13 +1763,14 @@ impl SyncEngineJs {
         })
     }
 
-    /// `sync()`: rejects with what failed it, which `onStatus('error', …)` got too.
+    /// `sync()`: rejects with what failed it, which `onStatus('error', …)` got too, and so do the
+    /// calls that came in during it.
     pub fn sync(&self) -> js_sys::Promise {
         run(&self.inner, |e| async move {
             match e.sync().await {
                 Ok(()) => Ok(JsValue::UNDEFINED),
                 Err(err) => {
-                    let js = fail(&e, err);
+                    let js = run_error(&e.shell.thrown, err);
                     if e.shell.status_error.replace(false) {
                         e.shell.status("error", Some(&js));
                     }

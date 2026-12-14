@@ -368,6 +368,33 @@ describe('SyncEngine', () => {
     }
   });
 
+  it('a sync called during one that fails gets its error, not a sync that went through', async () => {
+    // The app's sync loop reads a TypeError as offline (a first sync's "Can't reach the server"):
+    // a call that came in meanwhile and resolved instead read as synced.
+    const offline = new TypeError('Failed to fetch');
+    let fail!: () => void;
+    const failed = new Promise<void>((r) => (fail = r));
+    const inner = new FakeServer().transport();
+    const transport: Transport = {
+      ...inner,
+      pull: async () => {
+        await failed;
+        throw offline;
+      },
+    };
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport,
+      userId,
+      masterKey: await generateKey(),
+    });
+    const first = engine.sync();
+    const joined = engine.sync();
+    fail();
+    await expect(first).rejects.toBe(offline);
+    await expect(joined).rejects.toBe(offline);
+  });
+
   it('the identity generation never goes down, and a fresh device starts at this build’s', async () => {
     const server = new FakeServer();
     let identity: number | undefined;
