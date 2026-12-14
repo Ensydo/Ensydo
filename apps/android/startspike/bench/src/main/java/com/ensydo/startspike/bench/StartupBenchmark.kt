@@ -59,7 +59,9 @@ class StartupBenchmark(private val mode: String, private val compilation: String
         @JvmStatic
         @Parameterized.Parameters(name = "{0}-{1}")
         fun params(): List<Array<String>> {
-            val modes = args.getString("modes")?.split(",") ?: listOf("none", "load", "list500", "jni500", "all", "snapshot")
+            // Not `all` by default: Macrobenchmark finds no frame after its late reportFullyDrawn on
+            // the emulator (IllegalStateException), so its times come from a run with -e modes all.
+            val modes = args.getString("modes")?.split(",") ?: listOf("none", "load", "list500", "jni500", "snapshot")
             return modes.flatMap { listOf(arrayOf(it, "none"), arrayOf(it, "full")) }
         }
     }
