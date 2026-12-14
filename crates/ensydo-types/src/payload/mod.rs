@@ -281,6 +281,29 @@ mod tests {
     }
 
     #[test]
+    fn habit_reminders_are_times_and_at_most_one_an_hour() {
+        let prefs = |times: &[String]| {
+            let times = serde_json::to_string(times).unwrap_or_default();
+            parse_payload(
+                &format!(
+                    r#"{{"type":"habitPrefs","schema":4,"t":"0mfxb1ib5000dev1","fields":{{"habit":"h","reminders":{times}}}}}"#
+                ),
+                NOW,
+            )
+        };
+        let hourly: Vec<String> = (0..24).map(|h| format!("{h:02}:00")).collect();
+        assert!(prefs(&hourly).is_ok());
+        // tCostquF: a 25th time is more than a routine takes.
+        let mut more = hourly.clone();
+        more.push("23:30".to_owned());
+        assert!(matches!(prefs(&more), Err(PayloadError::Invalid(_))));
+        assert!(matches!(
+            prefs(&["24:00".to_owned()]),
+            Err(PayloadError::Invalid(_))
+        ));
+    }
+
+    #[test]
     fn unknown_keys_outside_fields_are_dropped() {
         let p = parse_payload(
             r#"{"type":"section","schema":4,"t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a"},"z":1}"#,

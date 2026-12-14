@@ -3,7 +3,7 @@
 use ensydo_types::payload::{PAYLOAD_SCHEMA, PayloadError, parse_payload as parse};
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{error_with, json_in, json_out, object};
+use crate::convert::{error_with, json_in, json_out, vali_error};
 
 /// What TS's `UnsupportedSchemaError` is constructed with: the other schema version, or
 /// `type ${String(type)}` for a record type this version doesn't know.
@@ -31,17 +31,6 @@ fn unsupported_arg(raw: &JsValue) -> JsValue {
         JsValue::UNDEFINED
     };
     format!("type {}", String::from(js_sys::JsString::from(kind))).into()
-}
-
-/// valibot's `ValiError`, with one issue saying what didn't parse.
-fn vali_error(message: &str) -> JsValue {
-    let issue = object(&[
-        ("kind", "schema".into()),
-        ("type", "payload".into()),
-        ("message", message.into()),
-    ])
-    .unwrap_or_else(|_| message.into());
-    error_with("ValiError", &js_sys::Array::of1(&issue), message)
 }
 
 /// `parsePayload(raw)`: throws `UnsupportedSchemaError` for another schema version or an unknown

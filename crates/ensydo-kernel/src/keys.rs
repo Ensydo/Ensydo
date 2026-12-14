@@ -282,7 +282,8 @@ pub fn same_kdf(a: &KdfParams, b: &KdfParams) -> bool {
 }
 
 /// `KdfParamsSchema`'s bounds: 1–64 passes, 8 KiB – 1 GiB.
-fn kdf_in_schema(kdf: &KdfParams) -> bool {
+#[must_use]
+pub fn kdf_in_schema(kdf: &KdfParams) -> bool {
     (1..=64).contains(&kdf.opslimit) && (8192..=1024 * MIB).contains(&kdf.memlimit)
 }
 

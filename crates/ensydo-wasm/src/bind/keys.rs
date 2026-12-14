@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 
 use crate::convert::{
     bytes, from_js, get, int, key_error, object, opt_bytes, plain, promise, resolve, settled,
-    to_js, uint,
+    to_js, uint, vali_error,
 };
 use crate::host::HostRandom;
 
@@ -171,6 +171,20 @@ pub fn wrap_with_login_key(master_key: &[u8], wrap_key: &[u8], kdf: JsValue) -> 
     })())
 }
 
+/// `v.parse(KeyBlobSchema, blob)`: a blob that isn't one, or whose slot's Argon2 parameters are
+/// outside the schema's bounds, throws valibot's `ValiError` before Argon2 runs.
+fn parse_key_blob(value: JsValue) -> Result<KeyBlob, JsValue> {
+    let blob: KeyBlob = from_js(value).map_err(|_| vali_error("Invalid key blob"))?;
+    let kdf = match &blob.passphrase {
+        UnlockSlot::Passphrase(slot) => Some(&slot.kdf),
+        UnlockSlot::Login(slot) => slot.kdf.as_ref(),
+    };
+    if kdf.is_some_and(|kdf| !k::kdf_in_schema(kdf)) {
+        return Err(vali_error("Invalid key derivation parameters"));
+    }
+    Ok(blob)
+}
+
 /// `unwrapWithLoginKey`
 #[wasm_bindgen(js_name = "keys__unwrapWithLoginKey")]
 pub fn unwrap_with_login_key(
@@ -179,7 +193,7 @@ pub fn unwrap_with_login_key(
     old_wrap_key: &JsValue,
 ) -> js_sys::Promise {
     settled((|| {
-        let blob: KeyBlob = from_js(blob)?;
+        let blob = parse_key_blob(blob)?;
         let old = opt_bytes(old_wrap_key);
         let mk = k::unwrap_with_login_key(&blob, wrap_key, old.as_deref()).map_err(key_error)?;
         Ok(bytes(&mk))
@@ -198,7 +212,7 @@ pub fn uses_login_key(blob: &JsValue) -> Result<bool, JsValue> {
 #[wasm_bindgen(js_name = "keys__unwrapMasterKey")]
 pub fn unwrap_master_key(blob: JsValue, passphrase: &str) -> js_sys::Promise {
     settled((|| {
-        let blob: KeyBlob = from_js(blob)?;
+        let blob = parse_key_blob(blob)?;
         let mk = k::unwrap_master_key(&mut HostRandom, &blob, passphrase).map_err(key_error)?;
         Ok(bytes(&mk))
     })())
@@ -208,7 +222,7 @@ pub fn unwrap_master_key(blob: JsValue, passphrase: &str) -> js_sys::Promise {
 #[wasm_bindgen(js_name = "keys__openPassphraseSlot")]
 pub fn open_passphrase_slot(blob: JsValue, passphrase: &str) -> js_sys::Promise {
     settled((|| {
-        let blob: KeyBlob = from_js(blob)?;
+        let blob = parse_key_blob(blob)?;
         let (mk, relabeled) =
             k::open_passphrase_slot(&mut HostRandom, &blob, passphrase).map_err(key_error)?;
         let relabeled = match relabeled {

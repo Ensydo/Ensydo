@@ -341,8 +341,8 @@ pub struct SettingsFields {
     pub extra: Extra,
 }
 
-/// `/^([01]\d|2[0-3]):[0-5]\d$/`: a time of day, "00:00" to "23:59".
-fn is_hh_mm(s: &str) -> bool {
+/// `/^([01]\d|2[0-3]):[0-5]\d$/`: a time of day, "00:00" to "23:59" (valibot's `isoTime` too).
+pub(super) fn is_hh_mm(s: &str) -> bool {
     match s.as_bytes() {
         [h1, h2, b':', m1, m2] => {
             let hour = matches!(h1, b'0' | b'1') && h2.is_ascii_digit()
