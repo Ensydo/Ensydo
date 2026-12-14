@@ -26,7 +26,7 @@ use super::schema;
 use crate::auth::User;
 use crate::config::discovery_on;
 use crate::error::ApiError;
-use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
+use crate::http::{Api, AppRef, BuildError, Caller, DEFAULT_BODY_LIMIT, JsonBody, no_content};
 use crate::limits::SharedLimiter;
 use crate::mail::sharing::{
     InviteWhat, JoinWhat, send_invitation, send_share_join, send_share_notice,
@@ -689,6 +689,16 @@ pub(super) async fn decline(
     Ok(no_content())
 }
 
+/// A route's own `bodyLimit` (not `largeBody`): `defaultBodyLimit` still caps its body at
+/// `DEFAULT_BODY_LIMIT` first, before the session check, so a limit above that never takes.
+const fn plain(limit: usize) -> usize {
+    if limit < DEFAULT_BODY_LIMIT {
+        limit
+    } else {
+        DEFAULT_BODY_LIMIT
+    }
+}
+
 /// The sharing routes: routes/sharing.ts, routes/groups.ts, routes/view-links.ts and
 /// routes/links.ts (task FTZSgj7r).
 ///
@@ -734,8 +744,8 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
         .route("DELETE /api/links/:id", links::delete)?
         .route("GET /api/groups", groups::list)?
         .route_with_limit("POST /api/groups", 4096, groups::create)?
-        .route_with_limit("PUT /api/groups/:id/names", groups::NAMES_BODY_LIMIT, groups::rename)?
-        .route_with_limit("POST /api/groups/:id/invites", groups::INVITE_BODY_LIMIT, groups::invite)?
+        .route_with_limit("PUT /api/groups/:id/names", plain(groups::NAMES_BODY_LIMIT), groups::rename)?
+        .route_with_limit("POST /api/groups/:id/invites", plain(groups::INVITE_BODY_LIMIT), groups::invite)?
         .route("DELETE /api/groups/invites/:id", groups::drop_invite)?
         .route("POST /api/groups/invites/:id/accept", groups::accept_invite)?
         .route("DELETE /api/groups/:id/members/:user", groups::leave)?
@@ -743,12 +753,13 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
         .route("DELETE /api/groups/:id", groups::end)?
         .route_with_limit("POST /api/spaces/:id/groups", 1024, groups::link)?
         .route("DELETE /api/spaces/:id/groups/:group", groups::unlink_route)?
-        // Read-only links, but their files and event stream.
+        // Read-only links, but their files.
         .route("GET /api/spaces/:id/link", view_links::link_of)?
-        .route_with_limit("POST /api/spaces/:id/link", view_links::BODY_LIMIT, view_links::create)?
-        .route_with_limit("PUT /api/spaces/:id/link", view_links::BODY_LIMIT, view_links::update)?
+        .route_with_limit("POST /api/spaces/:id/link", plain(view_links::BODY_LIMIT), view_links::create)?
+        .route_with_limit("PUT /api/spaces/:id/link", plain(view_links::BODY_LIMIT), view_links::update)?
         .route("DELETE /api/spaces/:id/link", view_links::delete)?
-        .route("GET /api/view/:token", view_links::view)
+        .route("GET /api/view/:token", view_links::view)?
+        .route("GET /api/view/:token/events", view_links::events)
 }
 
 #[cfg(test)]

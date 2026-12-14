@@ -34,9 +34,9 @@ const MAX_PUSH_BODY: usize = MAX_PUSH_BYTES + MAX_PUSH_RECORDS * 1024;
 /// `largeBody(1024 * 1024)` of pull and forget.
 const PULL_BODY: usize = 1024 * 1024;
 /// app.ts `eventPingMs`: a keep-alive this often.
-const EVENT_PING: Duration = Duration::from_secs(25);
+pub(super) const EVENT_PING: Duration = Duration::from_secs(25);
 /// app.ts `streamCheckMs`: an open stream checks its session this often.
-const STREAM_CHECK: Duration = Duration::from_secs(5 * 60);
+pub(super) const STREAM_CHECK: Duration = Duration::from_secs(5 * 60);
 
 /// limits.ts `RateLimiter`: hits per key in a fixed window, in this process's memory.
 struct RateLimiter {
@@ -473,12 +473,12 @@ async fn forget(
 
 /// events.ts `reconnectMs`: random 1–15 s, so a server restart doesn't bring every open app back
 /// in the same second.
-fn reconnect_ms() -> u32 {
+pub(super) fn reconnect_ms() -> u32 {
     1_000 + crate::random::below(14_000)
 }
 
 /// One server-sent event as Hono's `writeSSE` writes it.
-fn sse(event: &str, retry: Option<u32>) -> Bytes {
+pub(super) fn sse(event: &str, retry: Option<u32>) -> Bytes {
     let retry = retry.map(|ms| format!("\nretry: {ms}")).unwrap_or_default();
     Bytes::from(format!("event: {event}\ndata: {retry}\n\n"))
 }

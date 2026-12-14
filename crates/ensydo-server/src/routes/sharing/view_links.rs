@@ -5,10 +5,13 @@
 //! writes nothing. Every link that doesn't work (unknown, turned off, expired, its list deleted or
 //! handed on) gets the same answer, so none tells why.
 //!
-//! Not here yet: `GET /view/:token/files/:id` (with the files routes) and
-//! `GET /view/:token/events` (with the change feed's event streams).
+//! Not here yet: `GET /view/:token/files/:id` (with the files routes).
+
+use std::convert::Infallible;
 
 use axum::Json;
+use axum::body::{Body, Bytes};
+use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use base64ct::{Base64, Encoding};
@@ -16,6 +19,7 @@ use http::request::Parts;
 use http::{HeaderValue, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use tokio::time::{Duration, Instant};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
@@ -23,10 +27,12 @@ use super::lists::{membership, refused};
 use super::pending::iso;
 use crate::auth::hash_token;
 use crate::error::ApiError;
+use crate::feed::{Subscription, viewer_key};
 use crate::http::{AppRef, Caller, JsonBody, no_content};
 use crate::limits::SharedLimiter;
 use crate::routes::changes::{notify, notify_viewers};
 use crate::routes::checks::{self, body_uuid, path_id, present};
+use crate::routes::sync::{EVENT_PING, STREAM_CHECK, reconnect_ms, sse};
 
 /// protocol.ts `MAX_VIEW_LINK_SEALED`
 const MAX_VIEW_LINK_SEALED: usize = 256 * 1024;
@@ -42,6 +48,12 @@ fn not_found() -> ApiError {
 }
 
 /// `ViewLinkTokenSchema`: 32 random bytes, base64url without padding.
+/// The token from the path. One that doesn't decode (not UTF-8) is no token: Hono keeps the raw
+/// text, which fails the shape check, so it's the same 404.
+fn path_token(token: Result<Path<String>, PathRejection>) -> Result<String, ApiError> {
+    token.map(|Path(t)| t).map_err(|_| not_found())
+}
+
 fn token_shape(value: &str) -> bool {
     value.len() == 43
         && value
@@ -412,9 +424,10 @@ fn js_bigint(n: f64) -> Option<i64> {
 pub(in crate::routes) async fn view(
     State(state): State<AppRef>,
     parts: Parts,
-    Path(token): Path<String>,
+    token: Result<Path<String>, PathRejection>,
     Query(query): Query<Vec<(String, String)>>,
 ) -> Result<Response, ApiError> {
+    let token = path_token(token)?;
     if !token_shape(&token) {
         return Err(not_found());
     }
@@ -424,24 +437,40 @@ pub(in crate::routes) async fn view(
         .unwrap_or_else(no_store))
 }
 
+/// `opened`: the link behind a token, counted against the client's attempts.
+enum Opened {
+    Link(Link),
+    /// Too many attempts (429), or no such link (404), with the no-store headers.
+    Refused(Response),
+}
+
+async fn opened(state: &AppRef, parts: &Parts, token: &str) -> Result<Opened, ApiError> {
+    let ip = state.client_ip(parts);
+    let views = SharedLimiter::new(state.counter.clone(), "view-link", 600, 10 * 60_000);
+    if !views.take(ip.as_deref().unwrap_or("unknown"), 1).await? {
+        return Ok(Opened::Refused(no_store(refused(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_attempts",
+        ))));
+    }
+    let db = state.pool.get().await?;
+    Ok(match find_link(&**db, token).await? {
+        Some(link) => Opened::Link(link),
+        None => Opened::Refused(no_store(not_found())),
+    })
+}
+
 async fn open_view(
     state: &AppRef,
     parts: &Parts,
     token: &str,
     query: &[(String, String)],
 ) -> Result<Response, ApiError> {
-    let ip = state.client_ip(parts);
-    let views = SharedLimiter::new(state.counter.clone(), "view-link", 600, 10 * 60_000);
-    if !views.take(ip.as_deref().unwrap_or("unknown"), 1).await? {
-        return Ok(no_store(refused(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too_many_attempts",
-        )));
-    }
-    let db = state.pool.get().await?;
-    let Some(link) = find_link(&**db, token).await? else {
-        return Ok(no_store(not_found()));
+    let link = match opened(state, parts, token).await? {
+        Opened::Link(link) => link,
+        Opened::Refused(res) => return Ok(res),
     };
+    let db = state.pool.get().await?;
     let first = |name: &str| {
         query
             .iter()
@@ -462,6 +491,114 @@ async fn open_view(
         .await?;
     }
     Ok(no_store(Json(view_page(&**db, &link, since).await?)))
+}
+
+/// GET /api/view/:token/events: `sync` whenever the list changes, until the link stops working.
+pub(in crate::routes) async fn events(
+    State(state): State<AppRef>,
+    parts: Parts,
+    token: Result<Path<String>, PathRejection>,
+) -> Result<Response, ApiError> {
+    let token = path_token(token)?;
+    if !token_shape(&token) {
+        return Err(not_found());
+    }
+    let link = match opened(&state, &parts, &token).await {
+        Ok(Opened::Link(link)) => link,
+        Ok(Opened::Refused(res)) => return Ok(res),
+        Err(err) => return Ok(no_store(err)),
+    };
+    let sub = state
+        .feed
+        .subscribe(&viewer_key(&link.space.to_string()), None);
+    // Spread over the interval, so streams opened together (after a deploy) don't check together.
+    let spread = Duration::from_millis(u64::from(crate::random::below(
+        u32::try_from(STREAM_CHECK.as_millis()).unwrap_or(u32::MAX),
+    )));
+    let now = Instant::now();
+    let stream = ViewStream {
+        started: false,
+        done: false,
+        state,
+        token,
+        sub,
+        pending: false,
+        checked: now.checked_sub(spread).unwrap_or(now),
+    };
+    let mut res = Response::new(Body::from_stream(futures_util::stream::unfold(
+        stream,
+        ViewStream::next,
+    )));
+    let headers = res.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream"),
+    );
+    headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
+    // app.ts turns streamSSE's `no-cache` into `no-store`.
+    Ok(no_store(res))
+}
+
+/// A read-only link's event stream.
+struct ViewStream {
+    started: bool,
+    /// The link stopped working: the last `sync` went out.
+    done: bool,
+    state: AppRef,
+    token: String,
+    sub: Subscription,
+    /// A change came in that the stream hasn't told yet.
+    pending: bool,
+    /// When the link was last checked.
+    checked: Instant,
+}
+
+impl ViewStream {
+    /// Whether the link still works (turned off, expired). A database that fails ends the
+    /// stream, as findLink's error does in TS: the page reconnects.
+    async fn link_live(&self) -> Option<bool> {
+        let db = self.state.pool.get().await.ok()?;
+        find_link(&**db, &self.token)
+            .await
+            .ok()
+            .map(|l| l.is_some())
+    }
+
+    /// The next chunk, or `None` when the stream ends.
+    async fn next(mut self) -> Option<(Result<Bytes, Infallible>, Self)> {
+        if self.done {
+            return None;
+        }
+        if !self.started {
+            self.started = true;
+            return Some((Ok(sse("ready", Some(reconnect_ms()))), self));
+        }
+        if self.sub.events.take().is_some() {
+            self.pending = true;
+        }
+        if !self.pending {
+            tokio::select! {
+                _ = self.sub.events.next() => self.pending = true,
+                () = tokio::time::sleep(EVENT_PING) => {}
+            }
+        }
+        // Turned off, expired: the page finds out by fetching. Checked on a change (a deleted
+        // link notifies its viewers) and every few minutes (expiry), not on every ping.
+        let now = Instant::now();
+        let check = self.pending || now.duration_since(self.checked) >= STREAM_CHECK;
+        let still = if check {
+            self.checked = now;
+            self.link_live().await?
+        } else {
+            true
+        };
+        if self.pending || !still {
+            self.pending = false;
+            self.done = !still;
+            return Some((Ok(sse("sync", None)), self));
+        }
+        Some((Ok(sse("ping", None)), self))
+    }
 }
 
 /// `viewPage`: a page of the list's records after `since` (seq), with base64 ciphertexts, the way
