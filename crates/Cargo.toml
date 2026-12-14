@@ -129,6 +129,10 @@ aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
 # transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
+# Attachments in an S3-compatible bucket (storage.ts' S3Store, FILES_S3_*): rusty-s3 signs the
+# requests (SigV4 on RustCrypto's hmac and sha2, already here) and sends nothing itself; they go
+# out through crate::outbound.
+rusty-s3 = { version = "0.12.0", default-features = false, features = ["rustcrypto"] }
 # Outbound HTTP(S) (outbound.rs: calendars, link titles, releases, telemetry, S3, Web Push): hyper's
 # client on rustls with `ring` and the system's CA certificates (the image's Debian bundle), no OpenSSL.
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }

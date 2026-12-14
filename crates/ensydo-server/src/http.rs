@@ -64,6 +64,8 @@ pub struct AppState {
     pub mail: Option<MailSender>,
     /// Tells open event streams (`/api/sync/events`) that something changed, across instances.
     pub feed: Arc<crate::feed::ChangeFeed>,
+    /// Attachments (FILES_DIR, FILES_S3_*), when they're on.
+    pub files: Option<Arc<crate::files::Files>>,
 }
 
 /// The shared state, as handlers take it.
@@ -97,6 +99,12 @@ impl AppState {
             data_key,
             mail,
             feed: Arc::new(crate::feed::ChangeFeed::new()),
+            files: config
+                .files
+                .clone()
+                .map(crate::files::Files::new)
+                .transpose()?
+                .map(Arc::new),
             config,
             pool,
             version,
