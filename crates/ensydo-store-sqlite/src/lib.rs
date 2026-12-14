@@ -1,96 +1,137 @@
 #![forbid(unsafe_code)]
 //! The native storage shell: local records and meta values in a SQLite file, compiled in
-//! (`rusqlite`'s `bundled` SQLite). It carries out the core's storage requests
-//! ([`StorageOp`], answered with an [`Answer`]; `crates/docs/core-pattern.md`, "Storage effects")
-//! and has every method of `packages/core/src/sync/storage.ts` `StorageAdapter`, including the
-//! kernel's trait ([`StorageAdapter`]) for the engine. Android and later iOS reach it through
+//! (`rusqlite`'s `bundled` SQLite), sealed with the device's storage key. It carries out the
+//! core's storage requests ([`StorageOp`], answered with an [`Answer`];
+//! `crates/docs/core-pattern.md`, "Storage effects") and has every method of
+//! `packages/core/src/sync/storage.ts` `StorageAdapter`, including the kernel's trait
+//! ([`StorageAdapter`]) for the engine. Android and later iOS reach it through
 //! `ensydo-core-uniffi`'s `SqliteStore`.
 //!
-//! A port of the CLI's `apps/cli/src/storage.ts` `SqliteStorage`: the same tables, columns and
-//! indexes, so its queries and their reasons carry over. Records are kept as JSON; `dirty` and
-//! `pending` get their own columns for the engine's queries, and a pending server version's
-//! ciphertext a blob column (bytes, not JSON). The columns the indexes need (`space_id`,
-//! `completed_at`, `parent_id`, `item_id`) are computed from the JSON, so they can't go stale.
-//! Tests: `tests/cases.rs` (`sync/storage-cases.ts`'s cases) and `tests/core.rs` (the core's
-//! sync engine on this store).
+//! Every row is stored as the web's IndexedDB stores it
+//! (docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md,
+//! docs/crypto-details.md "The device's storage"): the content sealed with the storage key
+//! (`ensydo_kernel::local_crypto`, `local-crypto.ts`), and in the clear only what the sync
+//! engine and the indexes need ([`SealedRow`]: ids, sequence numbers, flags, the completion day,
+//! a keyed hash of the parent). Meta values are sealed strings, all of them: the shell has the
+//! key when it opens the file, so none has to be read without it (the web keeps a few plain,
+//! `PLAIN_META`, to find its key). The reads follow the web's (`apps/web/src/lib/storage.ts`):
+//! cold records by their completion day, the cutoff's own day opened to tell; children by
+//! their parent's tag, then by the parent itself.
+//!
+//! Tests: `tests/cases.rs` (`sync/storage-cases.ts`'s cases, and what the file holds) and
+//! `tests/core.rs` (the core's sync engine on this store).
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt::Display;
 
+use ensydo_core::features::sync::random::Stream;
 use ensydo_core::{Answer, PutRow, RevOf, StorageOp};
+use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, completion_day};
+use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, comment_task_of, is_cold,
     parent_of, with_start,
 };
-use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
+use rusqlite::{
+    Connection, OptionalExtension, Params, Row, Transaction, TransactionBehavior, params,
+};
 use serde_json::Value;
+use zeroize::Zeroizing;
 
-/// What a failed SQLite call or a record that doesn't read becomes: the storage's exception.
+/// What a failed SQLite call or a row that doesn't open becomes: the storage's exception.
 fn failed(e: impl Display) -> StorageError {
     StorageError(e.to_string())
 }
 
 type Result<T> = std::result::Result<T, StorageError>;
 
-/// The tables and indexes, as the CLI's `SqliteStorage.open` makes them. A new file only, so
-/// the computed columns are part of the table from the start.
+/// The tables and indexes. A record's row is its [`SealedRow`]; the indexes are the web's
+/// (`apps/web/src/lib/storage.ts`, version 13) on the same columns.
 const SCHEMA: &str = "
   pragma journal_mode = wal;
   -- With WAL, a crash of the app loses nothing and the file can't corrupt at this level; only a
   -- power cut (or OS crash) may lose the last commits. Far fewer fsyncs.
   pragma synchronous = normal;
-  -- The schema's version, so a later change migrates the file instead of failing on it.
-  pragma user_version = 1;
   create table if not exists records (
     id text primary key,
+    space_id text not null,
+    key_id text not null,
+    seq integer not null,
+    rev integer not null,
     dirty integer not null,
-    pending integer not null,
-    data text not null,
-    ciphertext blob,
-    space_id text generated always as (json_extract(data, '$.spaceId')) virtual,
-    completed_at text generated always as (json_extract(data, '$.payload.fields.completedAt')) virtual,
-    parent_id text generated always as (json_extract(data, '$.payload.fields.parent')) virtual,
-    item_id text generated always as (json_extract(data, '$.payload.fields.item')) virtual
+    d integer not null,
+    p integer not null,
+    c text,
+    pa text,
+    l integer not null,
+    h text,
+    n blob not null,
+    ct blob not null
   );
   create table if not exists meta (key text primary key, value text not null);
   create index if not exists records_space on records (space_id);
   -- A sync asks for these; without an index that read every record each time.
-  create index if not exists records_dirty on records (dirty) where dirty = 1;
-  create index if not exists records_pending on records (pending) where pending = 1;
-  -- Cold records (completed more than COLD_DAYS ago, isCold) by index, so a start reads only
-  -- the others.
-  create index if not exists records_completed on records (space_id, completed_at)
-    where completed_at is not null;
-  create index if not exists records_completed_at on records (completed_at)
-    where completed_at is not null;
-  create index if not exists records_parent on records (parent_id) where parent_id is not null;
-  -- Comments by their task (childrenOf), the same way.
-  create index if not exists records_item on records (item_id) where item_id is not null;
+  create index if not exists records_dirty on records (d) where d = 1;
+  create index if not exists records_pending on records (p) where p = 1;
+  -- Cold records (completed before the cutoff's day) by index, so a start opens only the others.
+  create index if not exists records_day on records (space_id, c) where c is not null;
+  create index if not exists records_day_all on records (c) where c is not null;
+  -- Subtasks and comments by their task's tag (childrenOf, coldChildren).
+  create index if not exists records_parent on records (pa) where pa is not null;
+  -- What a start reads (hot): the kept rows from the cutoff's day on, and the later ones.
+  create index if not exists records_start on records (h) where h is not null;
+  create index if not exists records_later on records (l) where l = 1;
 ";
 
-const SELECT: &str = "select data, ciphertext from records";
+/// The schema's version (`pragma user_version`). 1 was the unsealed one, never shipped.
+const VERSION: i64 = 2;
 
-/// Local storage in one SQLite file. Each call is one transaction. Not `Sync`: a shell that
-/// shares it across threads puts it behind a lock (`ensydo-core-uniffi` does).
+const SELECT: &str = "select id, space_id, key_id, seq, rev, dirty, d, p, c, pa, l, h, n, ct
+  from records";
+
+/// The meta table's name in a sealed value's place (`local-crypto.ts` `sealString`).
+const META: &str = "meta";
+
+/// The nonces: the core's random stream from a seed the shell hands each store.
+struct Nonces(Stream);
+
+impl Random for Nonces {
+    fn fill(&mut self, dest: &mut [u8]) {
+        self.0.fill(dest);
+    }
+}
+
+/// Local storage in one SQLite file, sealed with a storage key. Each call is one transaction.
+/// Not `Sync`: a shell that shares it across threads puts it behind a lock
+/// (`ensydo-core-uniffi` does).
 pub struct SqliteStore {
     db: Connection,
+    key: LocalKey,
+    nonces: RefCell<Nonces>,
 }
 
-/// A record as a row: its JSON without the pending ciphertext, and that ciphertext.
-fn encode(mut r: LocalRecord) -> Result<(String, Option<Vec<u8>>)> {
-    let ciphertext = r
-        .pending
-        .as_mut()
-        .map(|p| std::mem::take(&mut p.ciphertext));
-    Ok((serde_json::to_string(&r).map_err(failed)?, ciphertext))
-}
-
-/// A row as the record it holds, read as `withStart` reads it.
-fn decode(data: &str, ciphertext: Option<Vec<u8>>) -> Result<LocalRecord> {
-    let mut r: LocalRecord = serde_json::from_str(data).map_err(failed)?;
-    if let (Some(p), Some(c)) = (r.pending.as_mut(), ciphertext) {
-        p.ciphertext = c;
-    }
-    with_start(r).map_err(failed)
+/// A row as stored, before it's opened.
+fn sealed(row: &Row<'_>) -> rusqlite::Result<(SealedRow, Vec<u8>)> {
+    Ok((
+        SealedRow {
+            id: row.get(0)?,
+            space_id: row.get(1)?,
+            key_id: row.get(2)?,
+            seq: row.get(3)?,
+            rev: row.get(4)?,
+            dirty: row.get(5)?,
+            d: row.get(6)?,
+            p: row.get(7)?,
+            c: row.get(8)?,
+            pa: row.get(9)?,
+            l: row.get(10)?,
+            h: row.get(11)?,
+            n: [0; NONCE_BYTES],
+            ct: row.get(13)?,
+        },
+        row.get(12)?,
+    ))
 }
 
 /// `isLater`: history chunks and comments, read after the first screen.
@@ -112,25 +153,45 @@ fn is_type(r: &LocalRecord, kind: &str) -> bool {
 }
 
 impl SqliteStore {
-    /// Opens (or makes) the store in the file at `path`.
+    /// Opens (or makes) the store in the file at `path`, sealed with `key` (the device's
+    /// storage key, which the shell keeps: the Keystore on Android). `seed` starts the stream
+    /// the nonces come from: fresh random bytes from the OS at every open, never stored or
+    /// reused (a seed used twice repeats nonces).
     ///
     /// # Errors
     /// SQLite can't open or set up the file.
-    pub fn open(path: &str) -> Result<Self> {
-        Self::init(Connection::open(path).map_err(failed)?)
+    pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        Self::init(Connection::open(path).map_err(failed)?, key, seed)
     }
 
     /// A store in memory, gone when dropped (tests).
     ///
     /// # Errors
     /// SQLite can't set it up.
-    pub fn open_in_memory() -> Result<Self> {
-        Self::init(Connection::open_in_memory().map_err(failed)?)
+    pub fn open_in_memory(key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        Self::init(Connection::open_in_memory().map_err(failed)?, key, seed)
     }
 
-    fn init(db: Connection) -> Result<Self> {
+    fn init(db: Connection, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        // The schema's version, so a later change can migrate a file instead of failing on it.
+        // A new file has 0; a file of another version (an unsealed one from before, or one a
+        // newer app wrote) is refused rather than read wrong.
+        let version: i64 = db
+            .query_row("pragma user_version", [], |row| row.get(0))
+            .map_err(failed)?;
+        if version != 0 && version != VERSION {
+            return Err(failed(format!(
+                "The store's file has version {version}; this app reads {VERSION}"
+            )));
+        }
         db.execute_batch(SCHEMA).map_err(failed)?;
-        Ok(Self { db })
+        db.pragma_update(None, "user_version", VERSION)
+            .map_err(failed)?;
+        Ok(Self {
+            db,
+            key,
+            nonces: RefCell::new(Nonces(Stream::new(seed))),
+        })
     }
 
     /// One transaction that writes: `immediate`, so a second connection to the file waits
@@ -145,25 +206,26 @@ impl SqliteStore {
         Transaction::new_unchecked(&self.db, TransactionBehavior::Deferred).map_err(failed)
     }
 
-    /// The records a query selects (`data, ciphertext`).
+    /// The records a query selects (`SELECT`), opened.
     fn records(&self, sql: &str, params: impl Params) -> Result<Vec<LocalRecord>> {
         let mut statement = self.db.prepare_cached(sql).map_err(failed)?;
-        let rows = statement
-            .query_map(params, |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<Vec<u8>>>(1)?))
-            })
-            .map_err(failed)?;
-        rows.map(|row| {
-            let (data, ciphertext) = row.map_err(failed)?;
-            decode(&data, ciphertext)
-        })
-        .collect()
+        let rows = statement.query_map(params, sealed).map_err(failed)?;
+        rows.map(|row| self.open_row(row.map_err(failed)?))
+            .collect()
+    }
+
+    /// A row opened, read as `withStart` reads it.
+    fn open_row(&self, (mut row, n): (SealedRow, Vec<u8>)) -> Result<LocalRecord> {
+        row.n = n
+            .try_into()
+            .map_err(|_| failed("The local record's nonce isn't one"))?;
+        with_start(self.key.open_record(&row).map_err(failed)?).map_err(failed)
     }
 
     /// `get`
     ///
     /// # Errors
-    /// SQLite failed, or the row doesn't read as a record.
+    /// SQLite failed, or the row doesn't open as a record (another key, or changed).
     pub fn get(&self, id: &str) -> Result<Option<LocalRecord>> {
         Ok(self
             .records(&format!("{SELECT} where id = ?"), [id])?
@@ -188,98 +250,110 @@ impl SqliteStore {
         self.records(SELECT, [])
     }
 
-    /// `hot`: every record but the cold ones (`isCold`), by index. The index holds any string
-    /// at that path; what counts is an item's.
+    /// `hot`: every record but the cold ones (`isCold`). By index, as the web's start reads:
+    /// the kept rows from the cutoff's day on (`h`) and those read later (`l`); every row has
+    /// one of them. The cutoff's own day is opened to tell.
     ///
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn hot(&self, cutoff: &str) -> Result<Vec<LocalRecord>> {
-        self.records(
-            &format!(
-                "{SELECT} where completed_at is null or completed_at >= ?
-                   or json_type(data, '$.payload.fields.completedAt') is not 'text'
-                   or json_extract(data, '$.payload.type') is not 'item'"
-            ),
-            [cutoff],
-        )
+        let _tx = self.read()?;
+        let day = completion_day(cutoff);
+        let mut out = self.records(&format!("{SELECT} where h >= ?"), [day])?;
+        out.extend(self.records(&format!("{SELECT} where l = 1"), [])?);
+        Ok(out.into_iter().filter(|r| !is_cold(r, cutoff)).collect())
     }
 
-    /// `cold`: the cold records, of one space or all.
+    /// `cold`: the cold records, of one space or all: completed by the cutoff's day by index,
+    /// that day's opened to tell.
     ///
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn cold(&self, cutoff: &str, space_id: Option<&str>) -> Result<Vec<LocalRecord>> {
+        let day = completion_day(cutoff);
         let rows = match space_id {
-            None => self.records(
-                &format!("{SELECT} where completed_at is not null and completed_at < ?"),
-                [cutoff],
-            )?,
+            None => self.records(&format!("{SELECT} where c <= ?"), [day])?,
             Some(space) => self.records(
-                &format!(
-                    "{SELECT} where space_id = ? and completed_at is not null and completed_at < ?"
-                ),
-                [space, cutoff],
+                &format!("{SELECT} where space_id = ? and c <= ?"),
+                [space, day],
             )?,
         };
         Ok(rows.into_iter().filter(|r| is_cold(r, cutoff)).collect())
     }
 
-    /// `coldCount`: how many records of a space (or all) are cold, by index.
+    /// `coldCount`: how many records of a space (or all) are cold: those before the cutoff's
+    /// day by the index alone, that day's opened to tell.
     ///
     /// # Errors
-    /// SQLite failed.
+    /// As [`SqliteStore::get`].
     pub fn cold_count(&self, cutoff: &str, space_id: Option<&str>) -> Result<u64> {
-        let n: i64 = match space_id {
-            None => self.db.query_row(
-                "select count(*) from records where completed_at is not null and completed_at < ?",
-                [cutoff],
-                |row| row.get(0),
+        let day = completion_day(cutoff);
+        let _tx = self.read()?;
+        let (before, edge): (i64, _) = match space_id {
+            None => (
+                self.db
+                    .query_row("select count(*) from records where c < ?", [day], |row| {
+                        row.get(0)
+                    })
+                    .map_err(failed)?,
+                self.records(&format!("{SELECT} where c = ?"), [day])?,
             ),
-            Some(space) => self.db.query_row(
-                "select count(*) from records
-                 where space_id = ? and completed_at is not null and completed_at < ?",
-                [space, cutoff],
-                |row| row.get(0),
+            Some(space) => (
+                self.db
+                    .query_row(
+                        "select count(*) from records where space_id = ? and c < ?",
+                        [space, day],
+                        |row| row.get(0),
+                    )
+                    .map_err(failed)?,
+                self.records(
+                    &format!("{SELECT} where space_id = ? and c = ?"),
+                    [space, day],
+                )?,
             ),
-        }
-        .map_err(failed)?;
-        u64::try_from(n).map_err(failed)
+        };
+        let edge = edge.iter().filter(|r| is_cold(r, cutoff)).count();
+        Ok(u64::try_from(before).map_err(failed)? + edge as u64)
     }
 
-    /// `coldChildren`: cold records that name one of `parents` as their parent.
+    /// `coldChildren`: cold records that name one of `parents` as their parent, by the
+    /// parents' tags.
     ///
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn cold_children(&self, cutoff: &str, parents: &[String]) -> Result<Vec<LocalRecord>> {
-        let sql = format!(
-            "{SELECT} where parent_id = ? and completed_at is not null and completed_at < ?"
-        );
+        let sql = format!("{SELECT} where pa = ? and c <= ?");
+        let day = completion_day(cutoff);
         let _tx = self.read()?;
         let mut out = Vec::new();
-        for parent in parents {
+        for parent in parents.iter().collect::<BTreeSet<_>>() {
+            let tag = self.key.parent_tag(parent).map_err(failed)?;
             out.extend(
-                self.records(&sql, params![parent, cutoff])?
+                self.records(&sql, params![tag, day])?
                     .into_iter()
-                    .filter(|r| is_cold(r, cutoff)),
+                    .filter(|r| is_cold(r, cutoff) && parent_of(r) == Some(parent.as_str())),
             );
         }
         Ok(out)
     }
 
     /// `childrenOf`: subtasks (`parentOf`) and comments (`commentTaskOf`) of `parents`, of any
-    /// space, deleted ones too.
+    /// space, deleted ones too, by the parents' tags. (A tag is a hash: what counts is the
+    /// record's own parent.)
     ///
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>> {
-        let sql = format!("{SELECT} where parent_id = ?1 or item_id = ?1");
+        let sql = format!("{SELECT} where pa = ?");
         let _tx = self.read()?;
         let mut out = Vec::new();
-        for parent in parents {
-            out.extend(self.records(&sql, [parent])?.into_iter().filter(|r| {
-                let of = parent_of(r).or_else(|| comment_task_of(r)).unwrap_or("");
-                parents.iter().any(|p| p == of)
-            }));
+        for parent in parents.iter().collect::<BTreeSet<_>>() {
+            let tag = self.key.parent_tag(parent).map_err(failed)?;
+            out.extend(
+                self.records(&sql, [tag])?.into_iter().filter(|r| {
+                    parent_of(r).or_else(|| comment_task_of(r)) == Some(parent.as_str())
+                }),
+            );
         }
         Ok(out)
     }
@@ -304,18 +378,17 @@ impl SqliteStore {
             .collect())
     }
 
-    /// `hotOf`: a space's records but the cold ones and those read later (`isLater`).
+    /// `hotOf`: a space's records but the cold ones and those read later (`isLater`). The
+    /// clear columns tell the later ones and those completed before the cutoff's day without
+    /// opening them.
     ///
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn hot_of(&self, space_id: &str, cutoff: &str) -> Result<Vec<LocalRecord>> {
         Ok(self
             .records(
-                &format!(
-                    "{SELECT} where space_id = ? and (completed_at is null or completed_at >= ?
-                       or json_type(data, '$.payload.fields.completedAt') is not 'text')"
-                ),
-                [space_id, cutoff],
+                &format!("{SELECT} where space_id = ? and l = 0 and (c is null or c >= ?)"),
+                [space_id, completion_day(cutoff)],
             )?
             .into_iter()
             .filter(|r| !is_later(r) && !is_cold(r, cutoff))
@@ -327,11 +400,7 @@ impl SqliteStore {
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn dirty(&self) -> Result<Vec<LocalRecord>> {
-        Ok(self
-            .records(&format!("{SELECT} where dirty = 1"), [])?
-            .into_iter()
-            .filter(|r| r.payload.is_some())
-            .collect())
+        self.records(&format!("{SELECT} where d = 1"), [])
     }
 
     /// `pending`: records with a server version waiting.
@@ -339,23 +408,55 @@ impl SqliteStore {
     /// # Errors
     /// As [`SqliteStore::get`].
     pub fn pending(&self) -> Result<Vec<LocalRecord>> {
-        self.records(&format!("{SELECT} where pending = 1"), [])
+        self.records(&format!("{SELECT} where p = 1"), [])
     }
 
-    /// Writes `r` under its id (in the caller's transaction).
-    fn put(&self, r: LocalRecord) -> Result<()> {
-        let (dirty, pending) = (r.dirty, r.pending.is_some());
-        let id = r.id.clone();
-        let (data, ciphertext) = encode(r)?;
+    /// Seals `r` and writes it under its id (in the caller's transaction).
+    fn put(&self, r: &LocalRecord) -> Result<()> {
+        let row = {
+            let mut nonces = self
+                .nonces
+                .try_borrow_mut()
+                .map_err(|_| failed("The store's nonces are in use"))?;
+            self.key.seal_record(&mut *nonces, r).map_err(failed)?
+        };
         self.db
             .prepare_cached(
-                "insert into records (id, dirty, pending, data, ciphertext) values (?, ?, ?, ?, ?)
-                 on conflict (id) do update set dirty = excluded.dirty, pending = excluded.pending,
-                   data = excluded.data, ciphertext = excluded.ciphertext",
+                "insert or replace into records
+                   (id, space_id, key_id, seq, rev, dirty, d, p, c, pa, l, h, n, ct)
+                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
-            .and_then(|mut s| s.execute(params![id, dirty, pending, data, ciphertext]))
+            .and_then(|mut s| {
+                s.execute(params![
+                    row.id,
+                    row.space_id,
+                    row.key_id,
+                    row.seq,
+                    row.rev,
+                    row.dirty,
+                    row.d,
+                    row.p,
+                    row.c,
+                    row.pa,
+                    row.l,
+                    row.h,
+                    row.n,
+                    row.ct
+                ])
+            })
             .map_err(failed)?;
         Ok(())
+    }
+
+    /// A meta value sealed for its key.
+    fn seal_meta(&self, key: &str, value: &str) -> Result<String> {
+        let mut nonces = self
+            .nonces
+            .try_borrow_mut()
+            .map_err(|_| failed("The store's nonces are in use"))?;
+        self.key
+            .seal_string(&mut *nonces, META, key, value)
+            .map_err(failed)
     }
 
     /// `modify`: reads, transforms and writes `ids` in one transaction. `f` returning `Ok(None)`
@@ -369,7 +470,7 @@ impl SqliteStore {
         let tx = self.write()?;
         for id in ids {
             match f(self.get(id)?, id) {
-                Ok(Some(next)) => self.put(next)?,
+                Ok(Some(next)) => self.put(&next)?,
                 Ok(None) => {}
                 Err(Abort) => return Err(StorageError::aborted()),
             }
@@ -383,10 +484,10 @@ impl SqliteStore {
     ///
     /// # Errors
     /// SQLite failed.
-    pub fn put_if_unchanged(&self, rows: Vec<PutRow>) -> Result<Vec<String>> {
+    pub fn put_if_unchanged(&self, rows: &[PutRow]) -> Result<Vec<String>> {
         let tx = self.write()?;
         let mut conflicts = Vec::new();
-        for row in &rows {
+        for row in rows {
             let stored = self.get(&row.record.id)?.map_or((0, 0, None), |s| {
                 (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
             });
@@ -398,7 +499,7 @@ impl SqliteStore {
             return Ok(conflicts);
         }
         for row in rows {
-            self.put(row.record)?;
+            self.put(&row.record)?;
         }
         tx.commit().map_err(failed)?;
         Ok(conflicts)
@@ -428,8 +529,13 @@ impl SqliteStore {
         let tx = self.write()?;
         let mut changed = Vec::new();
         for (id, rev) in revs {
-            match self.get(id)? {
-                Some(current) if current.rev != *rev => changed.push(id.clone()),
+            let current: Option<u64> = self
+                .db
+                .prepare_cached("select rev from records where id = ?")
+                .and_then(|mut s| s.query_row([id], |row| row.get(0)).optional())
+                .map_err(failed)?;
+            match current {
+                Some(current) if current != *rev => changed.push(id.clone()),
                 _ => {
                     self.db
                         .prepare_cached("delete from records where id = ?")
@@ -445,12 +551,16 @@ impl SqliteStore {
     /// `getMeta`
     ///
     /// # Errors
-    /// SQLite failed.
+    /// SQLite failed, or the value doesn't open (another key, or changed).
     pub fn get_meta(&self, key: &str) -> Result<Option<String>> {
-        self.db
+        let stored: Option<String> = self
+            .db
             .prepare_cached("select value from meta where key = ?")
             .and_then(|mut s| s.query_row([key], |row| row.get(0)).optional())
-            .map_err(failed)
+            .map_err(failed)?;
+        stored
+            .map(|v| self.key.open_string(META, key, &v).map_err(failed))
+            .transpose()
     }
 
     /// `setMeta`
@@ -458,12 +568,13 @@ impl SqliteStore {
     /// # Errors
     /// SQLite failed.
     pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        let sealed = self.seal_meta(key, value)?;
         self.db
             .prepare_cached(
                 "insert into meta (key, value) values (?, ?)
                  on conflict (key) do update set value = excluded.value",
             )
-            .and_then(|mut s| s.execute([key, value]))
+            .and_then(|mut s| s.execute([key, sealed.as_str()]))
             .map_err(failed)?;
         Ok(())
     }
@@ -525,7 +636,7 @@ impl SqliteStore {
                 self.get_many(&ids).map(|records| Answer::Many { records })
             }
             StorageOp::PutIfUnchanged { rows } => self
-                .put_if_unchanged(rows)
+                .put_if_unchanged(&rows)
                 .map(|conflicts| Answer::Put { conflicts }),
             StorageOp::All => records(self.all()),
             StorageOp::ListRecords => records(self.list_records()),

@@ -7,12 +7,37 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use ensydo_core::{Answer, PutRow, RevOf, StorageOp};
+use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::storage::{Abort, LocalRecord, StorageError};
 use ensydo_store_sqlite::SqliteStore;
 use ensydo_types::protocol::ServerRecord;
 use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+/// A storage key (local.fixture.json's).
+const KEY: &str = "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=";
+
+fn key() -> LocalKey {
+    LocalKey::from_stored(KEY).unwrap()
+}
+
+/// A seed no other store of this run had, as the shell gives each open a fresh one.
+fn seed() -> Zeroizing<[u8; 32]> {
+    static OPENS: AtomicU8 = AtomicU8::new(0);
+    Zeroizing::new([OPENS.fetch_add(1, Ordering::Relaxed); 32])
+}
+
+fn memory() -> SqliteStore {
+    SqliteStore::open_in_memory(key(), &seed()).unwrap()
+}
+
+fn file(path: &str) -> SqliteStore {
+    SqliteStore::open(path, key(), &seed()).unwrap()
+}
 
 /// The cases' `now`, and what `coldCutoff(now)` and `ago(days)` give for it.
 const CUTOFF: &str = "2026-06-08T12:00:00.000Z";
@@ -130,7 +155,7 @@ fn read_hot(s: &SqliteStore, cutoff: &str) -> Vec<LocalRecord> {
 
 #[test]
 fn reads_cold_records_apart() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     store(
         &s,
         &[
@@ -207,7 +232,7 @@ fn reads_cold_records_apart() {
 /// exact times say.
 #[test]
 fn splits_the_cutoff_day_by_the_exact_time() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     store(
         &s,
         &[
@@ -237,7 +262,7 @@ fn splits_the_cutoff_day_by_the_exact_time() {
 
 #[test]
 fn removes_only_unchanged_records() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     let records: Vec<LocalRecord> = ["a", "b", "c"]
         .iter()
         .map(|id| record(id, "L", Some(json!({ "title": id, "order": "a0" }))))
@@ -265,7 +290,7 @@ fn removes_only_unchanged_records() {
 
 #[test]
 fn finds_subtasks_and_comments_by_their_task() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     let created = "2026-01-01T00:00:00Z";
     store(
         &s,
@@ -293,13 +318,15 @@ fn finds_subtasks_and_comments_by_their_task() {
     };
     assert_eq!(of(&["P", "Q"]), ["cP", "cQ", "gone", "kid", "qKid"]);
     assert_eq!(of(&["kid"]), ["cKid", "grandkid"]);
+    // A parent asked twice gives its children once.
+    assert_eq!(of(&["kid", "kid"]), ["cKid", "grandkid"]);
     assert!(of(&["top"]).is_empty());
     assert!(of(&[]).is_empty());
 }
 
 #[test]
 fn reads_only_what_quick_add_needs() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     let log = LocalRecord {
         payload: Some(obj(
             json!({ "type": "log", "schema": 4, "by": "u", "t": "0001", "entries": [] }),
@@ -364,11 +391,11 @@ fn keeps_a_pending_ciphertext_as_bytes_and_survives_reopening() {
         ..record("a", "L", None)
     };
     {
-        let s = SqliteStore::open(path).unwrap();
+        let s = file(path);
         store(&s, std::slice::from_ref(&a));
         s.set_meta("cursor", "7").unwrap();
     }
-    let s = SqliteStore::open(path).unwrap();
+    let s = file(path);
     assert_eq!(s.get("a").unwrap(), Some(a.clone()));
     assert_eq!(s.pending().unwrap(), std::slice::from_ref(&a));
     assert_eq!(s.dirty().unwrap(), [a]);
@@ -388,7 +415,7 @@ fn keeps_a_pending_ciphertext_as_bytes_and_survives_reopening() {
 
 #[test]
 fn an_aborted_modify_stores_nothing() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     store(&s, &[record("a", "L", item(json!({})))]);
     let mut calls = 0;
     let err = s
@@ -408,7 +435,7 @@ fn an_aborted_modify_stores_nothing() {
 
 #[test]
 fn update_meta_reads_and_writes_in_one_go() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     s.update_meta("q", &mut |cur| {
         assert_eq!(cur, None);
         Some("1".into())
@@ -433,7 +460,7 @@ fn put(base_rev: u64, base_seq: u64, base_pending_seq: Option<u64>, r: LocalReco
 
 #[test]
 fn put_if_unchanged_writes_all_rows_or_none() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     let a = record("a", "L", item(json!({})));
     let b = record("b", "L", item(json!({})));
     // Missing records are at 0, 0, none.
@@ -489,7 +516,7 @@ fn put_if_unchanged_writes_all_rows_or_none() {
 
 #[test]
 fn answers_every_storage_op() {
-    let s = SqliteStore::open_in_memory().unwrap();
+    let s = memory();
     let list = record("L", "L", Some(json!({ "name": "List" })));
     let a = LocalRecord {
         dirty: true,
@@ -594,22 +621,70 @@ fn answers_every_storage_op() {
     clippy::disallowed_methods,
     reason = "the store's file, in a directory of its own"
 )]
-fn a_row_that_doesnt_read_fails_its_answer() {
-    let dir = std::env::temp_dir().join(format!("ensydo-store-bad-{}", std::process::id()));
+fn keeps_content_sealed_and_fails_what_doesnt_open() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-sealed-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("store.db");
-    let s = SqliteStore::open(path.to_str().unwrap()).unwrap();
-    store(&s, &[record("a", "L", item(json!({})))]);
-    // Another writer left something that isn't a record.
-    rusqlite::Connection::open(&path)
-        .unwrap()
-        .execute("update records set data = '{\"id\":1}' where id = 'a'", [])
+    let path = path.to_str().unwrap();
+    let a = LocalRecord {
+        pending: Some(pending(4, b"server bytes")),
+        ..record(
+            "a",
+            "L",
+            item(json!({ "title": "Buy oat milk", "parent": "task-1" })),
+        )
+    };
+    let s = file(path);
+    store(&s, &[a]);
+    s.set_meta("queue", "a queued title").unwrap();
+    drop(s);
+
+    // Neither the content nor the parent nor a meta value is in the file (or its WAL).
+    let db = rusqlite::Connection::open(path).unwrap();
+    let mut bytes = std::fs::read(path).unwrap();
+    bytes.extend(std::fs::read(format!("{path}-wal")).unwrap_or_default());
+    for plain in ["Buy oat milk", "task-1", "server bytes", "a queued title"] {
+        let at = bytes
+            .windows(plain.len())
+            .position(|w| w == plain.as_bytes());
+        assert_eq!(at, None, "{plain} is in the file");
+    }
+    // What is: the engine's columns, the parent as its tag.
+    let (space, pa, h): (String, String, String) = db
+        .query_row(
+            "select space_id, pa, h from records where id = 'a'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
         .unwrap();
-    let Answer::Failed { message } = s.answer(StorageOp::All) else {
+    assert_eq!((space.as_str(), h.as_str()), ("L", "~"));
+    assert_eq!(pa, key().parent_tag("task-1").unwrap());
+
+    // Another key opens nothing; neither does a changed row.
+    let other = LocalKey::from_stored("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
+    let wrong = SqliteStore::open(path, other, &seed()).unwrap();
+    let Answer::Failed { message } = wrong.answer(StorageOp::All) else {
         panic!("not failed")
     };
-    assert!(message.contains("invalid type"), "{message}");
+    assert_eq!(message, "The local record could not be decrypted");
+    assert!(wrong.get_meta("queue").is_err());
+    drop(wrong);
+    db.execute("update records set space_id = 'M' where id = 'a'", [])
+        .unwrap();
+    let s = file(path);
+    assert!(matches!(s.answer(StorageOp::All), Answer::Failed { .. }));
+    // A meta value written without the key isn't read as one.
+    db.execute("update meta set value = 'plain' where key = 'queue'", [])
+        .unwrap();
+    assert!(s.get_meta("queue").is_err());
     drop(s);
+    // A file of another schema version (the unsealed one, or a newer app's) isn't opened.
+    db.pragma_update(None, "user_version", 1).unwrap();
+    let Err(StorageError(message)) = SqliteStore::open(path, key(), &seed()) else {
+        panic!("opened")
+    };
+    assert!(message.contains("version 1"), "{message}");
+    drop(db);
     std::fs::remove_dir_all(&dir).unwrap();
 }

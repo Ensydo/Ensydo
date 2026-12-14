@@ -267,10 +267,12 @@ name = "ensydo-core-uniffi"
 version = "0.0.0"
 dependencies = [
  "ensydo-core",
+ "ensydo-kernel",
  "ensydo-store-sqlite",
  "ensydo-types",
  "thiserror",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]
@@ -320,7 +322,6 @@ dependencies = [
  "ensydo-kernel",
  "ensydo-types",
  "rusqlite",
- "serde",
  "serde_json",
  "zeroize",
 ]

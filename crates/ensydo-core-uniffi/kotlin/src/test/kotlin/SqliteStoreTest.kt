@@ -9,6 +9,7 @@ import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.StoreException
 import java.nio.file.Files
+import java.security.SecureRandom
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -48,6 +49,11 @@ private fun task(id: String, title: String, order: String) = JSONObject()
     .put("seq", 3).put("dirty", false).put("rev", 1)
     .put("synced", JSONObject.NULL).put("pending", JSONObject.NULL)
 
+/** The device's storage key (the Keystore keeps it in the app), and a fresh seed for each open. */
+private const val KEY = "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194="
+private fun open(path: String, key: String = KEY) =
+    SqliteStore.open(path, key, ByteArray(32).also { SecureRandom().nextBytes(it) })
+
 private fun storage(op: String) = JSONObject().put("effect", "storage").put("op", op)
 
 class SqliteStoreTest {
@@ -57,7 +63,7 @@ class SqliteStoreTest {
     @Test
     fun theCoreOpensAndCompletesATaskOnSqliteAndItIsThereAfterReopening() {
         val path = file()
-        val store = SqliteStore.open(path)
+        val store = open(path)
         val a = task("a", "First", "a0").put("pending", JSONObject()
             .put("space_id", "s1").put("id", "a").put("key_id", "s1:1").put("seq", 4).put("ciphertext", bytes))
         val rows = JSONArray(listOf(a, task("b", "Second", "a1")).map {
@@ -77,7 +83,7 @@ class SqliteStoreTest {
         assertTrue(JSONObject(core.view()).getJSONArray("items").getJSONObject(0).getBoolean("done"))
 
         // The app starts again: the same file, a new store.
-        val again = SqliteStore.open(path)
+        val again = open(path)
         val many = again.carry(storage("getMany").put("ids", JSONArray(listOf("a", "missing"))))
         assertEquals("many", many.getString("answer"))
         val stored = many.getJSONArray("records").getJSONObject(0)
@@ -86,13 +92,18 @@ class SqliteStoreTest {
         assertEquals("2026-12-13T10:00:00.000Z", stored.getJSONObject("payload").getJSONObject("fields").getString("completedAt"))
         assertContentEquals(bytes, stored.getJSONObject("pending").get("ciphertext") as ByteArray)
         assertTrue(many.getJSONArray("records").isNull(1))
+        // Sealed: in the file, the title is nowhere; with another key, nothing opens.
+        assertTrue("First" !in String(java.io.File(path).readBytes() + (java.io.File("$path-wal").takeIf { it.exists() }?.readBytes() ?: ByteArray(0)), Charsets.ISO_8859_1))
+        open(path, key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").use { other ->
+            assertEquals("failed", other.carry(storage("getMany").put("ids", JSONArray(listOf("a")))).getString("answer"))
+        }
         store.close()
         again.close()
     }
 
     @Test
     fun metaAndItsCompareAndSet() {
-        val store = SqliteStore.open(file())
+        val store = open(file())
         val setIf = { expected: String?, value: String ->
             store.carry(storage("setMetaIf").put("key", "q").put("expected", expected ?: JSONObject.NULL).put("value", value))
                 .getJSONArray("conflicts").length()
@@ -108,11 +119,13 @@ class SqliteStoreTest {
 
     @Test
     fun badInputIsATypedKotlinException() {
-        SqliteStore.open(file()).use { store ->
+        open(file()).use { store ->
             assertFailsWith<StoreException.Decode> { store.answer("""{"effect":"storage","op":"nope"}""", ByteArray(0)) }
             // Another effect never reaches the store.
             assertFailsWith<StoreException.Decode> { store.answer("""{"effect":"sync","op":"pushSoon"}""", ByteArray(0)) }
         }
-        assertFailsWith<StoreException.Open> { SqliteStore.open("/nonexistent/dir/store.db") }
+        assertFailsWith<StoreException.Open> { open("/nonexistent/dir/store.db") }
+        assertFailsWith<StoreException.Open> { open(file(), key = "not a key") }
+        assertFailsWith<StoreException.Open> { SqliteStore.open(file(), KEY, ByteArray(31)) }
     }
 }

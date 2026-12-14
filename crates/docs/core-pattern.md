@@ -230,8 +230,10 @@ An op enters the enum with the first feature that uses it, so no shell implement
 nothing asks for.
 
 On native the shell doesn't carry them out itself: `ensydo-store-sqlite` does, on SQLite
-(`SqliteStore::answer`, each op one transaction), and Kotlin hands it each storage request as it
-came (`SqliteStore.answer(json, bytes)` in `ensydo-core-uniffi`). The web keeps Dexie.
+(`SqliteStore::answer`, each op one transaction), every row and meta value sealed with the
+device's storage key, and Kotlin hands it each storage request as it came
+(`SqliteStore.open(path, key, seed)`, then `SqliteStore.answer(json, bytes)` in
+`ensydo-core-uniffi`). The web keeps Dexie.
 
 ## Encoding
 

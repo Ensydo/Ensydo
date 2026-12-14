@@ -24,6 +24,7 @@ pub mod js;
 pub mod keys;
 pub mod legacy_labels;
 pub mod links;
+pub mod local_crypto;
 pub mod matching;
 pub mod members;
 pub mod merge;

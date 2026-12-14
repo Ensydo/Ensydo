@@ -9,7 +9,9 @@
 use std::sync::Mutex;
 use std::sync::mpsc;
 
+use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
+use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
@@ -193,22 +195,32 @@ pub enum StoreError {
     Poisoned,
 }
 
-/// The native storage shell as a Kotlin class: local records in a SQLite file
-/// (`ensydo-store-sqlite`). Not wired into the Android app yet: only a developer build reaches it.
-/// One call at a time (a lock); each is one transaction.
+/// The native storage shell as a Kotlin class: local records in a SQLite file, sealed with the
+/// device's storage key (`ensydo-store-sqlite`). Not wired into the Android app yet: only a
+/// developer build reaches it. One call at a time (a lock); each is one transaction.
 #[derive(uniffi::Object)]
 pub struct SqliteStore(Mutex<ensydo_store_sqlite::SqliteStore>);
 
 #[uniffi::export]
 impl SqliteStore {
-    /// Opens (or makes) the store in the file at `path`.
+    /// Opens (or makes) the store in the file at `path`, sealed with `key` (the storage key as
+    /// stored, base64: from the Keystore, never from the file). `seed`: 32 fresh bytes from
+    /// `SecureRandom` at every open, for the nonces; never stored or used twice.
     ///
     /// # Errors
-    /// SQLite can't open or set up the file.
+    /// `key` isn't a storage key, `seed` isn't 32 bytes, or SQLite can't open or set up the
+    /// file.
     #[uniffi::constructor]
-    pub fn open(path: &str) -> Result<Self, StoreError> {
-        let store = ensydo_store_sqlite::SqliteStore::open(path)
-            .map_err(|e| StoreError::Open { reason: e.0 })?;
+    pub fn open(path: &str, key: &str, seed: Vec<u8>) -> Result<Self, StoreError> {
+        let open = |reason: String| StoreError::Open { reason };
+        let key = LocalKey::from_stored(key).map_err(|e| open(e.to_string()))?;
+        let seed = Zeroizing::new(seed);
+        let seed = Zeroizing::new(
+            <[u8; 32]>::try_from(seed.as_slice())
+                .map_err(|_| open("the seed isn't 32 bytes".to_owned()))?,
+        );
+        let store =
+            ensydo_store_sqlite::SqliteStore::open(path, key, &seed).map_err(|e| open(e.0))?;
         Ok(Self(Mutex::new(store)))
     }
 
