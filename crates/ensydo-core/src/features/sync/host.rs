@@ -20,10 +20,14 @@ use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
 };
-use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_kernel::sync::transport::{
+    Body, FileRef, FileTransport, HttpRequest, Transport, TransportError, forget_request,
+    pull_request, push_request, sync_answer,
+};
 use ensydo_types::protocol::{
     ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
 };
+use ensydo_types::wire::WireError;
 use serde::{Deserialize, Serialize};
 
 use super::random::Stream;
@@ -57,12 +61,8 @@ pub enum Expects {
     Done,
     /// [`Answer::Ids`]
     Ids,
-    /// [`Answer::Pulled`] or [`Answer::Http`]
-    Pulled,
-    /// [`Answer::Pushed`] or [`Answer::Http`]
-    Pushed,
-    /// [`Answer::Forgot`] or [`Answer::Http`]
-    Forgot,
+    /// [`Answer::Response`]
+    Response,
 }
 
 impl Expects {
@@ -78,13 +78,7 @@ impl Expects {
                 | (Self::Meta, Answer::Meta { .. })
                 | (Self::Done, Answer::Done)
                 | (Self::Ids, Answer::Ids { .. })
-                | (Self::Pulled, Answer::Pulled { .. })
-                | (Self::Pushed, Answer::Pushed { .. })
-                | (Self::Forgot, Answer::Forgot { .. })
-                | (
-                    Self::Pulled | Self::Pushed | Self::Forgot,
-                    Answer::Http { .. }
-                )
+                | (Self::Response, Answer::Response { .. })
         )
     }
 }
@@ -211,15 +205,6 @@ fn storage_error(answer: Answer) -> StorageError {
     match answer {
         Answer::Failed { message } => StorageError(message),
         _ => StorageError("the wrong kind of answer".to_owned()),
-    }
-}
-
-/// What a server call got instead of the answer it takes.
-fn transport_error(answer: Answer) -> TransportError {
-    match answer {
-        Answer::Http { status, code } => TransportError::Http { status, code },
-        Answer::Failed { message } => TransportError::Other(message),
-        _ => TransportError::Other("the wrong kind of answer".to_owned()),
     }
 }
 
@@ -419,7 +404,7 @@ impl StorageAdapter for HostStorage {
     }
 }
 
-/// `Transport` as requests ([`ServerOp`]). No file storage yet.
+/// `Transport` as HTTP requests ([`ServerOp::Fetch`]), `fetchTransport`'s. No file storage yet.
 #[derive(Debug)]
 pub struct HostTransport(pub Rc<Bridge>);
 
@@ -442,41 +427,54 @@ impl FileTransport for NoFiles {
     }
 }
 
+impl HostTransport {
+    /// Sends `request` ([`ServerOp::Fetch`]); its answer as `transport.ts` reads a sync answer.
+    /// No answer at all ([`Answer::Failed`]) is the network's failure, which passes by itself.
+    async fn sync<T: serde::de::DeserializeOwned>(
+        &self,
+        request: Result<HttpRequest, WireError>,
+    ) -> Result<T, TransportError> {
+        let request = request.map_err(|e| TransportError::Other(e.to_string()))?;
+        let body = match request.body {
+            Body::Bytes(b) => b,
+            Body::Text(t) => t.into_bytes(),
+            Body::None => Vec::new(),
+        };
+        let op = ServerOp::Fetch {
+            method: request.method,
+            path: request.path,
+            headers: request
+                .headers
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v))
+                .collect(),
+            body,
+        };
+        match self.0.ask(Effect::Server(op), Expects::Response).await {
+            Answer::Response { status, body } => sync_answer(status, &body),
+            Answer::Failed { message } => Err(TransportError::Network(message)),
+            _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
+        }
+    }
+}
+
 impl Transport for HostTransport {
     async fn pull(
         &self,
         cursors: &[(String, u64)],
         epoch: Option<&str>,
     ) -> Result<PullResponse, TransportError> {
-        let op = ServerOp::Pull {
-            cursors: cursors.to_vec(),
-            epoch: epoch.map(str::to_owned),
-        };
-        match self.0.ask(Effect::Server(op), Expects::Pulled).await {
-            Answer::Pulled { response } => Ok(response),
-            other => Err(transport_error(other)),
-        }
+        self.sync(pull_request(cursors, epoch)).await
     }
     async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError> {
-        let op = ServerOp::Push {
-            request: request.clone(),
-        };
-        match self.0.ask(Effect::Server(op), Expects::Pushed).await {
-            Answer::Pushed { response } => Ok(response),
-            other => Err(transport_error(other)),
-        }
+        self.sync(push_request(request)).await
     }
+    /// Always there: a server without it answers 404, which the engine takes as done.
     async fn forget(
         &self,
         request: &ForgetRequest,
     ) -> Option<Result<ForgetResponse, TransportError>> {
-        let op = ServerOp::Forget {
-            request: request.clone(),
-        };
-        match self.0.ask(Effect::Server(op), Expects::Forgot).await {
-            Answer::Forgot { response } => response.map(Ok),
-            other => Some(Err(transport_error(other))),
-        }
+        Some(self.sync(forget_request(request)).await)
     }
     type Files = NoFiles;
     fn files(&self) -> Option<&NoFiles> {
