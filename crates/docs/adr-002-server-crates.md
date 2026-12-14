@@ -86,11 +86,9 @@ Accepted for now; each is fixed when a route that meets it is ported:
   from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
-- Not ported yet, and refused rather than let through: with `BILLING` on the server doesn't start
-  (`/api/me`'s quota needs the plans).
-- Deleting an account can't cancel a subscription (the billing providers aren't ported): one
-  that is still live outside the sandbox, or owes a refund, refuses with 409
-  `billing_unreachable`, as the TS server does when its provider can't be reached.
+- Not ported yet, and refused rather than let through: with `PLAY_*` set the server doesn't start.
+- The trial's counters (`ensydo.trial.*`: started, mails, plans bought) aren't sent: the Rust server
+  has no metrics yet.
 - A JSON body that is an array gets 400. valibot's `v.object` takes an array as an object
   without its keys, so TS reads `[]` as `{}` (on `POST /api/me/delete` that's 401
   `invalid_credentials`). No client sends one.
