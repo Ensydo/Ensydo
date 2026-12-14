@@ -233,6 +233,15 @@ there's none yet. That's the target for every port, from day one.
 - **The gate:** `shim/ported/` marks the test files that pass in full on Rust, one empty file
   each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md); the job fails
   when one doesn't. Add the file in the pull request whose port makes it pass.
+- **The web app on it:** `ENSYDO_CORE=rust pnpm --filter @ensydo/web build` (after `build.sh`;
+  apps/web/vite.config.ts) builds the app and its workers with every core export the app imports
+  swapped the same way (`plugin.ts` `shim({ app: true })`), except that what isn't ported stays the
+  real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
+  loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
+  `ENSYDO_CORE=rust pnpm test:e2e <spec>` runs specs on it locally. CI's `e2e-rust` jobs run the
+  whole suite on it ([docs/release-gates.md](../docs/release-gates.md)) and
+  `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, a
+  page error, or only the test's check) into the summary.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
