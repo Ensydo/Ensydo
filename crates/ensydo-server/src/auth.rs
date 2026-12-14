@@ -171,7 +171,7 @@ pub async fn mark_authed(db: &impl GenericClient, session_id: Uuid) -> Result<()
 
 /// AES-256-GCM over `plain` with `key`: the random 12-byte IV, the ciphertext and the tag, as
 /// auth.ts builds `iv || cipher.update() || cipher.final() || getAuthTag()`.
-fn seal_with(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, ApiError> {
+pub(crate) fn seal_with(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, ApiError> {
     let cipher = Aes256Gcm::new(key.into());
     let iv = crate::random::bytes::<12>();
     let sealed = cipher
@@ -181,7 +181,7 @@ fn seal_with(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, ApiError> {
 }
 
 /// [`seal_with`]'s opposite; `None` when it doesn't open (another key, a damaged row).
-fn open_with(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn open_with(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
     let (iv, rest) = sealed.split_at_checked(12)?;
     let iv: [u8; 12] = iv.try_into().ok()?;
     if rest.len() < 16 {
@@ -193,7 +193,7 @@ fn open_with(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// SHA-256 of a label and a secret, a key for what the secret's holder may open.
-fn labelled_key(label: &[u8], secret: &str) -> [u8; 32] {
+pub(crate) fn labelled_key(label: &[u8], secret: &str) -> [u8; 32] {
     Sha256::new()
         .chain_update(label)
         .chain_update(secret.as_bytes())
@@ -355,7 +355,7 @@ pub async fn create_personal_space(db: &impl GenericClient, user_id: Uuid) -> Re
 
 /// Login parameters as stored: `None` (null) for `LOGIN_KDF`, what older accounts have, so rows
 /// from before and rows on it look the same: `storedKdf`.
-fn stored_kdf(kdf: Option<&KdfParams>) -> Result<Option<serde_json::Value>, ApiError> {
+pub(crate) fn stored_kdf(kdf: Option<&KdfParams>) -> Result<Option<serde_json::Value>, ApiError> {
     kdf.filter(|k| !same_kdf(k, &LOGIN_KDF))
         .map(serde_json::to_value)
         .transpose()

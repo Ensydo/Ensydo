@@ -1,8 +1,7 @@
 //! routes/auth.ts: password sign-up and login, logout, what the login screen and the privacy note
 //! read (`/auth/methods`, `/instance`, `/auth/password/params`), and the apps' sign-in through the
-//! browser (`/auth/app-*`), and two-step sign-in's second step. Invitations and the setup link
-//! aren't ported yet: a request that needs one is refused rather than let through (see each
-//! handler).
+//! browser (`/auth/app-*`), two-step sign-in's second step, and the links that sign someone up
+//! (`/auth/invitation*`: invitations, pending shares' sign-up links and the setup link).
 
 use axum::Json;
 use axum::extract::State;
@@ -24,6 +23,7 @@ use crate::config::{Signup, discovery_on, proves_emails};
 use crate::email_codes::{self, CodeCheck, CodePurpose};
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, JsonBody, cookies, no_content};
+use crate::invitations::{self, Preview, SetupRefused};
 use crate::limits::SharedLimiter;
 use crate::login_devices;
 use crate::mail;
@@ -92,18 +92,38 @@ impl Limits {
     }
 }
 
-/// Sign-up while it's off (PASSWORD_SIGNUP=invite without an invitation), or with a setup token:
-/// `signup_disabled`. The setup link (setup-token.ts) isn't ported, so with SETUP_TOKEN set this
-/// server takes no sign-ups at all.
-fn signup_refused(state: &AppRef, invite: Option<&str>) -> bool {
-    (state.config.password_signup != Signup::Open && invite.is_none())
-        || state.config.setup_token.is_some()
+/// Sign-up while it's off (PASSWORD_SIGNUP=invite without an invitation), or without the setup
+/// link while the instance waits for it (`needsSetup`): `signup_disabled`.
+async fn signup_refused(state: &AppRef, invite: Option<&str>) -> Result<bool, ApiError> {
+    if state.config.password_signup != Signup::Open && invite.is_none() {
+        return Ok(true);
+    }
+    let setup = state.config.setup_token.as_deref();
+    Ok(!invitations::is_setup_token(setup, invite) && awaiting_setup(state).await?)
 }
 
-/// Invitations and pending shares' sign-up links (invitations.ts, pending-shares.ts) aren't
-/// ported: any `invite` is refused as one that doesn't exist.
 fn invalid_invite() -> ApiError {
     refused(StatusCode::BAD_REQUEST, "invalid_invite")
+}
+
+/// What the join page shows for a link's token (`previewJoin`): the setup link while it's
+/// needed, an admin's invitation, or (on open sign-up only, so it never lets anyone into an
+/// invite-only server) a pending share's sign-up link.
+async fn preview_join(state: &AppRef, token: &str) -> Result<Option<Preview>, ApiError> {
+    if invitations::is_setup_token(state.config.setup_token.as_deref(), Some(token)) {
+        return Ok(awaiting_setup(state).await?.then(|| Preview {
+            from: None,
+            email: String::new(),
+        }));
+    }
+    let db = state.pool.get().await?;
+    if let Some(preview) = invitations::preview_invitation(&**db, &state.data_key, token).await? {
+        return Ok(Some(preview));
+    }
+    if state.config.password_signup != Signup::Open {
+        return Ok(None);
+    }
+    invitations::preview_pending_token(&**db, &state.data_key, token).await
 }
 
 #[derive(Deserialize)]
@@ -131,10 +151,12 @@ pub(super) async fn signup_code(
     let Some(mail) = state.mail.clone().filter(|_| proves_emails(&state.config)) else {
         return Err(refused(StatusCode::NOT_FOUND, "no_mail"));
     };
-    if signup_refused(&state, body.invite.as_deref()) {
+    if signup_refused(&state, body.invite.as_deref()).await? {
         return Err(refused(StatusCode::FORBIDDEN, "signup_disabled"));
     }
-    if body.invite.is_some() {
+    if let Some(invite) = &body.invite
+        && preview_join(&state, invite).await?.is_none()
+    {
         return Err(invalid_invite());
     }
     let limits = Limits::of(&state);
@@ -234,7 +256,9 @@ fn code_refused(check: CodeCheck) -> ApiError {
 }
 
 /// valibot's `v.optional`: a field may be left out, but `null` isn't a value it takes.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
 
@@ -332,7 +356,8 @@ pub(super) async fn password_signup(
         _ => None,
     };
 
-    if signup_refused(&state, body.invite.as_deref()) {
+    let invite = body.invite.as_deref();
+    if signup_refused(&state, invite).await? {
         return Err(refused(StatusCode::FORBIDDEN, "signup_disabled"));
     }
     let limits = Limits::of(&state);
@@ -341,12 +366,25 @@ pub(super) async fn password_signup(
     {
         return Err(too_many());
     }
-    // A bad invitation is refused before the email is looked at (and none is ported).
-    if body.invite.is_some() {
-        return Err(invalid_invite());
-    }
+    // A bad invitation is refused before the email is looked at: otherwise its answer would tell
+    // anyone without one who has an account. Using it up in the account's transaction stays the
+    // real check.
+    let preview = match invite {
+        Some(invite) => Some(
+            preview_join(&state, invite)
+                .await?
+                .ok_or_else(invalid_invite)?,
+        ),
+        None => None,
+    };
+    let setup_token = state.config.setup_token.as_deref();
+    // The address is proven with a code first, unless the invitation came to it, or it's the
+    // setup link: only the operator has it.
+    let vouched = preview.as_ref().is_some_and(|p| {
+        p.email.to_lowercase() == email || invitations::is_setup_token(setup_token, invite)
+    });
     let db = state.pool.get().await?;
-    if proves_emails(&state.config) {
+    if proves_emails(&state.config) && !vouched {
         let Some(code) = &body.code else {
             return Err(refused(StatusCode::BAD_REQUEST, "code_required"));
         };
@@ -383,10 +421,39 @@ pub(super) async fn password_signup(
         signup_ref,
     )
     .await?;
-    tx.commit().await?;
     let Some(user_id) = user_id else {
         return Err(refused(StatusCode::CONFLICT, "email_taken"));
     };
+    if invite.is_some() || setup_token.is_some() {
+        // The setup link instead of an invitation; refused when it's needed and missing, or
+        // given while an admin exists.
+        match invitations::setup_account(&tx, setup_token, user_id, invite).await? {
+            Err(SetupRefused::Required) => {
+                return Err(refused(StatusCode::FORBIDDEN, "signup_disabled"));
+            }
+            Err(SetupRefused::InvalidInvite) => return Err(invalid_invite()),
+            Ok(true) => {}
+            Ok(false) => {
+                if let Some(invite) = invite {
+                    let used =
+                        match invitations::use_invitation(&tx, &state.data_key, invite, user_id)
+                            .await?
+                        {
+                            Some(email) => Some(email),
+                            // A pending share's sign-up link, on open sign-up only.
+                            None if state.config.password_signup == Signup::Open => {
+                                invitations::use_pending_token(&tx, &state.data_key, invite).await?
+                            }
+                            None => None,
+                        };
+                    if used.is_none() {
+                        return Err(invalid_invite());
+                    }
+                }
+            }
+        }
+    }
+    tx.commit().await?;
     let token = auth::create_session(
         &**db,
         user_id,
@@ -1068,6 +1135,88 @@ pub(super) async fn two_step(
     Ok((StatusCode::OK, headers, Json(Value::Object(answer))).into_response())
 }
 
+#[derive(Deserialize)]
+pub(super) struct InvitationBody {
+    token: String,
+}
+
+/// POST /api/auth/invitation: the join page's look at a link: who invited, and to which address.
+/// 404 when it's no longer valid, without saying why.
+pub(super) async fn invitation(
+    State(state): State<AppRef>,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<InvitationBody>,
+) -> Result<Response, ApiError> {
+    if !schema::token43(&body.token) {
+        return Err(ApiError::Invalid("token: Invalid format".into()));
+    }
+    if let Some(ip) = &client.ip
+        && !SharedLimiter::new(state.counter.clone(), "invite-peek", 30, HOUR_MS)
+            .take(ip, 1)
+            .await?
+    {
+        return Err(too_many());
+    }
+    match preview_join(&state, &body.token).await? {
+        Some(preview) => Ok(Json(preview).into_response()),
+        None => Err(refused(StatusCode::NOT_FOUND, "not_found")),
+    }
+}
+
+fn join_handles(state: &AppRef) -> SharedLimiter {
+    SharedLimiter::new(state.counter.clone(), "join-handle", 30, HOUR_MS)
+}
+
+/// POST /api/auth/invitation/handle: a one-time handle for a link that works now, for the Play
+/// link's referrer.
+pub(super) async fn invitation_handle(
+    State(state): State<AppRef>,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<InvitationBody>,
+) -> Result<Response, ApiError> {
+    if !schema::token43(&body.token) {
+        return Err(ApiError::Invalid("token: Invalid format".into()));
+    }
+    if let Some(ip) = &client.ip
+        && !join_handles(&state).take(ip, 1).await?
+    {
+        return Err(too_many());
+    }
+    if preview_join(&state, &body.token).await?.is_none() {
+        return Err(refused(StatusCode::NOT_FOUND, "not_found"));
+    }
+    let db = state.pool.get().await?;
+    let handle = invitations::create_join_handle(&**db, &body.token).await?;
+    Ok(Json(json!({ "handle": handle })).into_response())
+}
+
+#[derive(Deserialize)]
+pub(super) struct ClaimBody {
+    handle: String,
+}
+
+/// POST /api/auth/invitation/claim: the app Play installed swaps the handle for the link's
+/// token, once. 404 when it's unknown, used or expired.
+pub(super) async fn invitation_claim(
+    State(state): State<AppRef>,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<ClaimBody>,
+) -> Result<Response, ApiError> {
+    if !schema::token43(&body.handle) {
+        return Err(ApiError::Invalid("handle: Invalid format".into()));
+    }
+    if let Some(ip) = &client.ip
+        && !join_handles(&state).take(ip, 1).await?
+    {
+        return Err(too_many());
+    }
+    let db = state.pool.get().await?;
+    match invitations::claim_join_handle(&**db, &body.handle).await? {
+        Some(token) => Ok(Json(json!({ "token": token })).into_response()),
+        None => Err(refused(StatusCode::NOT_FOUND, "not_found")),
+    }
+}
+
 /// The routes of routes/auth.ts beyond sign-up and login, then the rest of auth's modules
 /// (task 9bHpm352).
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
@@ -1078,7 +1227,11 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/auth/app-callback", app_callback)?
         .route("POST /api/auth/app-handoff", app_handoff)?
         .route("POST /api/auth/app-token", app_token)?
-        .route_with_limit("POST /api/auth/two-step", 1024, two_step)
+        .route_with_limit("POST /api/auth/two-step", 1024, two_step)?
+        .route("POST /api/auth/invitation", invitation)?
+        .route("POST /api/auth/invitation/handle", invitation_handle)?
+        .route("POST /api/auth/invitation/claim", invitation_claim)
         .and_then(super::passkeys::add)
         .and_then(super::two_step::add)
+        .and_then(super::password::add)
 }
