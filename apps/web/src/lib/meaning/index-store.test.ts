@@ -47,8 +47,9 @@ describe('the meaning index, sealed in blocks (n232y15P)', async () => {
 
   it('stores blocks sealed, reads them back, and searches the same', () => {
     const ix = fresh();
+    // IDs long enough that random ciphertext doesn't hold one by chance ('t3' did, 1 run in ~10)
     const tasks = Array.from({ length: 7 }, (_, i) => ({
-      id: `t${i}`,
+      id: `task-id-${i}`,
       key: 'k',
       vecs: [along(i)],
     }));
@@ -57,7 +58,7 @@ describe('the meaning index, sealed in blocks (n232y15P)', async () => {
     expect(drop).toEqual([]);
     expect(put).toHaveLength(1);
     // Nothing readable in what's stored: no task ID in the clear
-    expect(new TextDecoder().decode(put[0]!.s)).not.toContain('t3');
+    expect(new TextDecoder().decode(put[0]!.s)).not.toContain('task-id-3');
     // Nothing changed: nothing to write
     expect(ix.flush()).toEqual({ put: [], drop: [] });
 
@@ -65,7 +66,7 @@ describe('the meaning index, sealed in blocks (n232y15P)', async () => {
     expect(back.open(put)).toEqual([]);
     expect(back.count).toBe(7);
     // With the key of the texts it was read from (ult3oach: a changed task gives no reason)
-    expect(back.search(along(3), opts)).toMatchObject([{ id: 't3', row: 0, key: 'k' }]);
+    expect(back.search(along(3), opts)).toMatchObject([{ id: 'task-id-3', row: 0, key: 'k' }]);
     expect(back.search(along(3), opts)).toEqual(ix.search(along(3), opts));
     // Known: unchanged tasks aren't asked for again
     expect(
