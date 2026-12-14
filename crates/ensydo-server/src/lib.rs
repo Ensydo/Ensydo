@@ -15,6 +15,7 @@ pub mod data_key_check;
 pub mod db;
 pub mod email_codes;
 pub mod error;
+pub mod google_auth;
 pub mod http;
 pub mod limits;
 pub mod login_devices;

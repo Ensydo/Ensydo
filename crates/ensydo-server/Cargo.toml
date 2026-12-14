@@ -30,6 +30,7 @@ hmac.workspace = true
 aes-gcm.workspace = true
 p256.workspace = true
 sha2.workspace = true
+rsa.workspace = true
 base64ct.workspace = true
 zeroize.workspace = true
 argon2 = { workspace = true, features = ["password-hash"] }
@@ -43,6 +44,8 @@ tower.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true
+# Test keys are generated from the OS's randomness (no key is committed).
+getrandom = { workspace = true, features = ["sys_rng"] }
 
 [lints]
 workspace = true
