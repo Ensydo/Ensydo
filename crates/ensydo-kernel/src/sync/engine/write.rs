@@ -193,7 +193,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             history_hold_ms: opts.history_hold_ms.unwrap_or(HISTORY_HOLD_MS),
             via: opts.via,
             state: std::cell::RefCell::new(state),
-            sync_lock: Lock::default(),
             log_lock: Lock::default(),
             rekeyed: Gate::default(),
         };
