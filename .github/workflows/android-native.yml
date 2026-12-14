@@ -1,9 +1,9 @@
-# The Rust core's native store in the Android app (fawPkq8d): what it adds to the APK per ABI and
-# what it costs a cold start on the emulator. The store reaches only a developer build
-# (-PensydoNative, apps/android/android/app/build.gradle) behind its dev flag; release builds don't
-# carry it. Not a gate: main's ruleset doesn't require it (a path-filtered workflow), and its
-# timings are reported in the run's summary, not judged (a shared runner's are too noisy). It fails
-# when the library doesn't build or the store doesn't open on the phone.
+# The Rust core's native store in the Android app (fawPkq8d): what it adds to the APK per ABI,
+# what it costs a cold start on the emulator, and its latency step by step. The store reaches only
+# a developer build (-PensydoNative, apps/android/android/app/build.gradle) behind its dev flag;
+# release builds don't carry it. Not a gate: main's ruleset doesn't require it (a path-filtered
+# workflow), and its timings are reported in the run's summary, not judged (a shared runner's are
+# too noisy). It fails when the library doesn't build or the store doesn't open on the phone.
 name: Android native
 
 permissions:

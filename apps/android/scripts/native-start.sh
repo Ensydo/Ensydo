@@ -9,13 +9,18 @@
 #
 #   apps/android/scripts/native-start.sh <base.apk> <native.apk>
 #
-# RUNS (default 15) sets the count; SUMMARY=<file> also writes the table there (markdown).
+# Then the store's own latency with the app started and idle, LAT_RUNS times (default 8): the flag
+# holding "idle" (NativeStoreProbe.kt), each step apart (library load, open, write, read; how much
+# of each is the Rust call).
+#
+# RUNS (default 15) sets the count; SUMMARY=<file> also writes the tables there (markdown).
 # Fails when the store didn't open, write and read on the phone; slower starts are reported, not failed (a
 # shared runner's timings are too noisy to gate on): a person reads the table.
 set -euo pipefail
 BASE=$(realpath "${1:?usage: native-start.sh <base.apk> <native.apk>}")
 NATIVE=$(realpath "${2:?usage: native-start.sh <base.apk> <native.apk>}")
 RUNS=${RUNS:-15}
+LAT_RUNS=${LAT_RUNS:-8}
 PKG=com.ensydo.app
 SERIAL=emulator-5554
 AVD=${AVD:-gate}
@@ -76,7 +81,7 @@ for _ in $(seq "$RUNS"); do
   done
   echo "$line"
   # Opened, wrote every task (answer `put`) and read them all back.
-  if [[ "$line" != *"load+open"*"(put)"*"read 500 "* ]]; then
+  if [[ "$line" != *"open"*"(put;"*"read 500 "* ]]; then
     echo "the native store didn't work on the phone; the app's log:"
     adb logcat -d -b main,crash -s NativeStore:V AndroidRuntime:E DEBUG:V JNA:V linker:V | tail -60
     exit 1
@@ -84,6 +89,27 @@ for _ in $(seq "$RUNS"); do
   probes+=("${line#*NativeStore: }")
 done
 flag rm -f
+
+# The store's latency with the app started and idle (the probe waits 15 s: flag "idle").
+idle=()
+for _ in $(seq "$LAT_RUNS"); do
+  flag "echo idle >"
+  adb logcat -c
+  start >/dev/null
+  line=
+  for _ in $(seq 60); do
+    line=$(adb logcat -d -s NativeStore:I | tr -d '\r' | grep 'NativeStore' || true)
+    [ -n "$line" ] && break
+    sleep 1
+  done
+  echo "$line"
+  [[ "$line" == *"open"*"(put;"*"read 500 "* ]] || { echo "the native store didn't work when idle"; exit 1; }
+  idle+=("${line#*NativeStore: }")
+done
+flag rm -f
+# One step's median over the probe lines: the number after "<step> " (e.g. "open", "write 500")
+step() { for l in "${idle[@]}"; do sed -n "s/.*$1 \([0-9]*\) ms.*/\1/p" <<< "$l"; done | median; }
+rust() { for l in "${idle[@]}"; do sed -n "s/.*$1 [0-9]* ms ([^)]*Rust \([0-9]*\) ms).*/\1/p" <<< "$l"; done | median; }
 
 install "$BASE"
 for _ in $(seq "$RUNS"); do run base2; done
@@ -100,6 +126,15 @@ table=$(
     esac
     echo "| $name | $(median <<< "${times[$k]}") ms | $(spread <<< "${times[$k]}") | ${times[$k]}|"
   done
+  echo
+  echo "The store with the app started (median of $LAT_RUNS, ms; the native store's release-profile .so):"
+  echo
+  echo "| step | all | of it the Rust call |"
+  echo "|---|---|---|"
+  echo "| load the libraries (JNA, UniFFI) | $(step load) | |"
+  echo "| open | $(step open) | |"
+  echo "| write 500 | $(step 'write 500') | $(rust 'write 500') |"
+  echo "| read 500 | $(step 'read 500') | $(rust 'read 500') |"
   echo
   echo "The store on the phone, each start with the flag on:"
   echo
