@@ -624,16 +624,17 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24.
+  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24,
+  # with the Rust kernel `ensydo data-check` runs (crates/dev/cli-kernel.sh) embedded. On the
+  # runner itself (its rustup takes the toolchain from crates/rust-toolchain.toml), not in a
+  # container.
   cli:
     needs: version
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
       contents: read
-    container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -641,12 +642,31 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
 
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
+      - name: Build the kernel
+        working-directory: crates
+        run: |
+          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          cargo install --locked wasm-bindgen-cli --version "$want"
+          dev/cli-kernel.sh
+
       - name: Build
+        env:
+          ENSYDO_CLI_KERNEL: required
         run: |
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter @ensydo/cli build
           node apps/cli/dist/ensydo.mjs help >/dev/null
+          # data-check unpacks the kernel before it reads the login: "Not logged in" means it loaded.
+          out=$(XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs data-check 2>&1 || true)
+          echo "$out"
+          grep -q 'Not logged in' <<<"$out"
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

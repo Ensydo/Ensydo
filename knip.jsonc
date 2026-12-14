@@ -42,7 +42,8 @@
       "ignore": ["android/**"],
     },
     "apps/cli": {
-      "entry": ["dev/*.ts"],
+      // kernel-embedded.ts: dev/build.ts's esbuild plugin puts it in place of kernel-pkg.ts.
+      "entry": ["dev/*.ts", "src/kernel-embedded.ts"],
     },
     "apps/desktop": {
       "entry": [

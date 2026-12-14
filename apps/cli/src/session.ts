@@ -74,6 +74,7 @@ import {
   type UserInfo,
   type Via,
 } from '@ensydo/core';
+import type { Kernel } from './data-check';
 import { SqliteStorage } from './storage';
 
 export class CliError extends Error {}
@@ -92,6 +93,8 @@ export interface CliEnv {
   code?(): Promise<string>;
   /** `ensydo mcp`: its changes and comments are marked as coming through an AI app (Via) */
   via?: Via;
+  /** The Rust kernel `ensydo data-check` compares with (kernel.ts's, unless a test stands in) */
+  kernel?(): Promise<Kernel>;
 }
 
 /** What `ensydo login` saves; the token is a normal session, listed under Devices in the app. */
@@ -483,6 +486,43 @@ export async function withApi<T>(
 ): Promise<T> {
   const session = readSession(env);
   return fn(new Api(session.server, env.fetch, session.token), session);
+}
+
+/** What withUnlocked hands over: the session, its API, this device's meta and master key. */
+export interface Unlocked {
+  api: Api;
+  session: SessionFile;
+  /** This device's meta (its copy of the master key), for reading: writes go nowhere */
+  device: Pick<SqliteStorage, 'getMeta' | 'setMeta'>;
+  masterKey: Uint8Array;
+  /** The master key came from this device's copy (unlockOnDevice), not from the server */
+  onDevice: boolean;
+}
+
+/**
+ * Runs `fn` with the master key unlocked as withEngine does, the lock held, and no engine or sync:
+ * for `ensydo data-check`, which pulls into a storage of its own. The unlock only reads here too:
+ * an old copy of the key it would seal anew, or the copy a session unlock would keep, isn't
+ * written (so the kernel opens the copy as it is).
+ */
+export async function withUnlocked<T>(env: CliEnv, fn: (u: Unlocked) => Promise<T>): Promise<T> {
+  const session = readSession(env);
+  const release = await lock(env);
+  try {
+    const storage = SqliteStorage.open(dbPath(env));
+    try {
+      const device = { getMeta: (k: string) => storage.getMeta(k), setMeta: async () => {} };
+      const api = new Api(session.server, env.fetch, session.token);
+      const onDevice = await unlockOnDevice(device, session.userId);
+      const masterKey = onDevice ?? (await unlockFromSession(device, api.account, session.userId));
+      if (!masterKey) throw new CliError('This device is no longer unlocked. Run: ensydo login');
+      return await fn({ api, session, device, masterKey, onDevice: !!onDevice });
+    } finally {
+      storage.close();
+    }
+  } finally {
+    release();
+  }
 }
 
 /** withEngine with the lock held, as `session`. */

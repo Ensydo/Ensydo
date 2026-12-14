@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { helpText } from './commands';
+import { dataCheckCommand } from './data-check';
 import {
   ENV_PREFIX,
   shortId as base62,
@@ -472,6 +473,8 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
     }
     case 'sync':
       return withEngine(env, async () => out('Synced.'));
+    case 'data-check':
+      return dataCheckCommand(env);
     case 'lists':
       return withEngine(env, async (o) => {
         const view = await load(o);
