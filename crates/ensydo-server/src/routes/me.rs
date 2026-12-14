@@ -1,16 +1,21 @@
-//! GET /api/me: routes/me.ts' `/me`. Billing isn't ported: with BILLING set, the plan, the store
-//! account and the trial are left out of the answer.
+//! routes/me.ts: GET /api/me, the profile space, reminder emails and the telemetry switch.
+//! Billing isn't ported: with BILLING set, the plan, the store account and the trial are left
+//! out of /api/me's answer. Deleting the account (POST /api/me/delete) isn't ported yet.
 
 use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::{Query, State};
+use axum::response::Response;
+use http::StatusCode;
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use super::schema;
 use crate::auth::User;
 use crate::error::ApiError;
-use crate::http::{AppRef, Caller};
+use crate::http::{AppRef, Caller, JsonBody, no_content};
 
 /// feedback.ts `feedbackAccess`: admins, and agents their admin let draft feedback. Never an
 /// API key's session.
@@ -139,4 +144,109 @@ pub(super) async fn me(
         me.insert("feedback".into(), json!({ "new": open }));
     }
     Ok(Json(Value::Object(me)))
+}
+
+/// POST /api/profile/space: the user's profile space, made on first use (its contents are
+/// encrypted): sharing.ts `profileSpace`.
+pub(super) async fn profile_space(
+    State(state): State<AppRef>,
+    caller: Caller,
+) -> Result<Json<Value>, ApiError> {
+    let user = caller.session.user.id;
+    let mut db = state.pool.get().await?;
+    let tx = db.transaction().await?;
+    // One at a time per user, so two devices asking at once get the same space.
+    tx.execute("select 1 from users where id = $1 for update", &[&user])
+        .await?;
+    let found = tx
+        .query_opt(
+            "select s.id from spaces s join space_members m on m.space_id = s.id
+             where s.kind = 'profile' and m.user_id = $1 and m.role = 'owner'",
+            &[&user],
+        )
+        .await?;
+    let id: Uuid = match found {
+        Some(row) => row.try_get("id")?,
+        None => {
+            let id: Uuid = tx
+                .query_one(
+                    "insert into spaces (id, kind) values (gen_random_uuid(), 'profile') returning id",
+                    &[],
+                )
+                .await?
+                .try_get("id")?;
+            tx.execute(
+                "insert into space_members (space_id, user_id, role) values ($1, $2, 'owner')",
+                &[&id, &user],
+            )
+            .await?;
+            id
+        }
+    };
+    tx.commit().await?;
+    Ok(Json(json!({ "id": id.to_string() })))
+}
+
+#[derive(Deserialize)]
+pub(super) struct ReminderEmailsBody {
+    on: bool,
+    locale: String,
+}
+
+/// PUT /api/me/reminder-emails: reminder emails on or off, in the language of the app that
+/// turned them on. Only where the instance mails and the account has an address (400
+/// `unavailable`), and only to a confirmed one (400 `unverified`): anyone can sign up with
+/// someone else's.
+pub(super) async fn reminder_emails(
+    State(state): State<AppRef>,
+    caller: Caller,
+    JsonBody(body): JsonBody<ReminderEmailsBody>,
+) -> Result<Response, ApiError> {
+    let locale = schema::locale(Some(&body.locale))?;
+    let user = &caller.session.user;
+    if body.on && (state.config.mail.is_none() || user.email.is_none()) {
+        return Err(ApiError::refused(StatusCode::BAD_REQUEST, "unavailable"));
+    }
+    let db = state.pool.get().await?;
+    if body.on {
+        let verified = db
+            .query_opt(
+                "select email_verified as verified from users where id = $1",
+                &[&user.id],
+            )
+            .await?
+            .map(|r| r.try_get::<_, bool>("verified"))
+            .transpose()?
+            .unwrap_or(false);
+        if !verified {
+            return Err(ApiError::refused(StatusCode::BAD_REQUEST, "unverified"));
+        }
+    }
+    db.execute(
+        "update users set email_reminders = $1, locale = $2 where id = $3",
+        &[&body.on, &locale, &user.id],
+    )
+    .await?;
+    Ok(no_content())
+}
+
+#[derive(Deserialize)]
+pub(super) struct TelemetryBody {
+    on: bool,
+}
+
+/// PUT /api/me/telemetry: telemetry about this user on or off (it only means something where
+/// the instance collects it).
+pub(super) async fn telemetry(
+    State(state): State<AppRef>,
+    caller: Caller,
+    JsonBody(body): JsonBody<TelemetryBody>,
+) -> Result<Response, ApiError> {
+    let db = state.pool.get().await?;
+    db.execute(
+        "update users set telemetry = $1 where id = $2",
+        &[&body.on, &caller.session.user.id],
+    )
+    .await?;
+    Ok(no_content())
 }

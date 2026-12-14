@@ -41,7 +41,10 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
         )?
         .route_with_limit("POST /api/auth/password/login", 4096, auth::password_login)?
         .route("POST /api/auth/logout", auth::logout)?
-        .route("GET /api/me", me::me)
+        .route("GET /api/me", me::me)?
+        .route("POST /api/profile/space", me::profile_space)?
+        .route_with_limit("PUT /api/me/reminder-emails", 1024, me::reminder_emails)?
+        .route_with_limit("PUT /api/me/telemetry", 1024, me::telemetry)
         .and_then(sharing_routes)
         .and_then(agent_routes)
 }
