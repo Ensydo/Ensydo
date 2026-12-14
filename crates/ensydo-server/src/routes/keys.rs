@@ -106,14 +106,14 @@ fn unlock_slot(value: &Value) -> Option<UnlockSlot> {
 
 /// `PutKeysSchema` as the body comes, before the slot union is picked.
 #[derive(Deserialize)]
-struct PutKeysBody {
+pub(super) struct PutKeysBody {
     #[serde(deserialize_with = "object")]
-    blob: BlobBody,
-    rev: u64,
+    pub(super) blob: BlobBody,
+    pub(super) rev: u64,
 }
 
 #[derive(Deserialize)]
-struct BlobBody {
+pub(super) struct BlobBody {
     v: ensydo_types::js::Num<2>,
     passphrase: Value,
     #[serde(deserialize_with = "object")]
@@ -121,7 +121,7 @@ struct BlobBody {
 }
 
 /// `PutKeysSchema`'s output: the blob as valibot hands it on (unknown keys dropped), or a 400.
-fn put_keys_blob(body: BlobBody) -> Result<ensydo_types::keys::KeyBlob, ApiError> {
+pub(super) fn put_keys_blob(body: BlobBody) -> Result<ensydo_types::keys::KeyBlob, ApiError> {
     let passphrase = unlock_slot(&body.passphrase).ok_or_else(|| invalid("blob.passphrase"))?;
     let recovery = body.recovery;
     if !recovery_ok(&recovery) {

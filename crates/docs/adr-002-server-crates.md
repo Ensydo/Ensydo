@@ -81,11 +81,13 @@ Accepted for now; each is fixed when a route that meets it is ported:
   from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
-- Not ported yet, and refused rather than let through: invitations and pending shares' sign-up
-  links (`invalid_invite`), and the setup link (with `SETUP_TOKEN` set, sign-up answers
-  `signup_disabled`). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Not ported yet, and refused rather than let through: a password reset that starts over with
+  stored data (it deletes the account's data, accounts.ts `deleteAccount`) answers 501
+  `not_ported` before the link is used up, until account deletion is ported (3bfigZmu). With
+  `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
 - The change feed wakes event streams (this process's, and the others' through Postgres NOTIFY)
   but sends no wake pushes to sleeping phones yet (`onChange`, with web push).
+- A setup token still set once an admin exists isn't warned about at startup.
 - `PUT /api/agents/:id/feedback` is gated as the policy table says (`admin`) before its path and
   body are read: a person who isn't an admin gets 403 `not_admin` whatever they send, where TS
   first answers a malformed id (404) or body (400).
