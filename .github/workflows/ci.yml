@@ -7,7 +7,7 @@
 #   coverage and the audit (`check`), the site, the images and the self-hosting checks, the desktop
 #   app's e2e.
 # - The e2e specs the diff can break (dev/affected-specs' rules with the nightly coverage map), in
-#   1, 2 or 4 shards; the whole suite when the diff reaches everything (dependencies, build setup).
+#   1, 2, 4 or 8 shards; the whole suite when the diff reaches everything (dependencies, build setup).
 # - The screenshots (every main screen, clippedEdges, axe-core) when something they see changed;
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed.
@@ -965,8 +965,10 @@ jobs:
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
   # the emulator takes ~7 GB of the 16. Its images are built with the plain Docker builder: the
   # test image builds FROM the local emulator image, which buildx's container driver can't see.
-  # In 4 shards, a runner each: in one job the three shards took ~27 min after ~7 of setup, past
-  # the step's limit once.
+  # In 8 shards, a runner each (2 of the 16 tests): in one job the three shards took ~27 min after
+  # ~7 of setup, past the step's limit once; in 4 a shard's tests took ~7 min. Every shard builds
+  # the emulator images itself: built once and handed on as an artifact, the download and load
+  # took ~3 min a shard, after ~5 min of building in series before them.
   android:
     needs: [plan, image]
     if: needs.plan.outputs.android == 'true' || inputs.only == 'android'
@@ -975,7 +977,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-android -f dev/compose.e2e.yaml
@@ -1001,13 +1003,18 @@ jobs:
         with:
           name: images
 
+      # The emulator image and compose's `android` on it, their layers in zstd (gzip's export took
+      # ~2 min of the build).
       - name: Build the emulator images
         run: |
-          read -ra dc <<< "$COMPOSE"
           gunzip -c images.tar.gz | docker load
           rm images.tar.gz
-          docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
-          "${dc[@]}" --profile android build android
+          zstd=compression=zstd,compression-level=3,force-compression=true
+          docker build --progress=plain --output "type=image,name=ensydo-android-emu,$zstd" \
+            -f dev/android-emu.Dockerfile dev
+          docker build --progress=plain --output "type=image,name=ensydo-e2e-android,$zstd" \
+            --build-arg BASE=ensydo-android-emu -f dev/e2e.Dockerfile .
+          read -ra dc <<< "$COMPOSE"
           "${dc[@]}" up -d --wait ensydo || { dev/stack-logs.sh "${dc[@]}"; exit 1; }
 
       - name: Android
