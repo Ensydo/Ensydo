@@ -252,6 +252,22 @@ pub(super) async fn pending_done(
     Ok(())
 }
 
+/// `pendingGroupDone`: the group invitation went out (or they joined): the group's pending share
+/// for them is done.
+pub(super) async fn pending_group_done(
+    tx: &impl GenericClient,
+    group: Uuid,
+    user: Uuid,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "delete from pending_shares p using users u
+         where u.id = $2 and p.group_id = $1 and p.email_hmac = u.email_hmac",
+        &[&group, &user],
+    )
+    .await?;
+    Ok(())
+}
+
 /// What the server knows of the account behind an email: `accountState`.
 pub(super) enum Account {
     /// Nobody has it.
@@ -312,6 +328,31 @@ pub(super) async fn pending_of(
     all: bool,
     discovery: bool,
 ) -> Result<Vec<Value>, ApiError> {
+    pending_rows(db, key, "space_id", space, viewer, all, discovery).await
+}
+
+/// `pendingOfGroup`: the pending shares of a group (gpdH6hma), for its owner, who alone invites
+/// to it.
+pub(super) async fn pending_of_group(
+    db: &impl GenericClient,
+    key: &DataKey,
+    group: Uuid,
+    owner: Uuid,
+    discovery: bool,
+) -> Result<Vec<Value>, ApiError> {
+    pending_rows(db, key, "group_id", group, owner, true, discovery).await
+}
+
+/// `pendingRows`: the pending shares whose `column` (`space_id` or `group_id`) is `id`.
+async fn pending_rows(
+    db: &impl GenericClient,
+    key: &DataKey,
+    column: &str,
+    id: Uuid,
+    viewer: Uuid,
+    all: bool,
+    discovery: bool,
+) -> Result<Vec<Value>, ApiError> {
     let query = format!(
         "select p.id, p.email_enc, p.via, p.from_user, {expires} as expires_at,
            u.id as user_id, u.email_enc as user_email, k.public_key, k.kem_public_key
@@ -324,14 +365,12 @@ pub(super) async fn pending_of(
              and ($4 or u.id = p.accepted_by)
            order by u.created_at limit 1) u on true
          left join user_keys k on k.user_id = u.id
-         where p.space_id = $1 and p.expires_at > now()
+         where p.{column} = $1 and p.expires_at > now()
            and ($3 or p.from_user = $2)
          order by p.created_at",
         expires = iso("p.expires_at")
     );
-    let rows = db
-        .query(&query, &[&space, &viewer, &all, &discovery])
-        .await?;
+    let rows = db.query(&query, &[&id, &viewer, &all, &discovery]).await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
         let email: Option<Vec<u8>> = r.try_get("email_enc")?;
@@ -396,17 +435,60 @@ pub(super) async fn share_requests(
     key: &DataKey,
     user: Uuid,
 ) -> Result<Vec<Value>, ApiError> {
+    requests(db, key, user, RequestsTo::List).await
+}
+
+/// `groupRequests`: the requests to join a group waiting for this user (as share requests, for
+/// a group; `GET /api/groups` `requests`).
+pub(super) async fn group_requests(
+    db: &impl GenericClient,
+    key: &DataKey,
+    user: Uuid,
+) -> Result<Vec<Value>, ApiError> {
+    requests(db, key, user, RequestsTo::Group).await
+}
+
+/// What requests are for: a list's (`requestRows`) or a group's (`groupRequestRows`).
+#[derive(Clone, Copy)]
+enum RequestsTo {
+    List,
+    Group,
+}
+
+/// The share or group requests waiting for `user`, as the apps get them.
+async fn requests(
+    db: &impl GenericClient,
+    key: &DataKey,
+    user: Uuid,
+    to: RequestsTo,
+) -> Result<Vec<Value>, ApiError> {
+    let (column, field, target) = match to {
+        RequestsTo::List => (
+            "space_id",
+            "spaceId",
+            "join spaces s on s.id = p.space_id and s.deleted_at is null
+             where me.email_verified and p.expires_at > now() and p.declined_at is null
+               and (p.accepted_by is null or p.accepted_by = me.id) and p.from_user <> me.id
+               and not exists (select 1 from space_members x where x.space_id = p.space_id
+                 and x.user_id = me.id)",
+        ),
+        RequestsTo::Group => (
+            "group_id",
+            "groupId",
+            "join groups g on g.id = p.group_id
+             where me.email_verified and p.expires_at > now() and p.declined_at is null
+               and (p.accepted_by is null or p.accepted_by = me.id) and p.from_user <> me.id
+               and not exists (select 1 from group_members x where x.group_id = p.group_id
+                 and x.user_id = me.id)",
+        ),
+    };
     let query = format!(
-        "select p.id, p.space_id, f.id as from_id, f.email_enc as from_email, k.public_key,
-           k.kem_public_key, {expires} as expires_at,
+        "select p.id, p.{column} as target, f.id as from_id, f.email_enc as from_email,
+           k.public_key, k.kem_public_key, {expires} as expires_at,
            p.accepted_by is not distinct from me.id as accepted
          from pending_shares p join users me on me.id = $1 and me.email_hmac = p.email_hmac
          join users f on f.id = p.from_user join user_keys k on k.user_id = f.id
-         join spaces s on s.id = p.space_id and s.deleted_at is null
-         where me.email_verified and p.expires_at > now() and p.declined_at is null
-           and (p.accepted_by is null or p.accepted_by = me.id) and p.from_user <> me.id
-           and not exists (select 1 from space_members x where x.space_id = p.space_id
-             and x.user_id = me.id)
+         {target}
          order by p.created_at",
         expires = iso("p.expires_at")
     );
@@ -417,8 +499,8 @@ pub(super) async fn share_requests(
         let mut req = Map::new();
         req.insert("id".into(), json!(r.try_get::<_, Uuid>("id")?.to_string()));
         req.insert(
-            "spaceId".into(),
-            json!(r.try_get::<_, Uuid>("space_id")?.to_string()),
+            field.into(),
+            json!(r.try_get::<_, Uuid>("target")?.to_string()),
         );
         req.insert(
             "from".into(),

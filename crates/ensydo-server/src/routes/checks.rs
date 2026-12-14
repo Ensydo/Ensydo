@@ -121,6 +121,107 @@ pub fn pick<'a>(value: &str, options: &[&'a str], what: &str) -> Result<&'a str,
         .ok_or_else(|| ApiError::Invalid(format!("{what}: Invalid option")))
 }
 
+/// An ISO time as the TS server reads one (`v.isoTimestamp()`, then `new Date`): `None` when valibot's `isoTimestamp`
+/// refuses it (400), `Some(None)` when it passes but `new Date` makes it NaN (postgres.js
+/// then fails: 500), else `Some(Some(ms))`, the milliseconds since 1970 JS reads from it
+/// (a day past the month's end rolls over, fraction digits past the third are cut).
+pub fn iso_timestamp(value: &str) -> Option<Option<i64>> {
+    // valibot 1.5 ISO_TIMESTAMP_REGEX: `\d{4}-(?:0[1-9]|1[0-2])-(?:[12]\d|0[1-9]|3[01])[T ]
+    // (?:0\d|1\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{1,9})?(?:Z| ?[+-](?:0\d|1\d|2[0-3])(?::?[0-5]\d)?)`
+    fn num(digits: &[u8]) -> Option<i64> {
+        digits.iter().try_fold(0i64, |n, b| {
+            b.is_ascii_digit().then(|| n * 10 + i64::from(b - b'0'))
+        })
+    }
+    let bytes = value.as_bytes();
+    let (head, rest) = bytes.split_at_checked(19)?;
+    let [
+        y1,
+        y2,
+        y3,
+        y4,
+        b'-',
+        m1,
+        m2,
+        b'-',
+        d1,
+        d2,
+        b'T' | b' ',
+        h1,
+        h2,
+        b':',
+        n1,
+        n2,
+        b':',
+        s1,
+        s2,
+    ] = head
+    else {
+        return None;
+    };
+    let year = num(&[*y1, *y2, *y3, *y4])?;
+    let month = num(&[*m1, *m2]).filter(|m| (1..=12).contains(m))?;
+    let day = num(&[*d1, *d2]).filter(|d| (1..=31).contains(d))?;
+    let hour = num(&[*h1, *h2]).filter(|h| (0..=23).contains(h))?;
+    let minute = num(&[*n1, *n2]).filter(|m| (0..=59).contains(m))?;
+    let second = num(&[*s1, *s2]).filter(|s| (0..=59).contains(s))?;
+    let (millis, zone) = match rest {
+        [b'.', fraction @ ..] => {
+            let digits = fraction.iter().take_while(|b| b.is_ascii_digit()).count();
+            if !(1..=9).contains(&digits) {
+                return None;
+            }
+            let (fraction, zone) = fraction.split_at_checked(digits)?;
+            let mut first = fraction.iter().copied().chain([b'0'; 3]).take(3);
+            let ms = num(&[first.next()?, first.next()?, first.next()?])?;
+            (ms, zone)
+        }
+        _ => (0, rest),
+    };
+    let hours = |h1: &u8, h2: &u8| num(&[*h1, *h2]).filter(|h| (0..=23).contains(h));
+    let minutes = |m1: &u8, m2: &u8| num(&[*m1, *m2]).filter(|m| (0..=59).contains(m));
+    // The offset in minutes, or `None` for one valibot takes and `new Date` doesn't (a space
+    // before it, or hours alone).
+    let offset: Option<i64> = match zone {
+        [b'Z'] => Some(0),
+        [b' ', b'+' | b'-', h1, h2] => {
+            hours(h1, h2)?;
+            None
+        }
+        [b' ', b'+' | b'-', h1, h2, m1, m2] | [b' ', b'+' | b'-', h1, h2, b':', m1, m2] => {
+            hours(h1, h2)?;
+            minutes(m1, m2)?;
+            None
+        }
+        [b'+' | b'-', h1, h2] => {
+            hours(h1, h2)?;
+            None
+        }
+        [sign @ (b'+' | b'-'), h1, h2, m1, m2] | [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
+            let total = hours(h1, h2)? * 60 + minutes(m1, m2)?;
+            Some(if *sign == b'-' { -total } else { total })
+        }
+        _ => return None,
+    };
+    let Some(offset) = offset else {
+        return Some(None);
+    };
+    // Days from 1970-01-01 to the first of the month (Howard Hinnant's days_from_civil),
+    // then the day added as JS does, past the month's end included.
+    let (y, m) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468 + (day - 1);
+    let seconds = days * 86_400 + hour * 3_600 + (minute - offset) * 60 + second;
+    Some(Some(seconds * 1_000 + millis))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +270,50 @@ mod tests {
         assert!(protocol(Some(0.0)).is_ok());
         assert!(protocol(Some(-1.0)).is_err());
         assert!(protocol(Some(1.5)).is_err());
+    }
+
+    #[test]
+    fn iso_timestamps_as_valibot_then_js_date() {
+        // Node's `new Date(s).getTime()` for each.
+        for (s, ms) in [
+            ("2026-12-14T10:00:00Z", 1_797_242_400_000),
+            ("2026-12-14 10:00:00Z", 1_797_242_400_000),
+            ("2026-02-31T10:00:00Z", 1_772_532_000_000),
+            ("2026-12-14T10:00:00+0100", 1_797_238_800_000),
+            ("2026-12-14T10:00:00.123456789Z", 1_797_242_400_123),
+            ("2026-12-14T10:00:00.5-01:30", 1_797_247_800_500),
+            ("0000-01-01T00:00:00Z", -62_167_219_200_000),
+            ("2026-04-31T23:59:59.9999Z", 1_777_679_999_999),
+        ] {
+            assert_eq!(iso_timestamp(s), Some(Some(ms)), "{s}");
+        }
+        // valibot takes them, `new Date` doesn't.
+        for s in [
+            "2026-12-14T10:00:00 +01:00",
+            "2026-12-14T10:00:00+01",
+            "2026-12-14T10:00:00 +01",
+            "2026-12-14T10:00:00 -0130",
+        ] {
+            assert_eq!(iso_timestamp(s), Some(None), "{s}");
+        }
+        for bad in [
+            "",
+            "2026-12-14",
+            "2026-12-14T10:00Z",
+            "2026-13-14T10:00:00Z",
+            "2026-12-00T10:00:00Z",
+            "2026-12-14T24:00:00Z",
+            "2026-12-14T10:00:00",
+            "2026-12-14t10:00:00Z",
+            "2026-12-14T10:00:00z",
+            "2026-12-14T10:00:00,5Z",
+            "2026-12-14T10:00:00.Z",
+            "2026-12-14T10:00:00.1234567890Z",
+            "2026-12-14T10:00:00+24:00",
+            "2026-12-14T10:00:00+01:60",
+            "x026-12-14T10:00:00Z",
+        ] {
+            assert_eq!(iso_timestamp(bad), None, "{bad}");
+        }
     }
 }

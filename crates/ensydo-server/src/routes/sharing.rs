@@ -3,8 +3,10 @@
 //! [`lists`] (sharing.ts) and [`pending`] (pending-shares.ts); devices hear of changes through
 //! [`super::changes`].
 
+pub(super) mod groups;
 mod lists;
 mod pending;
+pub(super) mod view_links;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,11 +21,12 @@ use uuid::Uuid;
 
 use super::changes::notify;
 use super::checks::{self, path_id, present};
+use super::links;
 use super::schema;
 use crate::auth::User;
 use crate::config::discovery_on;
 use crate::error::ApiError;
-use crate::http::{AppRef, Caller, JsonBody, no_content};
+use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
 use crate::limits::SharedLimiter;
 use crate::mail::sharing::{
     InviteWhat, JoinWhat, send_invitation, send_share_join, send_share_notice,
@@ -590,107 +593,6 @@ pub(super) async fn make_owner(
     Ok(no_content())
 }
 
-/// What `seen` (a query value) is to the TS server: `None` when valibot's `isoTimestamp`
-/// refuses it (400), `Some(None)` when it passes but `new Date` makes it NaN (postgres.js
-/// then fails: 500), else `Some(Some(ms))`, the milliseconds since 1970 JS reads from it
-/// (a day past the month's end rolls over, fraction digits past the third are cut).
-fn seen_millis(value: &str) -> Option<Option<i64>> {
-    // valibot 1.5 ISO_TIMESTAMP_REGEX: `\d{4}-(?:0[1-9]|1[0-2])-(?:[12]\d|0[1-9]|3[01])[T ]
-    // (?:0\d|1\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{1,9})?(?:Z| ?[+-](?:0\d|1\d|2[0-3])(?::?[0-5]\d)?)`
-    fn num(digits: &[u8]) -> Option<i64> {
-        digits.iter().try_fold(0i64, |n, b| {
-            b.is_ascii_digit().then(|| n * 10 + i64::from(b - b'0'))
-        })
-    }
-    let bytes = value.as_bytes();
-    let (head, rest) = bytes.split_at_checked(19)?;
-    let [
-        y1,
-        y2,
-        y3,
-        y4,
-        b'-',
-        m1,
-        m2,
-        b'-',
-        d1,
-        d2,
-        b'T' | b' ',
-        h1,
-        h2,
-        b':',
-        n1,
-        n2,
-        b':',
-        s1,
-        s2,
-    ] = head
-    else {
-        return None;
-    };
-    let year = num(&[*y1, *y2, *y3, *y4])?;
-    let month = num(&[*m1, *m2]).filter(|m| (1..=12).contains(m))?;
-    let day = num(&[*d1, *d2]).filter(|d| (1..=31).contains(d))?;
-    let hour = num(&[*h1, *h2]).filter(|h| (0..=23).contains(h))?;
-    let minute = num(&[*n1, *n2]).filter(|m| (0..=59).contains(m))?;
-    let second = num(&[*s1, *s2]).filter(|s| (0..=59).contains(s))?;
-    let (millis, zone) = match rest {
-        [b'.', fraction @ ..] => {
-            let digits = fraction.iter().take_while(|b| b.is_ascii_digit()).count();
-            if !(1..=9).contains(&digits) {
-                return None;
-            }
-            let (fraction, zone) = fraction.split_at_checked(digits)?;
-            let mut first = fraction.iter().copied().chain([b'0'; 3]).take(3);
-            let ms = num(&[first.next()?, first.next()?, first.next()?])?;
-            (ms, zone)
-        }
-        _ => (0, rest),
-    };
-    let hours = |h1: &u8, h2: &u8| num(&[*h1, *h2]).filter(|h| (0..=23).contains(h));
-    let minutes = |m1: &u8, m2: &u8| num(&[*m1, *m2]).filter(|m| (0..=59).contains(m));
-    // The offset in minutes, or `None` for one valibot takes and `new Date` doesn't (a space
-    // before it, or hours alone).
-    let offset: Option<i64> = match zone {
-        [b'Z'] => Some(0),
-        [b' ', b'+' | b'-', h1, h2] => {
-            hours(h1, h2)?;
-            None
-        }
-        [b' ', b'+' | b'-', h1, h2, m1, m2] | [b' ', b'+' | b'-', h1, h2, b':', m1, m2] => {
-            hours(h1, h2)?;
-            minutes(m1, m2)?;
-            None
-        }
-        [b'+' | b'-', h1, h2] => {
-            hours(h1, h2)?;
-            None
-        }
-        [sign @ (b'+' | b'-'), h1, h2, m1, m2] | [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
-            let total = hours(h1, h2)? * 60 + minutes(m1, m2)?;
-            Some(if *sign == b'-' { -total } else { total })
-        }
-        _ => return None,
-    };
-    let Some(offset) = offset else {
-        return Some(None);
-    };
-    // Days from 1970-01-01 to the first of the month (Howard Hinnant's days_from_civil),
-    // then the day added as JS does, past the month's end included.
-    let (y, m) = if month <= 2 {
-        (year - 1, month + 9)
-    } else {
-        (year, month - 3)
-    };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * m + 2) / 5;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468 + (day - 1);
-    let seconds = days * 86_400 + hour * 3_600 + (minute - offset) * 60 + second;
-    Some(Some(seconds * 1_000 + millis))
-}
-
 /// DELETE /api/spaces/:id/rekey?seen=: the owner made a new key version after a member left;
 /// clears the mark, unless another member left after the one the app saw.
 pub(super) async fn rekeyed(
@@ -700,7 +602,7 @@ pub(super) async fn rekeyed(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Response, ApiError> {
     let space = path_id(&id)?;
-    let Some(seen) = query.get("seen").and_then(|s| seen_millis(s)) else {
+    let Some(seen) = query.get("seen").and_then(|s| checks::iso_timestamp(s)) else {
         return Err(ApiError::Invalid("seen: Invalid timestamp".into()));
     };
     // postgres.js can't send an Invalid Date: the TS server answers 500.
@@ -787,54 +689,71 @@ pub(super) async fn decline(
     Ok(no_content())
 }
 
+/// The sharing routes: routes/sharing.ts, routes/groups.ts, routes/view-links.ts and
+/// routes/links.ts (task FTZSgj7r).
+///
+/// # Errors
+/// A route without a policy.
+pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
+    api.route_with_limit("PUT /api/identity", 4096, put_identity)?
+        .route("GET /api/users", find_user)?
+        .route("GET /api/spaces/:id/members", members)?
+        .route_with_limit(
+            "POST /api/spaces/:id/shares",
+            SHARE_BODY_LIMIT,
+            share,
+        )?
+        .route_with_limit("POST /api/spaces/:id/pending", 1024, space_pending)?
+        .route_with_limit("POST /api/groups/:id/pending", 1024, group_pending)?
+        .route(
+            "DELETE /api/groups/:id/pending/:pending",
+            withdraw_group_pending,
+        )?
+        .route(
+            "DELETE /api/spaces/:id/pending/:pending",
+            withdraw_space_pending,
+        )?
+        .route(
+            "DELETE /api/spaces/:id/members/:user",
+            remove_member,
+        )?
+        .route_with_limit("PUT /api/spaces/:id/members/:user", 1024, set_role)?
+        .route_with_limit("POST /api/spaces/:id/owner", 1024, make_owner)?
+        .route("DELETE /api/spaces/:id/rekey", rekeyed)?
+        .route("GET /api/shares", shares)?
+        .route(
+            "POST /api/shares/requests/:id/:answer",
+            answer_request,
+        )?
+        .route("POST /api/shares/:id/accept", accept)?
+        .route("DELETE /api/shares/:id", decline)?
+        .route_with_limit("POST /api/links", 4096, links::create)?
+        .route("GET /api/links/:id/key", links::key)?
+        .route("GET /api/links/:id", links::state)?
+        .route_with_limit("PUT /api/links/:id", 4096, links::put)?
+        .route("DELETE /api/links/:id", links::delete)?
+        .route("GET /api/groups", groups::list)?
+        .route_with_limit("POST /api/groups", 4096, groups::create)?
+        .route_with_limit("PUT /api/groups/:id/names", groups::NAMES_BODY_LIMIT, groups::rename)?
+        .route_with_limit("POST /api/groups/:id/invites", groups::INVITE_BODY_LIMIT, groups::invite)?
+        .route("DELETE /api/groups/invites/:id", groups::drop_invite)?
+        .route("POST /api/groups/invites/:id/accept", groups::accept_invite)?
+        .route("DELETE /api/groups/:id/members/:user", groups::leave)?
+        .route_with_limit("POST /api/groups/:id/owner", 1024, groups::make_owner)?
+        .route("DELETE /api/groups/:id", groups::end)?
+        .route_with_limit("POST /api/spaces/:id/groups", 1024, groups::link)?
+        .route("DELETE /api/spaces/:id/groups/:group", groups::unlink_route)?
+        // Read-only links, but their files and event stream.
+        .route("GET /api/spaces/:id/link", view_links::link_of)?
+        .route_with_limit("POST /api/spaces/:id/link", view_links::BODY_LIMIT, view_links::create)?
+        .route_with_limit("PUT /api/spaces/:id/link", view_links::BODY_LIMIT, view_links::update)?
+        .route("DELETE /api/spaces/:id/link", view_links::delete)?
+        .route("GET /api/view/:token", view_links::view)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn seen_as_valibot_then_js_date() {
-        // Node's `new Date(s).getTime()` for each.
-        for (s, ms) in [
-            ("2026-12-14T10:00:00Z", 1_797_242_400_000),
-            ("2026-12-14 10:00:00Z", 1_797_242_400_000),
-            ("2026-02-31T10:00:00Z", 1_772_532_000_000),
-            ("2026-12-14T10:00:00+0100", 1_797_238_800_000),
-            ("2026-12-14T10:00:00.123456789Z", 1_797_242_400_123),
-            ("2026-12-14T10:00:00.5-01:30", 1_797_247_800_500),
-            ("0000-01-01T00:00:00Z", -62_167_219_200_000),
-            ("2026-04-31T23:59:59.9999Z", 1_777_679_999_999),
-        ] {
-            assert_eq!(seen_millis(s), Some(Some(ms)), "{s}");
-        }
-        // valibot takes them, `new Date` doesn't.
-        for s in [
-            "2026-12-14T10:00:00 +01:00",
-            "2026-12-14T10:00:00+01",
-            "2026-12-14T10:00:00 +01",
-            "2026-12-14T10:00:00 -0130",
-        ] {
-            assert_eq!(seen_millis(s), Some(None), "{s}");
-        }
-        for bad in [
-            "",
-            "2026-12-14",
-            "2026-12-14T10:00Z",
-            "2026-13-14T10:00:00Z",
-            "2026-12-00T10:00:00Z",
-            "2026-12-14T24:00:00Z",
-            "2026-12-14T10:00:00",
-            "2026-12-14t10:00:00Z",
-            "2026-12-14T10:00:00z",
-            "2026-12-14T10:00:00,5Z",
-            "2026-12-14T10:00:00.Z",
-            "2026-12-14T10:00:00.1234567890Z",
-            "2026-12-14T10:00:00+24:00",
-            "2026-12-14T10:00:00+01:60",
-            "x026-12-14T10:00:00Z",
-        ] {
-            assert_eq!(seen_millis(bad), None, "{bad}");
-        }
-    }
 
     #[test]
     fn key_shapes() {
