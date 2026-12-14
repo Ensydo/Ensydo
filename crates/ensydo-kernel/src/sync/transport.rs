@@ -78,12 +78,39 @@ pub trait Transport {
     fn files(&self) -> Option<&Self::Files>;
 }
 
-/// `FileTransport`: the engine's part of it (the apps upload and download themselves).
+/// How much of an upload is up (0 to 1): `put`'s `onProgress`, the app's (a progress bar).
+pub type Progress = std::rc::Rc<dyn Fn(f64)>;
+
+/// `FileTransport`. `put`, `get` and `delete` are the attachments' (`repo/attachments.rs`); a
+/// transport that leaves them out refuses them (the engine itself only copies and asks).
 #[expect(
     async_fn_in_trait,
     reason = "the kernel names no executor; the shell's futures stay local"
 )]
 pub trait FileTransport {
+    /// `put`: uploads a file (encrypted) of `item`; `progress` hears how much is up, where the
+    /// transport can tell.
+    async fn put(
+        &self,
+        space: &str,
+        id: &str,
+        item: &str,
+        data: &[u8],
+        progress: Option<Progress>,
+    ) -> Result<(), TransportError> {
+        let _ = (space, id, item, data, progress);
+        Err(TransportError::Other("No file uploads here".into()))
+    }
+    /// `get`: a file's bytes (encrypted).
+    async fn get(&self, space: &str, id: &str) -> Result<Vec<u8>, TransportError> {
+        let _ = (space, id);
+        Err(TransportError::Other("No file downloads here".into()))
+    }
+    /// `delete`
+    async fn delete(&self, space: &str, id: &str) -> Result<(), TransportError> {
+        let _ = (space, id);
+        Err(TransportError::Other("No file deletes here".into()))
+    }
     /// `copy`: a file to another space or task.
     async fn copy(
         &self,
@@ -92,6 +119,12 @@ pub trait FileTransport {
         to_item: &str,
         to_id: Option<&str>,
     ) -> Result<(), TransportError>;
+    /// Whether this transport has `missing` at all (TS `files.missing?`), asked before any work
+    /// that only feeds it. Where it's `true` and `missing` still answers `None`, callers treat it
+    /// as absent all the same.
+    fn has_missing(&self) -> bool {
+        true
+    }
     /// `missing`, where the server has it: which of these it doesn't have.
     async fn missing(&self, files: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>>;
 }

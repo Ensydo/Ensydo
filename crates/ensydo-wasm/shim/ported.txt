@@ -2,6 +2,7 @@
 # a file once its module is ported and the file passes (`run.sh <file>`). Paths under packages/core/src.
 activity.test.ts
 api-keys.test.ts
+attachments.test.ts
 calendar.test.ts
 dates.test.ts
 evening.test.ts
@@ -28,6 +29,7 @@ record-crypto.test.ts
 redact.test.ts
 reminders.test.ts
 repeat.test.ts
+repo/duplicate-files.test.ts
 repo/subtask-sections.test.ts
 routine-lists.test.ts
 routines.test.ts

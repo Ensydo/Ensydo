@@ -1,8 +1,11 @@
 //! `repo/comments.ts` on `ensydo-kernel`'s `repo::comments` (`commentsOf` is in `repo.rs`).
-//! Comments with files to upload throw: the file crypto isn't ported.
+//! A comment's files are uploaded through the engine's JS `files`.
 
-use ensydo_kernel::repo::comments::{self, CommentValues};
+use std::rc::Rc;
+
+use ensydo_kernel::repo::comments::{self, CommentFile, CommentValues};
 use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::sync::transport::Progress;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -31,12 +34,25 @@ pub fn create_comment(
     item_id: String,
     values: &JsValue,
 ) -> Result<js_sys::Promise, JsValue> {
-    let files = get(values, "files")?;
-    if js_sys::Array::is_array(&files) && js_sys::Array::from(&files).length() > 0 {
-        return Err(plain(
-            "createComment with files isn't ported (crates/ensydo-wasm): no file crypto yet",
-        ));
+    // `{ name, type, data }[]`
+    let mut files: Vec<(String, String, Vec<u8>)> = Vec::new();
+    let list = get(values, "files")?;
+    if js_sys::Array::is_array(&list) {
+        for f in js_sys::Array::from(&list).iter() {
+            let data = get(&f, "data")?
+                .dyn_into::<js_sys::Uint8Array>()
+                .map_err(|_| plain("file.data must be a Uint8Array"))?
+                .to_vec();
+            files.push((
+                get(&f, "name")?.as_string().unwrap_or_default(),
+                get(&f, "type")?.as_string().unwrap_or_default(),
+                data,
+            ));
+        }
     }
+    let heard = get(values, "onProgress")?
+        .dyn_into::<js_sys::Function>()
+        .ok();
     let attachments = get(values, "attachments")?;
     let values = CommentValues {
         body: opt_json(&get(values, "body")?)?,
@@ -52,7 +68,17 @@ pub fn create_comment(
     };
     let now = now_iso()?;
     Ok(run(engine, |e| async move {
-        let id = comments::create_comment(&e, &item_id, values, &now)
+        let progress = heard.map(|f| -> Progress {
+            Rc::new(move |fraction: f64| {
+                // The transport calls it; what it throws doesn't stop the upload.
+                let _ = f.call1(&JsValue::UNDEFINED, &fraction.into());
+            })
+        });
+        let files: Vec<CommentFile<'_>> = files
+            .iter()
+            .map(|(name, kind, data)| CommentFile { name, kind, data })
+            .collect();
+        let id = comments::create_comment_with_files(&e, &item_id, values, &files, progress, &now)
             .await
             .map_err(on(&e))?;
         Ok(id.into())

@@ -1,18 +1,21 @@
-//! Port of `packages/core/src/repo/comments.ts`: comments on a task. Uploading a comment's
-//! files (`values.files`) isn't ported: that needs the file crypto (`files.ts`). Tests:
-//! `sync/engine.test.ts` on the shim.
+//! Port of `packages/core/src/repo/comments.ts`: comments on a task, with their files
+//! ([`create_comment_with_files`]). Tests: `sync/engine.test.ts` and `attachments.test.ts` on the
+//! shim.
 
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 
+use super::attachments::slice_u16;
 use super::write::{fresh, key_id_for, update_fields};
-use super::{Result, fail, fields_of, str_field, type_of};
+use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
+use crate::file_types::type_by_name;
+use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
-use crate::sync::transport::Transport;
+use crate::sync::transport::{FileTransport, Progress, Transport};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 
 /// `createComment`'s values without the files: `body`, `author`, and optionally `createdAt`
@@ -33,6 +36,17 @@ pub struct CommentValues {
     pub id: Option<String>,
 }
 
+/// A file of `createComment`'s `values.files`.
+#[derive(Debug, Clone, Copy)]
+pub struct CommentFile<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its MIME type; empty: by the name's ending.
+    pub kind: &'a str,
+    /// The file.
+    pub data: &'a [u8],
+}
+
 /// `createComment` without files: comments a task. `now` is the ISO time `createdAt` defaults
 /// to. Returns the comment's ID.
 ///
@@ -42,6 +56,23 @@ pub async fn create_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     item_id: &str,
     values: CommentValues,
+    now: &str,
+) -> Result<String> {
+    create_comment_with_files(engine, item_id, values, &[], None, now).await
+}
+
+/// `createComment`: comments a task. `files` are uploaded under the comment's ID first (needs a
+/// connection), so nobody sees the comment without them, each with its own `addedAt` in the order
+/// sent (`createdAt` plus its index in ms); `progress` hears how much of them all is up.
+///
+/// # Errors
+/// `No item …`, `No file storage`; the uploads' and the engine's.
+pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    values: CommentValues,
+    files: &[CommentFile<'_>],
+    progress: Option<Progress>,
     now: &str,
 ) -> Result<String> {
     let item = engine
@@ -55,7 +86,57 @@ pub async fn create_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
     let created_at = values.created_at.unwrap_or_else(|| now.to_owned());
+    let mut uploaded = Obj::new();
+    #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
+    let total = files.iter().map(|f| f.data.len()).sum::<usize>() as f64;
+    let mut before = 0.0;
+    let created_ms = parse_date(&created_at);
+    for (i, file) in files.iter().enumerate() {
+        let file_id = new_id(&mut ShellRandom(&engine.shell));
+        let encrypted = encrypt_file(file.data, &mut ShellRandom(&engine.shell))
+            .map_err(|e| fail(e.to_string()))?;
+        #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
+        let size = file.data.len() as f64;
+        let heard = progress.clone().map(|p| -> Progress {
+            let all = if total == 0.0 { 1.0 } else { total };
+            std::rc::Rc::new(move |done: f64| p((before + done * size) / all))
+        });
+        engine
+            .files()?
+            .put(&item.space_id, &file_id, &id, &encrypted.data, heard)
+            .await?;
+        before += size;
+        // `i && Number.isFinite(ms) ? new Date(ms + i).toISOString() : createdAt`
+        #[expect(clippy::cast_precision_loss, reason = "a few files")]
+        let added_at = if i > 0 && created_ms.is_finite() {
+            iso_string(created_ms + i as f64)?
+        } else {
+            created_at.clone()
+        };
+        let kind = if file.kind.is_empty() {
+            type_by_name(file.name)
+        } else {
+            file.kind
+        };
+        uploaded.insert(
+            file_id,
+            json!({
+                "name": slice_u16(file.name, 255),
+                "type": slice_u16(kind, 255),
+                "size": file.data.len(),
+                "key": encrypted.key,
+                "addedAt": added_at,
+                "deletedAt": null,
+            }),
+        );
+    }
     let t = engine.now();
+    let mut attachments = values.attachments.unwrap_or_default();
+    for (file_id, a) in uploaded {
+        if let Value::Object(a) = a {
+            attachments.insert(file_id, Value::Object(fresh(&a, &t, "attachments")));
+        }
+    }
     let mut fields = Obj::new();
     fields.insert("item".into(), json!(item_id));
     if let Some(body) = values.body {
@@ -65,10 +146,7 @@ pub async fn create_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         fields.insert("author".into(), author);
     }
     fields.insert("createdAt".into(), json!(created_at));
-    fields.insert(
-        "attachments".into(),
-        Value::Object(values.attachments.unwrap_or_default()),
-    );
+    fields.insert("attachments".into(), Value::Object(attachments));
     // `values.via ?? engine.via`, when truthy.
     let via = match values.via {
         Some(v) if !v.is_null() => Some(v),

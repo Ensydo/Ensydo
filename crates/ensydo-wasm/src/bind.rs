@@ -36,6 +36,7 @@ mod rekey;
 mod reminders;
 mod repeat;
 mod repo;
+mod repo_attachments;
 mod repo_calendars;
 mod repo_comments;
 mod repo_drafts;
