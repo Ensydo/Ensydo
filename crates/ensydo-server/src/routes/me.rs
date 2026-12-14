@@ -1,21 +1,23 @@
 //! routes/me.ts: GET /api/me, the profile space, reminder emails and the telemetry switch.
 //! Billing isn't ported: with BILLING set, the plan, the store account and the trial are left
-//! out of /api/me's answer. Deleting the account (POST /api/me/delete) isn't ported yet.
+//! out of /api/me's answer. Deleting the account: POST /api/me/delete (`crate::accounts`).
 
 use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::{Query, State};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::schema;
+use crate::accounts::{self, DeleteError, DeleteOptions, ListChoice};
 use crate::auth::User;
 use crate::error::ApiError;
-use crate::http::{AppRef, Caller, JsonBody, no_content};
+use crate::http::{AppRef, Caller, ClientInfo, JsonBody, cookies, no_content};
+use crate::passwords::{self, ARGON2_SLOTS, LoginCheck, LoginThrottle};
 
 /// feedback.ts `feedbackAccess`: admins, and agents their admin let draft feedback. Never an
 /// API key's session.
@@ -249,4 +251,143 @@ pub(super) async fn telemetry(
     )
     .await?;
     Ok(no_content())
+}
+
+/// `DeleteAccountSchema`: the password (and todo's `oldPassword`) when the account has one, and
+/// what becomes of each shared list the person owns.
+struct DeleteBody {
+    password: Option<String>,
+    old_password: Option<String>,
+    lists: Vec<ListChoice>,
+}
+
+fn invalid(what: &str) -> ApiError {
+    ApiError::Invalid(what.to_owned())
+}
+
+/// `v.optional(v.pipe(v.string(), v.maxLength(1024)))`: absent, or a string of at most 1024
+/// UTF-16 units (`null` isn't absent).
+fn short_string(body: &Map<String, Value>, key: &str) -> Result<Option<String>, ApiError> {
+    match body.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) if schema::js_len(s) <= 1024 => Ok(Some(s.clone())),
+        Some(_) => Err(invalid(key)),
+    }
+}
+
+impl TryFrom<Map<String, Value>> for DeleteBody {
+    type Error = ApiError;
+
+    fn try_from(body: Map<String, Value>) -> Result<Self, ApiError> {
+        let password = short_string(&body, "password")?;
+        let old_password = short_string(&body, "oldPassword")?;
+        let lists = match body.get("lists") {
+            None => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= 1000 => items
+                .iter()
+                .map(|item| {
+                    let item = item.as_object().ok_or_else(|| invalid("lists"))?;
+                    let list = item
+                        .get("list")
+                        .and_then(Value::as_str)
+                        .and_then(super::checks::uuid)
+                        .ok_or_else(|| invalid("list"))?;
+                    let to = match item.get("to") {
+                        Some(Value::Null) => None,
+                        Some(Value::String(s)) => {
+                            Some(super::checks::uuid(s).ok_or_else(|| invalid("to"))?)
+                        }
+                        _ => return Err(invalid("to")),
+                    };
+                    Ok(ListChoice { list, to })
+                })
+                .collect::<Result<_, ApiError>>()?,
+            Some(_) => return Err(invalid("lists")),
+        };
+        Ok(Self {
+            password,
+            old_password,
+            lists,
+        })
+    }
+}
+
+/// POST /api/me/delete: deletes the account, after the password (or, without one, a recent
+/// sign-in). The person names what becomes of every list of theirs others are in.
+pub(super) async fn delete(
+    State(state): State<AppRef>,
+    caller: Caller,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<Map<String, Value>>,
+) -> Result<Response, ApiError> {
+    let body = DeleteBody::try_from(body)?;
+    let me = caller.session.user.id;
+    let hash: Option<String> = {
+        let db = state.pool.get().await?;
+        db.query_opt("select password_hash from users where id = $1", &[&me])
+            .await?
+            .and_then(|r| r.get("password_hash"))
+    };
+    if let Some(hash) = hash {
+        let wrong = || ApiError::refused(StatusCode::UNAUTHORIZED, "invalid_credentials");
+        // `!password`: an empty one is missing too, and takes no attempt.
+        let Some(password) = body.password.as_deref().filter(|p| !p.is_empty()) else {
+            return Err(wrong());
+        };
+        let throttle = LoginThrottle::new(state.counter.clone(), "login");
+        let key = format!("change:{me}");
+        if !throttle.take(&key).await? {
+            return Err(ApiError::refused(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_attempts",
+            ));
+        }
+        let check = passwords::verify_login_in(
+            &ARGON2_SLOTS,
+            &hash,
+            password,
+            body.old_password.as_deref(),
+        )
+        .await;
+        let Some(check) = check else {
+            throttle.refund(&key).await?;
+            return Err(ApiError::refused(StatusCode::TOO_MANY_REQUESTS, "busy"));
+        };
+        if check? == LoginCheck::Wrong {
+            return Err(wrong());
+        }
+        throttle.succeed(&key).await?;
+    } else if !caller.session.recently_authed {
+        return Err(ApiError::refused(StatusCode::FORBIDDEN, "reauth_required"));
+    }
+    let options = DeleteOptions {
+        choose_all: true,
+        restart: None,
+    };
+    let deleted = match accounts::delete_account(&state, me, &body.lists, &options).await? {
+        Ok(deleted) => deleted,
+        Err(DeleteError::NotFound) => {
+            return Err(ApiError::refused(StatusCode::NOT_FOUND, "not_found"));
+        }
+        Err(refused) => return Err(ApiError::refused(StatusCode::CONFLICT, refused.code())),
+    };
+    // `feed.notify(…, sessionId, me.id)`: the session is gone with the account, so the author
+    // is named rather than looked up.
+    super::changes::notify_by(&state, &deleted.notify, Some(caller.session.id), Some(me));
+    let mut headers = http::HeaderMap::new();
+    cookies::clear(&mut headers, &client, state.secure);
+    let handed_over: Map<String, Value> = deleted
+        .handed_over
+        .iter()
+        .map(|(list, to)| (list.to_string(), Value::String(to.to_string())))
+        .collect();
+    Ok((
+        StatusCode::OK,
+        headers,
+        Json(json!({
+            "handedOver": handed_over,
+            "deletedLists": deleted.deleted_lists.iter().map(Uuid::to_string).collect::<Vec<_>>(),
+        })),
+    )
+        .into_response())
 }

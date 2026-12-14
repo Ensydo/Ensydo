@@ -1,10 +1,10 @@
 /**
- * The account's own settings (black box): the profile space, reminder emails and the telemetry
- * switch (routes/me.ts).
+ * The account's own settings (black box): the profile space, reminder emails, the telemetry
+ * switch and deleting the account (routes/me.ts).
  */
 import type { AgentLoginResponse } from '@ensydo/core/protocol';
 import { describe, expect, it } from 'vitest';
-import { b64, Client } from './client';
+import { b64, Client, LOGIN_PASSWORD } from './client';
 import { user } from './spaces';
 
 describe('the profile space', () => {
@@ -64,5 +64,31 @@ describe('the telemetry switch', () => {
     expect((await ann.json('/api/me/telemetry', 'PUT', { on: false })).status).toBe(204);
     expect((await ann.json('/api/me/telemetry', 'PUT', { on: 1 })).status).toBe(400);
     expect((await new Client().json('/api/me/telemetry', 'PUT', { on: true })).status).toBe(401);
+  });
+});
+
+describe('deleting the account', () => {
+  it('takes the password, then the account and its sessions go', async () => {
+    const ann = await user();
+    const { email } = ann;
+    for (const body of [{}, { password: '' }, { password: 'not it' }])
+      expect(await (await ann.json('/api/me/delete', 'POST', body)).json()).toEqual({
+        error: 'invalid_credentials',
+      });
+    for (const body of [{ password: null }, { lists: [{ list: ann.id }] }])
+      expect((await ann.json('/api/me/delete', 'POST', body)).status).toBe(400);
+    const done = await ann.json('/api/me/delete', 'POST', { password: LOGIN_PASSWORD });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toEqual({ handedOver: {}, deletedLists: [] });
+    expect((await ann.request('/api/me')).status).toBe(401);
+    const again = await new Client().json('/api/auth/password/login', 'POST', {
+      email,
+      password: LOGIN_PASSWORD,
+    });
+    expect(again.status).toBe(401);
+  });
+
+  it('is for people signed in themselves', async () => {
+    expect((await new Client().json('/api/me/delete', 'POST', {})).status).toBe(401);
   });
 });
