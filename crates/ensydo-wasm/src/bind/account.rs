@@ -70,8 +70,8 @@ impl Meta for JsMeta {
     }
 }
 
-/// The TS `AccountApi` (and `ShareRequestApi`), as the kernel's. Keeps the share objects and
-/// the requests it last gave, for what `receiveShares` returns.
+/// The TS `AccountApi` (and `ShareRequestApi`, `AgentsApi`), as the kernel's. Keeps the share
+/// objects and the requests it last gave, for what `receiveShares` returns.
 pub struct JsApi {
     obj: JsValue,
     thrown: Rc<Thrown>,
@@ -91,6 +91,12 @@ impl JsApi {
 
     async fn ask(&self, name: &str, args: &[&JsValue]) -> KResult<JsValue> {
         ask(&self.thrown, &self.obj, name, args).await
+    }
+
+    /// What a call answered, as the string TS takes it for; anything else is a `TypeError`.
+    fn text(&self, v: &JsValue) -> KResult<String> {
+        v.as_string()
+            .ok_or_else(|| self.failed(js_sys::TypeError::new("the API answered no string").into()))
     }
 
     /// A conversion's failure, kept as the JS error it is.
@@ -229,6 +235,31 @@ impl ensydo_kernel::share_requests::ShareRequestApi for JsApi {
             .ask("answerShareRequest", &[&id.into(), &answer.as_str().into()])
             .await?;
         Ok(v.is_truthy())
+    }
+}
+
+impl ensydo_kernel::agents::AgentsApi for JsApi {
+    async fn create(&self, public_key: &str, kem_public_key: &str) -> KResult<String> {
+        let keys = object(&[
+            ("publicKey", public_key.into()),
+            ("kemPublicKey", kem_public_key.into()),
+        ])
+        .map_err(|e| self.failed(e))?;
+        let v = self.ask("create", &[&keys]).await?;
+        self.text(&v)
+    }
+
+    async fn pair(
+        &self,
+        agent_id: &str,
+        auth: &str,
+        sealed: &ensydo_kernel::keys::SealedKey,
+    ) -> KResult<String> {
+        let sealed = to_js(sealed).map_err(|e| self.failed(e))?;
+        let v = self
+            .ask("pair", &[&agent_id.into(), &auth.into(), &sealed])
+            .await?;
+        self.text(&v)
     }
 }
 

@@ -1,0 +1,139 @@
+//! `agents.ts` on `ensydo-kernel`'s `agents`. The `AgentsApi` is the account binding's
+//! [`JsApi`](super::account): what it throws reaches the caller as it is. `removeAgent` follows
+//! with nesting.ts' `removeFromList`.
+
+use ensydo_kernel::agents;
+use ensydo_kernel::keys::SealedKey;
+use ensydo_kernel::sync::engine::EngineError;
+use wasm_bindgen::prelude::*;
+
+use super::account::{alone_with, with_engine};
+use super::sync::SyncEngineJs;
+use crate::convert::{bytes, from_js, get, object, opt_bytes, to_js};
+use crate::host::{self, HostRandom};
+
+/// `{ masterKey, publicKey, kemPublicKey }`.
+#[wasm_bindgen(js_name = "agents__newAgentKeys")]
+pub fn new_agent_keys() -> js_sys::Promise {
+    alone_with(JsValue::UNDEFINED, |api| async move {
+        let keys = agents::new_agent_keys(&mut HostRandom).map_err(EngineError::from)?;
+        object(&[
+            ("masterKey", bytes(&keys.master_key)),
+            ("publicKey", keys.public_key.into()),
+            ("kemPublicKey", keys.kem_public_key.into()),
+        ])
+        .map_err(|e| api.keep(e))
+    })
+}
+
+/// `saveAgent(engine, agentId, name, masterKey?)`
+#[wasm_bindgen(js_name = "agents__saveAgent")]
+pub fn save_agent(
+    engine: &SyncEngineJs,
+    agent_id: String,
+    name: String,
+    master_key: &JsValue,
+) -> js_sys::Promise {
+    let key = opt_bytes(master_key);
+    with_engine(engine, JsValue::UNDEFINED, |e, _| async move {
+        agents::save_agent(&e, &agent_id, &name, key.as_deref()).await?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
+/// `getAgent(engine, agentId)`: `{ agentId, name, masterKey }` or `null`.
+#[wasm_bindgen(js_name = "agents__getAgent")]
+pub fn get_agent(engine: &SyncEngineJs, agent_id: String) -> js_sys::Promise {
+    with_engine(engine, JsValue::UNDEFINED, |e, api| async move {
+        let Some(agent) = agents::get_agent(&e, &agent_id).await? else {
+            return Ok(JsValue::NULL);
+        };
+        object(&[
+            ("agentId", agent.agent_id.into()),
+            ("name", agent.name.into()),
+            ("masterKey", bytes(&agent.master_key)),
+        ])
+        .map_err(|err| api.keep(err))
+    })
+}
+
+/// `forgetAgent(engine, agentId)`
+#[wasm_bindgen(js_name = "agents__forgetAgent")]
+pub fn forget_agent(engine: &SyncEngineJs, agent_id: String) -> js_sys::Promise {
+    with_engine(engine, JsValue::UNDEFINED, |e, _| async move {
+        agents::forget_agent(&e, &agent_id, host::now).await?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
+/// `owner`: `{ id, email }`.
+fn owner_in(owner: &JsValue) -> Result<(String, Option<String>), JsValue> {
+    let id = get(owner, "id")?.as_string().unwrap_or_default();
+    Ok((id, get(owner, "email")?.as_string()))
+}
+
+/// `agentPairing(engine, agentId, owner)`: `{ code, auth, sealed }`.
+#[wasm_bindgen(js_name = "agents__agentPairing")]
+pub fn agent_pairing(engine: &SyncEngineJs, agent_id: String, owner: &JsValue) -> js_sys::Promise {
+    let owner = owner_in(owner);
+    with_engine(engine, JsValue::UNDEFINED, |e, api| async move {
+        let (id, email) = owner.map_err(|err| api.keep(err))?;
+        let p =
+            agents::agent_pairing(&mut HostRandom, &e, &agent_id, &id, email.as_deref()).await?;
+        let sealed = to_js(&p.sealed).map_err(|err| api.keep(err))?;
+        object(&[
+            ("code", p.code.into()),
+            ("auth", p.auth.into()),
+            ("sealed", sealed),
+        ])
+        .map_err(|err| api.keep(err))
+    })
+}
+
+/// `openPairing(code, agentId, sealed)`: the payload and `key`.
+#[wasm_bindgen(js_name = "agents__openPairing")]
+pub fn open_pairing(code: String, agent_id: String, sealed: JsValue) -> js_sys::Promise {
+    alone_with(JsValue::UNDEFINED, |api| async move {
+        let sealed: SealedKey = from_js(sealed).map_err(|err| api.keep(err))?;
+        let (payload, key) =
+            agents::open_pairing(&code, &agent_id, &sealed).map_err(EngineError::from)?;
+        let out = to_js(&payload).map_err(|err| api.keep(err))?;
+        js_sys::Reflect::set(&out, &"key".into(), &bytes(&key)).map_err(|err| api.keep(err))?;
+        Ok(out)
+    })
+}
+
+/// `addAgent(engine, api, name)`: the new agent's ID.
+#[wasm_bindgen(js_name = "agents__addAgent")]
+pub fn add_agent(engine: &SyncEngineJs, api: JsValue, name: String) -> js_sys::Promise {
+    with_engine(engine, api, |e, api| async move {
+        Ok(agents::add_agent(&mut HostRandom, &e, api.as_ref(), &name)
+            .await?
+            .into())
+    })
+}
+
+/// `connectAgent(engine, api, agentId, owner)`: `{ code, expiresAt }`.
+#[wasm_bindgen(js_name = "agents__connectAgent")]
+pub fn connect_agent(
+    engine: &SyncEngineJs,
+    api: JsValue,
+    agent_id: String,
+    owner: &JsValue,
+) -> js_sys::Promise {
+    let owner = owner_in(owner);
+    with_engine(engine, api, |e, api| async move {
+        let (id, email) = owner.map_err(|err| api.keep(err))?;
+        let (code, expires_at) = agents::connect_agent(
+            &mut HostRandom,
+            &e,
+            api.as_ref(),
+            &agent_id,
+            &id,
+            email.as_deref(),
+        )
+        .await?;
+        object(&[("code", code.into()), ("expiresAt", expires_at.into())])
+            .map_err(|err| api.keep(err))
+    })
+}
