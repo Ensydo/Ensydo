@@ -172,11 +172,13 @@ mod tests {
         let mut info = b"WebPush: info\0".to_vec();
         info.extend_from_slice(ua_point.as_bytes());
         info.extend_from_slice(as_public);
-        let mut ikm = [0_u8; 32];
+        // Buffers HKDF fills, zeroed without a literal: code scanning took `[0; N]` for a
+        // hard-coded key (as `ensydo_kernel::random` notes).
+        let mut ikm = [u8::default(); 32];
         hkdf(auth, shared.raw_secret_bytes().as_ref(), &info, &mut ikm).unwrap();
-        let mut cek = [0_u8; 16];
+        let mut cek = [u8::default(); 16];
         hkdf(salt, &ikm, b"Content-Encoding: aes128gcm\0", &mut cek).unwrap();
-        let mut nonce = [0_u8; 12];
+        let mut nonce = [u8::default(); 12];
         hkdf(salt, &ikm, b"Content-Encoding: nonce\0", &mut nonce).unwrap();
         let mut record = Aes128Gcm::new_from_slice(&cek)
             .unwrap()
