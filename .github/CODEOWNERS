@@ -1,0 +1,8 @@
+# Code that runs with the release's keys (the `release` environment: app signing, Play,
+# Firefox signing, the bot's key) or that decides which code runs there. The main ruleset
+# requires the code owner's review for changes to these paths, so nothing that can read a key
+# lands unreviewed.
+
+/.github/                     @chrschorn
+/apps/android/scripts/sign.sh @chrschorn
+/packages/release/            @chrschorn
