@@ -10,13 +10,15 @@ const sel = (specs: string[], all: string[] = []): Selection => ({
 });
 
 describe('pr-gates (bCYc3fwG)', () => {
-  it('shards: one job for a few specs, four for many or the whole suite', () => {
+  it('shards: one job for a few specs, eight for very many or the whole suite', () => {
     expect(shardsFor('none', 0)).toEqual([]);
     expect(shardsFor('some', 1)).toEqual([1]);
     expect(shardsFor('some', 6)).toEqual([1]);
     expect(shardsFor('some', 7)).toEqual([1, 2]);
     expect(shardsFor('some', 17)).toEqual([1, 2, 3, 4]);
-    expect(shardsFor('all', 0)).toEqual([1, 2, 3, 4]);
+    expect(shardsFor('some', 32)).toEqual([1, 2, 3, 4]);
+    expect(shardsFor('some', 33)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(shardsFor('all', 0)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it('docs only: nothing but the always-on jobs', () => {
@@ -42,7 +44,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     const p = plan(['pnpm-lock.yaml'], sel(['apps/web/e2e/a.spec.ts'], ['dependencies']), none);
     expect(p.e2e).toBe('all');
     expect(p.e2eSpecs).toEqual([]);
-    expect(p.shards).toEqual([1, 2, 3, 4]);
+    expect(p.shards).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it('no selection (no base) runs everything', () => {
