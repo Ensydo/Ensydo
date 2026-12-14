@@ -43,9 +43,13 @@ export interface Plan {
   why: string[];
 }
 
-/** Shards for a spec count: a few specs in one job (the image and stack take ~4 min each). */
+/**
+ * Shards for a spec count: a few specs in one job (the image and stack take ~4 min each), the
+ * whole suite in 8 (in 4, a shard's specs took 12–16 min after ~2 min of starting the stack).
+ */
 export function shardsFor(e2e: Plan['e2e'], specs: number): number[] {
-  const n = e2e === 'none' ? 0 : e2e === 'all' || specs > 16 ? 4 : specs > 6 ? 2 : 1;
+  const n =
+    e2e === 'none' ? 0 : e2e === 'all' || specs > 32 ? 8 : specs > 16 ? 4 : specs > 6 ? 2 : 1;
   return Array.from({ length: n }, (_, i) => i + 1);
 }
 

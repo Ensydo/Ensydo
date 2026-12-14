@@ -18,7 +18,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   unit and server tests with coverage, `pnpm audit`, the site, the images, the self-hosting check
   (`dev/selfhost-smoke.sh`) and the desktop app's e2e.
 - **The e2e specs the diff can break** ([which](landing.md#which-e2e-specs-a-pull-request-runs)),
-  in 1, 2 or 4 shards; the whole suite when the diff reaches everything (dependencies, build
+  in 1, 2, 4 or 8 shards; the whole suite when the diff reaches everything (dependencies, build
   setup, ci.yml itself).
 - **The screenshots** (every main screen, `clippedEdges`, axe-core) when something they see
   changed; **motion:check**'s push set (the smoke scenarios and conformance specs, or one surface's
@@ -50,7 +50,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   of test time (`--test-list`) instead of Playwright's split by count. Tests without a timing
   count as the median; without a file the split is Playwright's own.
 
-The emulator's checks run in 4 shards, a runner each. To chase one of them on a branch, Run
+The emulator's checks run in 8 shards, a runner each. To chase one of them on a branch, Run
 workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, ~15 min), and
 `android_grep` / `android_repeat` for one scenario several times; a red shard keeps its
 `motion-results` as the run's artifact.
