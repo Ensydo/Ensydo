@@ -672,6 +672,7 @@ dependencies = [
  "http-body-util",
  "hyper-rustls",
  "hyper-util",
+ "jiff",
  "lettre",
  "p256",
  "rsa",
