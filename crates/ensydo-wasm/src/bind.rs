@@ -30,6 +30,7 @@ mod repo_calendars;
 mod repo_comments;
 mod repo_drafts;
 mod repo_filters;
+mod repo_habits;
 mod repo_marks;
 mod repo_settings;
 mod repo_shown;

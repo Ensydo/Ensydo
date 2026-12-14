@@ -2,9 +2,8 @@
 //! engine, every changed field with a fresh HLC timestamp. One module per TS module: [`write`]
 //! (`repo/write.ts`), [`lists`] (`repo/lists.ts`), [`items`] (`repo/items.ts`), [`complete`]
 //! (`repo/complete.ts`), [`comments`], [`trash`], [`settings`], [`marks`], [`calendars`],
-//! [`filters`], [`shown`], [`subtask_sections`], [`drafts`], [`templates`], and what those call
-//! of [`habits`] (`habitRecordsOf`). The other modules of `repo/` (attachments, habits, moved)
-//! aren't ported yet.
+//! [`filters`], [`shown`], [`subtask_sections`], [`drafts`], [`templates`] and [`habits`]. The
+//! other modules of `repo/` (attachments, moved) aren't ported yet.
 //!
 //! Tested by `packages/core/src/sync/engine.test.ts` and the repo's tests on the WASM shim.
 //! Payloads are JSON objects ([`Obj`]), as the engine keeps them; values a TS caller leaves
