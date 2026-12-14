@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { describe, expect, it } from 'vitest';
-import { fromBase64, toBase64, utf8 } from './encoding';
+import { fromBase64, fromUtf8, toBase64, utf8 } from './encoding';
 import { decryptFile, encryptedSize, encryptFile, FILE_CHUNK } from './files';
 import { sodium } from './sodium';
 
@@ -23,7 +22,10 @@ const update = !!env.UPDATE_RUST_FIXTURES;
 
 const bytes = (n: number, seed = 7) =>
   Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) % 256);
-const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+const sha256 = async (b: Uint8Array) => {
+  const s = await sodium();
+  return s.to_hex(s.crypto_hash_sha256(b));
+};
 /** Files up to this size keep their whole ciphertext. */
 const WHOLE = 4096;
 
@@ -90,7 +92,7 @@ async function files(): Promise<{ files: FileCase[]; whole: Uint8Array[] }> {
       header: await toBase64(enc.data.subarray(0, 24)),
       ...(enc.data.length <= WHOLE
         ? { data: await toBase64(enc.data) }
-        : { sha256: sha256(enc.data) }),
+        : { sha256: await sha256(enc.data) }),
     });
   }
   return { files: out, whole };
@@ -157,10 +159,10 @@ describe('the Rust kernel’s attachment fixtures', () => {
         broken.push({ file: c.file, change, error: await errorOf(data, key) });
       }
       const saved = { chunk: FILE_CHUNK, streams: await streams(), files: made.files, broken };
-      writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`);
+      writeFileSync(file, utf8(`${JSON.stringify(saved, null, 2)}\n`));
     }
     const s = await sodium();
-    const saved = JSON.parse(readFileSync(file, 'utf8')) as {
+    const saved = JSON.parse(fromUtf8(readFileSync(file))) as {
       chunk: number;
       streams: Stream[];
       files: FileCase[];
