@@ -628,16 +628,23 @@ with_db!(unknown_hosts_and_routes, async |url: String| {
         (s, b.as_str()),
         (StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#)
     );
-    // A route or method the server doesn't have: Hono's 404.
-    assert_eq!(
-        w.get("/api/nothing", None).await,
-        (StatusCode::NOT_FOUND, "404 Not Found".into())
-    );
+    // A route or method the server doesn't have: under /api the served app's catch-all
+    // (static.ts), elsewhere Hono's 404.
+    let not_found = (StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#.to_owned());
+    for path in ["/api/nothing", "/api", "/api/"] {
+        assert_eq!(w.get(path, None).await, not_found, "{path}");
+    }
     let delete = Request::delete("/api/reminders")
         .header("host", "app.test")
         .body(Body::empty())
         .unwrap();
-    assert_eq!(w.send(delete).await.0, StatusCode::NOT_FOUND);
+    let (s, headers, b) = w.send(delete).await;
+    assert_eq!((s, b), not_found);
+    assert_eq!(headers[http::header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        w.get("/apix", None).await,
+        (StatusCode::NOT_FOUND, "404 Not Found".into())
+    );
 });
 
 with_db!(
