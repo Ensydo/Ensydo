@@ -48,7 +48,8 @@ From `crates/`: `dev/fmt.sh` (rustfmt on every file, [why](#module-lists)),
 `cargo deny check` (install: `cargo install --locked cargo-deny`), `dev/wasm-size.sh`,
 `dev/guardrails.sh`. CI runs them all (`.github/workflows/rust.yml`), on pull requests that touch
 `crates/` or the workflow. It isn't a required check (a path-filtered one can't be): read it
-before a pull request merges, as Android unit's.
+before a pull request merges, as Android unit's. The shim (below) is the exception: it runs in
+ci.yml, under `gate`.
 
 ## The guardrails, and why
 
@@ -232,12 +233,17 @@ there's none yet. That's the target for every port, from day one.
   `run.sh sync/engine hlc` for some test files. It builds the WASM first; that needs
   `wasm-bindgen-cli` at the version `Cargo.lock` pins (`build.sh` says which).
 - **The number:** `node crates/ensydo-wasm/shim/pass-share.ts` prints how many core tests pass on
-  Rust, per file, and the unported functions that fail the most tests first. rust.yml's `shim`
-  job writes it into its summary. Test files of what stays TS (`shim/not-kernel/`, marked as in
-  `ported/`) aren't run or counted.
-- **The gate:** `shim/ported/` marks the test files that pass in full on Rust, one empty file
-  each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md); the job fails
-  when one doesn't. Add the file in the pull request whose port makes it pass.
+  Rust, per file, and the unported functions that fail the most tests first. Test files of what
+  stays TS (`shim/not-kernel/`, marked as in `ported/`, the reason in the README or the test
+  file's header) aren't run or counted.
+- **The gate:** every counted test passes on Rust, and must keep passing: ci.yml's `shim` job,
+  which `gate` needs, runs `pass-share.ts` whenever `packages/core` or `crates/` (but the Rust
+  server and the docs) change (pr-gates.ts `SHIM_SEES`) and fails on any test that passes as TS but not on Rust. So a
+  change to `packages/core` lands with its port, or with its test file in `not-kernel/` when what
+  it tests stays TS (the shell's part; a test that makes libsodium itself fail, as
+  `keys-kdf-memory.test.ts`). `shim/ported/` lists the test files that pass in full, one empty
+  file each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md): add one
+  with a new test file of the kernel's.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and

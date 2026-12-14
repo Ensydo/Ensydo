@@ -24,7 +24,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   changed; **motion:check**'s push set (the smoke scenarios and conformance specs, or one surface's
   scenarios; `motion-gating.ts`); **the Android emulator's** layer checks (`dev/android-smoke.sh`)
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
-  (`ANDROID_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
+  (`ANDROID_SEES`); **the core's tests on the Rust kernel** (`shim`, every one must pass:
+  [crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) when `packages/core` or `crates/` (but
+  the Rust server) changed (`SHIM_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
 - **main's pushes check nothing the merge queue already passed.** The queue merges its group's
   commit as it is, so main's new head is the commit a merge-group run checked: when that run (or,

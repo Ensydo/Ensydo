@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   generateKey,
   generateRecoveryKey,
@@ -33,7 +33,6 @@ import {
   memberRecordId,
   movedRecordId,
   DEFAULT_KDF,
-  KdfMemoryError,
   kdfFallbacks,
   LOGIN_KDF,
   strongEnough,
@@ -57,19 +56,6 @@ async function blobFor(mk: Uint8Array, passphrase: string, recoveryKey: string) 
     await wrapMasterKey(mk, passphrase, FAST_KDF),
     await wrapWithRecoveryKey(mk, recoveryKey),
   );
-}
-
-/** A device that can allocate at most `max` bytes for Argon2id (libsodium.js's failure). */
-async function deviceWith(max: number) {
-  const s = await sodium();
-  const real = s.crypto_pwhash.bind(s);
-  const calls: number[] = [];
-  vi.spyOn(s, 'crypto_pwhash').mockImplementation(((...args: Parameters<typeof real>) => {
-    calls.push(args[4]);
-    if (args[4] > max) throw new Error('invalid usage');
-    return real(...args);
-  }) as typeof real);
-  return calls;
 }
 
 describe('key blob', () => {
@@ -246,8 +232,6 @@ describe('one password for login and unlock', () => {
 });
 
 describe('login parameters', () => {
-  afterEach(() => vi.restoreAllMocks());
-
   it('moves password logins to DEFAULT_KDF, from 64 MiB (what they had until 2026-11-16)', () => {
     expect(LOGIN_KDF).toEqual({ alg: 'argon2id13', opslimit: 3, memlimit: 64 * MiB });
     expect(strongEnough(LOGIN_KDF)).toBe(false);
@@ -265,21 +249,6 @@ describe('login parameters', () => {
     expect(acceptableLoginKdf(FAST_KDF)).toBe(false);
     expect(acceptableLoginKdf(p(3, 2048))).toBe(false);
     expect(acceptableLoginKdf(p(65, 64))).toBe(false);
-  });
-
-  it('derives new login keys with less memory and more passes on a device that can’t allocate 256 MiB', async () => {
-    const calls = await deviceWith(128 * MiB);
-    const keys = await newLoginKeys('ann@example.org', 'pw-123456');
-    expect(calls).toEqual([256 * MiB, 128 * MiB]);
-    expect(keys.kdf).toEqual({ alg: 'argon2id13', opslimit: 6, memlimit: 128 * MiB });
-    vi.restoreAllMocks();
-    expect((await deriveLoginKeys('ann@example.org', 'pw-123456', keys.kdf)).authKey).toBe(
-      keys.authKey,
-    );
-    await deviceWith(32 * MiB);
-    await expect(newLoginKeys('ann@example.org', 'pw-123456')).rejects.toBeInstanceOf(
-      KdfMemoryError,
-    );
   });
 });
 
@@ -362,8 +331,6 @@ describe('device link', () => {
 });
 
 describe('Argon2id parameters', () => {
-  afterEach(() => vi.restoreAllMocks());
-
   it('steps down from 256 MiB to half the memory and twice the passes, to the 64 MiB floor', () => {
     expect(kdfFallbacks()).toEqual([
       { alg: 'argon2id13', opslimit: 3, memlimit: 256 * MiB },
@@ -372,39 +339,6 @@ describe('Argon2id parameters', () => {
     ]);
     // Parameters below the floor (tests) are tried as they are.
     expect(kdfFallbacks(FAST_KDF)).toEqual([FAST_KDF]);
-  });
-
-  it('wraps with less memory and more passes on a device that can’t allocate 256 MiB', async () => {
-    const calls = await deviceWith(64 * MiB);
-    const mk = await generateKey();
-    const slot = await wrapMasterKey(mk, 'correct horse');
-    expect(calls).toEqual([256 * MiB, 128 * MiB, 64 * MiB]);
-    expect(slot.kdf).toEqual({ alg: 'argon2id13', opslimit: 12, memlimit: 64 * MiB });
-    // As much work as the target: a stronger device doesn't wrap it again with more memory.
-    expect(strongEnough(slot.kdf)).toBe(true);
-    const blob = keyBlob(slot, await wrapWithRecoveryKey(mk, await generateRecoveryKey()));
-    expect(await unwrapMasterKey(blob, 'correct horse')).toEqual(mk);
-  });
-
-  it('fails with KdfMemoryError when not even 64 MiB fits, and when a slot needs more than the device has', async () => {
-    const mk = await generateKey();
-    const big = keyBlob(
-      await wrapMasterKey(mk, 'correct horse', { ...DEFAULT_KDF, opslimit: 1 }),
-      await wrapWithRecoveryKey(mk, await generateRecoveryKey()),
-    );
-    await deviceWith(32 * MiB);
-    await expect(wrapMasterKey(mk, 'correct horse')).rejects.toBeInstanceOf(KdfMemoryError);
-    // Opening can't step down: not a wrong passphrase, a device without the memory.
-    await expect(unwrapMasterKey(big, 'correct horse')).rejects.toBeInstanceOf(KdfMemoryError);
-    await expect(unwrapMasterKey(big, 'wrong horse')).rejects.toBeInstanceOf(KdfMemoryError);
-  });
-
-  it('lets other libsodium errors through', async () => {
-    const s = await sodium();
-    vi.spyOn(s, 'crypto_pwhash').mockImplementation(() => {
-      throw new Error('memLimit must be an unsigned integer');
-    });
-    await expect(wrapMasterKey(await generateKey(), 'x')).rejects.toThrow('unsigned integer');
   });
 
   it('counts a slot strong enough by its work (passes × memory), with at least 64 MiB', () => {

@@ -5,7 +5,8 @@
  * and the unported functions that fail the most tests first. With $GITHUB_STEP_SUMMARY set (CI),
  * writes the same there. `--json <file>` also writes the numbers as JSON.
  *
- * Fails when a test file marked in `ported/` doesn't pass in full: a ported module that broke.
+ * Fails when a counted test doesn't pass on Rust (all of them do: the kernel mustn't regress before
+ * the switch), or a test file marked in `ported/` doesn't pass in full (or has no tests left).
  *
  * Usage: `node crates/ensydo-wasm/shim/pass-share.ts [--json <file>]`
  */
@@ -88,21 +89,31 @@ for (const f of shim.testResults) {
   const failed = f.assertionResults.filter((a) => a.status === 'failed');
   const reasons = failed.length
     ? failed.map((a) => notPorted.exec(a.failureMessages?.join('\n') ?? '')?.[1])
-    : // The file failed before its tests ran: count them all.
-      Array.from(
-        { length: byFile.get(file)?.[1] ?? 0 },
-        () => notPorted.exec(f.message ?? '')?.[1],
-      );
+    : !f.message
+      ? [] // Every test ran and none failed.
+      : // The file failed before its tests ran: count them all.
+        Array.from(
+          { length: byFile.get(file)?.[1] ?? 0 },
+          () => notPorted.exec(f.message ?? '')?.[1],
+        );
   for (const r of reasons) blockers.set(r ?? '(other)', (blockers.get(r ?? '(other)') ?? 0) + 1);
 }
+
+/** Counted tests that fail on Rust: TS passes them, and their file isn't in not-kernel/. */
+const failing = [...all]
+  .filter(([key, n]) => (passing.get(key) ?? 0) < n)
+  .map(([key]) => key)
+  .sort();
 
 const percent = ((100 * passed) / total).toFixed(1);
 const files = [...byFile].filter(([, [p]]) => p > 0).sort(([a], [b]) => a.localeCompare(b));
 const top = [...blockers].sort((a, b) => b[1] - a[1]).slice(0, 15);
 console.log(`Shim pass share: ${passed}/${total} core tests pass on Rust (${percent}%)`);
 for (const [file, [p, n]] of files) console.log(`  ${file}: ${p}/${n}`);
-console.log('Most failing tests ran into first:');
-for (const [what, n] of top) console.log(`  ${what}: ${n}`);
+if (top.length) {
+  console.log('Most failing tests ran into first:');
+  for (const [what, n] of top) console.log(`  ${what}: ${n}`);
+}
 
 if (env.GITHUB_STEP_SUMMARY)
   appendFileSync(
@@ -116,12 +127,16 @@ if (env.GITHUB_STEP_SUMMARY)
       '|---|---:|',
       ...files.map(([file, [p, n]]) => `| ${file} | ${p}/${n} |`),
       '',
-      'Most failing tests ran into first:',
-      '',
-      '| not ported | tests |',
-      '|---|---:|',
-      ...top.map(([what, n]) => `| ${what} | ${n} |`),
-      '',
+      ...(top.length
+        ? [
+            'Most failing tests ran into first:',
+            '',
+            '| not ported | tests |',
+            '|---|---:|',
+            ...top.map(([what, n]) => `| ${what} | ${n} |`),
+            '',
+          ]
+        : []),
     ].join('\n'),
   );
 
@@ -145,4 +160,13 @@ if (json > 0 && argv[json + 1])
     `${JSON.stringify({ passed, total, files: Object.fromEntries(byFile) }, null, 2)}\n`,
   );
 
-if (broken.length) exit(1);
+for (const key of failing.slice(0, 50))
+  console.error(`::error::fails on Rust (it passes on TS): ${key}`);
+if (failing.length > 50) console.error(`::error::and ${failing.length - 50} more`);
+if (failing.length)
+  console.error(
+    'Every counted core test must pass on Rust: port what it needs to the kernel, or mark the' +
+      ' file in not-kernel/ when its subject stays TS (crates/AGENTS.md, "The WASM shim").',
+  );
+
+if (broken.length || failing.length) exit(1);
