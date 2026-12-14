@@ -46,11 +46,6 @@ impl Drop for Held<'_> {
 }
 
 impl Lock {
-    /// Whether someone holds it.
-    pub fn is_held(&self) -> bool {
-        self.held.get()
-    }
-
     /// Waits for the lock.
     pub fn lock(&self) -> impl Future<Output = Held<'_>> {
         Acquire(self)

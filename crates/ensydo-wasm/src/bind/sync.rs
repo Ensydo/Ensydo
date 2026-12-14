@@ -85,13 +85,6 @@ impl Thrown {
             .find(|(m, _)| m == message)
             .map(|(_, e)| e.clone())
     }
-
-    /// The newest value kept under `message`.
-    fn take(&self, message: &str) -> Option<JsValue> {
-        let mut list = self.0.borrow_mut();
-        let at = list.iter().rposition(|(m, _)| m == message)?;
-        Some(list.remove(at).1)
-    }
 }
 
 /// `String(e)` for anything thrown, `e.message` for an error.
@@ -118,7 +111,9 @@ fn js_string(value: &JsValue) -> String {
 }
 
 /// An engine error as what TS throws: the core's class, or the JS value a storage, transport or
-/// callback threw.
+/// callback threw. That value stays kept (until newer ones push it out): a sync's error goes to
+/// every call that joined its run too, a kernel flow's (`joinList`) and the app's alike, as TS's
+/// `running` promise rejects them all with the same value.
 pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
     let message = e.to_string();
     match e {
@@ -129,9 +124,9 @@ pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
         EngineError::NewerData { schema } => {
             error_with("NewerDataError", &JsValue::from(schema), &message)
         }
-        EngineError::Storage(s) => thrown.take(&s.0).unwrap_or_else(|| plain(&s.0)),
+        EngineError::Storage(s) => thrown.peek(&s.0).unwrap_or_else(|| plain(&s.0)),
         EngineError::Transport(_) | EngineError::Shell(_) | EngineError::Other(_) => {
-            thrown.take(&message).unwrap_or_else(|| plain(&message))
+            thrown.peek(&message).unwrap_or_else(|| plain(&message))
         }
         // TS reads `MERGE_STRATEGIES[type]` of an unknown type: a TypeError there.
         EngineError::Merge(MergeError::UnknownType(_)) => js_sys::TypeError::new(&message).into(),
@@ -1748,7 +1743,8 @@ impl SyncEngineJs {
         })
     }
 
-    /// `sync()`: rejects with what failed it, which `onStatus('error', …)` got too.
+    /// `sync()`: rejects with what failed it, which `onStatus('error', …)` got too, and so do the
+    /// calls that came in during it (the same value: [`engine_error`]).
     pub fn sync(&self) -> js_sys::Promise {
         run(&self.inner, |e| async move {
             match e.sync().await {
