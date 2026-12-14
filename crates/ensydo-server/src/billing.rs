@@ -1,7 +1,7 @@
 //! Plans for hosted sync: the parts of `apps/server/src/billing.ts` other routes read (an
 //! account's plan as the app and the admin's list show it, free plans an admin gives, the lists
-//! whose owner's plan doesn't sync). The providers, the checkout and the trial are billing's own
-//! routes, not ported yet: a server with `BILLING` on refuses to start (config.rs).
+//! whose owner's plan doesn't sync) and how a provider's report is applied. The providers are in
+//! `billing_creem`, `billing_play` and `billing_providers`, the routes in `routes::billing`.
 //!
 //! Who pays is a billing account (`billing_accounts`): a person's own, or a team's they hold a
 //! seat in. An account has subscriptions at payment providers (at most one live) and grants: free

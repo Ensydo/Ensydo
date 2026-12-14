@@ -1,7 +1,7 @@
 //! Billing end to end against a real database: the sandbox's checkout and webhooks, the free
 //! trial (its start, its mails and the deletion of its server copy), paused lists, how
-//! provider reports are applied, and Creem against a stand-in for its API
-//! (`apps/server/test/billing.test.ts`, `billing-creem.test.ts`, `trial.test.ts`).
+//! provider reports are applied, and Creem and Google Play against stand-ins for their APIs
+//! (`apps/server/test/billing.test.ts`, `billing-providers.test.ts`, `trial.test.ts`).
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 
@@ -20,6 +20,8 @@ use axum::body::Body;
 use deadpool_postgres::Pool;
 use ensydo_server::auth::new_token;
 use ensydo_server::billing::{self, Applied, SubscriptionState, apply_subscription};
+use ensydo_server::billing_play::PlayEndpoints;
+use ensydo_server::billing_providers::Providers;
 use ensydo_server::config::{Config, Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
@@ -80,6 +82,16 @@ fn world(url: &str, extra: &[(&str, &str)]) -> World {
 
 /// As [`world`], with the config changed before the app is made.
 fn world_with(url: &str, extra: &[(&str, &str)], tweak: &dyn Fn(&mut Config)) -> World {
+    world_on(url, extra, tweak, None)
+}
+
+/// [`world_with`], with Play's calls going to `play`.
+fn world_on(
+    url: &str,
+    extra: &[(&str, &str)],
+    tweak: &dyn Fn(&mut Config),
+    play: Option<PlayEndpoints>,
+) -> World {
     let mut env: Env = [
         ("DATABASE_URL", url),
         ("ENSYDO_APP_URL", "http://app.test"),
@@ -101,6 +113,10 @@ fn world_with(url: &str, extra: &[(&str, &str)], tweak: &dyn Fn(&mut Config)) ->
     tweak(&mut config);
     let pool = db::connect(url).unwrap();
     let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    if play.is_some() {
+        state.providers =
+            Providers::with_play_endpoints(state.config.billing.as_ref(), play).unwrap();
+    }
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = Some(sender);
     let state = Arc::new(state);
@@ -1120,7 +1136,7 @@ with_db!(
             "scheduled_cancel"
         );
         // Without Creem set up here, nothing can stop it: no deletion.
-        let none = ensydo_server::billing_providers::Providers::default();
+        let none = Providers::default();
         assert!(!cancel_for_deletion(&**db, &none, cy_id).await.unwrap());
     }
 );
@@ -1302,3 +1318,799 @@ with_db!(
         assert_eq!(left, 0);
     }
 );
+/// Google as Play's provider uses it: the Play Developer API holding purchases by token, its
+/// token endpoint and its OIDC keys (`FakePlay`).
+#[derive(Default)]
+struct PlayMock {
+    purchases: std::collections::BTreeMap<String, Value>,
+    /// (method, path after `purchases/`, body)
+    calls: Vec<(String, String, Value)>,
+    /// A wrong package name: Google knows no such app.
+    no_app: bool,
+}
+
+type Play = Arc<std::sync::Mutex<PlayMock>>;
+
+const PLAY_PACKAGE: &str = "com.ensydo.app";
+const PUSH_AUDIENCE: &str = "https://app.test/api/billing/google";
+const PUSH_ACCOUNT: &str = "play-rtdn@example-project.iam.gserviceaccount.com";
+
+/// Google's OIDC signing key (also the service account's: the mock's token endpoint takes any),
+/// and a stranger's.
+fn google_key() -> &'static rsa::PrivateKey {
+    static KEY: std::sync::OnceLock<rsa::PrivateKey> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).unwrap())
+}
+
+fn stranger_key() -> &'static rsa::PrivateKey {
+    static KEY: std::sync::OnceLock<rsa::PrivateKey> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).unwrap())
+}
+
+fn b64url(bytes: &[u8]) -> String {
+    use base64ct::Encoding;
+    base64ct::Base64UrlUnpadded::encode_string(bytes)
+}
+
+/// A push subscription's OIDC token, these claims over the right ones (`oidcToken`).
+fn oidc_token(over: &Value, key: &rsa::PrivateKey) -> String {
+    use rsa::signature::{SignatureEncoding, Signer};
+    let now = now_ms() / 1000;
+    let mut claims = json!({
+        "iss": "https://accounts.google.com",
+        "aud": PUSH_AUDIENCE,
+        "email": PUSH_ACCOUNT,
+        "email_verified": true,
+        "sub": "1234567890",
+        "iat": now,
+        "exp": now + 3600,
+    });
+    for (k, v) in over.as_object().unwrap() {
+        claims[k] = v.clone();
+    }
+    let head = b64url(
+        json!({ "alg": "RS256", "kid": "k1", "typ": "JWT" })
+            .to_string()
+            .as_bytes(),
+    );
+    let body = b64url(claims.to_string().as_bytes());
+    let signed = format!("{head}.{body}");
+    let sig = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(key.clone()).sign(signed.as_bytes());
+    format!("{signed}.{}", b64url(&sig.to_vec()))
+}
+
+/// purchases.subscriptionsv2.get (`playSubscription`).
+fn play_sub(account: Option<Uuid>, base_plan: &str, renews: bool) -> Value {
+    let expiry = jiff::Timestamp::from_millisecond(now_ms() + 30 * DAY_MS).unwrap();
+    let mut s = json!({
+        "kind": "androidpublisher#subscriptionPurchaseV2",
+        "regionCode": "DE",
+        "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+        "acknowledgementState": "ACKNOWLEDGEMENT_STATE_PENDING",
+        "lineItems": [{
+            "productId": "ensydo_sync",
+            "expiryTime": expiry.to_string(),
+            "autoRenewingPlan": { "autoRenewEnabled": renews },
+            "offerDetails": { "basePlanId": base_plan, "offerTags": [] },
+        }],
+        "testPurchase": {},
+    });
+    if let Some(account) = account {
+        s["externalAccountIdentifiers"] =
+            json!({ "obfuscatedExternalAccountId": account.to_string() });
+    }
+    s
+}
+
+/// A Pub/Sub push carrying a developer notification (`playPush`).
+fn play_push(note: Value) -> Value {
+    use base64ct::Encoding;
+    let mut body = json!({ "version": "1.0", "packageName": PLAY_PACKAGE, "eventTimeMillis": "1" });
+    let Value::Object(note) = note else {
+        panic!("a notification is an object")
+    };
+    for (k, v) in note {
+        body[k] = v;
+    }
+    json!({
+        "message": {
+            "attributes": {},
+            "data": base64ct::Base64::encode_string(body.to_string().as_bytes()),
+            "messageId": new_token(),
+        },
+        "subscription": "projects/example-project/subscriptions/play-rtdn",
+    })
+}
+
+fn bought(token: &str, kind: u8) -> Value {
+    play_push(
+        json!({ "subscriptionNotification": { "notificationType": kind, "purchaseToken": token } }),
+    )
+}
+
+/// Serves Google's stand-in on a free local port: where each of its endpoints is.
+async fn play_mock(mock: Play) -> PlayEndpoints {
+    use axum::extract::{Path, State};
+    use axum::routing::{get, post};
+    use rsa::traits::PublicKeyParts;
+    let public = google_key().to_public_key();
+    let jwks = json!({ "keys": [{
+        "kid": "k1", "kty": "RSA", "alg": "RS256", "use": "sig",
+        "n": b64url(&public.n().to_be_bytes()),
+        "e": b64url(&public.e().to_be_bytes()),
+    }]});
+    let api = async |State(m): State<Play>,
+                     method: http::Method,
+                     headers: HeaderMap,
+                     Path((package, path)): Path<(String, String)>,
+                     body: axum::body::Bytes| {
+        assert_eq!(headers["authorization"], "Bearer play-token");
+        assert_eq!(package, PLAY_PACKAGE);
+        let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        let mut m = m.lock().unwrap();
+        m.calls.push((method.to_string(), path.clone(), body));
+        let answer = |status: u16, v: Value| {
+            (StatusCode::from_u16(status).unwrap(), axum::Json(v)).into_response()
+        };
+        if m.no_app {
+            return answer(
+                404,
+                json!({ "error": { "code": 404, "errors": [{ "reason": "applicationNotFound" }] } }),
+            );
+        }
+        if let Some(rest) = path.strip_prefix("subscriptionsv2/tokens/") {
+            let (token, action) = rest
+                .split_once(':')
+                .map_or((rest, None), |(t, a)| (t, Some(a)));
+            let Some(p) = m.purchases.get_mut(token) else {
+                return answer(
+                    410,
+                    json!({ "error": { "code": 410, "errors": [{ "reason": "purchaseTokenNoLongerValid" }] } }),
+                );
+            };
+            return match action {
+                Some("revoke") => {
+                    p["subscriptionState"] = json!("SUBSCRIPTION_STATE_EXPIRED");
+                    answer(200, json!({}))
+                }
+                Some("cancel") => {
+                    p["subscriptionState"] = json!("SUBSCRIPTION_STATE_CANCELED");
+                    answer(200, json!({}))
+                }
+                _ => answer(200, p.clone()),
+            };
+        }
+        if let Some(token) = path
+            .strip_prefix("subscriptions/ensydo_sync/tokens/")
+            .and_then(|t| t.strip_suffix(":acknowledge"))
+        {
+            m.purchases.get_mut(token).unwrap()["acknowledgementState"] =
+                json!("ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        answer(400, json!({ "error": { "code": 400 } }))
+    };
+    use axum::response::IntoResponse;
+    let app = Router::new()
+        .route(
+            "/token",
+            post(async || {
+                axum::Json(json!({ "access_token": "play-token", "expires_in": 3599, "token_type": "Bearer" }))
+            }),
+        )
+        .route(
+            "/certs",
+            get(async move || ([("cache-control", "public, max-age=3600")], axum::Json(jwks))),
+        )
+        .route(
+            "/applications/{package}/purchases/{*path}",
+            get(api).post(api),
+        )
+        .with_state(mock);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    PlayEndpoints {
+        api: format!("http://{addr}/applications/"),
+        certs: format!("http://{addr}/certs"),
+        token: format!("http://{addr}/token"),
+    }
+}
+
+/// The app on Creem and Play, their APIs the mocks'.
+async fn play_world(url: &str, creem: Mock, play: Play) -> World {
+    use ensydo_server::config::{PlayConfig, PlayPush, PriceId, ServiceCredentials, StoreProduct};
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let base = creem_mock(creem).await;
+    let endpoints = play_mock(play).await;
+    let pem = google_key()
+        .to_pkcs8_pem(LineEnding::LF)
+        .unwrap()
+        .to_string();
+    let w = world_on(
+        url,
+        &[
+            ("ENSYDO_BILLING", "creem"),
+            ("ENSYDO_CREEM_API_KEY", "creem_test_x"),
+            ("ENSYDO_CREEM_WEBHOOK_SECRET", CREEM_SECRET),
+            ("ENSYDO_CREEM_PRODUCTS", "month:prod_m,year:prod_y"),
+        ],
+        &|config| {
+            let billing = config.billing.as_mut().unwrap();
+            billing.creem.as_mut().unwrap().api_base = base.parse().unwrap();
+            let product = |plan: &str| StoreProduct {
+                product: "ensydo_sync".into(),
+                plan: Some(plan.into()),
+            };
+            billing.play = Some(PlayConfig {
+                package_name: PLAY_PACKAGE.into(),
+                credentials: ServiceCredentials {
+                    client_email: "play@example-project.iam.gserviceaccount.com".into(),
+                    private_key: pem.clone(),
+                },
+                products: [
+                    (PriceId::Month, product("monthly")),
+                    (PriceId::Year, product("yearly")),
+                ]
+                .into(),
+                push: PlayPush {
+                    audience: PUSH_AUDIENCE.into(),
+                    service_account: PUSH_ACCOUNT.into(),
+                },
+            });
+        },
+        Some(endpoints),
+    );
+    w.sign_up("root@example.com").await;
+    w
+}
+
+impl World {
+    /// A Pub/Sub push to /api/billing/google, with this OIDC token (none: no header).
+    async fn google(&self, body: &Value, token: Option<&str>) -> Answer {
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/billing/google")
+            .header("host", "app.test")
+            .header("x-forwarded-for", "198.18.0.1")
+            .header("content-type", "application/json");
+        if let Some(token) = token {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Answer {
+            status,
+            headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    /// A push signed as Google's for our push account.
+    async fn pushed(&self, body: &Value) -> Answer {
+        self.google(body, Some(&oidc_token(&json!({}), google_key())))
+            .await
+    }
+
+    async fn verify(&self, cookie: &str, token: &str, product: &str) -> Answer {
+        self.post(
+            "/api/billing/verify",
+            json!({ "provider": "google_play", "token": token, "product": product }),
+            cookie,
+        )
+        .await
+    }
+
+    /// (provider, external ID, status, refund due) of an account's subscriptions, oldest first.
+    async fn subs_of(&self, account: Uuid) -> Vec<(String, String, String, bool)> {
+        let db = self.pool.get().await.unwrap();
+        db.query(
+            "select provider, external_id, status, refund_due from subscriptions
+             where account_id = $1 order by created_at",
+            &[&account],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
+        .collect()
+    }
+}
+
+fn acknowledged(play: &Play, token: &str) -> bool {
+    play.lock().unwrap().purchases[token]["acknowledgementState"]
+        == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
+}
+
+fn play_calls(play: &Play, suffix: &str) -> usize {
+    play.lock()
+        .unwrap()
+        .calls
+        .iter()
+        .filter(|(_, path, _)| path.ends_with(suffix))
+        .count()
+}
+
+with_db!(play_purchases_are_verified_at_once, async |url: String| {
+    let (creem, play) = (Mock::default(), Play::default());
+    let w = play_world(&url, creem.clone(), play.clone()).await;
+    let (ann, ann_id) = w.sign_up("ann@example.com").await;
+    let (bob, bob_id) = w.sign_up("bob@example.com").await;
+    let account = w.account_of(ann_id).await;
+    let bob_account = w.account_of(bob_id).await;
+    assert_eq!(
+        w.me(&ann).await["billingAccount"],
+        json!(account.to_string())
+    );
+
+    // The plan at once, the purchase acknowledged, once.
+    let token = format!("tok-{}", new_token());
+    play.lock()
+        .unwrap()
+        .purchases
+        .insert(token.clone(), play_sub(Some(account), "yearly", true));
+    let a = w.verify(&ann, &token, "ensydo_sync").await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert_eq!(
+        (&a.json()["plan"]["plan"], &a.json()["plan"]["syncs"]),
+        (&json!("year"), &json!(true))
+    );
+    assert!(acknowledged(&play, &token));
+    assert_eq!(
+        w.verify(&ann, &token, "ensydo_sync").await.status,
+        StatusCode::OK
+    );
+    assert_eq!(play_calls(&play, ":acknowledge"), 1);
+
+    // Another account's, another product, a token Play doesn't know, a base plan not ours.
+    let a = w.verify(&bob, &token, "ensydo_sync").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::FORBIDDEN, r#"{"error":"wrong_account"}"#)
+    );
+    let a = w.verify(&ann, &token, "another_product").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"unknown_purchase"}"#)
+    );
+    let a = w.verify(&ann, "tok-unknown", "ensydo_sync").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"unknown_purchase"}"#)
+    );
+    let weekly = format!("tok-{}", new_token());
+    play.lock()
+        .unwrap()
+        .purchases
+        .insert(weekly.clone(), play_sub(Some(account), "weekly", true));
+    let a = w.verify(&ann, &weekly, "ensydo_sync").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::BAD_REQUEST, r#"{"error":"unknown_product"}"#)
+    );
+    // Moved to bob's account by hand: still ann's.
+    play.lock().unwrap().purchases.get_mut(&token).unwrap()["externalAccountIdentifiers"] =
+        json!({ "obfuscatedExternalAccountId": bob_account.to_string() });
+    let a = w.verify(&bob, &token, "ensydo_sync").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::CONFLICT, r#"{"error":"claimed"}"#)
+    );
+    assert_eq!(w.me(&bob).await["plan"], Value::Null);
+
+    // Bought while a Creem plan is billed: revoked with a full refund, never acknowledged.
+    let (cat, cat_id) = w.sign_up("cat@example.com").await;
+    let cat_account = w.account_of(cat_id).await;
+    creem.lock().unwrap().subs.insert(
+        "sub_c".into(),
+        creem_sub("sub_c", cat_account, "prod_m", "active"),
+    );
+    let paid =
+        json!({ "id": "evt_c", "eventType": "subscription.paid", "object": { "id": "sub_c" } });
+    assert_eq!(
+        w.creem(&paid.to_string(), Some(CREEM_SECRET)).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let second = format!("tok-{}", new_token());
+    play.lock()
+        .unwrap()
+        .purchases
+        .insert(second.clone(), play_sub(Some(cat_account), "monthly", true));
+    let a = w.verify(&cat, &second, "ensydo_sync").await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::CONFLICT, r#"{"error":"already_subscribed"}"#)
+    );
+    let revokes: Vec<Value> = play
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .filter(|(_, p, _)| p.ends_with(":revoke"))
+        .map(|(_, _, b)| b.clone())
+        .collect();
+    assert_eq!(
+        revokes,
+        [json!({ "revocationContext": { "fullRefund": {} } })]
+    );
+    assert!(!acknowledged(&play, &second));
+    assert_eq!(
+        w.subs_of(cat_account).await,
+        [
+            ("creem".into(), "sub_c".into(), "active".into(), false),
+            (
+                "google_play".into(),
+                second.clone(),
+                "canceled".into(),
+                false
+            ),
+        ]
+    );
+
+    // Bought in our trial with Play's free-trial offer: billed from the trial's end.
+    let (dan, dan_id) = w.sign_up("dan@example.com").await;
+    let dan_account = w.account_of(dan_id).await;
+    assert_eq!(
+        w.post("/api/billing/trial", json!({}), &dan).await.json()["started"],
+        true
+    );
+    let until = w.me(&dan).await["plan"]["until"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let trial = format!("tok-{}", new_token());
+    let mut p = play_sub(Some(dan_account), "yearly", true);
+    p["lineItems"][0]["offerPhase"] = json!({ "freeTrial": {} });
+    p["lineItems"][0]["offerDetails"] =
+        json!({ "basePlanId": "yearly", "offerId": "trial-14d", "offerTags": ["trial-14d"] });
+    p["lineItems"][0]["expiryTime"] = json!(until);
+    play.lock().unwrap().purchases.insert(trial.clone(), p);
+    assert_eq!(
+        w.verify(&dan, &trial, "ensydo_sync").await.status,
+        StatusCode::OK
+    );
+    let plan = w.me(&dan).await["plan"].clone();
+    assert_eq!(
+        (
+            &plan["plan"],
+            &plan["syncs"],
+            &plan["store"],
+            &plan["trialUntil"]
+        ),
+        (
+            &json!("year"),
+            &json!(true),
+            &json!("google_play"),
+            &json!(until)
+        ),
+        "{plan}"
+    );
+    assert!(acknowledged(&play, &trial));
+
+    // Play sells the base plan at once during our trial: our trial ends now.
+    let (eve, eve_id) = w.sign_up("eve@example.com").await;
+    let eve_account = w.account_of(eve_id).await;
+    assert_eq!(
+        w.post("/api/billing/trial", json!({}), &eve).await.json()["started"],
+        true
+    );
+    let base = format!("tok-{}", new_token());
+    let mut p = play_sub(Some(eve_account), "monthly", true);
+    p["lineItems"][0]["offerPhase"] = json!({ "basePrice": {} });
+    play.lock().unwrap().purchases.insert(base.clone(), p);
+    assert_eq!(
+        w.verify(&eve, &base, "ensydo_sync").await.status,
+        StatusCode::OK
+    );
+    let plan = w.me(&eve).await["plan"].clone();
+    assert_eq!(
+        (&plan["plan"], &plan["store"], plan.get("trialUntil")),
+        (&json!("month"), &json!("google_play"), None),
+        "{plan}"
+    );
+});
+
+with_db!(
+    play_notifications_are_signed_and_applied,
+    async |url: String| {
+        let play = Play::default();
+        let w = play_world(&url, Mock::default(), play.clone()).await;
+        let (ann, ann_id) = w.sign_up("ann@example.com").await;
+        let account = w.account_of(ann_id).await;
+        let token = format!("tok-{}", new_token());
+        play.lock()
+            .unwrap()
+            .purchases
+            .insert(token.clone(), play_sub(Some(account), "monthly", true));
+        let body = bought(&token, 4);
+
+        // Only Google's token of our push account, for us, in its time.
+        let now = now_ms() / 1000;
+        assert_eq!(w.google(&body, None).await.status, StatusCode::UNAUTHORIZED);
+        for (over, key) in [
+            (json!({}), stranger_key()),
+            (json!({ "aud": "https://evil.test" }), google_key()),
+            (json!({ "email": "someone@evil.test" }), google_key()),
+            (json!({ "email_verified": false }), google_key()),
+            (json!({ "iss": "https://evil.test" }), google_key()),
+            (json!({ "exp": now - 600 }), google_key()),
+        ] {
+            let a = w.google(&body, Some(&oidc_token(&over, key))).await;
+            assert_eq!(
+                (a.status, a.body.as_str()),
+                (StatusCode::UNAUTHORIZED, r#"{"error":"unauthenticated"}"#),
+                "{over}"
+            );
+        }
+        assert!(play.lock().unwrap().calls.is_empty());
+
+        // Counted once.
+        assert_eq!(w.pushed(&body).await.status, StatusCode::NO_CONTENT);
+        assert_eq!(w.pushed(&body).await.status, StatusCode::NO_CONTENT);
+        assert_eq!(w.me(&ann).await["plan"]["syncs"], true);
+        let id = body["message"]["messageId"].as_str().unwrap().to_owned();
+        let db = w.pool.get().await.unwrap();
+        let events: i64 = db
+            .query_one(
+                "select count(*) from billing_events where event_id = $1",
+                &[&id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(events, 1);
+        let kind: String = db
+            .query_one(
+                "select kind from billing_events where event_id = $1",
+                &[&id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(kind, "play.purchased");
+        drop(db);
+        assert!(acknowledged(&play, &token));
+
+        // Cancelled in Play, then a late RENEWED: both fetch Play's state.
+        {
+            let mut m = play.lock().unwrap();
+            let p = m.purchases.get_mut(&token).unwrap();
+            p["subscriptionState"] = json!("SUBSCRIPTION_STATE_CANCELED");
+            p["lineItems"][0]["autoRenewingPlan"]["autoRenewEnabled"] = json!(false);
+        }
+        w.pushed(&bought(&token, 3)).await;
+        w.pushed(&bought(&token, 2)).await;
+        let plan = w.me(&ann).await["plan"].clone();
+        assert_eq!(
+            (&plan["ends"], &plan["syncs"]),
+            (&json!(true), &json!(true)),
+            "{plan}"
+        );
+        let state = |s: &str| {
+            play.lock().unwrap().purchases.get_mut(&token).unwrap()["subscriptionState"] = json!(s);
+        };
+        state("SUBSCRIPTION_STATE_IN_GRACE_PERIOD");
+        w.pushed(&bought(&token, 6)).await;
+        let plan = w.me(&ann).await["plan"].clone();
+        assert_eq!(
+            (&plan["status"], &plan["syncs"]),
+            (&json!("past_due"), &json!(true)),
+            "{plan}"
+        );
+        state("SUBSCRIPTION_STATE_ON_HOLD");
+        w.pushed(&bought(&token, 5)).await;
+        assert_eq!(w.me(&ann).await["plan"]["syncs"], false);
+
+        // An upgrade: a new token linked to the old one, one subscription.
+        let (bob, bob_id) = w.sign_up("bob@example.com").await;
+        let bob_account = w.account_of(bob_id).await;
+        let old = format!("tok-{}", new_token());
+        play.lock()
+            .unwrap()
+            .purchases
+            .insert(old.clone(), play_sub(Some(bob_account), "monthly", true));
+        w.pushed(&bought(&old, 4)).await;
+        let upgraded = format!("tok-{}", new_token());
+        let mut p = play_sub(Some(bob_account), "yearly", true);
+        p["linkedPurchaseToken"] = json!(old);
+        play.lock().unwrap().purchases.insert(upgraded.clone(), p);
+        // Its old token's late notice, still active at Play for a moment: no refund.
+        w.pushed(&bought(&upgraded, 4)).await;
+        w.pushed(&bought(&old, 2)).await;
+        assert_eq!(play_calls(&play, ":revoke"), 0);
+        play.lock().unwrap().purchases.get_mut(&old).unwrap()["subscriptionState"] =
+            json!("SUBSCRIPTION_STATE_EXPIRED");
+        w.pushed(&bought(&old, 13)).await;
+        assert_eq!(
+            w.subs_of(bob_account).await,
+            [(
+                "google_play".into(),
+                upgraded.clone(),
+                "active".into(),
+                false
+            )]
+        );
+        assert_eq!(w.me(&bob).await["plan"]["plan"], "year");
+        assert!(acknowledged(&play, &upgraded));
+
+        // Voided (a refund or a chargeback): it ends now.
+        let a = w.pushed(&play_push(json!({ "voidedPurchaseNotification": { "purchaseToken": upgraded, "orderId": "GPA.1", "productType": 1 } }))).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT);
+        assert_eq!(w.me(&bob).await["plan"]["syncs"], false);
+        // Its renewals stop at Play too.
+        assert_eq!(play_calls(&play, ":cancel"), 1);
+
+        // No account of ours: never acknowledged (Google refunds it); another app's, a test
+        // notice, a body nobody can read: nothing to do.
+        let stray = format!("tok-{}", new_token());
+        play.lock()
+            .unwrap()
+            .purchases
+            .insert(stray.clone(), play_sub(None, "monthly", true));
+        assert_eq!(
+            w.pushed(&bought(&stray, 4)).await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert!(!acknowledged(&play, &stray));
+        let mut other = bought(&stray, 4);
+        other["message"]["data"] = json!(b64url(json!({ "packageName": "com.other", "subscriptionNotification": { "notificationType": 4, "purchaseToken": stray } }).to_string().as_bytes()));
+        let calls = play.lock().unwrap().calls.len();
+        assert_eq!(w.pushed(&other).await.status, StatusCode::NO_CONTENT);
+        assert_eq!(
+            w.pushed(&play_push(
+                json!({ "testNotification": { "version": "1.0" } })
+            ))
+            .await
+            .status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            w.pushed(&json!({ "message": { "data": "!!", "messageId": "1" } }))
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(play.lock().unwrap().calls.len(), calls);
+
+        // Not paid yet: no plan, not acknowledged; paid, both.
+        let (cat, cat_id) = w.sign_up("cat@example.com").await;
+        let cat_account = w.account_of(cat_id).await;
+        let pending = format!("tok-{}", new_token());
+        let mut p = play_sub(Some(cat_account), "monthly", true);
+        p["subscriptionState"] = json!("SUBSCRIPTION_STATE_PENDING");
+        play.lock().unwrap().purchases.insert(pending.clone(), p);
+        assert_eq!(
+            w.pushed(&bought(&pending, 4)).await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert!(!acknowledged(&play, &pending));
+        assert_eq!(w.me(&cat).await["plan"]["syncs"], false);
+        play.lock().unwrap().purchases.get_mut(&pending).unwrap()["subscriptionState"] =
+            json!("SUBSCRIPTION_STATE_ACTIVE");
+        w.pushed(&bought(&pending, 1)).await;
+        assert_eq!(w.me(&cat).await["plan"]["syncs"], true);
+        assert!(acknowledged(&play, &pending));
+    }
+);
+
+with_db!(
+    play_keeps_subscriptions_with_their_account,
+    async |url: String| {
+        let play = Play::default();
+        let w = play_world(&url, Mock::default(), play.clone()).await;
+        let (_, ann_id) = w.sign_up("ann@example.com").await;
+        let (bob, bob_id) = w.sign_up("bob@example.com").await;
+        let (ann_account, bob_account) = (w.account_of(ann_id).await, w.account_of(bob_id).await);
+
+        // Continuing another account's subscription: refused on every path.
+        let old = format!("tok-{}", new_token());
+        play.lock()
+            .unwrap()
+            .purchases
+            .insert(old.clone(), play_sub(Some(ann_account), "monthly", true));
+        w.pushed(&bought(&old, 4)).await;
+        let next = format!("tok-{}", new_token());
+        let mut p = play_sub(Some(bob_account), "monthly", true);
+        p["linkedPurchaseToken"] = json!(old);
+        play.lock().unwrap().purchases.insert(next.clone(), p);
+        let a = w.verify(&bob, &next, "ensydo_sync").await;
+        assert_eq!(a.body, r#"{"error":"claimed"}"#);
+        assert_eq!(
+            w.pushed(&bought(&next, 4)).await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(w.me(&bob).await["plan"], Value::Null);
+        assert!(!acknowledged(&play, &next));
+
+        // A resubscribe without an account takes the one of what it continues.
+        let (cat, cat_id) = w.sign_up("cat@example.com").await;
+        let cat_account = w.account_of(cat_id).await;
+        let first = format!("tok-{}", new_token());
+        play.lock()
+            .unwrap()
+            .purchases
+            .insert(first.clone(), play_sub(Some(cat_account), "monthly", false));
+        w.pushed(&bought(&first, 4)).await;
+        let again = format!("tok-{}", new_token());
+        let mut p = play_sub(None, "monthly", true);
+        p["linkedPurchaseToken"] = json!(first);
+        play.lock().unwrap().purchases.insert(again.clone(), p);
+        let a = w.verify(&cat, &again, "ensydo_sync").await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let subs: Vec<String> = w
+            .subs_of(cat_account)
+            .await
+            .into_iter()
+            .map(|s| s.1)
+            .collect();
+        assert_eq!(subs, std::slice::from_ref(&again));
+        assert!(acknowledged(&play, &again));
+
+        // Play answering for a wrong package ends nothing in the re-check.
+        play.lock().unwrap().no_app = true;
+        w.pool
+            .get()
+            .await
+            .unwrap()
+            .execute(
+                "update subscriptions set updated_at = now() - interval '21 hours'",
+                &[],
+            )
+            .await
+            .unwrap();
+        let done =
+            ensydo_server::billing_providers::recheck_subscriptions(&w.pool, &w.state.providers)
+                .await
+                .unwrap();
+        assert!(done.failed >= 1, "{done:?}");
+        assert_eq!(w.me(&cat).await["plan"]["syncs"], true);
+
+        // Deleting the account stops it at Play first: refused while Play can't, then gone.
+        let delete = json!({ "password": PASSWORD, "lists": [] });
+        let a = w.post("/api/me/delete", delete.clone(), &cat).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::CONFLICT, r#"{"error":"billing_unreachable"}"#)
+        );
+        play.lock().unwrap().no_app = false;
+        let a = w.post("/api/me/delete", delete, &cat).await;
+        assert!(a.status.is_success(), "{} {}", a.status, a.body);
+        let cancels: Vec<Value> = play
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .filter(|(_, path, _)| path.ends_with(&format!("{again}:cancel")))
+            .map(|(_, _, body)| body.clone())
+            .collect();
+        assert_eq!(
+            cancels.last(),
+            Some(
+                &json!({ "cancellationContext": { "cancellationType": "DEVELOPER_REQUESTED_STOP_PAYMENTS" } })
+            )
+        );
+
+        // The app is told what to buy in Play.
+        let a = w.call("GET", "/api/instance", None, "").await;
+        assert_eq!(
+            a.json()["billing"]["stores"]["google_play"]["month"],
+            json!({ "product": "ensydo_sync", "plan": "monthly" })
+        );
+    }
+);
+
+with_db!(play_is_off_without_its_keys, async |url: String| {
+    let w = ready(&url, &[]).await;
+    let a = w.google(&json!({}), None).await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (StatusCode::NOT_FOUND, r#"{"error":"no_provider"}"#)
+    );
+});

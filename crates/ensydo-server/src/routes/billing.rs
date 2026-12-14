@@ -25,10 +25,11 @@ use crate::billing::{
     plan_info, plan_of,
 };
 use crate::billing_creem::{Checkout, creem_event_subscription, creem_signed};
+use crate::billing_play::{base64_loose, notification_kind};
 use crate::billing_providers::{Event, Outcome, report};
 use crate::config::{BillingProvider, PriceId};
 use crate::error::ApiError;
-use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
+use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, RawBody, no_content};
 use crate::trial::{self, SweepTo};
 
 fn refused(status: StatusCode, code: &'static str) -> ApiError {
@@ -470,8 +471,9 @@ async fn creem_webhook(
     Ok(no_content())
 }
 
-/// POST /api/billing/verify: a purchase in an app store. No store is ported yet.
-fn verify(state: &AppRef, body: &VerifyBody) -> Result<Response, ApiError> {
+/// POST /api/billing/verify: a purchase in an app store (the Play build; Apple later), applied
+/// at once.
+async fn verify(state: &AppRef, user: Uuid, body: &VerifyBody) -> Result<Response, ApiError> {
     if body.provider != "google_play" {
         return Err(invalid("Invalid type: Expected \"google_play\""));
     }
@@ -480,10 +482,182 @@ fn verify(state: &AppRef, body: &VerifyBody) -> Result<Response, ApiError> {
     if token_len == 0 || token_len > 4096 || product_len == 0 || product_len > 200 {
         return Err(invalid("Invalid length"));
     }
-    if state.config.billing.is_none() {
+    let Some(billing) = state.config.billing.as_ref() else {
         return Err(refused(StatusCode::NOT_FOUND, "no_billing"));
+    };
+    let (Some(provider), Some(play)) =
+        (state.providers.get(&body.provider), state.providers.play())
+    else {
+        return Err(refused(StatusCode::NOT_FOUND, "no_store"));
+    };
+    let token = body.token.as_str();
+    let Some(account) = person_account(&**state.pool.get().await?, user).await? else {
+        return Err(refused(StatusCode::CONFLICT, "no_account"));
+    };
+    let account = account.to_string();
+    // The cheap checks first; report() fetches it again and applies it.
+    let sub = match play.current(token).await {
+        Ok(sub) => sub,
+        // A token the store doesn't know (400, 404); anything else is ours to retry.
+        Err(e) if e.status == 400 || e.status == 404 => {
+            return Err(refused(StatusCode::BAD_REQUEST, "unknown_purchase"));
+        }
+        Err(e) => return Err(ApiError::Internal(e.to_string())),
+    };
+    let Some(sub) = sub.filter(|s| s.product == body.product) else {
+        return Err(refused(StatusCode::BAD_REQUEST, "unknown_purchase"));
+    };
+    if sub.price_id.is_none() {
+        return Err(refused(StatusCode::BAD_REQUEST, "unknown_product"));
     }
-    Err(refused(StatusCode::NOT_FOUND, "no_store"))
+    // Bought for someone else's account (its app session, or a shared phone).
+    if sub
+        .account_id
+        .as_deref()
+        .is_some_and(|a| !a.is_empty() && a != account)
+    {
+        return Err(refused(StatusCode::FORBIDDEN, "wrong_account"));
+    }
+    let id = format!("verify-{}", crate::feedback::random_uuid());
+    let done = report(
+        &state.pool,
+        provider,
+        token,
+        Event {
+            id: &id,
+            kind: "verify",
+            payload: None,
+            ended: false,
+        },
+    )
+    .await?;
+    // Continues another account's subscription: never moved.
+    if done.outcome == Outcome::Claimed {
+        return Err(refused(StatusCode::CONFLICT, "claimed"));
+    }
+    if done.outcome == Outcome::Applied(billing::Applied::NoAccount)
+        || done.sub.as_ref().and_then(|s| s.account_id.as_deref()) != Some(account.as_str())
+    {
+        return Err(refused(StatusCode::FORBIDDEN, "wrong_account"));
+    }
+    notify(state, user);
+    if done.outcome == Outcome::Applied(billing::Applied::Duplicate) {
+        return Err(refused(StatusCode::CONFLICT, "already_subscribed"));
+    }
+    let keep = i64::try_from(billing.trial.keep_days).ok();
+    let plan = plan_of(&**state.pool.get().await?, user).await?;
+    Ok(Json(json!({ "plan": plan_info(Some(&plan), now_ms(), keep) })).into_response())
+}
+
+/// POST /api/billing/google: Google Play's real-time developer notifications (a Pub/Sub push),
+/// signed by the push subscription's service account. Errors answer 500: Pub/Sub delivers it
+/// again.
+async fn google_push(
+    state: &AppRef,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<Response, ApiError> {
+    let (Some(provider), Some(play)) = (state.providers.get("google_play"), state.providers.play())
+    else {
+        return Err(refused(StatusCode::NOT_FOUND, "no_provider"));
+    };
+    let authorization = headers
+        .get(http::header::AUTHORIZATION)
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
+    if !play.push_signed(authorization.as_deref()).await {
+        return Err(refused(StatusCode::UNAUTHORIZED, "unauthenticated"));
+    }
+    // Pub/Sub would retry a non-2xx for days: a body nobody can read is dropped.
+    let Some((message_id, note)) = google_note(body) else {
+        return Ok(no_content());
+    };
+    if message_id.is_empty()
+        || note.get("packageName").and_then(Value::as_str)
+            != Some(play.config.package_name.as_str())
+    {
+        return Ok(no_content());
+    }
+    let sub = note
+        .get("subscriptionNotification")
+        .filter(|v| !v.is_null());
+    let voided = note
+        .get("voidedPurchaseNotification")
+        .filter(|v| !v.is_null());
+    let token = match sub
+        .and_then(|s| s.get("purchaseToken"))
+        .filter(|t| !t.is_null())
+    {
+        Some(t) => t.as_str(),
+        None => voided
+            .filter(|v| v.get("productType").and_then(Value::as_f64) == Some(1.0))
+            .and_then(|v| v.get("purchaseToken"))
+            .and_then(Value::as_str),
+    };
+    let Some(token) = token.filter(|t| !t.is_empty()).map(str::to_owned) else {
+        return Ok(no_content());
+    };
+    let kind = sub.map_or_else(
+        || "play.voided".to_owned(),
+        |s| notification_kind(s.get("notificationType").unwrap_or(&Value::Null)),
+    );
+    let ended = voided.is_some();
+    let done = report(
+        &state.pool,
+        provider,
+        &token,
+        Event {
+            id: &message_id,
+            kind: &kind,
+            payload: Some(note),
+            // A refund or chargeback: it ends now.
+            ended,
+        },
+    )
+    .await?;
+    if matches!(
+        done.outcome,
+        Outcome::Applied(billing::Applied::NoAccount) | Outcome::Claimed
+    ) {
+        tracing::error!(
+            "billing: play notification {message_id}: {}",
+            match done.outcome {
+                Outcome::Claimed => "claimed",
+                _ => "no_account",
+            }
+        );
+    }
+    // Not in the config (yet): Pub/Sub delivers it again until it is.
+    if done.outcome == Outcome::UnknownProduct {
+        return Err(refused(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unknown_product",
+        ));
+    }
+    notify_account(
+        state,
+        done.sub.as_ref().and_then(|s| s.account_id.as_deref()),
+    )
+    .await;
+    Ok(no_content())
+}
+
+/// A Pub/Sub push's message ID and Play's notification in its data (base64 JSON); None: a body
+/// nobody can read.
+fn google_note(body: &Bytes) -> Option<(String, Value)> {
+    let push: Value = serde_json::from_slice(body).ok()?;
+    let message = push.get("message").filter(|m| !m.is_null());
+    let message_id = match message.and_then(|m| m.get("messageId")) {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(id)) => id.clone(),
+        Some(other) => other.to_string(),
+    };
+    let data = message
+        .and_then(|m| m.get("data"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let decoded = base64_loose(data);
+    let note: Value = serde_json::from_str(&String::from_utf8_lossy(&decoded)).ok()?;
+    Some((message_id, note))
 }
 
 /// Billing's routes, from routes/billing.ts.
@@ -507,21 +681,26 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
     .route_with_limit(
         "POST /api/billing/verify",
         8 * 1024,
-        |State(state): State<AppRef>, JsonBody(body): JsonBody<VerifyBody>| async move {
-            verify(&state, &body)
+        |State(state): State<AppRef>,
+         caller: Caller,
+         JsonBody(body): JsonBody<VerifyBody>| async move {
+            verify(&state, caller.session.user.id, &body).await
         },
     )?
     .route_with_limit(
         "POST /api/billing/creem",
         256 * 1024,
-        |State(state): State<AppRef>, headers: HeaderMap, body: Bytes| async move {
+        |State(state): State<AppRef>, headers: HeaderMap, RawBody(body): RawBody| async move {
             creem_webhook(&state, &headers, &body).await
         },
     )?
-    // Google Play's notifications: no provider here yet.
-    .route_with_limit("POST /api/billing/google", 64 * 1024, async || {
-        refused(StatusCode::NOT_FOUND, "no_provider").into_response()
-    })?
+    .route_with_limit(
+        "POST /api/billing/google",
+        64 * 1024,
+        |State(state): State<AppRef>, headers: HeaderMap, RawBody(body): RawBody| async move {
+            google_push(&state, &headers, &body).await
+        },
+    )?
     .route_with_limit(
         "POST /api/billing/trial",
         1024,

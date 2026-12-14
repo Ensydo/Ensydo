@@ -13,6 +13,7 @@ pub mod admin;
 pub mod auth;
 pub mod billing;
 pub mod billing_creem;
+pub mod billing_play;
 pub mod billing_providers;
 pub mod calendar;
 pub mod config;
