@@ -2,6 +2,8 @@
 //! The core's native binding: [`Core`] as a UniFFI object over `ensydo_core::Core`. Events and
 //! answers come in, and requests go out, as JSON plus one byte buffer (`ensydo_types::parts`,
 //! the boundary encoding of `crates/docs/core-pattern.md`), the same face as `ensydo-core-wasm`.
+//! [`SqliteStore`] is the native storage shell (`ensydo-store-sqlite`): it carries out the core's
+//! storage requests on SQLite, so a native shell's driver loop hands them over as they came.
 //! Driven by a Kotlin JVM test in `kotlin/`.
 
 use std::sync::Mutex;
@@ -162,5 +164,74 @@ impl Core {
     pub fn view(&self) -> Result<String, CoreError> {
         let view = self.call(|core| core.view())?;
         Ok(to_parts(&view).map_err(|e| encode(&e))?.0)
+    }
+}
+
+/// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum StoreError {
+    /// SQLite couldn't open or set up the file.
+    #[error("{reason}")]
+    Open {
+        /// What was wrong.
+        reason: String,
+    },
+    /// The input isn't a storage request. Answer the core's request with `failed`.
+    #[error("{reason}")]
+    Decode {
+        /// What was wrong.
+        reason: String,
+    },
+    /// The answer couldn't be written (never in practice).
+    #[error("{reason}")]
+    Encode {
+        /// What was wrong.
+        reason: String,
+    },
+    /// A call panicked earlier and left the store unusable.
+    #[error("the store is poisoned")]
+    Poisoned,
+}
+
+/// The native storage shell as a Kotlin class: local records in a SQLite file
+/// (`ensydo-store-sqlite`). Not wired into the Android app yet: only a developer build reaches it.
+/// One call at a time (a lock); each is one transaction.
+#[derive(uniffi::Object)]
+pub struct SqliteStore(Mutex<ensydo_store_sqlite::SqliteStore>);
+
+#[uniffi::export]
+impl SqliteStore {
+    /// Opens (or makes) the store in the file at `path`.
+    ///
+    /// # Errors
+    /// SQLite can't open or set up the file.
+    #[uniffi::constructor]
+    pub fn open(path: &str) -> Result<Self, StoreError> {
+        let store = ensydo_store_sqlite::SqliteStore::open(path)
+            .map_err(|e| StoreError::Open { reason: e.0 })?;
+        Ok(Self(Mutex::new(store)))
+    }
+
+    /// Carries out a storage request of the core's: its effect as the core sent it (JSON and
+    /// bytes, `{"effect":"storage","op":…}`), its answer out, ready for `Core.resolve` under the
+    /// request's id. A failure of the store is the answer `failed`, not an exception.
+    ///
+    /// # Errors
+    /// When the input isn't a storage request.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
+    )]
+    pub fn answer(&self, json: &str, bytes: Vec<u8>) -> Result<Message, StoreError> {
+        let op: ensydo_core::StorageOp =
+            from_parts(json, &bytes).map_err(|e| StoreError::Decode {
+                reason: e.to_string(),
+            })?;
+        let answer = self.0.lock().map_err(|_| StoreError::Poisoned)?.answer(op);
+        Ok(to_parts(&answer)
+            .map_err(|e| StoreError::Encode {
+                reason: e.to_string(),
+            })?
+            .into())
     }
 }

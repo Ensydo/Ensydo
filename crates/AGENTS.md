@@ -22,6 +22,11 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   (`ensydo-types` `parts`). `ensydo-core-wasm/` and `ensydo-core-uniffi/` are its web and native
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`
   times them.
+- `ensydo-store-sqlite/`: the native storage shell, the core's storage requests (and every
+  `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), a port of the CLI's
+  `SqliteStorage`. Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`. It keeps records
+  unsealed: no user data goes into it until it seals them with the storage key
+  (`docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md`).
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.

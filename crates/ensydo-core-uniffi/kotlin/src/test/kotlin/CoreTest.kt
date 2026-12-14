@@ -22,7 +22,7 @@ private val byteFields = setOf("ciphertext")
 private val plaintext = setOf("payload", "synced")
 
 /** A value as JSON plus one buffer: each byte field (a ByteArray) becomes {"$bytes":[offset,length]}. */
-private fun toParts(value: JSONObject): Pair<String, ByteArray> {
+internal fun toParts(value: JSONObject): Pair<String, ByteArray> {
     val out = ByteArrayOutputStream()
     fun walk(v: Any?): Any? = when (v) {
         is JSONObject -> JSONObject().also { o ->
@@ -41,7 +41,7 @@ private fun toParts(value: JSONObject): Pair<String, ByteArray> {
 }
 
 /** The other way: markers in byte fields outside decrypted content become ByteArrays. */
-private fun fromParts(json: String, bytes: ByteArray): Any {
+internal fun fromParts(json: String, bytes: ByteArray): Any {
     fun walk(v: Any?): Any? = when (v) {
         is JSONObject -> {
             for (k in v.keys().asSequence().toList()) {
@@ -61,7 +61,7 @@ private fun fromParts(json: String, bytes: ByteArray): Any {
     return walk(if (json.trimStart().startsWith("[")) JSONArray(json) else JSONObject(json))!!
 }
 
-private fun requests(m: Message): List<JSONObject> = (fromParts(m.json, m.bytes) as JSONArray).map { it as JSONObject }
+internal fun requests(m: Message): List<JSONObject> = (fromParts(m.json, m.bytes) as JSONArray).map { it as JSONObject }
 
 /** The shell's half of the storage boundary, over a map; a SQLite shell does the same in SQL. */
 private class Store(records: List<JSONObject>) {

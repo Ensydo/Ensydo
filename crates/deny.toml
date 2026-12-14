@@ -57,7 +57,7 @@ deny = [
   { crate = "hyper", wrappers = [] },
   { crate = "ureq", wrappers = [] },
   { crate = "curl", wrappers = [] },
-  { crate = "rusqlite", wrappers = [] },
+  { crate = "rusqlite", wrappers = ["ensydo-store-sqlite"] },
   { crate = "openssl", wrappers = [] },
   { crate = "openssl-sys", wrappers = [] },
   { crate = "ring", wrappers = [] },
