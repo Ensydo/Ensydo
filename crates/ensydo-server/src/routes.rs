@@ -20,6 +20,7 @@ mod links;
 mod me;
 pub mod params;
 mod passkeys;
+mod password;
 pub mod schema;
 mod sharing;
 mod two_step;

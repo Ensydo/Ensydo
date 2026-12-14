@@ -1,0 +1,400 @@
+//! A password account's login as it changes: a new password (a change or a reset link), the same
+//! password on stronger parameters, the ways in a reset revokes, the reset links themselves, and
+//! the move to a new address. Ports of `apps/server/src/auth.ts` (`setPassword`,
+//! `strengthenPassword`, `revokeWaysIn`, `createPasswordReset` and the rest) and
+//! `email-change.ts`.
+
+use ensydo_types::keys::{KdfParams, PutKeys};
+use serde::Serialize;
+use tokio_postgres::GenericClient;
+use uuid::Uuid;
+
+use crate::auth::{hash_token, new_token, stored_kdf};
+use crate::data_key::DataKey;
+use crate::error::ApiError;
+
+/// How long a password reset link works: `RESET_TTL_MS`.
+pub const RESET_TTL_MS: i64 = 60 * 60_000;
+
+fn blob_json(keys: &PutKeys) -> Result<String, ApiError> {
+    serde_json::to_string(&keys.blob).map_err(|err| ApiError::Internal(format!("key blob: {err}")))
+}
+
+/// `rev` as the column holds it (`integer`); one past its range matches no row.
+fn rev_of(keys: &PutKeys) -> i64 {
+    i64::try_from(keys.rev).unwrap_or(i64::MAX)
+}
+
+/// The account's argon2 hash, if it has a password: `getPasswordHash`.
+///
+/// # Errors
+/// The database fails.
+pub async fn password_hash(
+    db: &impl GenericClient,
+    user_id: Uuid,
+) -> Result<Option<String>, ApiError> {
+    let row = db
+        .query_opt("select password_hash from users where id = $1", &[&user_id])
+        .await?;
+    Ok(row.and_then(|r| r.get("password_hash")))
+}
+
+/// The key blob with `rev` still stored gets `keys.blob`: whether it did.
+async fn replace_blob(
+    tx: &impl GenericClient,
+    user_id: Uuid,
+    keys: &PutKeys,
+) -> Result<bool, ApiError> {
+    let n = tx
+        .execute(
+            "update key_blobs set blob = $1::text::jsonb, rev = rev + 1, updated_at = now()
+             where user_id = $2 and rev = $3::bigint",
+            &[&blob_json(keys)?, &user_id, &rev_of(keys)],
+        )
+        .await?;
+    Ok(n > 0)
+}
+
+/// Sets a new password and ends the user's other sessions (all of them without `keep`). With
+/// `keys`, the key blob changes in the same transaction if its `rev` still matches; false (and
+/// nothing changed) if it doesn't: `setPassword`.
+///
+/// # Errors
+/// The database fails.
+pub async fn set_password(
+    db: &mut deadpool_postgres::Client,
+    user_id: Uuid,
+    password_hash: &str,
+    kdf: Option<&KdfParams>,
+    keep: Option<Uuid>,
+    keys: Option<&PutKeys>,
+) -> Result<bool, ApiError> {
+    let tx = tokio_postgres::Client::transaction(&mut *db).await?;
+    tx.execute(
+        "update users set password_hash = $1, password_labels = 2, login_kdf = $2::jsonb
+         where id = $3",
+        &[&password_hash, &stored_kdf(kdf)?, &user_id],
+    )
+    .await?;
+    if let Some(keys) = keys
+        && !replace_blob(&tx, user_id, keys).await?
+    {
+        return Ok(false);
+    }
+    tx.execute(
+        "delete from sessions where user_id = $1 and id is distinct from $2",
+        &[&user_id, &keep],
+    )
+    .await?;
+    tx.execute(
+        "delete from password_resets where user_id = $1",
+        &[&user_id],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The same password on stronger parameters: the new hash replaces `old_hash` unless the
+/// password changed meanwhile, and with `keys` the blob (its login slot wrapped again) too, if
+/// its `rev` still matches. Without `keys` only when the blob has no login slot. Sessions stay.
+/// False (and nothing changed) if either moved on: `strengthenPassword`.
+///
+/// # Errors
+/// The database fails.
+pub async fn strengthen_password(
+    db: &mut deadpool_postgres::Client,
+    user_id: Uuid,
+    old_hash: &str,
+    new_hash: &str,
+    kdf: &KdfParams,
+    keys: Option<&PutKeys>,
+) -> Result<bool, ApiError> {
+    let tx = tokio_postgres::Client::transaction(&mut *db).await?;
+    let users = tx
+        .execute(
+            "update users set password_hash = $1, password_labels = 2, login_kdf = $2::jsonb
+             where id = $3 and password_hash = $4",
+            &[&new_hash, &stored_kdf(Some(kdf))?, &user_id, &old_hash],
+        )
+        .await?;
+    if users == 0 {
+        return Ok(false);
+    }
+    let moved = match keys {
+        Some(keys) => replace_blob(&tx, user_id, keys).await?,
+        None => tx
+            .query_opt(
+                "select 1 from users where id = $1 and not exists (
+                   select 1 from key_blobs where user_id = $1 and blob->'passphrase' ? 'login')",
+                &[&user_id],
+            )
+            .await?
+            .is_some(),
+    };
+    if !moved {
+        return Ok(false);
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// What a reset revoked, for the user to hear about (`revoked` in the answer).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Revoked {
+    /// API keys (with their sessions).
+    pub api_keys: i32,
+    /// Agents signed out (or their pairing codes withdrawn).
+    pub agents: i32,
+    /// Passkeys removed.
+    pub passkeys: i32,
+}
+
+impl Revoked {
+    /// Whether anything went.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.api_keys != 0 || self.agents != 0 || self.passkeys != 0
+    }
+}
+
+/// After a password reset: every API key (with its sessions), every agent's sessions and open
+/// pairing codes, every passkey but `keep` (kept only if it signed in within a reset link's
+/// lifetime), and the user's own sessions: `revokeWaysIn` with `passkeys: { keep }`.
+///
+/// # Errors
+/// The database fails.
+pub async fn revoke_ways_in(
+    db: &impl GenericClient,
+    user_id: Uuid,
+    keep: Option<&str>,
+) -> Result<Revoked, ApiError> {
+    let row = db
+        .query_one(
+            "with keys as (delete from api_keys where user_id = $1 returning id),
+             signed_out as (
+               delete from sessions where user_id in (select id from users where owner_id = $1)
+               returning user_id),
+             codes as (
+               delete from handshakes where kind = 'pairing' and user_id = $1 returning agent_id),
+             passkeys as (
+               delete from passkeys where user_id = $1
+                 and (id is distinct from $2::text or last_used_at is null
+                   or last_used_at <= now() - $3::bigint * interval '1 millisecond')
+               returning id),
+             own as (delete from sessions where user_id = $1 returning id)
+             select (select count(*) from keys)::int as api_keys,
+               (select count(*) from (select user_id from signed_out
+                  union select agent_id from codes) a)::int as agents,
+               (select count(*) from passkeys)::int as passkeys",
+            &[&user_id, &keep, &RESET_TTL_MS],
+        )
+        .await?;
+    Ok(Revoked {
+        api_keys: row.try_get("api_keys")?,
+        agents: row.try_get("agents")?,
+        passkeys: row.try_get("passkeys")?,
+    })
+}
+
+/// A one-time reset token for the password account with this (lower-cased) email, `None` when
+/// there's none. The same two statements run either way, so how long it takes doesn't tell
+/// whether the account exists: `createPasswordReset`.
+///
+/// # Errors
+/// The database fails.
+pub async fn create_password_reset(
+    db: &impl GenericClient,
+    key: &DataKey,
+    email: &str,
+) -> Result<Option<String>, ApiError> {
+    let token = new_token();
+    let made = db
+        .execute(
+            "insert into password_resets (token_hash, user_id, expires_at)
+             select $1, id, now() + $3::bigint * interval '1 millisecond' from users
+             where email_hmac = $2 and owner_id is null",
+            &[
+                &hash_token(&token),
+                &key.email_lookup(email)?,
+                &RESET_TTL_MS,
+            ],
+        )
+        .await?;
+    db.execute("delete from password_resets where expires_at < now()", &[])
+        .await?;
+    Ok((made > 0).then_some(token))
+}
+
+/// The user a reset token is for, without using it up: `peekPasswordReset`.
+///
+/// # Errors
+/// The database fails.
+pub async fn peek_password_reset(
+    db: &impl GenericClient,
+    key: &DataKey,
+    token: &str,
+    email: &str,
+) -> Result<Option<Uuid>, ApiError> {
+    let row = db
+        .query_opt(
+            "select r.user_id from password_resets r join users u on u.id = r.user_id
+             where r.token_hash = $1 and r.expires_at > now()
+               and u.email_hmac = $2 and u.owner_id is null",
+            &[&hash_token(token), &key.email_lookup(email)?],
+        )
+        .await?;
+    Ok(row.map(|r| r.get("user_id")))
+}
+
+/// Uses up a reset token: its user if it's valid, unexpired and the password account with this
+/// email's: `takePasswordReset`.
+///
+/// # Errors
+/// The database fails.
+pub async fn take_password_reset(
+    db: &impl GenericClient,
+    key: &DataKey,
+    token: &str,
+    email: &str,
+) -> Result<Option<Uuid>, ApiError> {
+    let row = db
+        .query_opt(
+            "delete from password_resets r using users u
+             where r.token_hash = $1 and r.expires_at > now() and u.id = r.user_id
+               and u.email_hmac = $2 and u.owner_id is null
+             returning r.user_id",
+            &[&hash_token(token), &key.email_lookup(email)?],
+        )
+        .await?;
+    Ok(row.map(|r| r.get("user_id")))
+}
+
+/// The user has shown they own their address (a reset link): `markEmailVerified`.
+///
+/// # Errors
+/// The database fails.
+pub async fn mark_email_verified(db: &impl GenericClient, user_id: Uuid) -> Result<(), ApiError> {
+    db.execute(
+        "update users set email_verified = true where id = $1 and email_enc is not null",
+        &[&user_id],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Why [`replace_email`] changed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveRefused {
+    /// Another account has the address.
+    EmailTaken,
+    /// The key blob's `rev` moved on (or the account is gone).
+    KeysChanged,
+}
+
+impl MoveRefused {
+    /// The answer's `error`.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::EmailTaken => "email_taken",
+            Self::KeysChanged => "keys_changed",
+        }
+    }
+}
+
+/// The new login of an email change: `NewLogin` (email-change.ts).
+#[derive(Debug, Clone, Copy)]
+pub struct NewLogin<'a> {
+    /// The hash of the authKey derived from the new address.
+    pub password_hash: &'a str,
+    /// What it was derived with (`None`: `LOGIN_KDF`).
+    pub kdf: Option<&'a KdfParams>,
+    /// The key blob with the login slot wrapped for the new address.
+    pub keys: Option<&'a PutKeys>,
+}
+
+/// Moves the account to `email` with its new login in one transaction; pending shares sent to
+/// the old address follow only when that one was confirmed: `replaceEmail`.
+///
+/// # Errors
+/// The database fails.
+pub async fn replace_email(
+    db: &mut deadpool_postgres::Client,
+    key: &DataKey,
+    user_id: Uuid,
+    email: &str,
+    login: NewLogin<'_>,
+    verified: bool,
+) -> Result<Result<(), MoveRefused>, ApiError> {
+    let tx = tokio_postgres::Client::transaction(&mut *db).await?;
+    let Some(row) = tx
+        .query_opt(
+            "select email_enc, email_verified from users where id = $1 for update",
+            &[&user_id],
+        )
+        .await?
+    else {
+        return Ok(Err(MoveRefused::KeysChanged));
+    };
+    let old_enc: Option<Vec<u8>> = row.try_get("email_enc")?;
+    let old_verified: bool = row.try_get("email_verified")?;
+    let old = match old_enc {
+        Some(sealed) => Some(key.open_email(&sealed)?.to_lowercase()),
+        None => None,
+    };
+    let to = key.email_lookup(email)?;
+    if tx
+        .query_opt(
+            "select 1 from users where email_hmac = $1 and id <> $2",
+            &[&to, &user_id],
+        )
+        .await?
+        .is_some()
+    {
+        return Ok(Err(MoveRefused::EmailTaken));
+    }
+    tx.execute(
+        "update users set email_enc = $1, email_hmac = $2, oidc_sub_hmac = null,
+           password_hash = $3, password_labels = 2, login_kdf = $4::jsonb, email_verified = $5
+         where id = $6 and owner_id is null",
+        &[
+            &key.seal_email(email)?,
+            &to,
+            &login.password_hash,
+            &stored_kdf(login.kdf)?,
+            &verified,
+            &user_id,
+        ],
+    )
+    .await?;
+    if let Some(keys) = login.keys
+        && !replace_blob(&tx, user_id, keys).await?
+    {
+        return Ok(Err(MoveRefused::KeysChanged));
+    }
+    if let Some(old) = old.filter(|old| old_verified && old != email) {
+        // A list (or a group) shared with both addresses keeps the newer invitation.
+        let from = key.email_lookup(&old)?;
+        tx.execute(
+            "delete from pending_shares p where p.email_hmac = $1 and exists (
+               select 1 from pending_shares q where q.email_hmac = $2
+                 and (q.space_id = p.space_id or q.group_id = p.group_id))",
+            &[&from, &to],
+        )
+        .await?;
+        tx.execute(
+            "update pending_shares set email_enc = $1, email_hmac = $2 where email_hmac = $3",
+            &[&key.seal_email(email)?, &to, &from],
+        )
+        .await?;
+    }
+    tx.execute(
+        "delete from password_resets where user_id = $1",
+        &[&user_id],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Ok(()))
+}

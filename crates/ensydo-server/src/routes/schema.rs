@@ -2,6 +2,9 @@
 //! @ensydo/core's protocol): what a body field must look like, and the message for one that
 //! doesn't.
 
+use ensydo_types::keys::PutKeys;
+use serde::Deserialize;
+
 use crate::error::ApiError;
 
 /// A JS string's `length`: UTF-16 code units, which valibot's `minLength`/`maxLength` count.
@@ -130,6 +133,21 @@ pub fn base64_key32(value: &str, url: bool) -> Option<[u8; 32]> {
         Base64::decode(format!("{text}="), &mut out).map(<[u8]>::len)
     };
     (decoded.ok()? == 32).then_some(out)
+}
+
+/// `PutKeysSchema` (protocol.ts) nested in a body: the key blob and the rev it was made from,
+/// checked by PUT /api/keys' own schema (`keys::put_keys_blob`).
+///
+/// # Errors
+/// [`ApiError::Invalid`] when it isn't one.
+pub fn put_keys(value: &serde_json::Value, what: &str) -> Result<PutKeys, ApiError> {
+    let body = super::keys::PutKeysBody::deserialize(value)
+        .map_err(|err| ApiError::Invalid(format!("{what}: {err}")))?;
+    let blob = super::keys::put_keys_blob(body.blob)?;
+    Ok(PutKeys {
+        blob,
+        rev: body.rev,
+    })
 }
 
 #[cfg(test)]

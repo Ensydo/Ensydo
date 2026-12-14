@@ -64,9 +64,13 @@ Accepted for now; each is fixed when a route that meets it is ported:
 - Cookie values aren't `decodeURIComponent`-ed: session tokens are base64url.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
-- Not ported yet, and refused rather than let through: invitations and pending shares' sign-up
-  links (`invalid_invite`), and the setup link (with `SETUP_TOKEN` set, sign-up answers
-  `signup_disabled`). With `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Not ported yet, and refused rather than let through: a password reset that starts over with
+  stored data (it deletes the account's data, accounts.ts `deleteAccount`) answers 501
+  `not_ported` before the link is used up, until account deletion is ported (3bfigZmu). With
+  `BILLING` on the server doesn't start (`/api/me`'s quota needs the plans).
+- Confirming an address (`/auth/email/confirm`) doesn't tell the apps of whoever invited it to a
+  list (the sync feed isn't ported); they send the invitation on their next sync. A setup token
+  still set once an admin exists isn't warned about at startup.
 - Removing an agent tells the members of its lists' other devices through Postgres NOTIFY only
   (as events.ts tells the other server processes); the wake pushes to sleeping phones that the
   TS server's change feed sends aren't ported yet.

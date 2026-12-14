@@ -409,40 +409,43 @@ with_db!(
     }
 );
 
-with_db!(what_isnt_ported_is_refused, async |url: String| {
-    let invite = "a".repeat(43);
-    let w = world(&url, &[]);
-    let a = w
-        .post(
-            "/api/auth/signup/code",
-            json!({ "email": "x@example.com", "invite": invite }),
-        )
-        .await;
-    assert_eq!(
-        (a.status, a.body.as_str()),
-        (StatusCode::BAD_REQUEST, r#"{"error":"invalid_invite"}"#)
-    );
+with_db!(
+    bad_links_and_a_missing_setup_link_are_refused,
+    async |url: String| {
+        let invite = "a".repeat(43);
+        let w = world(&url, &[]);
+        let a = w
+            .post(
+                "/api/auth/signup/code",
+                json!({ "email": "x@example.com", "invite": invite }),
+            )
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::BAD_REQUEST, r#"{"error":"invalid_invite"}"#)
+        );
 
-    let w = world(&url, &[("ENSYDO_SETUP_TOKEN", &"b".repeat(43))]);
-    let a = w
-        .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
-        .await;
-    assert_eq!(
-        (a.status, a.body.as_str()),
-        (StatusCode::FORBIDDEN, r#"{"error":"signup_disabled"}"#)
-    );
+        let w = world(&url, &[("ENSYDO_SETUP_TOKEN", &"b".repeat(43))]);
+        let a = w
+            .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::FORBIDDEN, r#"{"error":"signup_disabled"}"#)
+        );
 
-    // Without SMTP there's no code to ask for.
-    let w = world_with(&url, &[], false);
-    let a = w
-        .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
-        .await;
-    assert_eq!(
-        (a.status, a.body.as_str()),
-        (StatusCode::NOT_FOUND, r#"{"error":"no_mail"}"#)
-    );
-    assert!(w.outbox.sent().is_empty());
-});
+        // Without SMTP there's no code to ask for.
+        let w = world_with(&url, &[], false);
+        let a = w
+            .post("/api/auth/signup/code", json!({ "email": "x@example.com" }))
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::NOT_FOUND, r#"{"error":"no_mail"}"#)
+        );
+        assert!(w.outbox.sent().is_empty());
+    }
+);
 
 with_db!(
     bodies_are_checked_as_the_ts_schemas_are,
@@ -638,4 +641,345 @@ with_db!(two_step_sign_in, async |url: String| {
     assert_eq!(a.body, r#"{"error":"not_on"}"#);
     let a = w.post("/api/auth/password/login", login).await;
     assert!(a.headers.get("set-cookie").is_some());
+});
+
+/// The reset link's token, from the mail's text (`#token=…&email=…`).
+fn reset_token_of(text: &str) -> String {
+    let start = text.find("token=").unwrap() + "token=".len();
+    text.get(start..)
+        .unwrap()
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
+}
+
+with_db!(passwords_and_addresses, async |url: String| {
+    let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+    let email = "pw@example.com";
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let auth = [("cookie", cookie_of(&a.headers))];
+    let post = |path: &'static str, body: Value| w.call("POST", path, Some(body), &auth);
+
+    // Checking the password: a wrong one is refused, the right one re-authenticates.
+    let a = post("/api/auth/password/verify", json!({ "password": "nope" })).await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":"invalid_credentials"}"#
+        )
+    );
+    let a = post("/api/auth/password/verify", json!({ "password": PASSWORD })).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+
+    // A change keeps this session and ends the others.
+    let other = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": email, "password": PASSWORD }),
+        )
+        .await;
+    let other = [("cookie", cookie_of(&other.headers))];
+    let changed = "battery horse staple";
+    let a = post(
+        "/api/auth/password/change",
+        json!({ "current": "nope", "password": changed }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::UNAUTHORIZED, "{}", a.body);
+    let a = post(
+        "/api/auth/password/change",
+        json!({ "current": PASSWORD, "password": "short" }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+    let a = post(
+        "/api/auth/password/change",
+        json!({ "current": PASSWORD, "password": changed }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(
+        w.call("GET", "/api/me", None, &auth).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        w.call("GET", "/api/me", None, &other).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // A key blob with a login slot, as an app would have put it.
+    let slot = |n: &str| json!({ "nonce": format!("{n}AAA"), "ciphertext": format!("{n}BBB") });
+    let blob = json!({
+        "v": 2,
+        "passphrase": { "login": true, "nonce": "AAAA", "ciphertext": "BBBB", "labels": 2 },
+        "recovery": slot("R"),
+    });
+    let db = w.pool.get().await.unwrap();
+    db.execute(
+        "insert into key_blobs (user_id, blob, rev)
+         select id, $1::text::jsonb, 1 from users",
+        &[&blob.to_string()],
+    )
+    .await
+    .unwrap();
+
+    // The reset link: mailed, checked, then used once.
+    let a = w
+        .post(
+            "/api/auth/password/forgot",
+            json!({ "email": "nobody@example.com" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT);
+    let a = w
+        .post("/api/auth/password/forgot", json!({ "email": email }))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let mails = w.mails_to(email, 1).await;
+    let token = reset_token_of(&mails.last().unwrap().1);
+    let a = w
+        .post(
+            "/api/auth/password/reset/check",
+            json!({ "token": token, "email": "PW@example.com" }),
+        )
+        .await;
+    assert_eq!(
+        a.body,
+        r#"{"keys":{"recovery":{"nonce":"RAAA","ciphertext":"RBBB"},"rev":1},"publicKey":null,"passkeys":0}"#
+    );
+    let reset = |extra: Value| {
+        let mut body = json!({ "token": token, "email": email, "password": "a new password" });
+        for (k, v) in extra.as_object().unwrap() {
+            body[k] = v.clone();
+        }
+        w.post("/api/auth/password/reset", body)
+    };
+    assert_eq!(reset(json!({})).await.body, r#"{"error":"keys_required"}"#);
+    assert_eq!(
+        reset(json!({ "startOver": true })).await.status,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    let mut keys = json!({ "blob": blob, "rev": 1 });
+    keys["blob"]["recovery"] = slot("X");
+    assert_eq!(
+        reset(json!({ "keys": keys })).await.body,
+        r#"{"error":"invalid_request"}"#
+    );
+    keys["blob"]["recovery"] = slot("R");
+    keys["blob"]["passphrase"]["nonce"] = json!("not base64!");
+    assert_eq!(
+        reset(json!({ "keys": keys })).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    keys["blob"]["passphrase"]["nonce"] = json!("CCCC");
+    let a = reset(json!({ "keys": keys, "app": true })).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let token_auth = [(
+        "authorization",
+        format!("Bearer {}", a.json()["token"].as_str().unwrap()),
+    )];
+    assert_eq!(
+        w.call("GET", "/api/me", None, &auth).await.status,
+        StatusCode::UNAUTHORIZED,
+        "a reset ends every session"
+    );
+    assert_eq!(
+        reset(json!({ "keys": keys })).await.body,
+        r#"{"error":"invalid_token"}"#
+    );
+    let rev: i32 = db
+        .query_one("select rev from key_blobs", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(rev, 2);
+
+    // Stronger parameters: the login slot moves with the hash, or nothing changes.
+    let kdf = json!({ "alg": "argon2id13", "opslimit": 3, "memlimit": 268_435_456 });
+    let post = |path: &'static str, body: Value| w.call("POST", path, Some(body), &token_auth);
+    let strengthen = json!({ "current": "a new password", "password": "stronger", "kdf": kdf });
+    let a = post("/api/auth/password/strengthen", strengthen.clone()).await;
+    assert_eq!(
+        a.body, r#"{"error":"conflict"}"#,
+        "the slot has to move too"
+    );
+    let mut keys = json!({ "blob": blob, "rev": 2 });
+    keys["blob"]["passphrase"]["kdf"] = kdf.clone();
+    let mut with_keys = strengthen.clone();
+    with_keys["keys"] = keys.clone();
+    with_keys["kdf"]["opslimit"] = json!(4);
+    let a = post("/api/auth/password/strengthen", with_keys.clone()).await;
+    assert_eq!(
+        a.body, r#"{"error":"invalid_request"}"#,
+        "the slot says other parameters"
+    );
+    with_keys["kdf"] = kdf.clone();
+    let a = post("/api/auth/password/strengthen", with_keys).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let a = w
+        .post("/api/auth/password/params", json!({ "email": email }))
+        .await;
+    assert_eq!(a.json()["kdf"], kdf);
+    let a = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": email, "password": "stronger" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+
+    // The address, on a server that proves addresses: a code to the new one, then the change.
+    let w = world(&url, &[]);
+    let post = |path: &'static str, body: Value| w.call("POST", path, Some(body), &token_auth);
+    let new = "new@example.com";
+    let a = post(
+        "/api/auth/email/code",
+        json!({ "purpose": "change", "email": email }),
+    )
+    .await;
+    assert_eq!(a.body, r#"{"error":"same_email"}"#);
+    let a = post("/api/auth/email/code", json!({ "purpose": "confirm" })).await;
+    assert_eq!(a.body, r#"{"error":"already_verified"}"#);
+    let a = post(
+        "/api/auth/email/code",
+        json!({ "purpose": "change", "email": new }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let code = code_of(&w.mails_to(new, 1).await[0].0);
+    let change = json!({ "email": new, "current": "stronger", "password": "from the new one" });
+    let a = post("/api/auth/email/change", change.clone()).await;
+    assert_eq!(a.body, r#"{"error":"code_required"}"#);
+    let mut with_code = change.clone();
+    with_code["code"] = json!("000000");
+    with_code["current"] = json!("nope");
+    let a = post("/api/auth/email/change", with_code.clone()).await;
+    assert_eq!(a.status, StatusCode::UNAUTHORIZED, "the password first");
+    with_code["current"] = json!("stronger");
+    with_code["code"] = json!(code);
+    let a = post("/api/auth/email/change", with_code).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    // The old, confirmed address hears of it.
+    w.mails_to(email, 1).await;
+    let a = w
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": new, "password": "from the new one" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let a = post("/api/auth/email/confirm", json!({ "code": "123456" })).await;
+    assert_eq!(a.body, r#"{"error":"expired_code"}"#);
+});
+
+with_db!(invitations_and_the_setup_link, async |url: String| {
+    let setup = "S".repeat(43);
+    let w = world(&url, &[("ENSYDO_SETUP_TOKEN", &setup)]);
+    let a = w.call("GET", "/api/auth/methods", None, &[]).await;
+    assert_eq!(a.json()["inviteOnly"], json!(true));
+    let a = w
+        .post("/api/auth/invitation", json!({ "token": setup }))
+        .await;
+    assert_eq!(a.body, r#"{"from":null,"email":""}"#);
+    // The setup link needs no code: only the operator has it. Its account is the admin.
+    let admin = "admin@example.com";
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": admin, "password": PASSWORD, "invite": setup }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let db = w.pool.get().await.unwrap();
+    let role: String = db
+        .query_one("select role from users", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(role, "admin");
+    // Once there's an admin, the link does nothing.
+    let a = w
+        .post("/api/auth/invitation", json!({ "token": setup }))
+        .await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": "late@example.com", "password": PASSWORD, "invite": setup }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"invalid_invite"}"#);
+
+    // An admin's invitation on an invite-only server, as /admin/invitations stores it.
+    let w = world(&url, &[("ENSYDO_PASSWORD_SIGNUP", "invite")]);
+    let token = "I".repeat(43);
+    let invited = "invited@example.com";
+    let key = &w.state.data_key;
+    db.execute(
+        "insert into invitations (token_hash, email_enc, email_hmac, invited_by, expires_at)
+         select $1, $2, $3, id, now() + interval '1 day' from users",
+        &[
+            &ensydo_server::auth::hash_token(&token),
+            &key.seal_email(invited).unwrap(),
+            &key.email_lookup(invited).unwrap(),
+        ],
+    )
+    .await
+    .unwrap();
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": "x@example.com", "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"signup_disabled"}"#);
+    let a = w
+        .post("/api/auth/invitation", json!({ "token": token }))
+        .await;
+    assert_eq!(
+        a.body,
+        format!(r#"{{"from":"{admin}","email":"{invited}"}}"#)
+    );
+    // Through Google Play: a handle for the referrer, swapped back once.
+    let a = w
+        .post(
+            "/api/auth/invitation/handle",
+            json!({ "token": "x".repeat(43) }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    let a = w
+        .post("/api/auth/invitation/handle", json!({ "token": token }))
+        .await;
+    let handle = a.json()["handle"].as_str().unwrap().to_owned();
+    let a = w
+        .post("/api/auth/invitation/claim", json!({ "handle": handle }))
+        .await;
+    assert_eq!(a.json()["token"], json!(token));
+    let a = w
+        .post("/api/auth/invitation/claim", json!({ "handle": handle }))
+        .await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    // Signing up with the address it came to needs no code; the link is used up.
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": invited, "password": PASSWORD, "invite": token }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": "again@example.com", "password": PASSWORD, "invite": token }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"invalid_invite"}"#);
 });
