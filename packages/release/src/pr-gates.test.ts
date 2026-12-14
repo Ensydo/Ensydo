@@ -145,6 +145,20 @@ describe('pr-gates (bCYc3fwG)', () => {
       'motion: cancelled',
     ]);
     expect(verdict({ plan: skip, check: ok, image: ok })).toEqual(['plan: skipped']);
+    // xyA6HA0a: the tests left check for jobs of their own; they must run too (test-coverage
+    // skips when a shard is red, which must not read as green).
+    const tests = { 'test-server': ok, 'test-web': ok, 'test-rest': ok, 'test-coverage': ok };
+    expect(verdict({ plan: ok, check: ok, image: ok, ...tests })).toEqual([]);
+    expect(
+      verdict({
+        plan: ok,
+        check: ok,
+        image: ok,
+        ...tests,
+        'test-server': { result: 'failure' },
+        'test-coverage': skip,
+      }),
+    ).toEqual(['test-server: failure', 'test-coverage: skipped']);
   });
 
   it("gate's verdict in a merge group its pull request's run already passed (krdx8s1t)", () => {
@@ -152,7 +166,9 @@ describe('pr-gates (bCYc3fwG)', () => {
     const skip = { result: 'skipped' };
     const same = { result: 'success', outputs: { pr_run: '123' } };
     // Everything skipped on purpose: green.
-    expect(verdict({ reuse: same, plan: skip, check: skip, image: skip, e2e: skip })).toEqual([]);
+    expect(
+      verdict({ reuse: same, plan: skip, check: skip, 'test-web': skip, image: skip, e2e: skip }),
+    ).toEqual([]);
     // Something that ran anyway and failed is still red.
     expect(verdict({ reuse: same, plan: skip, check: { result: 'failure' } })).toEqual([
       'check: failure',
