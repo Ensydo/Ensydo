@@ -86,7 +86,9 @@ Accepted for now; each is fixed when a route that meets it is ported:
   from the TS server's.
 - `ENSYDO_DATABASE_CA` and an `sslmode` that asks for TLS aren't served yet: the server refuses to
   start rather than connect without TLS.
-- Not ported yet, and refused rather than let through: with `PLAY_*` set the server doesn't start.
+- Google's Pub/Sub push tokens are checked with Google's keys read as JWKs (`oauth2/v3/certs`),
+  where google-auth-library reads the same keys as PEM certificates; the checks are its
+  `verifySignedJwtWithCertsAsync`'s. A key list's `max-age` counts for at most a day.
 - The trial's counters (`ensydo.trial.*`: started, mails, plans bought) aren't sent: the Rust server
   has no metrics yet.
 - A JSON body that is an array gets 400. valibot's `v.object` takes an array as an object

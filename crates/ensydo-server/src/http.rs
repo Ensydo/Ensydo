@@ -83,13 +83,7 @@ impl AppState {
     /// # Errors
     /// The policy table doesn't parse, or the mail settings can't be served.
     pub fn new(config: Config, pool: Pool, version: String, build: u64) -> Result<Self, String> {
-        // Google Play isn't ported yet: a server that would take payments it can't apply
-        // doesn't start.
-        if config.billing.as_ref().is_some_and(|b| b.play.is_some()) {
-            return Err("PLAY_* isn't served by the Rust server yet: leave PLAY_* unset".into());
-        }
-        let providers = crate::billing_providers::Providers::new(config.billing.as_ref())
-            .map_err(|e| e.to_string())?;
+        let providers = crate::billing_providers::Providers::new(config.billing.as_ref())?;
         let data_key = Arc::new(config.data_key.clone());
         let mail = config
             .mail

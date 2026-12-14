@@ -12,10 +12,10 @@ use tokio_postgres::GenericClient;
 
 use crate::billing::{Applied, LIVE, SubscriptionState, apply_subscription};
 use crate::billing_creem::CreemProvider;
+use crate::billing_play::{PlayEndpoints, PlayProvider};
 use crate::config::{BillingConfig, PriceId};
 use crate::db;
 use crate::error::ApiError;
-use crate::outbound::OutboundError;
 
 /// A subscription as the provider holds it right now: `ProviderSubscription`.
 #[derive(Debug, Clone)]
@@ -49,9 +49,15 @@ pub struct ProviderSubscription {
 
 /// A payment provider set up on this server: `BillingProvider`.
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one of each is made at start and shared behind an Arc"
+)]
 pub enum Provider {
     /// Creem, on the web.
     Creem(CreemProvider),
+    /// Google Play, in the Play build.
+    Play(PlayProvider),
 }
 
 impl Provider {
@@ -60,6 +66,7 @@ impl Provider {
     pub const fn id(&self) -> &'static str {
         match self {
             Self::Creem(_) => "creem",
+            Self::Play(_) => "google_play",
         }
     }
 
@@ -70,6 +77,7 @@ impl Provider {
     pub async fn current(&self, id: &str) -> Result<Option<ProviderSubscription>, ApiError> {
         match self {
             Self::Creem(c) => c.current(id).await.map_err(internal),
+            Self::Play(p) => p.current(id).await.map_err(internal),
         }
     }
 
@@ -80,6 +88,7 @@ impl Provider {
     pub async fn refund(&self, id: &str) -> Result<(), ApiError> {
         match self {
             Self::Creem(c) => c.refund(id).await.map_err(internal),
+            Self::Play(p) => p.refund(id).await.map_err(internal),
         }
     }
 
@@ -90,17 +99,15 @@ impl Provider {
     pub async fn cancel(&self, id: &str) -> Result<(), ApiError> {
         match self {
             Self::Creem(c) => c.cancel(id).await.map_err(internal),
+            Self::Play(p) => p.cancel(id).await.map_err(internal),
         }
     }
 
     /// After a state is stored, what the provider needs (Play: acknowledge a new purchase).
-    #[expect(
-        clippy::unused_async,
-        reason = "Play's settle (a later port) calls its API; Creem needs nothing"
-    )]
-    async fn settle(&self, _sub: &ProviderSubscription, _applied: Applied) -> Result<(), ApiError> {
+    async fn settle(&self, sub: &ProviderSubscription, applied: Applied) -> Result<(), ApiError> {
         match self {
             Self::Creem(_) => Ok(()),
+            Self::Play(p) => p.settle(sub, applied).await.map_err(internal),
         }
     }
 }
@@ -120,11 +127,31 @@ impl Providers {
     /// From the config.
     ///
     /// # Errors
-    /// The system's CA certificates can't be read.
-    pub fn new(billing: Option<&BillingConfig>) -> Result<Self, OutboundError> {
+    /// The system's CA certificates can't be read, or Play's service account key isn't an RSA
+    /// key.
+    pub fn new(billing: Option<&BillingConfig>) -> Result<Self, String> {
+        Self::with_play_endpoints(billing, None)
+    }
+
+    /// From the config, with Play's calls going to `play` instead of Google (tests).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    pub fn with_play_endpoints(
+        billing: Option<&BillingConfig>,
+        play: Option<PlayEndpoints>,
+    ) -> Result<Self, String> {
         let mut list = Vec::new();
         if let Some(creem) = billing.and_then(|b| b.creem.clone()) {
-            list.push(Arc::new(Provider::Creem(CreemProvider::new(creem)?)));
+            let creem = CreemProvider::new(creem).map_err(|e| e.to_string())?;
+            list.push(Arc::new(Provider::Creem(creem)));
+        }
+        if let Some(config) = billing.and_then(|b| b.play.clone()) {
+            let provider = match play {
+                Some(endpoints) => PlayProvider::with_endpoints(config, endpoints),
+                None => PlayProvider::new(config),
+            }?;
+            list.push(Arc::new(Provider::Play(provider)));
         }
         Ok(Self { list })
     }
@@ -138,12 +165,19 @@ impl Providers {
     /// Creem's, when it's set up.
     #[must_use]
     pub fn creem(&self) -> Option<&CreemProvider> {
-        self.list
-            .iter()
-            .map(|p| match &**p {
-                Provider::Creem(c) => c,
-            })
-            .next()
+        self.list.iter().find_map(|p| match &**p {
+            Provider::Creem(c) => Some(c),
+            Provider::Play(_) => None,
+        })
+    }
+
+    /// Play's, when it's set up.
+    #[must_use]
+    pub fn play(&self) -> Option<&PlayProvider> {
+        self.list.iter().find_map(|p| match &**p {
+            Provider::Play(p) => Some(p),
+            Provider::Creem(_) => None,
+        })
     }
 
     /// None set up.
