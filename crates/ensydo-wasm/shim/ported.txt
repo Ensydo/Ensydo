@@ -1,5 +1,6 @@
 # Core test files that pass in full on the Rust kernel (pass-share.ts fails when one doesn't): add
 # a file once its module is ported and the file passes (`run.sh <file>`). Paths under packages/core/src.
+attachments.test.ts
 calendar.test.ts
 dates.test.ts
 file-types.test.ts
@@ -20,6 +21,7 @@ quickadd.test.ts
 record-crypto.test.ts
 reminders.test.ts
 repeat.test.ts
+repo/duplicate-files.test.ts
 repo/subtask-sections.test.ts
 routine-lists.test.ts
 routines.test.ts

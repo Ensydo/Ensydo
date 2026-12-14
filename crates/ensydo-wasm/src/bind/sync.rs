@@ -25,7 +25,7 @@ use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
 };
-use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Progress, Transport, TransportError};
 use ensydo_types::protocol::{
     ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse, ServerRecord,
 };
@@ -598,6 +598,41 @@ pub struct JsFiles {
 }
 
 impl FileTransport for JsFiles {
+    async fn put(
+        &self,
+        space: &str,
+        id: &str,
+        item: &str,
+        data: &[u8],
+        progress: Option<Progress>,
+    ) -> Result<(), TransportError> {
+        // `onProgress` as a JS function for the call's length; `undefined` without one.
+        let heard = progress.map(|p| Closure::<dyn Fn(f64)>::new(move |f: f64| p(f)));
+        let on = heard
+            .as_ref()
+            .map_or(JsValue::UNDEFINED, |c| c.as_ref().clone());
+        let obj = self.obj.borrow().clone();
+        let args = [&space.into(), &id.into(), &item.into(), &bytes(data), &on];
+        let done = ask_transport(&self.thrown, &obj, "put", &args).await;
+        drop(heard);
+        done.map(drop)
+    }
+
+    async fn get(&self, space: &str, id: &str) -> Result<Vec<u8>, TransportError> {
+        let obj = self.obj.borrow().clone();
+        let v = ask_transport(&self.thrown, &obj, "get", &[&space.into(), &id.into()]).await?;
+        v.dyn_into::<js_sys::Uint8Array>()
+            .map(|b| b.to_vec())
+            .map_err(|v| TransportError::Other(self.thrown.keep(v)))
+    }
+
+    async fn delete(&self, space: &str, id: &str) -> Result<(), TransportError> {
+        let obj = self.obj.borrow().clone();
+        ask_transport(&self.thrown, &obj, "delete", &[&space.into(), &id.into()])
+            .await
+            .map(drop)
+    }
+
     async fn copy(
         &self,
         from: &FileRef,
@@ -623,11 +658,15 @@ impl FileTransport for JsFiles {
             .map(drop)
     }
 
+    fn has_missing(&self) -> bool {
+        get(&self.obj.borrow(), "missing").is_ok_and(|f| f.is_function())
+    }
+
     async fn missing(&self, files: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
-        let obj = self.obj.borrow().clone();
-        if !get(&obj, "missing").is_ok_and(|f| f.is_function()) {
+        if !self.has_missing() {
             return None;
         }
+        let obj = self.obj.borrow().clone();
         let list = match to_js_bytes(files) {
             Ok(l) => l,
             Err(e) => return Some(Err(TransportError::Other(self.thrown.keep(e)))),
