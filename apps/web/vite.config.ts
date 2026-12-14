@@ -43,7 +43,12 @@ async function rustCore() {
   const core = process.env.ENSYDO_CORE;
   if (!core) return [];
   if (core !== 'rust') throw new Error(`ENSYDO_CORE=${core}: only "rust" is known`);
-  const { shim } = await import('../../crates/ensydo-wasm/shim/plugin.ts');
+  // A computed URL, so bundling this config doesn't look for crates/: the image's build copies
+  // only the apps and packages (Dockerfile).
+  const plugin = new URL('../../crates/ensydo-wasm/shim/plugin.ts', import.meta.url).href;
+  const { shim } = (await import(
+    /* @vite-ignore */ plugin
+  )) as typeof import('../../crates/ensydo-wasm/shim/plugin.ts');
   return [shim({ app: true })];
 }
 const rustPlugins = await rustCore();
@@ -112,11 +117,11 @@ export default defineConfig({
       serviceWorker: { register: false },
     }),
   ],
+  // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
+  ...(rustPlugins.length ? { worker: { format: 'es' as const, plugins: () => [rustCore()] } } : {}),
   // The browsers Tailwind 4 needs anyway. With Vite's older default (Firefox before :has()),
   // lightningcss wrapped every selector list holding a :has() in :is(), which Chrome tries on
   // every element it restyles (A1iihzSy).
-  // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
-  ...(rustPlugins.length ? { worker: { format: 'es' as const, plugins: () => [rustCore()] } } : {}),
   build: {
     cssTarget: ['chrome111', 'edge111', 'safari16.4', 'firefox128'],
     // SOURCEMAP=1: maps next to the scripts, for the e2e coverage run only (e2e/coverage.ts).

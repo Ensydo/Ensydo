@@ -31,9 +31,11 @@ import { UNSEEN } from './unseen.ts';
 
 /**
  * What the web app on the Rust kernel (ENSYDO_CORE=rust, ci.yml `e2e-rust`) is made of besides the
- * app itself: the kernel, its WASM binding and shim, and the switch in the web's build.
+ * app itself: the kernel, its WASM binding and shim, the switch in the web's build, and the stack
+ * its jobs start. Not ci.yml itself (most of its changes are other jobs'): a full run covers it.
  */
 const RUST_E2E_SEES = [
+  /^\.github\/actions\/stack\//,
   /^crates\/(Cargo\.(toml|lock)|rust-toolchain\.toml)$/,
   /^crates\/ensydo-(kernel|types|wasm)\//,
   /^apps\/web\/vite\.config\.ts$/,
