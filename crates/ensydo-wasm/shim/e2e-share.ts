@@ -4,9 +4,11 @@
  *
  *   node crates/ensydo-wasm/shim/e2e-share.ts collect <report.json> <test-results dir> <out.json>
  *     One shard: Playwright's JSON report, plus the page's errors from each failed test's trace
- *     (`trace: 'on-first-retry'`), into a small file.
+ *     (`trace: 'on-first-retry'`) and the core's calls each test counted (e2e/helpers.ts's
+ *     `ensydo-core-calls` attachment), into a small file.
  *   node crates/ensydo-wasm/shim/e2e-share.ts report <out.json>…
- *     All shards: the pass share and the failures by cause, to stdout and $GITHUB_STEP_SUMMARY.
+ *     All shards: the pass share, the failures by cause and the calls that fell back to TS, to
+ *     stdout and $GITHUB_STEP_SUMMARY.
  *   node crates/ensydo-wasm/shim/e2e-share.ts start <ts.log> <rust.log>
  *     The start times (apps/web/dev/start-bench.spec.ts's output) of the TS and the Rust build,
  *     side by side, the same way.
@@ -29,7 +31,7 @@ interface Suite {
 interface Result {
   status: string;
   error?: { message?: string };
-  attachments?: { name: string; path?: string }[];
+  attachments?: { name: string; path?: string; body?: string }[];
 }
 
 export interface Failure {
@@ -47,6 +49,8 @@ export interface Shard {
   failed: number;
   skipped: number;
   failures: Failure[];
+  /** The core's calls, `"rust|ts module export"` → how many (browser.ts `ran`) */
+  calls?: Record<string, number>;
 }
 
 /** The terminal's colours in Playwright's messages (ESC [ … m) */
@@ -133,10 +137,21 @@ export function collect(
     const at = p.lastIndexOf('/test-results/');
     return existsSync(p) || at < 0 ? p : join(results, p.slice(at + '/test-results/'.length));
   };
-  const shard: Shard = { passed: 0, flaky: 0, failed: 0, skipped: 0, failures: [] };
+  const shard: Shard = { passed: 0, flaky: 0, failed: 0, skipped: 0, failures: [], calls: {} };
+  const calls = shard.calls!;
   for (const [path, list] of specs(report.suites))
     for (const spec of list ?? [])
       for (const t of spec.tests) {
+        for (const r of t.results)
+          for (const a of r.attachments ?? [])
+            if (a.name === 'ensydo-core-calls' && a.body)
+              for (const [k, n] of Object.entries(
+                JSON.parse(Buffer.from(a.body, 'base64').toString('utf8')) as Record<
+                  string,
+                  number
+                >,
+              ))
+                calls[k] = (calls[k] ?? 0) + n;
         if (t.status === 'expected') shard.passed++;
         else if (t.status === 'flaky') shard.flaky++;
         else if (t.status === 'skipped') shard.skipped++;
@@ -186,7 +201,60 @@ export function summary(shards: Shard[]): string {
         ]
       : []),
     '',
+    ...callsTable(shards),
   ].join('\n');
+}
+
+/**
+ * Where the core's calls ran: on the kernel, or on the TS that an unported export falls back to,
+ * each such export with its count. A green run with no kernel calls hasn't tested the kernel.
+ */
+export function callsTable(shards: Shard[]): string[] {
+  const all = new Map<string, number>();
+  for (const s of shards)
+    for (const [k, n] of Object.entries(s.calls ?? {})) all.set(k, (all.get(k) ?? 0) + n);
+  const on = (core: string) =>
+    [...all]
+      .filter(([k]) => k.startsWith(`${core} `))
+      .map(([k, n]) => [k.slice(core.length + 1), n] as const)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const rust = on('rust');
+  const ts = on('ts');
+  const total = (list: (readonly [string, number])[]) => list.reduce((n, [, c]) => n + c, 0);
+  if (!all.size)
+    return [
+      '### Where the core ran',
+      '',
+      'No core calls counted: the app may not have run on the shim at all.',
+      '',
+    ];
+  return [
+    '### Where the core ran',
+    '',
+    `On the kernel: ${total(rust)} calls to ${rust.length} exports. Fell back to TS (not ported):`,
+    `${total(ts)} calls to ${ts.length} exports.`,
+    ...(ts.length
+      ? [
+          '',
+          '| Calls | Fell back to TS |',
+          '| ---: | --- |',
+          ...ts.map(([k, n]) => `| ${n} | ${k} |`),
+        ]
+      : []),
+    ...(rust.length
+      ? [
+          '',
+          '<details><summary>Calls on the kernel</summary>',
+          '',
+          '| Calls | On the kernel |',
+          '| ---: | --- |',
+          ...rust.map(([k, n]) => `| ${n} | ${k} |`),
+          '',
+          '</details>',
+        ]
+      : []),
+    '',
+  ];
 }
 
 /** start-bench.spec.ts's medians, per setup: `phone app (median of 8): js 120 · boot 130 · …`. */

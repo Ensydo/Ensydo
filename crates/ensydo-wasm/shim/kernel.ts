@@ -82,26 +82,61 @@ const notPorted = (module: string, name: string) =>
 const members = (cls: { prototype?: object }) =>
   new Set([...Object.getOwnPropertyNames(cls.prototype ?? {}), ...Object.getOwnPropertyNames(cls)]);
 
-/** Told what a port threw (`standIns`' `tell`): the module, the export (`Class.method`), the error. */
-export type Tell = (module: string, name: string, err: unknown) => void;
+/**
+ * What the app (`standIns`' `watch`) is told: `threw`, what a port threw (the module, the export
+ * as `Class.method`, the error); `ran`, each call, on the kernel ('rust') or on the TS it fell back
+ * to ('ts'), so the e2e shows what ran where (e2e-share.ts).
+ */
+export interface Watch {
+  threw(module: string, name: string, err: unknown): void;
+  ran(module: string, name: string, core: 'rust' | 'ts'): void;
+}
 
-/** `fn`, telling `tell` what it throws or rejects with before passing it on. */
-function watched(tell: Tell | undefined, module: string, name: string, fn: unknown): unknown {
-  if (!tell || typeof fn !== 'function') return fn;
+/** `fn`, a port: counted, and what it throws or rejects with told before it's passed on. */
+function watched(watch: Watch | undefined, module: string, name: string, fn: unknown): unknown {
+  if (!watch || typeof fn !== 'function') return fn;
   return function (this: unknown, ...args: unknown[]) {
+    watch.ran(module, name, 'rust');
     try {
       const r: unknown = Reflect.apply(fn, this, args);
       return r instanceof Promise
         ? r.catch((err: unknown) => {
-            tell(module, name, err);
+            watch.threw(module, name, err);
             throw err;
           })
         : r;
     } catch (err) {
-      tell(module, name, err);
+      watch.threw(module, name, err);
       throw err;
     }
   };
+}
+
+/**
+ * `real`, an unported function or class the app runs as TS: its calls, `new`s and static calls
+ * counted. A Proxy, so `instanceof`, statics and subclasses see the class itself.
+ */
+function fellBack(watch: Watch | undefined, module: string, name: string, real: unknown): unknown {
+  if (!watch || typeof real !== 'function') return real;
+  return new Proxy(real, {
+    apply(target, self, args) {
+      watch.ran(module, name, 'ts');
+      return Reflect.apply(target, self, args);
+    },
+    construct(target, args, newTarget) {
+      watch.ran(module, name, 'ts');
+      return Reflect.construct(target, args, newTarget);
+    },
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof prop !== 'string' || typeof value !== 'function' || !Object.hasOwn(target, prop))
+        return value;
+      return function (this: unknown, ...args: unknown[]) {
+        watch.ran(module, `${name}.${prop}`, 'ts');
+        return Reflect.apply(value, this, args);
+      };
+    },
+  });
 }
 
 /**
@@ -114,7 +149,7 @@ function partly(
   name: string,
   ported: object,
   real: { prototype?: object },
-  tell?: Tell,
+  watch?: Watch,
 ) {
   const own = new Set(Object.getOwnPropertyNames((real.prototype ?? {}) as object));
   const all = members(real);
@@ -125,7 +160,7 @@ function partly(
           return notPorted(module, `${name}.${prop}`);
         const value: unknown = Reflect.get(o, prop, o);
         return typeof prop === 'string' && typeof value === 'function' && own.has(prop)
-          ? watched(tell, module, `${name}.${prop}`, value)
+          ? watched(watch, module, `${name}.${prop}`, value)
           : value;
       },
       // On the instance itself, as `get` reads it (a setter then sees the same `this`).
@@ -146,7 +181,7 @@ function partly(
       try {
         return wrap(Reflect.construct(target as new (...a: unknown[]) => object, args));
       } catch (err) {
-        tell?.(module, name, err);
+        watch?.threw(module, name, err);
         throw err;
       }
     },
@@ -156,7 +191,7 @@ function partly(
       const value: unknown = Reflect.get(target, prop, receiver);
       if (typeof value !== 'function' || prop === 'constructor' || !Object.hasOwn(target, prop))
         return value;
-      const call = watched(tell, module, `${name}.${prop}`, (...args: unknown[]) =>
+      const call = watched(watch, module, `${name}.${prop}`, (...args: unknown[]) =>
         Reflect.apply(value, target, args),
       ) as (...args: unknown[]) => unknown;
       return function (this: unknown, ...args: unknown[]) {
@@ -187,19 +222,19 @@ const INSPECTED = /^(then|toJSON|asymmetricMatch|nodeType|constructor|_|\$|@@)/;
  *   stub that throws NotPorted, its static members too, so a test shows what's left; 'ts' (the
  *   app) gives the real TS, so the app runs on whatever is ported and TS for the rest.
  *
- * `tell` (the app): told what each port throws, for the e2e's triage (e2e-share.ts).
+ * `watch` (the app): told what each port throws and what ran where, for the e2e (e2e-share.ts).
  */
-export function standIns(wasm: object, unported: 'throw' | 'ts', tell?: Tell) {
+export function standIns(wasm: object, unported: 'throw' | 'ts', watch?: Watch) {
   const ports = wasm as Record<string, unknown>;
   const missing = (module: string, name: string, real: unknown) =>
-    unported === 'ts' ? real : notPorted(module, name);
+    unported === 'ts' ? fellBack(watch, module, name, real) : notPorted(module, name);
   return function port(module: string, name: string, real: unknown): unknown {
     const key = portName(module, name);
     if (key in ports) {
       const ported = ports[key] as object;
       return typeof real === 'function' && real.prototype && typeof ported === 'function'
-        ? partly(module, name, ported, real as { prototype?: object }, tell)
-        : watched(tell, module, name, ported);
+        ? partly(module, name, ported, real as { prototype?: object }, watch)
+        : watched(watch, module, name, ported);
     }
     if (typeof real === 'function' && real.prototype instanceof Error) return real;
     if (isMethods(real))
@@ -207,11 +242,12 @@ export function standIns(wasm: object, unported: 'throw' | 'ts', tell?: Tell) {
         Object.entries(real).map(([k, fn]) => [
           k,
           `${key}_${k}` in ports
-            ? watched(tell, module, `${name}.${k}`, ports[`${key}_${k}`])
+            ? watched(watch, module, `${name}.${k}`, ports[`${key}_${k}`])
             : missing(module, `${name}.${k}`, fn),
         ]),
       );
-    if (typeof real !== 'function' || unported === 'ts') return real;
+    if (typeof real !== 'function') return real;
+    if (unported === 'ts') return fellBack(watch, module, name, real);
     // A class's static methods (`SyncEngine.create`) throw NotPorted too, not a TypeError.
     return new Proxy(notPorted(module, name), {
       get(target, prop, receiver) {

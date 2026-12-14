@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  callsTable,
   cause,
   collect,
   startTable,
@@ -14,7 +15,14 @@ import {
   summary,
   traceErrors,
   type Failure,
+  type Shard,
 } from './e2e-share.ts';
+
+/** e2e/helpers.ts's attachment of a test's core calls, as the JSON report has it */
+const calls = (c: Record<string, number>) => ({
+  name: 'ensydo-core-calls',
+  body: Buffer.from(JSON.stringify(c)).toString('base64'),
+});
 
 const trace = [
   JSON.stringify({ type: 'console', messageType: 'log', text: 'hello' }),
@@ -53,6 +61,18 @@ describe('e2e-share', () => {
             { title: 'passes', file: 'a.spec.ts', tests: [{ status: 'expected', results: [] }] },
             { title: 'flakes', file: 'a.spec.ts', tests: [{ status: 'flaky', results: [] }] },
             { title: 'skips', file: 'a.spec.ts', tests: [{ status: 'skipped', results: [] }] },
+            {
+              title: 'counts',
+              file: 'a.spec.ts',
+              tests: [
+                {
+                  status: 'expected',
+                  results: [
+                    { status: 'passed', attachments: [calls({ 'ts keys.ts sealKey': 2 })] },
+                  ],
+                },
+              ],
+            },
           ],
           suites: [
             {
@@ -65,7 +85,13 @@ describe('e2e-share', () => {
                     {
                       status: 'unexpected',
                       results: [
-                        { status: 'failed', error: { message: '\u001b[31mfirst\u001b[39m' } },
+                        {
+                          status: 'failed',
+                          error: { message: '\u001b[31mfirst\u001b[39m' },
+                          attachments: [
+                            calls({ 'ts keys.ts sealKey': 1, 'rust hlc.ts compareHlc': 4 }),
+                          ],
+                        },
                         {
                           status: 'failed',
                           error: { message: '\n  expect(x).toBeVisible() failed\nmore' },
@@ -90,7 +116,9 @@ describe('e2e-share', () => {
     const shard = collect(report, dir, (p) => (read.push(p), trace));
     // The test container's path, found in the copy of its test-results.
     expect(read).toEqual([join(dir, 'fails/trace.zip')]);
-    expect(shard).toMatchObject({ passed: 1, flaky: 1, skipped: 1, failed: 1 });
+    expect(shard).toMatchObject({ passed: 2, flaky: 1, skipped: 1, failed: 1 });
+    // Every test's counts, the retries' too.
+    expect(shard.calls).toEqual({ 'ts keys.ts sealKey': 3, 'rust hlc.ts compareHlc': 4 });
     expect(shard.failures).toEqual([
       {
         test: 'a.spec.ts › group › fails',
@@ -128,6 +156,25 @@ describe('e2e-share', () => {
     expect(text.indexOf('| 2 | test only: y | b |')).toBeLessThan(
       text.indexOf('| 1 | test only: x | a |'),
     );
+  });
+
+  it('lists the calls that fell back to TS, most first, and says when nothing was counted', () => {
+    const shard = (calls: Record<string, number>): Shard => ({
+      ...{ passed: 1, flaky: 0, failed: 0, skipped: 0, failures: [] },
+      calls,
+    });
+    const text = callsTable([
+      shard({ 'ts keys.ts sealKey': 2, 'rust hlc.ts compareHlc': 5 }),
+      shard({ 'ts keys.ts sealKey': 1, 'ts sync/engine.ts applyPush': 7 }),
+    ]).join('\n');
+    expect(text).toContain(
+      'On the kernel: 5 calls to 1 exports. Fell back to TS (not ported):\n10 calls to 2 exports.',
+    );
+    expect(text.indexOf('| 7 | sync/engine.ts applyPush |')).toBeLessThan(
+      text.indexOf('| 3 | keys.ts sealKey |'),
+    );
+    expect(text).toContain('| 5 | hlc.ts compareHlc |');
+    expect(callsTable([shard({})]).join('\n')).toContain('No core calls counted');
   });
 
   it("reads start-bench's medians and sets TS and Rust side by side", () => {
