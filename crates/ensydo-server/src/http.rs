@@ -20,7 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use deadpool_postgres::Pool;
 use http::request::Parts;
-use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use serde::de::DeserializeOwned;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -507,9 +507,15 @@ impl Api {
     }
 }
 
-/// Hono's answer to a path or method it doesn't know.
-pub(crate) async fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, "404 Not Found").into_response()
+/// The answer to a path or method no route has: under `/api` the served app's catch-all
+/// (static.ts `app.all('/api/*', …)`, which the image runs), elsewhere Hono's own 404.
+pub(crate) async fn not_found(uri: Uri) -> Response {
+    let path = uri.path();
+    if path == "/api" || path.starts_with("/api/") {
+        error_json(StatusCode::NOT_FOUND, "not_found")
+    } else {
+        (StatusCode::NOT_FOUND, "404 Not Found").into_response()
+    }
 }
 
 #[derive(Clone)]
