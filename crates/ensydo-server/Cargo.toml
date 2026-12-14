@@ -47,5 +47,12 @@ tower.workspace = true
 # Usage reports' days (routes/usage.rs): a real date, near today.
 jiff.workspace = true
 
+# Fetched calendars and pages (fetch.rs): gzip and deflate, brotli, charsets, the meta tags'
+# charset patterns.
+zlib-rs.workspace = true
+brotli-decompressor.workspace = true
+encoding_rs.workspace = true
+fancy-regex.workspace = true
+
 [lints]
 workspace = true

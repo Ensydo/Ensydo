@@ -16,6 +16,8 @@ services:
       # The attachment tests reach the quota with a few uploads (files.test.ts).
       ENSYDO_MAX_FILE_MB: '1'
       ENSYDO_QUOTA_MB: '3'
+      # Calendars from Mailpit: a mail's source is the suite's calendar host (fetch.test.ts).
+      ENSYDO_CALENDAR_ALLOW_HOSTS: mailpit
 
   ensydo-billing:
     ports:

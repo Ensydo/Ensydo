@@ -109,6 +109,11 @@ http-body-util = "0.1.5"
 # Structured logs and spans (the TS server's console lines and OpenTelemetry spans).
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi", "json"] }
+# Calendars and pages the server fetches for the clients (calendar.rs, link_title.rs): brotli
+# as Node's zlib reads it (gzip and deflate come from zlib-rs), pure Rust.
+brotli-decompressor = "6.4.2"
+# Pages in the charset they say, as TextDecoder reads them (link_title.rs): the WHATWG encodings.
+encoding_rs = "0.8.44"
 # APP_URL and the other URL settings, parsed as WHATWG URLs like `new URL()`.
 url = "2.5.9"
 # Users', sessions' and records' ids are Postgres uuids.
