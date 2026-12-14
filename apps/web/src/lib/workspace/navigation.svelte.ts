@@ -464,6 +464,9 @@ export class Navigation {
       const { selectedId } = ws.sel;
       // Back first: a goto before it lands would put SvelteKit's history out of step.
       if (backPending()) return this.#owe(selectedId);
+      // Settings open but not there yet (their part still loading, `settingsAt`): the URL
+      // waits for them. Written now it said the view's, and Settings closed as they read it.
+      if (ui.settings && ui.settingsAt === null) return;
       const layersLeft = this.#layersLeft;
       const target = this.#target(this.urlView, selectedId);
       const settingsOpen =

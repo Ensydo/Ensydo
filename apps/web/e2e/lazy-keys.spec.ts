@@ -3,7 +3,8 @@ import { test, openSettings, setUp, tasks } from './helpers';
 
 /**
  * Keys pressed while a dialog is still loading (its part comes on its own, lib/lazy.svelte.ts;
- * oLwhlMyZ): ⌘K and typing at once, Escape right after opening Settings. The part's file is
+ * oLwhlMyZ): ⌘K and typing at once, Escape right after opening Settings, a link to Settings
+ * whose part comes after the list. The part's file is
  * held back here until the keys are in, as on a slow connection before the idle prefetch got
  * to it; service workers blocked, or the cached file would come from there.
  */
@@ -90,6 +91,57 @@ test('Escape while Settings loads calls it off: it doesn’t come up afterwards 
   await expect(a.getByTestId('open-settings')).toBeVisible();
   await a.getByTestId('open-settings').click();
   await expect(a.getByRole('dialog')).toBeVisible();
+  await ctx.close();
+});
+
+test('a link to Settings opens them, even when their part comes after the list', async ({
+  browser,
+}) => {
+  // The view's data was in before Settings' part: the URL followed the view (`/`) until they
+  // were there, and Settings closed again when the app read it meanwhile (the Inbox instead of
+  // the section the link named).
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-lazy-settings-link-${Date.now()}`, (s) => s.tasks(s.inbox, ['Link task']));
+  const settings = await holdPart(a, 'settings-sheet');
+  const urls: string[] = [];
+  a.on('framenavigated', (f) => f === a.mainFrame() && urls.push(new URL(f.url()).pathname));
+  await a.goto('/settings/notifications');
+  await expect.poll(settings.asked).toBe(true);
+  await expect(tasks(a)).toHaveCount(1);
+  settings.release();
+  await settings.done;
+  await expect(a.getByRole('dialog').getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(a).toHaveURL(/\/settings\/notifications$/);
+  expect(urls).not.toContain('/');
+  await ctx.close();
+});
+
+test('Settings whose part can’t load are called off: the URL follows the views again', async ({
+  browser,
+}) => {
+  // Left open (their part never there, offline or its file gone), the URL stopped following the
+  // views: it waits for Settings to say where they are.
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  await a.route('**/_app/immutable/chunks/*.js', async (route) => {
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
+    const body = await response.text();
+    if (body.includes('settings-sheet')) return route.abort();
+    await route.fulfill({ response, body });
+  });
+  await setUp(a, `e2e-lazy-settings-gone-${Date.now()}`);
+  await openSettings(a);
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await a.getByRole('link', { name: 'Today' }).first().click();
+  await expect(a).toHaveURL(/\/today$/);
   await ctx.close();
 });
 
