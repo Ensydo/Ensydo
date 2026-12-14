@@ -5,27 +5,36 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{OriginalUri, State};
 use axum::response::Response;
 use ensydo_kernel::redact::redact;
 use http::{HeaderMap, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::params::hono_param;
 use super::schema::{js_len, objects, present};
 use super::usage::status_only;
 use crate::auth::User;
 use crate::error::ApiError;
-use crate::http::{Api, AppRef, BuildError, ClientInfo, media_type, no_content};
+use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, RawBody, media_type, no_content};
 use crate::limits::RateLimiter;
+use crate::outbound::Client;
+use crate::telemetry::{Signal, client_otlp, forward};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
 struct Limits {
     client_errors: RateLimiter,
     problem_reports: RateLimiter,
+    telemetry_requests: RateLimiter,
+    telemetry_bytes: RateLimiter,
+    /// For the collector, a host the operator named.
+    collector: Option<Client>,
 }
+
+/// Bytes of OTLP a user may forward per minute: the app sends a few KB, now and then.
+const TELEMETRY_BYTES_PER_MINUTE: u64 = 2 * 1024 * 1024;
 
 /// `ClientErrorsSchema`'s entries; unknown fields are dropped (`v.object`).
 #[derive(Deserialize, Serialize)]
@@ -245,6 +254,59 @@ async fn problem_reports(
     Ok(no_content())
 }
 
+fn retry_after(seconds: u64) -> Response {
+    let mut res = status_only(StatusCode::TOO_MANY_REQUESTS);
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, seconds.into());
+    res
+}
+
+/// The clients' OTLP/HTTP requests (JSON, as the web app's exporters send them), forwarded to
+/// the collector with its token. Only from users who want telemetry; others are told to stop
+/// (403). Any account can turn it on, so only the web app's own data gets through
+/// (`client_otlp`), within a byte budget.
+async fn telemetry(
+    state: &AppRef,
+    limits: &Limits,
+    caller: &Caller,
+    signal: &str,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<Response, ApiError> {
+    let Some(signal) = Signal::parse(signal) else {
+        return Err(ApiError::refused(StatusCode::NOT_FOUND, "not_found"));
+    };
+    let user = &caller.session.user;
+    let Some(config) = &state.config.telemetry else {
+        return Err(ApiError::refused(StatusCode::NOT_FOUND, "not_found"));
+    };
+    if !wants_telemetry(state, user) {
+        return Err(ApiError::refused(StatusCode::FORBIDDEN, "telemetry_off"));
+    }
+    json_only(headers)?;
+    let id = user.id.to_string();
+    let now = tokio::time::Instant::now();
+    // Retry-After: when the client may send again (the web app pauses all its tabs until then,
+    // lib/telemetry-export.ts). Of the window that refused it.
+    if !limits.telemetry_requests.take_at(&id, now, 1) {
+        return Ok(retry_after(limits.telemetry_requests.retry_after(&id, now)));
+    }
+    let size = u64::try_from(body.len()).unwrap_or(u64::MAX);
+    if !limits.telemetry_bytes.take_at(&id, now, size) {
+        return Ok(retry_after(limits.telemetry_bytes.retry_after(&id, now)));
+    }
+    let Some(otlp) = client_otlp(signal, body, &id) else {
+        return Err(bad_request());
+    };
+    let Some(collector) = &limits.collector else {
+        return Ok(status_only(StatusCode::BAD_GATEWAY));
+    };
+    Ok(match forward(collector, config, signal, otlp).await {
+        Ok(status) if (200..300).contains(&status) => no_content(),
+        Ok(_) | Err(_) => status_only(StatusCode::BAD_GATEWAY),
+    })
+}
+
 /// The client routes, with their limits.
 ///
 /// # Errors
@@ -253,20 +315,42 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
     let limits = Arc::new(Limits {
         client_errors: RateLimiter::new(30, MINUTE),
         problem_reports: RateLimiter::new(10, MINUTE),
+        telemetry_requests: RateLimiter::new(60, MINUTE),
+        telemetry_bytes: RateLimiter::new(TELEMETRY_BYTES_PER_MINUTE, MINUTE),
+        collector: Client::trusted()
+            .inspect_err(|err| tracing::warn!(error = %err, "telemetry: no client"))
+            .ok(),
     });
     let l2 = Arc::clone(&limits);
+    let l3 = Arc::clone(&limits);
     api.route_with_limit(
         "POST /api/client-errors",
         16 * 1024,
-        move |State(state): State<AppRef>, client: ClientInfo, headers: HeaderMap, body: Bytes| async move {
+        move |State(state): State<AppRef>,
+              client: ClientInfo,
+              headers: HeaderMap,
+              RawBody(body): RawBody| async move {
             client_errors(&state, &limits, &client, &headers, &body).await
         },
     )?
     .route_with_limit(
         "POST /api/problem-reports",
         32 * 1024,
-        move |client: ClientInfo, headers: HeaderMap, body: Bytes| async move {
+        move |client: ClientInfo, headers: HeaderMap, RawBody(body): RawBody| async move {
             problem_reports(&l2, &client, &headers, &body).await
+        },
+    )?
+    .route_with_limit(
+        "POST /api/telemetry/v1/:signal",
+        512 * 1024,
+        move |State(state): State<AppRef>,
+              caller: Caller,
+              OriginalUri(uri): OriginalUri,
+              headers: HeaderMap,
+              RawBody(body): RawBody| async move {
+            // The parameter as Hono has it: axum's `Path` would refuse one that doesn't decode.
+            let signal = hono_param(uri.path().rsplit('/').next().unwrap_or_default());
+            telemetry(&state, &l3, &caller, &signal, &headers, &body).await
         },
     )
 }
