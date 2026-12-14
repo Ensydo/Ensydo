@@ -44,7 +44,9 @@ jobs:
       - name: Cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: crates
+          workspaces: |
+            crates
+            apps/android/startspike/jni
           shared-key: android-native
 
       # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
@@ -57,8 +59,12 @@ jobs:
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
 
       # The emulator's ABI only.
-      - name: The native library
-        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native x86_64
+      - name: The native libraries
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native x86_64
+          # The spike's JNI library (mode jni500), into the same jniLibs
+          (cd apps/android/startspike/jni && ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" \
+            cargo ndk --platform 28 -t x86_64 -o "$GITHUB_WORKSPACE/out/native/jniLibs" build --locked --release)
 
       - name: The APKs
         run: |

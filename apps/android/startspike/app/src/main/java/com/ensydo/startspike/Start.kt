@@ -33,6 +33,7 @@ data class Row(val id: String, val title: String, val due: String?)
  * - `all`: every task of the account (`all`: a view across lists, Today or Upcoming, without an
  *   index to ask)
  * - `snapshot`: one sealed record holding the first screen's rows (written after each change)
+ * - `jni500`: `list500` through one JNI call (jni/) instead of UniFFI and JNA
  */
 object Start {
     const val TAG = "StartSpike"
@@ -58,6 +59,13 @@ object Start {
     private fun load(dir: File): List<Row> {
         if (mode == "none") return made(500)
         val key = step("keystore") { unwrap(File(dir, "key.sealed").readBytes()) }
+        if (mode == "jni500") {
+            step("dlopen") { System.loadLibrary("ensydo_startspike_jni") }
+            val seed = step("seed") { ByteArray(32).also { SecureRandom().nextBytes(it) } }
+            val op = JSONObject().put("effect", "storage").put("op", "bySpace").put("spaceId", Seed.LIST)
+            val answer = step("query") { Jni.read(File(dir, "store.db").path, key, seed, op.toString()) }
+            return step("decode") { decode(answer) }
+        }
         // The library: JNA's own native part, then ours, then UniFFI's checks of every function.
         step("libload") { Lib.load() }
         if (mode == "load") return made(500)

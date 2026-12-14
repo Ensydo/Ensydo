@@ -57,7 +57,7 @@ class StartupBenchmark(private val mode: String, private val compilation: String
         @JvmStatic
         @Parameterized.Parameters(name = "{0}-{1}")
         fun params(): List<Array<String>> {
-            val modes = args.getString("modes")?.split(",") ?: listOf("none", "load", "list500", "all", "snapshot")
+            val modes = args.getString("modes")?.split(",") ?: listOf("none", "load", "list500", "jni500", "all", "snapshot")
             return modes.flatMap { listOf(arrayOf(it, "none"), arrayOf(it, "full")) }
         }
     }
