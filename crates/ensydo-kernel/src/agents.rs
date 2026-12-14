@@ -1,8 +1,7 @@
 //! Port of `packages/core/src/agents.ts` (docs/decisions.md, "Agents"): identities owned by a
 //! person, with no login of their own. The person's client makes an agent's master key and keeps
 //! it in an `agent` record in their personal space, so the agent can be paired (again) with a
-//! one-time code at any time. The server calls are the shell's ([`AgentsApi`]). `removeAgent`
-//! follows with nesting.ts' `removeFromList`. Tests: `agents.test.ts` on the shim (the pairing's
+//! one-time code at any time. The server calls are the shell's ([`AgentsApi`]). Tests: `agents.test.ts` on the shim (the pairing's
 //! bytes are `keys.rs`' and its fixtures').
 
 use serde_json::{Value, json};
@@ -14,14 +13,17 @@ use crate::keys::{
     generate_key, new_agent_pairing, open_agent_pairing, record_ids,
 };
 use crate::merge::{Obj, set_fields};
+use crate::nesting::{NestedList, RemoveError, Sharer, remove_from_list};
 use crate::pq::derive_kem_identity;
 use crate::random::Random;
 use crate::repo::{Result, fail, fields_of, iso_string, str_field, truthy, type_of};
+use crate::sharing::SharingError;
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::{SpaceKind, SpaceRole};
 
 /// `AgentRecord`: one of the user's agents, as kept in their personal space.
 pub struct AgentRecord {
@@ -232,6 +234,11 @@ pub trait AgentsApi {
     /// # Errors
     /// What the call threw.
     async fn pair(&self, agent_id: &str, auth: &str, sealed: &SealedKey) -> Result<String>;
+    /// `remove(agentId)`: deletes the agent's account.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn remove(&self, agent_id: &str) -> Result<()>;
 }
 
 /// `addAgent(engine, api, name)`: makes an agent: its keys, its account on the server, and its
@@ -268,4 +275,31 @@ pub async fn connect_agent<St: StorageAdapter, T: Transport, Sh: Shell>(
         agent_pairing(rng, engine, agent_id, owner_id, owner_email).await?;
     let expires_at = api.pair(agent_id, &auth, &sealed).await?;
     Ok((code, expires_at))
+}
+
+/// `removeAgent(s, api, lists, agentId)`: removes an agent: out of every list it's in first
+/// (each this user owns gets a new key, as after removing a member), then its account, then its
+/// record here. `lists`: this user's lists (only its owner adds an agent). `now`: `currentDate()`.
+///
+/// # Errors
+/// [`RemoveError`]: nesting.ts' `removeFromList`'s, the API's and the engine's.
+pub async fn remove_agent<S: Sharer>(
+    s: &S,
+    api: &impl AgentsApi,
+    lists: &[NestedList],
+    agent_id: &str,
+    now: impl Fn() -> f64,
+) -> Result<(), RemoveError> {
+    let spaces = s.engine().spaces().await.map_err(SharingError::from)?;
+    for space in spaces {
+        if space.kind != SpaceKind::List || space.role == SpaceRole::Viewer || space.members < 2 {
+            continue;
+        }
+        remove_from_list(s, lists, &space.id, agent_id).await?;
+    }
+    api.remove(agent_id).await.map_err(SharingError::from)?;
+    forget_agent(s.engine(), agent_id, now)
+        .await
+        .map_err(SharingError::from)?;
+    Ok(())
 }

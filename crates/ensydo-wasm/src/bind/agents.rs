@@ -1,15 +1,19 @@
 //! `agents.ts` on `ensydo-kernel`'s `agents`. The `AgentsApi` is the account binding's
-//! [`JsApi`](super::account): what it throws reaches the caller as it is. `removeAgent` follows
-//! with nesting.ts' `removeFromList`.
+//! [`JsApi`](super::account): what it throws reaches the caller as it is. `removeAgent` takes
+//! nesting's [`JsSharer`].
+
+use std::rc::Rc;
 
 use ensydo_kernel::agents;
 use ensydo_kernel::keys::SealedKey;
+use ensydo_kernel::nesting::Sharer;
 use ensydo_kernel::sync::engine::EngineError;
 use wasm_bindgen::prelude::*;
 
-use super::account::{alone_with, with_engine};
-use super::sync::SyncEngineJs;
-use crate::convert::{bytes, from_js, get, object, opt_bytes, to_js};
+use super::account::{JsApi, alone_with, with_engine};
+use super::nesting::{JsSharer, lists_in, remove_error};
+use super::sync::{SyncEngineJs, thrown_of};
+use crate::convert::{bytes, from_js, get, object, opt_bytes, promise, to_js};
 use crate::host::{self, HostRandom};
 
 /// `{ masterKey, publicKey, kemPublicKey }`.
@@ -135,5 +139,26 @@ pub fn connect_agent(
         .await?;
         object(&[("code", code.into()), ("expiresAt", expires_at.into())])
             .map_err(|err| api.keep(err))
+    })
+}
+
+/// `removeAgent(s, api, lists, agentId)`: `StillInListsError` as nesting's `removeFromList`.
+#[wasm_bindgen(js_name = "agents__removeAgent")]
+pub fn remove_agent(
+    s: &JsValue,
+    api: JsValue,
+    lists: &JsValue,
+    agent_id: String,
+) -> js_sys::Promise {
+    let lists = lists_in(lists);
+    let s = JsSharer::new(s).map(Rc::new);
+    promise(async move {
+        let s = s?;
+        let api = JsApi::new(api, thrown_of(s.engine()));
+        let lists = lists?.0;
+        match agents::remove_agent(&*s, &api, &lists, &agent_id, host::now).await {
+            Ok(()) => Ok(JsValue::UNDEFINED),
+            Err(err) => Err(remove_error(&s, err)?),
+        }
     })
 }
