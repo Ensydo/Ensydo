@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { setHost } from '../../../packages/core/src/host.ts';
 import { MemoryStorage } from '../../../packages/core/src/sync/storage.ts';
+import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
+import { standIns } from './kernel.ts';
 import { exportsOf, portName } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
@@ -214,6 +216,48 @@ describe('the shim', () => {
     } finally {
       restore();
     }
+  });
+
+  it('gives the app (ENSYDO_CORE=rust) the real TS where nothing is ported, the WASM where it is', () => {
+    const app = standIns(wasm, 'ts');
+    const applyPush = () => 1;
+    class Engine {}
+    expect(app('sync/engine.ts', 'applyPush', applyPush)).toBe(applyPush);
+    expect(app('sync/engine.ts', 'Engine', Engine)).toBe(Engine);
+    const gone = () => 'x';
+    const ids = app('legacy-labels.ts', 'oldDerivedIds', { moved: () => 'x', gone }) as {
+      moved: (a: string, b: string) => Promise<string>;
+      gone: () => string;
+    };
+    expect(ids.moved('a', 'b')).toBeInstanceOf(Promise);
+    expect(ids.gone).toBe(gone);
+    const cmp = (a: string, b: string) => (a < b ? -1 : 1);
+    expect(app('hlc.ts', 'compareHlc', cmp)).not.toBe(cmp);
+  });
+
+  it('tells the app what a port throws, and passes it on', async () => {
+    const told: string[] = [];
+    const app = standIns(wasm, 'ts', (module, name, err) =>
+      told.push(`${module} ${name} ${(err as Error).message}`),
+    );
+    const parseHlc = app('hlc.ts', 'parseHlc', () => null) as (ts: string) => unknown;
+    expect(() => parseHlc('not one')).toThrow('Invalid HLC timestamp');
+    const isBound = app('account.ts', 'isBound', () => null) as (s: object) => Promise<boolean>;
+    const disk = new Error('disk full');
+    await expect(isBound({ getMeta: () => Promise.reject(disk) })).rejects.toBe(disk);
+    // The TS class's methods are what's watched.
+    class TsHlc {
+      receive() {}
+    }
+    const Hlc = app('hlc.ts', 'Hlc', TsHlc) as new (device: string) => {
+      receive(remote: string): void;
+    };
+    expect(() => new Hlc('aa').receive('not one')).toThrow();
+    expect(told).toEqual([
+      'hlc.ts parseHlc Invalid HLC timestamp: not one',
+      'account.ts isBound disk full',
+      expect.stringMatching(/^hlc\.ts Hlc\.receive /),
+    ]);
   });
 
   it('passes data through: constants and schemas', () => {
