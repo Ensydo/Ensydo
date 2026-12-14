@@ -124,7 +124,6 @@ const recordedFrames = (page: Page) =>
     return w.kbFrames_ as [number, number, number][];
   });
 
-
 /** DIAG: a timeline of the page's input and focus events */
 const recordEvents = (page: Page) =>
   page.evaluate(() => {
@@ -136,7 +135,19 @@ const recordEvents = (page: Page) =>
       t instanceof Element
         ? `${t.tagName}${t.getAttribute('data-testid') ? '#' + t.getAttribute('data-testid') : ''}${t.getAttribute('aria-hidden') ? '(hidden)' : ''}${t.hasAttribute('data-detail-title') ? '(title)' : ''}`
         : String(t);
-    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout', 'contextmenu']) {
+    for (const type of [
+      'pointerdown',
+      'pointerup',
+      'pointercancel',
+      'touchstart',
+      'touchend',
+      'mousedown',
+      'mouseup',
+      'click',
+      'focusin',
+      'focusout',
+      'contextmenu',
+    ]) {
       addEventListener(
         type,
         (e) => {
@@ -152,14 +163,45 @@ const recordEvents = (page: Page) =>
     let last = performance.now();
     const lag = () => {
       const now = performance.now();
-      if (now - last > 120) w.kbLog_!.push(`${Math.round(now - t0)} long frame ${Math.round(now - last)}`);
+      if (now - last > 120)
+        w.kbLog_!.push(`${Math.round(now - t0)} long frame ${Math.round(now - last)}`);
       last = now;
       requestAnimationFrame(lag);
     };
     requestAnimationFrame(lag);
   });
 const eventLog = (page: Page) =>
-  page.evaluate(() => ((window as unknown as { kbLog_?: string[] }).kbLog_ ?? []).slice(-80).join('\n'));
+  page.evaluate(() =>
+    ((window as unknown as { kbLog_?: string[] }).kbLog_ ?? []).slice(-80).join('\n'),
+  );
+
+/** DIAG: what Android's input method service says */
+const imeState = () => {
+  const ime = adb('shell', 'dumpsys', 'input_method');
+  const keep = ime
+    .split('\n')
+    .filter((l) =>
+      /mInputShown|mShowRequested|mShowExplicitly|mShowForced|mCurClient|mCurFocusedWindow|mServedView|mIsInputViewShown|mCurMethodId|ImeTracker|SHOW|HIDE|reason|status|phase|hardKeyboard|mImeWindowVis|mCurToken|mInFullscreen|mVisibleBound|mWindowVisible|mDecorViewVisible|isInputViewShown|mInputStarted/i.test(
+        l,
+      ),
+    )
+    .slice(-90);
+  let more = '';
+  try {
+    more =
+      adb('shell', 'settings', 'get', 'secure', 'show_ime_with_hard_keyboard') +
+      ' ' +
+      adb('shell', 'getprop', 'qemu.hw.mainkeys');
+    more += adb('shell', 'dumpsys', 'input')
+      .split('\n')
+      .filter((l) => /KeyboardType|Keyboard|keyboard/.test(l))
+      .slice(0, 20)
+      .join('\n');
+  } catch (e) {
+    more = String(e);
+  }
+  return `${keep.join('\n')}\n--- settings\n${more}`;
+};
 
 /** What the page knows about the keyboard, for failure messages */
 const why = (page: Page) =>
@@ -240,9 +282,12 @@ async function tapUntilKeyboard(
       .catch(() => false);
     if (drawn) return;
     if (i > 0)
-      throw new Error(`the keyboard didn't show twice: ${await why(page)}\n${await eventLog(page)}`);
+      throw new Error(
+        `the keyboard didn't show twice: ${await why(page)}\n${await eventLog(page)}`,
+      );
     console.log(`Android dropped the keyboard's show (mInputShown=${keyboardShown()}), once more`);
     console.log(`DIAG ${await why(page)}\n${await eventLog(page)}`);
+    console.log(`DIAG IME\n${imeState()}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
