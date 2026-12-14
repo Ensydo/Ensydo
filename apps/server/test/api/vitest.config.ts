@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
@@ -8,6 +9,8 @@ import { defineConfig } from 'vitest/config';
  */
 const hits = join(tmpdir(), `ensydo-api-hits-${process.pid}`);
 process.env.API_HITS_DIR = hits;
+// The run's id for its first account (client.ts firstPerson), the same in every file.
+process.env.API_RUN ??= randomBytes(4).toString('hex');
 
 export default defineConfig({
   root: join(import.meta.dirname, '../..'),

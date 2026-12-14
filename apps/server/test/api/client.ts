@@ -40,6 +40,16 @@ export const SESSION_COOKIE = 'ensydo_session';
 const RUN = randomBytes(4).toString('hex');
 export const emailFor = (name: string) => `${name}-${RUN}@example.test`.toLowerCase();
 
+/**
+ * The run's first account: one for the whole run (vitest.config.ts sets API_RUN once, while RUN is
+ * each file's own), so on a fresh database every file can sign in as the instance's admin.
+ */
+export async function firstPerson(base?: string): Promise<Client> {
+  const c = new Client(base);
+  await c.login('first-person', `first-person-${process.env.API_RUN ?? RUN}@example.test`);
+  return c;
+}
+
 /** The password of the accounts `Client.login` makes */
 export const LOGIN_PASSWORD = 'test-password-1';
 
@@ -260,8 +270,7 @@ export class Client {
    * Signs in as `name`: the account `emailFor(name)` with LOGIN_PASSWORD, signed up through the
    * API the first time (with the code the server mails), signed in after that.
    */
-  async login(name: string): Promise<void> {
-    const email = emailFor(name);
+  async login(name: string, email = emailFor(name)): Promise<void> {
     this.email = email;
     const res = await this.json('/api/auth/password/login', 'POST', {
       email,
