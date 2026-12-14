@@ -62,6 +62,8 @@ pub struct AppState {
     pub counter: PgCounter,
     /// The instance's mail (SMTP), if it has any.
     pub mail: Option<MailSender>,
+    /// Tells open event streams (`/api/sync/events`) that something changed, across instances.
+    pub feed: Arc<crate::feed::ChangeFeed>,
 }
 
 /// The shared state, as handlers take it.
@@ -94,6 +96,7 @@ impl AppState {
             counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),
             data_key,
             mail,
+            feed: Arc::new(crate::feed::ChangeFeed::new()),
             config,
             pool,
             version,
