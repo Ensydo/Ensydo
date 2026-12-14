@@ -62,6 +62,8 @@ pub struct AppState {
     pub counter: PgCounter,
     /// The instance's mail (SMTP), if it has any.
     pub mail: Option<MailSender>,
+    /// The push and wake senders.
+    pub push: crate::push::Push,
 }
 
 /// The shared state, as handlers take it.
@@ -88,7 +90,9 @@ impl AppState {
             .map(MailSender::smtp)
             .transpose()
             .map_err(|e| e.to_string())?;
+        let push = crate::push::Push::new(&config, &pool)?;
         Ok(Self {
+            push,
             secure: config.app_url.scheme() == "https",
             policies: crate::policy::route_policies().map_err(|e| e.to_string())?,
             counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),

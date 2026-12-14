@@ -23,5 +23,6 @@ pub mod net;
 pub mod outbound;
 pub mod passwords;
 pub mod policy;
+pub mod push;
 pub mod random;
 pub mod routes;

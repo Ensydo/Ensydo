@@ -29,7 +29,7 @@ pub(super) fn root_link(app_url: &Url) -> String {
 }
 
 /// `appUrl.host`: the host, with the port when it isn't the scheme's default.
-pub(super) fn host(app_url: &Url) -> String {
+pub(crate) fn host(app_url: &Url) -> String {
     let name = app_url.host_str().unwrap_or("");
     match app_url.port() {
         Some(port) => format!("{name}:{port}"),

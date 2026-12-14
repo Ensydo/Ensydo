@@ -6,12 +6,13 @@
 //! other server processes on the database: a NOTIFY on `ensydo_changes` with the users (`u`) and
 //! the session that made it (`x`). Every process's listener (the TS server's, and this one's once
 //! it has a feed) hears it and wakes the streams it holds, since the sender's origin (`o`) is
-//! never its own. Wake pushes to sleeping phones (`onChange`) come with web push.
+//! never its own. Sleeping phones get a wake push (`onChange`, the Waker in `crate::push::wake`).
 
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::http::AppState;
+use crate::push::wake::Changed;
 use crate::random;
 
 /// events.ts `CHANNEL`
@@ -62,9 +63,32 @@ async fn broadcast(state: &AppState, keys: Vec<String>, except: Option<Uuid>) {
     }
 }
 
-/// `feed.notify(users, exceptSession)`: these users' devices pull, but the session that made the
-/// change. Each user once, in the order given.
+/// `feed.notify(users, exceptSession, by)` as the routes call it: these users' devices pull, but
+/// the session that made the change. Each user once, in the order given. The change's author
+/// (`by`, which TS passes wherever it passes the session) is that session's user, so another
+/// user's phones are woken at high urgency.
 pub async fn notify(state: &AppState, users: &[Uuid], except: Option<Uuid>) {
+    let by = match except {
+        Some(session) => session_user(state, session).await,
+        None => None,
+    };
+    notify_by(state, users, except, by).await;
+}
+
+/// The user a session belongs to; none when it's gone (or the database fails: the wake then goes
+/// out at normal urgency, as without an author).
+async fn session_user(state: &AppState, session: Uuid) -> Option<Uuid> {
+    let db = state.pool.get().await.ok()?;
+    let row = db
+        .query_opt("select user_id from sessions where id = $1", &[&session])
+        .await
+        .ok()??;
+    row.try_get(0).ok()
+}
+
+/// `feed.notify(users, exceptSession, by)`: as [`notify`], and a change `by` someone other than
+/// the user wakes that user's phones at high urgency (it may end in a notice).
+pub async fn notify_by(state: &AppState, users: &[Uuid], except: Option<Uuid>, by: Option<Uuid>) {
     let mut keys: Vec<String> = Vec::with_capacity(users.len());
     for user in users {
         let key = user.to_string();
@@ -73,6 +97,15 @@ pub async fn notify(state: &AppState, users: &[Uuid], except: Option<Uuid>) {
         }
     }
     broadcast(state, keys, except).await;
+    // After the event streams, as `onChange` runs (the Waker sends in the background).
+    state.push.waker.notify(
+        users.to_vec(),
+        Changed {
+            except,
+            by,
+            urgency: None,
+        },
+    );
 }
 
 /// events.ts `viewerKey`: the key read-only links' event streams listen on.

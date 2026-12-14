@@ -1,19 +1,18 @@
 //! routes/push.ts: the VAPID key, this device's Web Push and wake subscriptions, and the user's
-//! upcoming reminders. Sending isn't ported yet: no reminder push or email goes out, and a new
-//! reminder due soon doesn't wake the user's phones.
+//! upcoming reminders. Sending them is `crate::push`.
 
 use axum::Json;
 use axum::extract::State;
 use axum::response::Response;
-use base64ct::{Base64UrlUnpadded, Encoding};
 use http::StatusCode;
-use p256::elliptic_curve::sec1::ToSec1Point;
 use serde_json::{Map, Value, json};
 
 use super::schema::js_len;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
-use crate::{outbound, random};
+use crate::outbound;
+use crate::push::Urgency;
+use crate::push::wake::Changed;
 
 /// Registers routes/push.ts's routes.
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
@@ -31,50 +30,12 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
 /// protocol.ts `SYNC_PROTOCOL`: reminders from an app before it are refused.
 const SYNC_PROTOCOL: f64 = 5.0;
 
+/// push.ts `NEAR_REMINDER_MS`: a new reminder this soon wakes the user's phones at high
+/// priority, so a phone that hasn't synced yet arms its alarm in time.
+const NEAR_REMINDER: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+
 /// protocol.ts `MAX_SCHEDULED_REMINDERS`, per slot.
 const MAX_SCHEDULED_REMINDERS: usize = 2000;
-
-/// The VAPID key pair as web-push's `generateVAPIDKeys` writes it (base64url, unpadded): the
-/// public key an uncompressed P-256 point, the private key its 32-byte scalar.
-fn new_vapid_keys() -> Result<Value, ApiError> {
-    for _ in 0..16 {
-        let scalar = random::bytes::<32>();
-        // Zero and values past the group order aren't keys (about 2^-32 of draws); draw again.
-        let Ok(secret) = p256::SecretKey::from_slice(&scalar) else {
-            continue;
-        };
-        let point = secret.public_key().to_sec1_point(false);
-        return Ok(json!({
-            "publicKey": Base64UrlUnpadded::encode_string(point.as_bytes()),
-            "privateKey": Base64UrlUnpadded::encode_string(&scalar),
-        }));
-    }
-    Err(ApiError::Internal("no VAPID key drawn".to_owned()))
-}
-
-/// push.ts `vapidKeys`' public key: generated and stored on first use; when another process
-/// stored one first, that one.
-async fn vapid_public_key(db: &tokio_postgres::Client) -> Result<String, ApiError> {
-    let read = || db.query_opt("select value from server_keys where name = 'vapid'", &[]);
-    let mut row = read().await?;
-    if row.is_none() {
-        let keys = new_vapid_keys()?.to_string();
-        db.execute(
-            "insert into server_keys (name, value) values ('vapid', $1)
-             on conflict (name) do nothing",
-            &[&keys],
-        )
-        .await?;
-        row = read().await?;
-    }
-    let value: String = row
-        .ok_or_else(|| ApiError::Internal("no VAPID key stored".to_owned()))?
-        .try_get(0)?;
-    serde_json::from_str::<Value>(&value)
-        .ok()
-        .and_then(|keys| keys.get("publicKey")?.as_str().map(str::to_owned))
-        .ok_or_else(|| ApiError::Internal("the stored VAPID key isn't readable".to_owned()))
-}
 
 /// A key of a `v.object` body, as valibot reads it: missing, null or another type is a 400.
 fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, ApiError> {
@@ -125,7 +86,9 @@ fn push_keys(map: &Map<String, Value>) -> Result<(String, String), ApiError> {
 /// GET /api/push/key: the VAPID public key.
 async fn key(State(state): State<AppRef>) -> Result<Json<Value>, ApiError> {
     let db = state.pool.get().await?;
-    Ok(Json(json!({ "key": vapid_public_key(&db).await? })))
+    Ok(Json(
+        json!({ "key": crate::push::vapid_keys(&db).await?.public }),
+    ))
 }
 
 /// GET /api/push/subscription: whether this device has one.
@@ -186,7 +149,7 @@ async fn unsubscribe(State(state): State<AppRef>, caller: Caller) -> Result<Resp
 /// GET /api/push/wake: what this server wakes with (`WakeInfo`), and this device's transport.
 async fn wake_info(State(state): State<AppRef>, caller: Caller) -> Result<Json<Value>, ApiError> {
     let db = state.pool.get().await?;
-    let vapid_key = vapid_public_key(&db).await?;
+    let vapid_key = crate::push::vapid_keys(&db).await?.public;
     let transport: Option<String> = db
         .query_opt(
             "select transport from wake_subscriptions where session_id = $1",
@@ -408,6 +371,7 @@ async fn put_reminders(
     let user = caller.session.user.id;
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
+    let mut near = false;
     for ((tokens, fire_ats), event) in &slots {
         // Arrays through unnest rather than a temporary table: one of those per PUT bloats the
         // catalog.
@@ -419,14 +383,22 @@ async fn put_reminders(
             &[&user, event, tokens, fire_ats],
         )
         .await?;
-        tx.execute(
-            "insert into reminders (user_id, token, fire_at, event)
-             select distinct $1::uuid, token, fire_at, $2::boolean
-             from unnest($3::text[], $4::text[]::timestamptz[]) i (token, fire_at)
-             on conflict do nothing",
-            &[&user, event, tokens, fire_ats],
-        )
-        .await?;
+        // The new ones due within NEAR_REMINDER: the wall clock (`Date.now()`), not the
+        // transaction's start.
+        let inserted = tx
+            .query(
+                "insert into reminders (user_id, token, fire_at, event)
+                 select distinct $1::uuid, token, fire_at, $2::boolean
+                 from unnest($3::text[], $4::text[]::timestamptz[]) i (token, fire_at)
+                 on conflict do nothing
+                 returning fire_at > clock_timestamp()
+                   and fire_at <= clock_timestamp() + make_interval(secs => $5)",
+                &[&user, event, tokens, fire_ats, &NEAR_REMINDER.as_secs_f64()],
+            )
+            .await?;
+        for row in &inserted {
+            near |= row.try_get::<_, bool>(0)?;
+        }
     }
     tx.commit().await?;
     // Remembered so `cli.js old-labels` can tell when no old app is left uploading. A smallint:
@@ -442,6 +414,17 @@ async fn put_reminders(
         &[&user, &protocol],
     )
     .await?;
+    // A phone that hasn't synced yet arms its alarm in time.
+    if near {
+        state.push.waker.notify(
+            vec![user],
+            Changed {
+                except: Some(caller.session.id),
+                by: None,
+                urgency: Some(Urgency::High),
+            },
+        );
+    }
     Ok(no_content())
 }
 
@@ -482,18 +465,5 @@ mod tests {
         ] {
             assert!(!iso_timestamp(bad), "{bad}");
         }
-    }
-
-    #[test]
-    fn vapid_keys_as_web_push_writes_them() {
-        let keys = new_vapid_keys().ok().unwrap_or_default();
-        let public = keys["publicKey"].as_str().unwrap_or_default();
-        let private = keys["privateKey"].as_str().unwrap_or_default();
-        let point = Base64UrlUnpadded::decode_vec(public).unwrap_or_default();
-        assert_eq!((point.len(), point.first()), (65, Some(&4)));
-        assert_eq!(
-            Base64UrlUnpadded::decode_vec(private).map(|k| k.len()),
-            Ok(32)
-        );
     }
 }
