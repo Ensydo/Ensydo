@@ -80,7 +80,8 @@ pub struct JsApi {
 }
 
 impl JsApi {
-    fn new(obj: JsValue, thrown: Rc<Thrown>) -> Self {
+    /// The API object `obj`; what it throws is kept in `thrown`.
+    pub(super) fn new(obj: JsValue, thrown: Rc<Thrown>) -> Self {
         Self {
             obj,
             thrown,
@@ -261,6 +262,92 @@ impl ensydo_kernel::agents::AgentsApi for JsApi {
             .await?;
         self.text(&v)
     }
+
+    async fn remove(&self, agent_id: &str) -> KResult<()> {
+        self.ask("remove", &[&agent_id.into()]).await.map(drop)
+    }
+}
+
+impl ensydo_kernel::groups::GroupsApi for JsApi {
+    type Pending = JsValue;
+
+    async fn create(&self, id: &str, sealed: &str) -> KResult<()> {
+        self.ask("create", &[&id.into(), &sealed.into()])
+            .await
+            .map(drop)
+    }
+
+    async fn rename(&self, group_id: &str, names: &[(String, String)]) -> KResult<()> {
+        let list = js_sys::Array::new();
+        for (user, sealed) in names {
+            let o = object(&[("user", user.into()), ("sealed", sealed.into())])
+                .map_err(|e| self.failed(e))?;
+            list.push(&o);
+        }
+        self.ask("rename", &[&group_id.into(), &list])
+            .await
+            .map(drop)
+    }
+
+    async fn accept_invite(&self, invite_id: &str) -> KResult<bool> {
+        Ok(self
+            .ask("acceptInvite", &[&invite_id.into()])
+            .await?
+            .is_truthy())
+    }
+
+    async fn invite(
+        &self,
+        group_id: &str,
+        to: &str,
+        sealed: &str,
+        shares: &[(String, String)],
+    ) -> KResult<()> {
+        let list = js_sys::Array::new();
+        for (space_id, sealed) in shares {
+            let o = object(&[("spaceId", space_id.into()), ("sealed", sealed.into())])
+                .map_err(|e| self.failed(e))?;
+            list.push(&o);
+        }
+        let req = object(&[
+            ("to", to.into()),
+            ("sealed", sealed.into()),
+            ("shares", list.into()),
+        ])
+        .map_err(|e| self.failed(e))?;
+        self.ask("invite", &[&group_id.into(), &req])
+            .await
+            .map(drop)
+    }
+
+    async fn remove(&self, group_id: &str, user_id: &str) -> KResult<()> {
+        self.ask("remove", &[&group_id.into(), &user_id.into()])
+            .await
+            .map(drop)
+    }
+
+    async fn link(&self, space_id: &str, group_id: &str) -> KResult<()> {
+        self.ask("link", &[&space_id.into(), &group_id.into()])
+            .await
+            .map(drop)
+    }
+
+    async fn invite_pending(
+        &self,
+        group_id: &str,
+        email: &str,
+        locale: Option<&str>,
+    ) -> KResult<JsValue> {
+        let locale = locale.map_or(JsValue::UNDEFINED, JsValue::from);
+        self.ask("invitePending", &[&group_id.into(), &email.into(), &locale])
+            .await
+    }
+
+    async fn withdraw_pending(&self, group_id: &str, pending_id: &str) -> KResult<()> {
+        self.ask("withdrawPending", &[&group_id.into(), &pending_id.into()])
+            .await
+            .map(drop)
+    }
 }
 
 /// `console.warn(message)`.
@@ -305,7 +392,15 @@ where
     F: FnOnce(Rc<Engine>, Rc<JsApi>) -> Fut,
     Fut: Future<Output = Result<JsValue, AccountError>> + 'static,
 {
-    let e = engine.engine();
+    on_engine(engine.engine(), api, f)
+}
+
+/// [`with_engine`] on the engine itself.
+pub(super) fn on_engine<F, Fut>(e: Rc<Engine>, api: JsValue, f: F) -> js_sys::Promise
+where
+    F: FnOnce(Rc<Engine>, Rc<JsApi>) -> Fut,
+    Fut: Future<Output = Result<JsValue, AccountError>> + 'static,
+{
     let thrown = thrown_of(&e);
     let api = Rc::new(JsApi::new(api, thrown.clone()));
     let fut = f(e, api);
