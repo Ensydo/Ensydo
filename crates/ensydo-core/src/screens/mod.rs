@@ -1,0 +1,547 @@
+//! The screens' view models: what a native app draws for Today, a list, a task's card and quick
+//! add's preview, worked out from the local data as the web app works them out of its view
+//! (`apps/web` stores and derivations over `packages/core` `view.ts` and `tasks.ts`).
+//!
+//! The flow, in the core's pattern (`crates/docs/core-pattern.md`):
+//! - [`Event::Start`] gives the context (the time, the zone, the user) and reads every record
+//!   once ([`StorageOp::All`]) into the kernel's [`ViewBuilder`].
+//! - [`Event::Show`] and [`Event::Hide`] say which screens the shell draws ([`ScreenKey`]).
+//! - When records change, the core reads just those again ([`StorageOp::GetMany`]): after a
+//!   write or a sync of its own engine (its `Received` and `Done` notifications) by itself, and
+//!   after one it didn't see when the shell sends [`Event::Changed`].
+//! - Whenever a shown screen's model changed, the core tells the shell
+//!   [`Effect::Screens`] with their keys; the shell reads them with [`crate::Core::screen`].
+//! - [`Event::Tick`] moves the clock: the screens are worked out again when the day changed
+//!   (each [`today::Today`] says when that is).
+//!
+//! Records are read again whole, and the view built again whole (`ViewBuilder::build`): the
+//! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
+
+pub mod list;
+pub mod quick_add;
+pub mod row;
+pub mod task;
+pub mod today;
+pub mod zone;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_kernel::quickadd::Reading;
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_kernel::view::{Record, ViewBuilder, ViewData, ViewOptions};
+use ensydo_kernel::zone::Zone as _;
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use self::zone::Tz;
+use crate::boundary::{Answer, Effect, Request, StorageOp, SyncOp, ViewError};
+use crate::core::Model;
+use crate::feature::{Effects, WrongAnswer};
+use crate::features::sync::Call;
+
+/// How quick add reads dates in the user's language (`quickadd.ts` `ReadingOptions`, as the web's
+/// `reading()` makes them).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Language {
+    /// `"en"`, `"de"`.
+    pub language: String,
+    /// "10/12" is 10 December: true but for English in the US and the Philippines.
+    pub day_first: bool,
+}
+
+/// What the shell tells the screens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// The context, and (again) every record: at start, and when the user or the zone changed.
+    Start {
+        /// The time (ms).
+        now: i64,
+        /// The user's IANA time zone (`Europe/Berlin`).
+        zone: String,
+        /// The user's id, `None` before sign-in (then guessed from their personal records).
+        me: Option<String>,
+        /// The Inbox's name in the app's language.
+        inbox_name: String,
+        /// How dates are read.
+        language: Language,
+    },
+    /// The time now: on resume, and at the time [`today::Today::next_day_at`] names.
+    Tick {
+        /// The time (ms).
+        now: i64,
+    },
+    /// The shell draws this screen: keep its model.
+    Show {
+        /// Which.
+        key: ScreenKey,
+    },
+    /// The shell no longer draws it.
+    Hide {
+        /// Which.
+        key: ScreenKey,
+    },
+    /// These records changed in a way the core didn't see (another writer of the store).
+    Changed {
+        /// Their ids.
+        ids: Vec<String>,
+    },
+}
+
+/// A screen the shell can show.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(
+    tag = "screen",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ScreenKey {
+    /// Today.
+    Today,
+    /// A list.
+    List {
+        /// Its id.
+        id: String,
+    },
+    /// A task's card.
+    Task {
+        /// Its id.
+        id: String,
+    },
+}
+
+/// A screen's model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "screen", rename_all = "camelCase")]
+pub enum Screen {
+    /// [`ScreenKey::Today`].
+    Today(Box<today::Today>),
+    /// [`ScreenKey::List`].
+    List(Box<list::ListScreen>),
+    /// [`ScreenKey::Task`].
+    Task(Box<task::TaskCard>),
+    /// The list or task isn't there (deleted, or not synced yet).
+    Missing,
+    /// The records are still being read.
+    Loading,
+}
+
+/// What a request of the screens waits for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "for", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Waiting {
+    /// Every record.
+    Load {
+        /// Which start ([`Event::Start`]) it's for.
+        generation: u32,
+    },
+    /// Records that changed.
+    Reread {
+        /// Which start it's for.
+        generation: u32,
+        /// Their ids, as asked.
+        ids: Vec<String>,
+    },
+}
+
+/// What the screens' models are worked out with.
+#[derive(Debug, Clone)]
+pub struct Cx {
+    /// The time (ms).
+    pub now: f64,
+    /// The local date of `now`.
+    pub today: String,
+    /// The user's zone.
+    pub tz: Tz,
+    /// The user's id.
+    pub me: Option<String>,
+    /// The Inbox's name.
+    pub inbox_name: String,
+    /// How dates are read.
+    pub language: Language,
+}
+
+impl Cx {
+    /// Quick add's reading options.
+    #[must_use]
+    pub fn reading(&self) -> Reading {
+        Reading {
+            language: Some(self.language.language.clone()),
+            day_first: Some(self.language.day_first),
+            silent: None,
+            all_date: None,
+        }
+    }
+}
+
+/// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
+/// the view builder isn't a plain value to compare.
+#[derive(Debug, Default)]
+pub struct Screens {
+    cx: Option<Cx>,
+    /// Counts the starts, so a read for an earlier one is dropped.
+    generation: u32,
+    /// Every record was read for the current start.
+    loaded: bool,
+    builder: ViewBuilder,
+    /// The `rev` and `seq` of each record in `builder`: an older read never replaces a newer one.
+    /// Both, as the store's compare-and-set: a local write moves `rev`, a server version merged
+    /// into a clean record moves only `seq`.
+    revs: BTreeMap<String, (u64, u64)>,
+    view: ViewData,
+    /// Ids that changed while every record was being read: read again after.
+    stale: BTreeSet<String>,
+    /// The shown screens and their models.
+    shown: BTreeMap<ScreenKey, Screen>,
+}
+
+impl Screens {
+    /// The model of a shown screen.
+    #[must_use]
+    pub fn screen(&self, key: &ScreenKey) -> Option<&Screen> {
+        self.shown.get(key)
+    }
+
+    /// The context, once started.
+    #[must_use]
+    pub fn cx(&self) -> Option<&Cx> {
+        self.cx.as_ref()
+    }
+
+    /// The view the screens are worked out of.
+    #[must_use]
+    pub fn view(&self) -> &ViewData {
+        &self.view
+    }
+
+    /// Quick add's preview, in the started context (UTC and English before a start).
+    #[must_use]
+    pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
+        let fallback;
+        let cx = if let Some(cx) = &self.cx {
+            cx
+        } else {
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let now = input.now as f64;
+            let tz = Tz::utc();
+            fallback = Cx {
+                now,
+                today: tz.local_date(now),
+                tz,
+                me: None,
+                inbox_name: String::new(),
+                language: Language {
+                    language: "en".into(),
+                    day_first: false,
+                },
+            };
+            &fallback
+        };
+        quick_add::preview(&self.view, cx, input)
+    }
+
+    fn compute(&self, key: &ScreenKey) -> Screen {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return Screen::Loading;
+        };
+        let v = &self.view;
+        match key {
+            ScreenKey::Today => Screen::Today(Box::new(today::build(v, cx))),
+            ScreenKey::List { id } => {
+                list::build(v, cx, id).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
+            }
+            ScreenKey::Task { id } => {
+                task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
+            }
+        }
+    }
+
+    /// Works out every shown screen again; tells the shell those that changed.
+    fn refresh(&mut self, fx: &mut Effects<'_>) {
+        let keys: Vec<ScreenKey> = self.shown.keys().cloned().collect();
+        let mut changed = Vec::new();
+        for key in keys {
+            let next = self.compute(&key);
+            if self.shown.get(&key) != Some(&next) {
+                self.shown.insert(key.clone(), next);
+                changed.push(key);
+            }
+        }
+        if !changed.is_empty() {
+            fx.tell(Effect::Screens { changed });
+        }
+    }
+
+    fn rebuild(&mut self) {
+        let Some(cx) = &self.cx else { return };
+        let watched = IndexMap::new();
+        let guess = self.builder.personal_guess().map(str::to_owned);
+        self.view = self.builder.build(&ViewOptions {
+            inbox_name: &cx.inbox_name,
+            me: cx.me.as_deref().or(guess.as_deref()),
+            watched: &watched,
+        });
+    }
+
+    /// Takes a record as read: added or replaced unless what's there is newer; removed when it's
+    /// gone or has no payload (one the device can't read yet).
+    fn take(&mut self, id: &str, record: Option<LocalRecord>) {
+        if let Some(r) = &record
+            && self
+                .revs
+                .get(id)
+                .is_some_and(|&(rev, seq)| rev > r.rev || seq > r.seq)
+        {
+            return;
+        }
+        match record {
+            Some(r) if r.payload.is_some() => {
+                self.revs.insert(r.id.clone(), (r.rev, r.seq));
+                self.builder.add(Record {
+                    id: r.id,
+                    space_id: r.space_id,
+                    payload: r.payload,
+                });
+            }
+            _ => {
+                self.revs.remove(id);
+                self.builder.remove(id);
+            }
+        }
+    }
+
+    /// Reads every record again, keeping the models meanwhile: after a sync, which may also have
+    /// removed records without telling (a list left, a purge), so reading what it named isn't
+    /// enough.
+    fn reload(&mut self, fx: &mut Effects<'_>) {
+        if self.cx.is_none() || !self.loaded {
+            return;
+        }
+        fx.ask(
+            Effect::Storage(StorageOp::All),
+            crate::Waiting::Screens(Waiting::Load {
+                generation: self.generation,
+            }),
+        );
+    }
+
+    fn reread(&mut self, ids: Vec<String>, fx: &mut Effects<'_>) {
+        if ids.is_empty() || self.cx.is_none() {
+            return;
+        }
+        if !self.loaded {
+            self.stale.extend(ids);
+            return;
+        }
+        let generation = self.generation;
+        fx.ask(
+            Effect::Storage(StorageOp::GetMany { ids: ids.clone() }),
+            crate::Waiting::Screens(Waiting::Reread { generation, ids }),
+        );
+    }
+}
+
+/// Handles an [`Event`].
+pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
+    match event {
+        Event::Start {
+            now,
+            zone,
+            me,
+            inbox_name,
+            language,
+        } => {
+            let tz = Tz::named(&zone);
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let now = now as f64;
+            s.cx = Some(Cx {
+                now,
+                today: tz.local_date(now),
+                tz,
+                me,
+                inbox_name,
+                language,
+            });
+            s.generation = s.generation.wrapping_add(1);
+            s.loaded = false;
+            s.stale.clear();
+            fx.ask(
+                Effect::Storage(StorageOp::All),
+                crate::Waiting::Screens(Waiting::Load {
+                    generation: s.generation,
+                }),
+            );
+            s.refresh(fx);
+        }
+        Event::Tick { now } => {
+            let Some(cx) = s.cx.as_mut() else { return };
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let now = now as f64;
+            cx.now = now;
+            let today = cx.tz.local_date(now);
+            if today != cx.today {
+                cx.today = today;
+                s.refresh(fx);
+            }
+        }
+        Event::Show { key } => {
+            let screen = s.compute(&key);
+            if s.shown.get(&key) != Some(&screen) {
+                s.shown.insert(key.clone(), screen);
+                fx.tell(Effect::Screens { changed: vec![key] });
+            }
+        }
+        Event::Hide { key } => {
+            s.shown.remove(&key);
+        }
+        Event::Changed { ids } => s.reread(ids, fx),
+    }
+}
+
+/// Continues after storage answered a [`Waiting`]. Answers for an earlier start are dropped.
+///
+/// # Errors
+/// [`WrongAnswer`] when storage answered with the wrong kind of answer.
+pub fn resolve(
+    s: &mut Screens,
+    model: &mut Model,
+    waiting: Waiting,
+    answer: Answer,
+    fx: &mut Effects<'_>,
+) -> Result<(), WrongAnswer> {
+    match (waiting, answer) {
+        (Waiting::Load { generation }, Answer::Records { records }) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            // A reload keeps what it knows newer than the read (a write read again meanwhile).
+            let old = std::mem::take(&mut s.builder);
+            let old_revs = std::mem::take(&mut s.revs);
+            for r in records {
+                let id = r.id.clone();
+                match (old_revs.get(&id), old.get(&id)) {
+                    (Some(&(rev, seq)), Some(known)) if rev > r.rev || seq > r.seq => {
+                        s.revs.insert(id, (rev, seq));
+                        s.builder.add(known.clone());
+                    }
+                    _ => s.take(&id, Some(r)),
+                }
+            }
+            s.loaded = true;
+            s.rebuild();
+            s.refresh(fx);
+            let stale = std::mem::take(&mut s.stale);
+            s.reread(stale.into_iter().collect(), fx);
+        }
+        (Waiting::Reread { generation, ids }, Answer::Many { records }) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if records.len() != ids.len() {
+                model.error = Some(crate::features::list::wrong_answer());
+                return Err(WrongAnswer);
+            }
+            for (id, r) in ids.iter().zip(records) {
+                s.take(id, r);
+            }
+            s.rebuild();
+            s.refresh(fx);
+        }
+        (
+            Waiting::Load { generation } | Waiting::Reread { generation, .. },
+            Answer::Failed { message },
+        ) => {
+            if generation == s.generation {
+                model.error = Some(ViewError::Shell { message });
+                fx.render();
+            }
+        }
+        _ => {
+            model.error = Some(crate::features::list::wrong_answer());
+            return Err(WrongAnswer);
+        }
+    }
+    Ok(())
+}
+
+/// What a call's requests say changed in storage: records a sync brought in, and records a
+/// write finished with (the screens read those again); and whether a sync or an open finished
+/// (the screens read everything again).
+pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
+    let mut ids = BTreeSet::new();
+    let mut synced = false;
+    for r in requests {
+        match &r.effect {
+            Effect::Sync(SyncOp::Done {
+                call: Call::Sync | Call::Open,
+                ..
+            }) => synced = true,
+            Effect::Sync(SyncOp::Received { ids: got }) => ids.extend(got.iter().cloned()),
+            Effect::Sync(SyncOp::Done {
+                call: Call::Write { id },
+                error: None,
+            }) => {
+                ids.insert(id.clone());
+            }
+            _ => {}
+        }
+    }
+    (ids.into_iter().collect(), synced)
+}
+
+/// After any call: reads again what the call's requests say changed, and `wrote` (records the
+/// core's own features wrote).
+pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) {
+    let (mut ids, synced) = changed_ids(fx.requests());
+    if synced {
+        s.reload(fx);
+        return;
+    }
+    ids.extend(wrote);
+    s.reread(ids, fx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::changed_ids;
+    use crate::boundary::{Effect, Request, SyncOp};
+    use crate::features::sync::Call;
+
+    fn tell(op: SyncOp) -> Request {
+        Request {
+            id: None,
+            effect: Effect::Sync(op),
+        }
+    }
+
+    #[test]
+    fn a_sync_and_a_finished_write_name_what_changed() {
+        let requests = [
+            tell(SyncOp::Received {
+                ids: vec!["b".into(), "a".into()],
+            }),
+            tell(SyncOp::Done {
+                call: Call::Write { id: "c".into() },
+                error: None,
+            }),
+            tell(SyncOp::Done {
+                call: Call::Write { id: "d".into() },
+                error: Some("refused".into()),
+            }),
+            tell(SyncOp::Done {
+                call: Call::Sync,
+                error: None,
+            }),
+        ];
+        assert_eq!(
+            changed_ids(&requests),
+            (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
+        );
+        assert!(!changed_ids(&requests[..1]).1);
+    }
+}

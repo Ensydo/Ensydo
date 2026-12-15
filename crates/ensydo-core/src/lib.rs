@@ -11,6 +11,8 @@ mod core;
 pub mod exec;
 pub mod feature;
 pub mod features;
+#[cfg(feature = "screens")]
+pub mod screens;
 pub mod trace;
 
 pub use boundary::{

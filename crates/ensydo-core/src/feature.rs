@@ -64,6 +64,12 @@ impl<'a> Effects<'a> {
         self.render = true;
     }
 
+    #[cfg(feature = "screens")]
+    /// What this call asked for and told so far, in order (without the render).
+    pub(crate) fn requests(&self) -> &[Request] {
+        &self.requests
+    }
+
     /// The next id no open request has, never 0 (a shell's `if (id)` mustn't take a request for a
     /// notification). Ids wrap around after `u32::MAX`; skipping the open ones keeps every open
     /// id unique.

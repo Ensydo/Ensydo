@@ -167,6 +167,34 @@ impl Core {
         let view = self.call(|core| core.view())?;
         Ok(to_parts(&view).map_err(|e| encode(&e))?.0)
     }
+
+    /// A shown screen's model as JSON (`{"screen":"today",…}`), for a key as JSON
+    /// (`{"screen":"list","id":"…"}`); `None` for a screen not shown
+    /// (`ensydo_core::screens`). Read it after an `effect: screens` names it.
+    ///
+    /// # Errors
+    /// When the key isn't one, or the core is poisoned.
+    pub fn screen(&self, key: &str) -> Result<Option<String>, CoreError> {
+        let key: ensydo_core::screens::ScreenKey =
+            serde_json::from_str(key).map_err(|e| decode(&e))?;
+        let screen = self.call(move |core| core.screen(&key).cloned())?;
+        screen
+            .map(|s| serde_json::to_string(&s).map_err(|e| encode(&e)))
+            .transpose()
+    }
+
+    /// Quick add's preview as JSON, for what's typed as JSON (`{"text":…,"ignored":[],"now":…,
+    /// "note":false}`; `ensydo_core::screens::quick_add`). Keystroke rate: no storage, no
+    /// requests.
+    ///
+    /// # Errors
+    /// When the input isn't one, or the core is poisoned.
+    pub fn quick_add(&self, input: &str) -> Result<String, CoreError> {
+        let input: ensydo_core::screens::quick_add::QuickAddInput =
+            serde_json::from_str(input).map_err(|e| decode(&e))?;
+        let preview = self.call(move |core| core.quick_add(&input))?;
+        serde_json::to_string(&preview).map_err(|e| encode(&e))
+    }
 }
 
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.

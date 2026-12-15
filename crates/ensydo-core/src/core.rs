@@ -10,6 +10,8 @@ use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{complete, list, records};
+#[cfg(feature = "screens")]
+use crate::screens::{self, Screen, ScreenKey, Screens};
 
 /// What the shell tells the core: one variant per feature, holding that feature's events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +23,9 @@ pub enum Event {
     Complete(complete::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
+    /// [`screens`]: the screens' view models (`screens` feature).
+    #[cfg(feature = "screens")]
+    Screens(screens::Event),
 }
 
 /// What an open request waits for: one variant per feature, holding that feature's waiting
@@ -34,6 +39,9 @@ pub enum Waiting {
     Complete(complete::Waiting),
     /// [`sync`]'s: which engine task waits for the answer.
     Sync(sync::Waiting),
+    /// [`screens`]'.
+    #[cfg(feature = "screens")]
+    Screens(screens::Waiting),
 }
 
 /// What the features share. Each field says which feature writes it.
@@ -67,6 +75,9 @@ pub struct Core {
     next_id: RequestId,
     /// The sync engine and its tasks ([`sync`]): futures, so not in the model.
     sync: sync::Host,
+    /// The screens' data and models ([`screens`]): a view builder, so not in the model.
+    #[cfg(feature = "screens")]
+    screens: Screens,
 }
 
 impl Default for Core {
@@ -84,6 +95,8 @@ impl Core {
             waiting: BTreeMap::new(),
             next_id: 1,
             sync: sync::Host::default(),
+            #[cfg(feature = "screens")]
+            screens: Screens::default(),
         }
     }
 
@@ -104,7 +117,11 @@ impl Core {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
         }
+        #[cfg(feature = "screens")]
+        screens::follow(&mut self.screens, &mut fx, Vec::new());
         let out = fx.finish();
         self.commit(out)
     }
@@ -121,14 +138,27 @@ impl Core {
             .remove(&id)
             .ok_or(CoreError::UnknownRequest { id })?;
         let mut fx = Effects::new(&self.waiting, self.next_id);
+        // A completion written: the screens read the task again.
+        #[cfg(feature = "screens")]
+        let wrote: Vec<String> = match (&waiting, &answer) {
+            (
+                Waiting::Complete(complete::Waiting::Write { record, .. }),
+                Answer::Put { conflicts },
+            ) if conflicts.is_empty() => vec![record.id.clone()],
+            _ => Vec::new(),
+        };
         let m = &mut self.model;
         let done = match waiting {
             Waiting::List(w) => list::resolve(m, w, answer, &mut fx),
             Waiting::Complete(w) => complete::resolve(m, w, answer, &mut fx),
             Waiting::Sync(w) => sync::resolve(&mut self.sync, w, answer, &mut fx),
+            #[cfg(feature = "screens")]
+            Waiting::Screens(w) => screens::resolve(&mut self.screens, m, w, answer, &mut fx),
         };
         match done {
             Ok(()) => {
+                #[cfg(feature = "screens")]
+                screens::follow(&mut self.screens, &mut fx, wrote);
                 let out = fx.finish();
                 Ok(self.commit(out))
             }
@@ -166,6 +196,31 @@ impl Core {
             loading: open.is_some_and(|o| list::is_loading(&self.waiting, o)),
             error: self.model.error.clone(),
         }
+    }
+
+    #[cfg(feature = "screens")]
+    /// The model of a shown screen ([`screens::Event::Show`]); `None` for one not shown.
+    #[must_use]
+    pub fn screen(&self, key: &ScreenKey) -> Option<&Screen> {
+        self.screens.screen(key)
+    }
+
+    #[cfg(feature = "screens")]
+    /// Quick add's preview of what's typed (`screens::quick_add`), in the context of the last
+    /// `screens` start (UTC and English before one).
+    #[must_use]
+    pub fn quick_add(
+        &self,
+        input: &screens::quick_add::QuickAddInput,
+    ) -> screens::quick_add::QuickAddPreview {
+        self.screens.quick_add(input)
+    }
+
+    #[cfg(feature = "screens")]
+    /// The screens' state: the context and the view their models are worked out of.
+    #[must_use]
+    pub fn screens(&self) -> &Screens {
+        &self.screens
     }
 
     /// The open requests and what each waits for.
