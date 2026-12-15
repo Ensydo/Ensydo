@@ -424,7 +424,7 @@ fn a_write_no_device_could_open_fails_and_stores_nothing() {
     w.event(SyncEvent::Write {
         now: T0,
         record: at("a"),
-        fields: obj(json!({ "title": "A" })),
+        fields: obj(json!({ "title": "Quarterly taxes" })),
     });
     w.settle();
     let done = w.done();
@@ -434,7 +434,7 @@ fn a_write_no_device_could_open_fails_and_stores_nothing() {
         done[0]
             .1
             .as_deref()
-            .is_some_and(|e| e.contains("parsePayload") && !e.contains('A')),
+            .is_some_and(|e| e.contains("parsePayload") && !e.contains("taxes")),
         "{done:?}"
     );
     assert!(w.records.is_empty());

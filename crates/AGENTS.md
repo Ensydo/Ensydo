@@ -48,8 +48,9 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   offline, restart, or lose a push's answer), `tests/scenarios.rs` the scenarios and
   `tests/convergence.rs` the seeded random convergence test (its header says how to run more
   seeds and replay one; nightly.yml's `core-sync` runs many). Needs `TEST_DATABASE_URL`, as the
-  server's tests. Sharing, files and account flows beyond login aren't in the core yet, so not
-  here either.
+  server's tests. Sharing and attachments aren't in the core yet: `tests/sharing.rs` drives the
+  kernel's own flows for them (a `SyncEngine` over a SQLite store, with an HTTP transport that has
+  file storage) against the same server: a list shared, joined and taken back, files up and down.
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.
