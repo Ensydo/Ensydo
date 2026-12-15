@@ -57,6 +57,8 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r "$APK"
 adb logcat -c
+# The driver's trace (each effect's kind, each server call's path, status and time; never content).
+adb shell setprop log.tag.EnsydoDriver DEBUG
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # Prints the screen's UI tree, or nothing when uiautomator can't read it yet ("null root node"
@@ -129,6 +131,15 @@ cli_sees() {
 
 finish() {
   local code=$?
+  # A stuck run: where the app's threads are, Java and native (Rust), before the logcat is read.
+  if [ "$code" -ne 0 ]; then
+    local pid
+    pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)
+    if [ -n "$pid" ] && adb root > /dev/null 2>&1 && timeout 60 adb wait-for-device; then
+      adb shell debuggerd -j "$pid" > "$OUT/threads-java.txt" 2>&1 || true
+      adb shell debuggerd -b "$pid" > "$OUT/threads-native.txt" 2>&1 || true
+    fi
+  fi
   # The crash buffer too, so a crash isn't lost when the main buffer wraps.
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2>/dev/null || true
   shot zz-last 2>/dev/null || true
