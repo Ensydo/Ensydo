@@ -46,7 +46,7 @@ const FULL_RUST_E2E_SEES = [
   ...RUST_E2E_SEES,
   /^crates\/ensydo-server\//,
   /^apps\/server\/migrations\//,
-  /^apps\/web\/e2e\/(dogfood|server-restart)\.spec\.ts$/,
+  /^apps\/web\/e2e\/(dogfood|server-restart|sync-scenarios)\.spec\.ts$/,
 ];
 
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */

@@ -1335,15 +1335,16 @@ export async function setUp(page: Page, user: string, seed?: (s: Seeder) => Prom
  * devices; a test of the unlock itself goes through the screen. The screen runs Argon2id at 256 MiB
  * and then the first sync, which on a busy runner with 8 workers took more than an
  * expect's 5 s (knP33Y53: drafts and drawings, "syncing" when it should have said synced).
+ * `synced`: how long that first sync may take (a big account's takes longer than 5 s).
  */
-export async function anotherDevice(page: Page, user: string) {
+export async function anotherDevice(page: Page, user: string, { synced = 5000 } = {}) {
   await throttle(page);
   await passwordLogin(page.request, emailOf(user));
   const me = (await (await page.request.get('/api/me')).json()) as { id: string };
   await bindHere(page, me.id, (await sharedKeys()).masterKey);
   await page.goto('/');
   await expect(page.getByRole('main').first()).toBeVisible({ timeout: 15_000 });
-  await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced');
+  await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced', { timeout: synced });
 }
 
 /**
