@@ -23,12 +23,14 @@ use std::sync::Arc;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp};
 use ensydo_kernel::account::{
-    AccountApi, AccountError, LoginWrapKeys, SharesResponse, open_password_keys,
+    AccountApi, AccountError, IncomingShare, LoginWrapKeys, ShareKind, SharesResponse,
+    open_password_keys,
 };
 use ensydo_kernel::keys::{LOGIN_KDF, checked_login_params, derive_login_keys};
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
+use ensydo_kernel::sharing::UserInfo;
 use ensydo_kernel::sync::engine::{EngineError, RecordRef};
 use ensydo_kernel::sync::shell::ShellError;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -39,6 +41,7 @@ use ensydo_server::http::AppState;
 use ensydo_server::mail::MailSender;
 use ensydo_server::{db, routes};
 use ensydo_types::keys::{KeyBlob, KeysResponse};
+use ensydo_types::protocol::SYNC_PROTOCOL;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -115,6 +118,8 @@ pub struct Server {
     serving: Option<JoinHandle<()>>,
     state: Option<Arc<AppState>>,
     client: Client<HttpConnector, Full<std::io::Cursor<Vec<u8>>>>,
+    /// Where it keeps attachments (`ENSYDO_FILES_DIR`).
+    files_dir: PathBuf,
 }
 
 impl Server {
@@ -148,8 +153,10 @@ impl Server {
                 .pool_max_idle_per_host(0)
                 .build(connector)
         };
+        let files_dir = store_dir("files");
         let mut server = Self {
             rt,
+            files_dir,
             admin,
             db_name,
             db_url,
@@ -165,7 +172,9 @@ impl Server {
     /// Starts serving: a new app state (pool, caches) on the same database and address.
     pub fn up(&mut self) {
         assert!(self.serving.is_none(), "the server is up already");
+        let files_dir = self.files_dir.to_str().unwrap().to_owned();
         let env: Env = [
+            ("ENSYDO_FILES_DIR", files_dir.as_str()),
             ("DATABASE_URL", self.db_url.as_str()),
             ("ENSYDO_APP_URL", "http://app.test"),
             ("ENSYDO_DATA_KEY", DATA_KEY),
@@ -236,7 +245,7 @@ impl Server {
             .block_on(self.send_async(method, path, headers, body))
     }
 
-    async fn send_async(
+    pub async fn send_async(
         &self,
         method: &str,
         path: &str,
@@ -269,7 +278,7 @@ impl Server {
         self.rt.block_on(self.json_async(method, path, token, body))
     }
 
-    async fn json_async(
+    pub async fn json_async(
         &self,
         method: &str,
         path: &str,
@@ -290,6 +299,11 @@ impl Server {
         (status, value)
     }
 
+    /// Where it keeps attachments.
+    pub fn files_dir(&self) -> &std::path::Path {
+        &self.files_dir
+    }
+
     /// Runs `sql` on the test's database and returns the first column of each row as i64.
     pub fn count(&self, sql: &str) -> i64 {
         let url = self.db_url.clone();
@@ -308,7 +322,8 @@ impl Server {
     /// login keys derived as a client derives them.
     pub fn sign_up(&self, name: &str) -> Account {
         let email = format!("{name}-{}@example.test", short_token()).to_lowercase();
-        let password = format!("password of {name}");
+        // Random, as a person picks one: nothing a test writes down.
+        let password = new_token();
         let code = {
             let state = self.state.as_ref().expect("the server is down");
             let state = Arc::clone(state);
@@ -398,6 +413,7 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.down();
+        remove_dir(&self.files_dir);
         let (admin, name) = (self.admin.clone(), self.db_name.clone());
         self.rt.block_on(admin_exec(
             &admin,
@@ -423,10 +439,10 @@ pub struct Account {
     first_token: RefCell<Option<String>>,
 }
 
-/// The key API (`AccountApi`) over HTTP, for `open_password_keys`.
-struct Api<'a> {
-    server: &'a Server,
-    token: String,
+/// The account API (`AccountApi`) over HTTP: the key blob, the identity and the shares.
+pub struct Api<'a> {
+    pub server: &'a Server,
+    pub token: String,
 }
 
 fn api_error(what: &str, status: u16, body: &Value) -> EngineError {
@@ -467,19 +483,88 @@ impl AccountApi for Api<'_> {
     async fn put_session_key(&self, _key: &str) -> Result<(), EngineError> {
         Ok(())
     }
-    async fn put_identity(&self, _public: &str, _kem: &str) -> Result<(), EngineError> {
-        Ok(())
+    async fn put_identity(&self, public: &str, kem: &str) -> Result<(), EngineError> {
+        let body = json!({ "publicKey": public, "kemPublicKey": kem, "protocol": SYNC_PROTOCOL });
+        let (status, body) = self
+            .server
+            .json_async("PUT", "/api/identity", Some(&self.token), body)
+            .await;
+        match status {
+            200 | 204 => Ok(()),
+            _ => Err(api_error("put identity", status, &body)),
+        }
     }
     async fn get_shares(&self) -> Result<SharesResponse, EngineError> {
-        Err(EngineError::Shell(ShellError("not in this harness".into())))
+        let (status, body) = self
+            .server
+            .json_async("GET", "/api/shares", Some(&self.token), Value::Null)
+            .await;
+        if status != 200 {
+            return Err(api_error("get shares", status, &body));
+        }
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let shares = body["shares"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|s| IncomingShare {
+                id: text(&s["id"]),
+                space_id: text(&s["spaceId"]),
+                kind: match s["kind"].as_str() {
+                    Some("invite") => ShareKind::Invite,
+                    Some("key") => ShareKind::Key,
+                    Some("profile") => ShareKind::Profile,
+                    _ => ShareKind::Other,
+                },
+                from: UserInfo {
+                    id: text(&s["from"]["id"]),
+                    email: s["from"]["email"].as_str().map(str::to_owned),
+                    public_key: text(&s["from"]["publicKey"]),
+                    kem_public_key: s["from"]["kemPublicKey"].as_str().map(str::to_owned),
+                },
+                sealed: text(&s["sealed"]),
+                viewer: s["role"] == "viewer",
+            })
+            .collect();
+        Ok(SharesResponse {
+            shares,
+            requests: Vec::new(),
+        })
     }
-    async fn accept_share(&self, _id: &str) -> Result<bool, EngineError> {
-        Ok(false)
+    async fn accept_share(&self, id: &str) -> Result<bool, EngineError> {
+        let (status, body) = self
+            .server
+            .json_async(
+                "POST",
+                &format!("/api/shares/{id}/accept"),
+                Some(&self.token),
+                Value::Null,
+            )
+            .await;
+        match status {
+            200 | 204 => Ok(true),
+            404 => Ok(false),
+            _ => Err(api_error("accept share", status, &body)),
+        }
     }
     async fn decline_share(&self, _id: &str) -> Result<(), EngineError> {
         Ok(())
     }
     fn warn(&self, _message: &str) {}
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        if let Some(dir) = self.path.parent() {
+            remove_dir(dir);
+        }
+    }
+}
+
+/// Removes a directory [`store_dir`] made, and what's in it.
+pub fn remove_dir(dir: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// What a device does to the next server request it sends (the fault the test wants).
@@ -518,7 +603,7 @@ pub struct Device {
     clippy::disallowed_methods,
     reason = "each device's store is a file in a directory of its own"
 )]
-fn store_dir(name: &str) -> PathBuf {
+pub fn store_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "ensydo-sync-e2e-{}-{name}-{}",
         std::process::id(),

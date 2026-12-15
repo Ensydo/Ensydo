@@ -188,13 +188,13 @@ impl Run {
     }
 
     fn check(&self) {
-        for (p, (account, devices)) in self.people.iter().enumerate() {
+        for (p, (_, devices)) in self.people.iter().enumerate() {
             let refs: Vec<&Device> = devices.iter().collect();
             assert_converged(&refs);
             let first = &devices[0];
             for ((id, field), value) in &self.want[p] {
                 let got = first.field(id, field).unwrap_or(Value::Null);
-                assert_eq!(&got, value, "{}: {id} {field}", account.user_id);
+                assert_eq!(&got, value, "person {p}: {id} {field}");
             }
             let tasks: Vec<&String> = self.want[p]
                 .keys()

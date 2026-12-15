@@ -257,7 +257,6 @@ impl Host {
     }
 }
 
-/// A new task: what `write` starts from for a record that isn't stored.
 /// A payload every device can open: what the receiving side's `open_records` parses
 /// (`parsePayload`). Its error names no content: field values never reach a message.
 fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
@@ -271,6 +270,7 @@ fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
     }
 }
 
+/// A new task: what `write` starts from for a record that isn't stored.
 fn new_task() -> Obj {
     let mut p = Obj::new();
     p.insert("type".into(), "item".into());

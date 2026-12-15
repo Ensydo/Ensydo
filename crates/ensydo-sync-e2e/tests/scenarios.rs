@@ -45,20 +45,26 @@ fn concurrent_edits_merge_per_field() {
     let ana = server.sign_up("ana");
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
-    phone.add(&mut server, &task(1), "start");
+    assert_eq!(phone.add(&mut server, &task(1), "start"), None);
     phone.synced(&mut server);
     laptop.synced(&mut server);
 
     // Both offline from each other: the phone edits first, the laptop later.
-    phone.write(
-        &mut server,
-        &task(1),
-        json!({ "title": "phone", "body": "from the phone" }),
+    assert_eq!(
+        phone.write(
+            &mut server,
+            &task(1),
+            json!({ "title": "phone", "body": "from the phone" }),
+        ),
+        None
     );
-    laptop.write(
-        &mut server,
-        &task(1),
-        json!({ "title": "laptop", "order": "b0" }),
+    assert_eq!(
+        laptop.write(
+            &mut server,
+            &task(1),
+            json!({ "title": "laptop", "order": "b0" }),
+        ),
+        None
     );
     // The earlier edit reaches the server first, then the later one, then the first device
     // hears of it.
@@ -83,8 +89,14 @@ fn concurrent_edits_merge_per_field() {
     assert_converged(&[&phone, &laptop]);
 
     // The other way round: the later edit reaches the server first.
-    phone.write(&mut server, &task(1), json!({ "title": "phone 2" }));
-    laptop.write(&mut server, &task(1), json!({ "title": "laptop 2" }));
+    assert_eq!(
+        phone.write(&mut server, &task(1), json!({ "title": "phone 2" })),
+        None
+    );
+    assert_eq!(
+        laptop.write(&mut server, &task(1), json!({ "title": "laptop 2" })),
+        None
+    );
     laptop.synced(&mut server);
     phone.synced(&mut server);
     laptop.synced(&mut server);
@@ -111,30 +123,39 @@ fn a_long_offline_device_catches_up() {
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
     for n in 1..=5 {
-        phone.add(&mut server, &task(n), &format!("task {n}"));
+        assert_eq!(phone.add(&mut server, &task(n), &format!("task {n}")), None);
     }
     phone.synced(&mut server);
     laptop.synced(&mut server);
 
     phone.offline = true;
     for n in 6..=60 {
-        phone.add(&mut server, &task(n), &format!("offline {n}"));
+        assert_eq!(
+            phone.add(&mut server, &task(n), &format!("offline {n}")),
+            None
+        );
     }
     for n in 1..=5 {
-        phone.write(
-            &mut server,
-            &task(n),
-            json!({ "body": format!("phone note {n}") }),
+        assert_eq!(
+            phone.write(
+                &mut server,
+                &task(n),
+                json!({ "body": format!("phone note {n}") }),
+            ),
+            None
         );
     }
     for _ in 0..3 {
         assert!(phone.sync(&mut server).is_some(), "an offline sync fails");
     }
     for n in 1..=5 {
-        laptop.write(
-            &mut server,
-            &task(n),
-            json!({ "title": format!("renamed {n}") }),
+        assert_eq!(
+            laptop.write(
+                &mut server,
+                &task(n),
+                json!({ "title": format!("renamed {n}") }),
+            ),
+            None
         );
         laptop.synced(&mut server);
     }
@@ -173,13 +194,16 @@ fn a_new_device_pulls_everything() {
     let ana = server.sign_up("ana");
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     for n in 1..=250 {
-        phone.add(&mut server, &task(n), &format!("task {n}"));
+        assert_eq!(phone.add(&mut server, &task(n), &format!("task {n}")), None);
     }
     for n in (1..=250).step_by(7) {
-        phone.write(
-            &mut server,
-            &task(n),
-            json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+        assert_eq!(
+            phone.write(
+                &mut server,
+                &task(n),
+                json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+            ),
+            None
         );
     }
     phone.synced(&mut server);
@@ -190,7 +214,10 @@ fn a_new_device_pulls_everything() {
     assert_eq!(tablet.payloads().len(), 250);
 
     tablet.restart(&mut server);
-    tablet.write(&mut server, &task(3), json!({ "title": "after a restart" }));
+    assert_eq!(
+        tablet.write(&mut server, &task(3), json!({ "title": "after a restart" })),
+        None
+    );
     tablet.synced(&mut server);
     phone.synced(&mut server);
     assert_eq!(
@@ -211,10 +238,10 @@ fn a_server_restart_mid_sync() {
     let ana = server.sign_up("ana");
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
-    phone.add(&mut server, &task(1), "before");
+    assert_eq!(phone.add(&mut server, &task(1), "before"), None);
     phone.synced(&mut server);
 
-    phone.add(&mut server, &task(2), "during");
+    assert_eq!(phone.add(&mut server, &task(2), "during"), None);
     phone.faults.push(("/sync/push".into(), Fault::Crash));
     assert!(
         phone.sync(&mut server).is_some(),
@@ -228,7 +255,10 @@ fn a_server_restart_mid_sync() {
     assert_eq!(laptop.payloads().len(), 2);
 
     // A restart between two devices' syncs changes nothing either.
-    laptop.write(&mut server, &task(1), json!({ "title": "after" }));
+    assert_eq!(
+        laptop.write(&mut server, &task(1), json!({ "title": "after" })),
+        None
+    );
     laptop.synced(&mut server);
     server.restart();
     phone.synced(&mut server);
@@ -249,14 +279,20 @@ fn a_push_whose_answer_was_lost() {
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
 
     // A new record (create_only) and an edit (base_seq) whose answers both get lost.
-    phone.add(&mut server, &task(1), "one");
+    assert_eq!(phone.add(&mut server, &task(1), "one"), None);
     phone.synced(&mut server);
-    phone.add(&mut server, &task(2), "two");
-    phone.write(&mut server, &task(1), json!({ "title": "one, edited" }));
+    assert_eq!(phone.add(&mut server, &task(2), "two"), None);
+    assert_eq!(
+        phone.write(&mut server, &task(1), json!({ "title": "one, edited" })),
+        None
+    );
     phone.faults.push(("/sync/push".into(), Fault::LoseAnswer));
     assert!(phone.sync(&mut server).is_some());
     // Edited again before the retry.
-    phone.write(&mut server, &task(2), json!({ "title": "two, edited" }));
+    assert_eq!(
+        phone.write(&mut server, &task(2), json!({ "title": "two, edited" })),
+        None
+    );
     phone.synced(&mut server);
     laptop.synced(&mut server);
     assert_converged(&[&phone, &laptop]);
@@ -277,8 +313,8 @@ fn people_see_only_their_own_tasks() {
     let mut ana_phone = Device::sign_in(&mut server, &ana, "ana-phone", &clock);
     let mut bob_phone = Device::sign_in(&mut server, &bob, "bob-phone", &clock);
     let mut bob_laptop = Device::sign_in(&mut server, &bob, "bob-laptop", &clock);
-    ana_phone.add(&mut server, &task(1), "ana's");
-    bob_phone.add(&mut server, &task(2), "bob's");
+    assert_eq!(ana_phone.add(&mut server, &task(1), "ana's"), None);
+    assert_eq!(bob_phone.add(&mut server, &task(2), "bob's"), None);
     for d in [&mut ana_phone, &mut bob_phone, &mut bob_laptop] {
         d.synced(&mut server);
     }
@@ -303,10 +339,10 @@ fn deleting_the_account() {
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
     let mut bob_phone = Device::sign_in(&mut server, &bob, "bob-phone", &clock);
-    phone.add(&mut server, &task(1), "mine");
+    assert_eq!(phone.add(&mut server, &task(1), "mine"), None);
     phone.synced(&mut server);
     laptop.synced(&mut server);
-    bob_phone.add(&mut server, &task(2), "bob's");
+    assert_eq!(bob_phone.add(&mut server, &task(2), "bob's"), None);
     bob_phone.synced(&mut server);
 
     let (status, body) = server.json(
@@ -328,10 +364,13 @@ fn deleting_the_account() {
         0
     );
 
-    laptop.write(
-        &mut server,
-        &task(1),
-        json!({ "title": "after the deletion" }),
+    assert_eq!(
+        laptop.write(
+            &mut server,
+            &task(1),
+            json!({ "title": "after the deletion" }),
+        ),
+        None
     );
     let error = laptop.sync(&mut server);
     assert!(
@@ -359,22 +398,31 @@ fn un_completing_wins_over_an_older_completion() {
     let ana = server.sign_up("ana");
     let mut phone = Device::sign_in(&mut server, &ana, "phone", &clock);
     let mut laptop = Device::sign_in(&mut server, &ana, "laptop", &clock);
-    phone.add(&mut server, &task(1), "a task");
+    assert_eq!(phone.add(&mut server, &task(1), "a task"), None);
     phone.synced(&mut server);
     laptop.synced(&mut server);
 
-    laptop.write(
-        &mut server,
-        &task(1),
-        json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+    assert_eq!(
+        laptop.write(
+            &mut server,
+            &task(1),
+            json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+        ),
+        None
     );
-    phone.write(
-        &mut server,
-        &task(1),
-        json!({ "completedAt": "2026-12-15T11:00:00.000Z" }),
+    assert_eq!(
+        phone.write(
+            &mut server,
+            &task(1),
+            json!({ "completedAt": "2026-12-15T11:00:00.000Z" }),
+        ),
+        None
     );
     phone.synced(&mut server);
-    phone.write(&mut server, &task(1), json!({ "completedAt": null }));
+    assert_eq!(
+        phone.write(&mut server, &task(1), json!({ "completedAt": null })),
+        None
+    );
     phone.synced(&mut server);
     laptop.synced(&mut server);
     phone.synced(&mut server);
