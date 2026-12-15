@@ -6,10 +6,12 @@
 # Sourced by dev/build-cached.sh (its hash). Run on its own, it prints the newest commit of HEAD
 # that changed one of them, which CI passes as the build's VERSION (ci.yml `image`): a commit
 # that changed none of them builds the same layers again, which come from the registry cache.
-# The Dockerfile's build stage copies the same files (its COPY lines before `pnpm build`);
+# The Dockerfile's build stage (`AS build`) copies the same files; the WASM it also takes comes
+# from the Rust stages, which copy crates/ whole (layer-cached on its contents).
+# Its COPY lines before `pnpm build` are these;
 # packages/release src/build-sources.test.ts holds the two to each other.
 BUILD_SOURCES=(
-  apps/web apps/server packages/core packages/client
+  apps/web apps/server packages/core packages/client crates/ensydo-wasm/shim
   apps/android/package.json apps/android/licenses.json apps/cli/package.json apps/extension/package.json
   package.json pnpm-lock.yaml pnpm-workspace.yaml patches tsconfig.base.json dev/heavy
   ':!apps/web/e2e*' ':!apps/web/playwright*.config.ts' ':!*.test.ts' ':!apps/server/test'

@@ -1,4 +1,4 @@
-# The black-box API suite (apps/server/test/api/README.md): the server image in the e2e stack
+# The black-box API suite (apps/server/test/api/README.md): the TS server's image in the e2e stack
 # (dev/compose.e2e.yaml with apps/server/test/api/compose.yaml), and the suite against it over
 # HTTP. Its pass share and the routes it doesn't call yet go to the job summary. The same suite
 # runs against the Rust server too (job `rust`, crates/ensydo-server), and counts the same: every
@@ -63,14 +63,18 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # From the cache ci.yml's image job writes on main; this one writes none.
-      - name: Build the app image
+      # The TS server's image (apps/server/Dockerfile), kept buildable and on the suite for a
+      # rollback until the Rust switch is done (RTiwfx33): the app's image (Dockerfile) is the
+      # Rust server since. Its cache is written on main only.
+      - name: Build the TS server's image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: apps/server/Dockerfile
           load: true
           tags: ensydo:api
-          cache-from: type=gha,scope=app
+          cache-from: type=gha,scope=app-ts
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=app-ts,mode=max' || '' }}
 
       - name: Start the stack
         run: |

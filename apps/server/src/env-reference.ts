@@ -401,7 +401,7 @@ export const ENV_REFERENCE: EnvGroup[] = [
         required: 'no',
         default: '`true`',
         description:
-          'Migrate the database when the server starts. With several instances set it to `false` and run `node dist/cli.js migrate` as a deploy step, after a backup.',
+          'Migrate the database when the server starts. With several instances set it to `false` and run `/ensydo-server migrate` as a deploy step, after a backup.',
       },
     ],
   },

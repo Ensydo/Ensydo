@@ -6,7 +6,7 @@
 #   dev/selfhost-smoke.sh <forge>/<owner>/ensydo:sha-<commit>
 #
 # Checks that the stack comes up healthy, the app answers /api/health with its database and serves
-# the web app, the admin CLI works and the docs' dump command (self-hosting, "Backups") writes a
+# the web app, the admin CLI (/ensydo-server <command>) works and the docs' dump command (self-hosting, "Backups") writes a
 # dump pg_restore can read and its attachments copy works. Runs in a temporary directory with its own compose project and no
 # published ports, so it touches neither this checkout's .env nor anything else on the host.
 set -eu
@@ -48,22 +48,26 @@ echo "--- starting the stack ($project)"
 compose up -d --no-build --quiet-pull --wait --wait-timeout 300
 
 echo "--- /api/health"
-compose exec -T app node -e '
-  fetch("http://127.0.0.1:8080/api/health").then((r) => r.json()).then((h) => {
-    console.log(JSON.stringify(h));
-    process.exit(h.ok && h.db ? 0 : 1);
-  }, (e) => { console.error(e); process.exit(1); });'
+# The app's image has no shell and no Node (distroless, the Rust server): its own health check,
+# then the answer itself from the database's container (Alpine's busybox wget), over the stack's
+# network.
+compose exec -T app /ensydo-server health
+health=$(compose exec -T db wget -qO- http://app:8080/api/health)
+echo "$health"
+echo "$health" | grep -q '"ok":true' && echo "$health" | grep -q '"db":true' || {
+  echo "/api/health isn't ok with its database"
+  exit 1
+}
 
 echo "--- the web app"
-compose exec -T app node -e '
-  fetch("http://127.0.0.1:8080/").then(async (r) => {
-    const html = await r.text();
-    console.log(r.status, html.length, "bytes");
-    process.exit(r.ok && /<html/i.test(html) ? 0 : 1);
-  }, (e) => { console.error(e); process.exit(1); });'
+compose exec -T db wget -qO- http://app:8080/ | grep -qi '<html' || {
+  echo "/ served no page"
+  exit 1
+}
+echo "page: ok"
 
 echo "--- admin CLI"
-compose exec -T app node dist/cli.js invite smoke@example.com | grep -q 'http' || {
+compose exec -T app /ensydo-server invite smoke@example.com | grep -q 'http' || {
   echo "invite printed no link"
   exit 1
 }

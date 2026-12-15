@@ -1,16 +1,17 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Builds the shim's WASM (crates/AGENTS.md, "The WASM shim"): ensydo-wasm for wasm32 in release,
 # then wasm-bindgen's JS glue into crates/target/shim-pkg/. wasm-bindgen-cli must be the version
 # Cargo.lock pins: `cargo install --locked wasm-bindgen-cli --version <it>`.
 # --app: for the web app (ENSYDO_CORE=rust), without the function names the shim's tests show in a
 # panic's stack (the name section, about 40% of the file).
-set -euo pipefail
-app=()
-[[ "${1:-}" == --app ]] && app=(--remove-name-section --remove-producers-section)
+# Plain sh: the app's image builds it on Alpine, which has no bash.
+set -eu
+app=
+[ "${1:-}" = --app ] && app='--remove-name-section --remove-producers-section'
 cd "$(dirname "$0")/../.."
 want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
 have=$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2 || true)
-if [[ "$have" != "$want" ]]; then
+if [ "$have" != "$want" ]; then
   echo "wasm-bindgen-cli $want is needed (found: ${have:-none}):" \
     "cargo install --locked wasm-bindgen-cli --version $want" >&2
   exit 1
@@ -20,4 +21,5 @@ target=wasm32-unknown-unknown
 dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
 # Not stripped: wasm-bindgen reads the target features from the build.
 CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm
-wasm-bindgen --target web "${app[@]}" --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"
+# shellcheck disable=SC2086 # $app is a list of flags on purpose
+wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"

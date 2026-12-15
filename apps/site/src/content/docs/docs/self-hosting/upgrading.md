@@ -30,5 +30,5 @@ Never change it afterwards: with another key the server refuses to start, and wi
 nobody can sign in any more.
 
 **Several app containers:** set `ENSYDO_MIGRATE_ON_START=false` and run
-`docker compose run --rm app node dist/cli.js migrate` as a deploy step. They also need
+`docker compose run --rm app /ensydo-server migrate` as a deploy step. They also need
 attachments in an S3 bucket.

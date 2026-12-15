@@ -222,8 +222,18 @@ describe('UNSEEN', () => {
     for (const check of ['e2e', 'visual', 'motion']) {
       expect(sees(check, '.github/workflows/release.yml'), check).toBe(false);
       expect(sees(check, 'dev/pr'), check).toBe(false);
-      expect(sees(check, 'crates/ensydo-wasm/shim/plugin.ts'), check).toBe(false);
       expect(sees(check, 'packages/core/src/rust-fixtures/payloads.ts'), check).toBe(false);
+      // The image holds the Rust server and the web on the Rust kernel (RTiwfx33), not the
+      // other crates, nor their tests.
+      expect(sees(check, 'crates/ensydo-wasm/shim/plugin.ts'), check).toBe(true);
+      expect(sees(check, 'crates/ensydo-kernel/src/x.rs'), check).toBe(true);
+      expect(sees(check, 'crates/Cargo.lock'), check).toBe(true);
+      expect(sees(check, 'crates/ensydo-core-uniffi/src/lib.rs'), check).toBe(false);
+      expect(sees(check, 'crates/ensydo-server/tests/x.rs'), check).toBe(false);
+      expect(sees(check, 'crates/docs/x.md'), check).toBe(false);
     }
+    expect(sees('e2e', 'crates/ensydo-server/src/x.rs')).toBe(true);
+    expect(sees('visual', 'crates/ensydo-server/src/x.rs')).toBe(true);
+    expect(sees('motion', 'crates/ensydo-server/src/x.rs')).toBe(false);
   });
 });

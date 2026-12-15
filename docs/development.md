@@ -156,12 +156,12 @@ Use the `pnpm` scripts, not `npx playwright test`.
 
 ### Against the Docker image
 
-`docker compose -f dev/compose.e2e.yaml run --build e2e` builds the image from the checkout and
+`docker compose -f dev/compose.e2e.yaml run --build e2e` builds the image (the Rust server, `Dockerfile`) from the checkout and
 runs the suite on it (`ENSYDO_IMAGE=<registry>/ensydo:sha-<commit>` tests CI's
 image instead; Playwright arguments after `e2e`, e.g. `pnpm exec playwright test auth.spec.ts`),
 then `docker compose -f dev/compose.e2e.yaml down -v`. Everything runs in containers on one
 network over plain HTTP, nothing bind-mounted (a CI runner's Docker may not see the checkout):
-the tests in `dev/e2e.Dockerfile`, emails in Mailpit (`mailTo` in `e2e/helpers.ts`), the admin CLI
+the tests in `dev/e2e.Dockerfile`, emails in Mailpit (`mailTo` in `e2e/helpers.ts`), the admin commands (`/ensydo-server <command>`)
 on the stack's database (`E2E_DATABASE_URL`). That's what CI and the release run.
 
 ## Motion check and screenshots
