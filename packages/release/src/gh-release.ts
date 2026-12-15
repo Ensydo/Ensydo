@@ -27,6 +27,9 @@
  *                              "latest" (`releases/latest/download/…`); after `tag`
  *   wear <sha> <tag> <build>   whether to build the watch app: build=, code= (wear.ts)
  *   extension <sha>            apps/extension's builds as the rolling pre-release `extension`
+ *   native <sha> <dir>         the native Android app's signed files in <dir> as the rolling
+ *                              pre-release `native` (never on the version release: servers offer
+ *                              phones its first APK, apps/server/src/releases.ts)
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
  *
  * Env: GITHUB_REPOSITORY (owner/repo), TOKEN (the job's token), GITHUB_SHA (the workflow's
@@ -35,7 +38,7 @@
  * holds back every commit that contains it), GITHUB_OUTPUT. DRY=1 logs every write instead.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bump } from './conventional.ts';
@@ -491,6 +494,60 @@ See [apps/extension](${gh.web}/tree/main/apps/extension).`;
   ctx.log(`Published ${v}: ${gh.web}/releases/tag/extension`);
 }
 
+/** The native Android app's files of one build: `ensydo-native-<version>-<commit7>` + the suffix. */
+const NATIVE_FILE = /^ensydo-native-(\d+(?:\.\d+)*)-([0-9a-f]{7})(\.apk|\.aab|-mapping\.txt\.gz)$/;
+
+/**
+ * The rolling pre-release `native`: the native Android app's APK, bundle and R8 mapping of the
+ * newest version, and only those (the files of an older version go). Never on the version release:
+ * servers offer phones the first .apk of `vX.Y.Z` (apps/server/src/releases.ts), which must stay
+ * the Capacitor app's. Deployed servers skip it: it is a pre-release and its tag is neither
+ * `vX.Y.Z` nor `android-N`.
+ */
+export async function nativeApp(ctx: GhCtx, sha: string, dir: string): Promise<void> {
+  const { gh } = ctx;
+  const found = readdirSync(dir)
+    .map((name) => ({ name, m: NATIVE_FILE.exec(name) }))
+    .filter((f): f is { name: string; m: RegExpExecArray } => f.m !== null);
+  if (!found.length) throw new Error(`no ensydo-native-<version>-<commit>.* file in ${dir}`);
+  const versions = new Set(found.map((f) => f.m[1]));
+  if (versions.size > 1) throw new Error(`files of several versions in ${dir}: ${[...versions]}`);
+  const v = found[0]!.m[1]!;
+  const old = await gh.release('native');
+  if (old) {
+    const oldVersion = old.name.replace(/^Native Android app /, '');
+    if (oldVersion !== v && newer(oldVersion, v))
+      return ctx.log(`The published native app (${oldVersion}) is newer than ${v}, keeping it`);
+  }
+  const body = `Native Android app ${v}, built from ${sha.slice(0, 7)} for https://app.ensydo.com.
+
+A preview next to the Capacitor app, not its update: it has its own application ID (com.ensydo.nativeapp) and installs beside it. ensydo-native-${v}-${sha.slice(0, 7)}.apk is signed with the app's key; the .aab is the Play bundle, the -mapping.txt.gz reads its crash traces (R8).
+
+It is a pre-release of its own because servers offer phones the first APK of a version release: the Capacitor app's. See [apps/android/native](${gh.web}/tree/main/apps/android/native).`;
+  const fields = { name: `Native Android app ${v}`, body, prerelease: true, make_latest: 'false' };
+  if (old) await gh.write('PATCH', `/releases/${old.id}`, fields);
+  else
+    await gh.write('POST', '/releases', {
+      ...fields,
+      tag_name: 'native',
+      target_commitish: sha,
+    });
+  const names = new Set(found.map((f) => f.name));
+  await attach(
+    ctx,
+    'native',
+    found.map((f) => join(dir, f.name)),
+  );
+  // The older version's files go once the new ones are there.
+  const now = await gh.release('native');
+  for (const a of now?.assets ?? [])
+    if (!names.has(a.name) && /^(?:next\.)?ensydo-native-/.test(a.name)) {
+      await gh.deleteAsset(a.id);
+      ctx.log(`removed ${a.name} from native`);
+    }
+  ctx.log(`Published ${v}: ${gh.web}/releases/tag/native`);
+}
+
 export async function wearStep(ctx: GhCtx, sha: string, tagName: string, build: number) {
   const exists = wear.hasModule(ctx.git, sha);
   const d = wear.decide({
@@ -571,6 +628,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
       return 0;
     case 'extension':
       await extension(ctxOf(env), a[0]!);
+      return 0;
+    case 'native':
+      await nativeApp(ctxOf(env), a[0]!, a[1]!);
       return 0;
     case 'play-upload': {
       const c = ctxOf(env);
