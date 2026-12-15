@@ -24,8 +24,9 @@ on:
       - 'packages/core/src/**'
       # ensydo-server compiles the server's migrations in.
       - 'apps/server/migrations/**'
-      # `ensydo data-check` runs the kernel (job `cli-kernel`).
+      # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
+      - 'packages/client/**'
   pull_request:
     branches:
       - main
@@ -37,8 +38,9 @@ on:
       - 'packages/core/src/**'
       # ensydo-server compiles the server's migrations in.
       - 'apps/server/migrations/**'
-      # `ensydo data-check` runs the kernel (job `cli-kernel`).
+      # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
+      - 'packages/client/**'
   workflow_dispatch:
 
 defaults:
@@ -163,8 +165,9 @@ jobs:
           RUSTFLAGS: ''
         run: dev/guardrails.sh
 
-  # `ensydo data-check` (apps/cli, Rust phase 3's data gate) with the real kernel: the CLI's build
-  # of it (dev/cli-kernel.sh) reads a seeded account as TS does, legacy shapes included.
+  # The CLI on the Rust kernel (apps/cli, wiHwodtg): its tests and its build run on the shim's
+  # stand-ins, and `ensydo data-check` (the data gate) compares the kernel (dev/cli-kernel.sh) to
+  # the TS core on a seeded account, legacy shapes included.
   cli-kernel:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -216,12 +219,22 @@ jobs:
           ENSYDO_KERNEL_TEST: required
         run: pnpm exec vitest run src/data-check.test.ts
 
-      - name: The CLI's build embeds it
+      - name: The CLI's tests on the kernel
+        working-directory: apps/cli
+        env:
+          ENSYDO_CORE: rust
+          ENSYDO_KERNEL_TEST: required
+        run: pnpm exec vitest run
+
+      - name: The CLI's build runs on it
         working-directory: apps/cli
         env:
           ENSYDO_CLI_KERNEL: required
         run: |
           pnpm build
+          out=$(ENSYDO_CORE_REPORT=1 XDG_CONFIG_HOME=$(mktemp -d) node dist/ensydo.mjs whoami 2>&1 || true)
+          echo "$out"
+          grep -q 'ensydo core: rust' <<<"$out"
           # data-check unpacks the kernel before it reads the login: "Not logged in" means it loaded.
           out=$(XDG_CONFIG_HOME=$(mktemp -d) node dist/ensydo.mjs data-check 2>&1 || true)
           echo "$out"

@@ -289,6 +289,25 @@ describe('ensydo data-check', () => {
     ]);
   });
 
+  it("takes the master key baseline from the device's copy, not from the caller's key", async () => {
+    // On the Rust build the session's unlock (what `masterKey` is) comes from the kernel itself:
+    // a kernel that opens the copy to another key must not pass because the caller passed it too.
+    const other = await generateKey();
+    const kernel: Kernel = { ...asTs, unlockOnDevice: async () => other };
+    const report = await dataCheck({
+      transport: seeded.server.transport(),
+      storage: new MemoryStorage(),
+      userId: seeded.userId,
+      masterKey: other,
+      kernel,
+      shares: async () => [],
+      device: seeded.device,
+    });
+    expect(report.failures).toEqual([
+      { kind: 'master key', id: 'device copy', why: 'the kernel opened it to another key' },
+    ]);
+  });
+
   it('counts a share both refuse the same way as the same', async () => {
     const garbled = { ...seeded.shares[0]!, sealed: 'bm90IHNlYWxlZA' };
     const report = await dataCheck({

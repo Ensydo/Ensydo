@@ -36,6 +36,8 @@
       // The Rust shim's runner (crates/ensydo-wasm/shim, run by rust.yml and by hand), and
       // crates/dev/core-bench.mjs, the core's timings, run by hand.
       "entry": ["dev/*.ts", "crates/ensydo-wasm/shim/*.ts", "crates/dev/*.mjs"],
+      // shim/esbuild.ts (the CLI's build, apps/cli) types its plugin with the CLI's esbuild.
+      "ignoreDependencies": ["esbuild"],
     },
     "apps/android": {
       "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts", "startspike/*.mjs"],

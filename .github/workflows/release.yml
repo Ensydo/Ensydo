@@ -698,14 +698,25 @@ jobs:
           cargo install --locked wasm-bindgen-cli --version "$want"
           dev/cli-kernel.sh
 
+      - name: Test on the kernel
+        env:
+          ENSYDO_CORE: rust
+          ENSYDO_KERNEL_TEST: required
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/cli test
+
       - name: Build
         env:
           ENSYDO_CLI_KERNEL: required
         run: |
-          corepack enable
-          pnpm install --frozen-lockfile
           pnpm --filter @ensydo/cli build
           node apps/cli/dist/ensydo.mjs help >/dev/null
+          # The bundle runs on the Rust kernel (rust-core.ts reports it when asked).
+          out=$(ENSYDO_CORE_REPORT=1 XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs whoami 2>&1 || true)
+          echo "$out"
+          grep -q 'ensydo core: rust' <<<"$out"
           # data-check unpacks the kernel before it reads the login: "Not logged in" means it loaded.
           out=$(XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs data-check 2>&1 || true)
           echo "$out"
