@@ -60,7 +60,8 @@ echo "$health" | grep -q '"ok":true' && echo "$health" | grep -q '"db":true' || 
 }
 
 echo "--- the web app"
-compose exec -T db wget -qO- http://app:8080/ | grep -qi '<html' || {
+# As APP_URL's host: the server serves the page only to the host it's at, as a browser asks.
+compose exec -T db wget -qO- --header 'Host: localhost:8080' http://app:8080/ | grep -qi '<html' || {
   echo "/ served no page"
   exit 1
 }
