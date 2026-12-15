@@ -41,6 +41,16 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   each route's gate from `fixtures/route-policies.json`. Its tests need Postgres:
   `TEST_DATABASE_URL=postgres://…/<db> cargo test -p ensydo-server` (each test makes its own
   database; without the variable they're skipped).
+- `ensydo-sync-e2e/`: tests only (IGMn60S7): the native stack (the core answered by
+  `ensydo-store-sqlite`, what Android runs) syncing against the real `ensydo-server` on a fresh
+  Postgres database, over HTTP. `tests/common/` is the harness (the server on 127.0.0.1, which a
+  test can crash and start again; people signed up and devices logged in through the API with the
+  kernel's login keys and key blob; each device a core with its own SQLite file, which can go
+  offline, restart, or lose a push's answer), `tests/scenarios.rs` the scenarios and
+  `tests/convergence.rs` the seeded random convergence test (its header says how to run more
+  seeds and replay one; nightly.yml's `core-sync` runs many). Needs `TEST_DATABASE_URL`, as the
+  server's tests. Sharing, files and account flows beyond login aren't in the core yet, so not
+  here either.
 - `docs/`: the Rust core's design records (`adr-NNN-*.md`) and the core's pattern (`core-pattern.md`).
 - `dev/wasm-size.sh` and `wasm-budget.txt`: the WASM size budget. `dev/guardrails.sh`: shows
   every guardrail firing.

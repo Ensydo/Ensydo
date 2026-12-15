@@ -61,8 +61,9 @@ skip = [
 deny = [
   # wasm-bindgen-futures names tokio only for emscripten under an unstable cfg: never built.
   # The server (ensydo-server) is the one crate that serves: its runtime and HTTP stack are allowed
-  # under it, through these crates only (crates/docs/adr-002-server-crates.md).
-  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime", "lettre", "hyper-rustls", "tokio-rustls"] },
+  # under it, through these crates only (crates/docs/adr-002-server-crates.md). ensydo-sync-e2e
+  # is tests only (no code of its own ships): it runs that server and talks HTTP to it.
+  { crate = "tokio", wrappers = ["wasm-bindgen-futures", "ensydo-server", "ensydo-sync-e2e", "axum", "hyper", "hyper-util", "tower", "tokio-postgres", "tokio-util", "deadpool", "deadpool-postgres", "deadpool-runtime", "lettre", "hyper-rustls", "tokio-rustls"] },
   { crate = "async-std", wrappers = [] },
   { crate = "smol", wrappers = [] },
   { crate = "mio", wrappers = ["tokio"] },
@@ -82,7 +83,7 @@ deny = [
   { crate = "rustls-webpki", wrappers = ["rustls"] },
   { crate = "tokio-rustls", wrappers = ["hyper-rustls"] },
   { crate = "hyper-rustls", wrappers = ["ensydo-server"] },
-  { crate = "hyper-util", wrappers = ["ensydo-server", "axum", "hyper-rustls"] },
+  { crate = "hyper-util", wrappers = ["ensydo-server", "ensydo-sync-e2e", "axum", "hyper-rustls"] },
   { crate = "sodiumoxide", wrappers = [] },
   { crate = "libsodium-sys", wrappers = [] },
 ]

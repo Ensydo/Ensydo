@@ -14,6 +14,11 @@ name: Nightly
 # sync-sim: the sync simulation (packages/core/src/sync/simulation.test.ts, w8xUO174) with many
 # random seeds: CI runs only its fixed SEEDS. A red run names its seed: replay it with
 # `SYNC_SIM_SEED=<seed>` (and `SYNC_SIM_SKEW=5` for the second step), see the test's header.
+# core-sync: the native core (crates/ensydo-sync-e2e, IGMn60S7) against the Rust server on
+# Postgres, its random convergence test with many seeds from a fresh base each night: rust.yml
+# runs only seeds 1 to 4. A red run names its seed: replay it with
+# `ENSYDO_E2E_SEED=<seed> ENSYDO_E2E_STEPS=500 cargo test -p ensydo-sync-e2e --test convergence`
+# (TEST_DATABASE_URL set), see the test's header.
 permissions:
   contents: read
 
@@ -116,6 +121,48 @@ jobs:
           SYNC_SIM_RUNS: '500'
           SYNC_SIM_SKEW: '5'
         run: pnpm --filter @ensydo/core exec vitest run src/sync/simulation.test.ts
+
+  core-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ensydo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
+    defaults:
+      run:
+        working-directory: crates
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        timeout-minutes: 10
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: 150 seeds of 500 steps
+        timeout-minutes: 45
+        env:
+          ENSYDO_E2E_SEEDS: '150'
+          ENSYDO_E2E_STEPS: '500'
+        run: |
+          ENSYDO_E2E_SEED_BASE=$(date +%s)
+          export ENSYDO_E2E_SEED_BASE
+          echo "seeds from $ENSYDO_E2E_SEED_BASE"
+          cargo test --locked -p ensydo-sync-e2e --test convergence
 
   # The Flatpak bundle (apps/desktop/flatpak): built from this commit, installed over the newest
   # release's bundle in GNOME's and KDE's runtimes (test.sh), and Flathub's linter. Without a

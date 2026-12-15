@@ -1,0 +1,781 @@
+//! The harness: a real `ensydo-server` on a fresh Postgres database, listening on 127.0.0.1, and
+//! devices, each a [`Core`] whose storage requests a [`SqliteStore`] file answers and whose
+//! server requests go out over HTTP with the device's session token, as the Android shell's do.
+//!
+//! The core is `!Send`, so devices live on the test's thread and block on the server's runtime
+//! for each request; the server runs on that runtime's worker threads.
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test helpers: a panic fails the test"
+)]
+#![expect(dead_code, reason = "each test binary uses a part of the harness")]
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp};
+use ensydo_kernel::account::{
+    AccountApi, AccountError, LoginWrapKeys, SharesResponse, open_password_keys,
+};
+use ensydo_kernel::keys::{LOGIN_KDF, checked_login_params, derive_login_keys};
+use ensydo_kernel::local_crypto::LocalKey;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::random::Random;
+use ensydo_kernel::sync::engine::{EngineError, RecordRef};
+use ensydo_kernel::sync::shell::ShellError;
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_server::auth::new_token;
+use ensydo_server::config::{Env, load_config};
+use ensydo_server::email_codes::{CodePurpose, create_email_code};
+use ensydo_server::http::AppState;
+use ensydo_server::mail::MailSender;
+use ensydo_server::{db, routes};
+use ensydo_types::keys::{KeyBlob, KeysResponse};
+use http_body_util::{BodyExt, Full};
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+use serde_json::{Value, json};
+use tokio::runtime::Runtime;
+use tokio::task::JoinHandle;
+use zeroize::Zeroizing;
+
+const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+/// Where the clock starts (the devices share one simulated clock, [`Clock`]).
+pub const T0: i64 = 1_765_000_000_000;
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read where their database is"
+)]
+fn admin_url() -> Option<String> {
+    std::env::var("TEST_DATABASE_URL").ok()
+}
+
+/// The OS's randomness, for keys, seeds and the store's nonces.
+pub struct OsRandom;
+
+impl Random for OsRandom {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test plays the shell, which hands the core its randomness"
+    )]
+    fn fill(&mut self, dest: &mut [u8]) {
+        getrandom::fill(dest).unwrap();
+    }
+}
+
+pub fn random32() -> [u8; 32] {
+    OsRandom.array()
+}
+
+/// Eight random characters, lower-cased, for names that mustn't clash between runs.
+fn short_token() -> String {
+    new_token()
+        .chars()
+        .take(8)
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// One simulated clock for every device of a test: each read moves it on a millisecond, so HLC
+/// stamps of different calls differ, as on real devices.
+#[derive(Clone, Default)]
+pub struct Clock(Rc<RefCell<i64>>);
+
+impl Clock {
+    pub fn new() -> Self {
+        Self(Rc::new(RefCell::new(T0)))
+    }
+    pub fn tick(&self) -> i64 {
+        let mut t = self.0.borrow_mut();
+        *t += 1;
+        *t
+    }
+    pub fn advance(&self, ms: i64) {
+        *self.0.borrow_mut() += ms;
+    }
+}
+
+/// The server: its runtime, its database and the task that serves.
+pub struct Server {
+    pub rt: Runtime,
+    admin: String,
+    db_name: String,
+    db_url: String,
+    addr: SocketAddr,
+    serving: Option<JoinHandle<()>>,
+    state: Option<Arc<AppState>>,
+    client: Client<HttpConnector, Full<std::io::Cursor<Vec<u8>>>>,
+}
+
+impl Server {
+    /// A server on a fresh database, or `None` without `TEST_DATABASE_URL`.
+    pub fn start() -> Option<Self> {
+        let admin = admin_url()?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let db_name = format!(
+            "ensydo_e2e_{}",
+            new_token().to_lowercase().replace(['-', '_'], "")
+        );
+        let db_url = match admin.rsplit_once('/') {
+            Some((base, _)) => format!("{base}/{db_name}"),
+            None => panic!("TEST_DATABASE_URL has no database"),
+        };
+        rt.block_on(async {
+            admin_exec(&admin, &format!("create database {db_name}")).await;
+            let pool = db::connect(&db_url).unwrap();
+            db::migrate(&mut pool.get().await.unwrap()).await.unwrap();
+        });
+        let mut connector = HttpConnector::new();
+        connector.set_nodelay(true);
+        // No pooled connections: a restarted server must not be reached through an old one.
+        let client = {
+            let _guard = rt.enter();
+            Client::builder(TokioExecutor::new())
+                .pool_max_idle_per_host(0)
+                .build(connector)
+        };
+        let mut server = Self {
+            rt,
+            admin,
+            db_name,
+            db_url,
+            addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+            serving: None,
+            state: None,
+            client,
+        };
+        server.up();
+        Some(server)
+    }
+
+    /// Starts serving: a new app state (pool, caches) on the same database and address.
+    pub fn up(&mut self) {
+        assert!(self.serving.is_none(), "the server is up already");
+        let env: Env = [
+            ("DATABASE_URL", self.db_url.as_str()),
+            ("ENSYDO_APP_URL", "http://app.test"),
+            ("ENSYDO_DATA_KEY", DATA_KEY),
+            ("ENSYDO_SMTP_HOST", "localhost"),
+            ("ENSYDO_SMTP_SECURITY", "off"),
+            ("ENSYDO_SMTP_FROM", "ensydo@app.test"),
+            ("ENSYDO_EMAILS_VERIFIED", "false"),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+        let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+        let (state, app) = {
+            let _guard = self.rt.enter();
+            let pool = db::connect(&self.db_url).unwrap();
+            let mut state = AppState::new(config, pool, "test".into(), 7).unwrap();
+            let (sender, _outbox) = MailSender::capture().unwrap();
+            state.mail = Some(sender);
+            let state = Arc::new(state);
+            let app = routes::api(Arc::clone(&state)).unwrap().into_router();
+            (state, app)
+        };
+        let listener = self
+            .rt
+            .block_on(tokio::net::TcpListener::bind(self.addr))
+            .unwrap();
+        self.addr = listener.local_addr().unwrap();
+        self.serving = Some(self.rt.spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        }));
+        self.state = Some(state);
+    }
+
+    /// Stops serving (a crash: no draining); requests fail until [`Server::up`].
+    pub fn down(&mut self) {
+        if let Some(task) = self.serving.take() {
+            task.abort();
+            let _ = self.rt.block_on(task);
+        }
+        self.state = None;
+    }
+
+    /// Whether it serves.
+    pub fn is_up(&self) -> bool {
+        self.serving.is_some()
+    }
+
+    /// A crash and a start on the same database.
+    pub fn restart(&mut self) {
+        self.down();
+        self.up();
+    }
+
+    /// Sends a request; `Err` when nothing came back.
+    pub fn send(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(String, String)],
+        body: Vec<u8>,
+    ) -> Result<(u16, Vec<u8>), String> {
+        self.rt
+            .block_on(self.send_async(method, path, headers, body))
+    }
+
+    async fn send_async(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(String, String)],
+        body: Vec<u8>,
+    ) -> Result<(u16, Vec<u8>), String> {
+        let mut req = http::Request::builder()
+            .method(method)
+            .uri(format!("http://{}{path}", self.addr))
+            .header("host", "app.test")
+            .header("x-forwarded-for", "198.18.0.1");
+        for (k, v) in headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        let req = req.body(Full::new(std::io::Cursor::new(body))).unwrap();
+        let res = self.client.request(req).await.map_err(|e| e.to_string())?;
+        let status = res.status().as_u16();
+        let body = res
+            .into_body()
+            .collect()
+            .await
+            .map_err(|e| e.to_string())?
+            .to_bytes()
+            .to_vec();
+        Ok((status, body))
+    }
+
+    /// A JSON call; panics when nothing came back.
+    pub fn json(&self, method: &str, path: &str, token: Option<&str>, body: Value) -> (u16, Value) {
+        self.rt.block_on(self.json_async(method, path, token, body))
+    }
+
+    async fn json_async(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Value,
+    ) -> (u16, Value) {
+        let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+        if let Some(token) = token {
+            headers.push(("authorization".into(), format!("Bearer {token}")));
+        }
+        let body = if body.is_null() {
+            Vec::new()
+        } else {
+            serde_json::to_vec(&body).unwrap()
+        };
+        let (status, body) = self.send_async(method, path, &headers, body).await.unwrap();
+        let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        (status, value)
+    }
+
+    /// Runs `sql` on the test's database and returns the first column of each row as i64.
+    pub fn count(&self, sql: &str) -> i64 {
+        let url = self.db_url.clone();
+        let sql = sql.to_owned();
+        self.rt.block_on(async move {
+            let (client, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+                .await
+                .unwrap();
+            tokio::spawn(conn);
+            let row = client.query_one(&sql, &[]).await.unwrap();
+            row.get::<_, i64>(0)
+        })
+    }
+
+    /// Signs `name` up through the API (the mailed code made the way the server makes it), with
+    /// login keys derived as a client derives them.
+    pub fn sign_up(&self, name: &str) -> Account {
+        let email = format!("{name}-{}@example.test", short_token()).to_lowercase();
+        let password = format!("password of {name}");
+        let code = {
+            let state = self.state.as_ref().expect("the server is down");
+            let state = Arc::clone(state);
+            let email = email.clone();
+            self.rt.block_on(async move {
+                let db = state.pool.get().await.unwrap();
+                create_email_code(&**db, &state.data_key, CodePurpose::Signup, &email, None)
+                    .await
+                    .unwrap()
+            })
+        };
+        let keys = derive_login_keys(&email, &password, &LOGIN_KDF).unwrap();
+        let (status, answer) = self.json(
+            "POST",
+            "/api/auth/password/signup",
+            None,
+            json!({ "email": email, "password": keys.auth_key, "code": code, "app": true,
+                    "kdf": LOGIN_KDF }),
+        );
+        assert_eq!(status, 200, "signup: {answer}");
+        let token = answer["token"].as_str().unwrap().to_owned();
+        let (status, me) = self.json("GET", "/api/me", Some(&token), Value::Null);
+        assert_eq!(status, 200, "me: {me}");
+        Account {
+            email,
+            password,
+            user_id: me["id"].as_str().unwrap().to_owned(),
+            first_token: RefCell::new(Some(token)),
+        }
+    }
+
+    /// Logs `account` in as a client does: its login parameters, the keys derived from them, the
+    /// token, and the master key opened from the key blob (or the blob set up on first use).
+    pub fn log_in(&self, account: &Account) -> (String, Zeroizing<[u8; 32]>) {
+        let (status, params) = self.json(
+            "POST",
+            "/api/auth/password/params",
+            None,
+            json!({ "email": account.email }),
+        );
+        assert_eq!(status, 200, "params: {params}");
+        let params = checked_login_params(&params).expect("login params");
+        let keys = derive_login_keys(&account.email, &account.password, &params.kdf).unwrap();
+        let token = match account.first_token.borrow_mut().take() {
+            Some(token) => token,
+            None => {
+                let (status, answer) = self.json(
+                    "POST",
+                    "/api/auth/password/login",
+                    None,
+                    json!({ "email": account.email, "password": keys.auth_key, "app": true }),
+                );
+                assert_eq!(status, 200, "login: {answer}");
+                answer["token"].as_str().unwrap().to_owned()
+            }
+        };
+        let api = Api {
+            server: self,
+            token: token.clone(),
+        };
+        let opened = self
+            .rt
+            .block_on(open_password_keys(
+                &mut OsRandom,
+                &api,
+                &LoginWrapKeys {
+                    wrap_key: keys.wrap_key.as_slice(),
+                    kdf: &params.kdf,
+                    old_wrap_key: None,
+                },
+            ))
+            .map_err(|e: AccountError| e.to_string())
+            .unwrap();
+        let mut master = Zeroizing::new([0u8; 32]);
+        master.copy_from_slice(&opened.master_key);
+        (token, master)
+    }
+
+    /// The account's auth key, as a client sends it in place of the password.
+    pub fn auth_key(account: &Account) -> String {
+        derive_login_keys(&account.email, &account.password, &LOGIN_KDF)
+            .unwrap()
+            .auth_key
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.down();
+        let (admin, name) = (self.admin.clone(), self.db_name.clone());
+        self.rt.block_on(admin_exec(
+            &admin,
+            &format!("drop database if exists {name} with (force)"),
+        ));
+    }
+}
+
+async fn admin_exec(admin: &str, sql: &str) {
+    let (client, conn) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    client.batch_execute(sql).await.unwrap();
+}
+
+/// A signed-up person.
+pub struct Account {
+    pub email: String,
+    pub password: String,
+    pub user_id: String,
+    /// The sign-up's session, taken by the first device that logs in.
+    first_token: RefCell<Option<String>>,
+}
+
+/// The key API (`AccountApi`) over HTTP, for `open_password_keys`.
+struct Api<'a> {
+    server: &'a Server,
+    token: String,
+}
+
+fn api_error(what: &str, status: u16, body: &Value) -> EngineError {
+    EngineError::Shell(ShellError(format!("{what}: {status} {body}")))
+}
+
+impl AccountApi for Api<'_> {
+    async fn get_keys(&self) -> Result<Option<KeysResponse>, EngineError> {
+        let (status, body) = self
+            .server
+            .json_async("GET", "/api/keys", Some(&self.token), Value::Null)
+            .await;
+        match status {
+            404 => Ok(None),
+            200 => Ok(Some(serde_json::from_value(body).unwrap())),
+            _ => Err(api_error("get keys", status, &body)),
+        }
+    }
+    async fn put_keys(&self, blob: &KeyBlob, rev: u64) -> Result<Option<u64>, EngineError> {
+        let (status, body) = self
+            .server
+            .json_async(
+                "PUT",
+                "/api/keys",
+                Some(&self.token),
+                json!({ "blob": blob, "rev": rev }),
+            )
+            .await;
+        match status {
+            409 => Ok(None),
+            200 => Ok(body["rev"].as_u64()),
+            _ => Err(api_error("put keys", status, &body)),
+        }
+    }
+    async fn get_session_key(&self) -> Result<Option<String>, EngineError> {
+        Ok(None)
+    }
+    async fn put_session_key(&self, _key: &str) -> Result<(), EngineError> {
+        Ok(())
+    }
+    async fn put_identity(&self, _public: &str, _kem: &str) -> Result<(), EngineError> {
+        Ok(())
+    }
+    async fn get_shares(&self) -> Result<SharesResponse, EngineError> {
+        Err(EngineError::Shell(ShellError("not in this harness".into())))
+    }
+    async fn accept_share(&self, _id: &str) -> Result<bool, EngineError> {
+        Ok(false)
+    }
+    async fn decline_share(&self, _id: &str) -> Result<(), EngineError> {
+        Ok(())
+    }
+    fn warn(&self, _message: &str) {}
+}
+
+/// What a device does to the next server request it sends (the fault the test wants).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// The request reaches the server, but its answer is lost (the core hears `Failed`).
+    LoseAnswer,
+    /// The server goes down just before the request.
+    Crash,
+}
+
+/// A device: a core, its store's file and its session.
+pub struct Device {
+    pub name: String,
+    pub core: Core,
+    pub store: ensydo_store_sqlite::SqliteStore,
+    path: PathBuf,
+    key: String,
+    pub token: String,
+    master: Zeroizing<[u8; 32]>,
+    pub user_id: String,
+    pub clock: Clock,
+    /// Answers every server request `Failed`, as with no network.
+    pub offline: bool,
+    /// Faults for upcoming server requests whose path ends with the first string.
+    pub faults: Vec<(String, Fault)>,
+    /// The calls that finished, with their errors.
+    pub done: Vec<(Call, Option<String>)>,
+    /// The warnings the engine told.
+    pub warnings: Vec<String>,
+    /// The server requests sent, as (path, status or 0 when none came back).
+    pub sent: Vec<(String, u16)>,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "each device's store is a file in a directory of its own"
+)]
+fn store_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "ensydo-sync-e2e-{}-{name}-{}",
+        std::process::id(),
+        short_token()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+impl Device {
+    /// A new device of `account`: logs in, opens a fresh store and the core's sync engine.
+    pub fn sign_in(server: &mut Server, account: &Account, name: &str, clock: &Clock) -> Self {
+        let (token, master) = server.log_in(account);
+        let path = store_dir(name).join("store.db");
+        let key = LocalKey::new_stored(&mut OsRandom).to_string();
+        let store = Self::open_store(&path, &key);
+        let mut d = Self {
+            name: name.to_owned(),
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(random32()),
+                master_key: Some(master.clone()),
+            }),
+            store,
+            path,
+            key,
+            token,
+            master,
+            user_id: account.user_id.clone(),
+            clock: clock.clone(),
+            offline: false,
+            faults: Vec::new(),
+            done: Vec::new(),
+            warnings: Vec::new(),
+            sent: Vec::new(),
+        };
+        d.open(server);
+        d
+    }
+
+    fn open_store(path: &std::path::Path, key: &str) -> ensydo_store_sqlite::SqliteStore {
+        ensydo_store_sqlite::SqliteStore::open(
+            path.to_str().unwrap(),
+            LocalKey::from_stored(key).unwrap(),
+            &Zeroizing::new(random32()),
+        )
+        .unwrap()
+    }
+
+    fn open(&mut self, server: &mut Server) {
+        let now = self.clock.tick();
+        let user_id = self.user_id.clone();
+        let error = self.call(
+            server,
+            SyncEvent::Open {
+                now,
+                user_id,
+                before_merge: false,
+            },
+        );
+        assert_eq!(error, None, "{}: open", self.name);
+    }
+
+    /// The app restarted: a new core over the same store file (and session).
+    pub fn restart(&mut self, server: &mut Server) {
+        self.store = Self::open_store(&self.path, &self.key);
+        self.core = Core::with_secrets(Secrets {
+            seed: Zeroizing::new(random32()),
+            master_key: Some(self.master.clone()),
+        });
+        self.open(server);
+    }
+
+    /// Sends `event` and answers everything it leads to until nothing is open; returns the
+    /// error of the call it started.
+    pub fn call(&mut self, server: &mut Server, event: SyncEvent) -> Option<String> {
+        let before = self.done.len();
+        let mut open: Vec<Request> = Vec::new();
+        let first = self.core.update(Event::Sync(event));
+        self.take(first, &mut open);
+        // In the order asked: the engine's own steps queue behind each other.
+        while !open.is_empty() {
+            let r = open.remove(0);
+            let Some(id) = r.id else {
+                panic!("{}: a request without an id", self.name)
+            };
+            let answer = match r.effect {
+                Effect::Storage(op) => self.store.answer(op),
+                Effect::Server(op) => self.serve(server, op),
+                Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
+                other => panic!("not a request: {other:?}"),
+            };
+            let next = self.core.resolve(id, answer).unwrap();
+            self.take(next, &mut open);
+        }
+        let finished = &self.done[before..];
+        assert_eq!(finished.len(), 1, "{}: {finished:?}", self.name);
+        finished[0].1.clone()
+    }
+
+    fn take(&mut self, requests: Vec<Request>, open: &mut Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => open.push(r),
+                (None, Effect::Sync(SyncOp::Done { call, error })) => {
+                    self.done.push((call.clone(), error.clone()));
+                }
+                (None, Effect::Sync(SyncOp::Warn { message })) => {
+                    self.warnings.push(message.clone());
+                }
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn serve(&mut self, server: &mut Server, op: ServerOp) -> Answer {
+        let ServerOp::Fetch {
+            method,
+            path,
+            mut headers,
+            body,
+        } = op;
+        if self.offline {
+            self.sent.push((path, 0));
+            return Answer::Failed {
+                message: "offline".into(),
+            };
+        }
+        let fault = self
+            .faults
+            .iter()
+            .position(|(p, _)| path.ends_with(p.as_str()))
+            .map(|i| self.faults.remove(i).1);
+        if fault == Some(Fault::Crash) {
+            server.down();
+        }
+        headers.push(("authorization".into(), format!("Bearer {}", self.token)));
+        let sent = server.send(method.as_str(), &format!("/api{path}"), &headers, body);
+        match (sent, fault) {
+            (Ok((status, _)), Some(Fault::LoseAnswer)) => {
+                self.sent.push((path, status));
+                Answer::Failed {
+                    message: "the connection dropped".into(),
+                }
+            }
+            (Ok((status, body)), _) => {
+                self.sent.push((path, status));
+                Answer::Response { status, body }
+            }
+            (Err(message), _) => {
+                self.sent.push((path, 0));
+                Answer::Failed { message }
+            }
+        }
+    }
+
+    /// Writes `fields` into task `id` (a new task if there's none).
+    pub fn write(&mut self, server: &mut Server, id: &str, fields: Value) -> Option<String> {
+        let Value::Object(fields) = fields else {
+            panic!("fields must be an object")
+        };
+        let now = self.clock.tick();
+        let record = RecordRef {
+            space_id: self.user_id.clone(),
+            id: id.to_owned(),
+            key_id: "master".into(),
+        };
+        self.call(
+            server,
+            SyncEvent::Write {
+                now,
+                record,
+                fields: fields as Obj,
+            },
+        )
+    }
+
+    /// Adds task `id` as the apps do: a title and an order.
+    pub fn add(&mut self, server: &mut Server, id: &str, title: &str) -> Option<String> {
+        self.write(server, id, json!({ "title": title, "order": "a0" }))
+    }
+
+    /// One sync (push and pull); its error.
+    pub fn sync(&mut self, server: &mut Server) -> Option<String> {
+        let now = self.clock.tick();
+        self.call(server, SyncEvent::Sync { now })
+    }
+
+    /// Syncs, panicking on an error.
+    pub fn synced(&mut self, server: &mut Server) {
+        if let Some(e) = self.sync(server) {
+            panic!("{}: sync failed: {e}", self.name);
+        }
+    }
+
+    /// Every record stored, by id.
+    pub fn records(&self) -> BTreeMap<String, LocalRecord> {
+        self.store
+            .all()
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.id.clone(), r))
+            .collect()
+    }
+
+    /// What each task holds (the payload, stamps included), by id.
+    pub fn payloads(&self) -> BTreeMap<String, Value> {
+        self.records()
+            .into_iter()
+            .filter_map(|(id, r)| r.payload.map(|p| (id, Value::Object(p))))
+            .collect()
+    }
+
+    /// A field of a task, without its stamp.
+    pub fn field(&self, id: &str, name: &str) -> Option<Value> {
+        let r = self.store.get(id).unwrap()?;
+        r.payload?.get("fields")?.get(name).cloned()
+    }
+
+    /// Records not pushed yet.
+    pub fn dirty(&self) -> usize {
+        self.store.dirty().unwrap().len()
+    }
+}
+
+/// Task `n`'s id: a UUID, as the server takes (deterministic, so seeded runs repeat).
+pub fn task(n: u64) -> String {
+    format!("00000000-0000-4000-8000-{n:012x}")
+}
+
+/// Every device holds the same tasks, nothing left to push and nothing it couldn't open, and
+/// none of their engines warned.
+pub fn assert_converged(devices: &[&Device]) {
+    let Some((first, rest)) = devices.split_first() else {
+        return;
+    };
+    for d in devices {
+        assert_eq!(d.dirty(), 0, "{}: changes left to push", d.name);
+        let unopened: Vec<_> = d
+            .records()
+            .into_values()
+            .filter(|r| r.payload.is_none() || r.pending.is_some())
+            .map(|r| r.id)
+            .collect();
+        assert!(unopened.is_empty(), "{}: not opened: {unopened:?}", d.name);
+    }
+    for d in devices {
+        assert!(d.warnings.is_empty(), "{} warned: {:?}", d.name, d.warnings);
+    }
+    let want = first.payloads();
+    for d in rest {
+        assert!(
+            d.payloads() == want,
+            "{} and {} differ:\n{:#?}\n{:#?}",
+            first.name,
+            d.name,
+            want,
+            d.payloads()
+        );
+    }
+}
