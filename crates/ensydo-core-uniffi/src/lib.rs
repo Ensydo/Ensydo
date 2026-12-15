@@ -13,6 +13,9 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
 use zeroize::Zeroizing;
 
+mod storage_key;
+pub use storage_key::{KeyError, new_storage_key};
+
 uniffi::setup_scaffolding!();
 
 /// A refused call, as a Kotlin exception with a subclass per case, so a shell can follow the
