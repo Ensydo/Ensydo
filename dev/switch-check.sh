@@ -70,6 +70,7 @@ docker exec "$app" node dist/cli.js invite switch@example.com | grep -q http || 
   echo "the TS CLI's invite failed"
   exit 1
 }
+first=$(psql 'select id from invitations')
 docker stop "$app" >/dev/null
 
 echo "--- the Rust server starts on it, migrating nothing"
@@ -88,12 +89,17 @@ fi
   echo "the Rust server left migrations without a checksum"
   exit 1
 }
-# The TS server's invitation, read with the same data key (its address is sealed and keyed).
+# Inviting the same address again replaces the TS server's open invitation, which it finds by the
+# address's keyed lookup value: the same data key gives the same value on both servers.
 docker exec "$app" /ensydo-server invite switch@example.com | grep -q http || {
   echo "the Rust CLI's invite failed on the TS server's database"
   exit 1
 }
-[ "$(psql 'select count(*) from invitations')" -ge 2 ] || { echo "the invitations aren't there"; exit 1; }
+now=$(psql 'select id from invitations')
+[ "$(echo "$now" | wc -l)" = 1 ] && [ "$now" != "$first" ] || {
+  echo "the Rust server didn't find the TS server's invitation by its address (before: $first, now: $now)"
+  exit 1
+}
 docker stop "$app" >/dev/null
 
 echo "--- and the TS server again (the rollback)"
