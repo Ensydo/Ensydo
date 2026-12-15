@@ -1,0 +1,368 @@
+//! Upcoming's and Browse's models: what the web's Upcoming (default config) and the phone's
+//! Places card show.
+#![cfg(feature = "screens")]
+#![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
+
+use ensydo_core::screens::browse::{self, Browse, Count, SmartKind};
+use ensydo_core::screens::row::TaskRow;
+use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
+use ensydo_core::screens::zone::Tz;
+use ensydo_core::screens::{Cx, Language};
+use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+const TODAY: &str = "2026-12-15";
+
+fn rec(id: &str, space: &str, payload: &Value) -> Record {
+    Record {
+        id: id.into(),
+        space_id: space.into(),
+        payload: payload.as_object().cloned(),
+    }
+}
+
+fn payload(kind: &str, fields: &Value) -> Value {
+    json!({ "type": kind, "schema": 4, "t": "00000000100aa", "fields": fields })
+}
+
+fn list(id: &str, order: &str, inbox: bool) -> Record {
+    let fields = json!({ "name": id, "inbox": inbox, "order": order, "deletedAt": null });
+    rec(id, id, &payload("list", &fields))
+}
+
+fn area(id: &str, order: &str) -> Record {
+    let fields = json!({ "name": id, "kind": "area", "order": order, "deletedAt": null });
+    rec(id, id, &payload("list", &fields))
+}
+
+fn in_area(id: &str, order: &str, parent: &str) -> Record {
+    let fields = json!({ "name": id, "order": order, "parent": parent, "deletedAt": null });
+    rec(id, id, &payload("list", &fields))
+}
+
+fn filter(id: &str, order: &str) -> Record {
+    let fields = json!({ "name": id, "order": order, "rules": [], "deletedAt": null });
+    rec(id, "local", &payload("filter", &fields))
+}
+
+fn task(id: &str, list: &str, extra: &Value) -> Record {
+    let mut fields = json!({ "kind": "task", "title": id, "order": id });
+    for (k, v) in extra.as_object().unwrap() {
+        fields[k] = v.clone();
+    }
+    rec(id, list, &payload("item", &fields))
+}
+
+fn day(date: &str) -> Value {
+    json!({ "date": date, "time": null })
+}
+
+fn view_of(records: Vec<Record>) -> ViewData {
+    let watched = IndexMap::new();
+    project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    )
+}
+
+fn cx() -> Cx {
+    Cx {
+        now: 1_765_796_400_000.0,
+        today: TODAY.into(),
+        tz: Tz::named("Europe/Berlin"),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+    }
+}
+
+fn upcoming_of(records: Vec<Record>) -> Upcoming {
+    upcoming::build(&view_of(records), &cx())
+}
+
+fn browse_of(records: Vec<Record>) -> Browse {
+    browse::build(&view_of(records), &cx())
+}
+
+fn titles(rows: &[TaskRow]) -> Vec<&str> {
+    rows.iter().map(|r| r.title.as_str()).collect()
+}
+
+fn base() -> Vec<Record> {
+    vec![list("inbox", "a0", true), list("work", "a1", false)]
+}
+
+#[test]
+fn groups_by_day_within_the_week_then_later_then_no_date() {
+    let mut r = base();
+    r.push(task("in3", "inbox", &json!({ "start": day("2026-12-18") })));
+    r.push(task(
+        "tomorrow",
+        "work",
+        &json!({ "deadline": day("2026-12-16") }),
+    ));
+    r.push(task(
+        "edge",
+        "inbox",
+        &json!({ "start": day("2026-12-21") }),
+    ));
+    r.push(task(
+        "later",
+        "inbox",
+        &json!({ "start": day("2026-12-22") }),
+    ));
+    r.push(task(
+        "far",
+        "inbox",
+        &json!({ "deadline": day("2027-03-01") }),
+    ));
+    // Today's and undated tasks are not in Upcoming.
+    r.push(task("now", "inbox", &json!({ "start": day(TODAY) })));
+    r.push(task("nodate", "inbox", &json!({})));
+    let u = upcoming_of(r);
+    assert_eq!(u.today, TODAY);
+    let shape: Vec<_> = u
+        .groups
+        .iter()
+        .map(|g| (g.kind, g.date.as_deref(), g.days, titles(&g.rows)))
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            (
+                GroupKind::Day,
+                Some("2026-12-16"),
+                Some(1),
+                vec!["tomorrow"]
+            ),
+            (GroupKind::Day, Some("2026-12-18"), Some(3), vec!["in3"]),
+            (GroupKind::Day, Some("2026-12-21"), Some(6), vec!["edge"]),
+            (GroupKind::Later, None, None, vec!["later", "far"]),
+        ]
+    );
+}
+
+#[test]
+fn a_started_task_with_a_later_deadline_is_in_upcoming_on_its_deadline() {
+    // Started in the future: whenOf is the earlier of start and deadline.
+    let mut r = base();
+    r.push(task(
+        "both",
+        "inbox",
+        &json!({ "start": day("2026-12-20"), "deadline": day("2026-12-17") }),
+    ));
+    let u = upcoming_of(r);
+    assert_eq!(u.groups.len(), 1);
+    assert_eq!(u.groups[0].date.as_deref(), Some("2026-12-17"));
+}
+
+#[test]
+fn sorts_by_priority_within_a_day_then_manual_order() {
+    let mut r = base();
+    r.push(task("b", "inbox", &json!({ "start": day("2026-12-16") })));
+    r.push(task("a", "inbox", &json!({ "start": day("2026-12-16") })));
+    r.push(task(
+        "p",
+        "work",
+        &json!({ "start": day("2026-12-16"), "priority": 2 }),
+    ));
+    let u = upcoming_of(r);
+    assert_eq!(titles(&u.groups[0].rows), ["p", "a", "b"]);
+}
+
+#[test]
+fn pinned_tasks_come_first_by_when_pinned() {
+    let mut r = base();
+    r.push(task(
+        "plain",
+        "inbox",
+        &json!({ "start": day("2026-12-16") }),
+    ));
+    r.push(task(
+        "second",
+        "inbox",
+        &json!({ "start": day("2026-12-17"), "pinnedAt": "2026-12-02T00:00:00.000Z" }),
+    ));
+    r.push(task(
+        "first",
+        "work",
+        &json!({ "start": day("2026-12-30"), "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+    ));
+    let u = upcoming_of(r);
+    assert_eq!(titles(&u.pinned), ["first", "second"]);
+    assert_eq!(u.groups.len(), 1);
+    assert_eq!(titles(&u.groups[0].rows), ["plain"]);
+}
+
+#[test]
+fn done_tasks_of_upcoming_newest_first() {
+    let mut r = base();
+    r.push(task(
+        "old",
+        "inbox",
+        &json!({ "start": day("2026-12-18"), "completedAt": "2026-12-10T08:00:00.000Z" }),
+    ));
+    r.push(task(
+        "new",
+        "work",
+        &json!({ "start": day("2026-12-18"), "completedAt": "2026-12-12T08:00:00.000Z" }),
+    ));
+    r.push(task(
+        "today",
+        "work",
+        &json!({ "start": day(TODAY), "completedAt": "2026-12-12T09:00:00.000Z" }),
+    ));
+    let u = upcoming_of(r);
+    assert!(u.groups.is_empty());
+    assert_eq!(titles(&u.done), ["new", "old"]);
+}
+
+#[test]
+fn empty_upcoming() {
+    let u = upcoming_of(base());
+    assert!(u.pinned.is_empty() && u.groups.is_empty() && u.done.is_empty());
+}
+
+#[test]
+fn browse_counts_late_in_lists_and_today_in_the_smart_view() {
+    let mut r = base();
+    r.push(task(
+        "late1",
+        "inbox",
+        &json!({ "deadline": day("2026-12-10") }),
+    ));
+    r.push(task(
+        "late2",
+        "work",
+        &json!({ "deadline": day("2026-12-14") }),
+    ));
+    r.push(task("now", "work", &json!({ "start": day(TODAY) })));
+    // Started earlier (not a missed deadline), a note and a completed one don't count as late.
+    r.push(task(
+        "started",
+        "inbox",
+        &json!({ "start": day("2026-12-01") }),
+    ));
+    r.push(task(
+        "note",
+        "inbox",
+        &json!({ "kind": "note", "deadline": day("2026-12-01") }),
+    ));
+    r.push(task(
+        "done",
+        "inbox",
+        &json!({ "deadline": day("2026-12-01"), "completedAt": "2026-12-02T00:00:00.000Z" }),
+    ));
+    let b = browse_of(r);
+    let inbox = b.inbox.unwrap();
+    assert_eq!(
+        (inbox.id.as_str(), inbox.count),
+        ("inbox", Count { late: 1, today: 0 })
+    );
+    assert_eq!(inbox.name, "Inbox");
+    assert_eq!(b.smart[0].view, SmartKind::Today);
+    assert_eq!(b.smart[0].count, Count { late: 2, today: 2 });
+    assert_eq!(b.smart[1].view, SmartKind::Upcoming);
+    assert_eq!(b.smart[1].count, Count::default());
+    assert_eq!(b.smart.len(), 2);
+    let work = &b.areas[0].lists[0];
+    assert_eq!(
+        (work.id.as_str(), work.count),
+        ("work", Count { late: 1, today: 0 })
+    );
+}
+
+#[test]
+fn assigned_to_me_shows_once_a_task_is() {
+    let mut r = base();
+    r.push(task("theirs", "work", &json!({ "assignee": "u2" })));
+    assert_eq!(browse_of(r.clone()).smart.len(), 2);
+    r.push(task(
+        "mine",
+        "work",
+        &json!({ "assignee": "u1", "deadline": day("2026-12-01") }),
+    ));
+    let b = browse_of(r);
+    assert_eq!(b.smart.len(), 3);
+    assert_eq!(b.smart[2].view, SmartKind::Assigned);
+    assert_eq!(b.smart[2].count, Count { late: 1, today: 0 });
+}
+
+#[test]
+fn filters_in_order() {
+    let mut r = base();
+    r.push(filter("f2", "b"));
+    r.push(filter("f1", "a"));
+    let b = browse_of(r);
+    let ids: Vec<_> = b.filters.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(ids, ["f1", "f2"]);
+}
+
+#[test]
+fn lists_without_an_area_are_in_a_personal_one() {
+    let mut r = base();
+    r.push(list("home", "a2", false));
+    let b = browse_of(r);
+    assert!(!b.headings);
+    assert_eq!(b.areas.len(), 1);
+    assert_eq!(
+        (b.areas[0].id.clone(), b.areas[0].name.clone()),
+        (None, None)
+    );
+    assert!(!b.areas[0].shared);
+    let names: Vec<_> = b.areas[0].lists.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["work", "home"]);
+}
+
+#[test]
+fn areas_hold_their_lists_and_the_first_one_takes_the_unplaced() {
+    let mut r = base();
+    r.push(area("home-area", "b1"));
+    r.push(area("job-area", "b2"));
+    r.push(in_area("garden", "c1", "home-area"));
+    r.push(in_area("office", "c1", "job-area"));
+    r.push(list("loose", "c2", false));
+    let b = browse_of(r);
+    assert!(b.headings);
+    let shape: Vec<_> = b
+        .areas
+        .iter()
+        .map(|a| {
+            (
+                a.id.as_deref().unwrap(),
+                a.lists.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            ("home-area", vec!["work", "garden", "loose"]),
+            ("job-area", vec!["office"])
+        ]
+    );
+}
+
+#[test]
+fn archived_and_routine_lists_are_left_out() {
+    let mut r = base();
+    let fields = json!({ "name": "r", "order": "a3", "forRoutine": "x", "deletedAt": null });
+    r.push(rec("routine", "routine", &payload("list", &fields)));
+    let fields = json!({ "name": "old", "order": "a4", "archivedAt": "2026-01-01T00:00:00.000Z", "deletedAt": null });
+    r.push(rec("old", "old", &payload("list", &fields)));
+    let b = browse_of(r);
+    let ids: Vec<_> = b.areas[0].lists.iter().map(|l| l.id.as_str()).collect();
+    assert_eq!(ids, ["work"]);
+}
+
+#[test]
+fn no_lists_at_all() {
+    let b = browse_of(Vec::new());
+    assert!(b.inbox.is_none() && b.areas.is_empty() && b.filters.is_empty());
+    assert_eq!(b.smart.len(), 2);
+}

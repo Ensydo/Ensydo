@@ -310,8 +310,9 @@ add's parser for nothing).
 
 - `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
   (`StorageOp::All`) and builds the view. Again with a new user or zone.
-- `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `list`,
-  `task`). The core keeps a model per shown key.
+- `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
+  `browse`, `list`, `task`, `search` with its query). The core keeps a model per shown key; a
+  search is a new key per query, so the shell hides the old one as the query changes.
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a
   `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
   didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the
@@ -327,6 +328,17 @@ add's parser for nothing).
   model says when that is (`nextDayAt`).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
   keystroke and needs nothing from storage.
+- Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
+  nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
+  UTF-16 ranges, as Kotlin and JS strings count.
+- Nothing the app reads at frame rate waits for the core. The native binding runs the core on a
+  thread of its own and queues calls there without holding a lock while one runs; after each step
+  it publishes the shown models (as JSON) and quick add's source (the view, shared) as immutable
+  snapshots, and `screen(json)` and `quickAdd(json)` read those on the caller's thread. So a long
+  step, such as a big sync page being applied, never holds up a frame (a test holds the core's
+  thread and reads). `update` and `resolve` wait for their step: call them off the main thread.
+  Changes are told once per step, not per record: a sync page arrives as one `received` and is
+  read again as one batch.
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the

@@ -17,11 +17,14 @@
 //! Records are read again whole, and the view built again whole (`ViewBuilder::build`): the
 //! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
 
+pub mod browse;
 pub mod list;
 pub mod quick_add;
 pub mod row;
+pub mod search;
 pub mod task;
 pub mod today;
+pub mod upcoming;
 pub mod zone;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +35,7 @@ use ensydo_kernel::view::{Record, ViewBuilder, ViewData, ViewOptions};
 use ensydo_kernel::zone::Zone as _;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 use self::zone::Tz;
 use crate::boundary::{Answer, Effect, Request, StorageOp, SyncOp, ViewError};
@@ -113,6 +117,15 @@ pub enum ScreenKey {
         /// Its id.
         id: String,
     },
+    /// Upcoming.
+    Upcoming,
+    /// Browse: the places to go (smart views, lists by area, saved filters).
+    Browse,
+    /// Search results for what's typed.
+    Search {
+        /// The query.
+        query: String,
+    },
 }
 
 /// A screen's model.
@@ -125,6 +138,12 @@ pub enum Screen {
     List(Box<list::ListScreen>),
     /// [`ScreenKey::Task`].
     Task(Box<task::TaskCard>),
+    /// [`ScreenKey::Upcoming`].
+    Upcoming(Box<upcoming::Upcoming>),
+    /// [`ScreenKey::Browse`].
+    Browse(Box<browse::Browse>),
+    /// [`ScreenKey::Search`].
+    Search(Box<search::SearchResults>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -179,6 +198,48 @@ impl Cx {
     }
 }
 
+/// Quick add's preview in `cx`, or in UTC and English without one.
+fn quick_preview(
+    view: &ViewData,
+    cx: Option<&Cx>,
+    input: &quick_add::QuickAddInput,
+) -> quick_add::QuickAddPreview {
+    if let Some(cx) = cx {
+        return quick_add::preview(view, cx, input);
+    }
+    #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+    let now = input.now as f64;
+    let tz = Tz::utc();
+    let fallback = Cx {
+        now,
+        today: tz.local_date(now),
+        tz,
+        me: None,
+        inbox_name: String::new(),
+        language: Language {
+            language: "en".into(),
+            day_first: false,
+        },
+    };
+    quick_add::preview(view, &fallback, input)
+}
+
+/// A snapshot of what quick add reads ([`Screens::quick_source`]): `Send`, so a host can preview
+/// on its own thread while the core works.
+#[derive(Debug, Clone)]
+pub struct QuickSource {
+    view: Arc<ViewData>,
+    cx: Option<Cx>,
+}
+
+impl QuickSource {
+    /// Quick add's preview, as [`Screens::quick_add`] would give it.
+    #[must_use]
+    pub fn preview(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
+        quick_preview(&self.view, self.cx.as_ref(), input)
+    }
+}
+
 /// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
 /// the view builder isn't a plain value to compare.
 #[derive(Debug, Default)]
@@ -193,7 +254,7 @@ pub struct Screens {
     /// Both, as the store's compare-and-set: a local write moves `rev`, a server version merged
     /// into a clean record moves only `seq`.
     revs: BTreeMap<String, (u64, u64)>,
-    view: ViewData,
+    view: Arc<ViewData>,
     /// Ids that changed while every record was being read: read again after.
     stale: BTreeSet<String>,
     /// The shown screens and their models.
@@ -205,6 +266,12 @@ impl Screens {
     #[must_use]
     pub fn screen(&self, key: &ScreenKey) -> Option<&Screen> {
         self.shown.get(key)
+    }
+
+    /// The models of what's shown, by key.
+    #[must_use]
+    pub fn shown(&self) -> &BTreeMap<ScreenKey, Screen> {
+        &self.shown
     }
 
     /// The context, once started.
@@ -222,27 +289,17 @@ impl Screens {
     /// Quick add's preview, in the started context (UTC and English before a start).
     #[must_use]
     pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
-        let fallback;
-        let cx = if let Some(cx) = &self.cx {
-            cx
-        } else {
-            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
-            let now = input.now as f64;
-            let tz = Tz::utc();
-            fallback = Cx {
-                now,
-                today: tz.local_date(now),
-                tz,
-                me: None,
-                inbox_name: String::new(),
-                language: Language {
-                    language: "en".into(),
-                    day_first: false,
-                },
-            };
-            &fallback
-        };
-        quick_add::preview(&self.view, cx, input)
+        quick_preview(&self.view, self.cx.as_ref(), input)
+    }
+
+    /// What quick add reads, as a value another thread can keep: the view (shared, not copied)
+    /// and the context. A host previews keystrokes with it without waiting for the core.
+    #[must_use]
+    pub fn quick_source(&self) -> QuickSource {
+        QuickSource {
+            view: Arc::clone(&self.view),
+            cx: self.cx.clone(),
+        }
     }
 
     fn compute(&self, key: &ScreenKey) -> Screen {
@@ -258,6 +315,9 @@ impl Screens {
             ScreenKey::Task { id } => {
                 task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
             }
+            ScreenKey::Upcoming => Screen::Upcoming(Box::new(upcoming::build(v, cx))),
+            ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
         }
     }
 
@@ -281,11 +341,11 @@ impl Screens {
         let Some(cx) = &self.cx else { return };
         let watched = IndexMap::new();
         let guess = self.builder.personal_guess().map(str::to_owned);
-        self.view = self.builder.build(&ViewOptions {
+        self.view = Arc::new(self.builder.build(&ViewOptions {
             inbox_name: &cx.inbox_name,
             me: cx.me.as_deref().or(guess.as_deref()),
             watched: &watched,
-        });
+        }));
     }
 
     /// Takes a record as read: added or replaced unless what's there is newer; removed when it's

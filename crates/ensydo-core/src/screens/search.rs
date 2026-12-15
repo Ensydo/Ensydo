@@ -1,0 +1,749 @@
+//! Search results (`apps/web` `SearchDialog.svelte`: what it finds for what's typed, with
+//! `search-query.ts` for the filters and `taskHit`, `search-hits.ts` for what a found task shows;
+//! `packages/core` `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
+//!
+//! Not here: habits, calendar events, commands, the "related by meaning" tasks (the 10 the web adds
+//! under the found ones), the older tasks not read yet, and the tags' locale collation (tags sort
+//! by UTF-16 code units; the shell words and sorts labels in the user's language).
+//!
+//! Filters are chips in the web's field. Here they are typed words: `#tag` (a tag in use, its
+//! subtags with it), `in:list` (a list's name), `@person` (`@me`, a user id or a profile's name)
+//! and `is:open` or `is:done`. A word that names nothing stays a word to search for.
+
+use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::matching::{Word, count_hits, folded, has_any, ranges};
+use ensydo_kernel::tags::{TagNode, build_tag_tree, tag_key, visible_tag_rows};
+use ensydo_kernel::tasks::{
+    Obj, all_tags, count_matches, recent_tasks, search_lists, search_tags, search_tasks,
+};
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::Cx;
+use super::row::{TaskRow, task_row};
+
+/// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
+const MOST_TASKS: usize = 50;
+/// Tasks shown with nothing typed (`FEW_TASKS`).
+const FEW_TASKS: usize = 6;
+/// Tags shown with nothing typed (`FEW_TAGS`).
+const FEW_TAGS: usize = 12;
+/// How many recent tasks are read (`recentTasks(view, 20)`).
+const RECENT: f64 = 20.0;
+/// "+N" stops counting here (`search-query.ts` `MOST`).
+const MOST: f64 = 99.0;
+
+/// Where in a text the words are: `[start, end)` in UTF-16 code units (as JS strings count).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Span {
+    /// First code unit.
+    pub start: usize,
+    /// One past the last.
+    pub end: usize,
+}
+
+/// Where a word was found in a task besides its title (`search-query.ts` `HitSource`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum HitSource {
+    /// The description.
+    Body,
+    /// A checklist line.
+    Checklist {
+        /// The line is checked.
+        done: bool,
+    },
+    /// A comment.
+    Comment {
+        /// The author's user id.
+        author: String,
+        /// When (ISO).
+        at: String,
+    },
+    /// An attached file's name, or the text read from it.
+    File {
+        /// The file's name.
+        name: String,
+    },
+    /// A tag (the text is `#tag`).
+    Tag,
+}
+
+/// The line of context under a found task: a bit of text around the first word, with the words
+/// marked (`taskHit` `context`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Context {
+    /// Where it's from.
+    pub source: HitSource,
+    /// The bit of text, with `…` where it was cut.
+    pub text: String,
+    /// The words in `text`.
+    pub ranges: Vec<Span>,
+}
+
+/// A found task (`search-query.ts` `TaskHit`, with the row).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskHit {
+    /// The task as a row shows it.
+    pub row: TaskRow,
+    /// The words in the row's title.
+    pub title: Vec<Span>,
+    /// A place a word is in when not all are in the title.
+    pub context: Option<Context>,
+    /// How many more times the words appear, besides the title and the context (at most 99).
+    pub more: u32,
+}
+
+/// A found list (`SearchDialog.svelte` `foundLists`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListHit {
+    /// The list's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The section whose name matched, when the list's didn't.
+    pub section: Option<String>,
+}
+
+/// What search shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResults {
+    /// The query, as given.
+    pub query: String,
+    /// Found tasks (typed), or the recently changed ones (nothing typed).
+    pub tasks: Vec<TaskHit>,
+    /// Recent tasks not shown (nothing typed).
+    pub hidden_tasks: u32,
+    /// Lists with the words in their name or a section's.
+    pub lists: Vec<ListHit>,
+    /// Tags with the words in them (typed), or the first of all in reading order.
+    pub tags: Vec<String>,
+    /// Tags not shown (nothing typed).
+    pub hidden_tags: u32,
+    /// Nothing typed: `tasks` are the recent ones.
+    pub recent: bool,
+}
+
+/// A filter written in the query (`search-query.ts` `Filter`).
+enum Filter {
+    Tag(String),
+    List(String),
+    Person(String),
+    Done(bool),
+}
+
+fn text<'a>(t: &'a Obj, key: &str) -> Option<&'a str> {
+    t.get(key).and_then(Value::as_str)
+}
+
+fn objects<'a>(t: &'a Obj, key: &str) -> impl Iterator<Item = &'a Obj> {
+    t.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+}
+
+fn list_field<'a>(view: &'a ViewData, id: &str, key: &str) -> Option<&'a str> {
+    view.all_lists
+        .get(id)
+        .and_then(|l| l.fields.get(key))
+        .and_then(Value::as_str)
+}
+
+/// The lists search offers (`nav.shownLists` without the lists made for a routine): the shown
+/// ones, then the archived.
+fn searchable(view: &ViewData) -> impl Iterator<Item = &String> {
+    view.lists.iter().chain(&view.archived_lists).filter(|id| {
+        !view
+            .all_lists
+            .get(id.as_str())
+            .is_some_and(|l| truthy(l.fields.get("forRoutine")))
+    })
+}
+
+/// `peopleOf`: who made, completed or is assigned a task, and who commented.
+fn involves(t: &Obj, user: &str) -> bool {
+    ["createdBy", "completedBy", "assignee"]
+        .iter()
+        .any(|k| text(t, k) == Some(user))
+        || objects(t, "comments").any(|c| text(c, "author") == Some(user))
+}
+
+/// `passesFilters`: every kind of filter that is there, any one of its kind.
+fn passes(t: &Obj, filters: &[Filter]) -> bool {
+    let of = |keep: &dyn Fn(&Filter) -> bool, ok: &dyn Fn(&Filter) -> bool| {
+        !filters.iter().any(keep) || filters.iter().filter(|f| keep(f)).any(ok)
+    };
+    let tags: Vec<&str> = t
+        .get("tags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    of(&|f| matches!(f, Filter::Tag(_)), &|f| {
+        // A tag takes its subtags along: #work finds work/meeting too.
+        matches!(f, Filter::Tag(tag) if tags.iter().any(|x| x == tag
+            || x.strip_prefix(tag.as_str()).is_some_and(|r| r.starts_with('/'))))
+    }) && of(
+        &|f| matches!(f, Filter::List(_)),
+        &|f| matches!(f, Filter::List(id) if text(t, "listId") == Some(id)),
+    ) && of(
+        &|f| matches!(f, Filter::Person(_)),
+        &|f| matches!(f, Filter::Person(user) if involves(t, user)),
+    ) && of(
+        &|f| matches!(f, Filter::Done(_)),
+        &|f| matches!(f, Filter::Done(done) if truthy(t.get("completedAt")) == *done),
+    )
+}
+
+/// The part of `token` after `prefix`, when it starts with it (any case).
+fn after_prefix<'a>(token: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = token.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| token.get(prefix.len()..))
+        .flatten()
+        .filter(|r| !r.is_empty())
+}
+
+/// The user a `@name` means: `me`, a user id, or the name of a profile.
+fn person(view: &ViewData, cx: &Cx, name: &str) -> Option<String> {
+    let lower = name.to_lowercase();
+    if lower == "me" {
+        return cx.me.clone();
+    }
+    if cx.me.as_deref() == Some(name) {
+        return Some(name.to_owned());
+    }
+    view.profile_spaces.iter().find_map(|(user, space)| {
+        let profile = view.profiles.get(space.as_str()?)?;
+        let named = text(profile, "name")?.to_lowercase() == lower;
+        (named || user == name).then(|| user.clone())
+    })
+}
+
+/// Splits the query into filters and the words left to search for.
+fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Filter>, String) {
+    let mut filters = Vec::new();
+    let mut rest: Vec<&str> = Vec::new();
+    for token in query.split_whitespace() {
+        let found = if let Some(name) = token.strip_prefix('#').filter(|n| !n.is_empty()) {
+            let key = tag_key(name);
+            tags.iter()
+                .find(|t| tag_key(t) == key)
+                .map(|t| Filter::Tag(t.clone()))
+        } else if let Some(name) = after_prefix(token, "in:") {
+            let lower = name.to_lowercase();
+            searchable(view)
+                .find(|id| list_field(view, id, "name").is_some_and(|n| n.to_lowercase() == lower))
+                .map(|id| Filter::List(id.clone()))
+        } else if let Some(name) = token.strip_prefix('@').filter(|n| !n.is_empty()) {
+            person(view, cx, name).map(Filter::Person)
+        } else if let Some(status) = after_prefix(token, "is:") {
+            match status.to_lowercase().as_str() {
+                "open" => Some(Filter::Done(false)),
+                "done" => Some(Filter::Done(true)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        match found {
+            Some(f) => filters.push(f),
+            None => rest.push(token),
+        }
+    }
+    (filters, rest.join(" "))
+}
+
+/// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
+fn plain_markdown(md: &str) -> String {
+    let chars: Vec<char> = md.chars().collect();
+    let chars = unlink(&unlink(&chars, true), false);
+    let lines: String = chars
+        .split(|&c| c == '\n')
+        .map(|l| strip_block(l.iter().collect::<String>().as_str()).to_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let plain = lines
+        .replace("**", "")
+        .replace("__", "")
+        .replace("~~", "")
+        .replace('`', "");
+    let emphasised = unemphasise(&plain.chars().collect::<Vec<_>>());
+    emphasised.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `[x](y)` as `x` (`![x](y)` as `x` when `image`).
+fn unlink(chars: &[char], image: bool) -> Vec<char> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        let open = i + usize::from(image);
+        let starts = if image {
+            c == '!' && chars.get(open) == Some(&'[')
+        } else {
+            c == '['
+        };
+        let parsed = if starts { link_at(chars, open) } else { None };
+        if let Some((label, next)) = parsed {
+            out.extend_from_slice(label);
+            i = next;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The label and the end of a `[label](target)` that starts at `at`.
+fn link_at(chars: &[char], at: usize) -> Option<(&[char], usize)> {
+    let rest = chars.get(at + 1..)?;
+    let close = rest.iter().position(|&c| c == ']')?;
+    let label = rest.get(..close)?;
+    let after = rest.get(close + 1..)?;
+    let target = after.strip_prefix(&['('])?;
+    let end = target.iter().position(|&c| c == ')')?;
+    Some((label, at + 1 + close + 1 + 1 + end + 1))
+}
+
+/// Every run of whitespace as one space, the ends kept (`replace(/\s+/g, ' ')`).
+fn one_space(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut gap = false;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            if !gap {
+                out.push(' ');
+            }
+            gap = true;
+        } else {
+            out.push(c);
+            gap = false;
+        }
+    }
+    out
+}
+
+/// A line without its heading, quote, list or task marker.
+fn strip_block(line: &str) -> &str {
+    let indent: usize = line
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .map(char::len_utf8)
+        .sum();
+    if line.get(..indent).map_or(0, |s| s.chars().count()) > 3 {
+        return line;
+    }
+    let Some(body) = line.get(indent..) else {
+        return line;
+    };
+    let marker = |s: &str| -> usize {
+        let hashes = s.chars().take_while(|&c| c == '#').count();
+        if (1..=6).contains(&hashes) {
+            return hashes;
+        }
+        if s.starts_with('>') {
+            return 1;
+        }
+        if let Some(r) = s.strip_prefix(['-', '*', '+'])
+            && let Some(inner) = r.trim_start().strip_prefix('[')
+            && r.starts_with(char::is_whitespace)
+            && inner.get(1..2) == Some("]")
+            && inner.starts_with([' ', 'x', 'X'])
+            && inner
+                .get(2..)
+                .is_some_and(|a| a.starts_with(char::is_whitespace))
+        {
+            return s.len() - inner.get(2..).unwrap_or_default().len();
+        }
+        if s.starts_with(['-', '*', '+']) {
+            return 1;
+        }
+        let digits = s.chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && s.get(digits..).is_some_and(|r| r.starts_with(['.', ')'])) {
+            return digits + 1;
+        }
+        0
+    };
+    let len = marker(body);
+    let after = body.get(len..).unwrap_or_default();
+    if len > 0 && after.starts_with(char::is_whitespace) {
+        after.trim_start()
+    } else {
+        line
+    }
+}
+
+/// `*x*` and `_x_` as `x`, where they stand apart from word characters.
+fn unemphasise(chars: &[char]) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        if matches!(c, '*' | '_') && (i == 0 || chars.get(i - 1).is_some_and(|&p| !word(p))) {
+            let from = i + 1;
+            let close = chars
+                .get(from..)
+                .and_then(|r| r.iter().position(|&x| matches!(x, '*' | '_')));
+            if let Some(close) = close.map(|p| p + from)
+                && let Some(inner) = chars.get(from..close).filter(|s| {
+                    s.first().is_some_and(|c| !c.is_whitespace())
+                        && s.last().is_some_and(|c| !c.is_whitespace())
+                })
+                && chars.get(close + 1).is_none_or(|&n| !word(n))
+            {
+                out.extend(inner);
+                i = close + 1;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn spans(rs: Vec<(usize, usize)>) -> Vec<Span> {
+    rs.into_iter()
+        .map(|(start, end)| Span { start, end })
+        .collect()
+}
+
+/// `snippet`: the bit of `text` around the first of the words in it, about `radius` code units
+/// before it and `after` after, cut at a space where there's one near, with `…` where it was cut.
+fn snippet(text: &str, words: &[Word], radius: usize, after: usize) -> Option<(String, Vec<Span>)> {
+    let rs = ranges(text, words);
+    let first = *rs.first()?;
+    let u: Vec<u16> = text.encode_utf16().collect();
+    let len = u.len();
+    // Near the end, the window starts earlier instead of cutting a text that would fit.
+    let mut start = first
+        .0
+        .saturating_sub(radius)
+        .min(len.saturating_sub(radius + after));
+    let mut end = len.min(first.1 + after);
+    let space = u16::from(b' ');
+    if start > 0
+        && let Some(s) = u
+            .get(start..)
+            .and_then(|r| r.iter().position(|&c| c == space))
+        && start + s < first.0
+    {
+        start = start + s + 1;
+    }
+    if end < len
+        && let Some(s) = u
+            .get(..=end)
+            .and_then(|r| r.iter().rposition(|&c| c == space))
+        && s > first.1
+    {
+        end = s;
+    }
+    let cut_start = start > 0;
+    let shift = usize::from(cut_start);
+    let inside = rs
+        .iter()
+        .filter(|r| r.1 > start && r.0 < end)
+        .map(|r| Span {
+            start: r.0.max(start) - start + shift,
+            end: r.1.min(end) - start + shift,
+        })
+        .collect();
+    let body = String::from_utf16_lossy(u.get(start..end)?);
+    let mut out = String::new();
+    if cut_start {
+        out.push('…');
+    }
+    out.push_str(&body);
+    if end < len {
+        out.push('…');
+    }
+    Some((out, inside))
+}
+
+/// `countMatchesIn`: about how many places the words are in `text`, at most 99.
+fn count(text: &str, words: &[Word]) -> f64 {
+    count_hits(&folded(text), words, MOST, 0.0, 0.0)
+}
+
+/// `f64` count to a number.
+fn whole(n: f64) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count from 0 to 99"
+    )]
+    let n = n.max(0.0).round() as u32;
+    n
+}
+
+/// `taskHit`: what a found task shows: its title with the words marked, a line of context when a
+/// word isn't in the title (a comment first), and how many more matches it has.
+fn task_hit(row: TaskRow, t: &Obj, words: &[Word]) -> TaskHit {
+    let title = text(t, "title").unwrap_or_default();
+    let marked = spans(ranges(title, words));
+    let total = count_matches(t, words, MOST);
+    let missing: Vec<Word> = words
+        .iter()
+        .filter(|w| !has_any(title, std::slice::from_ref(w)))
+        .cloned()
+        .collect();
+    let bare = |more: f64| TaskHit {
+        row: row.clone(),
+        title: marked.clone(),
+        context: None,
+        more: whole(more),
+    };
+    if missing.is_empty() {
+        return bare(total);
+    }
+    let mut places: Vec<(HitSource, String)> = Vec::new();
+    places.push((
+        HitSource::Body,
+        plain_markdown(text(t, "body").unwrap_or("")),
+    ));
+    for line in objects(t, "checklist") {
+        places.push((
+            HitSource::Checklist {
+                done: truthy(line.get("done")),
+            },
+            text(line, "text").unwrap_or_default().to_owned(),
+        ));
+    }
+    // Newest comment first: the latest word on it is the likeliest to matter.
+    let comments: Vec<&Obj> = objects(t, "comments").collect();
+    for c in comments.iter().rev() {
+        places.push((
+            HitSource::Comment {
+                author: text(c, "author").unwrap_or_default().to_owned(),
+                at: text(c, "createdAt").unwrap_or_default().to_owned(),
+            },
+            plain_markdown(text(c, "body").unwrap_or("")),
+        ));
+    }
+    for x in std::iter::once(t).chain(comments.iter().copied()) {
+        for a in objects(x, "attachments") {
+            let name = text(a, "name").unwrap_or_default();
+            let read = one_space(text(a, "text").unwrap_or_default());
+            for body in [name.to_owned(), read] {
+                places.push((
+                    HitSource::File {
+                        name: name.to_owned(),
+                    },
+                    body,
+                ));
+            }
+        }
+    }
+    for tag in t
+        .get("tags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(tag) = tag.as_str() {
+            places.push((HitSource::Tag, format!("#{tag}")));
+        }
+    }
+    // The place to show has a word the title lacks: a comment if one does, else the first.
+    let useful: Vec<&(HitSource, String)> = places
+        .iter()
+        .filter(|(_, body)| !body.is_empty() && has_any(body, &missing))
+        .collect();
+    let best = useful
+        .iter()
+        .find(|p| matches!(p.0, HitSource::Comment { .. }))
+        .or_else(|| useful.iter().find(|p| !matches!(p.0, HitSource::Tag)))
+        .or_else(|| useful.first());
+    let Some((source, body)) = best else {
+        return bare(total);
+    };
+    let (shown, marks) = snippet(body, words, 18, 90).unwrap_or_default();
+    TaskHit {
+        row,
+        title: marked,
+        context: Some(Context {
+            source: source.clone(),
+            text: shown,
+            ranges: marks,
+        }),
+        more: whole(total - count(body, words)),
+    }
+}
+
+/// The search's model for `query`: [`SearchResults`].
+#[must_use]
+pub fn build(view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
+    // Each shown list's open tasks, then its done ones (`allTags`'s and `recentTasks`' parts).
+    let mut parts: Vec<Vec<&Obj>> = Vec::new();
+    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
+        parts.push(tasks_of(&l.open));
+        parts.push(tasks_of(&l.done));
+    }
+    let slices: Vec<&[&Obj]> = parts.iter().map(Vec::as_slice).collect();
+    let collate = |a: &str, b: &str| cmp_utf16(a, b);
+    let counted = all_tags(&slices, &collate);
+    let tags: Vec<String> = counted.iter().map(|t| t.0.clone()).collect();
+    let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
+
+    let (filters, words) = read_query(view, cx, &tags, query);
+    let has_text = !words.trim().is_empty();
+    if !has_text && filters.is_empty() {
+        // Nothing typed: the recent tasks (a few), the tags in reading order (a few).
+        let recent = recent_tasks(&slices, RECENT);
+        let shown: Vec<TaskHit> = recent
+            .iter()
+            .take(FEW_TASKS)
+            .filter_map(|&(p, i)| slices.get(p)?.get(i).copied())
+            .map(|t| task_hit(row(t), t, &[]))
+            .collect();
+        let tree = build_tag_tree(&counted, &collate);
+        let rows = visible_tag_rows(&tree, &|_| false, &|n: &TagNode| n.tag.clone(), &|n| {
+            n.children.clone()
+        });
+        let hidden = |all: usize, shown: usize| u32::try_from(all - shown).unwrap_or(u32::MAX);
+        return SearchResults {
+            query: query.to_owned(),
+            hidden_tasks: hidden(recent.len(), shown.len()),
+            tasks: shown,
+            lists: Vec::new(),
+            hidden_tags: hidden(rows.len(), rows.len().min(FEW_TAGS)),
+            tags: rows.into_iter().take(FEW_TAGS).map(|n| n.tag).collect(),
+            recent: true,
+        };
+    }
+
+    // The tasks the words find (all of them when only filters are typed), through the filters.
+    // Every list's open tasks first, then every list's done ones, as the web concatenates.
+    let all: Vec<&Obj> = slices
+        .iter()
+        .step_by(2)
+        .chain(slices.iter().skip(1).step_by(2))
+        .flat_map(|p| p.iter().copied())
+        .collect();
+    let (order, found_words) = if has_text {
+        search_tasks(&all, &words)
+    } else {
+        ((0..all.len()).collect(), Vec::new())
+    };
+    let tasks: Vec<TaskHit> = order
+        .iter()
+        .filter_map(|&i| all.get(i).copied())
+        .filter(|t| passes(t, &filters))
+        .take(MOST_TASKS)
+        .map(|t| task_hit(row(t), t, &found_words))
+        .collect();
+
+    // With filters on, only tasks are found (the filters are about tasks).
+    let (lists, tags) = if filters.is_empty() {
+        (found_lists(view, &words), found_tags(&tags, &words))
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    SearchResults {
+        query: query.to_owned(),
+        tasks,
+        hidden_tasks: 0,
+        lists,
+        tags,
+        hidden_tags: 0,
+        recent: false,
+    }
+}
+
+/// `foundTags`: the tags with the words in them.
+fn found_tags(tags: &[String], words: &str) -> Vec<String> {
+    let names: Vec<&str> = tags.iter().map(String::as_str).collect();
+    search_tags(&names, words).map_or_else(
+        || tags.to_vec(),
+        |ix| {
+            ix.into_iter()
+                .filter_map(|i| tags.get(i).cloned())
+                .collect()
+        },
+    )
+}
+
+/// `foundLists`: lists (the archived too) by name, or by a section's name (which then shows).
+fn found_lists(view: &ViewData, words: &str) -> Vec<ListHit> {
+    let shown: Vec<(&String, &str)> = searchable(view)
+        .filter_map(|id| Some((id, list_field(view, id, "name")?)))
+        .collect();
+    let names: Vec<&str> = shown.iter().map(|l| l.1).collect();
+    let by_name = search_lists(&names, words);
+    shown
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &(id, name))| {
+            if by_name.contains(&i) {
+                return Some(ListHit {
+                    id: id.clone(),
+                    name: name.to_owned(),
+                    section: None,
+                });
+            }
+            let sections: Vec<&str> = view
+                .all_lists
+                .get(id)
+                .map(|l| {
+                    objects(&l.fields, "sections")
+                        .filter_map(|s| text(s, "name"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let first = *search_lists(&sections, words).first()?;
+            Some(ListHit {
+                id: id.clone(),
+                name: name.to_owned(),
+                section: sections.get(first).map(|s| (*s).to_owned()),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{one_space, plain_markdown, snippet};
+    use ensydo_kernel::matching::query_words;
+
+    #[test]
+    fn markdown_reads_plain() {
+        assert_eq!(
+            plain_markdown("# Title\n- [x] done *it* and **bold** [link](http://a) `code`"),
+            "Title done it and bold link code"
+        );
+        assert_eq!(plain_markdown("snake_case stays"), "snake_case stays");
+        assert_eq!(plain_markdown("\t- buy milk"), "buy milk");
+        assert_eq!(plain_markdown("- [x]done"), "[x]done");
+    }
+
+    #[test]
+    fn whitespace_runs_become_one_space_with_the_ends_kept() {
+        assert_eq!(one_space("\n\nquarterly  report\t"), " quarterly report ");
+    }
+
+    #[test]
+    fn a_snippet_marks_the_word_and_cuts_with_dots() {
+        let text = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi";
+        let (out, marks) = snippet(text, &query_words("kappa"), 10, 10).unwrap();
+        assert!(out.starts_with('…') && out.ends_with('…'));
+        let m = marks[0];
+        let units: Vec<u16> = out.encode_utf16().collect();
+        assert_eq!(String::from_utf16_lossy(&units[m.start..m.end]), "kappa");
+    }
+}
