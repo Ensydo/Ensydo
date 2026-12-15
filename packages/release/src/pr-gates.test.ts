@@ -30,6 +30,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       android: false,
       native: false,
       shim: false,
+      tokens: false,
     });
     expect(p.motion.run).toBe(false);
   });
@@ -126,6 +127,28 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(shim('crates/ensydo-server/src/main.rs')).toBe(false);
     expect(shim('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
     expect(shim('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
+  });
+
+  it('tokens: the web CSS, the tint table, the generator, its output, dependencies, CI; full runs', () => {
+    const tokens = (...changed: string[]) => plan(changed, sel([]), none).tokens;
+    expect(tokens('apps/web/src/routes/kit.css')).toBe(true);
+    expect(tokens('apps/web/src/routes/+layout.svelte')).toBe(true);
+    expect(tokens('apps/web/src/lib/tints.ts')).toBe(true);
+    expect(tokens('apps/android/native/tokens/generate.ts')).toBe(true);
+    expect(
+      tokens('apps/android/native/app/src/main/java/com/ensydo/nativeapp/ui/tokens/Tokens.kt'),
+    ).toBe(true);
+    expect(tokens('package.json')).toBe(true);
+    expect(tokens('pnpm-lock.yaml')).toBe(true);
+    expect(tokens('.github/workflows/ci.yml')).toBe(true);
+    expect(tokens('apps/web/src/routes/+page.svelte', 'apps/web/src/lib/x.ts')).toBe(false);
+    expect(tokens('apps/android/native/app/src/main/java/com/ensydo/nativeapp/Main.kt')).toBe(
+      false,
+    );
+    expect(tokens('docs/style.md')).toBe(false);
+    expect(plan([], sel([]), none, { full: true }).tokens).toBe(true);
+    expect(plan(['apps/web/src/routes/kit.css'], sel([]), none, { push: true }).tokens).toBe(false);
+    expect(outputs(plan(['apps/web/src/routes/kit.css'], sel([]), none)).tokens).toBe('true');
   });
 
   it('the web e2e on the Rust kernel: when the kernel, its shim, the switch or CI changed, and in full runs', () => {

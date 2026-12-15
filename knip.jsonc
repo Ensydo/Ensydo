@@ -46,7 +46,14 @@
       "ignoreDependencies": ["esbuild"],
     },
     "apps/android": {
-      "entry": ["scripts/*.ts", "test/*.ts", "store/*.ts", "startspike/*.mjs"],
+      // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too.
+      "entry": [
+        "scripts/*.ts",
+        "test/*.ts",
+        "store/*.ts",
+        "startspike/*.mjs",
+        "native/tokens/generate.ts",
+      ],
       "ignore": ["android/**"],
     },
     "apps/cli": {

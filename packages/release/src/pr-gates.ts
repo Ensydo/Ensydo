@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust_e2e`, `full_rust_e2e`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust_e2e`, `full_rust_e2e`, `tokens`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -79,6 +79,21 @@ export const NATIVE_SEES = [
   /^\.github\/workflows\/native-app\.yml$/,
 ];
 
+/**
+ * What the native Android theme's check (ci.yml `tokens`) sees: the web CSS and the file that
+ * lists it, the tint table that makes tints.css, the generator and its output, and the
+ * dependencies (Tailwind's and Playwright's versions). A change to CI itself runs it too (`own`).
+ */
+export const TOKENS_SEE = [
+  /^apps\/web\/src\/routes\/[^/]+\.css$/,
+  /^apps\/web\/src\/routes\/\+layout\.svelte$/,
+  /^apps\/web\/src\/lib\/tints\.ts$/,
+  /^apps\/android\/native\/tokens\//,
+  /^apps\/android\/native\/app\/src\/main\/java\/com\/ensydo\/nativeapp\/ui\/tokens\//,
+  /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+  /^apps\/web\/package\.json$/,
+];
+
 export interface Plan {
   /** none: no spec can break; some: `e2eSpecs`; all: the whole suite */
   e2e: 'none' | 'some' | 'all';
@@ -104,6 +119,8 @@ export interface Plan {
    * Rust server or the migrations changed, and in full runs.
    */
   fullRustE2e: boolean;
+  /** The native Android theme against the web CSS (ci.yml `tokens`) */
+  tokens: boolean;
   /** One line per part: what runs and why */
   why: string[];
 }
@@ -229,6 +246,14 @@ export function plan(
       : 'e2e on the full Rust stack: neither the Rust server nor the kernel changed',
   );
 
+  const forTokens = changed.filter((f) => TOKENS_SEE.some((re) => re.test(f)));
+  const tokens = full || own.length > 0 || forTokens.length > 0;
+  why.push(
+    tokens
+      ? `tokens: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forTokens.slice(0, 3).join(', ')}`}`
+      : 'tokens: neither the web CSS nor the Android theme changed',
+  );
+
   return {
     e2e,
     e2eSpecs,
@@ -240,6 +265,7 @@ export function plan(
     shim,
     rustE2e,
     fullRustE2e,
+    tokens,
     why,
   };
 }
@@ -262,7 +288,8 @@ function pushPlan(): Plan {
     shim: false,
     rustE2e: false,
     fullRustE2e: false,
-    why: [`e2e, screenshots, motion, android, native app, shim, e2e on Rust: skipped (${why})`],
+    tokens: false,
+    why: [`e2e, screenshots, motion, android, native app, shim, tokens, e2e on Rust: skipped (${why})`],
   };
 }
 
@@ -355,6 +382,7 @@ export function outputs(p: Plan): Record<string, string> {
     shim: String(p.shim),
     rust_e2e: String(p.rustE2e),
     full_rust_e2e: String(p.fullRustE2e),
+    tokens: String(p.tokens),
   };
 }
 
