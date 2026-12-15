@@ -10,11 +10,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use ensydo_kernel::account::{AccountApi, Meta, SharesResponse};
+use ensydo_kernel::account::{AccountApi, IncomingShare, Meta, ShareKind, SharesResponse};
+use ensydo_kernel::share_requests::ShareRequest;
+use ensydo_kernel::sharing::UserInfo;
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::shell::ShellError;
 use ensydo_kernel::sync::storage::StorageAdapter;
-use ensydo_kernel::sync::transport::Method;
+use ensydo_kernel::sync::transport::{Method, encode_uri_component};
 use ensydo_types::keys::{KeyBlob, KeysResponse};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -75,7 +77,23 @@ impl Failure {
     /// [`Self::from_engine`].
     #[must_use]
     pub fn into_engine(self) -> EngineError {
-        EngineError::Shell(ShellError(format!("{PREFIX}{}", self.code)))
+        let status = self
+            .status
+            .map(|s| format!("{STATUS}{s}"))
+            .unwrap_or_default();
+        EngineError::Shell(ShellError(format!("{PREFIX}{}{status}", self.code)))
+    }
+
+    /// The HTTP status a failure carried through a kernel flow ([`Self::into_engine`]), if it
+    /// was one of ours and the server had answered.
+    #[must_use]
+    pub fn status_of(err: &EngineError) -> Option<u16> {
+        match err {
+            EngineError::Shell(ShellError(m)) => {
+                m.strip_prefix(PREFIX)?.split_once(STATUS)?.1.parse().ok()
+            }
+            _ => None,
+        }
     }
 
     /// The failure a kernel flow ended with: a code of ours back, else what it is.
@@ -83,7 +101,14 @@ impl Failure {
     pub fn from_engine(err: &EngineError) -> Self {
         match err {
             EngineError::Shell(ShellError(m)) if m.starts_with(PREFIX) => {
-                Self::code(m.trim_start_matches(PREFIX))
+                let rest = m.trim_start_matches(PREFIX);
+                match rest.split_once(STATUS) {
+                    Some((code, status)) => Self {
+                        status: status.parse().ok(),
+                        ..Self::code(code)
+                    },
+                    None => Self::code(rest),
+                }
             }
             EngineError::Key(ensydo_kernel::keys::KeyError::WrongPassphrase) => {
                 Self::code("wrong_password")
@@ -99,6 +124,9 @@ impl Failure {
 
 /// Marks a [`Failure`] carried through a kernel flow as a [`ShellError`].
 const PREFIX: &str = "account:";
+
+/// Between the code and the HTTP status of a [`Failure`] carried through a kernel flow.
+const STATUS: &str = "@";
 
 /// The server, for the account flows: JSON requests over the bridge. Its `Debug` leaves the
 /// token out.
@@ -266,11 +294,16 @@ impl AccountApi for Api {
             .map(drop)
     }
     async fn get_shares(&self) -> Result<SharesResponse, EngineError> {
-        Err(Failure::code("not_in_core_yet").into_engine())
+        let json = self.engine_ok(Method::Get, "/shares", None).await?;
+        Ok(shares_of(&json))
     }
     async fn accept_share(&self, id: &str) -> Result<bool, EngineError> {
         let (status, json) = self
-            .fetch(Method::Post, &format!("/shares/{id}/accept"), None)
+            .fetch(
+                Method::Post,
+                &format!("/shares/{}/accept", encode_uri_component(id)),
+                None,
+            )
             .await
             .map_err(Failure::into_engine)?;
         match status {
@@ -281,7 +314,11 @@ impl AccountApi for Api {
     }
     async fn decline_share(&self, id: &str) -> Result<(), EngineError> {
         let (status, json) = self
-            .fetch(Method::Delete, &format!("/shares/{id}"), None)
+            .fetch(
+                Method::Delete,
+                &format!("/shares/{}", encode_uri_component(id)),
+                None,
+            )
             .await
             .map_err(Failure::into_engine)?;
         match status {
@@ -305,4 +342,58 @@ impl Meta for DeviceMeta {
     async fn set_meta(&self, key: &str, value: &str) -> Result<(), EngineError> {
         Ok(self.0.set_meta(key, value).await?)
     }
+}
+
+/// A user as the server gives one (`UserInfo`): `id`, `email`, `publicKey`, `kemPublicKey`.
+pub(crate) fn user_of(json: &Value) -> UserInfo {
+    let text = |key: &str| json.get(key).and_then(Value::as_str).map(str::to_owned);
+    UserInfo {
+        id: text("id").unwrap_or_default(),
+        email: text("email"),
+        public_key: text("publicKey").unwrap_or_default(),
+        kem_public_key: text("kemPublicKey"),
+    }
+}
+
+/// `GET /shares`: the shares, and the share requests of a server without user discovery.
+fn shares_of(json: &Value) -> SharesResponse {
+    let list = |key: &str| {
+        json.get(key)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    };
+    let text = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let shares = list("shares")
+        .iter()
+        .map(|s| IncomingShare {
+            id: text(s, "id"),
+            space_id: text(s, "spaceId"),
+            kind: match s.get("kind").and_then(Value::as_str) {
+                Some("invite") => ShareKind::Invite,
+                Some("key") => ShareKind::Key,
+                Some("profile") => ShareKind::Profile,
+                _ => ShareKind::Other,
+            },
+            from: user_of(s.get("from").unwrap_or(&Value::Null)),
+            sealed: text(s, "sealed"),
+            viewer: s.get("role").and_then(Value::as_str) == Some("viewer"),
+        })
+        .collect();
+    let requests = list("requests")
+        .iter()
+        .map(|r| ShareRequest {
+            id: text(r, "id"),
+            space_id: text(r, "spaceId"),
+            from: user_of(r.get("from").unwrap_or(&Value::Null)),
+            expires_at: text(r, "expiresAt"),
+            accepted: r.get("accepted").and_then(Value::as_bool) == Some(true),
+        })
+        .collect();
+    SharesResponse { shares, requests }
 }

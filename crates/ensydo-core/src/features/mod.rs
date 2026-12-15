@@ -5,4 +5,5 @@ pub mod account;
 pub mod complete;
 pub mod list;
 pub mod records;
+pub mod sharing;
 pub mod sync;

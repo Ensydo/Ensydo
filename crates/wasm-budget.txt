@@ -5,4 +5,7 @@ ensydo-types/size_probe 330000
 ensydo-kernel/kernel_probe 240000
 # The core (docs/core-pattern.md): ~1.5x of the slice plus R4's sync engine, which option (b)
 # links into the core (bglpBXPd; 575,619 gzipped when set, from 80,175 before the engine).
-ensydo-core/core_probe 865000
+# Then the account and sharing flows (m6z6i52m), which link the kernel's nesting, sharing and the
+# view's projection (the lists inside a list, as the web reads them from its view): 977,589
+# gzipped when raised, with room for the attachment flows that follow.
+ensydo-core/core_probe 1150000
