@@ -1,0 +1,37 @@
+# The Rust server for the native app's smoke run (smoke.sh), on a throwaway database: password
+# sign-up open, addresses trusted (no mail). The emulator reaches it as http://10.0.2.2:8080.
+#   ENSYDO_IMAGE=<the Rust server's image> docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml up -d --wait
+# Test data only, on tmpfs, with the e2e servers' fixed data key (dev/compose.e2e.yaml).
+services:
+  app:
+    image: ${ENSYDO_IMAGE:?the Rust server image (crates/ensydo-server/Dockerfile)}
+    environment:
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/ensydo
+      ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
+      ENSYDO_APP_URL: http://localhost:8080
+      ENSYDO_FILES_DIR: /tmp/files
+      ENSYDO_PASSWORD_SIGNUP: open
+      ENSYDO_ANDROID_RELEASES: 'off'
+      ENSYDO_TELEMETRY_DEFAULT: 'off'
+      # The server answers 404 on unknown host names; the emulator reaches the host as 10.0.2.2.
+      ENSYDO_PASSKEY_ORIGINS: http://10.0.2.2:8080
+    ports:
+      - '0.0.0.0:8080:8080'
+    tmpfs:
+      - /tmp
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_USER: ensydo
+      POSTGRES_PASSWORD: smoke
+      POSTGRES_DB: ensydo
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ensydo -h 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30

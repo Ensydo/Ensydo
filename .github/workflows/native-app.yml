@@ -1,0 +1,175 @@
+# The native Android app (apps/android/native: Jetpack Compose over the Rust core, through
+# crates/ensydo-core-uniffi): its unit tests, the APK, and a smoke run on an emulator against the
+# Rust server, with the CLI as a second device of the account (apps/android/native/smoke/smoke.sh):
+# sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
+# to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
+# not judged: a shared runner's emulator is too noisy for a limit).
+# Like Rust and Android unit, main's ruleset doesn't require it: a path-filtered workflow that
+# doesn't run would leave a required check waiting forever. A red one is read before the pull
+# request merges.
+name: Native app
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-app-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/android/native/**'
+      - 'apps/android/android/shared/**'
+      - 'apps/android/android/variables.gradle'
+      - 'crates/**'
+      # The second device in the smoke run.
+      - 'apps/cli/**'
+      - '.github/workflows/native-app.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/android/native/**'
+      - 'apps/android/android/shared/**'
+      - 'apps/android/android/variables.gradle'
+      - 'crates/**'
+      # The second device in the smoke run.
+      - 'apps/cli/**'
+      - '.github/workflows/native-app.yml'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Rust
+        timeout-minutes: 5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: native-app
+
+      # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load).
+      - name: Gradle cache
+        timeout-minutes: 5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: native-app-gradle-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: native-app-gradle-
+
+      # The toolchain is crates/rust-toolchain.toml's; the generator must be the uniffi version
+      # in Cargo.lock.
+      - name: Rust tools
+        timeout-minutes: 15
+        working-directory: crates
+        run: |
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      # x86_64 only: the emulator's. A phone build adds arm64-v8a.
+      - name: Build the core
+        timeout-minutes: 20
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+
+      - name: Unit tests and the APK
+        timeout-minutes: 20
+        working-directory: apps/android/native
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" :shared:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+
+      - name: Upload the APK
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}/ensydo-native.apk
+          retention-days: 14
+
+      - name: Set up Docker Buildx
+        timeout-minutes: 5
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # From the cache api.yml's `rust` job writes on main.
+      - name: Build the Rust server's image
+        timeout-minutes: 30
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: crates/ensydo-server/Dockerfile
+          load: true
+          tags: ensydo-rs:ci
+          cache-from: type=gha,scope=rust-server
+
+      - name: The Rust server
+        timeout-minutes: 5
+        run: |
+          ENSYDO_IMAGE=ensydo-rs:ci docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml up -d --wait
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/api/health
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # The second device: the CLI from this commit (without the embedded kernel: data-check only).
+      - name: Build the CLI
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@ensydo/cli...'
+          pnpm --filter @ensydo/cli build
+
+      - name: KVM
+        timeout-minutes: 2
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm && echo "/dev/kvm is there"
+
+      - name: Smoke run on the emulator
+        timeout-minutes: 25
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload the screenshots
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-native-smoke
+          path: |
+            ${{ runner.temp }}/smoke
+            !${{ runner.temp }}/smoke/cli-home
+          if-no-files-found: ignore
+          retention-days: 14

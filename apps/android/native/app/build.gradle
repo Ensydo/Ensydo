@@ -1,0 +1,70 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// The Rust core (crates/ensydo-core-uniffi): `crates/dev/core-android.sh <dir> [abi…]` writes its
+// library per ABI (<dir>/jniLibs) and its Kotlin bindings (<dir>/kotlin). Default: build/rust-core
+// next to this file's project; another with -PensydoCore=<dir>.
+def ensydoCore = file(findProperty('ensydoCore') ?: "$rootDir/build/rust-core")
+
+android {
+    namespace 'com.ensydo.nativeapp'
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        // Its own ID while the Capacitor app (com.ensydo.app) is the one people use; it takes that
+        // ID over at the switch (apps/android/native/README.md).
+        applicationId 'com.ensydo.nativeapp'
+        minSdk 26
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '0.0.0'
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Not distributed yet: signed with the debug key, so CI's emulator installs it. The
+            // cold-start number is taken on this build, not on a debuggable one.
+            signingConfig signingConfigs.debug
+        }
+    }
+    sourceSets.main {
+        java.srcDirs += "$ensydoCore/kotlin"
+        jniLibs.srcDirs += "$ensydoCore/jniLibs"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+tasks.named('preBuild') {
+    doFirst {
+        if (!new File(ensydoCore, 'kotlin').isDirectory()) {
+            throw new GradleException("No Rust core at $ensydoCore: run crates/dev/core-android.sh $ensydoCore x86_64 (or pass -PensydoCore=<dir>)")
+        }
+    }
+}
+
+dependencies {
+    implementation project(':shared')
+    // UniFFI's Kotlin bindings call the Rust library through JNA.
+    implementation "net.java.dev.jna:jna:$jnaVersion@aar"
+    implementation "androidx.activity:activity-compose:$activityComposeVersion"
+    implementation "androidx.compose.ui:ui:$composeUiTestVersion"
+    implementation "androidx.compose.foundation:foundation:$composeUiTestVersion"
+    // Behaviour from the platform's components (ModalBottomSheet: drag, scrim, insets, predictive back), styled with Ensydo's tokens.
+    implementation 'androidx.compose.material3:material3:1.4.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    testImplementation "junit:junit:$junitVersion"
+}
