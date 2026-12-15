@@ -345,6 +345,32 @@ add's parser for nothing).
   native binding turns on), so a phone's dates and reminders don't depend on its own zone data.
   The web's build leaves it out (its zone is the host's `Intl`): there, every zone reads as UTC.
 
+### Adding a task
+
+Quick add's commit is an event (`features/add.rs`, behind `screens`):
+`{"event":"add","input":<QuickAddInput>,"from":{"from":"today"|"upcoming"|"someday"|"notes"|"other"|"tag","tag":…|"list","id":…,"place":{"section":…}},"notebooks":[ids],"filter":{"tags":[…],"assignees":{"<user id>"|"none":"in"|"out"}}}`.
+`filter` (optional, null when the page filter is off) is the page filter's picks
+(`filter.svelte.ts` `TaskFilter`'s `tags` and `assignees`); the filter sits on top of whichever
+screen `from` names.
+`plan` makes of the text what the web's `NewTaskDraft.svelte` and the start of `addTask`
+(`actions.svelte.ts`) do: the list (a typed `in:` list, else the one on screen, else the
+Inbox), the section, the start the view gives (Today: today, Upcoming: tomorrow), the marks, the
+tag of a tag view, then the filter's tags and person as `forNew` gives them (the person only into
+the list on screen), note or task. Nothing to add tells `Done { call: add, id: null, error }` at
+once. Otherwise the hosted engine runs it as a task, so its storage requests are the engine's
+(`GetMany`, `PutIfUnchanged`); sent before an `Open`, it fails at once with "the engine isn't
+open", and while the engine is opening it waits for it. Adds run first in first out (as the web's
+`data.edit` queue): each waits until the one before it has written or failed, so adds in a row get
+their order and are written in the order they were sent, whatever order the shell answers in. It
+reads the default reminder from the settings record, picks the order at the list's end (from the
+screens' view, else the list's records by `BySpace`; one add after another goes after the last
+one, as `#ends`), and writes with the kernel's `create_item` (its id, HLC, key id and history).
+Then `Done { call: add, id, error: null }` and `Sync(PushSoon)`; the screens read the new task
+again. Fixtures: `ensydo-core/fixtures/add.fixture.json`, from the real `addTask`
+(`apps/web/src/lib/workspace/rust-add-fixtures.test.ts`; after changing either:
+`UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`), checked by
+`tests/add.rs`.
+
 ## Hosting the sync engine
 
 R4 ported the sync engine (`ensydo-kernel/src/sync/engine/`, about 7,000 lines) as `async` code

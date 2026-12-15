@@ -1,0 +1,2083 @@
+{
+  "me": "00000000-0000-4000-8000-000000000001",
+  "records": {
+    "1791705600000": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000a",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Inbox",
+            "order": "a0",
+            "inbox": true
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Work",
+            "order": "a1"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000c",
+        "spaceId": "00000000-0000-4000-8000-00000000000c",
+        "keyId": "00000000-0000-4000-8000-00000000000c:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Shopping",
+            "order": "a2"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000d",
+        "spaceId": "00000000-0000-4000-8000-00000000000d",
+        "keyId": "00000000-0000-4000-8000-00000000000d:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Journal",
+            "order": "a3"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000e",
+        "spaceId": "00000000-0000-4000-8000-00000000000e",
+        "keyId": "00000000-0000-4000-8000-00000000000e:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Areaname",
+            "order": "a4",
+            "kind": "area"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000f",
+        "spaceId": "00000000-0000-4000-8000-00000000000f",
+        "keyId": "00000000-0000-4000-8000-00000000000f:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Routines",
+            "order": "a5",
+            "forRoutine": true
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "section",
+          "fields": {
+            "name": "Doing",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000015",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "section",
+          "fields": {
+            "name": "Later",
+            "order": "a1"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000064",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t100",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000065",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t101",
+            "order": "a3"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000066",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t102",
+            "order": "a7",
+            "completedAt": "2026-09-11T08:00:00.000Z"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000067",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t103",
+            "order": "a4",
+            "completedAt": "2026-10-10T08:00:00.000Z"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000068",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t104",
+            "order": "a9",
+            "parent": "00000000-0000-4000-8000-000000000064"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000006e",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t110",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000006f",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t111",
+            "order": "a1",
+            "section": "00000000-0000-4000-8000-000000000014"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000070",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t112",
+            "order": "a5",
+            "section": "00000000-0000-4000-8000-000000000014"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000071",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t113",
+            "order": "Zz",
+            "section": "00000000-0000-4000-8000-000000000015"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000072",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t114",
+            "order": "a2",
+            "section": "00000000-0000-4000-8000-000000000063"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      }
+    ],
+    "1791770400000": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000a",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Inbox",
+            "order": "a0",
+            "inbox": true
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Work",
+            "order": "a1"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000c",
+        "spaceId": "00000000-0000-4000-8000-00000000000c",
+        "keyId": "00000000-0000-4000-8000-00000000000c:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Shopping",
+            "order": "a2"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000d",
+        "spaceId": "00000000-0000-4000-8000-00000000000d",
+        "keyId": "00000000-0000-4000-8000-00000000000d:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Journal",
+            "order": "a3"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000e",
+        "spaceId": "00000000-0000-4000-8000-00000000000e",
+        "keyId": "00000000-0000-4000-8000-00000000000e:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Areaname",
+            "order": "a4",
+            "kind": "area"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000f",
+        "spaceId": "00000000-0000-4000-8000-00000000000f",
+        "keyId": "00000000-0000-4000-8000-00000000000f:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "list",
+          "fields": {
+            "deletedAt": null,
+            "name": "Routines",
+            "order": "a5",
+            "forRoutine": true
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "section",
+          "fields": {
+            "name": "Doing",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000015",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "section",
+          "fields": {
+            "name": "Later",
+            "order": "a1"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000064",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t100",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000065",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t101",
+            "order": "a3"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000066",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t102",
+            "order": "a7",
+            "completedAt": "2026-09-12T02:00:00.000Z"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000067",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t103",
+            "order": "a4",
+            "completedAt": "2026-10-11T02:00:00.000Z"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000068",
+        "spaceId": "00000000-0000-4000-8000-00000000000a",
+        "keyId": "00000000-0000-4000-8000-00000000000a:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t104",
+            "order": "a9",
+            "parent": "00000000-0000-4000-8000-000000000064"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000006e",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t110",
+            "order": "a0"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000006f",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t111",
+            "order": "a1",
+            "section": "00000000-0000-4000-8000-000000000014"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000070",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t112",
+            "order": "a5",
+            "section": "00000000-0000-4000-8000-000000000014"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000071",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t113",
+            "order": "Zz",
+            "section": "00000000-0000-4000-8000-000000000015"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000072",
+        "spaceId": "00000000-0000-4000-8000-00000000000b",
+        "keyId": "00000000-0000-4000-8000-00000000000b:1",
+        "payload": {
+          "schema": 4,
+          "t": "00000000100aadev1",
+          "type": "item",
+          "fields": {
+            "title": "t114",
+            "order": "a2",
+            "section": "00000000-0000-4000-8000-000000000063"
+          }
+        },
+        "seq": 1,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "today-plain",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Buy milk",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Buy milk",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "today-dated",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Call mom tomorrow 3pm #home !high",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Call mom",
+            "start": {
+              "date": "2026-10-12",
+              "time": "15:00"
+            },
+            "reminders": [0],
+            "tags": ["home"],
+            "priority": 3,
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "today-evening",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Read this evening",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Read",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "evening": true,
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "upcoming",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "upcoming"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Plan the trip",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Plan the trip",
+            "start": {
+              "date": "2026-10-12",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "someday",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "someday"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Learn the piano",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Learn the piano",
+            "someday": true,
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "someday-dated",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "someday"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Learn the piano friday",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Learn the piano",
+            "start": {
+              "date": "2026-10-16",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "repeat-deadline",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "other"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Water plants every monday {fri}",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Water plants",
+            "start": {
+              "date": "2026-10-12",
+              "time": null
+            },
+            "repeat": {
+              "freq": "weekly",
+              "interval": 1,
+              "days": [1]
+            },
+            "deadline": {
+              "date": "2026-10-16",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reminder-picked",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": -15,
+      "from": {
+        "from": "other"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Dentist friday 10am",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Dentist",
+            "start": {
+              "date": "2026-10-16",
+              "time": "10:00"
+            },
+            "reminders": [-15],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reminder-none",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": null,
+      "from": {
+        "from": "other"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Dentist friday 10am",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Dentist",
+            "start": {
+              "date": "2026-10-16",
+              "time": "10:00"
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "notes-view",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "notes"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Ideas for the garden tomorrow",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Ideas for the garden",
+            "kind": "note",
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "note-kind",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "other"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Recipe #food tomorrow",
+          "ignored": [],
+          "note": true
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Recipe tomorrow",
+            "tags": ["food"],
+            "kind": "note",
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "note-prefix",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "other"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "note:  the shopping list #home",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "the shopping list",
+            "tags": ["home"],
+            "kind": "note",
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tag",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "tag",
+        "tag": "errands"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Fix the bike",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Fix the bike",
+            "tags": ["errands"],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tag-typed",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "tag",
+        "tag": "errands"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Fix the bike #Errands",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Fix the bike",
+            "tags": ["Errands"],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "list-first-section",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Write the report",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a6",
+          "fields": {
+            "title": "Write the report",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "list-no-section",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "place": {
+          "section": null
+        }
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Write the report",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a3",
+          "fields": {
+            "title": "Write the report",
+            "order": "a3",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "list-section",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "place": {
+          "section": "00000000-0000-4000-8000-000000000015"
+        }
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Later on",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a0",
+          "fields": {
+            "title": "Later on",
+            "section": "00000000-0000-4000-8000-000000000015",
+            "order": "a0",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "list-named",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Eggs ~shopping",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000c",
+          "order": "a0",
+          "fields": {
+            "title": "Eggs",
+            "order": "a0",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "today-named-list",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Eggs ~work tomorrow",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a6",
+          "fields": {
+            "title": "Eggs",
+            "start": {
+              "date": "2026-10-12",
+              "time": null
+            },
+            "section": "00000000-0000-4000-8000-000000000014",
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "list-area",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000e"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Not into an area",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Not into an area",
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "notebook",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000d"
+      },
+      "notebooks": ["00000000-0000-4000-8000-00000000000d"],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Dear diary tomorrow",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000d",
+          "order": "a0",
+          "fields": {
+            "title": "Dear diary tomorrow",
+            "kind": "note",
+            "order": "a0",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "notebook-named",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": ["00000000-0000-4000-8000-00000000000d"],
+      "filter": null,
+      "adds": [
+        {
+          "text": "A ~journal",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000d",
+          "order": "a0",
+          "fields": {
+            "title": "A",
+            "kind": "note",
+            "order": "a0",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "one-after-another",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "One",
+          "ignored": [],
+          "note": false
+        },
+        {
+          "text": "Two",
+          "ignored": [],
+          "note": false
+        },
+        {
+          "text": "Three",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "One",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a6",
+          "fields": {
+            "title": "Two",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a7",
+          "fields": {
+            "title": "Three",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a7",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing-typed",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "   ",
+          "ignored": [],
+          "note": false
+        },
+        {
+          "text": "After nothing",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        null,
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "After nothing",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "only-marks",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "#home !high",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "#home !high",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "priority": 3,
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unmarked",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Call Bob tomorrow",
+          "ignored": ["tomorrow"],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Call Bob tomorrow",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "german",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "de",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Zahnarzt morgen um 10 Uhr #arzt",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Zahnarzt",
+            "start": {
+              "date": "2026-10-12",
+              "time": "10:00"
+            },
+            "reminders": [0],
+            "tags": ["arzt"],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-tags",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": ["home", "Errands"],
+        "assignees": {}
+      },
+      "adds": [
+        {
+          "text": "Buy milk #errands",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Buy milk",
+            "start": {
+              "date": "2026-10-11",
+              "time": null
+            },
+            "tags": ["errands", "home"],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-tag-view",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "tag",
+        "tag": "errands"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": ["errands", "bike"],
+        "assignees": {
+          "00000000-0000-4000-8000-000000000003": "out"
+        }
+      },
+      "adds": [
+        {
+          "text": "Fix the bike",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Fix the bike",
+            "tags": ["errands", "bike"],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-person",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": [],
+        "assignees": {
+          "00000000-0000-4000-8000-000000000002": "in",
+          "00000000-0000-4000-8000-000000000003": "out"
+        }
+      },
+      "adds": [
+        {
+          "text": "Write the report",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a6",
+          "fields": {
+            "title": "Write the report",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "assignee": "00000000-0000-4000-8000-000000000002",
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001",
+            "assignedBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-person-elsewhere",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": ["home"],
+        "assignees": {
+          "00000000-0000-4000-8000-000000000002": "in"
+        }
+      },
+      "adds": [
+        {
+          "text": "Eggs ~shopping",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000c",
+          "order": "a0",
+          "fields": {
+            "title": "Eggs",
+            "tags": ["home"],
+            "order": "a0",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-two-people",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": [],
+        "assignees": {
+          "00000000-0000-4000-8000-000000000002": "in",
+          "00000000-0000-4000-8000-000000000003": "in"
+        }
+      },
+      "adds": [
+        {
+          "text": "Write the report",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a6",
+          "fields": {
+            "title": "Write the report",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-nobody",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "list",
+        "id": "00000000-0000-4000-8000-00000000000b"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": [],
+        "assignees": {
+          "none": "in"
+        }
+      },
+      "adds": [
+        {
+          "text": "Write the report",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a6",
+          "fields": {
+            "title": "Write the report",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "order": "a6",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter-note",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": {
+        "tags": ["home"],
+        "assignees": {
+          "00000000-0000-4000-8000-000000000002": "in"
+        }
+      },
+      "adds": [
+        {
+          "text": "Ideas",
+          "ignored": [],
+          "note": true
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Ideas",
+            "tags": ["home"],
+            "kind": "note",
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "new-york-night",
+      "zone": "America/New_York",
+      "language": {
+        "language": "en",
+        "dayFirst": false
+      },
+      "now": 1791770400000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "today"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Late call tomorrow 9pm",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Late call",
+            "start": {
+              "date": "2026-10-12",
+              "time": "21:00"
+            },
+            "reminders": [0],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    }
+  ]
+}

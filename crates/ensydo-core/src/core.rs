@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
+#[cfg(feature = "screens")]
+use crate::features::add;
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -21,6 +23,9 @@ pub enum Event {
     List(list::Event),
     /// [`complete`]: complete a task.
     Complete(complete::Event),
+    /// [`add`]: add a task from quick add (`screens` feature: the parse is the screens').
+    #[cfg(feature = "screens")]
+    Add(add::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -86,6 +91,9 @@ pub struct Core {
     account: account::State,
     /// What the sharing flows share ([`sharing`]): the kernel's per-engine state.
     sharing: sharing::State,
+    /// Where the last tasks added went ([`add`]): shared with its engine tasks.
+    #[cfg(feature = "screens")]
+    adds: add::Adds,
 }
 
 impl Default for Core {
@@ -107,6 +115,8 @@ impl Core {
             screens: Screens::default(),
             account: account::State::default(),
             sharing: sharing::State::default(),
+            #[cfg(feature = "screens")]
+            adds: add::Adds::default(),
         }
     }
 
@@ -133,6 +143,8 @@ impl Core {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),

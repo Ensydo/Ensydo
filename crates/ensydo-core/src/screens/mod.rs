@@ -207,10 +207,15 @@ fn quick_preview(
     if let Some(cx) = cx {
         return quick_add::preview(view, cx, input);
     }
+    quick_add::preview(view, &fallback_cx(input.now), input)
+}
+
+/// The context before a start: UTC and English at `now` (ms).
+fn fallback_cx(now: i64) -> Cx {
     #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
-    let now = input.now as f64;
+    let now = now as f64;
     let tz = Tz::utc();
-    let fallback = Cx {
+    Cx {
         now,
         today: tz.local_date(now),
         tz,
@@ -220,8 +225,7 @@ fn quick_preview(
             language: "en".into(),
             day_first: false,
         },
-    };
-    quick_add::preview(view, &fallback, input)
+    }
 }
 
 /// A snapshot of what quick add reads ([`Screens::quick_source`]): `Send`, so a host can preview
@@ -300,6 +304,14 @@ impl Screens {
             view: Arc::clone(&self.view),
             cx: self.cx.clone(),
         }
+    }
+
+    /// The started context, or before a start UTC and English at `now` (ms).
+    pub(crate) fn cx_at(&self, now: i64) -> std::borrow::Cow<'_, Cx> {
+        self.cx.as_ref().map_or_else(
+            || std::borrow::Cow::Owned(fallback_cx(now)),
+            std::borrow::Cow::Borrowed,
+        )
     }
 
     fn compute(&self, key: &ScreenKey) -> Screen {
@@ -543,7 +555,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             }) => synced = true,
             Effect::Sync(SyncOp::Received { ids: got }) => ids.extend(got.iter().cloned()),
             Effect::Sync(SyncOp::Done {
-                call: Call::Write { id },
+                call: Call::Write { id } | Call::Add { id: Some(id) },
                 error: None,
             }) => {
                 ids.insert(id.clone());

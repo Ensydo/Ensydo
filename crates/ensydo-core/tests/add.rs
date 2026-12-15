@@ -1,0 +1,536 @@
+//! Quick add's commit (`features::add`) against what the web makes of the same typing
+//! (`fixtures/add.fixture.json`, written by `apps/web/src/lib/workspace/rust-add-fixtures.test.ts`:
+//! the real parse and `TaskActions.addTask`, `createItem`'s values through `itemPayload`). Each
+//! case runs on a fresh core whose engine and screens a [`World`] answers like a store: the new
+//! record's list, order and fields must be the web's. The id and the HLC stamp are the engine's
+//! own (random stream, clock), so they're left out.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::panic_in_result_fn,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::add::{AddedFrom, AssigneePick, Event as AddEvent, Filter};
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::quick_add::QuickAddInput;
+use ensydo_core::screens::{Event as ScreensEvent, Language};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+
+fn fixture() -> Value {
+    serde_json::from_str(include_str!("../fixtures/add.fixture.json")).unwrap()
+}
+
+/// The shell: a store answering every storage request at once, and the notifications.
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    now: i64,
+}
+
+impl World {
+    /// A core over `records`, each list with its key, the settings as `reminder` says, the
+    /// engine open as `me` and the screens started (when `start`).
+    fn new(
+        me: &str,
+        now: i64,
+        records: &[LocalRecord],
+        reminder: &Value,
+        start: Option<&Value>,
+    ) -> Self {
+        let id_key = derive_id_key(&MASTER).unwrap();
+        let mut store: BTreeMap<String, LocalRecord> =
+            records.iter().map(|r| (r.id.clone(), r.clone())).collect();
+        let stored = |id: String, payload: Value| LocalRecord {
+            id,
+            space_id: me.into(),
+            key_id: "master".into(),
+            payload: payload.as_object().cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        for r in records {
+            let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
+            if is_list {
+                let id = record_ids::key(id_key.as_slice(), &r.id, 1).unwrap();
+                let key = json!({
+                    "type": "key", "schema": 4, "spaceId": r.id, "version": 1,
+                    "key": to_base64(&[7; 32]), "t": "00000000100aadev1",
+                });
+                store.insert(id.clone(), stored(id, key));
+            }
+        }
+        if *reminder != json!("unset") {
+            let id = record_ids::settings(id_key.as_slice()).unwrap();
+            let settings = json!({
+                "type": "settings", "schema": 4, "t": "00000000100aadev1",
+                "fields": { "defaultReminder": reminder },
+            });
+            store.insert(id.clone(), stored(id, settings));
+        }
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(SEED),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            records: store,
+            // This schema and keyed ids already: nothing to start over or move.
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+            ]),
+            open: Vec::new(),
+            notes: Vec::new(),
+            now,
+        };
+        w.event(Event::Sync(SyncEvent::Open {
+            now,
+            user_id: me.into(),
+            before_merge: false,
+        }));
+        w.settle();
+        if let Some(language) = start {
+            w.event(Event::Screens(ScreensEvent::Start {
+                now,
+                zone: language["zone"].as_str().unwrap().into(),
+                me: Some(me.into()),
+                inbox_name: "Inbox".into(),
+                language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
+            }));
+            w.settle();
+        }
+        w.notes.clear();
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+    }
+
+    fn settle(&mut self) {
+        self.settle_from(false);
+    }
+
+    /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
+    fn settle_from(&mut self, last_first: bool) {
+        while !self.open.is_empty() {
+            let r = if last_first {
+                self.open.pop().unwrap()
+            } else {
+                self.open.remove(0)
+            };
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                other => panic!("not a storage request: {other:?}"),
+            };
+            let requests = self
+                .core
+                .resolve_at(r.id.unwrap(), self.now, answer)
+                .unwrap();
+            self.take(requests);
+        }
+    }
+
+    /// The store: each op in one transaction.
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All => records(&|_| true),
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records
+                            .get(&row.record.id)
+                            .map_or((0, 0), |s| (s.rev, s.seq))
+                            != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// Adds `text` from `from`, under `filter`; what the core said when it was done.
+    fn add(
+        &mut self,
+        input: QuickAddInput,
+        from: AddedFrom,
+        notebooks: Vec<String>,
+        filter: Option<Filter>,
+    ) -> Vec<SyncOp> {
+        self.notes.clear();
+        self.event(Event::Add(AddEvent::Add {
+            input,
+            from,
+            notebooks,
+            filter,
+        }));
+        self.settle();
+        std::mem::take(&mut self.notes)
+    }
+}
+
+fn added(notes: &[SyncOp]) -> Result<String, String> {
+    let done: Vec<_> = notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Add { id },
+                error,
+            } => Some((id.clone(), error.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(done.len(), 1, "one add done: {notes:?}");
+    match done[0].clone() {
+        (Some(id), None) => {
+            assert!(notes.contains(&SyncOp::PushSoon), "a push soon: {notes:?}");
+            Ok(id)
+        }
+        (None, Some(error)) => Err(error),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn input(a: &Value, now: i64) -> QuickAddInput {
+    QuickAddInput {
+        text: a["text"].as_str().unwrap().into(),
+        ignored: serde_json::from_value(a["ignored"].clone()).unwrap(),
+        now,
+        note: a["note"].as_bool().unwrap(),
+    }
+}
+
+#[test]
+fn every_case_makes_the_task_the_web_makes() {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    let cases = f["cases"].as_array().unwrap();
+    assert!(cases.len() > 20);
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let now = c["now"].as_i64().unwrap();
+        let records: Vec<LocalRecord> =
+            serde_json::from_value(f["records"][now.to_string()].clone()).unwrap();
+        let mut w = World::new(me, now, &records, &c["defaultReminder"], Some(c));
+        let from: AddedFrom = serde_json::from_value(c["from"].clone()).unwrap();
+        let notebooks: Vec<String> = serde_json::from_value(c["notebooks"].clone()).unwrap();
+        let filter: Option<Filter> = serde_json::from_value(c["filter"].clone()).unwrap();
+        for (a, made) in c["adds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(c["made"].as_array().unwrap())
+        {
+            let notes = w.add(
+                input(a, now),
+                from.clone(),
+                notebooks.clone(),
+                filter.clone(),
+            );
+            let got = added(&notes);
+            if made.is_null() {
+                assert!(got.is_err(), "{name}: nothing added, got {got:?}");
+                continue;
+            }
+            let id = got.unwrap_or_else(|e| panic!("{name}: {e}"));
+            let r = &w.records[&id];
+            let p = r.payload.as_ref().unwrap();
+            assert_eq!(r.space_id, made["listId"], "{name}: the list");
+            assert!(r.dirty, "{name}: dirty, to push");
+            assert_eq!(
+                r.key_id,
+                format!("{}:1", r.space_id),
+                "{name}: the list's key"
+            );
+            assert_eq!(p["type"], "item", "{name}");
+            assert_eq!(p["schema"], 4, "{name}");
+            assert_eq!(p["fields"]["order"], made["order"], "{name}: the order");
+            assert_eq!(
+                Value::Object(p["fields"].as_object().unwrap().clone()),
+                made["fields"],
+                "{name}: the fields"
+            );
+            // The fields' key order too, as JSON.stringify writes them.
+            assert_eq!(
+                p["fields"].to_string(),
+                made["fields"].to_string(),
+                "{name}: the key order"
+            );
+        }
+    }
+}
+
+#[test]
+fn without_the_screens_view_a_lists_end_is_read_from_storage() {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    // Added to Work's first section, with no screens started: its records are read (BySpace).
+    let c = f["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "list-section")
+        .unwrap();
+    let now = c["now"].as_i64().unwrap();
+    let records: Vec<LocalRecord> =
+        serde_json::from_value(f["records"][now.to_string()].clone()).unwrap();
+    let mut w = World::new(me, now, &records, &c["defaultReminder"], None);
+    let from: AddedFrom = serde_json::from_value(c["from"].clone()).unwrap();
+    let notes = w.add(input(&c["adds"][0], now), from, vec![], None);
+    let id = added(&notes).unwrap();
+    assert_eq!(
+        w.records[&id].payload.as_ref().unwrap()["fields"],
+        c["made"][0]["fields"]
+    );
+}
+
+#[test]
+fn nothing_typed_is_not_added_and_says_why() {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    let now = f["cases"][0]["now"].as_i64().unwrap();
+    let records: Vec<LocalRecord> =
+        serde_json::from_value(f["records"][now.to_string()].clone()).unwrap();
+    let mut w = World::new(me, now, &records, &json!("unset"), Some(&f["cases"][0]));
+    let before = w.records.len();
+    let notes = w.add(
+        QuickAddInput {
+            text: "  ".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        AddedFrom::Today,
+        vec![],
+        None,
+    );
+    assert_eq!(added(&notes), Err("nothing to add: no title".into()));
+    assert_eq!(w.records.len(), before);
+}
+
+#[test]
+fn a_list_this_device_has_no_key_for_fails_with_the_engines_error() {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    let now = f["cases"][0]["now"].as_i64().unwrap();
+    let mut w = World::new(me, now, &[], &json!("unset"), None);
+    let notes = w.add(
+        QuickAddInput {
+            text: "Into nowhere".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        AddedFrom::List {
+            id: "nowhere".into(),
+            place: None,
+        },
+        vec![],
+        None,
+    );
+    assert_eq!(added(&notes), Err("No key for list nowhere".into()));
+}
+
+#[test]
+fn the_event_as_json() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "add",
+        "event": "add",
+        "input": { "text": "Milk tomorrow", "ignored": [], "now": 1, "note": false },
+        "from": { "from": "list", "id": "l", "place": { "section": null } },
+        "filter": { "tags": ["home"], "assignees": { "ann": "in", "none": "out" } },
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Add(AddEvent::Add {
+            input: QuickAddInput {
+                text: "Milk tomorrow".into(),
+                ignored: vec![],
+                now: 1,
+                note: false,
+            },
+            from: AddedFrom::List {
+                id: "l".into(),
+                place: Some(ensydo_core::features::add::Place { section: None }),
+            },
+            notebooks: vec![],
+            filter: Some(Filter {
+                tags: vec!["home".into()],
+                assignees: BTreeMap::from([
+                    ("ann".into(), AssigneePick::In),
+                    ("none".into(), AssigneePick::Out),
+                ]),
+            }),
+        })
+    );
+    let done = serde_json::to_value(SyncOp::Done {
+        call: Call::Add {
+            id: Some("t".into()),
+        },
+        error: None,
+    })
+    .unwrap();
+    assert_eq!(
+        done,
+        json!({ "op": "done", "call": { "call": "add", "id": "t" }, "error": null })
+    );
+}
+
+/// The fixture case `name`, and a world started as it is.
+fn world_of(name: &str) -> (World, Value) {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    let c = f["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap()
+        .clone();
+    let now = c["now"].as_i64().unwrap();
+    let records: Vec<LocalRecord> =
+        serde_json::from_value(f["records"][now.to_string()].clone()).unwrap();
+    (
+        World::new(me, now, &records, &c["defaultReminder"], Some(&c)),
+        c,
+    )
+}
+
+/// The new tasks the core told of, in the order it told them.
+fn added_ids(notes: &[SyncOp]) -> Vec<String> {
+    notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Add { id },
+                error,
+            } => {
+                assert_eq!(error, &None, "{notes:?}");
+                id.clone()
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Two adds sent before anything is answered, then answered the last asked first: they still
+/// go to the list's end in the order they were sent, as `data.edit` keeps the web's.
+fn two_adds_in_a_row(second: &str, second_is_note: bool) {
+    // Today's adds one after another: the first at the Inbox's end, the second after it.
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let typed = |text: &str| QuickAddInput {
+        text: text.into(),
+        ignored: vec![],
+        now,
+        note: false,
+    };
+    for text in ["Buy milk", second] {
+        w.event(Event::Add(AddEvent::Add {
+            input: typed(text),
+            from: AddedFrom::Today,
+            notebooks: vec![],
+            filter: None,
+        }));
+    }
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 2, "both added");
+    let fields = |id: &String| w.records[id].payload.as_ref().unwrap()["fields"].clone();
+    let (first, then) = (fields(&ids[0]), fields(&ids[1]));
+    assert_eq!(first["title"], "Buy milk", "told first: the first sent");
+    assert_eq!(then["kind"] == "note", second_is_note);
+    let (a, b) = (
+        first["order"].as_str().unwrap(),
+        then["order"].as_str().unwrap(),
+    );
+    assert!(a < b, "the first sent goes first: {a} < {b}");
+    // At the list's end: where the web put two adds in a row there.
+    assert_eq!(first["order"], c["made"][0]["order"]);
+    assert_eq!(then["order"], c["made"][1]["order"]);
+}
+
+#[test]
+fn a_task_then_a_note_keep_their_order() {
+    // The note reads no settings, so it would pick its order while the task waits for its read.
+    two_adds_in_a_row("note: idea", true);
+}
+
+#[test]
+fn two_tasks_keep_their_order_whatever_is_answered_first() {
+    two_adds_in_a_row("Buy bread", false);
+}

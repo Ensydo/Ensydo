@@ -248,6 +248,12 @@ The fixtures are written by TS, never by hand:
   `calendarContentHash`; `calendar`'s tests must give the same, except for the ical.js bugs
   `ical_js_bug` lists (there the kernel follows RFC 5545). After changing calendar.ts or upgrading
   ical.js: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar`, then `pnpm format`.
+- `ensydo-core/fixtures/add.fixture.json`: `apps/web/src/lib/workspace/rust-add-fixtures.test.ts`
+  runs the web's quick add parse and `TaskActions.addTask` (its place, the note, Someday and tag
+  rules, the page filter's `forNew`, the automatic reminder) on typed text from each screen, and
+  keeps the new task's list, order and fields through `itemPayload`; `tests/add.rs` must write the
+  same record, key order included. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

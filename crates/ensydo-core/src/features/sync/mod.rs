@@ -93,6 +93,12 @@ pub enum Call {
         /// The record's id.
         id: String,
     },
+    /// [`crate::features::add::Event::Add`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    Add {
+        /// The new task's id; none when nothing was added.
+        id: Option<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the
@@ -292,6 +298,38 @@ impl Host {
             }));
         }));
         Ok(())
+    }
+
+    /// Runs another feature's flow as a task on the engine (a flow that writes through it, as
+    /// adding a task does): it waits for the engine to be open, gets it (`None` when opening
+    /// failed or nothing opened it), and the shell is told what it returns. `now` is the
+    /// engine's clock until the next event or answer.
+    #[cfg_attr(
+        not(feature = "screens"),
+        expect(
+            dead_code,
+            reason = "only the screens' features run flows on the engine"
+        )
+    )]
+    pub(crate) fn run_task<F, Fut>(&mut self, now: i64, fx: &mut Effects<'_>, task: F)
+    where
+        F: FnOnce(Option<Rc<Engine>>) -> Fut + 'static,
+        Fut: Future<Output = Vec<Effect>> + 'static,
+    {
+        self.set_now(now);
+        let (opened, slot, bridge) = (
+            self.opened.clone(),
+            Rc::clone(&self.engine),
+            Rc::clone(&self.bridge),
+        );
+        self.exec.spawn(Box::pin(async move {
+            opened.wait().await;
+            let engine = slot.borrow().clone();
+            for effect in task(engine).await {
+                bridge.tell(effect);
+            }
+        }));
+        self.run(fx);
     }
 
     /// Polls what's woken, then hands what the tasks asked for to the shell.
