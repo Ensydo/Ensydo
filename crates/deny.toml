@@ -54,6 +54,14 @@ skip = [
   # Windows' through windows-sys 0.52; RustCrypto is on getrandom 0.4.
   { crate = "getrandom@0.2.17", reason = "ring's, under the server's TLS only" },
   { crate = "windows-sys@0.52.0", reason = "ring's on Windows only; the server builds for Linux" },
+  # opentelemetry_sdk 0.33 (the server's own telemetry, otel.rs) makes trace and span IDs with
+  # rand 0.9, which takes the OS's randomness through getrandom 0.3 (r-efi on UEFI only);
+  # postgres-protocol is on rand 0.10, RustCrypto on getrandom 0.4. Server only, IDs only (no
+  # key or token comes from it).
+  { crate = "rand@0.9.5", reason = "opentelemetry_sdk's trace and span IDs (ensydo-server's telemetry)" },
+  { crate = "rand_core@0.9.5", reason = "rand 0.9's, under opentelemetry_sdk" },
+  { crate = "getrandom@0.3.4", reason = "rand 0.9's, under opentelemetry_sdk" },
+  { crate = "r-efi@5.3.0", reason = "getrandom 0.3's on UEFI only; the server builds for Linux" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason

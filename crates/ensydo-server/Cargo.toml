@@ -65,12 +65,21 @@ fancy-regex.workspace = true
 # Numbers as JSON.stringify writes them: release sizes (releases.rs), the clients' telemetry
 # (telemetry.rs).
 ryu-js.workspace = true
+# The server's own telemetry (otel.rs): OTLP/HTTP on the outbound client.
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+opentelemetry-otlp.workspace = true
+opentelemetry-http.workspace = true
+tracing-opentelemetry.workspace = true
 
 [dev-dependencies]
 # Test keys are generated from the OS's randomness (no key is committed).
 getrandom = { workspace = true, features = ["sys_rng"] }
 # The TLS tests' certificates (tests/db_tls.rs, tests/mail_tls.rs).
 rcgen.workspace = true
+# What the stand-in collector gets, decoded (tests/otel.rs).
+opentelemetry-proto.workspace = true
+prost.workspace = true
 
 [lints]
 workspace = true

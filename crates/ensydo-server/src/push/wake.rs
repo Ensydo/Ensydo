@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use deadpool_postgres::Pool;
+use opentelemetry::context::FutureExt as _;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 use tracing::Instrument;
@@ -488,11 +489,14 @@ impl Waker {
     /// Fire and forget: `void waker.changed(...)` in TS. A failure is logged.
     pub fn notify(self: &Arc<Self>, users: Vec<Uuid>, o: Changed) {
         let waker = Arc::clone(self);
-        tokio::spawn(async move {
+        // In the request's trace, as TS's async context carries it: its `wake` spans are its,
+        // and dropped with it when its user opted out.
+        let task = async move {
             if let Err(err) = waker.changed(users, o).await {
                 tracing::warn!("wake failed: {err}");
             }
-        });
+        };
+        tokio::spawn(task.with_context(crate::otel::current_context()));
     }
 
     /// wake.ts `Waker.schedule`: wake at once, or fold into the trailing wake. No await here, so
@@ -532,10 +536,11 @@ impl Waker {
                 None => {
                     let waker = Arc::clone(self);
                     let target = t.clone();
-                    let task = tokio::spawn(async move {
+                    let trailing = async move {
                         tokio::time::sleep_until(at).await;
                         waker.fire_trailing(&target, generation).await;
-                    });
+                    };
+                    let task = tokio::spawn(trailing.with_context(crate::otel::current_context()));
                     p.trailing = Some((task.abort_handle(), urgency));
                 }
             }
@@ -583,17 +588,18 @@ impl Waker {
     /// runs.
     async fn deliver(&self, t: &WakeTarget, urgency: Urgency) {
         let Some(send) = &self.send else { return };
+        // telemetry.ts' attribute names, so traces from both servers read alike.
         let span = tracing::info_span!(
             "wake",
-            transport = t.transport.as_str(),
-            urgency = urgency.as_str(),
-            result = tracing::field::Empty,
+            ensydo.wake.transport = t.transport.as_str(),
+            ensydo.wake.urgency = urgency.as_str(),
+            ensydo.wake.result = tracing::field::Empty,
         );
         async {
             let current = tracing::Span::current();
             match send.send(t, urgency).await {
                 Ok(sent) => {
-                    current.record("result", sent.as_str());
+                    current.record("ensydo.wake.result", sent.as_str());
                     if sent == Sent::Gone {
                         self.forget(t).await;
                     }
@@ -603,7 +609,7 @@ impl Waker {
                     // subscriber was connected for that endpoint yet.
                     let status = err.status();
                     current.record(
-                        "result",
+                        "ensydo.wake.result",
                         status.map_or_else(|| "error".to_owned(), |s| format!("error {s}")),
                     );
                     tracing::warn!(

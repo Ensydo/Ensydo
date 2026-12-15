@@ -5,12 +5,13 @@
 //! deletion of the server copy `TRIAL_KEEP_DAYS` after a trial that ended without a plan are the
 //! hourly trial sweep's ([`start_trial_sweep`]).
 //!
-//! TS also counts the funnel (`ensydo.trial.*` metrics); the Rust server has no metrics yet.
+//! The funnel is counted as TS counts it (`ensydo.trial.*` metrics, otel.rs `count_trial`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use deadpool_postgres::Pool;
+use opentelemetry::KeyValue;
 use tokio_postgres::GenericClient;
 use url::Url;
 use uuid::Uuid;
@@ -22,6 +23,7 @@ use crate::error::ApiError;
 use crate::files::Files;
 use crate::mail::MailSender;
 use crate::mail::trial::{TrialFacts, TrialMail, send_trial};
+use crate::otel::count_trial;
 
 const DAY_MS: i64 = 24 * 60 * 60_000;
 /// The mail before the end goes this long before it (day 11 of 14): `ENDING_MAIL_MS`.
@@ -282,6 +284,50 @@ impl NoTrial {
     }
 }
 
+/// Where a trial was started from, for the funnel's counts (`TRIAL_PLATFORMS`, `TRIAL_ENTRIES`;
+/// one this server doesn't know is counted as `unknown`, never refused).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TrialFrom {
+    /// `web`, `android`, `desktop` or `extension`
+    pub platform: Option<&'static str>,
+    /// Which way into the sync flow
+    pub entry: Option<&'static str>,
+}
+
+/// `TRIAL_PLATFORMS`
+pub const TRIAL_PLATFORMS: [&str; 4] = ["web", "android", "desktop", "extension"];
+/// `TRIAL_ENTRIES`
+pub const TRIAL_ENTRIES: [&str; 13] = [
+    "settings",
+    "start",
+    "get-started",
+    "share",
+    "calendars",
+    "agents",
+    "extension",
+    "restore",
+    "site",
+    "offer",
+    "banner",
+    "menu",
+    "signup",
+];
+
+impl TrialFrom {
+    /// From the request's values: `v.fallback(v.optional(v.picklist(…)), undefined)`.
+    #[must_use]
+    pub fn of(platform: Option<&serde_json::Value>, entry: Option<&serde_json::Value>) -> Self {
+        let pick = |value: Option<&serde_json::Value>, list: &[&'static str]| {
+            let value = value?.as_str()?;
+            list.iter().copied().find(|known| *known == value)
+        };
+        Self {
+            platform: pick(platform, &TRIAL_PLATFORMS),
+            entry: pick(entry, &TRIAL_ENTRIES),
+        }
+    }
+}
+
 /// A trial that started: `Started`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Started {
@@ -373,6 +419,7 @@ pub async fn start_trial(
     key: &DataKey,
     trial: &TrialConfig,
     user: Uuid,
+    from: TrialFrom,
     now: i64,
 ) -> Result<Result<Started, NoTrial>, ApiError> {
     if trial.days == 0 {
@@ -393,8 +440,32 @@ pub async fn start_trial(
     let Some(account) = billing::person_account(&***db, user).await? else {
         return Ok(Err(NoTrial::NoAccount));
     };
-    let hash = trial_email_hash(key, &email)?;
-    let hashes = trial_hashes(key, &email)?;
+    let result = start_locked(db, key, trial, user, account, &email, now).await?;
+    match result {
+        Err(reason) => count_trial("refused", &[KeyValue::new("reason", reason.as_str())]),
+        Ok(_) => count_trial(
+            "started",
+            &[
+                KeyValue::new("platform", from.platform.unwrap_or("unknown")),
+                KeyValue::new("entry", from.entry.unwrap_or("unknown")),
+            ],
+        ),
+    }
+    Ok(result)
+}
+
+/// `startTrial`'s transaction: the checks under the lock, and the trial.
+async fn start_locked(
+    db: &mut deadpool_postgres::Client,
+    key: &DataKey,
+    trial: &TrialConfig,
+    user: Uuid,
+    account: Uuid,
+    email: &str,
+    now: i64,
+) -> Result<Result<Started, NoTrial>, ApiError> {
+    let hash = trial_email_hash(key, email)?;
+    let hashes = trial_hashes(key, email)?;
     let tx = db.transaction().await?;
     tx.execute(
         "select pg_advisory_xact_lock($1)",
@@ -689,6 +760,9 @@ async fn sweep_one(
         if !mark(&**db, r.grant_id, kind.as_str(), now).await? {
             return Ok(0);
         }
+        if kind == TrialMail::Ended {
+            count_trial("lapsed", &[]);
+        }
         let (Some(mail), Some(email), true) = (to.mail, r.email.as_deref(), r.email_verified)
         else {
             return Ok(0);
@@ -707,8 +781,8 @@ async fn sweep_one(
         }
     };
     if now >= deletes {
-        if !has("ended") {
-            mark(&**db, r.grant_id, "ended", now).await?;
+        if !has("ended") && mark(&**db, r.grant_id, "ended", now).await? {
+            count_trial("lapsed", &[]);
         }
         delete_server_copy(&mut db, to.files, r.user_id).await?;
         // A plan that came while it ran stopped it: nothing more to do then.
@@ -718,6 +792,7 @@ async fn sweep_one(
             return Ok(done);
         }
         mark(&**db, r.grant_id, "deleted", now).await?;
+        count_trial("copy_deleted", &[]);
         done.deleted += 1;
     } else if now >= deletes - DELETING_MAIL_MS && keep > DELETING_MAIL_MS {
         if !has("deleting") {

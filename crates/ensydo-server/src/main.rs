@@ -25,14 +25,45 @@ async fn main() -> ExitCode {
     if !args.is_empty() {
         return admin(&args).await;
     }
+    let env = environment();
+    let config = config::load_config(&env, &read_file).map_err(|e| e.to_string());
+    let version = env
+        .get("ENSYDO_VERSION")
+        .cloned()
+        .unwrap_or_else(|| "dev".to_owned());
+    // OpenTelemetry first, so that startup (migrations) is in it too (main.ts); with the
+    // log, which feeds it.
+    let telemetry = config.as_ref().ok().and_then(|c| c.telemetry.as_ref());
+    let (otel, layers, otel_failed) =
+        match telemetry.map(|t| ensydo_server::otel::start(t, &version)) {
+            Some(Ok((otel, layers))) => (Some(otel), Some(layers), None),
+            Some(Err(err)) => (None, None, Some(err)),
+            None => (None, None, None),
+        };
     // logfmt lines unless ENSYDO_LOG_FORMAT=text (log-format.ts `installLogFormat`).
-    ensydo_server::log_format::install(&environment());
-    match run().await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            tracing::error!("{message}");
-            ExitCode::FAILURE
+    ensydo_server::log_format::install(&env, layers);
+    if let Some(telemetry) = telemetry {
+        match otel_failed {
+            None => tracing::info!("{}", ensydo_server::otel::describe(telemetry)),
+            Some(err) => tracing::warn!("telemetry off: {err}"),
         }
+    }
+    let served = match config {
+        Ok(config) => run(env, config, version).await,
+        Err(message) => Err(message),
+    };
+    if let Err(message) = &served {
+        tracing::error!("{message}");
+    }
+    // What's still batched goes out before the process ends (`telemetry.shutdown()`).
+    if let Some(otel) = otel {
+        let flushed = tokio::task::spawn_blocking(move || otel.shutdown());
+        let _ = tokio::time::timeout(Duration::from_secs(5), flushed).await;
+    }
+    if served.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
@@ -98,9 +129,7 @@ fn read_file(path: &str) -> std::io::Result<String> {
     std::fs::read_to_string(path)
 }
 
-async fn run() -> Result<(), String> {
-    let env = environment();
-    let config = config::load_config(&env, &read_file).map_err(|e| e.to_string())?;
+async fn run(env: Env, config: config::Config, version: String) -> Result<(), String> {
     for warning in config::config_warnings(&config, &env) {
         tracing::warn!("{warning}");
     }
@@ -143,11 +172,17 @@ async fn run() -> Result<(), String> {
     let state = Arc::new(AppState::new(
         config,
         pool.clone(),
-        setting("VERSION").unwrap_or_else(|| "dev".to_owned()),
+        version,
         setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
     )?);
     // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
     state.feed.listen(database, pool.clone());
+    // Open event streams, a gauge (main.ts `observeSyncStreams`).
+    let _streams = state
+        .config
+        .telemetry
+        .is_some()
+        .then(|| ensydo_server::otel::observe_sync_streams(&state.feed));
     // The trial's mails and the server copies of trials that ended without a plan.
     if state.config.billing.is_some() {
         ensydo_server::trial::start_trial_sweep(pool.clone(), Arc::clone(&state));

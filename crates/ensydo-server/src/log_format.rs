@@ -11,16 +11,19 @@ use std::fmt;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::Layer as _;
+use tracing_subscriber::filter::{FilterExt as _, filter_fn};
 use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::writer::MakeWriterExt as _;
 use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields, FormattedFields, MakeWriter};
+use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::registry::LookupSpan;
 
 use crate::config::{Env, app_env};
 
 /// A value as `JSON.stringify` writes a string: in quotes, with `"`, `\` and control characters
 /// escaped, so a multi-line message stays on one line.
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| String::from("\"\""))
 }
 
@@ -55,8 +58,8 @@ pub fn is_text(raw: &Env) -> bool {
 
 /// An event's or a span's fields: the message apart, the rest in order.
 #[derive(Default)]
-struct Fields {
-    message: Option<String>,
+pub(crate) struct Fields {
+    pub(crate) message: Option<String>,
     rest: Vec<(&'static str, String)>,
 }
 
@@ -79,7 +82,7 @@ impl Fields {
         }
     }
 
-    fn pairs(&self) -> Vec<(&str, &str)> {
+    pub(crate) fn pairs(&self) -> Vec<(&str, &str)> {
         self.rest.iter().map(|(k, v)| (*k, v.as_str())).collect()
     }
 }
@@ -149,33 +152,93 @@ impl<'writer> FormatFields<'writer> for LogfmtFields {
     }
 }
 
-/// The logfmt subscriber: warnings and errors to `err`, the rest to `out`.
-pub fn logfmt_subscriber<O, E>(filter: EnvFilter, out: O, err: E) -> impl Subscriber + Send + Sync
+/// `LOG` as a filter (`info` when unset or unreadable). One per layer that filters by it: the
+/// log lines, and the log records sent to the collector (the same lines, as TS's console).
+#[must_use]
+pub fn env_filter() -> EnvFilter {
+    EnvFilter::try_from_env("LOG").unwrap_or_else(|_| EnvFilter::new(DEFAULT_FILTER))
+}
+
+/// The filter without `LOG`: `info`, the OpenTelemetry SDK's own lines from `warn` (an export that
+/// failed), as telemetry.ts' `diag` logger.
+const DEFAULT_FILTER: &str =
+    "info,opentelemetry=warn,opentelemetry_sdk=warn,opentelemetry_otlp=warn";
+
+/// The process's subscriber: the log's lines (logfmt to `out` and `err`, or tracing's plain
+/// ones with `text`), and with `otel` the server's own spans and log records for the collector
+/// (otel.rs). The request spans otel.rs makes stay out of the lines.
+pub fn subscriber<O, E>(
+    filter: &dyn Fn() -> EnvFilter,
+    out: O,
+    err: E,
+    text: bool,
+    otel: Option<crate::otel::Layers>,
+) -> Box<dyn Subscriber + Send + Sync>
 where
     O: for<'a> MakeWriter<'a> + Send + Sync + 'static,
     E: for<'a> MakeWriter<'a> + Send + Sync + 'static,
 {
-    tracing_subscriber::fmt::Subscriber::builder()
-        .with_env_filter(filter)
-        .with_ansi(false)
-        .event_format(Logfmt)
-        .fmt_fields(LogfmtFields)
-        .with_writer(err.with_max_level(Level::WARN).or_else(out))
-        .finish()
+    let lines = || filter().and(filter_fn(crate::otel::in_log_lines));
+    let (spans, logs) = match otel {
+        Some(layers) => {
+            let (spans, logs) = layers.filtered(filter());
+            (Some(spans), Some(logs))
+        }
+        None => (None, None),
+    };
+    // The spans' layer first: it's the one that's typed for the bare registry.
+    let base = tracing_subscriber::registry().with(spans).with(logs);
+    if text {
+        // tracing's own format, all on stdout (as before the logfmt lines).
+        drop(err);
+        Box::new(
+            base.with(
+                tracing_subscriber::fmt::layer()
+                    .with_writer(out)
+                    .with_filter(lines()),
+            ),
+        )
+    } else {
+        Box::new(
+            base.with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .event_format(Logfmt)
+                    .fmt_fields(LogfmtFields)
+                    .with_writer(err.with_max_level(Level::WARN).or_else(out))
+                    .with_filter(lines()),
+            ),
+        )
+    }
+}
+
+/// The logfmt subscriber, filtered by `directives` (`LOG`'s syntax): warnings and errors to
+/// `err`, the rest to `out`.
+pub fn logfmt_subscriber<O, E>(
+    directives: &str,
+    out: O,
+    err: E,
+) -> Box<dyn Subscriber + Send + Sync>
+where
+    O: for<'a> MakeWriter<'a> + Send + Sync + 'static,
+    E: for<'a> MakeWriter<'a> + Send + Sync + 'static,
+{
+    subscriber(&|| EnvFilter::new(directives), out, err, false, None)
 }
 
 /// `installLogFormat`: the process's log, logfmt unless `ENSYDO_LOG_FORMAT=text`; `LOG` filters
-/// it (`info` when unset).
-pub fn install(raw: &Env) {
-    let filter =
-        EnvFilter::try_from_env("LOG").unwrap_or_else(|_| EnvFilter::new(Level::INFO.as_str()));
-    if is_text(raw) {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
-    } else {
-        let subscriber = logfmt_subscriber(filter, std::io::stdout, std::io::stderr);
-        // Only `main` installs one; a second would be the only reason this fails.
-        let _ = tracing::subscriber::set_global_default(subscriber);
-    }
+/// it (`info` when unset). With `otel`, the server's own spans and logs also go to the collector
+/// (telemetry.ts' `startTelemetry`).
+pub fn install(raw: &Env, otel: Option<crate::otel::Layers>) {
+    let subscriber = subscriber(
+        &env_filter,
+        std::io::stdout,
+        std::io::stderr,
+        is_text(raw),
+        otel,
+    );
+    // Only `main` installs one; a second would be the only reason this fails.
+    let _ = tracing::subscriber::set_global_default(subscriber);
 }
 
 #[cfg(test)]
@@ -219,7 +282,7 @@ mod tests {
     /// the order of each stream.
     fn capture(f: impl FnOnce()) -> (String, String) {
         let (out, err) = (Lines::default(), Lines::default());
-        let subscriber = logfmt_subscriber(EnvFilter::new("debug"), out.clone(), err.clone());
+        let subscriber = logfmt_subscriber("debug", out.clone(), err.clone());
         tracing::subscriber::with_default(subscriber, f);
         (out.text(), err.text())
     }

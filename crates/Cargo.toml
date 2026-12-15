@@ -92,8 +92,9 @@ uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaf
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 # The server (ensydo-server, crates/docs/adr-002-server-crates.md): never in the core, the WASM
 # build or the native shells (deny.toml's wrappers).
-# HTTP: routing and extractors on hyper, the tokio ecosystem's standard stack.
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "original-uri"] }
+# HTTP: routing and extractors on hyper, the tokio ecosystem's standard stack. `matched-path`:
+# the route a request matched, the `http.route` of its telemetry span (otel.rs).
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "original-uri", "matched-path"] }
 # The async runtime under axum and the Postgres client; `fs` and `io-util` for attachments on
 # FILES_DIR (files.rs).
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "fs", "io-util"] }
@@ -173,6 +174,23 @@ ed25519-dalek = { version = "3.0.0", default-features = false, features = ["allo
 # later Play billing): `encoding` reads its PEM key, `getrandom` blinds the signature. 0.10 has the
 # fix for RUSTSEC-2023-0071.
 rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15", "encoding", "getrandom"] }
+# The server's own traces, logs and metrics over OTLP/HTTP (ensydo-server's otel.rs,
+# telemetry.ts' SDK setup): the API and the SDK (batching, the periodic metric reader); the OTLP
+# exporter as protobuf (`http-proto`) with no HTTP client of its own: `opentelemetry-http`'s
+# `HttpClient` trait is implemented on our outbound client (hyper, rustls on ring), so no reqwest,
+# tonic or second TLS stack; and tracing's spans as OTel spans (`tracing-opentelemetry`). Log
+# records come from a small layer of ours, not opentelemetry-appender-tracing: its records carry an
+# event's fields as attributes the SDK can't rewrite, where telemetry.ts sends the whole line as
+# the body, emails and IDs taken out.
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "logs", "metrics", "internal-logs"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "logs", "metrics", "internal-logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "trace", "logs", "metrics", "internal-logs"] }
+opentelemetry-http = { version = "0.33.1", default-features = false }
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+# The OTLP test's stand-in collector decodes what arrives (ensydo-server's tests/otel.rs):
+# dev-dependency only, both already in the tree under opentelemetry-otlp.
+opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "logs", "metrics"] }
+prost = { version = "0.14.6", default-features = false }
 # The server's tests drive its router as a service (`ServiceExt::oneshot`).
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
