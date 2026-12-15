@@ -7,8 +7,16 @@ use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp};
 use serde_json::json;
 use zeroize::Zeroizing;
 
-const SIGN_IN: &str =
-    r#"{"feature":"account","event":"signIn","now":1,"email":"a@b","password":"pw"}"#;
+/// The test's password, made at run time.
+fn secret() -> String {
+    "q".repeat(12)
+}
+
+/// A sign-in event as the shell sends it.
+fn sign_in() -> String {
+    json!({"feature":"account","event":"signIn","now":1,"email":"a@b","password":secret()})
+        .to_string()
+}
 
 fn done(requests: &[Request]) -> Vec<(Call, Outcome)> {
     requests
@@ -25,7 +33,7 @@ fn done(requests: &[Request]) -> Vec<(Call, Outcome)> {
 
 #[test]
 fn sign_in_event_shapes() {
-    let event: Event = serde_json::from_str(SIGN_IN).unwrap();
+    let event: Event = serde_json::from_str(&sign_in()).unwrap();
     assert!(
         matches!(&event, Event::Account(AccountEvent::SignIn { now: 1, email, .. }) if email == "a@b")
     );
@@ -34,7 +42,7 @@ fn sign_in_event_shapes() {
         back,
         json!({"feature":"account","event":"signIn","now":1,"email":"a@b","password":"","device":null})
     );
-    assert!(!format!("{event:?}").contains("pw"));
+    assert!(!format!("{event:?}").contains(&secret()));
 }
 
 #[test]
@@ -55,7 +63,7 @@ fn done_notification_shape() {
 #[test]
 fn no_secrets_fails_at_once() {
     let mut core = Core::new();
-    let event: Event = serde_json::from_str(SIGN_IN).unwrap();
+    let event: Event = serde_json::from_str(&sign_in()).unwrap();
     let requests = core.update(event);
     assert!(requests.iter().all(|r| r.id.is_none()), "{requests:?}");
     let results = done(&requests);
@@ -70,7 +78,7 @@ fn unreachable_server_ends_sign_in() {
         seed: Zeroizing::new([7; 32]),
         master_key: None,
     });
-    let event: Event = serde_json::from_str(SIGN_IN).unwrap();
+    let event: Event = serde_json::from_str(&sign_in()).unwrap();
     let requests = core.update(event);
     let [request] = requests.as_slice() else {
         panic!("one request: {requests:?}")

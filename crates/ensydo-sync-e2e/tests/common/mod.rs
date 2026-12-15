@@ -20,6 +20,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ensydo_core::features::account::{
+    AccountOp, Call as AccountCall, Event as AccountEvent, Outcome as AccountOutcome,
+};
+use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp};
 use ensydo_kernel::account::{
@@ -31,6 +35,7 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sharing::UserInfo;
+use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, RecordRef};
 use ensydo_kernel::sync::shell::ShellError;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -120,11 +125,24 @@ pub struct Server {
     client: Client<HttpConnector, Full<std::io::Cursor<Vec<u8>>>>,
     /// Where it keeps attachments (`ENSYDO_FILES_DIR`).
     files_dir: PathBuf,
+    /// Settings on top of the defaults (`ENSYDO_*`).
+    extra_env: Vec<(&'static str, &'static str)>,
 }
 
 impl Server {
     /// A server on a fresh database, or `None` without `TEST_DATABASE_URL`.
     pub fn start() -> Option<Self> {
+        Self::start_with(&[])
+    }
+
+    /// A server where sharing finds people by email (`ENSYDO_USER_DISCOVERY=on`); by default
+    /// (emails proven by code) it doesn't: only people already in a list with the asker.
+    pub fn start_discoverable() -> Option<Self> {
+        Self::start_with(&[("ENSYDO_USER_DISCOVERY", "on")])
+    }
+
+    /// A server on a fresh database with more settings than the defaults.
+    pub fn start_with(extra_env: &[(&'static str, &'static str)]) -> Option<Self> {
         let admin = admin_url()?;
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -164,6 +182,7 @@ impl Server {
             serving: None,
             state: None,
             client,
+            extra_env: extra_env.to_vec(),
         };
         server.up();
         Some(server)
@@ -184,6 +203,7 @@ impl Server {
             ("ENSYDO_EMAILS_VERIFIED", "false"),
         ]
         .iter()
+        .chain(self.extra_env.iter())
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
         let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
@@ -230,6 +250,14 @@ impl Server {
     /// A crash and a start on the same database.
     pub fn restart(&mut self) {
         self.down();
+        self.up();
+    }
+
+    /// A restart on the same database with other settings than the defaults (a server whose
+    /// user discovery was turned on or off).
+    pub fn restart_with(&mut self, extra_env: &[(&'static str, &'static str)]) {
+        self.down();
+        self.extra_env = extra_env.to_vec();
         self.up();
     }
 
@@ -316,6 +344,33 @@ impl Server {
             let row = client.query_one(&sql, &[]).await.unwrap();
             row.get::<_, i64>(0)
         })
+    }
+
+    /// Runs `sql` on the test's database and returns the first column of its first row as text.
+    pub fn text(&self, sql: &str) -> String {
+        let url = self.db_url.clone();
+        let sql = sql.to_owned();
+        self.rt.block_on(async move {
+            let (client, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+                .await
+                .unwrap();
+            tokio::spawn(conn);
+            let row = client.query_one(&sql, &[]).await.unwrap();
+            row.get::<_, String>(0)
+        })
+    }
+
+    /// Runs `sql` (statements, no answer) on the test's database.
+    pub fn exec(&self, sql: &str) {
+        let url = self.db_url.clone();
+        let sql = sql.to_owned();
+        self.rt.block_on(async move {
+            let (client, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+                .await
+                .unwrap();
+            tokio::spawn(conn);
+            client.batch_execute(&sql).await.unwrap();
+        });
     }
 
     /// The code the server mails to `email` for a sign-up, made the way the server makes it.
@@ -439,6 +494,18 @@ pub struct Account {
     pub user_id: String,
     /// The sign-up's session, taken by the first device that logs in.
     first_token: RefCell<Option<String>>,
+}
+
+impl Account {
+    /// An account signed up some other way (through the core): its first login makes a session.
+    pub fn of(email: &str, password: &str, user_id: &str) -> Self {
+        Self {
+            email: email.to_owned(),
+            password: password.to_owned(),
+            user_id: user_id.to_owned(),
+            first_token: RefCell::new(None),
+        }
+    }
 }
 
 /// The account API (`AccountApi`) over HTTP: the key blob, the identity and the shares.
@@ -864,5 +931,326 @@ pub fn assert_converged(devices: &[&Device]) {
             want,
             d.payloads()
         );
+    }
+}
+
+/// A device that isn't signed in yet: a core with a seed and no master key, its store and,
+/// once signed in, the session token the shell keeps.
+pub struct Phone {
+    pub core: Core,
+    pub store: ensydo_store_sqlite::SqliteStore,
+    pub path: PathBuf,
+    pub key: String,
+    pub token: Option<String>,
+    pub user_id: String,
+    pub clock: Clock,
+    pub offline: bool,
+    pub done: Vec<(Call, Option<String>)>,
+    pub warnings: Vec<String>,
+    /// The sharing flows' notifications, until [`Phone::sharing`] takes them.
+    pub sharing_ops: Vec<SharingOp>,
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        if let Some(dir) = self.path.parent() {
+            remove_dir(dir);
+        }
+    }
+}
+
+pub fn open_store(path: &std::path::Path, key: &str) -> ensydo_store_sqlite::SqliteStore {
+    ensydo_store_sqlite::SqliteStore::open(
+        path.to_str().unwrap(),
+        LocalKey::from_stored(key).unwrap(),
+        &Zeroizing::new(random32()),
+    )
+    .unwrap()
+}
+
+pub fn core_with(master_key: Option<Key>) -> Core {
+    Core::with_secrets(Secrets {
+        seed: Zeroizing::new(random32()),
+        master_key,
+    })
+}
+
+pub fn fresh_core() -> Core {
+    core_with(None)
+}
+
+impl Phone {
+    pub fn new(clock: &Clock, name: &str) -> Self {
+        Self::with_master_key(clock, name, None)
+    }
+
+    /// A phone whose core was made with `master_key` in its secrets (no account flow ran).
+    pub fn with_master_key(clock: &Clock, name: &str, master_key: Option<Key>) -> Self {
+        let path = store_dir(name).join("store.db");
+        let key = LocalKey::new_stored(&mut OsRandom).to_string();
+        Self {
+            core: core_with(master_key),
+            store: open_store(&path, &key),
+            path,
+            key,
+            token: None,
+            user_id: String::new(),
+            clock: clock.clone(),
+            offline: false,
+            done: Vec::new(),
+            warnings: Vec::new(),
+            sharing_ops: Vec::new(),
+        }
+    }
+
+    /// The app restarted: a new core over the same store file, not signed in (no master key).
+    pub fn reboot(&mut self) {
+        self.store = open_store(&self.path, &self.key);
+        self.core = fresh_core();
+    }
+
+    /// Sends `event`, answers what it asks until nothing is open; returns the one `Done`.
+    pub fn run(&mut self, server: &Server, event: Event) -> (Vec<AccountOp>, usize) {
+        let mut open: Vec<Request> = Vec::new();
+        let mut account = Vec::new();
+        let before = self.done.len();
+        let first = self.core.update(event);
+        self.take(first, &mut open, &mut account);
+        while !open.is_empty() {
+            let r = open.remove(0);
+            let id = r.id.expect("a request without an id");
+            let answer = match r.effect {
+                Effect::Storage(op) => self.store.answer(op),
+                Effect::Server(op) => self.serve(server, op),
+                Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
+                other => panic!("not a request: {other:?}"),
+            };
+            let next = self.core.resolve(id, answer).unwrap();
+            self.take(next, &mut open, &mut account);
+        }
+        (account, before)
+    }
+
+    pub fn take(
+        &mut self,
+        requests: Vec<Request>,
+        open: &mut Vec<Request>,
+        account: &mut Vec<AccountOp>,
+    ) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => open.push(r),
+                (None, Effect::Account(op)) => account.push(op.clone()),
+                (None, Effect::Sync(SyncOp::Done { call, error })) => {
+                    self.done.push((call.clone(), error.clone()));
+                }
+                (None, Effect::Sync(SyncOp::Warn { message })) => {
+                    self.warnings.push(message.clone());
+                }
+                (None, Effect::Sharing(op)) => self.sharing_ops.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+    }
+
+    pub fn serve(&self, server: &Server, op: ServerOp) -> Answer {
+        let ServerOp::Fetch {
+            method,
+            path,
+            mut headers,
+            body,
+        } = op;
+        if self.offline {
+            return Answer::Failed {
+                message: "offline".into(),
+            };
+        }
+        if !headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+            && let Some(token) = &self.token
+        {
+            headers.push(("authorization".into(), format!("Bearer {token}")));
+        }
+        match server.send(method.as_str(), &format!("/api{path}"), &headers, body) {
+            Ok((status, body)) => Answer::Response { status, body },
+            Err(message) => Answer::Failed { message },
+        }
+    }
+
+    /// An account event; its outcome. A sign-in's token and user become the phone's.
+    pub fn account(&mut self, server: &Server, event: AccountEvent) -> AccountOutcome {
+        let want = match &event {
+            AccountEvent::SignUp { .. } => AccountCall::SignUp,
+            AccountEvent::SignIn { .. } => AccountCall::SignIn,
+            AccountEvent::TwoStep { .. } => AccountCall::TwoStep,
+            AccountEvent::Unlock { .. } => AccountCall::Unlock,
+            AccountEvent::SignOut { .. } => AccountCall::SignOut,
+            AccountEvent::ChangePassword { .. } => AccountCall::ChangePassword,
+            AccountEvent::Sessions { .. } => AccountCall::Sessions,
+            AccountEvent::RevokeSession { id, .. } => AccountCall::RevokeSession { id: id.clone() },
+            AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
+            AccountEvent::DeleteAccount { .. } => AccountCall::DeleteAccount,
+        };
+        let (ops, _) = self.run(server, Event::Account(event));
+        let mut results = Vec::new();
+        for op in ops {
+            match op {
+                AccountOp::Done { call, result } => results.push((call, result)),
+                AccountOp::Warn { message } => self.warnings.push(message),
+            }
+        }
+        assert_eq!(results.len(), 1, "exactly one Done: {results:?}");
+        let (call, result) = results.remove(0);
+        assert_eq!(call, want);
+        if let AccountOutcome::SignedIn { token, user_id, .. } = &result {
+            self.token = Some(token.expose().to_owned());
+            self.user_id = user_id.clone();
+        }
+        result
+    }
+
+    pub fn now(&self) -> i64 {
+        self.clock.tick()
+    }
+
+    pub fn sign_up(&mut self, server: &Server, email: &str, password: &str) -> AccountOutcome {
+        let code = server.signup_code(email);
+        let now = self.now();
+        self.account(
+            server,
+            AccountEvent::SignUp {
+                now,
+                email: email.to_owned(),
+                password: password.into(),
+                locale: None,
+                invite: None,
+                code: Some(code),
+            },
+        )
+    }
+
+    pub fn sign_in(&mut self, server: &Server, email: &str, password: &str) -> AccountOutcome {
+        let now = self.now();
+        self.account(
+            server,
+            AccountEvent::SignIn {
+                now,
+                email: email.to_owned(),
+                password: password.into(),
+                device: None,
+            },
+        )
+    }
+
+    /// A sync event; the error of the call it started.
+    pub fn sync_call(&mut self, server: &Server, event: SyncEvent) -> Option<String> {
+        let before = self.done.len();
+        self.run(server, Event::Sync(event));
+        let finished = &self.done[before..];
+        assert_eq!(finished.len(), 1, "{finished:?}");
+        finished[0].1.clone()
+    }
+
+    pub fn open(&mut self, server: &Server) -> Option<String> {
+        let now = self.now();
+        let user_id = self.user_id.clone();
+        self.sync_call(
+            server,
+            SyncEvent::Open {
+                now,
+                user_id,
+                before_merge: false,
+            },
+        )
+    }
+
+    pub fn sync(&mut self, server: &Server) -> Option<String> {
+        let now = self.now();
+        self.sync_call(server, SyncEvent::Sync { now })
+    }
+
+    pub fn write(&mut self, server: &Server, id: &str, fields: Value) -> Option<String> {
+        let Value::Object(fields) = fields else {
+            panic!("fields must be an object")
+        };
+        let now = self.now();
+        let record = RecordRef {
+            space_id: self.user_id.clone(),
+            id: id.to_owned(),
+            key_id: "master".into(),
+        };
+        self.sync_call(
+            server,
+            SyncEvent::Write {
+                now,
+                record,
+                fields: fields as Obj,
+            },
+        )
+    }
+
+    pub fn title(&self, id: &str) -> Option<Value> {
+        let r = self.store.get(id).unwrap()?;
+        r.payload?.get("fields")?.get("title").cloned()
+    }
+
+    /// A sharing event; its outcome (the one `Done`; what the flow warned goes to `warnings`).
+    pub fn sharing(&mut self, server: &Server, event: &SharingEvent) -> SharingOutcome {
+        self.sharing_ops.clear();
+        self.run(server, Event::Sharing(event.clone()));
+        let mut results = Vec::new();
+        for op in std::mem::take(&mut self.sharing_ops) {
+            match op {
+                SharingOp::Done { call, result } => results.push((call, result)),
+                SharingOp::Warn { message } => self.warnings.push(message),
+            }
+        }
+        assert_eq!(
+            results.len(),
+            1,
+            "exactly one Done for {event:?}: {results:?}"
+        );
+        results.remove(0).1
+    }
+
+    /// Two sharing events sent back to back, before any request of the first is answered; then
+    /// everything is answered until nothing is open. Returns how many requests each event's own
+    /// `update` asked for and the outcomes of the `Done`s in the order they came.
+    pub fn sharing_pair(
+        &mut self,
+        server: &Server,
+        first: &SharingEvent,
+        second: &SharingEvent,
+    ) -> ([usize; 2], Vec<SharingOutcome>) {
+        self.sharing_ops.clear();
+        let mut open: Vec<Request> = Vec::new();
+        let mut account = Vec::new();
+        let mut started = [0; 2];
+        for (i, event) in [first, second].into_iter().enumerate() {
+            let requests = self.core.update(Event::Sharing(event.clone()));
+            started[i] = requests.iter().filter(|r| r.id.is_some()).count();
+            self.take(requests, &mut open, &mut account);
+        }
+        while !open.is_empty() {
+            let r = open.remove(0);
+            let id = r.id.expect("a request without an id");
+            let answer = match r.effect {
+                Effect::Storage(op) => self.store.answer(op),
+                Effect::Server(op) => self.serve(server, op),
+                Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
+                other => panic!("not a request: {other:?}"),
+            };
+            let next = self.core.resolve(id, answer).unwrap();
+            self.take(next, &mut open, &mut account);
+        }
+        let mut results = Vec::new();
+        for op in std::mem::take(&mut self.sharing_ops) {
+            match op {
+                SharingOp::Done { result, .. } => results.push(result),
+                SharingOp::Warn { message } => self.warnings.push(message),
+            }
+        }
+        (started, results)
     }
 }

@@ -31,7 +31,7 @@ use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter;
-use ensydo_kernel::sync::transport::Method;
+use ensydo_kernel::sync::transport::{Method, encode_uri_component};
 use ensydo_types::keys::{KeyBlob, LoginLabels, LoginParams, UnlockSlot};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
@@ -500,7 +500,11 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         }
         Event::RevokeSession { id, .. } => {
             ctx.api
-                .ok(Method::Delete, &format!("/sessions/{id}"), None)
+                .ok(
+                    Method::Delete,
+                    &format!("/sessions/{}", encode_uri_component(&id)),
+                    None,
+                )
                 .await?;
             Ok(Outcome::Revoked { ended: 1 })
         }

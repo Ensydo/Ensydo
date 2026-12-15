@@ -1,0 +1,955 @@
+//! The sharing flows of the core (invite, receive, accept, roles, remove, leave, …) against the
+//! real server, two people on two phones. Needs `TEST_DATABASE_URL`; without it every test
+//! passes doing nothing.
+//!
+//! The core can't make a list yet (a write makes tasks in the personal space), so Alice's list
+//! and its first task are made by the kernel on her store before her core opens it, offline;
+//! every sharing flow after that goes through the core.
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "tests: a panic fails the test"
+)]
+
+mod common;
+
+use std::cell::RefCell;
+use std::sync::LazyLock;
+
+use common::{Account, Clock, OsRandom, Phone, Server, open_store, random32, task};
+use ensydo_core::features::account::Outcome as AccountOutcome;
+use ensydo_core::features::sharing::{Event as SharingEvent, KeyState, Member, Outcome, Role};
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::random::Random;
+use ensydo_kernel::repo::items::create_item;
+use ensydo_kernel::repo::lists::create_list;
+use ensydo_kernel::sync::engine::{Options, SyncEngine};
+use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_server::auth::new_token;
+use ensydo_store_sqlite::SqliteStore;
+use ensydo_types::protocol::{
+    ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse, SpaceRole,
+};
+use serde_json::{Value, json};
+
+/// The test password: random for each run, never written in the source.
+static PW: LazyLock<String> = LazyLock::new(|| format!("pw-{}", new_token()));
+
+/// A transport that never reaches a server: the kernel makes Alice's list with it, offline.
+struct Offline;
+
+impl Transport for Offline {
+    async fn pull(
+        &self,
+        _: &[(String, u64)],
+        _: Option<&str>,
+    ) -> Result<PullResponse, TransportError> {
+        Err(TransportError::Network("offline".into()))
+    }
+    async fn push(&self, _: &PushRequest) -> Result<PushResponse, TransportError> {
+        Err(TransportError::Network("offline".into()))
+    }
+    async fn forget(&self, _: &ForgetRequest) -> Option<Result<ForgetResponse, TransportError>> {
+        None
+    }
+    type Files = Self;
+    fn files(&self) -> Option<&Self> {
+        None
+    }
+}
+
+impl FileTransport for Offline {
+    async fn copy(
+        &self,
+        _: &FileRef,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Network("offline".into()))
+    }
+    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        None
+    }
+}
+
+/// The shell of that engine.
+struct Quiet {
+    clock: Clock,
+    warnings: RefCell<Vec<String>>,
+}
+
+impl Shell for Quiet {
+    fn wall(&self) -> i64 {
+        self.clock.tick()
+    }
+    fn fill_random(&self, dest: &mut [u8]) {
+        OsRandom.fill(dest);
+    }
+    fn on_status(&self, _: SyncStatus, _: Option<&str>) {}
+    fn on_received(&self, _: &[Received]) {}
+    fn on_paused(&self, _: &[String]) {}
+    fn on_full(&self, _: &[String]) {}
+    fn warn(&self, message: &str) {
+        self.warnings.borrow_mut().push(message.to_owned());
+    }
+    async fn before_merge(&self, _: i64) -> Result<(), ShellError> {
+        Ok(())
+    }
+    async fn pause_for_page(&self) {}
+    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn obj(value: Value) -> Obj {
+    match value {
+        Value::Object(o) => o,
+        _ => Obj::new(),
+    }
+}
+
+fn email(name: &str) -> String {
+    format!("{name}@example.test")
+}
+
+/// Signs `name` up through the core. Not opened yet.
+fn sign_up(server: &Server, clock: &Clock, name: &str) -> Phone {
+    let mut phone = Phone::new(clock, name);
+    let out = phone.sign_up(server, &email(name), &PW);
+    assert!(
+        matches!(out, AccountOutcome::SignedIn { .. }),
+        "{name} did not sign up"
+    );
+    phone
+}
+
+/// Opens the core's engine and registers the keys.
+fn open(server: &Server, phone: &mut Phone) {
+    assert_eq!(phone.open(server), None);
+    let now = phone.now();
+    let out = phone.sharing(server, &SharingEvent::RegisterIdentity { now });
+    assert_eq!(out, Outcome::Registered);
+}
+
+/// A list with a task in it, made by the kernel on `phone`'s store (offline, before its core
+/// opens): the list's id.
+fn make_list(server: &Server, phone: &mut Phone, name: &str, task_id: &str, title: &str) -> String {
+    let account = Account::of(&email(name), &PW, &phone.user_id);
+    let (_, master) = server.log_in(&account);
+    let store: SqliteStore = open_store(&phone.path, &phone.key);
+    let shell = Quiet {
+        clock: phone.clock.clone(),
+        warnings: RefCell::new(Vec::new()),
+    };
+    let options = Options {
+        user_id: phone.user_id.clone(),
+        master_key: Some(master),
+        history_hold_ms: None,
+        via: None,
+    };
+    let list = server.rt.block_on(async {
+        let engine = SyncEngine::create(store, Offline, shell, options)
+            .await
+            .unwrap();
+        let list = create_list(
+            &engine,
+            &obj(
+                json!({ "name": "Groceries", "order": "a0", "inbox": false, "forRoutine": false }),
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+        create_item(
+            &engine,
+            &list,
+            &obj(json!({ "title": title, "order": "a0" })),
+            Some(task_id.to_owned()),
+        )
+        .await
+        .unwrap();
+        list
+    });
+    // The core reads the store as the kernel left it.
+    phone.store = open_store(&phone.path, &phone.key);
+    list
+}
+
+/// An area and a list of this user's own placed inside it (a `placement` record, as the
+/// sidebar keeps an unshared list in an unshared area), made by the kernel on `phone`'s store
+/// before its core opens: (area, list).
+fn make_area_with_placed_list(server: &Server, phone: &mut Phone, name: &str) -> (String, String) {
+    let account = Account::of(&email(name), &PW, &phone.user_id);
+    let (_, master) = server.log_in(&account);
+    let store: SqliteStore = open_store(&phone.path, &phone.key);
+    let shell = Quiet {
+        clock: phone.clock.clone(),
+        warnings: RefCell::new(Vec::new()),
+    };
+    let options = Options {
+        user_id: phone.user_id.clone(),
+        master_key: Some(master),
+        history_hold_ms: None,
+        via: None,
+    };
+    let made = server.rt.block_on(async {
+        let engine = SyncEngine::create(store, Offline, shell, options)
+            .await
+            .unwrap();
+        let area = ensydo_kernel::nesting::create_area(
+            &engine,
+            &ensydo_kernel::nesting::AreaValues {
+                name: "Work".into(),
+                order: "a0".into(),
+                icon: None,
+                color: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        let list = create_list(
+            &engine,
+            &obj(json!({ "name": "Projects", "order": "a1", "inbox": false, "forRoutine": false })),
+            None,
+        )
+        .await
+        .unwrap();
+        ensydo_kernel::sharing::set_placement(&engine, &list, Some(&area))
+            .await
+            .unwrap();
+        (area, list)
+    });
+    phone.store = open_store(&phone.path, &phone.key);
+    made
+}
+
+/// Inviting someone to an area shares the lists this user placed in it too (their `parent`
+/// comes from the placement record, as in the web's view).
+#[test]
+fn inviting_to_an_area_shares_the_lists_placed_in_it() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let (area, list) = make_area_with_placed_list(&server, &mut alice, "alice");
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+
+    assert!(matches!(
+        invite(&server, &mut alice, &area, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    for space in [&area, &list] {
+        assert_eq!(
+            server.count(&format!(
+                "select count(*) from space_shares where to_user = '{}' and space_id = '{space}'",
+                bob.user_id
+            )),
+            1,
+            "an invitation to {space}"
+        );
+    }
+}
+
+/// Alice with a list and a task in it (synced), and Bob, both opened with their keys registered.
+fn start(server: &Server) -> (Phone, Phone, String) {
+    let clock = Clock::new();
+    let mut alice = sign_up(server, &clock, "alice");
+    let list = make_list(server, &mut alice, "alice", &task(1), "Milk");
+    open(server, &mut alice);
+    assert_eq!(alice.sync(server), None);
+    let mut bob = sign_up(server, &clock, "bob");
+    open(server, &mut bob);
+    (alice, bob, list)
+}
+
+fn invite(server: &Server, alice: &mut Phone, list: &str, to: &str, role: Option<Role>) -> Outcome {
+    let now = alice.now();
+    alice.sharing(
+        server,
+        &SharingEvent::Invite {
+            now,
+            list: list.to_owned(),
+            email: email(to),
+            role,
+            trusted_fingerprint: None,
+        },
+    )
+}
+
+fn members(server: &Server, phone: &mut Phone, list: &str) -> (Vec<Member>, Vec<Member>, usize) {
+    let now = phone.now();
+    match phone.sharing(
+        server,
+        &SharingEvent::Members {
+            now,
+            list: list.to_owned(),
+        },
+    ) {
+        Outcome::Members {
+            members,
+            invited,
+            pending,
+        } => (members, invited, pending.len()),
+        other => panic!("not members: {other:?}"),
+    }
+}
+
+/// Bob's invitation, received.
+fn invitation(server: &Server, bob: &mut Phone) -> ensydo_core::features::sharing::Invitation {
+    let now = bob.now();
+    match bob.sharing(server, &SharingEvent::ReceiveShares { now }) {
+        Outcome::Received {
+            mut invitations, ..
+        } => {
+            assert_eq!(invitations.len(), 1, "{invitations:?}");
+            invitations.remove(0)
+        }
+        other => panic!("not received: {other:?}"),
+    }
+}
+
+fn accept(server: &Server, bob: &mut Phone, share_id: &str) -> Outcome {
+    let now = bob.now();
+    bob.sharing(
+        server,
+        &SharingEvent::Accept {
+            now,
+            share_id: share_id.to_owned(),
+            verified: false,
+            expected_fingerprint: None,
+        },
+    )
+}
+
+/// The highest version of the list's key this phone's store holds.
+fn key_version(phone: &Phone, list: &str) -> u64 {
+    phone
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .filter_map(|r| r.payload)
+        .filter(|p| p["type"] == "key" && p["spaceId"] == list)
+        .filter_map(|p| p["version"].as_u64())
+        .max()
+        .unwrap_or(0)
+}
+
+fn role_of(people: &[Member], id: &str) -> Option<SpaceRole> {
+    people.iter().find(|p| p.id == id)?.role
+}
+
+#[test]
+fn invite_receive_accept_roles_and_remove() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+
+    // Alice invites Bob: he's invited, not a member yet.
+    let out = invite(&server, &mut alice, &list, "bob", None);
+    assert_eq!(
+        out,
+        Outcome::Invited {
+            user_id: bob.user_id.clone()
+        }
+    );
+    let (people, invited, _) = members(&server, &mut alice, &list);
+    assert_eq!(people.len(), 1);
+    assert_eq!(invited.len(), 1);
+
+    // Bob sees one invitation from Alice, her key new to him, and joins.
+    let inv = invitation(&server, &mut bob);
+    assert_eq!(inv.space_id, list);
+    assert_eq!(inv.name.as_deref(), Some("Groceries"));
+    assert_eq!(inv.from.id, alice.user_id);
+    assert_eq!(inv.key_status, KeyState::New);
+    assert!(!inv.viewer && !inv.routine);
+    assert_eq!(
+        accept(&server, &mut bob, &inv.share_id),
+        Outcome::Joined {
+            space_id: list.clone()
+        }
+    );
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    // Nothing is left to answer.
+    let now = bob.now();
+    match bob.sharing(&server, &SharingEvent::ReceiveShares { now }) {
+        Outcome::Received { invitations, .. } => assert!(invitations.is_empty()),
+        other => panic!("{other:?}"),
+    }
+
+    // Alice sees Bob as an editor; asking again is "already a member".
+    assert_eq!(alice.sync(&server), None);
+    let (people, invited, _) = members(&server, &mut alice, &list);
+    assert_eq!(people.len(), 2);
+    assert!(invited.is_empty());
+    assert_eq!(role_of(&people, &bob.user_id), Some(SpaceRole::Editor));
+    assert_eq!(role_of(&people, &alice.user_id), Some(SpaceRole::Owner));
+    match invite(&server, &mut alice, &list, "bob", None) {
+        Outcome::Failed(f) => assert_eq!(f.code, "already_member"),
+        other => panic!("{other:?}"),
+    }
+
+    // A viewer.
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::SetRole {
+            now,
+            list: list.clone(),
+            user: bob.user_id.clone(),
+            role: Role::Viewer,
+        },
+    );
+    assert_eq!(out, Outcome::RoleSet);
+    let (people, _, _) = members(&server, &mut alice, &list);
+    assert_eq!(role_of(&people, &bob.user_id), Some(SpaceRole::Viewer));
+
+    // The housekeeping has nothing to do for a plain share.
+    let now = alice.now();
+    let out = alice.sharing(&server, &SharingEvent::Refresh { now });
+    assert!(
+        matches!(out, Outcome::Refreshed { rekeyed: 0, .. }),
+        "{out:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 1);
+
+    // Alice takes him out: he's no member, the list's key has a new version.
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::Remove {
+            now,
+            list: list.clone(),
+            user: bob.user_id.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Removed { was_member: true });
+    let (people, invited, _) = members(&server, &mut alice, &list);
+    assert_eq!((people.len(), invited.len()), (1, 0));
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from space_members where user_id = '{}' and space_id = '{list}'",
+            bob.user_id
+        )),
+        0
+    );
+    assert_eq!(key_version(&alice, &list), 2, "the key was not rotated");
+    assert_eq!(alice.sync(&server), None);
+
+    // Bob's next sync lets the list go.
+    let _ = bob.sync(&server);
+    assert_eq!(bob.title(&task(1)), None);
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+#[test]
+fn leaving_a_list_and_the_owner_makes_a_new_key() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", Some(Role::Editor)),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut bob);
+    assert!(matches!(
+        accept(&server, &mut bob, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Leave {
+            now,
+            list: list.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Left);
+    let _ = bob.sync(&server);
+    assert_eq!(bob.title(&task(1)), None);
+
+    // Alice's next sync says someone who held the key went; the housekeeping makes a new one.
+    assert_eq!(alice.sync(&server), None);
+    let now = alice.now();
+    let out = alice.sharing(&server, &SharingEvent::Refresh { now });
+    assert!(
+        matches!(out, Outcome::Refreshed { rekeyed: 1, .. }),
+        "{out:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2);
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+#[test]
+fn a_viewer_invitation_and_handing_the_list_over() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", Some(Role::Viewer)),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut bob);
+    assert!(inv.viewer);
+    assert!(matches!(
+        accept(&server, &mut bob, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(alice.sync(&server), None);
+    let (people, _, _) = members(&server, &mut alice, &list);
+    assert_eq!(role_of(&people, &bob.user_id), Some(SpaceRole::Viewer));
+
+    // Bob becomes the owner (an editor first: the server hands lists to members who write).
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::MakeOwner {
+            now,
+            list: list.clone(),
+            user: bob.user_id.clone(),
+        },
+    );
+    assert!(matches!(out, Outcome::OwnerMade { .. }), "{out:?}");
+    let (people, _, _) = members(&server, &mut alice, &list);
+    assert_eq!(role_of(&people, &bob.user_id), Some(SpaceRole::Owner));
+    assert_eq!(role_of(&people, &alice.user_id), Some(SpaceRole::Editor));
+}
+
+#[test]
+fn declining_an_invitation() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut bob);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Decline {
+            now,
+            share_id: inv.share_id.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Declined);
+    let now = bob.now();
+    match bob.sharing(&server, &SharingEvent::ReceiveShares { now }) {
+        Outcome::Received { invitations, .. } => assert!(invitations.is_empty()),
+        other => panic!("{other:?}"),
+    }
+    match accept(&server, &mut bob, &inv.share_id) {
+        Outcome::Failed(f) => assert_eq!(f.code, "share_gone"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), None);
+    // Nobody joined.
+    assert_eq!(alice.sync(&server), None);
+    let (people, _, _) = members(&server, &mut alice, &list);
+    assert_eq!(people.len(), 1);
+}
+
+#[test]
+fn an_address_without_an_account() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, _bob, list) = start(&server);
+    // Nobody has it: no invitation went out.
+    let out = invite(&server, &mut alice, &list, "nobody", None);
+    assert_eq!(
+        out,
+        Outcome::NoAccount {
+            email: email("nobody")
+        }
+    );
+    // By email: a pending invitation, or the server says it can't mail.
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::InviteByEmail {
+            now,
+            list: list.clone(),
+            email: email("nobody"),
+            locale: Some("en".into()),
+        },
+    );
+    match out {
+        Outcome::InvitedByEmail { via } => {
+            assert!(via.is_some());
+            let now = alice.now();
+            let pending = match alice.sharing(
+                &server,
+                &SharingEvent::Members {
+                    now,
+                    list: list.clone(),
+                },
+            ) {
+                Outcome::Members { pending, .. } => pending,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].email, email("nobody"));
+            let now = alice.now();
+            let out = alice.sharing(
+                &server,
+                &SharingEvent::WithdrawInvite {
+                    now,
+                    list: list.clone(),
+                    pending: pending[0].id.clone(),
+                },
+            );
+            assert_eq!(out, Outcome::Withdrawn);
+            assert_eq!(members(&server, &mut alice, &list).2, 0);
+        }
+        Outcome::NoMail => {}
+        other => panic!("{other:?}"),
+    }
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+/// The web's `userFor` fallback: without user discovery an address that no list connects to the
+/// asker is found among her contacts (only with a key of the current generation).
+#[test]
+fn without_discovery_a_contact_is_invited_and_a_stranger_is_not() {
+    // The default server proves addresses by code: no user discovery. One that has it makes the
+    // contact (an invitation trusts the key), then the same database goes on without it.
+    let Some(mut server) = Server::start_discoverable() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let first = make_list(&server, &mut alice, "alice", &task(1), "Milk");
+    let second = make_list(&server, &mut alice, "alice", &task(2), "Eggs");
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+    let mut carol = sign_up(&server, &clock, "carol");
+    open(&server, &mut carol);
+
+    assert!(matches!(
+        invite(&server, &mut alice, &first, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    // Bob declines: nothing connects them any more but Alice's contact.
+    let inv = invitation(&server, &mut bob);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Decline {
+            now,
+            share_id: inv.share_id,
+        },
+    );
+    assert_eq!(out, Outcome::Declined);
+
+    server.restart_with(&[("ENSYDO_USER_DISCOVERY", "off")]);
+    let info = server.json("GET", "/api/instance", None, Value::Null).1;
+    assert_eq!(info["discovery"], json!(false), "{info}");
+
+    // The server alone no longer finds Bob for Alice: only her contact does.
+    let token = alice.token.clone();
+    let (status, _) = server.json(
+        "GET",
+        &format!("/api/users?email={}", email("bob")),
+        token.as_deref(),
+        Value::Null,
+    );
+    assert_eq!(status, 404);
+
+    // The contacts are what the shell suggests.
+    let now = alice.now();
+    match alice.sharing(&server, &SharingEvent::Contacts { now }) {
+        Outcome::Contacts { contacts } => {
+            assert_eq!(contacts.len(), 1, "{contacts:?}");
+            assert_eq!(contacts[0].email, email("bob"));
+        }
+        other => panic!("{other:?}"),
+    }
+    // A stranger isn't found; the server finds no one for her and she has no such contact.
+    assert_eq!(
+        invite(&server, &mut alice, &second, "carol", None),
+        Outcome::NoAccount {
+            email: email("carol")
+        }
+    );
+    // The contact is, by the address in any case.
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::Invite {
+            now,
+            list: second.clone(),
+            email: email("Bob"),
+            role: None,
+            trusted_fingerprint: None,
+        },
+    );
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    // Bob receives and joins it.
+    let inv = invitation(&server, &mut bob);
+    assert!(matches!(
+        accept(&server, &mut bob, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(2)), Some(json!("Eggs")));
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+/// Bob's new identity on the server (the server keeps the first key a user registers, so a reset
+/// is made in the database): the public key and the X-Wing one it holds now.
+fn replace_identity(server: &Server, bob: &Phone) -> (String, String) {
+    let public = to_base64(&random32());
+    let mut kem = [0u8; 1216];
+    OsRandom.fill(&mut kem);
+    let kem = to_base64(&kem);
+    server.exec(&format!(
+        "update user_keys set public_key = '{public}', kem_public_key = '{kem}' where user_id = '{}'",
+        bob.user_id
+    ));
+    (public, kem)
+}
+
+/// Bob gets `from`'s keys (real ones, which an invitation can be sealed to).
+fn copy_identity(server: &Server, from: &Phone, bob: &Phone) -> (String, String) {
+    let key = |column: &str| {
+        server.text(&format!(
+            "select {column} from user_keys where user_id = '{}'",
+            from.user_id
+        ))
+    };
+    let (public, kem) = (key("public_key"), key("kem_public_key"));
+    server.exec(&format!(
+        "delete from user_keys where user_id = '{}'; \
+         update user_keys set public_key = '{public}', kem_public_key = '{kem}' where user_id = '{}'",
+        from.user_id, bob.user_id
+    ));
+    (public, kem)
+}
+
+/// Alice trusted Bob's first key; he registers another. She sees the fingerprint and may invite
+/// only with the key she saw: a key that changed again meanwhile asks again.
+#[test]
+fn a_changed_key_is_trusted_only_as_the_user_saw_it() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut bob);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Decline {
+            now,
+            share_id: inv.share_id,
+        },
+    );
+    assert_eq!(out, Outcome::Declined);
+
+    let (seen, seen_kem) = replace_identity(&server, &bob);
+    let asked = invite(&server, &mut alice, &list, "bob", None);
+    let Outcome::KeyChanged {
+        user_id,
+        public_key,
+        kem_public_key,
+        fingerprint,
+    } = asked
+    else {
+        panic!("the key changed, so Alice is asked");
+    };
+    assert_eq!(user_id, bob.user_id);
+    assert_eq!(public_key, seen);
+    assert_eq!(kem_public_key.as_deref(), Some(seen_kem.as_str()));
+    assert_eq!(
+        fingerprint,
+        ensydo_kernel::keys::fingerprint(&seen, Some(&seen_kem)).unwrap()
+    );
+    assert!(!fingerprint.is_empty());
+
+    // It changes again before she answers: the key she looked at isn't Bob's any more.
+    // (Carol's real keys: the invitation is sealed to them.)
+    let mut carol = sign_up(&server, &Clock::new(), "carol");
+    open(&server, &mut carol);
+    let (now_key, now_kem) = copy_identity(&server, &carol, &bob);
+    let now_fingerprint = ensydo_kernel::keys::fingerprint(&now_key, Some(&now_kem)).unwrap();
+    // What she saw, and the signing key she'd see now with the KEM key she saw (a swapped KEM
+    // key alone is a change too): neither is the keys Bob has now.
+    for stale in [
+        fingerprint.clone(),
+        ensydo_kernel::keys::fingerprint(&now_key, Some(&seen_kem)).unwrap(),
+    ] {
+        let now = alice.now();
+        let again = alice.sharing(
+            &server,
+            &SharingEvent::Invite {
+                now,
+                list: list.clone(),
+                email: email("bob"),
+                role: None,
+                trusted_fingerprint: Some(stale),
+            },
+        );
+        match again {
+            Outcome::KeyChanged {
+                public_key,
+                fingerprint,
+                ..
+            } => {
+                assert_eq!(public_key, now_key);
+                assert_eq!(fingerprint, now_fingerprint);
+            }
+            other => panic!("not asked again: {other:?}"),
+        }
+    }
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from space_shares where to_user = '{}'",
+            bob.user_id
+        )),
+        0,
+        "nothing was sent"
+    );
+
+    // The key she is shown now, trusted as shown.
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::Invite {
+            now,
+            list: list.clone(),
+            email: email("bob"),
+            role: None,
+            trusted_fingerprint: Some(now_fingerprint.clone()),
+        },
+    );
+    assert_eq!(
+        out,
+        Outcome::Invited {
+            user_id: bob.user_id.clone()
+        }
+    );
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+/// Vouching for the sender's key takes the key the user compared.
+#[test]
+fn accepting_as_verified_needs_the_key_that_was_compared() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut bob);
+    assert!(!inv.from.public_key.is_empty());
+    assert_eq!(
+        inv.from.fingerprint,
+        ensydo_kernel::keys::fingerprint(&inv.from.public_key, inv.from.kem_public_key.as_deref())
+            .unwrap()
+    );
+    let other = ensydo_kernel::keys::fingerprint(&to_base64(&random32()), None).unwrap();
+    for expected_fingerprint in [None, Some(other)] {
+        let now = bob.now();
+        let out = bob.sharing(
+            &server,
+            &SharingEvent::Accept {
+                now,
+                share_id: inv.share_id.clone(),
+                verified: true,
+                expected_fingerprint,
+            },
+        );
+        match out {
+            Outcome::Failed(f) => assert_eq!(f.code, "key_changed"),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Accept {
+            now,
+            share_id: inv.share_id.clone(),
+            verified: true,
+            expected_fingerprint: Some(inv.from.fingerprint.clone()),
+        },
+    );
+    assert_eq!(
+        out,
+        Outcome::Joined {
+            space_id: list.clone()
+        }
+    );
+}
+
+/// A list the server doesn't know has just this user; and what the members screen kept goes
+/// when the people change.
+#[test]
+fn members_of_an_unsynced_list_and_the_cache() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, _bob, list) = start(&server);
+    let (people, invited, pending) = members(&server, &mut alice, "no-such-list");
+    assert_eq!((people.len(), invited.len(), pending), (0, 0, 0));
+
+    let (people, _, _) = members(&server, &mut alice, &list);
+    assert_eq!(people.len(), 1);
+    assert!(alice.core.members(&list).is_some());
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    assert_eq!(alice.core.members(&list), None, "stale after an invite");
+    let _ = members(&server, &mut alice, &list);
+    assert!(alice.core.members(&list).is_some());
+}
+
+/// Two housekeeping flows back to back: the second asks nothing of the server (or the store)
+/// before the first has ended.
+#[test]
+fn housekeeping_flows_run_one_at_a_time() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, _bob, _list) = start(&server);
+    let (a, b) = (alice.now(), alice.now());
+    let (started, done) = alice.sharing_pair(
+        &server,
+        &SharingEvent::Refresh { now: a },
+        &SharingEvent::Refresh { now: b },
+    );
+    assert!(started[0] > 0, "the first starts at once");
+    assert_eq!(started[1], 0, "the second waits for the first");
+    assert_eq!(done.len(), 2);
+    assert!(done.iter().all(|o| matches!(o, Outcome::Refreshed { .. })));
+}

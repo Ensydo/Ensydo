@@ -1475,22 +1475,20 @@ pub async fn leave_list<S: Sharer>(s: &S, lists: &[NestedList], list_id: &str) -
 
 // ---------------------------------------------------------------------------------- Areas
 
-/// `project(await engine.storage.all())`: the view of every local record (TS's defaults: the
-/// Inbox named "Inbox", this user guessed).
+/// `project(await engine.storage.all())` as far as the housekeeping reads it (TS's defaults:
+/// the Inbox named "Inbox", this user guessed): [`lists_view_records`] with the areas' spaces,
+/// not every task. It reads only `lists`, `all_lists` (with each list's `parent`) and, for
+/// [`move_out_of_areas`], the areas' own tasks, which this projects exactly as the whole store
+/// does; the web reads its live view, the core would walk the store after every sync.
 async fn view_of<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
 ) -> Result<ViewData, EngineError> {
-    let records = engine
-        .storage
-        .all()
-        .await
-        .map_err(EngineError::from)?
-        .into_iter()
-        .map(|r| Record {
-            id: r.id,
-            space_id: r.space_id,
-            payload: r.payload,
-        });
+    let records = lists_view_records(engine, true).await?;
+    let records = records.into_iter().map(|r| Record {
+        id: r.id,
+        space_id: r.space_id,
+        payload: r.payload,
+    });
     let watched = IndexMap::new();
     Ok(project(
         records,
@@ -1500,6 +1498,69 @@ async fn view_of<St: StorageAdapter, T: Transport, Sh: Shell>(
             watched: &watched,
         },
     ))
+}
+
+/// The records a view of the lists needs, so a flow that only walks lists doesn't read every
+/// task: the lists' own records (`listRecords`: their order, names, kinds and shared nesting),
+/// this user's `placement` records from the personal space (where they put an unshared list:
+/// a list's `parent` comes from them) and, with `areas`, every record in the areas' spaces (the
+/// areas' own tasks, which [`move_out_of_areas`] reads). `project` over these gives the same
+/// `lists`, `archived_lists`, `trashed_lists` and `all_lists` (fields and `parent` included) as
+/// over the whole store.
+///
+/// # Errors
+/// The storage's.
+pub async fn lists_view_records<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    areas: bool,
+) -> Result<Vec<crate::sync::storage::LocalRecord>, EngineError> {
+    let mut records = engine
+        .storage
+        .list_records()
+        .await
+        .map_err(EngineError::from)?;
+    let personal = engine
+        .storage
+        .by_space(engine.personal_space())
+        .await
+        .map_err(EngineError::from)?;
+    records.extend(personal.into_iter().filter(is_placement));
+    if areas {
+        for area in area_ids(&records) {
+            let inside = engine
+                .storage
+                .by_space(&area)
+                .await
+                .map_err(EngineError::from)?;
+            records.extend(inside.into_iter().filter(|r| r.id != r.space_id));
+        }
+    }
+    Ok(records)
+}
+
+/// A `placement` record (where this user put a list).
+fn is_placement(r: &crate::sync::storage::LocalRecord) -> bool {
+    r.payload
+        .as_ref()
+        .and_then(|p| p.get("type"))
+        .and_then(Value::as_str)
+        == Some("placement")
+}
+
+/// The IDs of the areas among the lists' own records (`kind: 'area'`).
+fn area_ids(lists: &[crate::sync::storage::LocalRecord]) -> Vec<String> {
+    lists
+        .iter()
+        .filter(|r| {
+            r.payload
+                .as_ref()
+                .and_then(|p| p.get("fields"))
+                .and_then(|f| f.get("kind"))
+                .and_then(Value::as_str)
+                == Some("area")
+        })
+        .map(|r| r.id.clone())
+        .collect()
 }
 
 /// A string field of a view object, `None` for null, missing or `''` (JS's falsy string).
@@ -1526,6 +1587,15 @@ fn nested_lists<'a>(view: &ViewData, ids: impl IntoIterator<Item = &'a String>) 
         .filter_map(|id| view.all_lists.get(id))
         .map(|l| nested_of(&l.fields))
         .collect()
+}
+
+/// The lists of the view as the sharing flows read them: the web passes `view.lists` (the
+/// active lists, Inbox first, then by order, which its `NestedList`s are cast from), so this walks
+/// that ordered list of IDs and looks each up in `all_lists`. Archived and trashed lists aren't
+/// in it: a flow doesn't share them along.
+#[must_use]
+pub fn nested_lists_of(view: &ViewData) -> Vec<NestedList> {
+    nested_lists(view, &view.lists)
 }
 
 /// What an area is made with: `createArea`'s `values`.
@@ -2195,6 +2265,127 @@ pub async fn resend_invites<S: Sharer>(s: &S) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn local(id: &str, space: &str, payload: &Value) -> crate::sync::storage::LocalRecord {
+        crate::sync::storage::LocalRecord {
+            id: id.into(),
+            space_id: space.into(),
+            key_id: "master".into(),
+            payload: payload.as_object().cloned(),
+            seq: 0,
+            dirty: false,
+            rev: 0,
+            synced: None,
+            pending: None,
+        }
+    }
+
+    fn projected(records: &[crate::sync::storage::LocalRecord]) -> ViewData {
+        let watched = IndexMap::new();
+        project(
+            records.iter().cloned().map(|r| Record {
+                id: r.id,
+                space_id: r.space_id,
+                payload: r.payload,
+            }),
+            &ViewOptions {
+                inbox_name: "Inbox",
+                me: None,
+                watched: &watched,
+            },
+        )
+    }
+
+    /// The housekeeping's narrow view (lists, then the areas' spaces) reads as the whole store's.
+    #[test]
+    fn the_housekeeping_view_reads_as_the_whole_store() {
+        let list = |id: &str, order: &str, extra: Value| {
+            let mut fields = json!({ "name": id, "order": order, "deletedAt": null });
+            if let (Some(f), Some(e)) = (fields.as_object_mut(), extra.as_object()) {
+                f.extend(e.clone());
+            }
+            local(
+                id,
+                id,
+                &json!({ "type": "list", "schema": 4, "t": "00000000100aa", "fields": fields }),
+            )
+        };
+        let task = |id: &str, space: &str, parent: Option<&str>| {
+            let fields = json!({ "kind": "task", "title": id, "order": "a0", "parent": parent });
+            local(
+                id,
+                space,
+                &json!({ "type": "item", "schema": 4, "t": "00000000100aa", "fields": fields }),
+            )
+        };
+        let lists = vec![
+            list("inbox", "a0", json!({ "inbox": true })),
+            list("area", "a1", json!({ "kind": "area" })),
+            list("child", "a2", json!({ "parent": "area" })),
+            list("old", "a3", json!({ "archivedAt": 5 })),
+            list("gone", "a4", json!({ "deletedAt": 6 })),
+            list("placed", "a5", json!({})),
+        ];
+        // Where this user put "placed" (an unshared list in an unshared area): in the personal
+        // space, not a list's.
+        let placement = local(
+            "p1",
+            "me",
+            &json!({ "type": "placement", "schema": 4, "t": "00000000100aa",
+                     "fields": { "list": "placed", "parent": "area" } }),
+        );
+        let tasks = vec![
+            task("t1", "inbox", None),
+            task("t2", "child", None),
+            task("stray", "area", None),
+            task("sub", "area", Some("stray")),
+        ];
+        let all: Vec<_> = lists
+            .iter()
+            .chain(&tasks)
+            .chain([&placement])
+            .cloned()
+            .collect();
+        let whole = projected(&all);
+
+        assert_eq!(area_ids(&lists), ["area"]);
+        let mut narrow_records = lists.clone();
+        narrow_records.push(placement.clone());
+        narrow_records.extend(tasks.iter().filter(|t| t.space_id == "area").cloned());
+        let narrow = projected(&narrow_records);
+
+        assert_eq!(narrow.lists, whole.lists);
+        assert_eq!(narrow.archived_lists, whole.archived_lists);
+        assert_eq!(narrow.trashed_lists, whole.trashed_lists);
+        assert_eq!(
+            narrow.all_lists.keys().collect::<Vec<_>>(),
+            whole.all_lists.keys().collect::<Vec<_>>()
+        );
+        assert_eq!(nested_lists_of(&narrow), nested_lists_of(&whole));
+        let parent = |v: &ViewData| {
+            nested_lists_of(v)
+                .into_iter()
+                .find(|l| l.id == "placed")
+                .and_then(|l| l.parent)
+        };
+        assert_eq!(parent(&whole).as_deref(), Some("area"));
+        assert_eq!(parent(&narrow).as_deref(), Some("area"));
+        let area = |v: &ViewData| {
+            v.all_lists.get("area").map(|l| {
+                let ids: Vec<String> = l
+                    .open
+                    .iter()
+                    .chain(&l.done)
+                    .chain(&l.trashed)
+                    .cloned()
+                    .collect();
+                let tasks: Vec<_> = ids.iter().map(|t| v.tasks.get(t).cloned()).collect();
+                (ids, tasks)
+            })
+        };
+        assert!(area(&whole).is_some_and(|(ids, _)| ids.contains(&"stray".to_owned())));
+        assert_eq!(area(&narrow), area(&whole));
+    }
 
     fn list(id: &str, parent: Option<&str>) -> NestedList {
         NestedList {

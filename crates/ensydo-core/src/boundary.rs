@@ -27,7 +27,7 @@ pub enum Effect {
     /// Tell the sync loop; a notification.
     Sync(SyncOp),
     /// Call the server; answered with the [`Answer`] its op names. The sync engine and the
-    /// account flows ask.
+    /// account and sharing flows ask.
     Server(ServerOp),
     /// Shown screens' models changed: read each with [`crate::Core::screen`]. A notification
     /// (`screens` feature).
@@ -38,6 +38,8 @@ pub enum Effect {
     },
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
+    /// A sharing flow's notification ([`crate::features::sharing`]).
+    Sharing(crate::features::sharing::SharingOp),
     /// The view changed: read [`crate::Core::view`]. A notification, at most one per call and
     /// always the last request.
     Render,

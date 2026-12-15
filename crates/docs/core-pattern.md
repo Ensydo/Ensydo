@@ -463,7 +463,61 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   for the engine's.
 - Not yet in the core: the sign-up code request (`/auth/signup/code`), strengthening a weak
   login, passkeys (and so deleting a passkey-only account), email changes and the password
-  reset; sharing and attachments follow.
+  reset; attachments follow (sharing is below).
+
+### Sharing flows
+
+`features/sharing/` (m6z6i52m) runs the sharing flows on the kernel's `nesting.rs`,
+`account.rs` and `sharing.rs`, which do the work: inviting a person by account (`Invite`: sync,
+find the user, refuse a member, check the key, trust on first use, `inviteToList`) or by email
+(`InviteByEmail`, `WithdrawInvite`), `Members`, `SetRole`, `Remove`, `MakeOwner`, `Leave`,
+`ReceiveShares`, `Accept`, `Decline`, `RegisterIdentity` and `Refresh` (`SharingState.#sync`'s
+steps the kernel has, in its order; the first that fails ends it, as in the web). The sources of
+each are in the module's docs. Unlike the account flows they need the open engine: the task
+waits for an `Open` in progress and ends with `failed`/`not_open` when there is none. Each ends
+with one `Effect::Sharing(SharingOp::Done { call, result })`.
+
+- **The kernel's `Sharer`** is `CoreSharer` (`sharer.rs`: the engine, the user, one
+  `NestingState` per core, and the account feature's `Api`). `refused` is "the server said
+  400, 403 or 404": a `Failure` carries its HTTP status through a kernel flow (in its message
+  text) and the sharer reads it back.
+- **How lists are found:** the flows that walk the lists inside a list read only what a view of
+  the lists needs (`nesting::lists_view_records`: the lists' own records and this user's
+  `placement` records from the personal space, which say where they put an unshared list),
+  `project` them and take `nested_lists_of(view)`, which walks the view's ordered `lists` (active
+  lists only, as the web passes `view.lists`) and looks each up in `all_lists`: archived and
+  trashed lists aren't shared along. No task is read: the order and nesting of lists come from
+  those records alone. The kernel's housekeeping `view_of`, which runs after every sync, reads the
+  same plus the records in the areas' spaces (for `move_out_of_areas`), not the whole store, so
+  neither walks every task on the core's thread.
+- **One housekeeping flow at a time:** `Refresh`, `ReceiveShares` and `Accept` hold one
+  `sync::gate::Lock` for their whole flow (the web chains `#sync`, 770coNuj); a second one's
+  server calls start only after the first's `Done`. The other events don't wait.
+- **Without user discovery** `Invite` does what `userFor` does: `GET /users` finds only people
+  in a list with the user; else, when `GET /instance` says `discovery: false` (missing: true),
+  it takes the contact with that email if its key is of the current identity epoch. `Contacts`
+  lists them for the shell's suggestions.
+- **A changed key is trusted only as the user saw it:** it ends `Invite` with
+  `KeyChanged { userId, publicKey, kemPublicKey, fingerprint }`; the shell shows the
+  fingerprint and, once the user agrees, sends `Invite` again with `trustedFingerprint` set to
+  that `fingerprint`. If the server's keys now have another fingerprint, it ends with
+  `KeyChanged` for the current ones again, never trusting keys the user didn't see. The
+  fingerprint covers both keys, so a new KEM key (the one the list key is sealed to) under the
+  same signing key counts as a change too. Someone with no key yet is `new` and isn't checked
+  (the web's `person()`). Invitations carry the sender's `publicKey`, `kemPublicKey` and
+  `fingerprint`; `Accept` with `verified` needs `expectedFingerprint` equal to the fingerprint
+  of the keys the share carries now, else it fails with `key_changed`. `Accept` reads the shares again
+  and joins the one with that id (`share_gone` if it's none now); the shell syncs after it.
+- **Members:** a 404 for a list's members (not synced yet) is "just this user": empty, no error
+  (the web's `load()`). `State::members(list)` keeps the last `Members` outcome for the members
+  screen; a successful `Invite`, `InviteByEmail`, `WithdrawInvite`, `SetRole`, `Remove`,
+  `MakeOwner` or `Leave` drops the list's entry, and the screen asks `Members` again.
+- Ids in request paths go through `encode_uri_component`.
+- **Not in yet:** groups, read-only view links, share requests (a server without user
+  discovery: `GET /shares` returns them and `get_shares` maps them, but `ReceiveShares` doesn't
+  show them and nothing answers them, so there `Invite` finds only people already in a list
+  with the user), the profile exchange of `#sync` and
+  `receiveChangedShares`' skipping (`ReceiveShares` always asks).
 
 ## What isn't decided here
 

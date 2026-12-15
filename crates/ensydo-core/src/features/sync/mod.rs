@@ -195,6 +195,22 @@ impl Host {
         self.exec.spawn(Box::pin(task));
     }
 
+    /// Runs a task of another feature that needs the open engine: it waits for the `opened`
+    /// gate (an `Open` in progress), then gets the engine, `None` when none is open (never
+    /// opened, or the open failed). Unlike [`Self::spawn`] it tells nothing of its own.
+    pub(crate) fn spawn_with_engine<F, Fut>(&mut self, task: F)
+    where
+        F: FnOnce(Option<Rc<Engine>>) -> Fut + 'static,
+        Fut: Future<Output = ()> + 'static,
+    {
+        let (opened, slot) = (self.opened.clone(), Rc::clone(&self.engine));
+        self.exec.spawn(Box::pin(async move {
+            opened.wait().await;
+            let engine = slot.borrow().clone();
+            task(engine).await;
+        }));
+    }
+
     /// Runs the tasks as far as they go and hands their requests to the shell.
     pub(crate) fn run_tasks(&mut self, fx: &mut Effects<'_>) {
         self.run(fx);

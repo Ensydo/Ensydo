@@ -15,16 +15,17 @@ chacha20.workspace = true
 zeroize.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The kernel's view (view.rs) keeps its maps in insertion order: the sharing flows and the
+# screens build one.
+indexmap.workspace = true
 thiserror.workspace = true
-# The screens' view (ensydo-kernel view.rs) keeps its maps in insertion order.
-indexmap = { workspace = true, optional = true }
 # The user's time zone (screens/zone.rs); its database only with `tzdb`.
 jiff = { workspace = true, optional = true }
 
 [features]
 # The screens' view models (src/screens/): the native binding's. Off for the web's build, which
 # works its screens out in TS (and would carry the view builder and quick add's parser for nothing).
-screens = ["dep:indexmap", "dep:jiff"]
+screens = ["dep:jiff"]
 # Bundles the IANA time zone database, so a native host's dates don't depend on its own zone
 # data (the native binding turns it on; the web asks its host's Intl).
 tzdb = ["screens", "jiff/tzdb-bundle-always"]

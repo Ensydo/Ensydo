@@ -1,0 +1,1186 @@
+//! The sharing flows: inviting people to a list (by account or by email), the members and
+//! their roles, removing someone, handing a list over, leaving one, receiving and answering
+//! invitations, and the housekeeping after a sync. Mirrors the web's `ShareDialog.svelte`
+//! (`add`, `userFor`, `invite`, `remove`, `handOver`), `app/sharing.svelte.ts` (`#sync`,
+//! `accept`, `decline`) and `nesting.ts`, `packages/client`'s `sharingApi` for the server calls,
+//! all on the kernel's `nesting.rs`, `account.rs` and `sharing.rs`, which do the work: nothing
+//! of them is written again here.
+//!
+//! Like the account flows these are futures on the core's executor
+//! ([`crate::features::sync::Host`]), except that they need the open engine: a flow waits for an
+//! `Open` in progress and fails with `not_open` when there is none. Their server calls are
+//! [`crate::ServerOp::Fetch`] requests ([`crate::features::account::api::Api`]), their reads and
+//! writes of records the engine's [`crate::StorageOp`]s. Each ends with one notification,
+//! [`SharingOp::Done`], holding its [`Outcome`].
+//!
+//! Where the TS sources of each flow are:
+//!
+//! | Event | TS |
+//! |---|---|
+//! | [`Event::RegisterIdentity`] | `registerIdentity` (`account.ts`) |
+//! | [`Event::Invite`] | `ShareDialog.svelte` `add`, `userFor` (with its contact fallback) and `invite`, with `inviteToList` |
+//! | [`Event::Contacts`] | `listContacts` (`sharing.ts`) |
+//! | [`Event::InviteByEmail`], [`Event::WithdrawInvite`] | `api.ts` `invitePending`, `withdrawPending` |
+//! | [`Event::Members`] | `api.ts` `getMembers` |
+//! | [`Event::SetRole`], [`Event::Remove`], [`Event::MakeOwner`], [`Event::Leave`] | `nesting.ts` `setRole`, `removeFromList`, `makeOwner`, `leaveList` |
+//! | [`Event::ReceiveShares`] | `receiveShares` (`account.ts`) |
+//! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
+//! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
+//!
+//! **Which lists:** the flows that walk the lists inside a list (`inviteToList`, `setRole`,
+//! `removeFromList`, `makeOwner`, `leaveList`, the housekeeping) get them from the records the
+//! core's store holds: [`project`] over the lists' own records and this user's placements
+//! ([`ensydo_kernel::nesting::lists_view_records`]: the order and nesting of lists come from
+//! those alone, so no task is read), then
+//! [`ensydo_kernel::nesting::nested_lists_of`], which walks the view's ordered `lists` as the web
+//! does (`view.lists`: the active lists, so an archived or trashed one isn't shared along).
+//!
+//! **A changed key is trusted only as the user saw it:** [`Outcome::KeyChanged`] carries the key
+//! (and its fingerprint) the server gave; [`Event::Invite`] comes back with that fingerprint as
+//! `trusted_fingerprint`, and the flow trusts the key only when the server's keys now have
+//! exactly that fingerprint, else it ends with [`Outcome::KeyChanged`] for the current ones. The
+//! fingerprint covers both keys, so a swapped KEM key (the one the list key is sealed to) under
+//! the same signing key asks again too. [`Event::Accept`] with `verified` vouches for the
+//! sender's keys only when their fingerprint is the `expected_fingerprint` the user compared (the
+//! invitation's [`Sender::fingerprint`]); else it fails with `key_changed`.
+//!
+//! **One housekeeping flow at a time:** [`Event::Refresh`], [`Event::ReceiveShares`] and
+//! [`Event::Accept`] each hold one lock for the whole flow, so they run one after the other, as
+//! the web chains `#sync` (770coNuj). The others (invitations, roles, members) don't wait.
+//!
+//! **The members cache:** [`State::members`] keeps the last [`Outcome::Members`] of each list for
+//! the members screen. A flow that changes who is in a list or what they may do (invite, invite
+//! by email, withdraw, role, remove, hand over, leave) drops the list's entry once it succeeded,
+//! so the screen asks [`Event::Members`] again; it never shows a stale list. A list the server
+//! doesn't know yet (404) has just this user: [`Event::Members`] gives it empty, as the web's
+//! `load()` does.
+//!
+//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), read-only
+//! view links, share requests (a server without user discovery: `GET /shares` brings them and
+//! [`Event::ReceiveShares`] leaves them out), the profiles exchange of `#sync` (`profiles.sync`) and
+//! `receiveChangedShares`' skipping (a [`Event::ReceiveShares`] always asks the server).
+
+pub mod sharer;
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use ensydo_kernel::account::{
+    AccountApi as _, AccountError, ReceiveOptions, ShareKind, join_list, receive_shares,
+    register_identity,
+};
+use ensydo_kernel::nesting::{
+    NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
+    confirm_key_versions, ensure_owners, invite_to_list, leave_list, make_owner, nested_lists_of,
+    reencrypt_lists, rekey_lists, remove_from_list, resend_invites, set_role, take_new_keys,
+};
+use ensydo_kernel::sharing::{KeyStatus, SharingError, check_key, list_contacts, trust_contact};
+use ensydo_kernel::sync::gate::Lock;
+use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
+use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_types::protocol::SpaceRole;
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use self::sharer::{CoreSharer, encode_query};
+use crate::boundary::Effect;
+use crate::feature::Effects;
+use crate::features::account::api::{Api, Failure, user_of};
+use crate::features::sync::Host;
+
+/// The role an invitation or a change gives (the owner is made by [`Event::MakeOwner`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// May only read (6p0xZrPZ).
+    Viewer,
+    /// May write.
+    Editor,
+}
+
+impl From<Role> for SpaceRole {
+    fn from(role: Role) -> Self {
+        match role {
+            Role::Viewer => Self::Viewer,
+            Role::Editor => Self::Editor,
+        }
+    }
+}
+
+/// What the shell asks of sharing. Each carries the time (ms).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// Registers this user's public keys with the server (`registerIdentity`): before the first
+    /// invitation is sent or received (the server shows a share only to keys older than it).
+    RegisterIdentity {
+        /// The time.
+        now: i64,
+    },
+    /// Invites a person with an account to a list (and the lists inside it): syncs first (the
+    /// list must be on the server), finds the account, refuses one that is a member already,
+    /// checks the key (a changed one ends with [`Outcome::KeyChanged`] unless `trusted_fingerprint`
+    /// is exactly the fingerprint of the keys the server gives now) and trusts a new one on first use.
+    Invite {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The person's email.
+        email: String,
+        /// Read only (`viewer`) or `editor`; none: the server's default, an editor.
+        #[serde(default)]
+        role: Option<Role>,
+        /// The fingerprint of the [`Outcome::KeyChanged`] the user looked at and wants to invite
+        /// anyway: trusted only while the server's keys still have that fingerprint.
+        #[serde(default)]
+        trusted_fingerprint: Option<String>,
+    },
+    /// Invites an address that has no account here (`api.invitePending`): the server emails them
+    /// a sign-up link.
+    InviteByEmail {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The address.
+        email: String,
+        /// The language of the email (`en` or `de`).
+        #[serde(default)]
+        locale: Option<String>,
+    },
+    /// Withdraws an invitation by email ([`Pending::id`]).
+    WithdrawInvite {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The pending invitation.
+        pending: String,
+    },
+    /// A list's members, invitations and invitations by email.
+    Members {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+    },
+    /// Makes someone in a list (and in the lists inside it that this user owns) an editor or a
+    /// viewer.
+    SetRole {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The member.
+        user: String,
+        /// Their new role.
+        role: Role,
+    },
+    /// Removes someone from a list this user owns (or withdraws their invitation), and from the
+    /// lists inside it; the lists they were in get new keys.
+    Remove {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The person.
+        user: String,
+    },
+    /// Hands a list this user owns to another member; this user stays as an editor.
+    MakeOwner {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The member.
+        user: String,
+    },
+    /// Leaves a list someone shared with this user, and the lists inside it.
+    Leave {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+    },
+    /// This user's contacts (`listContacts`): whom the web suggests when the server has no user
+    /// discovery.
+    Contacts {
+        /// The time.
+        now: i64,
+    },
+    /// After a sync: stores new key versions and profiles, joins what needs no answer, and
+    /// returns the invitations that wait for one.
+    ReceiveShares {
+        /// The time.
+        now: i64,
+    },
+    /// Joins a list somebody shared (an invitation of [`Outcome::Received`]); the shell syncs
+    /// after it, which brings the list.
+    Accept {
+        /// The time.
+        now: i64,
+        /// The share.
+        share_id: String,
+        /// The user compared the fingerprints of the sender's key.
+        #[serde(default)]
+        verified: bool,
+        /// The fingerprint of the sender's keys as the user compared it
+        /// ([`Sender::fingerprint`]): with `verified`, the share's keys must still have exactly
+        /// that fingerprint, else `key_changed`.
+        #[serde(default)]
+        expected_fingerprint: Option<String>,
+    },
+    /// Declines an invitation.
+    Decline {
+        /// The time.
+        now: i64,
+        /// The share.
+        share_id: String,
+    },
+    /// The housekeeping after a sync: owners, new keys, rekeys, invitations by email that can go
+    /// out now, key versions.
+    Refresh {
+        /// The time.
+        now: i64,
+    },
+}
+
+impl Event {
+    fn now(&self) -> i64 {
+        match self {
+            Self::RegisterIdentity { now }
+            | Self::Invite { now, .. }
+            | Self::InviteByEmail { now, .. }
+            | Self::WithdrawInvite { now, .. }
+            | Self::Members { now, .. }
+            | Self::SetRole { now, .. }
+            | Self::Remove { now, .. }
+            | Self::MakeOwner { now, .. }
+            | Self::Leave { now, .. }
+            | Self::Contacts { now }
+            | Self::ReceiveShares { now }
+            | Self::Accept { now, .. }
+            | Self::Decline { now, .. }
+            | Self::Refresh { now } => *now,
+        }
+    }
+
+    fn call(&self) -> Call {
+        match self {
+            Self::RegisterIdentity { .. } => Call::RegisterIdentity,
+            Self::Invite { list, .. } => Call::Invite { list: list.clone() },
+            Self::InviteByEmail { list, .. } => Call::InviteByEmail { list: list.clone() },
+            Self::WithdrawInvite { list, .. } => Call::WithdrawInvite { list: list.clone() },
+            Self::Members { list, .. } => Call::Members { list: list.clone() },
+            Self::SetRole { list, user, .. } => Call::SetRole {
+                list: list.clone(),
+                user: user.clone(),
+            },
+            Self::Remove { list, user, .. } => Call::Remove {
+                list: list.clone(),
+                user: user.clone(),
+            },
+            Self::MakeOwner { list, .. } => Call::MakeOwner { list: list.clone() },
+            Self::Leave { list, .. } => Call::Leave { list: list.clone() },
+            Self::Contacts { .. } => Call::Contacts,
+            Self::ReceiveShares { .. } => Call::ReceiveShares,
+            Self::Accept { share_id, .. } => Call::Accept {
+                share_id: share_id.clone(),
+            },
+            Self::Decline { share_id, .. } => Call::Decline {
+                share_id: share_id.clone(),
+            },
+            Self::Refresh { .. } => Call::Refresh,
+        }
+    }
+}
+
+/// Which event a [`SharingOp::Done`] is for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "call",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Call {
+    /// [`Event::RegisterIdentity`]
+    RegisterIdentity,
+    /// [`Event::Invite`]
+    Invite {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::InviteByEmail`]
+    InviteByEmail {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::WithdrawInvite`]
+    WithdrawInvite {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::Members`]
+    Members {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::SetRole`]
+    SetRole {
+        /// The list.
+        list: String,
+        /// The member.
+        user: String,
+    },
+    /// [`Event::Remove`]
+    Remove {
+        /// The list.
+        list: String,
+        /// The person.
+        user: String,
+    },
+    /// [`Event::MakeOwner`]
+    MakeOwner {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::Leave`]
+    Leave {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::Contacts`]
+    Contacts,
+    /// [`Event::ReceiveShares`]
+    ReceiveShares,
+    /// [`Event::Accept`]
+    Accept {
+        /// The share.
+        share_id: String,
+    },
+    /// [`Event::Decline`]
+    Decline {
+        /// The share.
+        share_id: String,
+    },
+    /// [`Event::Refresh`]
+    Refresh,
+}
+
+/// A contact: someone this user's devices remember (`Contact`, without the keys).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactInfo {
+    /// Their id.
+    pub user_id: String,
+    /// Their email.
+    pub email: String,
+    /// The generation of identity keys the key pinned for them is of.
+    pub key_epoch: u32,
+}
+
+/// A member of a list, or someone invited to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    /// Their id.
+    pub id: String,
+    /// Their email, if the server gives it.
+    pub email: Option<String>,
+    /// Their X25519 public key (base64), for the fingerprint.
+    pub public_key: String,
+    /// `owner`, `editor` or `viewer`: an invitation's only when it is to read only.
+    pub role: Option<SpaceRole>,
+    /// `false` when they're in the list only through a group.
+    pub direct: Option<bool>,
+    /// The groups they're in it through.
+    pub groups: Vec<String>,
+    /// Who sent the invitation.
+    pub invited_by: Option<String>,
+}
+
+/// An invitation by email that waits for an account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pending {
+    /// Its id ([`Event::WithdrawInvite`]).
+    pub id: String,
+    /// The address.
+    pub email: String,
+    /// How the invitation goes out (`email` or `admin`).
+    pub via: Option<String>,
+    /// Who sent it.
+    pub invited_by: Option<String>,
+    /// The account with that address, once it's ready.
+    pub user: Option<String>,
+}
+
+/// Who sent an invitation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sender {
+    /// Their id.
+    pub id: String,
+    /// Their email, if the server gives it.
+    pub email: Option<String>,
+    /// Their X25519 public key (base64), as the share carries it.
+    pub public_key: String,
+    /// Their X-Wing public key, if they registered one.
+    pub kem_public_key: Option<String>,
+    /// The fingerprint of both, to compare with the sender's own.
+    pub fingerprint: String,
+}
+
+/// The sender's key against what this user's devices knew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyState {
+    /// Never seen.
+    New,
+    /// As remembered.
+    Known,
+    /// Another key than the one remembered: warn.
+    Changed,
+}
+
+impl From<KeyStatus> for KeyState {
+    fn from(status: KeyStatus) -> Self {
+        match status {
+            KeyStatus::New => Self::New,
+            KeyStatus::Known => Self::Known,
+            KeyStatus::Changed => Self::Changed,
+        }
+    }
+}
+
+/// An invitation that waits for the user's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    /// The share ([`Event::Accept`], [`Event::Decline`]).
+    pub share_id: String,
+    /// The list.
+    pub space_id: String,
+    /// The list's name, if the invitation opened and named it (a routine's: its name).
+    pub name: Option<String>,
+    /// To a list made for one routine.
+    pub routine: bool,
+    /// Who sent it.
+    pub from: Sender,
+    /// Their key against what this user's devices knew.
+    pub key_status: KeyState,
+    /// To read only.
+    pub viewer: bool,
+}
+
+/// How a sharing flow ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "outcome",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Outcome {
+    /// The keys are registered.
+    Registered,
+    /// The person was invited to the list.
+    Invited {
+        /// Their id.
+        user_id: String,
+    },
+    /// Nobody with an account (and a key) has that address: [`Event::InviteByEmail`] can invite it.
+    NoAccount {
+        /// The address.
+        email: String,
+    },
+    /// The person's key is not the one remembered: send the event again with
+    /// `trustedFingerprint` set to `fingerprint` once the user has compared it and agrees.
+    KeyChanged {
+        /// Their id.
+        user_id: String,
+        /// Their X25519 public key (base64) now.
+        public_key: String,
+        /// Their X-Wing public key now, if they have one.
+        kem_public_key: Option<String>,
+        /// The fingerprint of both.
+        fingerprint: String,
+    },
+    /// The address was invited by email.
+    InvitedByEmail {
+        /// How the invitation goes out (`email` or `admin`).
+        via: Option<String>,
+    },
+    /// The server can't invite by email (open sign-up without SMTP).
+    NoMail,
+    /// The invitation by email is withdrawn.
+    Withdrawn,
+    /// A list's people.
+    Members {
+        /// Who is in it.
+        members: Vec<Member>,
+        /// Who is invited.
+        invited: Vec<Member>,
+        /// The invitations by email.
+        pending: Vec<Pending>,
+    },
+    /// This user's contacts.
+    Contacts {
+        /// Those with an email, sorted by it.
+        contacts: Vec<ContactInfo>,
+    },
+    /// The role changed.
+    RoleSet,
+    /// The person is out of the list (and the lists inside it).
+    Removed {
+        /// Whether they were a member of the list itself.
+        was_member: bool,
+    },
+    /// The list is theirs.
+    OwnerMade {
+        /// How many lists inside it went along.
+        along: u32,
+    },
+    /// This user left the list.
+    Left,
+    /// What came in.
+    Received {
+        /// Lists joined without asking.
+        joined: u32,
+        /// Keys were stored: the next sync brings the lists' new versions.
+        got_keys: bool,
+        /// Invitations waiting for an answer.
+        invitations: Vec<Invitation>,
+    },
+    /// The list is joined; sync to bring it.
+    Joined {
+        /// The list.
+        space_id: String,
+    },
+    /// The invitation is declined.
+    Declined,
+    /// The housekeeping is done: how many of each it did.
+    Refreshed {
+        /// Lists that got a new owner or a note of theirs.
+        owners: u32,
+        /// New key versions taken.
+        new_keys: u32,
+        /// Lists that got a new key because someone who held it went.
+        rekeyed: u32,
+        /// Invitations that went out (by email, and sent again after an identity reset).
+        invited: u32,
+        /// Lists where this user said which key version they hold.
+        confirmed: u32,
+        /// Records marked to be re-encrypted under the newest key.
+        reencrypted: u32,
+    },
+    /// It failed. Codes of its own: `not_open`, `already_member`, `share_gone`, `key_conflict`,
+    /// `still_in_lists` (the message lists the lists), `no_such_list`, `no_kem_key`,
+    /// `bad_share`, `key_changed` ([`Event::Accept`]: the sender's key isn't the one compared), plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
+    Failed(Failure),
+}
+
+/// Sharing's notifications.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SharingOp {
+    /// An event's flow ended.
+    Done {
+        /// The event.
+        call: Call,
+        /// How.
+        result: Outcome,
+    },
+    /// What a flow told developers (`console.warn`: never content or keys).
+    Warn {
+        /// The message.
+        message: String,
+    },
+}
+
+/// The sharing feature's own state: what the kernel keeps per engine, and whether the keys
+/// went to the server yet. Not in the model, since the flows share it.
+#[derive(Default)]
+pub struct State {
+    nesting: Rc<NestingState>,
+    registered: Rc<Cell<bool>>,
+    /// The last [`Outcome::Members`] of each list ([`Event::Members`]), for the members screen;
+    /// a list drops out when a flow changed its people (see the module doc) or the user left it.
+    members: Rc<RefCell<BTreeMap<String, Outcome>>>,
+    /// Held by [`Event::Refresh`], [`Event::ReceiveShares`] and [`Event::Accept`] while they run.
+    housekeeping: Rc<Lock>,
+}
+
+impl State {
+    /// The last [`Outcome::Members`] the server gave for `list`, if any was asked.
+    #[must_use]
+    pub fn members(&self, list: &str) -> Option<Outcome> {
+        self.members.borrow().get(list).cloned()
+    }
+}
+
+impl std::fmt::Debug for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("State")
+            .field("registered", &self.registered.get())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Handles an event: starts its flow on the host's executor, behind an `Open` in progress, and
+/// runs it as far as it goes.
+pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>) {
+    host.set_now(event.now());
+    let call = event.call();
+    let bridge = host.bridge();
+    let (nesting, registered) = (Rc::clone(&state.nesting), Rc::clone(&state.registered));
+    let kept = Rc::clone(&state.members);
+    let gate = Rc::clone(&state.housekeeping);
+    host.spawn_with_engine(move |engine| async move {
+        let result = match engine {
+            None => Outcome::Failed(Failure::code("not_open")),
+            Some(engine) => {
+                let s = CoreSharer {
+                    me: engine.personal_space().to_owned(),
+                    engine,
+                    state: nesting,
+                    api: Api::new(Rc::clone(&bridge)),
+                };
+                let result = run(&s, &registered, &gate, event)
+                    .await
+                    .unwrap_or_else(Outcome::Failed);
+                for message in s.api.warnings.take() {
+                    bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
+                }
+                match (&call, &result) {
+                    (Call::Members { list }, Outcome::Members { .. }) => {
+                        kept.borrow_mut().insert(list.clone(), result.clone());
+                    }
+                    (
+                        Call::Invite { list }
+                        | Call::InviteByEmail { list }
+                        | Call::WithdrawInvite { list }
+                        | Call::SetRole { list, .. }
+                        | Call::Remove { list, .. }
+                        | Call::MakeOwner { list }
+                        | Call::Leave { list },
+                        Outcome::Invited { .. }
+                        | Outcome::InvitedByEmail { .. }
+                        | Outcome::Withdrawn
+                        | Outcome::RoleSet
+                        | Outcome::Removed { .. }
+                        | Outcome::OwnerMade { .. }
+                        | Outcome::Left,
+                    ) => {
+                        kept.borrow_mut().remove(list);
+                    }
+                    _ => {}
+                }
+                result
+            }
+        };
+        bridge.tell(Effect::Sharing(SharingOp::Done { call, result }));
+    });
+    host.run_tasks(fx);
+}
+
+async fn run(
+    s: &CoreSharer,
+    registered: &Cell<bool>,
+    gate: &Lock,
+    event: Event,
+) -> Result<Outcome, Failure> {
+    match event {
+        Event::RegisterIdentity { .. } => {
+            register(s).await?;
+            registered.set(true);
+            Ok(Outcome::Registered)
+        }
+        Event::Invite {
+            list,
+            email,
+            role,
+            trusted_fingerprint,
+            ..
+        } => invite(s, &list, &email, role, trusted_fingerprint.as_deref()).await,
+        Event::InviteByEmail {
+            list,
+            email,
+            locale,
+            ..
+        } => invite_by_email(s, &list, &email, locale).await,
+        Event::WithdrawInvite { list, pending, .. } => {
+            let path = format!("/spaces/{}/pending/{}", enc(&list), enc(&pending));
+            let (status, json) = s.api.fetch(Method::Delete, &path, None).await?;
+            match status {
+                200..300 | 404 => Ok(Outcome::Withdrawn),
+                _ => Err(Failure::of(status, &json)),
+            }
+        }
+        Event::Members { list, .. } => members(s, &list).await,
+        Event::Contacts { .. } => contacts(s).await,
+        Event::SetRole {
+            list, user, role, ..
+        } => {
+            let lists = lists_of(s).await?;
+            set_role(s, &lists, &list, &user, role.into())
+                .await
+                .map_err(|e| sharing_failure(&e))?;
+            Ok(Outcome::RoleSet)
+        }
+        Event::Remove { list, user, .. } => {
+            let lists = lists_of(s).await?;
+            match remove_from_list(s, &lists, &list, &user).await {
+                Ok(was_member) => Ok(Outcome::Removed { was_member }),
+                Err(RemoveError::StillInLists { lists, cause }) => Err(Failure {
+                    message: Some(lists.join(",")),
+                    status: Failure::status_of_sharing(&cause),
+                    ..Failure::code("still_in_lists")
+                }),
+                Err(RemoveError::Sharing(e)) => Err(sharing_failure(&e)),
+            }
+        }
+        Event::MakeOwner { list, user, .. } => {
+            let lists = lists_of(s).await?;
+            let along = make_owner(s, &lists, &list, &user)
+                .await
+                .map_err(|e| sharing_failure(&e))?;
+            Ok(Outcome::OwnerMade { along })
+        }
+        Event::Leave { list, .. } => {
+            let lists = lists_of(s).await?;
+            leave_list(s, &lists, &list)
+                .await
+                .map_err(|e| sharing_failure(&e))?;
+            Ok(Outcome::Left)
+        }
+        Event::ReceiveShares { now } => {
+            let _held = gate.lock().await;
+            receive(s, now).await
+        }
+        Event::Accept {
+            share_id,
+            verified,
+            expected_fingerprint,
+            ..
+        } => {
+            let _held = gate.lock().await;
+            accept(s, &share_id, verified, expected_fingerprint.as_deref()).await
+        }
+        Event::Decline { share_id, .. } => {
+            s.api
+                .decline_share(&share_id)
+                .await
+                .map_err(|e| Failure::from_engine(&e))?;
+            Ok(Outcome::Declined)
+        }
+        Event::Refresh { now } => {
+            let _held = gate.lock().await;
+            refresh(s, registered, now).await
+        }
+    }
+}
+
+/// `registerIdentity(api, engine)`.
+async fn register(s: &CoreSharer) -> Result<(), Failure> {
+    register_identity(&s.api, &s.engine)
+        .await
+        .map_err(|e| Failure::from_engine(&e))
+}
+
+/// A failure of a sharing flow.
+fn sharing_failure(err: &SharingError) -> Failure {
+    match err {
+        SharingError::Engine(e) => Failure::from_engine(e),
+        SharingError::NoKemKey => Failure::code("no_kem_key"),
+        SharingError::BadShare(_) => Failure::code("bad_share"),
+    }
+}
+
+/// A failure of an account flow.
+fn account_failure(err: AccountError) -> Failure {
+    match err {
+        AccountError::Engine(e) => Failure::from_engine(&e),
+        AccountError::ShareGone => Failure::code("share_gone"),
+        AccountError::KeyConflict => Failure::code("key_conflict"),
+        AccountError::KeysConflict => Failure::code("keys_conflict"),
+        AccountError::NotPasswordAccount => Failure::code("not_password_account"),
+        AccountError::Sharing(e) => sharing_failure(&e),
+    }
+}
+
+impl Failure {
+    /// The HTTP status a sharing error carried, if it did.
+    fn status_of_sharing(err: &SharingError) -> Option<u16> {
+        match err {
+            SharingError::Engine(e) => Self::status_of(e),
+            _ => None,
+        }
+    }
+}
+
+/// Every list the store holds as the flows read them (`nested_lists_of` over `project`): the
+/// records are read here, the lists worked out from them.
+async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
+    let records = ensydo_kernel::nesting::lists_view_records(&s.engine, false)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let watched = IndexMap::new();
+    let view = project(
+        records.into_iter().map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        }),
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some(&s.me),
+            watched: &watched,
+        },
+    );
+    Ok(nested_lists_of(&view))
+}
+
+/// `findUser`: `None` for no such account (404, or a malformed address: 400).
+async fn find_user(
+    s: &CoreSharer,
+    email: &str,
+) -> Result<Option<ensydo_kernel::sharing::UserInfo>, Failure> {
+    let path = format!("/users?email={}", encode_query(email));
+    let (status, json) = s.api.fetch(Method::Get, &path, None).await?;
+    match status {
+        200..300 => Ok(Some(user_of(&json))),
+        400 | 404 => Ok(None),
+        _ => Err(Failure::of(status, &json)),
+    }
+}
+
+/// Whether the server finds people by email: `api.getInstanceInfo()`'s `discovery`, which the web
+/// reads as `info.discovery ?? true` (and `true` when the request fails).
+async fn discovery_on(s: &CoreSharer) -> bool {
+    match s.api.fetch(Method::Get, "/instance", None).await {
+        Ok((200..300, json)) => json
+            .get("discovery")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+        _ => true,
+    }
+}
+
+/// The fingerprint of a person's keys (`fingerprint`, keys.ts); empty without a key.
+fn fingerprint_of(public_key: &str, kem_public_key: Option<&str>) -> String {
+    if public_key.is_empty() {
+        return String::new();
+    }
+    ensydo_kernel::keys::fingerprint(public_key, kem_public_key).unwrap_or_default()
+}
+
+/// `ShareDialog.svelte`'s `userFor`: who to invite for an address. The server's account (anyone
+/// with discovery; without it, only people in a list with this user now, with their current key),
+/// else a contact of this user's whose key is of the current generation (an older one they no
+/// longer hold; yHxA385P), as the user the invitation is sealed for.
+async fn user_for(
+    s: &CoreSharer,
+    email: &str,
+) -> Result<Option<ensydo_kernel::sharing::UserInfo>, Failure> {
+    let found = find_user(s, email).await?;
+    if found.is_some() || discovery_on(s).await {
+        return Ok(found);
+    }
+    let wanted = email.to_lowercase();
+    let contacts = list_contacts(&s.engine, Ord::cmp)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let epoch = s
+        .engine
+        .identity_epoch()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(contacts
+        .into_iter()
+        .find(|c| c.email.as_deref() == Some(wanted.as_str()))
+        .filter(|c| c.key_epoch >= f64::from(epoch))
+        .map(|c| ensydo_kernel::sharing::UserInfo {
+            id: c.user_id,
+            email: c.email,
+            public_key: c.public_key,
+            kem_public_key: c.kem_public_key,
+        }))
+}
+
+/// `listContacts`: the contacts with an email.
+async fn contacts(s: &CoreSharer) -> Result<Outcome, Failure> {
+    let contacts = list_contacts(&s.engine, Ord::cmp)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(Outcome::Contacts {
+        contacts: contacts
+            .into_iter()
+            .filter_map(|c| {
+                Some(ContactInfo {
+                    user_id: c.user_id,
+                    email: c.email?,
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "a small whole number; the cast saturates"
+                    )]
+                    key_epoch: c.key_epoch as u32,
+                })
+            })
+            .collect(),
+    })
+}
+
+async fn invite(
+    s: &CoreSharer,
+    list: &str,
+    email: &str,
+    role: Option<Role>,
+    trusted_fingerprint: Option<&str>,
+) -> Result<Outcome, Failure> {
+    // The list must be on the server first.
+    s.engine
+        .sync()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let Some(user) = user_for(s, email).await? else {
+        return Ok(Outcome::NoAccount {
+            email: email.to_lowercase(),
+        });
+    };
+    let people = s
+        .members(list)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    if people.members.iter().any(|p| p.user.id == user.id) {
+        return Err(Failure::code("already_member"));
+    }
+    let lists = lists_of(s).await?;
+    let Some(nested) = lists.iter().find(|l| l.id == list) else {
+        return Err(Failure::code("no_such_list"));
+    };
+    // Trust on first use; only a changed key asks (YodAdst8). Someone without a key yet is new
+    // (the web's `person()` doesn't check them).
+    let status = if user.public_key.is_empty() {
+        KeyStatus::New
+    } else {
+        check_key(&s.engine, &user)
+            .await
+            .map_err(|e| sharing_failure(&e.into()))?
+            .status
+    };
+    // A changed key is trusted only as the user saw it (both keys, by their fingerprint): any
+    // other keys they see first.
+    let fingerprint = fingerprint_of(&user.public_key, user.kem_public_key.as_deref());
+    if status == KeyStatus::Changed
+        && (fingerprint.is_empty() || trusted_fingerprint != Some(fingerprint.as_str()))
+    {
+        return Ok(Outcome::KeyChanged {
+            fingerprint,
+            user_id: user.id,
+            public_key: user.public_key,
+            kem_public_key: user.kem_public_key,
+        });
+    }
+    if status != KeyStatus::Known {
+        trust_contact(&s.engine, &user, false)
+            .await
+            .map_err(|e| sharing_failure(&e.into()))?;
+    }
+    invite_to_list(s, &lists, nested, &user, role.map(Into::into))
+        .await
+        .map_err(|e| sharing_failure(&e))?;
+    Ok(Outcome::Invited { user_id: user.id })
+}
+
+async fn invite_by_email(
+    s: &CoreSharer,
+    list: &str,
+    email: &str,
+    locale: Option<String>,
+) -> Result<Outcome, Failure> {
+    let mut body = serde_json::Map::new();
+    body.insert("email".into(), json!(email));
+    if let Some(locale) = locale {
+        body.insert("locale".into(), json!(locale));
+    }
+    let body = Value::Object(body);
+    let path = format!("/spaces/{}/pending", enc(list));
+    let (status, json) = s.api.fetch(Method::Post, &path, Some(&body)).await?;
+    match status {
+        200..300 => Ok(Outcome::InvitedByEmail {
+            via: json.get("via").and_then(Value::as_str).map(str::to_owned),
+        }),
+        409 if json.get("error").and_then(Value::as_str) == Some("no_mail") => Ok(Outcome::NoMail),
+        409 => Err(Failure {
+            status: Some(409),
+            ..Failure::code("already_member")
+        }),
+        _ => Err(Failure::of(status, &json)),
+    }
+}
+
+/// A list's people, with the ids the raw answer has and the kernel's types leave out.
+async fn members(s: &CoreSharer, list: &str) -> Result<Outcome, Failure> {
+    // A list the server doesn't know yet has just this user (the web's `load()`).
+    let path = format!("/spaces/{}/members", enc(list));
+    let (status, json) = s.api.fetch(Method::Get, &path, None).await?;
+    let json = match status {
+        200..300 => json,
+        404 => json!({}),
+        _ => return Err(Failure::of(status, &json)),
+    };
+    let of = |key: &str| -> Vec<Member> {
+        json.get(key)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|v| {
+                let p = sharer::members_of(&json!({ "members": [v] }));
+                let person = p.members.into_iter().next().unwrap_or_default();
+                Member {
+                    id: person.user.id,
+                    email: person.user.email,
+                    public_key: person.user.public_key,
+                    role: person.role,
+                    direct: person.direct,
+                    groups: person.groups,
+                    invited_by: person.invited_by,
+                }
+            })
+            .collect()
+    };
+    let pending = json
+        .get("pending")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|p| {
+            let text = |key: &str| p.get(key).and_then(Value::as_str).map(str::to_owned);
+            Pending {
+                id: text("id").unwrap_or_default(),
+                email: text("email").unwrap_or_default(),
+                via: text("via"),
+                invited_by: text("invitedBy"),
+                user: p
+                    .get("user")
+                    .filter(|u| u.is_object())
+                    .map(|u| user_of(u).id),
+            }
+        })
+        .collect();
+    Ok(Outcome::Members {
+        members: of("members"),
+        invited: of("invited"),
+        pending,
+    })
+}
+
+async fn receive(s: &CoreSharer, now: i64) -> Result<Outcome, Failure> {
+    let received = receive_shares(
+        &s.api,
+        &s.engine,
+        ReceiveOptions {
+            profiles: true,
+            join_from: None,
+            now,
+        },
+    )
+    .await
+    .map_err(account_failure)?;
+    let invitations = received
+        .invitations
+        .into_iter()
+        .map(|i| Invitation {
+            share_id: i.share.id,
+            space_id: i.share.space_id,
+            name: i.name,
+            routine: i.routine,
+            from: Sender {
+                id: i.share.from.id,
+                email: i.share.from.email,
+                fingerprint: fingerprint_of(
+                    &i.share.from.public_key,
+                    i.share.from.kem_public_key.as_deref(),
+                ),
+                public_key: i.share.from.public_key,
+                kem_public_key: i.share.from.kem_public_key,
+            },
+            key_status: i.key_status.into(),
+            viewer: i.share.viewer,
+        })
+        .collect();
+    Ok(Outcome::Received {
+        joined: received.joined,
+        got_keys: received.got_keys,
+        invitations,
+    })
+}
+
+async fn accept(
+    s: &CoreSharer,
+    share_id: &str,
+    verified: bool,
+    expected_fingerprint: Option<&str>,
+) -> Result<Outcome, Failure> {
+    let shares = s
+        .api
+        .get_shares()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let Some(share) = shares
+        .shares
+        .iter()
+        .find(|x| x.id == share_id && x.kind == ShareKind::Invite)
+    else {
+        return Err(Failure::code("share_gone"));
+    };
+    // Vouching for keys is for the keys the user compared (both, by their fingerprint), not
+    // whatever the share carries now.
+    let fingerprint = fingerprint_of(&share.from.public_key, share.from.kem_public_key.as_deref());
+    if verified && (fingerprint.is_empty() || expected_fingerprint != Some(fingerprint.as_str())) {
+        return Err(Failure::code("key_changed"));
+    }
+    join_list(&s.api, &s.engine, share, verified)
+        .await
+        .map_err(account_failure)?;
+    Ok(Outcome::Joined {
+        space_id: share.space_id.clone(),
+    })
+}
+
+/// `SharingState.#sync`'s steps the kernel has, in its order. The first that fails ends it (as
+/// it does in the web): the rest run with the next one.
+async fn refresh(s: &CoreSharer, registered: &Cell<bool>, now: i64) -> Result<Outcome, Failure> {
+    if !registered.get() {
+        register(s).await?;
+        registered.set(true);
+    }
+    let fail = |e: SharingError| sharing_failure(&e);
+    let owners = ensure_owners(s).await.map_err(fail)?;
+    let new_keys = take_new_keys(s).await.map_err(fail)?;
+    let rekeyed = rekey_lists(s).await.map_err(fail)?;
+    #[expect(clippy::cast_precision_loss, reason = "times in ms are far below 2^52")]
+    let at = now as f64;
+    let invited = complete_pending_invites(s, at).await.map_err(fail)?
+        + resend_invites(s).await.map_err(fail)?;
+    let confirmed = confirm_key_versions(s).await.map_err(fail)?;
+    let reencrypted = reencrypt_lists(s).await.map_err(fail)?;
+    Ok(Outcome::Refreshed {
+        owners,
+        new_keys,
+        rekeyed,
+        invited,
+        confirmed,
+        reencrypted: u32::try_from(reencrypted).unwrap_or(u32::MAX),
+    })
+}

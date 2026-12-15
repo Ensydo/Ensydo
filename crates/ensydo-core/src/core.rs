@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
-use crate::features::{account, complete, list, records};
+use crate::features::{account, complete, list, records, sharing};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -28,6 +28,8 @@ pub enum Event {
     Screens(screens::Event),
     /// [`account`]: signing up, in and out, the password, the sessions.
     Account(account::Event),
+    /// [`sharing`]: inviting, members and roles, answering invitations.
+    Sharing(sharing::Event),
 }
 
 /// What an open request waits for: one variant per feature, holding that feature's waiting
@@ -82,6 +84,8 @@ pub struct Core {
     screens: Screens,
     /// A sign-in waiting for its second step ([`account`]): keys, so not in the model.
     account: account::State,
+    /// What the sharing flows share ([`sharing`]): the kernel's per-engine state.
+    sharing: sharing::State,
 }
 
 impl Default for Core {
@@ -102,6 +106,7 @@ impl Core {
             #[cfg(feature = "screens")]
             screens: Screens::default(),
             account: account::State::default(),
+            sharing: sharing::State::default(),
         }
     }
 
@@ -115,6 +120,12 @@ impl Core {
         }
     }
 
+    /// The last members outcome the sharing flows kept for `list` (see [`sharing::State::members`]).
+    #[must_use]
+    pub fn members(&self, list: &str) -> Option<sharing::Outcome> {
+        self.sharing.members(list)
+    }
+
     /// Handles an event from the shell; returns the requests that follow.
     pub fn update(&mut self, event: Event) -> Vec<Request> {
         let mut fx = Effects::new(&self.waiting, self.next_id);
@@ -125,6 +136,7 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
+            Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
         }
         #[cfg(feature = "screens")]
         screens::follow(&mut self.screens, &mut fx, Vec::new());
