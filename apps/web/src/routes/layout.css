@@ -443,24 +443,20 @@ html.dark[data-dark-bg='charcoal'] {
 }
 @source inline('tint-h-{0..355..5}');
 
-/* Text size scales everything (Tailwind sizes are in rem); density spaces task rows. Desktop
-   reads from further away: each size is 1 px larger there, Normal 17 px (o8PuIzt7, from the /dev/text lab; 18 is too large). */
-html[data-text='small'] {
+/* Text size scales everything (Tailwind sizes are in rem); density spaces task rows. The same
+   sizes on phones and desktops, Normal 16 px (the browser's own) and a pixel per step: Extra small
+   14, Small 15, Large 17, Extra large 18. */
+html[data-text='xsmall'] {
   font-size: 14px;
 }
-html[data-text='large'] {
-  font-size: 18px;
+html[data-text='small'] {
+  font-size: 15px;
 }
-@media (min-width: 768px) {
-  html {
-    font-size: 17px;
-  }
-  html[data-text='small'] {
-    font-size: 15px;
-  }
-  html[data-text='large'] {
-    font-size: 19px;
-  }
+html[data-text='large'] {
+  font-size: 17px;
+}
+html[data-text='xlarge'] {
+  font-size: 18px;
 }
 /* A row's details and description a step quieter than other secondary text, so titles lead. */
 .row-details {
@@ -890,7 +886,7 @@ html[data-density='roomy'] {
    The sidebar written on the desk at the window's edge (the account, the tools, the views, an
    area's lists, New at its foot), or folded to its strip of icons; the list's sheet 10 px in
    from the window's top, right and bottom, with the islands' corners, its column (the list's
-   heading with its buttons, a few rows) in the middle. Sizes are the app's at the 17 px root. */
+   heading with its buttons, a few rows) in the middle. Sizes are the app's at the 16 px root; the rows in rem. */
 @media (min-width: 48rem) {
   [data-shell='app'] #boot-shell {
     align-items: stretch;
@@ -962,7 +958,8 @@ html[data-density='roomy'] {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    height: 34px;
+    /* (The sidebar's rows: 2rem, as SidebarMenuButton) */
+    height: 2rem;
     margin-bottom: 2px;
     padding-left: 9px;
   }
@@ -990,7 +987,7 @@ html[data-density='roomy'] {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    height: 34px;
+    height: 2rem;
     margin-top: auto;
     padding-left: 10px;
   }
@@ -2193,11 +2190,6 @@ html[data-scroll-edge='fade'] .scroll-edge {
   min-height: inherit;
   overflow-wrap: anywhere;
 }
-@media (min-width: 768px) {
-  .markdown-editor .tiptap {
-    font-size: 0.8824rem;
-  }
-}
 /* The comment field on phones: 16 px at least, or the browser zooms in on focus (iOS). */
 .markdown-editor.comment-field-touch .tiptap {
   font-size: max(1rem, 16px);
@@ -2583,14 +2575,14 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
   }
 }
 
-/* Menu labels a pixel lower (wckUVCrL): centred as a line, Inter's capitals sat ~1.45 px (Normal)
-   and ~1 px (Large) above the icons beside them, from the line's rounding to whole pixels;
-   Small was centred already (within 0.4 px). The text is a bare text node in most items, so the
+/* Menu labels a pixel lower (wckUVCrL): centred as a line, Inter's capitals sat ~1.45 px (Large,
+   17 px) and ~0.8 px (Extra large, 18 px) above the icons beside them, from the line's rounding to
+   whole pixels; 14, 15 and 16 px are centred already (within 0.5 px). The text is a bare text node in most items, so the
    content moves down a pixel and what isn't text (icons, avatars, colour dots) moves back up;
    the item itself stays. Desktop sizes only (phones use sheets). e2e/menu-labels.spec.ts
    measures every size. */
 @media (min-width: 768px) {
-  html:not([data-text='small'])
+  html:is([data-text='large'], [data-text='xlarge'])
     :is(
       [data-slot='dropdown-menu-item'],
       [data-slot='dropdown-menu-sub-trigger'],

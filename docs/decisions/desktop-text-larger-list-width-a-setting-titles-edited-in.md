@@ -1,5 +1,7 @@
 # Desktop text larger (17 px), list width a setting, titles edited in the row beside the panel
 
+> **Superseded in part** by [Text 16 px on phones and desktops, five text sizes](text-16-px-on-phones-and-desktops-five-text-sizes.md): the root is 16 px on desktops too, Text size has five steps.
+
 > **Superseded in part** by [The islands](islands.md): the list width is chosen per list in View options (per device), not in Settings › Layout.
 
 - **From 768 px the root font is 17 px** instead of 16 (Small 15, Large 19), so everything in rem

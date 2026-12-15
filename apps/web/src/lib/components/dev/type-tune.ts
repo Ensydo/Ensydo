@@ -100,10 +100,10 @@ export interface Settings {
   density?: string;
 }
 
-/** The root size the Text size setting gives (layout.css) */
-export function shippedRoot(device: Device, s: Settings = {}): number {
-  const base = device === 'desktop' ? 17 : 16;
-  return s.text === 'small' ? base - 2 : s.text === 'large' ? base + 2 : base;
+/** The root size the Text size setting gives (layout.css; the same on both devices) */
+export function shippedRoot(_device: Device, s: Settings = {}): number {
+  const steps: Record<string, number> = { xsmall: 14, small: 15, large: 17, xlarge: 18 };
+  return steps[s.text ?? ''] ?? 16;
 }
 
 const round = (n: number) => Math.round(n);
@@ -138,16 +138,16 @@ export function shipped(device: Device, root: number, s: Settings = {}): Values 
     rowPadTop: top!,
     rowPadBottom: bottom!,
     meta: rem(0.75),
-    // task-title.ts openTitle: desktops 1.0588rem on a 1.4× line, phones 1.03125rem on 1.5556×
-    detailTitle: desk ? rem(1.0588) : rem(1.03125),
+    // task-title.ts openTitle: desktops 1.125rem on a 1.4× line, phones 1.03125rem on 1.5556×
+    detailTitle: desk ? rem(1.125) : rem(1.03125),
     detailTitleWeight: 600,
     detailTitleLine: desk ? 1.4 : 1.5556,
     // layout.css .markdown-editor .tiptap
-    body: desk ? rem(0.8824) : rem(0.9375),
+    body: rem(0.9375),
     bodyLine: 1.5,
-    // ChecklistRow: the description's (0.8824rem desktops, 0.9375rem phones: 15 px), the box
+    // ChecklistRow: the description's (0.9375rem: 15 px), the box
     // 1rem / 1.1875rem, the line min-h-8 / 2.25rem
-    checkText: desk ? rem(0.8824) : rem(0.9375),
+    checkText: rem(0.9375),
     checkBox: desk ? rem(1) : rem(1.1875),
     checkRow: desk ? rem(2) : rem(2.25),
     // FloatTaskCard's bleed

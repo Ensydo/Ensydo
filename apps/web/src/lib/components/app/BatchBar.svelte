@@ -123,12 +123,12 @@
   /**
    * Desktop: a button with a label (the pane is MainPane's bar host, a container). The label's box
    * is trimmed to its capitals, so centring puts the icon level with them: Inter's capitals sit
-   * high in the line box, which left the icons looking low (uDMJNKn6). The icon goes 1 px up: what
-   * the trim leaves, measured at 1×, 2× and 3× (pixel rounding of the 17 px icon in the 34 px
-   * button and of the label's baseline; batch-bar-centred.spec).
+   * high in the line box, which left the icons looking low (uDMJNKn6). At the 16 px root the 16 px
+   * icon in the 32 px button then sits level with them as it is (it went 1 px up at 17 px;
+   * batch-bar-centred.spec).
    */
   const labelled =
-    'text-foreground h-8 gap-1.5 px-2.5 text-sm [&_svg]:text-muted-foreground [&_svg]:size-4! [&_svg]:-translate-y-px [&>span]:[text-box:trim-both_cap_alphabetic]';
+    'text-foreground h-8 gap-1.5 px-2.5 text-sm [&_svg]:text-muted-foreground [&_svg]:size-4! [&>span]:[text-box:trim-both_cap_alphabetic]';
   /** Its label goes first in a narrow pane (Date, Tag, Priority)… */
   const early = { button: '@max-3xl:w-8 @max-3xl:px-0', text: '@max-3xl:hidden' };
   /** …and then in a very narrow one (Done, Move) */

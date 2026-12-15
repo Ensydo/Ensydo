@@ -1061,7 +1061,7 @@ test(
         await a.evaluate(() => localStorage.setItem('ensydo:show-progress', 'true'));
         await a.reload();
       }
-      for (const size of ['small', 'normal', 'large']) {
+      for (const size of ['xsmall', 'small', 'normal', 'large', 'xlarge']) {
         await a.setViewportSize({ width: 1440, height: 900 });
         await a.evaluate((s) => localStorage.setItem('ensydo:text-size', JSON.stringify(s)), size);
         // (Once Browse, closed just before, has left its entry: its Back cancelled the reload.)
@@ -1090,7 +1090,7 @@ test(
   'whole pixels at rest at every text size: the header, the sticky bars and a row scrolled under them',
   { tag: '@visual' },
   async ({ browser }) => {
-    // Rem sizes at 14/15/17/18/19 px text land on quarter pixels: the header, the sticky headings
+    // Rem sizes at 14/15/17/18 px text land on quarter pixels: the header, the sticky headings
     // and the rows have to rest on whole ones anyway, so a row scrolled up to a sticky edge meets it
     // exactly (ENQAlKFk, docs/motion.md).
     test.setTimeout(180_000);
@@ -1108,7 +1108,7 @@ test(
     );
     await expect(tasks(a)).toHaveCount(16);
 
-    for (const size of ['small', 'normal', 'large']) {
+    for (const size of ['xsmall', 'small', 'normal', 'large', 'xlarge']) {
       // Desktop: nothing sticks over the rows (the outline is in the margin, B6UPcQs4); phones:
       // each section's heading over its rows.
       for (const viewport of [

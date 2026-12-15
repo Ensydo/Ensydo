@@ -87,7 +87,7 @@ test('settings: sections, the brand accent for everyone, density and text size p
   await a.getByLabel('Density').click();
   await a.getByRole('option', { name: 'Compact' }).click();
   await a.getByLabel('Text size').click();
-  await a.getByRole('option', { name: 'Large' }).click();
+  await a.getByRole('option', { name: 'Large', exact: true }).click();
   await expect(html).toHaveAttribute('data-density', 'compact');
   await expect(html).toHaveAttribute('data-text', 'large');
   // The page colour, one for light and one for dark: the page turns the swatch's colour.

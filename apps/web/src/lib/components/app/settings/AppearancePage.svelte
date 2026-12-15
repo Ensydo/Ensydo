@@ -35,9 +35,11 @@
     { value: 'roomy', label: m.density_roomy() },
   ];
   const textSizes: { value: TextSize; label: string }[] = [
+    { value: 'xsmall', label: m.text_xsmall() },
     { value: 'small', label: m.text_small() },
     { value: 'normal', label: m.text_normal() },
     { value: 'large', label: m.text_large() },
+    { value: 'xlarge', label: m.text_xlarge() },
   ];
   /** Animations: as the system asks (shown in brackets), or off on this device */
   const systemReduced = new MediaQuery('prefers-reduced-motion: reduce');
