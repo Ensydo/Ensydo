@@ -508,6 +508,15 @@ impl Api {
     /// `withStatic` (static.ts) between the host checks and the API.
     pub fn into_router_with(self, files: Option<Arc<StaticFiles>>) -> Router {
         let state = self.state;
+        // The server's own spans and request durations (app.ts' `telemetry.middleware`), named
+        // by the routes' keys.
+        let traced = state.config.telemetry.as_ref().map(|telemetry| {
+            let routes = self.keys.iter().filter_map(|key| {
+                let (_, path) = key.split_once(' ')?;
+                Some((axum_path(path), path.to_owned()))
+            });
+            crate::otel::Requests::new(telemetry, &state.version, routes)
+        });
         let mut router: Router<AppRef> = Router::new();
         for (path, route) in self.paths {
             // Another method on a known path is a 404 in Hono, not a 405.
@@ -522,8 +531,17 @@ impl Api {
             ))
             .layer(middleware::from_fn(no_store))
             .layer(cors(&state))
-            .layer(middleware::from_fn(preflight_no_content))
-            .with_state(Arc::clone(&state));
+            .layer(middleware::from_fn(preflight_no_content));
+        // Outermost of the API's (`.basePath('/api').use(telemetry.middleware)`); a router's
+        // layer wraps each route, so the route it matched is known.
+        let api = match traced {
+            Some(traced) => api.layer(middleware::from_fn_with_state(
+                traced,
+                crate::otel::trace_request,
+            )),
+            None => api,
+        }
+        .with_state(Arc::clone(&state));
         let app = match files {
             None => api,
             Some(files) => Router::new()
@@ -634,6 +652,10 @@ async fn access(State(gate): State<Gate>, mut req: Request, next: Next) -> Respo
         Err(err) => return err.into_response(),
     };
     let user = &caller.session.user;
+    // `requireUser`'s `telemetry?.identify(session.user)`.
+    if let Some(telemetry) = &state.config.telemetry {
+        crate::otel::identify(user.id, user.telemetry.unwrap_or(telemetry.default_on));
+    }
     let refused = match policy.access {
         Access::Human if user.agent_of.is_some() => Some("agent"),
         Access::Admin if !user.admin || user.agent_of.is_some() => Some("not_admin"),

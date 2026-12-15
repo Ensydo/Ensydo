@@ -38,6 +38,7 @@ pub mod logins;
 pub mod mail;
 pub mod net;
 pub mod old_labels;
+pub mod otel;
 pub mod outbound;
 pub mod passkeys;
 pub mod passwords;

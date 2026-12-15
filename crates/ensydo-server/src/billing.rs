@@ -646,8 +646,7 @@ impl Applied {
 }
 
 /// Applies what a provider reports about a subscription, once per event, newest state wins:
-/// `applySubscription`. (TS also counts `ensydo.trial.plan_bought`; the Rust server has no
-/// metrics yet.)
+/// `applySubscription`, which also counts `ensydo.trial.plan_bought`.
 ///
 /// # Errors
 /// The database fails.
@@ -846,6 +845,16 @@ pub async fn apply_subscription(
     let was_live = old
         .as_ref()
         .is_some_and(|o| LIVE.contains(&o.status.as_str()));
+    // A plan bought (Z2BjxUrE: the funnel's count, aggregates only).
+    if (status == "active" || status == "trialing") && !was_live {
+        crate::otel::count_trial(
+            "plan_bought",
+            &[
+                opentelemetry::KeyValue::new("price", s.price_id.clone()),
+                opentelemetry::KeyValue::new("during_trial", (status == "trialing").to_string()),
+            ],
+        );
+    }
     // The first payment ends an admin's free sync until a date, so the two never overlap. A
     // trial stays (one per person); paying during it is `trialing` until it ends.
     if status == "active" && !was_live {

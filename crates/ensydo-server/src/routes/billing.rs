@@ -74,6 +74,12 @@ struct TrialBody {
     /// `null` comes as `Some(Null)`, refused below as valibot's `v.optional` does.
     #[serde(default, deserialize_with = "super::schema::present")]
     locale: Option<Value>,
+    /// For the funnel's counts; anything this server doesn't know counts as `unknown`.
+    #[serde(default)]
+    platform: Option<Value>,
+    /// The same, for the way into the sync flow.
+    #[serde(default)]
+    entry: Option<Value>,
 }
 
 /// `SandboxRefSchema`
@@ -269,8 +275,15 @@ async fn start_trial(state: &AppRef, user: Uuid, body: TrialBody) -> Result<Resp
         )
         .await?;
     }
-    let started =
-        trial::start_trial(&mut db, &state.data_key, &billing.trial, user, now_ms()).await?;
+    let started = trial::start_trial(
+        &mut db,
+        &state.data_key,
+        &billing.trial,
+        user,
+        trial::TrialFrom::of(body.platform.as_ref(), body.entry.as_ref()),
+        now_ms(),
+    )
+    .await?;
     let keep = i64::try_from(billing.trial.keep_days).ok();
     let plan = plan_info(Some(&plan_of(&**db, user).await?), now_ms(), keep);
     drop(db);

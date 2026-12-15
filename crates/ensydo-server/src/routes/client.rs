@@ -163,6 +163,9 @@ async fn client_errors(
     let errors = parsed::<ClientErrors>(body)
         .filter(|b| b.errors.len() <= 20 && b.errors.iter().all(ClientError::valid))
         .ok_or_else(bad_request)?;
+    if let Some(caller) = &session {
+        crate::otel::honour_opt_out(wants_telemetry(state, &caller.session.user));
+    }
     let Some(caller) = session.filter(|c| wants_telemetry(state, &c.session.user)) else {
         return Ok(no_content());
     };

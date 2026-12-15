@@ -803,6 +803,226 @@ fn documents_only_variables_that_exist() {
     assert!(unknown.is_empty(), "{unknown:?}");
 }
 
+// Every env var the TS server reads, the Rust server reads too (with the same meaning: the
+// settings' tests above check that part).
+
+/// The unprefixed variables the Rust server reads (`config.rs`, `admin_cli.rs`): the rest are
+/// APP_SETTINGS, read as `ENSYDO_<name>`.
+const RUST_UNPREFIXED: &[&str] = &[
+    "DATABASE_URL",
+    "PORT",
+    "HOST",
+    "OTEL_SDK_DISABLED",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "OTEL_SERVICE_NAME",
+];
+
+/// Names the TS server's runtime reads that have no Rust counterpart, with why.
+const TS_RUNTIME_ONLY: &[(&str, &str)] = &[
+    (
+        "NODE_ENV",
+        "Node and its libraries' production mode; a Rust release build has no such switch",
+    ),
+    (
+        "TZ",
+        "read by the C library (Node's and Rust's alike), not by the server's code",
+    ),
+];
+
+/// All-caps string literals in env-reading TS files that aren't env names.
+const NOT_ENV_NAMES: &[&str] = &["GET", "POST", "PUT", "DELETE", "SIGINT", "SIGTERM"];
+
+/// The env names one TS source reads: `process.env.X`, `env.X`, `env['X']` (any receiver
+/// named `env` or `raw`, e.g. `io.env`), `const { X } = env`, `appSetting('X')`, and, in a
+/// file that reads the environment at all, its all-caps string literals (`flag('FEEDBACK')`,
+/// `storeList(env, 'PLAY_PRODUCTS')`) and the names its templates build
+/// (`` `FILES_S3_${n}` `` with `'ENDPOINT'`).
+fn ts_env_reads(source: &str) -> Vec<String> {
+    let pattern = |p: &str| fancy_regex::Regex::new(p).unwrap();
+    let captures = |re: &fancy_regex::Regex, text: &str| -> Vec<String> {
+        re.captures_iter(text)
+            .map(|c| c.unwrap().get(1).unwrap().as_str().to_string())
+            .collect()
+    };
+    let name = "[A-Z][A-Z0-9_]*";
+    let mut names = captures(
+        &pattern(&format!(
+            r"(?<![A-Za-z0-9_$])(?:env|raw)\.({name})(?![A-Za-z0-9_$])"
+        )),
+        source,
+    );
+    names.extend(captures(
+        &pattern(&format!(
+            r#"(?<![A-Za-z0-9_$])(?:env|raw)\[['"]({name})['"]\]"#
+        )),
+        source,
+    ));
+    names.extend(captures(
+        &pattern(&format!(
+            r#"(?<![A-Za-z0-9_$])appSetting\(['"]({name})['"]\)"#
+        )),
+        source,
+    ));
+    for fields in captures(
+        &pattern(r"\{([^}]*)\}[ \t\n]*=[ \t\n]*(?:process\.)?env(?![A-Za-z0-9_$])"),
+        source,
+    ) {
+        names.extend(
+            fields
+                .split(',')
+                .map(|f| f.split(':').next().unwrap().trim().to_string())
+                .filter(|f| pattern(&format!("^{name}$")).is_match(f).unwrap()),
+        );
+    }
+    let reads_env = ["process.env", "Env", "appSetting(", "ProcessEnv"]
+        .iter()
+        .any(|m| source.contains(m));
+    if reads_env {
+        let templates: Vec<(String, String)> = pattern(r"`([A-Z0-9_]*)\$\{[^}`]*\}([A-Z0-9_]*)`")
+            .captures_iter(source)
+            .map(|c| {
+                let c = c.unwrap();
+                (c[1].to_string(), c[2].to_string())
+            })
+            .collect();
+        for literal in captures(&pattern(&format!(r#"['"]({name})['"]"#)), source) {
+            if NOT_ENV_NAMES.contains(&literal.as_str()) {
+                continue;
+            }
+            // A fragment a template completes (`'ENDPOINT'` for `FILES_S3_${n}`) stands for
+            // each name the templates make of it.
+            let made: Vec<String> = templates
+                .iter()
+                .filter(|(p, s)| !p.is_empty() || !s.is_empty())
+                .map(|(p, s)| format!("{p}{literal}{s}"))
+                .filter(|n| ts_name_known(n))
+                .collect();
+            if made.is_empty() {
+                names.push(literal);
+            } else {
+                names.extend(made);
+            }
+        }
+        // A template stands for the known names it can make
+        // (`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`), and must make one.
+        for (prefix, suffix) in templates {
+            let made: Vec<&str> = APP_SETTINGS
+                .iter()
+                .chain(RUST_UNPREFIXED)
+                .copied()
+                .filter(|n| {
+                    n.len() > prefix.len() + suffix.len()
+                        && n.starts_with(&prefix)
+                        && n.ends_with(&suffix)
+                })
+                .collect();
+            if made.is_empty() {
+                names.push(format!("{prefix}${{…}}{suffix}"));
+            }
+            names.extend(made.into_iter().map(str::to_string));
+        }
+    }
+    names
+}
+
+/// Whether the Rust server reads `name` (a bare setting, `ENSYDO_<setting>` read raw, or one
+/// of its unprefixed names), or it's a TS-runtime-only name.
+fn ts_name_known(name: &str) -> bool {
+    let setting = name.strip_prefix(ENV_PREFIX).unwrap_or(name);
+    APP_SETTINGS.contains(&setting)
+        || RUST_UNPREFIXED.contains(&name)
+        || TS_RUNTIME_ONLY.iter().any(|(n, _)| *n == name)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the server (a shell) reading the TS server's sources"
+)]
+fn ts_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            ts_sources(&path, out);
+        } else if file.ends_with(".ts") && !file.ends_with(".test.ts") && !file.ends_with(".d.ts") {
+            out.push((
+                path.display().to_string(),
+                std::fs::read_to_string(&path).unwrap(),
+            ));
+        }
+    }
+}
+
+#[test]
+fn reads_every_env_var_the_ts_server_reads() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/server/src");
+    let mut sources = Vec::new();
+    ts_sources(&root, &mut sources);
+    let mut read = BTreeSet::new();
+    let mut unknown = BTreeMap::<String, BTreeSet<String>>::new();
+    // env-reference.ts documents the variables (checked above); it reads none.
+    sources.retain(|(path, _)| !path.ends_with("/env-reference.ts"));
+    assert!(sources.len() > 50, "no TS sources at {}", root.display());
+    for (path, source) in &sources {
+        for name in ts_env_reads(source) {
+            if !ts_name_known(&name) {
+                unknown
+                    .entry(name.clone())
+                    .or_default()
+                    .insert(path.clone());
+            }
+            read.insert(name);
+        }
+    }
+    assert!(
+        unknown.is_empty(),
+        "the TS server reads env vars the Rust server doesn't (add them to APP_SETTINGS, \
+         RUST_UNPREFIXED with the code that reads them, or TS_RUNTIME_ONLY with why): {unknown:?}"
+    );
+    // The extraction still sees each way TS reads one.
+    for name in [
+        "DATABASE_URL",
+        "OTEL_SERVICE_NAME",
+        "OTEL_SDK_DISABLED",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "ENSYDO_LOG_FORMAT",
+        "FILES_S3_SESSION_TOKEN",
+        "DOWNLOADS_S3_ENDPOINT",
+        "PLAY_PRODUCTS",
+        "VERSION",
+        "OPERATOR_EMAIL",
+    ] {
+        assert!(read.contains(name), "{name} not found in the TS sources");
+    }
+}
+
+#[test]
+fn finds_a_new_env_read_in_ts() {
+    for source in [
+        "const x = process.env.NEW_THING;",
+        "const x = env['NEW_THING'];",
+        "const { NEW_THING } = process.env;",
+        "const x = appSetting('NEW_THING');",
+        "export function f(env: Env) { return flag('NEW_THING', true); }",
+        "export function f(env: Env) { return env[`NEW_${n}`]; }",
+    ] {
+        let names = ts_env_reads(source);
+        assert!(
+            names.iter().any(|n| !ts_name_known(n)),
+            "{source}: {names:?}"
+        );
+    }
+    assert!(
+        ts_env_reads("const x = env.SMTP_HOST ?? process.env.PORT;")
+            .iter()
+            .all(|n| ts_name_known(n))
+    );
+}
+
 #[test]
 fn names_each_variable_once() {
     let all = documented();
