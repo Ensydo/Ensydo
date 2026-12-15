@@ -39,6 +39,14 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   too (and isn't in the quarantine) makes `e2e-rust` red, so `gate` is red on a pull request
   (ZybIBs80). The nightly's run is a number only: releases ship the TS build. The start times are
   a number everywhere.
+- **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
+  `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving
+  `rust-web`'s build, in the same stack and 8 shards, when what `e2e-rust` sees, the Rust server or
+  the migrations changed, and in full runs (so `rust-web`, which gates, also runs for those). Shard 1 then restarts the servers between the two halves of `server-restart.spec.ts` (the
+  data written before is there after). Not a gate yet (`continue-on-error`, not in `gate`'s
+  needs): the summary shows its pass share until it has been green a few runs; its verdict step
+  already judges as `e2e-rust`'s does. Locally: the Rust server with `ENSYDO_STATIC_DIR` at the
+  build, the compose file's settings, and `E2E_BASE_URL` (crates/AGENTS.md).
 - **main's pushes check nothing the merge queue already passed.** The queue merges its group's
   commit as it is, so main's new head is the commit a merge-group run checked: when that run (or,
   with the queue bypassed, a pull request's run of the same tree) passed, `reuse` skips every job

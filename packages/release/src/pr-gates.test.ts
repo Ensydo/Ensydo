@@ -125,6 +125,25 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(outputs(plan(['crates/ensydo-wasm/src/lib.rs'], sel([]), none)).rust_e2e).toBe('true');
   });
 
+  it('the web e2e on the full Rust stack: also when the Rust server or the migrations changed (rNnIhgCz)', () => {
+    const full = (f: string) => plan([f], sel([]), none).fullRustE2e;
+    expect(full('crates/ensydo-kernel/src/merge.rs')).toBe(true);
+    expect(full('crates/ensydo-server/src/main.rs')).toBe(true);
+    expect(full('apps/server/migrations/065_x.sql')).toBe(true);
+    expect(full('apps/web/e2e/dogfood.spec.ts')).toBe(true);
+    expect(full('.github/workflows/ci.yml')).toBe(true);
+    expect(full('apps/server/src/app.ts')).toBe(false);
+    expect(full('apps/web/src/lib/x.ts')).toBe(false);
+    expect(full('crates/ensydo-core/src/lib.rs')).toBe(false);
+    expect(plan([], sel([]), none, { full: true }).fullRustE2e).toBe(true);
+    expect(plan(['crates/ensydo-server/src/x.rs'], sel([]), none, { push: true }).fullRustE2e).toBe(
+      false,
+    );
+    expect(outputs(plan(['crates/ensydo-server/src/x.rs'], sel([]), none)).full_rust_e2e).toBe(
+      'true',
+    );
+  });
+
   it("full runs all of it, motion's bug guards too", () => {
     const p = plan([], sel([]), none, { full: true });
     expect(p).toMatchObject({ e2e: 'all', screenshots: true, android: true, shim: true });

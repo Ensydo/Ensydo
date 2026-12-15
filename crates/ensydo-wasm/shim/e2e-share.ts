@@ -192,7 +192,8 @@ export function collect(
 }
 
 /** The shards together: the pass share and a table of causes, most tests first. */
-export function summary(shards: Shard[]): string {
+/** `stack`: what the suite ran on (E2E_SHARE_STACK; ci.yml's e2e-full-rust: the full Rust stack). */
+export function summary(shards: Shard[], stack = 'the Rust kernel'): string {
   const sum = (k: keyof Omit<Shard, 'failures'>) => shards.reduce((n, s) => n + s[k], 0);
   const passed = sum('passed') + sum('flaky');
   const failed = sum('failed');
@@ -207,7 +208,7 @@ export function summary(shards: Shard[]): string {
   const cell = (s: string) => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
   const missing = shards.filter((s) => s.missing).length;
   return [
-    `### Web e2e on the Rust kernel: ${passed}/${run} passed (${share} %)`,
+    `### Web e2e on ${stack}: ${passed}/${run} passed (${share} %)`,
     '',
     ...(missing
       ? [
@@ -348,7 +349,7 @@ function main(args: string[]): number {
   }
   if (cmd === 'report' && rest.length) {
     const shards = rest.map((f) => JSON.parse(readFileSync(f, 'utf8')) as Shard);
-    const text = summary(shards);
+    const text = summary(shards, env.E2E_SHARE_STACK || undefined);
     console.log(text);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
     // A share without a shard's tests isn't the suite's: red, as it couldn't be measured.
