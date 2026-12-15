@@ -151,20 +151,20 @@ class BarCardState(private val scope: CoroutineScope) {
         if (shown == null || e == 0f) {
             shown = kind
             browseH = halfPx
-            run(1f, null, 260, Ease.Menu)
+            run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
         } else if (shown != kind) {
             shown = kind
             browseH = halfPx
-            run(1f, null, 240, Ease.InOut)
+            run(1f, null, EnsydoTokens.duration.move, Ease.InOut)
         } else {
-            run(1f, null, 260, Ease.Menu)
+            run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
         }
     }
 
     fun close() {
         if (shown == null || closing) return
         closing = true
-        run(0f, null, 260, Ease.Menu) { finishClose() }
+        run(0f, null, EnsydoTokens.duration.open, Ease.Menu) { finishClose() }
     }
 
     private fun finishClose() {

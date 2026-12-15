@@ -227,7 +227,7 @@ export function render(m: Model): string {
   w();
   w('object Easings {');
   for (const [n, v] of sorted(m.easings))
-    w(`  val ${camel(n)} = CubicBezierEasing(${v.map(num).join(', ')})`);
+    w(`  val ${camel(n)} = CubicBezierEasing(${v.map((x) => `${num(x)}f`).join(', ')})`);
   w('}');
   return out.join('\n') + '\n';
 }

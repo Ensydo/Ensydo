@@ -798,8 +798,8 @@ object Durations {
 }
 
 object Easings {
-  val easeOut = CubicBezierEasing(0.33, 1, 0.68, 1)
-  val easeInOut = CubicBezierEasing(0.65, 0, 0.35, 1)
-  val easeSheet = CubicBezierEasing(0.32, 0.72, 0, 1)
-  val easePop = CubicBezierEasing(0.34, 1.56, 0.64, 1)
+  val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+  val easeInOut = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+  val easeSheet = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+  val easePop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 }

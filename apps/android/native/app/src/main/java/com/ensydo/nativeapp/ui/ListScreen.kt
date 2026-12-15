@@ -184,7 +184,7 @@ fun ListScreen(
                     .drawBehind {
                         drawShadowLayers(c.shadowIsland, Offset.Zero, size, 26.dp.toPx())
                     }
-                    .background(c.island, RoundedCornerShape(EnsydoTokens.radius.sheet))
+                    .background(c.island, RoundedCornerShape(EnsydoTokens.radius.island))
                     .tap(role = null) { },
             ) {
                 Row(
