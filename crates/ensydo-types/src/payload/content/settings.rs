@@ -117,95 +117,131 @@ pub struct SettingsFields {
     )]
     pub accent: Option<Option<String>>,
     /// Tag colours: palette names by tag key.
-    #[serde(default, rename = "tagColors", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "tagColors",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tag_colors: Option<Record<String>>,
     /// Times in 24 or 12 hours.
     #[serde(
         default,
         rename = "timeFormat",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub time_format: Option<TimeFormat>,
     /// Full dates format.
     #[serde(
         default,
         rename = "dateFormat",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub date_format: Option<DateFormat>,
     /// The first day of the week.
-    #[serde(default, rename = "weekStart", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "weekStart",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub week_start: Option<WeekStart>,
     /// Due counts next to lists and views in the sidebar.
     #[serde(
         default,
         rename = "showCounts",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub show_counts: Option<bool>,
     /// Progress pies next to lists in the sidebar and list switcher.
     #[serde(
         default,
         rename = "showProgress",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub show_progress: Option<bool>,
     /// What swiping a task to the right does (touch).
     #[serde(
         default,
         rename = "swipeRight",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub swipe_right: Option<SwipeAction>,
     /// What swiping a task to the left does (touch).
-    #[serde(default, rename = "swipeLeft", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "swipeLeft",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub swipe_left: Option<SwipeAction>,
     /// Completed sections and columns stay open once opened.
-    #[serde(default, rename = "showDone", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "showDone",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub show_done: Option<bool>,
     /// Shown completed tasks go in a Completed section at the list's end.
     #[serde(
         default,
         rename = "doneSection",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub done_section: Option<bool>,
     /// Notify: a task assigned to me by someone else.
     #[serde(
         default,
         rename = "notifyAssigned",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub notify_assigned: Option<bool>,
     /// Notify: comments on tasks I follow.
     #[serde(
         default,
         rename = "notifyComments",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub notify_comments: Option<bool>,
     /// Notify: a task I assigned is done.
     #[serde(
         default,
         rename = "notifyCompleted",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub notify_completed: Option<bool>,
     /// Notify: all activity.
-    #[serde(default, rename = "notifyAll", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "notifyAll",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub notify_all: Option<bool>,
     /// A card when a task was just changed on another of the user's devices.
     #[serde(
         default,
         rename = "notifyOwnDevices",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub notify_own_devices: Option<bool>,
     /// Links typed on the web get their page's title through the server.
     #[serde(
         default,
         rename = "linkTitles",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub link_titles: Option<bool>,
     /// The reminder a task gets when it's given a time; null: none.
@@ -220,28 +256,32 @@ pub struct SettingsFields {
     #[serde(
         default,
         rename = "overdueNudge",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub overdue_nudge: Option<String>,
     /// The overdue nudge's time ("HH:mm").
     #[serde(
         default,
         rename = "overdueNudgeTime",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub overdue_nudge_time: Option<String>,
     /// The streak reminder: `off` or `on`.
     #[serde(
         default,
         rename = "streakReminder",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub streak_reminder: Option<String>,
     /// The streak reminder's time ("HH:mm").
     #[serde(
         default,
         rename = "streakReminderTime",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub streak_reminder_time: Option<String>,
     /// The profile picture the user uploaded (a data: URL), or null.
@@ -264,23 +304,38 @@ pub struct SettingsFields {
     #[serde(
         default,
         rename = "detailActions",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub detail_actions: Option<Vec<String>>,
     /// One-time tips on gestures show.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tips: Option<bool>,
     /// The tips already shown, by name, with when (ISO).
-    #[serde(default, rename = "tipsSeen", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "tipsSeen",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tips_seen: Option<Record<String>>,
     /// The showcase projects this user added, by the project list's ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub showcases: Option<Record<Showcase>>,
     /// What the calendar view hides, by key.
     #[serde(
         default,
         rename = "calendarHidden",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub calendar_hidden: Option<Vec<String>>,
     /// The calendar's planning hours per weekday, Sunday first.
@@ -295,46 +350,56 @@ pub struct SettingsFields {
     #[serde(
         default,
         rename = "habitsHidden",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub habits_hidden: Option<Vec<String>>,
     /// The donate prompt shows.
     #[serde(
         default,
         rename = "supportPrompts",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub support_prompts: Option<bool>,
     /// Something that goes wrong asks once whether to send a report.
     #[serde(
         default,
         rename = "askReports",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub ask_reports: Option<bool>,
     /// Always send crash reports, without asking.
     #[serde(
         default,
         rename = "alwaysReports",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub always_reports: Option<bool>,
     /// The page colour in light, by name.
     #[serde(
         default,
         rename = "lightBackground",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub light_background: Option<String>,
     /// The page colour in dark, by name.
     #[serde(
         default,
         rename = "darkBackground",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub dark_background: Option<String>,
     /// The Get started checklist.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub started: Option<Started>,
     /// Fields from newer clients.
     #[serde(flatten)]

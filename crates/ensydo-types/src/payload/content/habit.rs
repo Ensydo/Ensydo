@@ -50,7 +50,11 @@ pub struct HabitGoal {
     /// How many (1-99).
     pub count: u8,
     /// Days only: the weekdays (0 = Sunday).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub days: Option<Vec<u8>>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -64,22 +68,46 @@ pub struct HabitOften {
     #[serde(rename = "type")]
     pub kind: String,
     /// `day`, `week` or `month`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub per: Option<String>,
     /// How many times (0-99).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub count: Option<u8>,
     /// The weekdays (0 = Sunday).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub days: Option<Vec<u8>>,
     /// Once every `n` units.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub n: Option<u16>,
     /// `day`, `week` or `month`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub unit: Option<String>,
     /// `schedule` or `done`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub from: Option<String>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -106,7 +134,11 @@ pub struct HabitWho {
     /// `anyone`, `turns` or `one`.
     pub mode: String,
     /// User IDs, in the order they take turns.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub members: Option<Vec<String>>,
     /// The one person, for `one`.
     #[serde(
@@ -124,10 +156,18 @@ pub struct HabitWho {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HabitCheckinFields {
     /// How much it was done that day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub count: Option<u32>,
     /// Skipped (ill, on holiday).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub skipped: Option<bool>,
     /// The member (user ID) this check-in is credited to.
     #[serde(
@@ -149,7 +189,11 @@ pub type HabitCheckin = Stamped<HabitCheckinFields>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HabitJoinFields {
     /// Joined (true) or left (false).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub on: Option<bool>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -175,7 +219,11 @@ pub struct HabitFields {
     /// The habit's name.
     pub name: String,
     /// One line of Markdown under the name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub description: Option<String>,
     /// `"lucide:<icon name>"` or `"emoji:<emoji>"`, or null.
     #[serde(
@@ -229,19 +277,39 @@ pub struct HabitFields {
     )]
     pub deleted_at: Option<Option<String>>,
     /// Old form: check-ins by local date.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub checkins: Option<Record<HabitCheckin>>,
     /// In a list: whose check-ins count.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub mode: Option<HabitMode>,
     /// Each of us: who joined (or left), by user ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub joined: Option<Record<HabitJoin>>,
     /// `build`, `avoid` or `chore`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub kind: Option<String>,
     /// How often.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub often: Option<HabitOften>,
     /// How much makes one time; null: once.
     #[serde(
@@ -280,7 +348,11 @@ pub struct HabitLogFields {
     /// The year (1900-9999).
     pub year: u16,
     /// Check-ins by local date.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub days: Option<Record<HabitCheckin>>,
     /// Fields from newer clients.
     #[serde(flatten)]
@@ -300,7 +372,11 @@ pub struct HabitPrefsFields {
     )]
     pub reminders: Option<Vec<String>>,
     /// Fractional index, for the order on the Habits page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub order: Option<String>,
     /// Its category's record ID, or null.
     #[serde(

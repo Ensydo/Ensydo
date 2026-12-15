@@ -13,12 +13,20 @@ pub struct LogEntry {
     /// The task's ID (the list's, with `on: "list"`).
     pub item: String,
     /// `"list"`: about the list itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub on: Option<String>,
     /// What happened: created, completed, set, moved, …
     pub k: String,
     /// The field, for `set`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub f: Option<String>,
     /// The value before, for short values.
     #[serde(
@@ -35,16 +43,32 @@ pub struct LogEntry {
     )]
     pub new: Option<Value>,
     /// The task's title (the list's name) then.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub title: Option<String>,
     /// For `moved`: the list it came from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub from: Option<String>,
     /// For `movedOut`: the list it went to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub to: Option<String>,
     /// What the change came through (`Via`), when not the app.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub via: Option<String>,
     /// Properties from newer clients.
     #[serde(flatten)]

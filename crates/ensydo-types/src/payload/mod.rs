@@ -36,7 +36,11 @@ pub struct Stamped<F> {
     /// The time of every value in `fields`, unless `ts` has a newer one for it.
     pub t: Hlc,
     /// Newer times of single fields.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub ts: Option<Record<Hlc>>,
     /// The values.
     pub fields: F,
@@ -54,7 +58,11 @@ pub struct StampedPayload<F> {
     /// The time of every value in `fields`, unless `ts` has a newer one for it.
     pub t: Hlc,
     /// Newer times of single fields.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub ts: Option<Record<Hlc>>,
     /// The values.
     pub fields: F,
@@ -313,5 +321,51 @@ mod tests {
             serde_json::to_string(&p.unwrap()).unwrap(),
             r#"{"type":"section","schema":4,"t":"0mfxb1ib5000dev1","fields":{"name":"n","order":"a"}}"#
         );
+    }
+
+    /// valibot's `v.optional(x)` refuses `null` (only `v.nullable` takes it): a payload with
+    /// `null` there is invalid in TS, so it must be here.
+    #[test]
+    fn null_where_ts_only_has_optional_is_refused() {
+        let parse = |type_: &str, fields: &str| {
+            parse_payload(
+                &format!(
+                    r#"{{"type":"{type_}","schema":4,"t":"0mfxb1ib5000dev1","fields":{fields}}}"#
+                ),
+                NOW,
+            )
+        };
+        let item = |extra: &str| parse("item", &format!(r#"{{"title":"t","order":"a"{extra}}}"#));
+        // A missing key is fine; so is `null` where TS has `v.nullable`.
+        assert!(item("").is_ok());
+        assert!(item(r#","body":"text""#).is_ok());
+        assert!(item(r#","completedAt":null,"deletedAt":null"#).is_ok());
+        // `body: v.optional(v.string())` refuses `null`, as do the other plain optionals.
+        for extra in [
+            r#","body":null"#,
+            r#","priority":null"#,
+            r#","tags":null"#,
+            r#","someday":null"#,
+        ] {
+            assert!(
+                matches!(item(extra), Err(PayloadError::Invalid(_))),
+                "{extra}"
+            );
+        }
+        for (type_, fields) in [
+            ("list", r#"{"name":"n","order":"a","description":null}"#),
+            ("list", r#"{"name":"n","order":"a","inbox":null}"#),
+            (
+                "contact",
+                r#"{"userId":"u","publicKey":"k","verified":null}"#,
+            ),
+            ("habitPrefs", r#"{"habit":"h","order":null}"#),
+        ] {
+            assert!(
+                matches!(parse(type_, fields), Err(PayloadError::Invalid(_))),
+                "{type_} {fields}"
+            );
+        }
+        assert!(parse("list", r#"{"name":"n","order":"a","color":null}"#).is_ok());
     }
 }

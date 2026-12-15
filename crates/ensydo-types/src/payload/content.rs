@@ -55,23 +55,37 @@ pub struct CalendarFields {
     /// Where its events come from.
     pub source: CalendarSource,
     /// Hidden everywhere.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub hidden: Option<bool>,
     /// Shown in Today, Tomorrow and Next 7 days.
     #[serde(rename = "inToday")]
     pub in_today: bool,
     /// Notifications for its events: `off`, `alarms` or minutes before the start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub notify: Option<String>,
     /// All-day events notify at 9:00 that day.
     #[serde(
         default,
         rename = "notifyAllDay",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub notify_all_day: Option<bool>,
     /// The web app may load it through the server.
-    #[serde(default, rename = "viaServer", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "viaServer",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub via_server: Option<bool>,
     /// Fractional index, for the order in Settings.
     pub order: String,
@@ -166,28 +180,61 @@ pub enum FilterStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FilterRules {
     /// Tag names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tags: Option<Vec<String>>,
     /// Every tag must match.
-    #[serde(default, rename = "tagsAll", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "tagsAll",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tags_all: Option<bool>,
     /// List IDs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub lists: Option<Vec<String>>,
     /// 0 none, 1 low, 2 medium, 3 high.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub priorities: Option<Vec<FilterPriority>>,
     /// User IDs, or "me" or "none".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub assignees: Option<Vec<String>>,
     /// Start date presets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub start: Option<Vec<FilterDate>>,
     /// Deadline presets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub deadline: Option<Vec<FilterDate>>,
     /// Open, done, won't-do or all.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub status: Option<FilterStatus>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -211,7 +258,11 @@ pub struct FilterFields {
     /// What it matches.
     pub rules: FilterRules,
     /// Its notes (Markdown).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub description: Option<String>,
     /// ISO timestamp when removed.
     #[serde(
@@ -272,7 +323,11 @@ pub struct TemplateContent {
     )]
     pub tint: Option<Option<String>>,
     /// Tasks as a list or a board.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub layout: Option<ListLayout>,
     /// How the list shows its tasks.
     #[serde(
@@ -282,7 +337,11 @@ pub struct TemplateContent {
     )]
     pub view: Option<Option<ListView>>,
     /// The list's notes (Markdown).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub description: Option<String>,
     /// The sections.
     pub sections: Vec<TemplateSection>,
