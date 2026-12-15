@@ -188,9 +188,15 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The web on the Rust kernel gates pull requests (ZybIBs80); its start times are a number.
     const rust = ['e2e-rust-start'];
     expect(jobs).toEqual(expect.arrayContaining(rust));
+    // The suite on the full Rust stack gates nothing until it has been green a few runs (rNnIhgCz).
+    const fullRust = ['full-rust-image', 'e2e-full-rust', 'e2e-full-rust-report'];
+    expect(jobs).toEqual(expect.arrayContaining(fullRust));
     expect(needs.sort()).toEqual(
       jobs
-        .filter((j) => j !== 'gate' && ![...nightly, ...notYet, ...warm, ...rust].includes(j))
+        .filter(
+          (j) =>
+            j !== 'gate' && ![...nightly, ...notYet, ...warm, ...rust, ...fullRust].includes(j),
+        )
         .sort(),
     );
     expect(ci).toMatch(

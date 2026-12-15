@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `shim`, `rust_e2e`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `shim`, `rust_e2e`, `full_rust_e2e`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -39,6 +39,14 @@ const RUST_E2E_SEES = [
   /^crates\/(Cargo\.(toml|lock)|rust-toolchain\.toml)$/,
   /^crates\/ensydo-(kernel|types|wasm)\//,
   /^apps\/web\/vite\.config\.ts$/,
+];
+
+/** What the full Rust stack adds to `RUST_E2E_SEES`: the Rust server and the schema it runs. */
+const FULL_RUST_E2E_SEES = [
+  ...RUST_E2E_SEES,
+  /^crates\/ensydo-server\//,
+  /^apps\/server\/migrations\//,
+  /^apps\/web\/e2e\/(dogfood|server-restart)\.spec\.ts$/,
 ];
 
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */
@@ -72,6 +80,12 @@ export interface Plan {
    * pull requests like `e2e`. In full runs and when the kernel, its shim or the switch changed.
    */
   rustE2e: boolean;
+  /**
+   * The whole web e2e suite on the full Rust stack (ci.yml `e2e-full-rust`, rNnIhgCz): the Rust
+   * server serving the web app on the Rust kernel. Not a gate yet. When what `rustE2e` sees, the
+   * Rust server or the migrations changed, and in full runs.
+   */
+  fullRustE2e: boolean;
   /** One line per part: what runs and why */
   why: string[];
 }
@@ -181,6 +195,14 @@ export function plan(
       : 'e2e on the Rust kernel: neither the kernel nor its shim changed',
   );
 
+  const forFullRust = changed.filter((f) => FULL_RUST_E2E_SEES.some((re) => re.test(f)));
+  const fullRustE2e = full || own.length > 0 || forFullRust.length > 0;
+  why.push(
+    fullRustE2e
+      ? `e2e on the full Rust stack: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forFullRust.slice(0, 3).join(', ')}`}`
+      : 'e2e on the full Rust stack: neither the Rust server nor the kernel changed',
+  );
+
   return {
     e2e,
     e2eSpecs,
@@ -190,6 +212,7 @@ export function plan(
     android,
     shim,
     rustE2e,
+    fullRustE2e,
     why,
   };
 }
@@ -210,6 +233,7 @@ function pushPlan(): Plan {
     android: false,
     shim: false,
     rustE2e: false,
+    fullRustE2e: false,
     why: [`e2e, screenshots, motion, android, shim, e2e on Rust: skipped (${why})`],
   };
 }
@@ -291,6 +315,7 @@ export function outputs(p: Plan): Record<string, string> {
     android: String(p.android),
     shim: String(p.shim),
     rust_e2e: String(p.rustE2e),
+    full_rust_e2e: String(p.fullRustE2e),
   };
 }
 

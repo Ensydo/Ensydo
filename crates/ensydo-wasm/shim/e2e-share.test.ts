@@ -182,6 +182,11 @@ describe('e2e-share', () => {
     expect(text.indexOf('| 2 | test only: y | b |')).toBeLessThan(
       text.indexOf('| 1 | test only: x | a |'),
     );
+    expect(text).toContain('### Web e2e on the Rust kernel: ');
+    // e2e-full-rust names its stack (E2E_SHARE_STACK).
+    expect(summary([gone], 'the full Rust stack')).toContain(
+      '### Web e2e on the full Rust stack: ',
+    );
   });
 
   it('lists the calls that fell back to TS, most first, and says when nothing was counted', () => {
