@@ -1,0 +1,412 @@
+//! The screens' flow on the core: start reads every record, shown screens get models, changed
+//! records are read again and the shell is told which screens changed, the day turns over.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::json;
+
+/// 2026-12-15 12:00 in Berlin.
+const NOON: i64 = 1_797_332_400_000;
+const HOUR: i64 = 3_600_000;
+
+fn record(id: &str, space: &str, payload: serde_json::Value, rev: u64) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: payload.as_object().cloned(),
+        seq: 1,
+        dirty: false,
+        rev,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn list() -> LocalRecord {
+    record(
+        "l1",
+        "l1",
+        json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Work", "order": "a0" } }),
+        1,
+    )
+}
+
+fn task(id: &str, title: &str, rev: u64) -> LocalRecord {
+    record(
+        id,
+        "l1",
+        json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "title": title, "order": "a0",
+                            "start": { "date": "2026-12-15", "time": null } } }),
+        rev,
+    )
+}
+
+fn start(now: i64) -> Event {
+    Event::Screens(screens::Event::Start {
+        now,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+    })
+}
+
+fn ev(e: screens::Event) -> Event {
+    Event::Screens(e)
+}
+
+fn task_key(id: &str) -> ScreenKey {
+    ScreenKey::Task { id: id.into() }
+}
+
+fn told(requests: &[Request]) -> Vec<ScreenKey> {
+    requests
+        .iter()
+        .filter_map(|r| match &r.effect {
+            Effect::Screens { changed } => Some(changed.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn asked(requests: &[Request]) -> Vec<(u32, StorageOp)> {
+    requests
+        .iter()
+        .filter_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn title(core: &Core, id: &str) -> Option<String> {
+    match core.screen(&task_key(id))? {
+        Screen::Task(card) => Some(card.row.title.clone()),
+        _ => None,
+    }
+}
+
+/// A core started and loaded with a list and task `a`, showing `a`'s card.
+fn loaded() -> Core {
+    let mut core = Core::new();
+    let out = core.update(start(NOON));
+    let [(id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    let out = core
+        .resolve(
+            id,
+            Answer::Records {
+                records: vec![list(), task("a", "Call", 1)],
+            },
+        )
+        .unwrap();
+    assert_eq!(told(&out), vec![task_key("a")]);
+    core
+}
+
+#[test]
+fn a_screen_shown_before_the_load_is_loading_then_filled() {
+    let mut core = Core::new();
+    core.update(start(NOON));
+    let out = core.update(ev(screens::Event::Show { key: task_key("a") }));
+    assert_eq!(told(&out), vec![task_key("a")]);
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
+    let core = loaded();
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+    assert_eq!(core.screen(&ScreenKey::Today), None);
+}
+
+#[test]
+fn a_missing_task_is_missing() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: task_key("zz"),
+    }));
+    assert_eq!(core.screen(&task_key("zz")), Some(&Screen::Missing));
+}
+
+#[test]
+fn changed_records_are_read_again_and_only_changed_screens_told() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    }));
+    let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a".to_owned()]);
+    let out = core
+        .resolve(
+            id,
+            Answer::Many {
+                records: vec![Some(task("a", "Call Bo", 2))],
+            },
+        )
+        .unwrap();
+    assert!(told(&out).contains(&task_key("a")));
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Bo"));
+
+    // The same record again: nothing changed, nothing told.
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    }));
+    let (id, _) = asked(&out)[0].clone();
+    let out = core
+        .resolve(
+            id,
+            Answer::Many {
+                records: vec![Some(task("a", "Call Bo", 2))],
+            },
+        )
+        .unwrap();
+    assert!(told(&out).is_empty());
+}
+
+#[test]
+fn an_older_read_never_replaces_a_newer_record_and_a_gone_one_goes() {
+    let mut core = loaded();
+    let first = asked(&core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    })))[0]
+        .0;
+    let second = asked(&core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    })))[0]
+        .0;
+    core.resolve(
+        second,
+        Answer::Many {
+            records: vec![Some(task("a", "New", 3))],
+        },
+    )
+    .unwrap();
+    core.resolve(
+        first,
+        Answer::Many {
+            records: vec![Some(task("a", "Old", 2))],
+        },
+    )
+    .unwrap();
+    assert_eq!(title(&core, "a").as_deref(), Some("New"));
+
+    let id = asked(&core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    })))[0]
+        .0;
+    core.resolve(
+        id,
+        Answer::Many {
+            records: vec![None],
+        },
+    )
+    .unwrap();
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Missing));
+}
+
+#[test]
+fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
+    let mut core = Core::new();
+    let first = asked(&core.update(start(NOON)))[0].0;
+    let second = asked(&core.update(start(NOON)))[0].0;
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    }));
+    assert!(asked(&out).is_empty());
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    // The first start's read is dropped.
+    core.resolve(
+        first,
+        Answer::Records {
+            records: vec![list(), task("a", "Stale", 1)],
+        },
+    )
+    .unwrap();
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
+    let out = core
+        .resolve(
+            second,
+            Answer::Records {
+                records: vec![list(), task("a", "Call", 1)],
+            },
+        )
+        .unwrap();
+    let [(_, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a".to_owned()]);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+}
+
+#[test]
+fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
+    let mut core = Core::new();
+    let id = asked(&core.update(start(NOON)))[0].0;
+    core.resolve(
+        id,
+        Answer::Failed {
+            message: "closed".into(),
+        },
+    )
+    .unwrap();
+    assert!(core.view().error.is_some());
+    let id = asked(&core.update(start(NOON)))[0].0;
+    assert!(core.resolve(id, Answer::Done).is_err());
+}
+
+#[test]
+fn the_day_turning_over_works_today_out_again() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+        panic!()
+    };
+    assert_eq!(today.today, "2026-12-15");
+    let next = today.next_day_at.unwrap();
+    assert_eq!(next, NOON + 12 * HOUR);
+    // An hour later: the same day, nothing told.
+    let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
+    assert!(told(&out).is_empty());
+    let out = core.update(ev(screens::Event::Tick { now: next }));
+    assert!(told(&out).contains(&ScreenKey::Today));
+    let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+        panic!()
+    };
+    assert_eq!(today.today, "2026-12-16");
+}
+
+#[test]
+fn hidden_screens_are_dropped() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Hide { key: task_key("a") }));
+    assert_eq!(core.screen(&task_key("a")), None);
+}
+
+#[test]
+fn the_json_shapes_shells_switch_on() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "screens", "event": "show", "key": { "screen": "list", "id": "l1" }
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        ev(screens::Event::Show {
+            key: ScreenKey::List { id: "l1".into() }
+        })
+    );
+    let effect = Effect::Screens {
+        changed: vec![ScreenKey::Today],
+    };
+    assert_eq!(
+        serde_json::to_value(&effect).unwrap(),
+        json!({ "effect": "screens", "changed": [{ "screen": "today" }] })
+    );
+    assert_eq!(
+        serde_json::to_value(Screen::Loading).unwrap(),
+        json!({ "screen": "loading" })
+    );
+}
+
+#[test]
+fn a_read_of_an_older_server_version_with_the_same_rev_loses() {
+    let mut core = loaded();
+    let first = asked(&core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    })))[0]
+        .0;
+    let second = asked(&core.update(ev(screens::Event::Changed {
+        ids: vec!["a".into()],
+    })))[0]
+        .0;
+    // A server version merged into the clean record: `seq` moved, `rev` didn't.
+    let mut merged = task("a", "Merged", 1);
+    merged.seq = 5;
+    core.resolve(
+        second,
+        Answer::Many {
+            records: vec![Some(merged)],
+        },
+    )
+    .unwrap();
+    core.resolve(
+        first,
+        Answer::Many {
+            records: vec![Some(task("a", "Before", 1))],
+        },
+    )
+    .unwrap();
+    assert_eq!(title(&core, "a").as_deref(), Some("Merged"));
+}
+
+#[test]
+fn a_completion_written_by_the_core_is_read_again() {
+    let mut core = loaded();
+    let out = core.update(Event::Complete(
+        ensydo_core::features::complete::Event::Complete {
+            id: "a".into(),
+            now: "2026-12-15T11:00:00.000Z".into(),
+            stamp: "0000000080000dev1".into(),
+        },
+    ));
+    let (read, _) = asked(&out)[0].clone();
+    let out = core
+        .resolve(
+            read,
+            Answer::Many {
+                records: vec![Some(task("a", "Call", 1))],
+            },
+        )
+        .unwrap();
+    let [(write, StorageOp::PutIfUnchanged { ref rows })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let written = rows[0].record.clone();
+    let out = core
+        .resolve(write, Answer::Put { conflicts: vec![] })
+        .unwrap();
+    let [(reread, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a".to_owned()]);
+    let out = core
+        .resolve(
+            reread,
+            Answer::Many {
+                records: vec![Some(written)],
+            },
+        )
+        .unwrap();
+    assert_eq!(told(&out), vec![task_key("a")]);
+    let Some(Screen::Task(card)) = core.screen(&task_key("a")) else {
+        panic!()
+    };
+    assert!(card.row.done);
+}
+
+#[test]
+fn showing_a_shown_screen_again_tells_nothing() {
+    let mut core = loaded();
+    let out = core.update(ev(screens::Event::Show { key: task_key("a") }));
+    assert!(told(&out).is_empty());
+}

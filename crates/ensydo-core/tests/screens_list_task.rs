@@ -1,0 +1,413 @@
+//! The list screen and the task card, worked out of a projected view
+//! (mirrors `packages/core/src/tasks.test.ts` `listRows` and `repeat-summary.test.ts`).
+#![cfg(feature = "screens")]
+#![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
+
+use ensydo_core::screens::Cx;
+use ensydo_core::screens::list::{self, ListScreen};
+use ensydo_core::screens::task;
+use ensydo_core::screens::zone::Tz;
+use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+fn rec(id: &str, space: &str, payload: &Value) -> Record {
+    Record {
+        id: id.into(),
+        space_id: space.into(),
+        payload: payload.as_object().cloned(),
+    }
+}
+
+fn record(kind: &str, id: &str, space: &str, fields: &Value) -> Record {
+    rec(
+        id,
+        space,
+        &json!({ "type": kind, "schema": 4, "t": "00000000100aa", "fields": fields }),
+    )
+}
+
+fn the_list(id: &str, extra: &Value) -> Record {
+    let mut f = json!({ "name": id, "inbox": id == "inbox", "order": "a0", "deletedAt": null });
+    if let (Some(f), Some(e)) = (f.as_object_mut(), extra.as_object()) {
+        f.extend(e.clone());
+    }
+    record("list", id, id, &f)
+}
+
+fn item(id: &str, list: &str, fields: &Value) -> Record {
+    let mut f = json!({ "kind": "task", "title": id, "order": id });
+    if let (Some(f), Some(e)) = (f.as_object_mut(), fields.as_object()) {
+        f.extend(e.clone());
+    }
+    record("item", id, list, &f)
+}
+
+fn section(id: &str, list: &str, name: &str, order: &str) -> Record {
+    record(
+        "section",
+        id,
+        list,
+        &json!({ "name": name, "order": order }),
+    )
+}
+
+fn view(records: Vec<Record>) -> ViewData {
+    let watched = IndexMap::new();
+    project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    )
+}
+
+fn cx() -> Cx {
+    let tz = Tz::named("Europe/Berlin");
+    Cx {
+        now: 1_781_000_000_000.0,
+        today: "2026-12-15".into(),
+        tz,
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: ensydo_core::screens::Language::default(),
+    }
+}
+
+fn screen(v: &ViewData, id: &str) -> ListScreen {
+    list::build(v, &cx(), id).unwrap()
+}
+
+fn ids(s: &ListScreen) -> Vec<(String, Option<String>, bool, u32)> {
+    s.rows
+        .iter()
+        .map(|r| (r.task.id.clone(), r.section.clone(), r.pinned, r.depth))
+        .collect()
+}
+
+#[test]
+fn no_such_list_or_task() {
+    let v = view(vec![the_list("l", &json!({}))]);
+    assert!(list::build(&v, &cx(), "x").is_none());
+    assert!(task::build(&v, &cx(), "x").is_none());
+}
+
+#[test]
+fn list_facts_and_sections_in_order() {
+    let v = view(vec![
+        the_list("inbox", &json!({})),
+        the_list(
+            "l",
+            &json!({ "description": "About", "archivedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+        section("s2", "l", "Later", "a1"),
+        section("s1", "l", "Now", "a0"),
+    ]);
+    let s = screen(&v, "l");
+    assert_eq!((s.name.as_str(), s.description.as_str()), ("l", "About"));
+    assert!(s.archived && !s.inbox && !s.trashed);
+    let names: Vec<_> = s.sections.iter().map(|x| x.name.as_str()).collect();
+    assert_eq!(names, ["Now", "Later"]);
+    let inbox = screen(&v, "inbox");
+    assert!(inbox.inbox);
+    assert_eq!(inbox.name, "Inbox");
+}
+
+#[test]
+fn rows_pinned_first_then_no_section_then_sections() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        section("s1", "l", "One", "a0"),
+        section("s2", "l", "Two", "a1"),
+        item("a", "l", &json!({ "order": "a0", "section": "s2" })),
+        item("b", "l", &json!({ "order": "a1" })),
+        item("c", "l", &json!({ "order": "a2", "section": "s1" })),
+        item(
+            "d",
+            "l",
+            &json!({ "order": "a3", "pinnedAt": "0000000000001" }),
+        ),
+        item("e", "l", &json!({ "order": "a4", "section": "gone" })),
+    ]);
+    let got: Vec<_> = ids(&screen(&v, "l"))
+        .into_iter()
+        .map(|(id, section, pinned, _)| (id, section, pinned))
+        .collect();
+    let s = |x: &str| Some(x.to_owned());
+    assert_eq!(
+        got,
+        [
+            ("d".to_owned(), None, true),
+            ("b".to_owned(), None, false),
+            ("e".to_owned(), None, false),
+            ("c".to_owned(), s("s1"), false),
+            ("a".to_owned(), s("s2"), false),
+        ]
+    );
+}
+
+#[test]
+fn subtasks_follow_their_parent_open_first_and_done_ones_show_under_it() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        item("p", "l", &json!({ "order": "a0" })),
+        item("q", "l", &json!({ "order": "a1" })),
+        item(
+            "k1",
+            "l",
+            &json!({ "order": "a0", "parent": "p", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+        item("k2", "l", &json!({ "order": "a1", "parent": "p" })),
+    ]);
+    let s = screen(&v, "l");
+    let got: Vec<_> = ids(&s).into_iter().map(|(id, _, _, d)| (id, d)).collect();
+    assert_eq!(
+        got,
+        [
+            ("p".into(), 0),
+            ("k2".into(), 1),
+            ("k1".into(), 1),
+            ("q".into(), 0)
+        ]
+    );
+    // The done subtask of an open parent isn't in the Completed list.
+    assert!(s.done.is_empty());
+}
+
+#[test]
+fn a_subtask_in_another_section_than_its_parent_is_apart() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        section("s1", "l", "One", "a0"),
+        item("p", "l", &json!({ "order": "a0" })),
+        item(
+            "k",
+            "l",
+            &json!({ "order": "a0", "parent": "p", "section": "s1" }),
+        ),
+    ]);
+    let s = screen(&v, "l");
+    let k = s.rows.iter().find(|r| r.task.id == "k").unwrap();
+    assert_eq!(
+        (k.depth, k.apart.as_deref(), k.section.as_deref()),
+        (0, Some("p"), Some("s1"))
+    );
+}
+
+#[test]
+fn done_is_newest_first_without_done_subtasks_of_open_tasks_and_drives_progress() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        item("open", "l", &json!({ "order": "a0" })),
+        item(
+            "old",
+            "l",
+            &json!({ "completedAt": "2026-12-10T10:00:00.000Z" }),
+        ),
+        item(
+            "new",
+            "l",
+            &json!({ "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+        item(
+            "kid",
+            "l",
+            &json!({ "parent": "open", "completedAt": "2026-12-14T11:00:00.000Z" }),
+        ),
+        item(
+            "dp",
+            "l",
+            &json!({ "completedAt": "2026-12-12T10:00:00.000Z" }),
+        ),
+        item(
+            "dk",
+            "l",
+            &json!({ "parent": "dp", "completedAt": "2026-12-12T09:00:00.000Z" }),
+        ),
+    ]);
+    let s = screen(&v, "l");
+    let done: Vec<_> = s.done.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(done, ["new", "dp", "dk", "old"]);
+    // 3 of the 4 top-level tasks are done.
+    assert_eq!(s.progress, 750);
+}
+
+fn card_view(task_fields: &Value, extra: Vec<Record>) -> ViewData {
+    let mut records = vec![
+        the_list("l", &json!({})),
+        item("p", "l", &json!({ "title": "Parent" })),
+        item("t", "l", task_fields),
+    ];
+    records.extend(extra);
+    view(records)
+}
+
+fn card(v: &ViewData) -> task::TaskCard {
+    task::build(v, &cx(), "t").unwrap()
+}
+
+#[test]
+fn card_notes_checklist_subtasks_comments_attachments() {
+    let v = card_view(
+        &json!({
+            "parent": "p", "body": "Notes", "checklistMode": true, "duration": 45,
+            "createdBy": "u2", "assignedBy": "u1",
+            "checklist": {
+                "c2": { "fields": { "text": "two", "done": true, "order": "a0" } },
+                "c1": { "fields": { "text": "one", "done": false, "order": "a1" } },
+                "c3": { "fields": { "text": "gone", "deletedAt": "x", "order": "a2" } },
+            },
+            "attachments": {
+                "f1": { "fields": { "name": "a.pdf", "size": 12, "addedAt": "2" } },
+                "f0": { "fields": { "name": "b.png", "type": "image/png", "size": 5, "addedAt": "1" } },
+            },
+        }),
+        vec![
+            item("k1", "l", &json!({ "parent": "t", "order": "a1" })),
+            item(
+                "k0",
+                "l",
+                &json!({ "parent": "t", "order": "a0", "completedAt": "2026-12-14T10:00:00.000Z" }),
+            ),
+            record(
+                "comment",
+                "m2",
+                "l",
+                &json!({ "item": "t", "body": "second", "author": "u2", "createdAt": "2026-12-14T12:00:00.000Z" }),
+            ),
+            record(
+                "comment",
+                "m1",
+                "l",
+                &json!({ "item": "t", "body": "first", "author": "u1", "createdAt": "2026-12-14T11:00:00.000Z", "editedAt": "2026-12-14T11:30:00.000Z" }),
+            ),
+        ],
+    );
+    let c = card(&v);
+    assert_eq!(c.body, "Notes");
+    assert!(c.checklist_mode);
+    let lines: Vec<_> = c
+        .checklist
+        .iter()
+        .map(|l| (l.text.as_str(), l.done))
+        .collect();
+    assert_eq!(lines, [("one", false), ("two", true)]);
+    let subs: Vec<_> = c.subtasks.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(subs, ["k1", "k0"]);
+    let said: Vec<_> = c.comments.iter().map(|m| m.body.as_str()).collect();
+    assert_eq!(said, ["first", "second"]);
+    assert_eq!(
+        c.comments[0].edited_at.as_deref(),
+        Some("2026-12-14T11:30:00.000Z")
+    );
+    let files: Vec<_> = c
+        .attachments
+        .iter()
+        .map(|a| (a.name.as_str(), a.media_type.as_str(), a.size))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("b.png", "image/png", Some(5)),
+            ("a.pdf", "application/pdf", Some(12))
+        ]
+    );
+    assert_eq!(c.duration, Some(45));
+    assert_eq!(c.created_by.as_deref(), Some("u2"));
+    assert_eq!(c.parent.as_deref(), Some("p"));
+    assert_eq!(c.parent_title.as_deref(), Some("Parent"));
+    assert_eq!(c.row.id, "t");
+}
+
+#[test]
+fn card_repeat_next_dates_as_the_web_steps_them() {
+    let v = card_view(
+        &json!({
+            "start": { "date": "2026-12-15", "time": null },
+            "repeat": { "freq": "weekly", "interval": 1 },
+        }),
+        vec![],
+    );
+    let c = card(&v);
+    assert_eq!(c.next, ["2026-12-22", "2026-12-29", "2027-01-05"]);
+    assert_eq!(c.repeat.unwrap()["freq"], "weekly");
+}
+
+#[test]
+fn card_repeat_ends_by_count_or_date_and_pauses() {
+    let counted = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "daily", "interval": 1, "left": 2 } }),
+        vec![],
+    ));
+    assert_eq!(counted.next, ["2026-12-16"]);
+    let until = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "daily", "interval": 1, "until": "2026-12-17" } }),
+        vec![],
+    ));
+    assert_eq!(until.next, ["2026-12-16", "2026-12-17"]);
+    let paused = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "daily", "interval": 1, "paused": true } }),
+        vec![],
+    ));
+    assert!(paused.next.is_empty() && paused.repeat.is_some());
+    let after_done = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "daily", "interval": 1, "from": "done" } }),
+        vec![],
+    ));
+    assert!(after_done.next.is_empty());
+    assert!(card(&card_view(&json!({}), vec![])).repeat.is_none());
+}
+
+#[test]
+fn card_reminders_sorted_with_when_they_fire() {
+    // Berlin is UTC+1 in winter: 2026-12-20 10:00 is 09:00 UTC.
+    let v = card_view(
+        &json!({
+            "start": { "date": "2026-12-20", "time": "10:00" },
+            "reminders": [0, 60, 10],
+            "deadline": { "date": "2026-12-24", "time": null },
+            "deadlineReminders": [540, -1440],
+        }),
+        vec![],
+    );
+    let c = card(&v);
+    let start_ms: i64 = 1_797_757_200_000; // 2026-12-20T09:00:00Z
+    let mins: Vec<_> = c
+        .reminders
+        .iter()
+        .map(|r| r.minutes.as_f64().unwrap())
+        .collect();
+    assert_eq!(mins, [0.0, 10.0, 60.0]);
+    let at: Vec<_> = c.reminders.iter().map(|r| r.at).collect();
+    assert_eq!(
+        at,
+        [
+            Some(start_ms),
+            Some(start_ms + 600_000),
+            Some(start_ms + 3_600_000)
+        ]
+    );
+    // All day: whole days and a time of day on the wall clock.
+    let dl: Vec<_> = c
+        .deadline_reminders
+        .iter()
+        .map(|r| r.minutes.as_f64().unwrap())
+        .collect();
+    assert_eq!(dl, [-1440.0, 540.0]);
+    // 2026-12-24 09:00 Berlin = 08:00Z; the day before 00:00 Berlin = 2026-12-22T23:00Z.
+    assert_eq!(c.deadline_reminders[1].at, Some(1_798_099_200_000));
+    assert_eq!(c.deadline_reminders[0].at, Some(1_797_980_400_000));
+}
+
+#[test]
+fn card_reminder_without_its_date_has_no_time() {
+    let c = card(&card_view(&json!({ "reminders": [15] }), vec![]));
+    assert_eq!(c.reminders.len(), 1);
+    assert_eq!(c.reminders[0].at, None);
+}

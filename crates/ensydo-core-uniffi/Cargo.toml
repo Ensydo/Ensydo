@@ -11,7 +11,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ensydo-core = { path = "../ensydo-core" }
+# `tzdb`: a phone's dates and reminders come from the zone database the core carries.
+ensydo-core = { path = "../ensydo-core", features = ["tzdb"] }
 # The storage key (`local_crypto::LocalKey`) the store is opened with.
 ensydo-kernel = { path = "../ensydo-kernel" }
 ensydo-types = { path = "../ensydo-types" }
@@ -20,6 +21,8 @@ ensydo-store-sqlite = { path = "../ensydo-store-sqlite" }
 uniffi.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
+# A screen's key in, its model out (`Core::screen`, `Core::quick_add`): plain JSON, no bytes.
+serde_json.workspace = true
 
 [lints]
 workspace = true

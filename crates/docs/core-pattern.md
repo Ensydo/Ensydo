@@ -298,6 +298,41 @@ pub fn replay(trace: &[Step]) -> Result<(), Divergence>;
 - **Shell tests** (vitest for `ensydo-core-wasm`, a JVM test for `ensydo-core-uniffi`) test only
   the binding and the shell's half of storage: their stores answer the effects.
 
+## Screens: the view models
+
+A native app draws screens, not records: `ensydo-core/src/screens/` works out what Today, a list,
+a task's card and quick add's preview show, as the web app works them out of its view
+(`apps/web` stores over `view.ts` and `tasks.ts`, ported in the kernel). It is a feature like the
+others, with two differences: its state holds the kernel's `ViewBuilder`, so it sits next to the
+`Model` in `Core`, not in it; and it's behind the crate's `screens` feature, which the native
+binding turns on (the web works its screens out in TS and would carry the view builder and quick
+add's parser for nothing).
+
+- `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
+  (`StorageOp::All`) and builds the view. Again with a new user or zone.
+- `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `list`,
+  `task`). The core keeps a model per shown key.
+- Records that change are read again (`GetMany`): after the core's own write (`Done` of a
+  `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
+  didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the
+  models meanwhile): the engine also removes records without naming them (a list left, a purge).
+  An older read never replaces a newer record (by `rev` and `seq`, as the compare-and-set);
+  changes during the first read are read after it. A failed read isn't retried: the next change,
+  sync or `Start` reads again.
+- Whenever a shown screen's model changed, the core tells `{"effect":"screens","changed":[keys]}`
+  (a notification); the shell reads each with `Core::screen(key)` (the native binding's
+  `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
+  `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
+- `Tick { now }` moves the clock; the screens are worked out again when the date changed. Today's
+  model says when that is (`nextDayAt`).
+- Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
+  keystroke and needs nothing from storage.
+- Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
+  and colours them in the user's language.
+- The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the
+  native binding turns on), so a phone's dates and reminders don't depend on its own zone data.
+  The web's build leaves it out (its zone is the host's `Intl`): there, every zone reads as UTC.
+
 ## Hosting the sync engine
 
 R4 ported the sync engine (`ensydo-kernel/src/sync/engine/`, about 7,000 lines) as `async` code

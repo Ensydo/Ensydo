@@ -20,6 +20,7 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 - `ensydo-wasm/`: the WASM shim, the kernel under the TS core's API (below), with its runner in
   `shim/`.
 - `ensydo-core/`: the core ([its pattern](docs/core-pattern.md)): features as state machines,
+  the screens' view models (`src/screens/`, [how](docs/core-pattern.md#screens-the-view-models)),
   storage and sync as requests with ids, JSON plus one byte buffer at the boundary
   (`ensydo-types` `parts`). `ensydo-core-wasm/` and `ensydo-core-uniffi/` are its web and native
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`

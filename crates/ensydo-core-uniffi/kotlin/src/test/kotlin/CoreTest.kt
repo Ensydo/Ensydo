@@ -72,6 +72,7 @@ private class Store(records: List<JSONObject>) {
     fun answer(op: JSONObject): JSONObject = when (op.getString("op")) {
         "bySpace" -> JSONObject().put("answer", "records")
             .put("records", JSONArray(rows.values.filter { it.getString("spaceId") == op.getString("spaceId") }))
+        "all" -> JSONObject().put("answer", "records").put("records", JSONArray(rows.values))
         "getMany" -> JSONObject().put("answer", "many")
             .put("records", JSONArray(op.getJSONArray("ids").map { rows[it as String] ?: JSONObject.NULL }))
         "putIfUnchanged" -> {
@@ -127,7 +128,39 @@ private val open = JSONObject().put("feature", "list").put("event", "open").put(
 private fun complete(id: String) = JSONObject().put("feature", "complete").put("event", "complete")
     .put("id", id).put("now", "2026-12-13T10:00:00.000Z").put("stamp", "0000000080000dev1")
 
+private val startScreens = JSONObject().put("feature", "screens").put("event", "start")
+    // 2026-12-15 23:30 in New York: already the 16th in Berlin.
+    .put("now", 1797395400000L).put("zone", "America/New_York").put("me", "u1").put("inboxName", "Inbox")
+    .put("language", JSONObject().put("language", "en").put("dayFirst", false))
+
+private fun dated(id: String, title: String, date: String) = item(id, title, "a0").also {
+    it.getJSONObject("payload").getJSONObject("fields").put("start", JSONObject().put("date", date).put("time", JSONObject.NULL))
+}
+
+private val listRecord = item("s1", "", "").put("payload", JSONObject().put("type", "list").put("schema", 4)
+    .put("t", "0000000070000dev1").put("fields", JSONObject().put("name", "Work").put("order", "a0")))
+
 class CoreTest {
+    @Test
+    fun showsTodayInTheZoneItWasGivenAndReadsQuickAdd() {
+        val core = Core()
+        val store = Store(listOf(listRecord, dated("a", "Today's", "2026-12-15"), dated("b", "Tomorrow's", "2026-12-16")))
+        assertEquals(listOf("storage:all"), store.run(core, startScreens))
+        val today = JSONObject().put("screen", "today")
+        assertEquals(null, core.screen(today.toString()))
+        assertEquals(listOf("screens"), store.run(core, JSONObject().put("feature", "screens").put("event", "show").put("key", today)))
+        val model = JSONObject(core.screen(today.toString())!!)
+        assertEquals("today", model.getString("screen"))
+        assertEquals("2026-12-15", model.getString("today"))
+        val ids = model.getJSONArray("groups").flatMap { g -> (g as JSONObject).getJSONArray("rows").map { (it as JSONObject).getString("id") } }
+        assertEquals(listOf("a"), ids)
+
+        val preview = JSONObject(core.quickAdd("""{"text":"Call Bo tomorrow #work","ignored":[],"now":1797395400000,"note":false}"""))
+        assertEquals("2026-12-16", preview.getJSONObject("start").getString("date"))
+        assertEquals(listOf("work"), preview.getJSONArray("tags").map { it as String })
+        assertFailsWith<CoreException.Decode> { core.screen("""{"screen":"nope"}""") }
+    }
+
     @Test
     fun opensAListCompletesATaskKeepingItsBytesAndAsksForAPush() {
         val core = Core()

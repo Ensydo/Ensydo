@@ -28,6 +28,13 @@ pub enum Effect {
     Sync(SyncOp),
     /// Call the server; answered with the [`Answer`] its op names. Only the sync engine asks.
     Server(ServerOp),
+    /// Shown screens' models changed: read each with [`crate::Core::screen`]. A notification
+    /// (`screens` feature).
+    #[cfg(feature = "screens")]
+    Screens {
+        /// Which.
+        changed: Vec<crate::screens::ScreenKey>,
+    },
     /// The view changed: read [`crate::Core::view`]. A notification, at most one per call and
     /// always the last request.
     Render,
