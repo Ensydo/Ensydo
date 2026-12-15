@@ -37,7 +37,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   the WASM's size and the start times next to the TS build's. The pass share counts the first run,
   without retries; then each shard runs its failed tests again alone, and a test that fails there
   too (and isn't in the quarantine) makes `e2e-rust` red, so `gate` is red on a pull request
-  (ZybIBs80). The nightly's run is a number only: releases ship the TS build. The start times are
+  (ZybIBs80). The nightly's run is a number only: releases ship the app image (`Dockerfile`, the Rust server and the Rust kernel, `ENSYDO_CORE=rust`); the TS server's image (`apps/server/Dockerfile`) stays buildable for a rollback, built by the API workflow's TS job, until the switch is done. The start times are
   a number everywhere.
 - **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
   `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving

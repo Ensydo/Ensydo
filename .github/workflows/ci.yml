@@ -904,7 +904,7 @@ jobs:
     needs: image
     if: inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -919,6 +919,24 @@ jobs:
 
       - name: Self-hosting smoke test
         run: dev/selfhost-smoke.sh ensydo:ci
+
+      # The Rust switch (RTiwfx33): a database the TS server's image migrated starts under this
+      # run's image (the Rust server) without migrating, and under the TS image again (the
+      # rollback). The TS image from api.yml's cache, which main writes.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the TS server's image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          load: true
+          tags: ensydo-ts:ci
+          cache-from: type=gha,scope=app-ts
+
+      - name: The switch from the TS server and back
+        run: dev/switch-check.sh ensydo-ts:ci ensydo:ci
 
   # The e2e specs the diff can break, or the whole suite (plan), on the image (dev/compose.e2e.yaml)
   # in shards: GitHub's runners have 4 CPUs and 16 GB each. The verdict is dev/gate.sh's (failed

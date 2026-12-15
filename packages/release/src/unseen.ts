@@ -4,6 +4,14 @@
  */
 import { ANDROID_NOT_WEBVIEW } from './motion-gating.ts';
 
+/**
+ * The Rust workspace's parts in the app's image (RTiwfx33): the server (ensydo-server) and the
+ * web app's kernel (ensydo-wasm and the crates it builds), with the workspace's lockfile and
+ * toolchain; not their Rust tests or docs. affected.ts runs the whole e2e suite on them.
+ */
+export const SHIPPED_CRATES =
+  /^crates\/(Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|.*\.md$))/;
+
 /** Repo paths no check sees: other apps, the release tooling, docs, unit tests (UNSEEN). */
 const UNSEEN_BY_ALL = [
   /^docs\//,
@@ -16,9 +24,10 @@ const UNSEEN_BY_ALL = [
   /^packages\/release\//,
   // The other workflows (ci.yml's own changes run every part: pr-gates.ts OWN_WORKFLOW).
   /^\.github\/workflows\/(release|nightly|android-unit|android-native|android-startspike|rust|api)\.yml$/,
-  // The Rust workspace: inert for users until the switch (crates/AGENTS.md); rust.yml checks it.
+  // The Rust workspace's parts the app's image doesn't hold (rust.yml checks them): the image is
+  // the Rust server and the web on the Rust kernel (RTiwfx33, SHIPPED_CRATES), the rest isn't.
   // Not its build output (target/, gitignored, so in no diff): the CLI reads the kernel from there.
-  /^crates\/(?!target\/)/,
+  /^crates\/(?!target\/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|.*\.md$))/,
   // The native start spike (MAUZHD3D): a project of its own, android-startspike.yml runs it.
   /^apps\/android\/startspike\//,
   // The pull-request tools (packages/release src/pr.ts, affected-specs.ts) run nothing a check sees.
@@ -80,5 +89,6 @@ export const UNSEEN: Record<string, RegExp[]> = {
     // src/data-key.ts: e2e/helpers.ts works out addresses' lookup values with it.)
     /^apps\/cli\//,
     /^apps\/server\/(?!src\/data-key\.ts$|dev\/test-lease\.ts$)/,
+    /^crates\/ensydo-server\//,
   ],
 };

@@ -50,6 +50,7 @@ import { join, posix } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { cssSelect, escapeRe, parseCss, type Reach } from './affected-css.ts';
 import { literalChange, scanMarkup, TIER_NAMES, utility, type Scan } from './affected-markup.ts';
+import { SHIPPED_CRATES } from './unseen.ts';
 
 /** The map apps/web/dev/coverage-map.ts writes (its `CoverageMap`; the packages don't share code). */
 export type CoverageMap = {
@@ -381,6 +382,7 @@ const EVERYTHING: [RegExp, string][] = [
     'service-worker code (the map has pages only)',
   ],
   [/^(Dockerfile|\.dockerignore)$|^dev\/(compose\.e2e\.yaml|e2e[.-]|gate\.sh)/, 'the e2e stack'],
+  [SHIPPED_CRATES, 'the Rust server or kernel in the image'],
   [
     /^apps\/server\/(dev|migrations)\/|^apps\/server\/src\/.*(?<!\.ts)$/,
     'the server’s setup or schema',

@@ -41,10 +41,11 @@ const sources = [
     .matchAll(/'[^']*'|\S+/g),
 ].map(([s]) => s.replace(/^'|'$/g, ''));
 
-/** The build stage's COPY lines, up to `pnpm build`. */
+/** The build stage's (`AS build`) COPY lines, up to `pnpm build`. */
 const stage = read('Dockerfile')
-  .split(/^FROM /m)[1]!
-  .split(/^RUN .*pnpm build$/m)[0]!;
+  .split(/^FROM /m)
+  .find((s) => /^\S+ AS build$/m.test(s))!
+  .split(/^RUN .*pnpm (--filter \S+ )?build$/m)[0]!;
 const copies = [...stage.matchAll(/^COPY (.+)$/gm)].map(([, line]) => {
   const words = line!.split(/\s+/);
   const excludes = words.filter((w) => w.startsWith('--exclude=')).map((w) => w.slice(10));

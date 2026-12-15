@@ -40,7 +40,7 @@ addresses (`ENSYDO_EMAILS_VERIFIED=false` with SMTP) and `on` otherwise.
 The same without signing in, plus a few maintenance commands. Run them in the app’s container:
 
 ```sh
-docker compose -f compose.example.yaml exec app node dist/cli.js <command>
+docker compose -f compose.example.yaml exec app /ensydo-server <command>
 ```
 
 | Command                            | What it does                                                                                                    |
