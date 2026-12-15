@@ -40,9 +40,10 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   too (and isn't in the quarantine) makes `e2e-rust` red, so `gate` is red on a pull request
   (ZybIBs80). The start times are a number everywhere. Since the switch (RTiwfx33) the app image
   (`Dockerfile`: the Rust server and the web app built with `ENSYDO_CORE=rust`) is what every e2e
-  run tests, so these jobs compare a Rust build with a Rust build; the web build on the TS core
-  now ships only inside the Android, desktop and extension apps (`release.yml`), where the
-  emulator and the desktop e2e check it, not the whole suite. The TS server's image
+  run tests, so these jobs compare a Rust build with a Rust build. Since wiHwodtg the Android,
+  desktop and extension apps ship the same build too (their builds set `ENSYDO_CORE=rust` on the
+  WASM of `release.yml`'s `kernel` job, and `kernel-check.ts` fails one that isn't on it); the
+  desktop e2e runs on it (ci.yml's `kernel` job builds its WASM). The TS server's image
   (`apps/server/Dockerfile`) stays buildable for a rollback (api.yml's TS job).
 - **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
   `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving

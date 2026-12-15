@@ -1,6 +1,7 @@
 # The Flatpak (Linux)
 
 ```sh
+crates/ensydo-wasm/shim/build.sh --app           # the Rust kernel's WASM the app runs on
 pnpm --filter @ensydo/desktop build              # the app (dist/)
 apps/desktop/flatpak/build.sh 1.2.3            # → out/ensydo-1.2.3-x86_64.flatpak
 flatpak install --user out/ensydo-1.2.3-x86_64.flatpak   # the runtimes come from Flathub

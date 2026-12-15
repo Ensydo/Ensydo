@@ -37,6 +37,10 @@ modules:
         XDG_CACHE_HOME: /run/build/ensydo/flatpak-node/cache
         # No telemetry or update checks from the build tools.
         CI: 'true'
+        # The web app on the TS core: no Rust toolchain or vendored crates in here yet, which the
+        # Rust kernel's WASM needs (crates/ensydo-wasm/shim/build.sh). The releases' Flatpak
+        # (com.ensydo.app.yml) packs the build on the Rust kernel; a Flathub build needs both.
+        ENSYDO_CORE: ts
     sources:
       - type: archive
         path: src.tar

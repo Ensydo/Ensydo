@@ -6,6 +6,7 @@ without one (Get started). The plan, with its data rules: JbFUG8Wm.
 Architecture: [docs/architecture.md](../../docs/architecture/desktop.md).
 
 ```sh
+crates/ensydo-wasm/shim/build.sh --app    # first: the Rust kernel's WASM the web build runs on
 pnpm --filter @ensydo/desktop build       # the web build + main/preload into dist/ (heavy)
 ENSYDO_DEFAULT_SERVER=http://127.0.0.1:8790 pnpm --filter @ensydo/desktop build
 pnpm --filter @ensydo/desktop start       # needs a display

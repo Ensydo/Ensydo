@@ -74,6 +74,7 @@ the same files of its version):
   a restart), or Firefox Developer Edition/Nightly with `xpinstall.signatures.required` off.
 
 ```sh
+crates/ensydo-wasm/shim/build.sh --app    # first: the Rust kernel's WASM the web build runs on
 pnpm --filter @ensydo/extension build     # dist/, dist-firefox/ and their zips, for https://app.ensydo.com
 ENSYDO_DEFAULT_SERVER=https://… pnpm --filter @ensydo/extension build
 ```

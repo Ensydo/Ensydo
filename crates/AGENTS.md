@@ -2,8 +2,10 @@
 
 The Rust core the apps will share ([decision](../docs/decisions/rust-core-guardrails.md)). The app
 image ships it ([decision](../docs/decisions/2026-12-15-the-app-image-runs-the-rust-server.md)): the
-server is `ensydo-server`, and its web app runs on the kernel's WASM (`ENSYDO_CORE=rust`). The
-Android, desktop and extension builds don't load it yet.
+server is `ensydo-server`, and its web app runs on the kernel's WASM (`ENSYDO_CORE=rust`). So do
+the clients that ship that web app (wiHwodtg): the Android app's bundle, the desktop app and the
+extension build it with `ENSYDO_CORE=rust`, and `ensydo-wasm/shim/kernel-check.ts` fails their
+build when it isn't.
 The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular to Rust.
 
 ## Layout
@@ -273,6 +275,10 @@ there's none yet. That's the target for every port, from day one.
   swapped the same way (`plugin.ts` `shim({ app: true })`), except that what isn't ported stays the
   real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
   loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
+  Every client ships this build: the server's image (`Dockerfile`), and the desktop app, the
+  extension and the Android app, whose builds set `ENSYDO_CORE=rust` and fail unless
+  `kernel-check.ts` finds the kernel in what they ship (one WASM, `browser.ts`'s loader); their
+  release jobs take the WASM from release.yml's `kernel` job, desktop-e2e from ci.yml's.
   `ENSYDO_CORE=rust pnpm test:e2e <spec>` runs specs on it locally. CI's `e2e-rust` jobs run the
   whole suite on it and gate pull requests: a test that fails there and again alone is red, as in
   `e2e` ([docs/release-gates.md](../docs/release-gates.md)); and

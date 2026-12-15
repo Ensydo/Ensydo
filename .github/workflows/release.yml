@@ -432,6 +432,40 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: node packages/release/src/gh-release.ts draft "$SHA" "$TAG"
 
+  # The Rust kernel's WASM build the clients' web app runs on (crates/ensydo-wasm/shim/build.sh
+  # --app; ENSYDO_CORE=rust, crates/AGENTS.md "The WASM shim"), built once for the Android app,
+  # the extension and the desktop apps (wiHwodtg). The server's image builds its own (Dockerfile).
+  # On the runner itself (its rustup takes the toolchain from crates/rust-toolchain.toml).
+  kernel:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
+      - name: Build the kernel
+        working-directory: crates
+        run: |
+          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          cargo install --locked wasm-bindgen-cli --version "$want"
+          ensydo-wasm/shim/build.sh --app
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+          if-no-files-found: error
+          retention-days: 3
+
   # The builds of what the release carries: they run every dependency's code (pnpm install,
   # Gradle), so they get no key and no write permission. They start with the gates, not after the
   # gates' end; `android-sign` and `extension-sign` sign apart from them, `attach` puts the files
@@ -444,7 +478,7 @@ jobs:
   # tools zip pinned by checksum (its SHA-1 as Google's repository2-3.xml lists it:
   # 5fdcc763663eefb86a5b8879697aa6088b041e70).
   android:
-    needs: version
+    needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -500,13 +534,22 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
 
+      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+
       - name: Web app
         env:
           VITE_DEFAULT_SERVER: ${{ env.SERVER }}
           VERSION: ${{ needs.version.outputs.sha }}
           WEB_TAG: ${{ needs.version.outputs.tag }}
+          ENSYDO_CORE: rust
         run: |
           pnpm -C apps/web build
+          node crates/ensydo-wasm/shim/kernel-check.ts apps/web/build
           pnpm -C apps/android exec cap sync android
 
       - name: APK
@@ -679,7 +722,7 @@ jobs:
   # The browser extensions (attached to vX.Y.Z and to the rolling pre-release `extension`, whose
   # links stay the same: …/releases/download/extension/ensydo-extension.zip, -firefox.zip, .xpi).
   extension:
-    needs: version
+    needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -695,6 +738,13 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
+
+      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       # The build runs beside the gates, before `publish` tags vX.Y.Z: a local tag gives git describe
       # this release (X.Y.Z.0), not the previous one plus commits.
@@ -802,7 +852,7 @@ jobs:
   # The Linux desktop app, a Flatpak bundle (apps/desktop/flatpak/README.md); flatpak-builder runs
   # in a privileged container of the runner's Docker.
   desktop:
-    needs: version
+    needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -824,6 +874,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+
+      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       - name: Build
         env:
@@ -848,7 +905,7 @@ jobs:
 
   # The Windows app, an NSIS installer (apps/desktop/windows/README.md), cross-built with Wine.
   windows:
-    needs: version
+    needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
     # Not ubuntu-latest (26.04): there wine in this image fails ("wine: socket : Function not
     # implemented", release run 48453342937) or hangs (probe run 48462596529, Docker 29.4.2), while
@@ -871,6 +928,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
+
+      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       - name: Build
         env:

@@ -20,6 +20,10 @@ target=wasm32-unknown-unknown
 # Where cargo builds (CARGO_TARGET_DIR may move it).
 dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
 # Not stripped: wasm-bindgen reads the target features from the build.
+# With --app, what ships carries no paths of the machine that built it (panic locations: the checkout's, the
+# crates' sources under CARGO_HOME, the bindings' absolute #[path]s): relative ones instead.
+remap="--remap-path-prefix=$(cd .. && pwd)=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
+[ -n "$app" ] && export RUSTFLAGS="${RUSTFLAGS:-} $remap"
 CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm
 # shellcheck disable=SC2086 # $app is a list of flags on purpose
 wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"
