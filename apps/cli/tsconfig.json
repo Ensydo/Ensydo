@@ -1,7 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    // The shim's esbuild plugin (crates/) is type-checked here, with the CLI's esbuild.
+    "paths": { "esbuild": ["./node_modules/esbuild"] }
   },
   "include": ["src"]
 }

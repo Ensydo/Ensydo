@@ -1,13 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 /**
- * What `ensydo data-check` (data-check.ts) calls in the Rust kernel's WASM build: ensydo-wasm, the
+ * What the CLI calls in the Rust kernel's WASM build (rust-core.ts, `ensydo data-check`): ensydo-wasm, the
  * kernel under the TS core's API (crates/AGENTS.md, "The WASM shim"), each export named
  * `<module>__<export>` after the TS function it ports.
  */
 export interface KernelGlue {
   initSync(init: { module: Uint8Array }): unknown;
   installErrors(classes: Record<string, unknown>): void;
+  installHost(host: object): void;
+  installRejoinMoved(fn: unknown): void;
   /** `sync/open.ts` `openRecords` */
   sync_open__openRecords(jobs: unknown[]): Promise<unknown[]>;
   /** `keys.ts` `openFromUser` */

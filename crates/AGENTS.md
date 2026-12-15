@@ -24,9 +24,10 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   (`ensydo-types` `parts`). `ensydo-core-wasm/` and `ensydo-core-uniffi/` are its web and native
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`
   times them.
-- `dev/cli-kernel.sh`: ensydo-wasm for the CLI's `ensydo data-check` (apps/cli, the data gate):
-  the shim's crate with web glue and no name section, into `target/cli-kernel/`, which the CLI's
-  build embeds and its tests load (rust.yml's `cli-kernel` job; the release's `cli` job).
+- `dev/cli-kernel.sh`: ensydo-wasm for the CLI (apps/cli): the shim's crate with web glue and no
+  name section, into `target/cli-kernel/`, which the CLI's build embeds (the CLI runs on it, see
+  [the shim](#the-wasm-shim)) and its tests load (rust.yml's `cli-kernel` job; the release's `cli`
+  job).
 - `ensydo-store-sqlite/`: the native storage shell, the core's storage requests (and every
   `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), its rows sealed with the
   device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of
@@ -280,6 +281,14 @@ there's none yet. That's the target for every port, from day one.
   a port threw, a page error, or only the test's check) into the summary, with each export that
   fell back to TS and its call count (counted in `browser.ts`, collected by e2e/helpers.ts): a
   green run with many fallbacks hasn't tested much of the kernel.
+- **The CLI on it:** with the kernel built (`dev/cli-kernel.sh`), `pnpm --filter @ensydo/cli build`
+  bundles the CLI with every core export it imports swapped the same way (`shim/esbuild.ts`, the
+  esbuild form of `shim({ app: true })`), unported ones staying TS; `apps/cli/src/rust-core.ts`
+  loads the kernel embedded in the bundle at every start (`ENSYDO_CORE_REPORT=1` prints
+  `ensydo core: rust`). Without the kernel the build is the TS one (`ENSYDO_CLI_KERNEL=required`
+  fails instead; the release sets it). `data-check` stays on the TS core it compares the kernel to
+  (`keepTs`). `ENSYDO_CORE=rust pnpm --filter @ensydo/cli test` runs the CLI's tests on it
+  (`shim({ app: true, runtime, keepTs })` in apps/cli/vitest.config.ts).
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and

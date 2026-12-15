@@ -59,7 +59,7 @@ Text others wrote (titles, names, comments, the list name of an invitation) can'
 
 ## Data check (the Rust core)
 
-`ensydo data-check` checks that the Rust core, which will replace the TypeScript one, reads your account exactly as the current one does. Only you hold your keys, so you run it on your own account:
+`ensydo data-check` checks that the Rust core, which will replace the TypeScript one, reads your account exactly as the current one does. Only you hold your keys, so you run it on your own account. The release build of the CLI itself runs on the Rust core (what isn't ported yet stays TypeScript); `data-check` compares it against the TypeScript one:
 
 ```sh
 curl -fsSL -o ~/.local/bin/ensydo https://github.com/Ensydo/Ensydo/releases/latest/download/ensydo.mjs && chmod +x ~/.local/bin/ensydo

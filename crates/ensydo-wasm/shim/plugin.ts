@@ -63,15 +63,15 @@ export const marked = (dir: string) =>
  */
 export const NOT_KERNEL_TESTS = marked('not-kernel');
 
-const REAL = 'ensydo-real:';
+export const REAL = 'ensydo-real:';
 const STUB = '\0ensydo-shim:';
 
-const rel = (file: string) => relative(coreSrc, file).replaceAll('\\', '/');
-const isCore = (file: string) =>
+export const rel = (file: string) => relative(coreSrc, file).replaceAll('\\', '/');
+export const isCore = (file: string) =>
   file.startsWith(`${coreSrc}/`) && file.endsWith('.ts') && !file.endsWith('.d.ts');
-const isTest = (file: string) =>
+export const isTest = (file: string) =>
   file.endsWith('.test.ts') || HELPERS.some((re) => re.test(rel(file)));
-const isShell = (module: string, name?: string) =>
+export const isShell = (module: string, name?: string) =>
   SHELL.some((re) => re.test(module) || (name !== undefined && re.test(`${module}#${name}`)));
 
 export { portName } from './names.ts';
@@ -143,7 +143,7 @@ export function exportsOf(file: string): Exports {
 }
 
 /** The stand-in for a core module: each export from the WASM, the real TS, or a stub. */
-function standIn(file: string, runtime: string): string {
+export function standIn(file: string, runtime: string): string {
   const module = rel(file);
   const { own, from } = exportsOf(file);
   const lines = [
@@ -167,14 +167,20 @@ function standIn(file: string, runtime: string): string {
 /**
  * The plugin. `app`: the web app's build (browser.ts loads the WASM, unported exports stay TS),
  * and every importer outside the core gets the stand-ins; else the core's tests (runtime.ts).
+ * `runtime` replaces the app's loader (the CLI's tests: apps/cli/src/rust-core.ts), `keepTs` names
+ * importers (outside the core) that keep the real TS (the CLI's data-check, which compares the two).
  */
-export function shim({ app = false }: { app?: boolean } = {}): Plugin {
-  const runtime = resolve(here, app ? 'browser.ts' : 'runtime.ts');
+export function shim({
+  app = false,
+  runtime: runtimeFile,
+  keepTs,
+}: { app?: boolean; runtime?: string; keepTs?: (importer: string) => boolean } = {}): Plugin {
+  const runtime = runtimeFile ?? resolve(here, app ? 'browser.ts' : 'runtime.ts');
   // The shim's own modules (the loaders, kernel.ts) import the real core.
   const swapsFor = app
     ? (importer: string) => {
         const file = importer.split('?')[0]!;
-        return !isCore(file) && !file.startsWith(`${here}/`);
+        return !isCore(file) && !file.startsWith(`${here}/`) && file !== runtime && !keepTs?.(file);
       }
     : isTest;
   return {
@@ -186,10 +192,15 @@ export function shim({ app = false }: { app?: boolean } = {}): Plugin {
     async resolveId(source, importer, options) {
       if (source.startsWith(REAL)) return source.slice(REAL.length);
       if (!importer) return null;
+      // Vitest's runner asks again for an id it has resolved, with no importer (Vite's stand-in:
+      // the root's index.html): a stand-in stays itself, and what's no longer relative stays as
+      // the first resolution decided.
+      if (source.startsWith(STUB)) return source;
+      if (importer.endsWith('.html')) return null;
       const from = importer.startsWith(STUB) ? importer.slice(STUB.length) : importer;
       const resolved = await this.resolve(source, from, { ...options, skipSelf: true });
       if (!resolved || resolved.external) return resolved;
-      const file = resolved.id.split('?')[0];
+      const file = resolved.id.split('?')[0]!;
       if (!isCore(file) || isTest(file) || isShell(rel(file))) return resolved;
       // Only a test, a helper (the app: code outside the core) or a stand-in (`export … from`)
       // gets the stand-in.

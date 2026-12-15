@@ -3,6 +3,7 @@ import {
   openFromUser,
   openRecords,
   SyncEngine,
+  unlockOnDevice,
   type IncomingShare,
   type OpenJob,
   type OpenResult,
@@ -266,6 +267,9 @@ export async function dataCheck(o: CheckOptions): Promise<Report> {
     const device = o.device;
     // Only read: an old copy the TS unlock would seal anew stays as it is.
     const readOnly: Meta = { getMeta: (k) => device.getMeta(k), setMeta: async () => {} };
+    // The baseline is data-check's own TS unlock (this module keeps the TS core, build.ts `keepTs`),
+    // not `o.masterKey`: on the Rust build the session's unlock is the kernel's.
+    const baseline = await unlockOnDevice(readOnly, o.userId);
     let key: Uint8Array | undefined;
     let why: string | null = null;
     try {
@@ -274,7 +278,7 @@ export async function dataCheck(o: CheckOptions): Promise<Report> {
       why = `the kernel threw ${errorName(e)}`;
     }
     if (key) {
-      const same = key.length === o.masterKey.length && timingSafeEqual(key, o.masterKey);
+      const same = !!baseline && key.length === baseline.length && timingSafeEqual(key, baseline);
       if (same) report.masterKey = 'same';
       else why = 'the kernel opened it to another key';
     } else why ??= "the kernel couldn't open it";
@@ -315,7 +319,7 @@ export function formatReport(r: Report): string[] {
  * CliError) when the kernel read anything differently.
  */
 export async function dataCheckCommand(env: CliEnv): Promise<void> {
-  // Only here: the kernel's WASM isn't unpacked for any other command.
+  // Only here: the kernel's glue is loaded a second time (kernel.ts) for the comparison.
   const kernel = await (env.kernel ?? (async () => (await import('./kernel')).loadKernel()))();
   await withUnlocked(env, async (u) => {
     env.err(`Checking ${u.session.email} on ${u.session.server} (only reading)…`);
