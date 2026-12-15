@@ -13,7 +13,8 @@
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed;
 #   the core's tests on the Rust kernel (`shim`) when the core or the crates it builds changed;
-#   the native Android app's emulator smoke (`native`, native-app.yml) when what it sees changed.
+#   the native Android app's emulator smoke (`native`, native-app.yml) when what it sees changed;
+#   the native Android theme against the web CSS (`tokens`) when the CSS or the generator changed.
 # - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
 #   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
 #   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
@@ -373,6 +374,7 @@ jobs:
       shim: ${{ steps.p.outputs.shim }}
       rust_e2e: ${{ steps.p.outputs.rust_e2e }}
       full_rust_e2e: ${{ steps.p.outputs.full_rust_e2e }}
+      tokens: ${{ steps.p.outputs.tokens }}
       timings: ${{ steps.timings.outputs.found }}
     steps:
       # The whole history: the diff's base and the coverage map's commit.
@@ -883,6 +885,45 @@ jobs:
 
       - name: Layout checks
         run: pnpm --filter @ensydo/site test:layout
+
+  # The native Android app's theme (apps/android/native/tokens): Tokens.kt is generated from the web
+  # app's CSS, so a change to a token without `pnpm tokens:android` is red here. Runs when the diff
+  # touches what it reads (plan's `tokens`, pr-gates.ts TOKENS_SEE) and in full runs, in the
+  # Playwright image because Chromium resolves the values (docs/style.md, "The native Android app's
+  # theme").
+  tokens:
+    needs: [reuse, plan]
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && needs.plan.outputs.tokens == 'true' && inputs.only != 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        id: pnpm
+        run: |
+          git config --global --add safe.directory "$PWD"
+          # Node 26 (Playwright's image since 1.65) ships no corepack (--force: over the image's own yarn).
+          npm install -g --force corepack@0.36.0
+          corepack enable
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-tokens-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-tokens-
+
+      # The web app's packages: Tailwind and the CSS libraries layout.css imports.
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @ensydo/web
+
+      - name: Tokens.kt matches the CSS
+        run: pnpm tokens:android:check
 
   # The app image is built in three jobs, so that its two slow parts get a runner each: a cold
   # build of either takes all of a runner's cores (the Rust server 6-13 min in Docker on every
@@ -2054,6 +2095,7 @@ jobs:
       - site
       - image-server
       - image-web
+      - tokens
       - image
       - selfhost
       - test-image
