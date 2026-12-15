@@ -19,7 +19,7 @@ WORKDIR /src
 # The kernel's WASM and its JS glue (crates/ensydo-wasm/shim/build.sh --app: crates/target/shim-pkg).
 FROM rust AS wasm
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=ensydo-wasm-target,target=/src/crates/target \
     crates/ensydo-wasm/shim/build.sh --app && cp -r crates/target/shim-pkg /shim-pkg
 
@@ -28,7 +28,11 @@ FROM rust AS server
 COPY apps/server/migrations apps/server/migrations
 COPY crates crates
 WORKDIR /src/crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# The workspace's release profile is the WASM's (size first, panic=abort); the server wants speed
+# (argon2's lanes run one after another here, where node-argon2 used threads) and a panic that
+# ends one request, not the process.
+ENV CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_PANIC=unwind
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=ensydo-server-target,target=/src/crates/target \
     cargo build --locked --release -p ensydo-server && \
     cp target/release/ensydo-server /ensydo-server && \

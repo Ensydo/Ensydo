@@ -84,11 +84,16 @@ fi
   echo "schema_migrations changed under the Rust server"
   exit 1
 }
-# The TS server's checksums are the ones the Rust server computes (db.rs): none is NULL or new.
+# The TS server's checksums are the ones the Rust server computes (db.rs): none is NULL, and no
+# file reads as changed (both servers only warn about that, so it's checked here).
 [ "$(psql 'select count(*) from schema_migrations where checksum is null')" = 0 ] || {
   echo "the Rust server left migrations without a checksum"
   exit 1
 }
+if docker logs "$app" 2>&1 | grep 'has changed since it was applied'; then
+  echo "the Rust server's migration checksums differ from the TS server's"
+  exit 1
+fi
 # Inviting the same address again replaces the TS server's open invitation, which it finds by the
 # address's keyed lookup value: the same data key gives the same value on both servers.
 docker exec "$app" /ensydo-server invite switch@example.com | grep -q http || {
@@ -106,6 +111,20 @@ echo "--- and the TS server again (the rollback)"
 start "$ts"
 docker logs "$app" 2>&1 | grep -q 'applied migrations' && {
   echo "the TS server applied migrations after the Rust server"
+  exit 1
+}
+if docker logs "$app" 2>&1 | grep 'has changed since it was applied'; then
+  echo "the TS server reads the migrations as changed after the Rust server"
+  exit 1
+fi
+# The TS CLI finds the invitation the Rust server wrote, by the same address.
+docker exec "$app" node dist/cli.js invite switch@example.com | grep -q http || {
+  echo "the TS CLI's invite failed after the Rust server"
+  exit 1
+}
+last=$(psql 'select id from invitations')
+[ "$(echo "$last" | wc -l)" = 1 ] && [ "$last" != "$now" ] || {
+  echo "the TS server didn't find the Rust server's invitation by its address (before: $now, now: $last)"
   exit 1
 }
 
