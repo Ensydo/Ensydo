@@ -1,0 +1,142 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import kotlin.math.abs
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.max
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+
+/** A rounded rect at a given place inside the shaped element (for clips that move every frame). */
+class RectShape(private val rect: Rect, private val radius: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(rect.left, rect.top, rect.right, rect.bottom, radius, radius))
+}
+
+fun lerpRect(a: Rect, b: Rect, t: Float) = Rect(
+    lerpF(a.left, b.left, t),
+    lerpF(a.top, b.top, t),
+    lerpF(a.right, b.right, t),
+    lerpF(a.bottom, b.bottom, t),
+)
+
+/**
+ * settleSheet (lib/sheet.ts): where a released sheet or card goes. [y] and [points] in px (+ down,
+ * the largest point is closed), [v] in px/ms. A flick past 0.4 CSS px/ms goes to the next point in
+ * its direction; otherwise it closes past 30 % of the way from the lowest open point to closed, else
+ * it goes to the nearest open point.
+ */
+fun settlePoint(y: Float, v: Float, points: List<Float>, density: Float): Float {
+    val sorted = points.distinct().sorted()
+    val closed = sorted.last()
+    val open = sorted.dropLast(1).ifEmpty { listOf(0f) }
+    if (abs(v) > 0.4f * density) {
+        return if (v > 0) {
+            sorted.firstOrNull { it > y + 0.5f } ?: closed
+        } else {
+            sorted.lastOrNull { it < y - 0.5f } ?: sorted.first()
+        }
+    }
+    val lowestOpen = open.last()
+    if (y > lowestOpen + 0.3f * (closed - lowestOpen)) return closed
+    return open.minByOrNull { abs(it - y) } ?: 0f
+}
+
+/** The settle's duration: clamp(200, |Δy|/|v| · 2, 300) ms, 300 for a slow release. */
+fun settleMs(dy: Float, v: Float, density: Float): Int =
+    if (abs(v) <= 0.05f * density) 300 else (abs(dy) / abs(v) * 2f).toInt().coerceIn(200, 300)
+
+/**
+ * The app's one bottom sheet: the platform's ModalBottomSheet (drag, scrim, system insets,
+ * predictive back) dressed with Ensydo's tokens: the popover colour, the sheet's corners and
+ * scrim, the grip. The content keeps clear of the keyboard.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+fun EnsydoSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!visible) return
+    val c = LocalColors.current
+    val r = EnsydoTokens.radius.sheet
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = r, topEnd = r),
+        containerColor = c.popover,
+        contentColor = c.foreground,
+        tonalElevation = 0.dp,
+        scrimColor = c.sheetScrim,
+        dragHandle = {
+            Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+        },
+    ) {
+        // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
+        // the smoke finds the sheet's fields by their tags.
+        Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }, content = content)
+    }
+}
+
+/** The floating sheets' shadow (float-up by default) drawn under a rounded rect of [radius]. */
+fun Modifier.drawShadowBehind(c: EnsydoColors, radius: Dp, up: Boolean = true): Modifier = this.drawBehind {
+    drawShadowLayers(c.shadowFloat, Offset.Zero, size, radius.toPx(), up = up)
+}

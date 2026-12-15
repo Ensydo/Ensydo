@@ -1,0 +1,281 @@
+package com.ensydo.nativeapp.core
+
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.TaskRow
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.Executors
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.Core
+import uniffi.ensydo_core_uniffi.CoreException
+import uniffi.ensydo_core_uniffi.Message
+import uniffi.ensydo_core_uniffi.SqliteStore
+
+/** The open list as the core's view shows it, parsed on the core's thread. */
+@Immutable
+data class ListView(val spaceId: String?, val tasks: List<TaskRow>, val loading: Boolean, val error: String?)
+
+/** A notification of the sync engine's, parsed on the core's thread: nothing here is JSON. */
+sealed interface SyncNote {
+    @Immutable
+    data class Status(val status: String, val error: String?) : SyncNote
+
+    /** Records changed underneath. */
+    data object Received : SyncNote
+
+    /** A write finished. */
+    data object WriteDone : SyncNote
+
+    data object PushSoon : SyncNote
+
+    @Immutable
+    data class Warn(val message: String) : SyncNote
+
+    data object Other : SyncNote
+}
+
+/**
+ * How an account flow ended (`{"effect":"account","op":"done",…}`), parsed on the core's thread.
+ * The token stays out of logs: [SignedIn]'s `toString` leaves it out.
+ */
+sealed interface AccountNote {
+    /** Signed in and unlocked: keep [token] as the session, and [device] for this email's next sign-in. */
+    class SignedIn(val userId: String, val token: String, val device: String?) : AccountNote {
+        override fun toString() = "SignedIn"
+    }
+
+    /** The sign-in needs a second step (not in this app yet). */
+    data object TwoStep : AccountNote
+
+    /** The cold start's unlock: whether the master key opened. */
+    @Immutable
+    data class Unlocked(val unlocked: Boolean) : AccountNote
+
+    /** It failed, with the core's code (`invalid_credentials`, `unreachable`, …). */
+    @Immutable
+    data class Failed(val code: String) : AccountNote
+
+    data object Other : AccountNote
+}
+
+/** What the driver tells the app. Called on the core's thread, with immutable values: hand them to the UI's. */
+interface DriverListener {
+    /** The view changed (the core's `Render`). */
+    fun onView(view: ListView)
+
+    /** A notification of the sync engine's (`{"effect":"sync","op":…}`). */
+    fun onSync(note: SyncNote)
+
+    /** How an account flow ended (sign-in, unlock). */
+    fun onAccount(note: AccountNote)
+}
+
+/**
+ * The shell's driver loop (crates/docs/core-pattern.md, "The driver contract"): sends events to
+ * the core and carries out what it asks. Storage requests go to [store] as the core sent them
+ * (the store answers on SQLite), the server's to [http], and their answers go back under their
+ * ids. Every request with an id is answered exactly once, a failure as `failed`; notifications
+ * (`Render`, `Sync`, `Account`) are never answered. All core and store calls run on one thread, so the core
+ * is never entered twice at once; HTTP runs beside it.
+ *
+ * No app logic here: what a task is, how a list is ordered and what a sync does are the core's.
+ */
+class Driver(
+    private val core: Core,
+    private val store: SqliteStore,
+    private val http: Http,
+    private val listener: DriverListener,
+) {
+    private val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-core") }
+    private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
+
+    /**
+     * Sends an event. [event] runs on the core's thread (building and encoding JSON isn't the main
+     * thread's work), so values that must be those of the tap (the time) are taken by the caller.
+     */
+    fun send(event: () -> JSONObject) {
+        try {
+            thread.execute {
+                val json = event().toString()
+                step { core.update(json, ByteArray(0)) }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Closed: the screen is gone.
+        }
+    }
+
+    /** Stops taking work; the core and the store close once what's queued ran. */
+    fun close() {
+        network.shutdownNow()
+        thread.execute {
+            OffMain.check("Driver.close")
+            // An answer that arrives after this finds the core gone and is dropped.
+            closed = true
+            store.close()
+            core.close()
+        }
+        thread.shutdown()
+    }
+
+    /**
+     * Runs one core call and every answer that follows synchronously (the store's), as a queue:
+     * an answer is resolved only after the call that asked returned (rule 4).
+     */
+    private fun step(first: () -> Message) = step(Call(null, first))
+
+    /** A core call, and the id it answers (null for an event). */
+    private class Call(val id: UInt?, val run: () -> Message)
+
+    /** Set on the core's thread once the core and the store are closed. */
+    private var closed = false
+
+    private fun step(first: Call) {
+        OffMain.check("Driver.step")
+        if (closed) return
+        val queue = ArrayDeque<Call>()
+        queue.add(first)
+        var render = false
+        while (queue.isNotEmpty()) {
+            val call = queue.removeFirst()
+            val batch = try {
+                call.run()
+            } catch (e: CoreException) {
+                // A mistake of ours (rule 7): log it and read the view, which shows the ended flow.
+                Log.w(TAG, "core refused a call: ${e::class.simpleName}")
+                // Rule 5: an answer the binding couldn't decode leaves its request open.
+                if (e is CoreException.Decode && call.id != null) {
+                    val id = call.id
+                    queue.add(Call(null) { core.resolve(id, failed("decode"), ByteArray(0)) })
+                }
+                render = true
+                continue
+            }
+            for (request in RawJson.elements(batch.json)) {
+                val id = RawJson.field(request, "id")?.takeIf { it != "null" }?.toUInt()
+                val effect = RawJson.field(request, "effect") ?: continue
+                val kind = JSONObject(effect).getString("effect")
+                when {
+                    kind == "render" -> render = true
+                    id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
+                    id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
+                    id == null -> Log.w(TAG, "unknown notification $kind")
+                    kind == "storage" -> queue.add(Call(id) { core.resolve(id, storageAnswer(effect, batch.bytes)) })
+                    kind == "server" -> try {
+                        fetch(id, JSONObject(effect), batch.bytes)
+                    } catch (e: Exception) {
+                        // Rule 1: answered all the same.
+                        queue.add(Call(null) { core.resolve(id, failed("server: ${e::class.simpleName}"), ByteArray(0)) })
+                    }
+                    // `beforeMerge` (only asked when Open said so; this app doesn't): go ahead.
+                    kind == "sync" -> queue.add(Call(id) { core.resolve(id, ANSWER_DONE, ByteArray(0)) })
+                    else -> queue.add(Call(null) { core.resolve(id, failed("unknown effect $kind"), ByteArray(0)) })
+                }
+            }
+        }
+        // Rule 8: once, after the batch.
+        if (render) {
+            try {
+                listener.onView(listView(core.view()))
+            } catch (e: CoreException) {
+                Log.w(TAG, "the view couldn't be read: ${e::class.simpleName}")
+            }
+        }
+    }
+
+    private fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
+        "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
+        "received" -> SyncNote.Received
+        "done" -> if (op.optJSONObject("call")?.optString("call") == "write") SyncNote.WriteDone else SyncNote.Other
+        "pushSoon" -> SyncNote.PushSoon
+        "warn" -> SyncNote.Warn(op.optString("message"))
+        else -> SyncNote.Other
+    }
+
+    /** A flow's end, or null for a `warn` (logged: it never holds content or keys). */
+    private fun accountNote(op: JSONObject): AccountNote? {
+        if (op.optString("op") != "done") {
+            Log.w(TAG, "account: ${op.optString("message")}")
+            return null
+        }
+        val result = op.getJSONObject("result")
+        return when (result.optString("outcome")) {
+            "signedIn" -> AccountNote.SignedIn(
+                result.getString("userId"),
+                result.getString("token"),
+                result.optString("device").ifEmpty { null },
+            )
+            "twoStep" -> AccountNote.TwoStep
+            "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
+            "failed" -> AccountNote.Failed(result.optString("code").ifEmpty { "failed" })
+            else -> AccountNote.Other
+        }
+    }
+
+    private fun listView(json: String): ListView {
+        val view = JSONObject(json)
+        val items = view.optJSONArray("items")
+        val tasks = (0 until (items?.length() ?: 0)).map { i ->
+            items!!.getJSONObject(i).let { TaskRow(it.getString("id"), it.getString("title"), it.getBoolean("done")) }
+        }
+        return ListView(
+            spaceId = view.optString("spaceId").ifEmpty { null },
+            tasks = tasks,
+            loading = view.optBoolean("loading"),
+            error = view.optJSONObject("error")?.getString("code"),
+        )
+    }
+
+    private fun Core.resolve(id: UInt, answer: Message): Message = resolve(id, answer.json, answer.bytes)
+
+    /** The store's answer, `failed` when it refused the request. */
+    private fun storageAnswer(effect: String, bytes: ByteArray): Message = try {
+        store.answer(effect, bytes)
+    } catch (e: Exception) {
+        Log.w(TAG, "the store refused a request: ${e::class.simpleName}")
+        Message(failed("store: ${e::class.simpleName}"), ByteArray(0))
+    }
+
+    /** Sends a `ServerOp.Fetch` as it is; its answer, whatever the status, goes back on the core's thread. */
+    private fun fetch(id: UInt, effect: JSONObject, bytes: ByteArray) {
+        // `{"effect":"server","op":"fetch","method":…,"path":…,"headers":[[name,value]…],"body":{"${'$'}bytes":…}}`
+        val request = effect
+        require(request.getString("op") == "fetch") { "unknown server op" }
+        val method = request.getString("method")
+        val path = request.getString("path")
+        val headers = request.optJSONArray("headers")?.let { h ->
+            (0 until h.length()).map { h.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
+        } ?: emptyList()
+        val body = request.optJSONObject("body")?.getJSONArray("\$bytes")?.let { at ->
+            bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))
+        }
+        network.execute {
+            val answer = try {
+                val response = http.send(method, path, headers, body)
+                Message(
+                    """{"answer":"response","status":${response.status},"body":{"${'$'}bytes":[0,${response.body.size}]}}""",
+                    response.body,
+                )
+            } catch (e: IOException) {
+                Message(failed("offline"), ByteArray(0))
+            } catch (e: Exception) {
+                // Rule 1: whatever went wrong, the request is answered.
+                Message(failed("server: ${e::class.simpleName}"), ByteArray(0))
+            }
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, answer) }) }
+            } catch (_: RejectedExecutionException) {
+                // Closed meanwhile: the core is gone, there's nothing left to answer.
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "EnsydoDriver"
+        private const val ANSWER_DONE = """{"answer":"done"}"""
+
+        /** `Answer::Failed`, for developers (no content: [message] names a kind, never a value). */
+        fun failed(message: String): String = JSONObject().put("answer", "failed").put("message", message).toString()
+    }
+}

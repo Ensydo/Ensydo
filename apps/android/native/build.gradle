@@ -1,0 +1,24 @@
+// The same Android Gradle plugin and Kotlin as the Capacitor app (../android/build.gradle), so the
+// module both build (:shared) builds alike in each.
+buildscript {
+    ext.kotlinVersion = '2.4.10'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
+    }
+}
+
+// The SDK levels and library versions: one list for both apps.
+apply from: '../android/variables.gradle'
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}

@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# The native app's emulator smoke run (CI: .github/workflows/native-app.yml): an x86_64 emulator,
+# the APK, a real Rust server and the CLI as a second device of the same account.
+#   apps/android/native/smoke/smoke.sh <apk> <out dir>
+# Env: SMOKE_CLI (the CLI's command, e.g. "node apps/cli/dist/ensydo.mjs"), SMOKE_HOST_SERVER (the
+# server as this machine reaches it), SMOKE_APP_SERVER (as the emulator does: http://10.0.2.2:<port>),
+# SMOKE_RUNS (cold starts to time, default 5). Writes screenshots, logcat and cold-start.txt to
+# <out>, and the cold-start lines to $GITHUB_STEP_SUMMARY when it's set.
+#
+# Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
+# blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
+# CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
+# shows it.
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+APK=$1
+OUT=$2
+mkdir -p "$OUT"
+read -ra cli <<< "${SMOKE_CLI:?set SMOKE_CLI}"
+host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
+app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
+runs=${SMOKE_RUNS:-5}
+SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+IMAGE="system-images;android-35;google_apis;x86_64"
+PKG=com.ensydo.nativeapp
+export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+
+# The second device: the CLI, in a home of its own.
+export XDG_CONFIG_HOME="$OUT/cli-home"
+mkdir -p "$XDG_CONFIG_HOME"
+email="smoke-$(date +%s)-$RANDOM@example.test"
+# Letters and digits only: adb's `input text` mangles the rest.
+password="Smoke$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+export ENSYDO_PASSWORD=$password
+"${cli[@]}" signup "$host_server" "$email" < /dev/null
+"${cli[@]}" add "Task from the CLI"
+
+# avdmanager and the emulator look for AVDs in different default places on some images.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null < <(yes)
+echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
+nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+  > "$OUT/emulator.log" 2>&1 &
+booted=
+for _ in $(seq 1 150); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
+  sleep 2
+done
+if [ -z "$booted" ]; then
+  echo "the emulator didn't boot:" >&2
+  tail -40 "$OUT/emulator.log" >&2
+  exit 1
+fi
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb install -r "$APK"
+adb logcat -c
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+# Prints the screen's UI tree, or nothing when uiautomator can't read it yet ("null root node"
+# while a window is still coming up): the callers retry, and `set -e` mustn't end the run on it.
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
+# Taps the centre of the first node whose text, content-desc or resource-id (testTag) matches.
+tap() {
+  local bounds
+  for _ in $(seq 1 20); do
+    dump > "$OUT/ui.xml"
+    bounds=$(python3 "$HERE/uifind.py" "$OUT/ui.xml" "$1")
+    if [ -n "$bounds" ]; then
+      # shellcheck disable=SC2086 # "x y"
+      adb shell input tap $bounds
+      return 0
+    fi
+    sleep 1
+  done
+  echo "not found: $1" >&2
+  dump > "$OUT/ui-missing.xml"
+  return 1
+}
+# Waits until the screen shows this text (up to $2 seconds, default 30).
+see() {
+  for _ in $(seq 1 "${2:-30}"); do
+    dump | grep -qF "$1" && return 0
+    sleep 1
+  done
+  echo "never saw: $1" >&2
+  dump > "$OUT/ui-missing.xml"
+  return 1
+}
+type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
+# The id of the task with this title, from the node tagged task-<id> that holds it.
+task_id() {
+  local id
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    id=$(task_id_in "$OUT/ui.xml" "$1")
+    [ -n "$id" ] && { echo "$id"; return 0; }
+    sleep 1
+  done
+  return 1
+}
+task_id_in() {
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+# The row's tag comes first, its title somewhere inside it.
+for m in re.finditer(r'resource-id="task-([0-9a-f-]+)"', xml):
+    rest = xml[m.end():]
+    nxt = rest.find('resource-id="task-')
+    if 'text="%s"' % sys.argv[2] in (rest if nxt < 0 else rest[:nxt]):
+        print(m.group(1))
+        break
+PY
+}
+# Retries a CLI listing until it shows the title (the CLI syncs on each call).
+cli_sees() {
+  local title=$1
+  shift
+  for _ in $(seq 1 30); do
+    "${cli[@]}" ls "$@" 2>/dev/null | grep -qF "$title" && return 0
+    sleep 2
+  done
+  echo "the CLI never saw: $title" >&2
+  "${cli[@]}" ls "$@" >&2 || true
+  return 1
+}
+
+finish() {
+  local code=$?
+  # The crash buffer too, so a crash isn't lost when the main buffer wraps.
+  adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2>/dev/null || true
+  shot zz-last 2>/dev/null || true
+  if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
+    echo "the app crashed:"
+    grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+    code=1
+  fi
+  adb emu kill > /dev/null 2>&1 || true
+  exit $code
+}
+trap finish EXIT
+
+# 1. Sign in. The first start has no session: the sign-in sheet.
+# Adding tasks is a developer switch until the core picks a new task's order (AppViewModel.canAdd).
+adb shell am start -W -n "$PKG/.MainActivity" --ez devWrites true > /dev/null
+tap signin-server
+adb shell input keyevent KEYCODE_MOVE_END
+for _ in $(seq 1 40); do adb shell input keyevent KEYCODE_DEL; done
+type_text "$app_server"
+tap signin-email
+type_text "$email"
+tap signin-password
+type_text "$password"
+shot 01-sign-in
+tap signin-submit
+# Argon2id on the emulator's CPU, then the first sync.
+see "Task from the CLI" 120
+shot 02-list-synced
+
+# 2. Add a task in the app, and tick the CLI's.
+tap new-task
+tap new-task-input
+type_text "Task from the phone"
+tap new-task-save
+see "Task from the phone"
+id=$(task_id "Task from the CLI") || true
+[ -n "$id" ] || { echo "no row for the CLI's task" >&2; exit 1; }
+tap "check-$id"
+shot 03-added-and-ticked
+cli_sees "Task from the phone"
+cli_sees "Task from the CLI" --done
+
+# 3. Another device's change reaches the app's next cold start; each start is timed from the
+# process's start to the last opened list painted (MainActivity's EnsydoStart line).
+"${cli[@]}" add "Second from the CLI"
+times=()
+for i in $(seq 1 "$runs"); do
+  adb shell am force-stop "$PKG"
+  # Not cleared (finish() reads every crash of the run): this start's line is its process's.
+  adb shell am start -W -n "$PKG/.MainActivity" > "$OUT/am-start-$i.txt"
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  [ -n "$pid" ] || { echo "start $i: the app isn't running" >&2; exit 1; }
+  ms=
+  for _ in $(seq 1 60); do
+    ms=$(adb logcat -d --pid="$pid" -s EnsydoStart:I | sed -n 's/.*listPainted \([0-9]*\) ms.*/\1/p' | head -1)
+    [ -n "$ms" ] && break
+    sleep 0.5
+  done
+  [ -n "$ms" ] || { echo "start $i: the list never painted" >&2; exit 1; }
+  times+=("$ms")
+  echo "cold start $i: $ms ms"
+done
+see "Second from the CLI" 60
+shot 04-cold-start-synced
+
+sorted=$(printf '%s\n' "${times[@]}" | sort -n)
+median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")
+{
+  echo "Cold start to the last opened list painted (goal ≤ 1000 ms; CI emulator, software GPU):"
+  echo "median ${median} ms over ${runs} starts: ${times[*]}"
+} | tee "$OUT/cold-start.txt"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    echo "### Native app: cold start to the last list painted"
+    echo
+    echo "**${median} ms** median over ${runs} cold starts (${times[*]} ms); goal ≤ 1000 ms."
+    echo "Emulator on a shared runner with a software GPU: a trend, not a phone's number."
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+echo "smoke: passed"

@@ -1,0 +1,803 @@
+package com.ensydo.nativeapp.ui
+
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** The cards the pill grows into. */
+enum class BarCard { Browse, Search }
+
+/**
+ * Items a sliding finger can pick (slide up from a held bar button or the +, let go on an item):
+ * each item puts its bounds here; the item under the finger is lit and ticks.
+ */
+@Stable
+class PickRegistry {
+    val rects = HashMap<String, Rect>()
+    var lit by mutableStateOf<String?>(null)
+    fun at(p: Offset): String? = rects.entries.firstOrNull { it.value.contains(p) }?.key
+}
+
+/** Registers this item's bounds under [key] for slide-to-pick. */
+@Composable
+fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
+    DisposableEffect(key) { onDispose { picks.rects.remove(key) } }
+    return this.onGloballyPositioned { picks.rects[key] = it.boundsInRoot() }
+}
+
+/** Bar geometry (MobileNav.svelte), in dp. */
+object Bar {
+    val edge = 22.dp
+    val height = 66.dp
+    val plus = 60.dp
+    val plusLift = 13.dp
+    val cardMargin = 12.dp
+    val cardPad = 6.dp
+
+    @Composable
+    fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
+}
+
+/**
+ * The pill growing into a card (morphClip): [e] is the open fraction on the MENU curve (0 = the
+ * pill, 1 = the card). Width reaches the card's by 15 % of the time (≈ 45 % of the eased value),
+ * then the card only grows upward. Browse also has a content height between half and tall.
+ */
+@Stable
+class BarCardState(private val scope: CoroutineScope) {
+    var e by mutableFloatStateOf(0f)
+    var shown by mutableStateOf<BarCard?>(null)
+    var closing by mutableStateOf(false)
+
+    /** Measured height of the Search card's content (px). */
+    var contentH by mutableFloatStateOf(0f)
+
+    /** Browse's content height (px), between [halfPx] and [tallPx]. */
+    var browseH by mutableFloatStateOf(0f)
+    var halfPx = 0f
+    var tallPx = 0f
+    var padPx = 0f
+    var density = 1f
+    var onClosed: () -> Unit = {}
+    private var job: Job? = null
+
+    val heightNow: Float get() = if (shown == BarCard.Browse) browseH else contentH
+
+    private fun run(targetE: Float, targetH: Float?, ms: Int, easing: Easing, after: () -> Unit = {}) {
+        job?.cancel()
+        job = scope.launch {
+            val e0 = e
+            val h0 = browseH
+            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ ->
+                e = lerpF(e0, targetE, t)
+                if (targetH != null) browseH = lerpF(h0, targetH, t)
+            }
+            after()
+        }
+    }
+
+    fun open(kind: BarCard) {
+        closing = false
+        if (shown == null || e == 0f) {
+            shown = kind
+            browseH = halfPx
+            run(1f, null, 260, Ease.Menu)
+        } else if (shown != kind) {
+            shown = kind
+            browseH = halfPx
+            run(1f, null, 240, Ease.InOut)
+        } else {
+            run(1f, null, 260, Ease.Menu)
+        }
+    }
+
+    fun close() {
+        if (shown == null || closing) return
+        closing = true
+        run(0f, null, 260, Ease.Menu) { finishClose() }
+    }
+
+    private fun finishClose() {
+        shown = null
+        closing = false
+        onClosed()
+    }
+
+    /** A finger's move (px, + down) on the card; returns what the card used. */
+    fun dragBy(dy: Float): Float {
+        if (shown == null || closing) return 0f
+        job?.cancel()
+        val browse = shown == BarCard.Browse
+        var left = dy
+        if (left < 0f) {
+            val full = heightNow + padPx
+            if (e < 1f && full > 0f) {
+                val use = max(left, -(1f - e) * full)
+                e -= use / full
+                left -= use
+            }
+            if (browse && left < 0f && browseH < tallPx) {
+                val use = max(left, -(tallPx - browseH))
+                browseH -= use
+                left -= use
+            }
+        } else if (left > 0f) {
+            if (browse && browseH > halfPx) {
+                val use = min(left, browseH - halfPx)
+                browseH -= use
+                left -= use
+            }
+            val full = heightNow + padPx
+            if (left > 0f && e > 0f && full > 0f) {
+                val use = min(left, e * full)
+                e -= use / full
+                left -= use
+            }
+        }
+        return dy - left
+    }
+
+    /** A finger let go (v in px/ms, + down): settle on tall, half or closed (one step per flick). */
+    fun release(v: Float) {
+        if (shown == null || closing) return
+        val browse = shown == BarCard.Browse
+        val tall = if (browse) tallPx else contentH
+        val half = if (browse) halfPx else contentH
+        val y = (tall - heightNow) + (1f - e) * (half + padPx)
+        val closedY = (tall - half) + half + padPx
+        val target = settlePoint(y, v, listOf(0f, tall - half, closedY), density)
+        val ms = settleMs(target - y, v, density)
+        if (target >= closedY - 0.5f) {
+            closing = true
+            run(0f, null, ms, Ease.Menu) { finishClose() }
+        } else {
+            run(1f, if (browse) tall - target else null, ms, Ease.Menu)
+        }
+    }
+}
+
+/**
+ * The bottom bar: the floating pill with five buttons and the gliding grey capsule, the + above
+ * its right end, and the cards the pill grows into (Browse, Search) or the + grows (hold menu).
+ * [current]: the index of the button whose place shows (0 Inbox, 1 Today, 2 Search, 3 Routines,
+ * 4 Browse), or null.
+ */
+@Composable
+fun BarLayer(
+    ui: Chrome,
+    cards: BarCardState,
+    current: Int?,
+    barAlpha: Float,
+    barSink: Float,
+    onSlot: (Int) -> Unit,
+    onSearchAgain: () -> Unit,
+    /** Null: no + (adding isn't open in this build yet, AppViewModel.canAdd). */
+    onNewTask: (() -> Unit)?,
+    onHoldPick: (String) -> Unit,
+    browse: @Composable () -> Unit,
+    search: @Composable () -> Unit,
+) {
+    val c = LocalColors.current
+    val density = LocalDensity.current
+    val haptics = rememberHaptics()
+    val barBottom = Bar.bottom()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val px = density.density
+        val edge = Bar.edge.value * px
+        val pillH = Bar.height.value * px
+        val bottomPx = barBottom.value * px
+        val pillTop = h - bottomPx - pillH
+        val pillBottom = h - bottomPx
+        val cardOpen = cards.shown != null
+        val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value * px
+        cards.density = px
+        cards.padPx = Bar.cardPad.value * px
+        // Browse: half has its top near the screen's middle; tall reaches 1rem under the top.
+        cards.halfPx = max(h * 0.5f, min(352f * px, h - 16f * px)) - pillH - bottomPx - cards.padPx
+        cards.tallPx = max(cards.halfPx, h - 16f * px - status - pillH - bottomPx - cards.padPx)
+
+        // Scrim under the bar cards and the hold menu; a tap on it closes them.
+        val hold by animateFloatAsState(
+            if (ui.holdMenu) 1f else 0f,
+            tween(if (ui.holdMenu) EnsydoTokens.duration.hold else EnsydoTokens.duration.close, easing = if (ui.holdMenu) Ease.Sheet else Ease.In),
+            label = "hold",
+        )
+        if (cardOpen || hold > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = max(cards.e, hold) }
+                    .background(c.barScrim)
+                    .tap(role = null) {
+                        ui.barCard = null
+                        ui.holdMenu = false
+                    },
+            )
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = barAlpha
+                    translationY = barSink * 16.dp.toPx()
+                },
+        ) {
+            // The surface: shadow, fill and edge drawn from the morphing shape every frame.
+            Canvas(Modifier.fillMaxSize()) {
+                val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
+                val radius = lerpF(pillH / 2f, 26f * px, cards.e)
+                drawShadowLayers(c.shadowIsland, r.topLeft, r.size, radius)
+                drawRoundRect(
+                    color = lerp(c.island, c.popover, cards.e),
+                    topLeft = r.topLeft,
+                    size = r.size,
+                    cornerRadius = CornerRadius(radius),
+                )
+                drawRoundRect(
+                    color = if (c.dark) c.islandEdge else c.ppLine,
+                    topLeft = Offset(r.left + 0.5f, r.top + 0.5f),
+                    size = androidx.compose.ui.geometry.Size(r.width - 1f, r.height - 1f),
+                    cornerRadius = CornerRadius(radius - 0.5f),
+                    style = Stroke(1f),
+                )
+            }
+
+            // The card's content, clipped by the shape and riding its top edge.
+            if (cardOpen) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            clip = true
+                            shape = RectShape(morphRect(cards, w, edge, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
+                        },
+                ) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = Bar.cardMargin + Bar.cardPad,
+                                end = Bar.cardMargin + Bar.cardPad,
+                                bottom = barBottom + Bar.height,
+                            )
+                            .fillMaxWidth()
+                            .onSizeChanged { if (cards.shown == BarCard.Search) cards.contentH = it.height.toFloat() }
+                            .graphicsLayer {
+                                val e = cards.e
+                                translationY = (cards.heightNow + cards.padPx) * (1f - e)
+                                alpha = if (cards.closing) 1f - Ease.LateFade.transform(1f - e) else min(1f, e * 1.6f)
+                            },
+                    ) {
+                        when (cards.shown) {
+                            BarCard.Browse -> browse()
+                            BarCard.Search -> search()
+                            null -> {}
+                        }
+                    }
+                }
+            }
+
+            // The pill's own row of buttons, with the capsule behind the current one.
+            BarButtons(
+                ui = ui,
+                cards = cards,
+                current = current,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = Bar.edge, end = Bar.edge, bottom = barBottom)
+                    .fillMaxWidth()
+                    .height(Bar.height),
+                onSlot = onSlot,
+                onSearchAgain = onSearchAgain,
+            )
+
+            if (onNewTask != null) PlusButton(
+                ui = ui,
+                hidden = cardOpen,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.height + Bar.plusLift),
+                onTap = onNewTask,
+                onHoldPick = onHoldPick,
+            )
+        }
+
+        if (hold > 0f || ui.holdMenu) {
+            HoldMenu(
+                ui = ui,
+                g = hold,
+                plusCenter = Offset(w - edge - Bar.plus.value * px / 2f, pillTop - Bar.plusLift.value * px - Bar.plus.value * px / 2f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.height + Bar.plusLift + Bar.plus + 12.dp),
+                onPick = { key ->
+                    haptics.press()
+                    ui.holdMenu = false
+                    onHoldPick(key)
+                },
+            )
+        }
+    }
+}
+
+private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
+    val e = cards.e
+    val wp = (e / 0.45f).coerceIn(0f, 1f)
+    val left = lerpF(edge, Bar.cardMargin.value * px, wp)
+    val full = if (cards.shown == null) 0f else cards.heightNow + cards.padPx
+    return Rect(left, pillTop - full * e, w - left, pillBottom)
+}
+
+private data class Slot(val key: String, val label: String, val icon: List<String>)
+
+private val SLOTS = listOf(
+    Slot("inbox", "Inbox", LucidePaths.Inbox),
+    Slot("today", "Today", LucidePaths.CalendarCheck),
+    Slot("search", "Search", LucidePaths.Search),
+    Slot("routines", "Routines", LucidePaths.Repeat),
+    Slot("browse", "Browse", LucidePaths.Menu),
+)
+
+@Composable
+private fun BarButtons(
+    ui: Chrome,
+    cards: BarCardState,
+    current: Int?,
+    modifier: Modifier,
+    onSlot: (Int) -> Unit,
+    onSearchAgain: () -> Unit,
+) {
+    val c = LocalColors.current
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        val pillW = maxWidth
+        // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
+        val bw = (pillW - 18.dp + 40.dp) / 5
+        fun bx(i: Int): Dp = 5.dp + (bw - 8.dp) * i
+        val capL = remember { Animatable(0f) }
+        val capR = remember { Animatable(0f) }
+        var placed by remember { mutableStateOf(false) }
+        val capAlpha by animateFloatAsState(
+            when {
+                current == null -> 0f
+                ui.holdMenu -> 0.6f
+                else -> 1f
+            },
+            tween(EnsydoTokens.duration.quick, easing = Ease.Out),
+            label = "capsule",
+        )
+        LaunchedEffect(current, bw) {
+            if (current == null) return@LaunchedEffect
+            val l1 = with(density) { bx(current).toPx() }
+            val r1 = l1 + with(density) { bw.toPx() }
+            if (!placed) {
+                capL.snapTo(l1)
+                capR.snapTo(r1)
+                placed = true
+                return@LaunchedEffect
+            }
+            // The stretchy glide (placeHere): the leading edge runs ahead, then both settle.
+            val l0 = capL.value
+            val r0 = capR.value
+            val right = l1 > l0
+            val midL = lerpF(l0, l1, if (right) 0.225f else 0.775f)
+            val midR = lerpF(r0, r1, if (right) 0.775f else 0.225f)
+            coroutineScope {
+                launch {
+                    capL.animateTo(midL, tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
+                    capL.animateTo(l1, tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                }
+                launch {
+                    capR.animateTo(midR, tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
+                    capR.animateTo(r1, tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                }
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            if (capAlpha > 0f && placed) {
+                drawRoundRect(
+                    color = c.capsule.copy(alpha = capAlpha),
+                    topLeft = Offset(capL.value, 5.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(capR.value - capL.value, 56.dp.toPx()),
+                    cornerRadius = CornerRadius(28.dp.toPx()),
+                )
+            }
+        }
+        val cardShown = cards.shown != null || ui.holdMenu
+        SLOTS.forEachIndexed { i, slot ->
+            val isCurrent = i == current
+            val dim by animateFloatAsState(
+                if (cardShown && !isCurrent) 0.6f else 1f,
+                tween(EnsydoTokens.duration.move, easing = Ease.Out),
+                label = "dim",
+            )
+            BarButton(
+                slot = slot,
+                ink = if (isCurrent) c.foreground else c.idleInk,
+                picks = ui.picks,
+                opensCard = i == 2 || i == 4,
+                modifier = Modifier
+                    .offset(x = bx(i), y = 5.dp)
+                    .width(bw)
+                    .height(56.dp)
+                    .graphicsLayer { alpha = dim },
+                onTap = {
+                    when (i) {
+                        2 -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
+                        4 -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
+                        else -> {
+                            ui.barCard = null
+                            onSlot(i)
+                        }
+                    }
+                },
+                onHoldOpen = {
+                    ui.barCard = if (i == 2) BarCard.Search else BarCard.Browse
+                },
+                onSlidePick = { key -> ui.onPick(key) },
+            )
+        }
+    }
+}
+
+/**
+ * One bar button: icon 26 in a 30 dp box, an 11 sp label 1 dp below; dips to 0.88 while pressed.
+ * Search and Browse: press() on press; a hold (420 ms) or a slide up opens their card under the
+ * finger, sliding onto an item lights it (tick), letting go picks it.
+ */
+@Composable
+private fun BarButton(
+    slot: Slot,
+    ink: Color,
+    picks: PickRegistry,
+    opensCard: Boolean,
+    modifier: Modifier,
+    onTap: () -> Unit,
+    onHoldOpen: () -> Unit,
+    onSlidePick: (String) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val dip = remember { Animatable(1f) }
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val tap by rememberUpdatedState(onTap)
+    val holdOpen by rememberUpdatedState(onHoldOpen)
+    val slidePick by rememberUpdatedState(onSlidePick)
+    Column(
+        modifier
+            .onGloballyPositioned { coords[0] = it }
+            .testTag("nav-${slot.key}")
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                contentDescription = slot.label
+                onClick(label = slot.label) {
+                    tap()
+                    true
+                }
+            }
+            .pointerInput(slot.key) {
+                val holdMs = 420L
+                val slop = 10.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    scope.launch { dip.animateTo(0.88f, tween(EnsydoTokens.duration.quick, easing = Ease.Out)) }
+                    if (opensCard) haptics.press()
+                    val deadline = SystemClock.uptimeMillis() + holdMs
+                    // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped
+                    var mode = 0
+                    while (true) {
+                        val ev = if (mode == 0 && opensCard) {
+                            withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
+                        } else {
+                            awaitPointerEvent()
+                        }
+                        if (ev == null) {
+                            mode = 1
+                            haptics.tick()
+                            holdOpen()
+                            scope.launch { dip.animateTo(1f, tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
+                            continue
+                        }
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        val root = coords[0]?.localToRoot(ch.position) ?: ch.position
+                        if (!ch.pressed) {
+                            if (mode == 0) {
+                                tap()
+                            } else if (mode == 1) {
+                                val key = picks.lit
+                                picks.lit = null
+                                if (key != null) slidePick(key)
+                            }
+                            break
+                        }
+                        if (mode == 0) {
+                            val d = ch.position - down.position
+                            if (abs(d.x) > slop || abs(d.y) > slop) {
+                                if (opensCard && -d.y > slop && abs(d.y) > abs(d.x)) {
+                                    mode = 1
+                                    haptics.tick()
+                                    holdOpen()
+                                } else {
+                                    mode = 2
+                                }
+                            }
+                        }
+                        if (mode == 1) {
+                            ch.consume()
+                            val key = picks.at(root)
+                            if (key != picks.lit) {
+                                picks.lit = key
+                                if (key != null) haptics.tick()
+                            }
+                        }
+                    }
+                    scope.launch { dip.animateTo(1f, tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .height(30.dp)
+                .graphicsLayer {
+                    scaleX = dip.value
+                    scaleY = dip.value
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Ico(slot.icon, ink, 26.dp)
+        }
+        Spacer(Modifier.height(1.dp))
+        Txt(slot.label, Type.bar, ink)
+    }
+}
+
+/**
+ * The + (FAB): 60 dp, the brand's solid blue with a 2 % white top, a 1 px rim, a near shadow and a
+ * far brand-tinted one (faded out while a card shows). Pressed: scale 1.06 and 3 dp up, tick().
+ * Tap: a new task's card; hold 450 ms: the hold menu; then slide onto a row and let go picks it.
+ */
+@Composable
+private fun PlusButton(
+    ui: Chrome,
+    hidden: Boolean,
+    modifier: Modifier,
+    onTap: () -> Unit,
+    onHoldPick: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    val haptics = rememberHaptics()
+    var pressed by remember { mutableStateOf(false) }
+    val p by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) EnsydoTokens.duration.sink else EnsydoTokens.duration.move, easing = Ease.Out), label = "plus")
+    val shadow by animateFloatAsState(if (hidden || ui.holdMenu) 0f else 1f, tween(EnsydoTokens.duration.move), label = "plusShadow")
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val tap by rememberUpdatedState(onTap)
+    val holdPick by rememberUpdatedState(onHoldPick)
+    val top = Ok.mix(Color.White, c.primary, 0.02f)
+    Box(
+        modifier
+            .size(Bar.plus)
+            .onGloballyPositioned { coords[0] = it }
+            .testTag("new-task")
+            .semantics {
+                role = Role.Button
+                contentDescription = "New task"
+                onClick(label = "New task") {
+                    tap()
+                    true
+                }
+            }
+            .graphicsLayer {
+                val s = 1f + 0.06f * p
+                scaleX = s
+                scaleY = s
+                translationY = -3.dp.toPx() * p
+            }
+            .pointerInput(Unit) {
+                val slop = 10.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    haptics.tick()
+                    pressed = true
+                    val deadline = SystemClock.uptimeMillis() + 450L
+                    var held = false
+                    var moved = false
+                    while (true) {
+                        val ev = if (!held && !moved) {
+                            withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
+                        } else {
+                            awaitPointerEvent()
+                        }
+                        if (ev == null) {
+                            held = true
+                            pressed = false
+                            haptics.tick()
+                            ui.holdMenu = true
+                            continue
+                        }
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) {
+                            if (!held && !moved) {
+                                tap()
+                            } else if (held) {
+                                val key = ui.picks.lit
+                                ui.picks.lit = null
+                                if (key != null) {
+                                    ui.holdMenu = false
+                                    holdPick(key)
+                                }
+                            }
+                            break
+                        }
+                        if (!held && (ch.position - down.position).getDistance() > slop) moved = true
+                        if (held) {
+                            ch.consume()
+                            val root = coords[0]?.localToRoot(ch.position) ?: ch.position
+                            val key = ui.picks.at(root)?.takeIf { it.startsWith("add:") }
+                            if (key != ui.picks.lit) {
+                                ui.picks.lit = key
+                                if (key != null) haptics.tick()
+                            }
+                        }
+                    }
+                    pressed = false
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            drawShadowLayers(c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
+            drawCircle(Brush.verticalGradient(listOf(top, c.primary)), radius = r)
+            drawCircle(c.ppLine, radius = r - 0.5f, style = Stroke(1f))
+        }
+        Ico(LucidePaths.Plus, c.onPrimary, 30.dp, stroke = 2.5f, modifier = Modifier.align(Alignment.Center))
+    }
+}
+
+/**
+ * AddHoldMenu: a 208 dp card above the +, rows of 48 dp (Section, Ask, Routine, Note, Task: the
+ * task nearest the thumb). It grows from the +'s circle to the card (320 ms sheet curve) and
+ * shrinks back (220 ms), its rows visible from the first frames.
+ */
+@Composable
+private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifier, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    val density = LocalDensity.current
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val rows = listOf(
+        Triple("add:section", "Section", LucidePaths.Rows3),
+        Triple("add:ask", "Ask", LucidePaths.MessageCircleQuestionMark),
+        Triple("add:routine", "Routine", LucidePaths.Repeat),
+        Triple("add:note", "Note", LucidePaths.StickyNote),
+        Triple("add:task", "Task", LucidePaths.Square),
+    )
+    Box(
+        modifier
+            .width(208.dp)
+            .onGloballyPositioned {
+                coords[0] = it
+                bounds = it.boundsInRoot()
+            }
+            .drawBehindRect(g, bounds, plusCenter, density.density, c)
+            .graphicsLayer {
+                clip = true
+                val r30 = 30.dp.toPx()
+                val from = Rect(plusCenter.x - r30, plusCenter.y - r30, plusCenter.x + r30, plusCenter.y + r30)
+                val rect = lerpRect(from.translate(-bounds.left, -bounds.top), Rect(0f, 0f, size.width, size.height), g)
+                shape = RectShape(rect, lerpF(r30, 26.dp.toPx(), g))
+                alpha = min(1f, g * 4f)
+            },
+    ) {
+        Column(Modifier.padding(5.dp)) {
+            Txt(
+                "Or drag + into the list",
+                Type.body,
+                c.mutedForeground,
+                Modifier.padding(start = 14.dp, top = 10.dp, bottom = 8.dp),
+            )
+            rows.forEach { (key, label, icon) ->
+                val lit = ui.picks.lit == key
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .pickable(ui.picks, key)
+                        .background(if (lit) c.capsule else Color.Transparent, CircleShape)
+                        .tap { onPick(key) }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ico(icon, c.foreground, 20.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Txt(label, Type.rowSemibold.copy(fontSize = Type.input.fontSize), c.foreground)
+                }
+            }
+        }
+    }
+}
+
+/** The hold menu's surface: shadow and fill on the shape morphing from the +'s circle. */
+private fun Modifier.drawBehindRect(g: Float, bounds: Rect, plusCenter: Offset, px: Float, c: EnsydoColors): Modifier =
+    this.drawBehind {
+        val r30 = 30f * px
+        val from = Rect(plusCenter.x - r30, plusCenter.y - r30, plusCenter.x + r30, plusCenter.y + r30)
+        val rect = lerpRect(from.translate(-bounds.left, -bounds.top), Rect(0f, 0f, size.width, size.height), g)
+        val radius = lerpF(r30, 26f * px, g)
+        drawShadowLayers(c.shadowFloat, rect.topLeft, rect.size, radius, alpha = g)
+        drawRoundRect(c.popover, rect.topLeft, rect.size, CornerRadius(radius))
+    }

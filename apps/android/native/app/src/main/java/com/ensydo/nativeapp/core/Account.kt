@@ -1,0 +1,84 @@
+package com.ensydo.nativeapp.core
+
+import android.content.Context
+import com.ensydo.shared.Vault
+import java.io.File
+import java.security.SecureRandom
+import androidx.compose.runtime.Immutable
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.newStorageKey
+
+/** Who is signed in on this device, and where. */
+@Immutable
+data class Session(val server: String, val email: String, val userId: String, val token: String) {
+    // The token stays out of logs.
+    override fun toString() = "Session($server, $userId)"
+
+    fun toJson(): String = JSONObject().put("server", server).put("email", email).put("userId", userId).put("token", token).toString()
+
+    companion object {
+        fun fromJson(json: String): Session = JSONObject(json).let {
+            Session(it.getString("server"), it.getString("email"), it.getString("userId"), it.getString("token"))
+        }
+    }
+}
+
+/**
+ * What this device keeps: the session and the storage key, each in a file of its own sealed with
+ * the Keystore key ([Vault], shared with the Capacitor app), so a copy of the app's files can't
+ * sign in or unlock elsewhere. Nothing secret is ever kept in the clear. The master key isn't
+ * here: the core keeps its device copy in the store (sealed with the storage key) and opens it on
+ * `unlock`, as the web app does.
+ */
+class DeviceKeys(context: Context) {
+    // Lazy: the directory is made on first use, on a worker, never while the view model is built on the main thread.
+    private val dir by lazy { File(context.noBackupFilesDir, "device").apply { mkdirs() } }
+    private val sessionFile by lazy { File(dir, "session") }
+    private val storageFile by lazy { File(dir, "storage-key") }
+
+    /** The session, or null when signed out (or the Keystore key is gone). */
+    fun session(): Session? {
+        OffMain.check("DeviceKeys.session")
+        return Vault.readSealed(sessionFile)?.let { runCatching { Session.fromJson(it) }.getOrNull() }
+    }
+
+    /**
+     * The storage key as stored (base64), made on first use. A new key can't open a database
+     * sealed with one that's gone (another phone's files, a lost Keystore key), so [db] and its
+     * journal go first: the records come back from the server at the next sync.
+     */
+    fun storageKey(db: File): String {
+        OffMain.check("DeviceKeys.storageKey")
+        return Vault.readSealed(storageFile) ?: newStorageKey(random32()).also {
+            for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
+            writeStrict(storageFile, it)
+        }
+    }
+
+    fun save(session: Session) {
+        OffMain.check("DeviceKeys.save")
+        writeStrict(sessionFile, session.toJson())
+    }
+
+    /**
+     * Writes a secret sealed, or throws: unlike [Vault.writeSealed], never in the clear when the
+     * Keystore can't seal (then the device keeps nothing, and signing in fails).
+     */
+    private fun writeStrict(f: File, text: String) {
+        val sealed = Vault.seal(text)
+        val tmp = File(f.parentFile, "${f.name}.tmp")
+        tmp.writeText(sealed)
+        if (!tmp.renameTo(f)) throw java.io.IOException("can't replace ${f.name}")
+    }
+
+    /** Signs out of this device: the session goes, the local data stays sealed. */
+    fun forget() {
+        OffMain.check("DeviceKeys.forget")
+        sessionFile.delete()
+    }
+
+    companion object {
+        /** 32 fresh bytes, for a seed or a key: never stored as they are. */
+        fun random32(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    }
+}

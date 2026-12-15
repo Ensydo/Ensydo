@@ -1,0 +1,14 @@
+// The native Android app (apps/android/native/README.md): Jetpack Compose over the Rust core.
+// Its own build, beside the Capacitor app's (../android), so it needs no web build or node_modules.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = 'ensydo-native'
+include ':app'
+// Platform Kotlin shared with the Capacitor app (Keystore, …): apps/android/README.md
+include ':shared'
+project(':shared').projectDir = new File(settingsDir, '../android/shared')

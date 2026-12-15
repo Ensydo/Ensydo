@@ -1,0 +1,71 @@
+# The native Android app
+
+Jetpack Compose over the Rust core (phase 6 of the Rust roadmap): `ensydo-core` through its
+UniFFI binding (`crates/ensydo-core-uniffi`), with local data in SQLite (`ensydo-store-sqlite`).
+Not released: it installs beside the Capacitor app (`../android`) as `com.ensydo.nativeapp` and
+takes that app's place at the switch. Why it's a build of its own and how it reuses the Capacitor
+app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md).
+
+## What it does so far
+
+- **Sign in** with email and password to an account another device set up (the core derives the
+  login keys and opens the key blob; creating an account comes with the core's account flow).
+- **The last opened list**, read from local storage before anything touches the network, so a
+  cold start shows it offline too; then the sync engine opens and syncs in the background.
+- **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
+  the menu. Other devices' changes arrive with each sync. Adding is a developer switch for now
+  (`adb shell am start -n com.ensydo.nativeapp/.MainActivity --ez devWrites true`): a new task's
+  order is a placeholder until the core picks it, so it stays off for real accounts.
+- The navigation and look of the spike (`spike/rust-android`): Today, Upcoming, Browse and Search
+  are there but empty until the core has their view models.
+
+## How it's built
+
+- `app/src/main/java/com/ensydo/nativeapp/core/`: the shell. `Driver` is the driver loop of
+  `crates/docs/core-pattern.md` (storage requests to `SqliteStore` as the core wrote them, server
+  requests over HTTP, every answer under its id, one core call at a time). Signing in and the
+  cold start's unlock are the core's account flow (`signIn`, `unlock`): the password goes to the
+  core, which derives the keys, opens the master key and keeps its device copy in the store.
+  `DeviceKeys` (`Account.kt`) keeps the session and the storage key sealed with the Keystore
+  (`Vault`, from `:shared`).
+- `AppViewModel`: the core's view as Compose state, taps as the core's events. No task logic.
+- `ui/`: the screens.
+- `:shared` is `../android/shared`, the Kotlin both Android apps build from.
+
+## Threads
+
+- **Main thread: it only draws.** No call into the core (`uniffi.*`), SQLite, crypto or Argon2, JSON
+  (building or parsing), file, SharedPreferences or network I/O. A tap takes plain values (the
+  time, an id) and hands the rest on; `AppViewModel` holds an immutable `UiState` in a `StateFlow`
+  that the screens collect.
+- **Core thread (`ensydo-core`):** the one thread that enters the core and the store. `Driver.send`
+  takes a lambda that builds the event's JSON there; the view and the sync notifications are
+  parsed there too and reach the view model as immutable values (`ListView`, `SyncNote`).
+- **HTTP pool (`ensydo-http`):** the core's server requests; the answer goes back to the core thread.
+- **`Dispatchers.IO`:** keys, sign-in (Argon2), opening the store, SharedPreferences.
+- **Guards:** `OffMain.check(what)` runs before every core, key and sign-in call (debug builds
+  throw, release builds log once); debug builds also run StrictMode on the main thread (disk,
+  network and slow calls kill the process).
+
+## Build and run
+
+```sh
+crates/dev/core-android.sh apps/android/native/build/rust-core x86_64   # the core, and its Kotlin bindings
+cd apps/android/native
+./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk (debug-signed)
+./gradlew :app:testReleaseUnitTest      # the shell's JVM tests
+```
+
+`core-android.sh` needs cargo-ndk, the NDK, the Rust target of each ABI (`x86_64` for the
+emulator, `arm64-v8a` for phones) and `uniffi-bindgen` at the version in `crates/Cargo.lock`
+(the script says how). Another output directory: `-PensydoCore=<dir>`.
+
+## CI
+
+`.github/workflows/native-app.yml` (pull requests and main that touch this app, `:shared`, the
+crates or the CLI): the unit tests, the APK, and `smoke/smoke.sh` on an emulator against the Rust
+server (`smoke/compose.yaml`), with the CLI as the account's second device: sign in, the CLI's task
+shown, a task added and one ticked in the app and seen by the CLI, the CLI's next task shown after a
+cold start. It times five cold starts to the last opened list painted (`reportFullyDrawn`, the log
+line `EnsydoStart listPainted <ms> ms`) and writes the median to the run's summary; the goal is
+≤ 1 s on a phone. Screenshots and logcat are the run's `ensydo-native-smoke` artifact.

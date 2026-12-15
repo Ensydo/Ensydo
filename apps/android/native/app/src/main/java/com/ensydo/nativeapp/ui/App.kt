@@ -1,0 +1,462 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.UiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+
+/** What the screens that have no data in the native app yet say. */
+const val NOT_YET = "Not in the native app yet"
+
+/** The destinations of the nav bar. Only the Inbox has data so far; the others show [NOT_YET]. */
+enum class Place { Inbox, Today, Upcoming, Routines }
+
+enum class HeaderMenu { More }
+
+enum class SheetKind { SignIn }
+
+/**
+ * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
+ * sheet shows, where rows are (for the card's ride), and the one-shot row effects.
+ */
+@Stable
+class Chrome {
+    var barCard by mutableStateOf<BarCard?>(null)
+    var holdMenu by mutableStateOf(false)
+    var searchLifted by mutableStateOf(false)
+    var sheet by mutableStateOf<SheetKind?>(null)
+    var card by mutableStateOf<CardRequest?>(null)
+
+    /** The task whose row is hidden while its card is out (the card stands in for it). */
+    var cardTaskId by mutableStateOf<String?>(null)
+    var headerMenu by mutableStateOf<HeaderMenu?>(null)
+    var listDragging by mutableStateOf(false)
+
+    /** Each row's bounds in the root, written as rows are placed. */
+    val rowBounds = HashMap<String, Rect>()
+
+    /** A row to flash (task id, nonce): the card just closed into it. */
+    var flash by mutableStateOf<Pair<String, Long>?>(null)
+
+    /** A row to check off with its full animation (after its card closed). */
+    var checkOff by mutableStateOf<String?>(null)
+    val picks = PickRegistry()
+    var onPick: (String) -> Unit = {}
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun EnsydoApp(vm: AppViewModel) {
+    val state by vm.states.collectAsState()
+    val c = LocalColors.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .semantics { testTagsAsResourceId = true }
+            .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
+    ) {
+        // Starting: the empty chrome, until the keys say whether there is an account.
+        if (state.phase != Phase.Starting) Screens(vm, state)
+    }
+}
+
+@Composable
+private fun Screens(vm: AppViewModel, state: UiState) {
+    val c = LocalColors.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val ui = remember { Chrome() }
+    val cards = remember { BarCardState(scope) }
+    var place by remember { mutableStateOf(Place.Inbox) }
+    val ready = state.phase == Phase.Ready
+    val signedOut = state.phase == Phase.SignedOut
+
+    LaunchedEffect(ui.barCard) {
+        val k = ui.barCard
+        if (k != null) cards.open(k) else cards.close()
+    }
+    cards.onClosed = { ui.barCard = null }
+    LaunchedEffect(signedOut) {
+        if (signedOut) {
+            ui.barCard = null
+            ui.card = null
+            ui.sheet = SheetKind.SignIn
+        } else if (ui.sheet == SheetKind.SignIn) {
+            ui.sheet = null
+        }
+    }
+
+    fun openPlace(p: Place) {
+        ui.barCard = null
+        ui.headerMenu = null
+        place = p
+        // The Inbox is the personal space: the list the account's id names.
+        if (p == Place.Inbox) state.session?.userId?.let { if (state.spaceId != it) vm.open(it) }
+    }
+
+    fun openTask(task: TaskRow) {
+        ui.barCard = null
+        val rect = ui.rowBounds[task.id]
+        val onScreen = rect != null && state.tasks.any { it.id == task.id } && rect.top > 0f
+        ui.cardTaskId = if (onScreen) task.id else null
+        ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None)
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val px = density.density
+        val barBottom = Bar.bottom()
+        val plusCenter = Offset(
+            w - (Bar.edge.value + Bar.plus.value / 2f) * px,
+            h - (barBottom.value + Bar.height.value + Bar.plusLift.value + Bar.plus.value / 2f) * px,
+        )
+
+        fun newTask() {
+            ui.barCard = null
+            ui.cardTaskId = null
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter))
+        }
+
+        ui.onPick = { k ->
+            when {
+                k == "place:inbox" -> openPlace(Place.Inbox)
+                k == "add:list" -> {}
+            }
+        }
+
+        val listState = remember(place) { LazyListState() }
+        ListScreen(
+            state = state,
+            ui = ui,
+            place = place,
+            listState = listState,
+            onOpenTask = { openTask(it) },
+            onCheck = { t, done -> vm.setDone(t.id, done) },
+            onSignIn = { ui.sheet = SheetKind.SignIn },
+        )
+
+        if (ready) {
+            val barTarget = when {
+                ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
+                ui.listDragging -> 0.4f
+                else -> 1f
+            }
+            val barAlpha by animateFloatAsState(
+                barTarget,
+                if (ui.searchLifted) snap() else tween(if (ui.card != null) EnsydoTokens.duration.sink else EnsydoTokens.duration.quick, easing = LinearEasing),
+                label = "barAlpha",
+            )
+            val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
+            val current = when (ui.barCard) {
+                BarCard.Browse -> 4
+                BarCard.Search -> 2
+                null -> when (place) {
+                    Place.Inbox -> 0
+                    Place.Today, Place.Upcoming -> 1
+                    Place.Routines -> 3
+                }
+            }
+            if (barAlpha > 0f) {
+                BarLayer(
+                    ui = ui,
+                    cards = cards,
+                    current = current,
+                    barAlpha = barAlpha,
+                    barSink = barSink,
+                    onSlot = { i ->
+                        when (i) {
+                            0 -> openPlace(Place.Inbox)
+                            // Today again shows what comes after it.
+                            1 -> openPlace(if (place == Place.Today) Place.Upcoming else Place.Today)
+                            3 -> openPlace(Place.Routines)
+                        }
+                    },
+                    onSearchAgain = {
+                        ui.barCard = null
+                        ui.searchLifted = true
+                    },
+                    onNewTask = if (state.canAdd) { { newTask() } } else null,
+                    onHoldPick = { k ->
+                        // One kind of item: every add makes a task.
+                        if (k.startsWith("add:") && state.canAdd) newTask()
+                    },
+                    browse = {
+                        BrowseCard(
+                            state = state,
+                            ui = ui,
+                            cards = cards,
+                            place = place,
+                            onOpenInbox = { openPlace(Place.Inbox) },
+                        )
+                    },
+                    search = {
+                        SearchCard(
+                            ui = ui,
+                            onLift = {
+                                ui.barCard = null
+                                ui.searchLifted = true
+                            },
+                        )
+                    },
+                )
+            }
+            BackHandler(enabled = ui.barCard != null || ui.holdMenu) {
+                ui.barCard = null
+                ui.holdMenu = false
+            }
+        }
+
+        HeaderMenuLayer(ui, state, vm)
+
+        if (ui.searchLifted) {
+            FloatSearch(onClose = { ui.searchLifted = false })
+        }
+
+        ui.card?.let { req ->
+            key(req.nonce) {
+                TaskCardOverlay(
+                    req = req,
+                    rowRect = { id -> ui.rowBounds[id] },
+                    onSave = { title -> vm.addTask(title) },
+                    onDone = { flashId ->
+                        ui.card = null
+                        ui.cardTaskId = null
+                        if (flashId != null) ui.flash = flashId to System.nanoTime()
+                    },
+                    onCheckOff = { id ->
+                        scope.launch {
+                            delay(EnsydoTokens.duration.ride.toLong())
+                            ui.checkOff = id
+                        }
+                    },
+                    onUncheck = { id -> vm.setDone(id, false) },
+                )
+            }
+        }
+
+        EnsydoSheet(visible = ui.sheet == SheetKind.SignIn, onDismiss = { ui.sheet = null }) {
+            SignInBody(state) { server, email, password -> vm.signIn(server, email, password) }
+        }
+    }
+}
+
+/** The ⋮ card: pops from the header's right edge (200 ms, menu curve). */
+@Composable
+private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
+    val c = LocalColors.current
+    val g = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf<HeaderMenu?>(null) }
+    LaunchedEffect(ui.headerMenu) {
+        val m = ui.headerMenu
+        if (m != null) {
+            shown = m
+            g.animateTo(1f, tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
+        } else if (shown != null) {
+            g.animateTo(0f, tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
+            shown = null
+        }
+    }
+    if (shown == null) return
+    BackHandler(enabled = ui.headerMenu != null) { ui.headerMenu = null }
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().tap(role = null) { ui.headerMenu = null })
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = status + 52.dp, end = 12.dp)
+                .width(252.dp)
+                .graphicsLayer {
+                    val s = lerpF(0.9f, 1f, g.value)
+                    scaleX = s
+                    scaleY = s
+                    alpha = g.value
+                    transformOrigin = TransformOrigin(1f, 0f)
+                }
+                .drawShadowBehind(c, 18.dp)
+                .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))
+                .padding(6.dp),
+        ) {
+            MenuRow(
+                LucidePaths.RefreshCw,
+                "Sync now",
+                tag = "sync-now",
+                sub = if (state.syncStatus == "error") "Couldn't sync" else null,
+                subTag = "sync-status",
+            ) { vm.sync() }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: List<String>,
+    label: String,
+    tag: String,
+    sub: String? = null,
+    subTag: String? = null,
+    ink: Color? = null,
+    onClick: () -> Unit,
+) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 44.dp).testTag(tag),
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(icon, ink ?: c.foreground, 18.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Txt(label, Type.row, ink ?: c.foreground)
+                if (sub != null) {
+                    Txt(sub, Type.xs, c.mutedForeground, if (subTag != null) Modifier.testTag(subTag) else Modifier)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTitle(text: String) {
+    Txt(
+        text,
+        Type.sheetTitle,
+        LocalColors.current.foreground,
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
+        align = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun SheetField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    tag: String,
+    keyboard: KeyboardType = KeyboardType.Text,
+    ime: ImeAction = ImeAction.Next,
+    secret: Boolean = false,
+) {
+    val c = LocalColors.current
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+        Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = Type.input.copy(color = c.foreground),
+            cursorBrush = SolidColor(c.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime),
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(tag)
+                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+        )
+    }
+}
+
+@Composable
+private fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag(tag)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
+        shape = RoundedCornerShape(EnsydoTokens.radius.item),
+        fill = c.primary,
+        pressed = Ok.mix(Color.Black, c.primary, 0.12f),
+    ) {
+        Txt(text, Type.rowSemibold, c.onPrimary)
+    }
+}
+
+@Composable
+private fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, String) -> Unit) {
+    var server by remember { mutableStateOf("https://app.ensydo.com") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    SheetTitle("Sign in")
+    SheetField("Server", server, { server = it.trim() }, "signin-server", KeyboardType.Uri)
+    SheetField("Email", email, { email = it.trim() }, "signin-email", KeyboardType.Email)
+    SheetField("Password", password, { password = it }, "signin-password", KeyboardType.Password, ImeAction.Done, secret = true)
+    state.signInError?.let {
+        Txt("Couldn't sign in ($it)", Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
+    }
+    PrimaryButton(
+        if (state.signingIn) "Signing in…" else "Sign in",
+        "signin-submit",
+        enabled = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty(),
+    ) { onSubmit(server, email, password) }
+    Spacer(Modifier.height(8.dp))
+}
