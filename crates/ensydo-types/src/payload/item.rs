@@ -47,16 +47,32 @@ pub struct Repeat {
     /// Every this many (1–999).
     pub interval: u16,
     /// Weekly: the weekdays (0 = Sunday).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub days: Option<Vec<u8>>,
     /// Counts from the due date or the completion day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub from: Option<RepeatFrom>,
     /// The day of month to go back to (1–31).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub day: Option<u8>,
     /// Monthly: on the month's last day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub last: Option<True>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -67,13 +83,25 @@ pub struct Repeat {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepeatEnd {
     /// The last day an occurrence may fall on (ISO date).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub until: Option<String>,
     /// How many occurrences remain, the current one included.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub left: Option<u16>,
     /// Keeps the rule but ignores it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub paused: Option<bool>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -84,7 +112,11 @@ pub struct RepeatEnd {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChecklistFields {
     /// The line's text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub text: Option<String>,
     /// ISO timestamp when checked, or null.
     #[serde(
@@ -135,10 +167,19 @@ pub struct AttachmentFields {
     )]
     pub deleted_at: Option<Option<String>>,
     /// The file's text, for search.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub text: Option<String>,
     /// What was tried to get `text` (1 own text, 2 OCR too).
-    #[serde(default, rename = "textV", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "textV",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub text_v: Option<JsNumber>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -162,12 +203,20 @@ pub enum ItemKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ItemFields {
     /// Task or note.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub kind: Option<ItemKind>,
     /// The title.
     pub title: String,
     /// Markdown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub body: Option<String>,
     /// ISO timestamp; tasks only.
     #[serde(
@@ -202,7 +251,11 @@ pub struct ItemFields {
     )]
     pub due: Option<Option<Due>>,
     /// Reminders, as minutes relative to the start date.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub reminders: Option<Vec<i32>>,
     /// ISO timestamp of a snoozed reminder.
     #[serde(
@@ -228,7 +281,11 @@ pub struct ItemFields {
     )]
     pub repeat_end: Option<Option<RepeatEnd>>,
     /// 0 none, 1 low, 2 medium, 3 high.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub priority: Option<u8>,
     /// The section's record ID within the same list, or null.
     #[serde(
@@ -245,17 +302,26 @@ pub struct ItemFields {
     )]
     pub parent: Option<Option<String>>,
     /// Tag names without "#", in the order they were added.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub tags: Option<Vec<String>>,
     /// Shows the checklist below the description.
     #[serde(
         default,
         rename = "checklistMode",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub checklist_mode: Option<bool>,
     /// Checklist lines by ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub checklist: Option<Record<ChecklistEntry>>,
     /// When it was pinned, or null.
     #[serde(
@@ -283,11 +349,16 @@ pub struct ItemFields {
     #[serde(
         default,
         rename = "deadlineReminders",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub deadline_reminders: Option<Vec<i32>>,
     /// Put off to "Someday".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub someday: Option<bool>,
     /// How long it takes, in minutes; null shows the default length.
     #[serde(
@@ -297,10 +368,18 @@ pub struct ItemFields {
     )]
     pub duration: Option<Option<u32>>,
     /// "This Evening" in Today.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub evening: Option<bool>,
     /// Attached files by ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub attachments: Option<Record<AttachmentEntry>>,
     /// Who made it.
     #[serde(
@@ -327,13 +406,26 @@ pub struct ItemFields {
     )]
     pub completed_by: Option<Option<String>>,
     /// Closed as "Won't do" rather than done.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub cancelled: Option<bool>,
     /// How often a repeating task moved on to its next occurrence.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub occurrence: Option<u32>,
     /// The IDs it had before it was moved to another list, oldest first.
-    #[serde(default, rename = "formerIds", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "formerIds",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub former_ids: Option<Vec<String>>,
     /// Fields from newer clients.
     #[serde(flatten)]

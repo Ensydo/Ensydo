@@ -121,6 +121,22 @@ pub mod nullable {
     }
 }
 
+/// valibot's `v.optional(x)` (without `v.nullable`): a missing key is `None`, a `null` is refused,
+/// as TS's `parsePayload` refuses it. serde's plain `Option<T>` reads `null` as `None`, which
+/// would let a payload through that the web can't open. Use with `#[serde(default,
+/// deserialize_with = "crate::js::present::deserialize")]` (serde only calls it for a present
+/// key); keys that may be `null` are [`nullable`]'s.
+pub mod present {
+    use serde::{Deserialize, Deserializer};
+
+    /// A present key must hold a `T`; `null` is an error.
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<T>, D::Error> {
+        T::deserialize(d).map(Some)
+    }
+}
+
 /// A hybrid logical clock timestamp (`packages/core/src/hlc.ts`), as text. Reading one checks
 /// that it's well-formed, and inside [`crate::payload::parse_payload`] also that it isn't too far
 /// ahead of the time given there: schema.ts's `Hlc` (`isHlc`).

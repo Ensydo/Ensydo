@@ -26,6 +26,10 @@ pub struct KeyPayload {
     /// HLC of creation.
     pub t: Hlc,
     /// `"profile"` for a key a profile share brought.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub from: Option<KeyFrom>,
 }

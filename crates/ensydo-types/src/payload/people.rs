@@ -25,11 +25,16 @@ pub struct ContactFields {
     #[serde(
         default,
         rename = "kemPublicKey",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub kem_public_key: Option<String>,
     /// The key was verified.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub verified: Option<bool>,
     /// Their profile space.
     #[serde(
@@ -39,7 +44,12 @@ pub struct ContactFields {
     )]
     pub profile: Option<Option<String>>,
     /// The generation of identity keys `publicKey` is of.
-    #[serde(default, rename = "keyEpoch", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "keyEpoch",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub key_epoch: Option<u64>,
     /// The profile space whose key was stored apart from the list keys.
     #[serde(
@@ -89,14 +99,16 @@ pub struct ProfileFields {
     #[serde(
         default,
         rename = "nameFromOidc",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub name_from_oidc: Option<bool>,
     /// Avatar taken from single sign-on (removed).
     #[serde(
         default,
         rename = "avatarFromOidc",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub avatar_from_oidc: Option<bool>,
     /// SHA-256 of the provider's picture, or "removed".
@@ -188,7 +200,11 @@ pub struct InvitedFields {
     /// When it was invited (ISO).
     pub at: String,
     /// The invitation went out or was withdrawn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub done: Option<bool>,
     /// Fields from newer clients.
     #[serde(flatten)]
@@ -208,7 +224,11 @@ pub struct ExpectedFields {
     /// When the user accepted (ISO).
     pub at: String,
     /// Joined or declined.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub done: Option<bool>,
     /// Fields from newer clients.
     #[serde(flatten)]
@@ -245,13 +265,25 @@ pub struct ViewLinkFields {
     )]
     pub expires_at: Option<Option<String>>,
     /// Turned off or expired.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub off: Option<bool>,
     /// The list got a new key version after turning off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub rekeyed: Option<bool>,
     /// How the link shows the list.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub layout: Option<ViewLinkLayout>,
     /// Fields from newer clients.
     #[serde(flatten)]
@@ -267,17 +299,27 @@ pub struct MemberFields {
     #[serde(rename = "publicKey")]
     pub public_key: String,
     /// Taken out or gone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub removed: Option<bool>,
     /// The newest key version they hold.
     #[serde(
         default,
         rename = "keyVersion",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub key_version: Option<u64>,
     /// The generation of identity keys `publicKey` is of.
-    #[serde(default, rename = "keyEpoch", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "keyEpoch",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub key_epoch: Option<u64>,
     /// Fields from newer clients.
     #[serde(flatten)]
@@ -313,10 +355,18 @@ pub struct CommentFields {
     )]
     pub deleted_at: Option<Option<String>>,
     /// Files sent with the comment.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub attachments: Option<Record<AttachmentEntry>>,
     /// Written through an AI app.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub via: Option<String>,
     /// Fields from newer clients.
     #[serde(flatten)]

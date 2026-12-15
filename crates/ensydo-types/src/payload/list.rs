@@ -100,25 +100,53 @@ pub struct ListView {
     /// Sort direction.
     pub dir: SortDir,
     /// A list with lists inside: rows or sections.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub inner: Option<ViewInner>,
     /// A board's completed tasks.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub done: Option<ViewDone>,
     /// What a board's cards show below their title.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub card: Option<Vec<CardPart>>,
     /// A board's tasks as cards.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub cards: Option<bool>,
     /// A row's title is cut after this many lines; 0 = never.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub lines: Option<u8>,
     /// Rows show their description's start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub notes: Option<bool>,
     /// Today only: where its Overdue group goes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub overdue: Option<OverduePlace>,
     /// Keys from newer clients.
     #[serde(flatten)]
@@ -151,7 +179,11 @@ pub struct ListFields {
     /// The list's name.
     pub name: String,
     /// The default list.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub inbox: Option<bool>,
     /// Fractional index, for the order in the sidebar.
     pub order: String,
@@ -185,7 +217,11 @@ pub struct ListFields {
     )]
     pub icon: Option<Option<String>>,
     /// Tasks as a list or a board.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub layout: Option<ListLayout>,
     /// ISO timestamp; set when archived, null when not.
     #[serde(
@@ -203,7 +239,11 @@ pub struct ListFields {
     )]
     pub parent: Option<Option<String>>,
     /// `"area"` for an area.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub kind: Option<ListKind>,
     /// How the list shows its tasks.
     #[serde(
@@ -213,7 +253,11 @@ pub struct ListFields {
     )]
     pub view: Option<Option<ListView>>,
     /// The list's notes (Markdown).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
     pub description: Option<String>,
     /// The key its member and habit log record IDs are keyed with (base64), or null.
     #[serde(
@@ -227,7 +271,8 @@ pub struct ListFields {
     #[serde(
         default,
         rename = "forRoutine",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
     )]
     pub for_routine: Option<bool>,
     /// Fields from newer clients.
