@@ -48,25 +48,25 @@ describe('settings sections', () => {
     for (const id of SETTINGS_SECTION_IDS) expect(settingsSection(id)?.id).toBe(id);
   });
 
-  it('local mode: syncing starts there; calendars and agents listed, they lead to it', () => {
+  it('local mode: syncing starts from the profile card, not a row; calendars and agents listed, they lead to it', () => {
     expect(listed({ local: true })).toEqual({
-      app: ['general', 'appearance', 'notifications', 'ai'],
-      data: ['calendars', 'templates', 'tags', 'data', 'import'],
-      account: ['sync', 'privacy', 'agents'],
+      app: ['appearance', 'notifications', 'general', 'ai'],
+      data: ['templates', 'tags', 'data', 'import'],
+      connections: ['calendars', 'agents'],
+      account: ['privacy'],
       admin: [],
-      more: ['yourfeedback', 'help', 'about'],
+      help: ['yourfeedback', 'help', 'about'],
     });
   });
 
   it('an account: groups (billing or not), privacy & security and agents, the plan only on a server with billing', () => {
     const me = { id: 'u', email: 'a@b.c' };
-    expect(listed(me).account).toEqual(['groups', 'privacy', 'agents']);
-    expect(listed(me).data).toContain('calendars');
+    expect(listed(me).account).toEqual(['groups', 'privacy']);
+    expect(listed(me).connections).toEqual(['calendars', 'agents']);
     expect(listed({ ...me, plan: {} } as Partial<AppMe>).account).toEqual([
       'plan',
       'groups',
       'privacy',
-      'agents',
     ]);
   });
 
@@ -80,19 +80,19 @@ describe('settings sections', () => {
       'people',
       'feedback',
     ]);
-    expect(listed(me).more).toEqual(['yourfeedback', 'help', 'about']);
-    expect(listed(me, true).more).toEqual(['yourfeedback', 'help', 'about', 'dev']);
+    expect(listed(me).help).toEqual(['yourfeedback', 'help', 'about']);
+    expect(listed(me, true).help).toEqual(['yourfeedback', 'help', 'about', 'dev']);
   });
 
   it('lists Support Ensydo where the server takes support, not in the Play build or local mode', () => {
     const me = { id: 'u1', email: 'a@b.c' };
     billing.donate = { url: 'https://example.test/support' };
     try {
-      expect(listed(me).more).toEqual(['yourfeedback', 'help', 'support', 'about']);
+      expect(listed(me).help).toEqual(['yourfeedback', 'help', 'support', 'about']);
       billing.sells = false;
-      expect(listed(me).more).not.toContain('support');
+      expect(listed(me).help).not.toContain('support');
       billing.sells = true;
-      expect(listed({ local: true } as Partial<AppMe>).more).not.toContain('support');
+      expect(listed({ local: true } as Partial<AppMe>).help).not.toContain('support');
     } finally {
       billing.donate = null;
       billing.sells = true;
@@ -105,7 +105,8 @@ describe('settings sections', () => {
     expect(parseSettingsSection('backup')).toBe('data');
     expect(parseSettingsSection('security')).toBe('privacy');
     expect(parseSettingsSection('devices')).toBe('privacy');
-    expect(parseSettingsSection('apps')).toBe('general');
+    expect(parseSettingsSection('apps')).toBe('about');
+    expect(parseSettingsSection('gestures')).toBe('appearance');
     expect(parseSettingsSection('')).toBeNull();
     expect(parseSettingsSection('nope')).toBeNull();
   });

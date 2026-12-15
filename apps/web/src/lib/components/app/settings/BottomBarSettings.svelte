@@ -39,7 +39,7 @@
 <SettingsGroup
   title={m.settings_bottom_bar()}
   desc={m.settings_bottom_bar_desc()}
-  note={m.settings_this_device()}
+  scope="device"
   testid="settings-bottom-bar"
 >
   {#each slots as i (i)}
