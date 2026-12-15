@@ -81,13 +81,14 @@ export const NATIVE_SEES = [
 
 /**
  * What the native Android theme's check (ci.yml `tokens`) sees: the web CSS and the file that
- * lists it, the tint table that makes tints.css, the generator and its output, and the
+ * lists it, the tint table that makes tints.css, the motion tokens, the generator and its output, and the
  * dependencies (Tailwind's and Playwright's versions). A change to CI itself runs it too (`own`).
  */
 export const TOKENS_SEE = [
   /^apps\/web\/src\/routes\/[^/]+\.css$/,
   /^apps\/web\/src\/routes\/\+layout\.svelte$/,
   /^apps\/web\/src\/lib\/tints\.ts$/,
+  /^apps\/web\/src\/lib\/motion\/tokens\.ts$/,
   /^apps\/android\/native\/tokens\//,
   /^apps\/android\/native\/app\/src\/main\/java\/com\/ensydo\/nativeapp\/ui\/tokens\//,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
@@ -289,7 +290,9 @@ function pushPlan(): Plan {
     rustE2e: false,
     fullRustE2e: false,
     tokens: false,
-    why: [`e2e, screenshots, motion, android, native app, shim, tokens, e2e on Rust: skipped (${why})`],
+    why: [
+      `e2e, screenshots, motion, android, native app, shim, tokens, e2e on Rust: skipped (${why})`,
+    ],
   };
 }
 

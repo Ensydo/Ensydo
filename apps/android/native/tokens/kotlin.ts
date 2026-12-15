@@ -64,7 +64,24 @@ export interface TintTone {
 }
 export const TINT_FIELDS = ['fill', 'ink', 'chip', 'solid', 'on', 'onText', 'onSolid'] as const;
 
+export interface ShadowLayer {
+  x: number;
+  y: number;
+  blur: number;
+  spread: number;
+  /** 0xAARRGGBB */
+  color: number;
+}
+
 export interface Model {
+  /** `float` → its layers, per theme (layout.css "Shadows") */
+  shadows: { light: Record<string, ShadowLayer[]>; dark: Record<string, ShadowLayer[]> };
+  /** The phone list's veil: how much the page darkens (per theme) and how much of the rows shows */
+  veil: { darkenLight: number; darkenDark: number; rows: number };
+  /** lib/motion/tokens.ts: MOTION, DONE_MS (as `done-wash`…) and UNFOLD_MS, in ms */
+  motionDurations: Record<string, number>;
+  /** lib/motion/tokens.ts EASE: `out` → its four numbers */
+  motionEasings: Record<string, [number, number, number, number]>;
   /** CSS name (`muted-foreground`) → 0xAARRGGBB, in the CSS's order */
   colorNames: string[];
   light: Record<string, number>;
@@ -97,13 +114,13 @@ export const SCRIPT = 'apps/android/native/tokens/generate.ts';
 const NOTES = [
   'Resolved in headless Chromium from the CSS Tailwind compiles from routes/layout.css (which imports',
   'tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,',
-  'for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse">',
+  'for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>',
   '(the controls also with data-pointer="touch"), light as it is and dark with class="dark". No',
   'data-islands, data-glass, data-density, data-text, data-light-bg or data-dark-bg, so no other',
   'accent, page colour, density or text size. Colours are final sRGB with alpha (oklch, color-mix and',
   'var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for',
   'every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).',
-  'Left out because they mean nothing in Kotlin: z-index layers, shadows, recipes (@utility), the',
+  'Left out because they mean nothing in Kotlin: z-index layers, the drop-shadow filters, recipes (@utility), the',
   'attribute-scoped tokens (islands, glass, text size, density), the font family, and the lengths that',
   'are not part of the type scale, corners, controls and spacing.',
 ];
@@ -131,6 +148,7 @@ export function render(m: Model): string {
   w('import androidx.compose.animation.core.CubicBezierEasing');
   w('import androidx.compose.ui.graphics.Color');
   w('import androidx.compose.ui.text.font.FontWeight');
+  w('import androidx.compose.ui.unit.Dp');
   w('import androidx.compose.ui.unit.dp');
   w('import androidx.compose.ui.unit.sp');
   w();
@@ -228,6 +246,52 @@ export function render(m: Model): string {
   w('object Easings {');
   for (const [n, v] of sorted(m.easings))
     w(`  val ${camel(n)} = CubicBezierEasing(${v.map((x) => `${num(x)}f`).join(', ')})`);
+  w('}');
+  w();
+  w(
+    "/** lib/motion/tokens.ts (MOTION, DONE_MS, UNFOLD_MS), the web's own source of the durations. Milliseconds. */",
+  );
+  w('object MotionDurations {');
+  for (const [n, v] of sorted(m.motionDurations)) w(`  const val ${camel(n)} = ${v}`);
+  w('}');
+  w();
+  w('/** lib/motion/tokens.ts EASE. */');
+  w('object MotionEasings {');
+  for (const [n, v] of sorted(m.motionEasings))
+    w(`  val ${camel(n)} = CubicBezierEasing(${v.map((x) => `${num(x)}f`).join(', ')})`);
+  w('}');
+  w();
+
+  w(section('Shadows (layout.css "Shadows"), the box-shadow layers'));
+  w();
+  w('data class ShadowToken(val x: Dp, val y: Dp, val blur: Dp, val spread: Dp, val color: Color)');
+  w();
+  for (const [obj, by] of [
+    ['LightShadows', m.shadows.light],
+    ['DarkShadows', m.shadows.dark],
+  ] as const) {
+    w(`object ${obj} {`);
+    for (const [n, layers] of sorted(by)) {
+      layers.forEach((l, i) =>
+        w(
+          `  val ${camel(n)}${i + 1} = ShadowToken(${num(l.x)}.dp, ${num(l.y)}.dp, ${num(l.blur)}.dp, ${num(l.spread)}.dp, ${colorLiteral(l.color)})`,
+        ),
+      );
+      w(`  val ${camel(n)} = listOf(${layers.map((_, i) => `${camel(n)}${i + 1}`).join(', ')})`);
+    }
+    w('}');
+    w();
+  }
+
+  w(section("The phone list's veil (layout.css .row-veil)"));
+  w();
+  w(
+    '/** Black over the list: the page darkened by `darken` at `1 - rows` (what shows of the rows). */',
+  );
+  w('object Veil {');
+  w(`  const val darkenLight = ${num(m.veil.darkenLight)}f`);
+  w(`  const val darkenDark = ${num(m.veil.darkenDark)}f`);
+  w(`  const val rows = ${num(m.veil.rows)}f`);
   w('}');
   return out.join('\n') + '\n';
 }
