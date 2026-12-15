@@ -7,6 +7,7 @@
 #   crates/dev/full-rust-stack.sh up        # a fresh database, Mailpit and the servers
 #   crates/dev/full-rust-stack.sh e2e [playwright args…]   # the suite (or some) against them
 #   crates/dev/full-rust-stack.sh restart   # the servers again, on the same database
+#   crates/dev/full-rust-stack.sh servers down|up   # the servers away, then back (an outage)
 #   crates/dev/full-rust-stack.sh down
 # Needs Postgres (ADMIN_DATABASE_URL: a superuser's URL; default dev/db.sh's) and `mailpit` on the
 # PATH (or MAILPIT=<its binary>). Logs in $TMPDIR/ensydo-full-rust/.
@@ -76,6 +77,7 @@ case "${1:-}" in
       node apps/server/src/precompress.ts apps/web/build)
     ;;
   up)
+    command -v "$mailpit" >/dev/null || { echo "no mailpit: put it on PATH or set MAILPIT" >&2; exit 1; }
     stop app billing invite mailpit
     mkdir -p "$logs"
     psql -q "$admin" -c 'drop database if exists ensydo_full_rust with (force)' \
@@ -89,6 +91,14 @@ case "${1:-}" in
     stop app billing invite
     servers
     echo restarted
+    ;;
+  # The servers away and back, the database and mail kept (sync-scenarios.spec.ts E2E_OUTAGE_CMD).
+  servers)
+    case "${2:-}" in
+      down) stop app billing invite ;;
+      up) servers ;;
+      *) echo "servers down|up" >&2 && exit 2 ;;
+    esac
     ;;
   e2e)
     shift
