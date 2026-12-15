@@ -1,10 +1,9 @@
 //! Mail: `mail.ts` and `mail-html.ts` (the SMTP sender and the templates the ported routes send).
 //!
-//! [`MailSender`] is `smtpSender` on lettre. It speaks plain SMTP only (`SMTP_SECURITY=off`):
-//! the server's TLS (rustls with the `ring` provider) comes in a later change, and until then a
-//! config that asks for TLS is refused when the sender is made, so the server doesn't start
-//! instead of sending in plain text. The HTML is [`html::mail_html`], the sign-up route's two
-//! emails are in [`templates`].
+//! [`MailSender`] is `smtpSender` on lettre, with TLS on rustls (`ring`, the system's CA
+//! certificates): `SMTP_SECURITY=tls` (TLS from the start), `starttls` (STARTTLS required) or
+//! `off`, and `SMTP_URL` as nodemailer reads it ([`smtp_plan`]). The HTML is
+//! [`html::mail_html`], the sign-up route's two emails are in [`templates`].
 
 pub mod html;
 pub mod sharing;
@@ -17,6 +16,7 @@ use std::time::Duration;
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use url::Url;
 
@@ -108,8 +108,6 @@ fn mailbox(what: &str, address: &str) -> Result<Mailbox, MailError> {
         .map_err(|e| MailError::Config(format!("{what} is not an email address: {address} ({e})")))
 }
 
-const NEEDS_TLS: &str = "this server sends mail without TLS only for now: set SMTP_SECURITY=off";
-
 fn hex_digit(b: u8) -> Option<u8> {
     u8::try_from(char::from(b).to_digit(16)?).ok()
 }
@@ -136,9 +134,166 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The transport for the settings: `smtpSender`'s `nodemailer.createTransport`.
-fn transport(options: &MailTransport) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailError> {
-    let (host, port, credentials) = match options {
+/// How the SMTP connection is secured: nodemailer's `secure`, `requireTLS` and `ignoreTLS`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmtpSecurity {
+    /// TLS from the first byte (`secure`, `SMTP_SECURITY=tls`, `smtps://`, port 465).
+    Implicit,
+    /// STARTTLS, and no mail without it (`requireTLS`, `SMTP_SECURITY=starttls`).
+    StartTls,
+    /// STARTTLS when the server offers it (nodemailer's default for an `smtp://` URL).
+    Opportunistic,
+    /// Never TLS (`ignoreTLS`, `SMTP_SECURITY=off`).
+    Plain,
+}
+
+/// What `nodemailer.createTransport` makes of the settings: where it connects and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmtpPlan {
+    /// The server.
+    pub host: String,
+    /// Its port: 465 for implicit TLS, 587 otherwise, unless given.
+    pub port: u16,
+    /// TLS or not.
+    pub security: SmtpSecurity,
+    /// `tls.rejectUnauthorized=false` in `SMTP_URL`: any certificate.
+    pub accept_invalid_certs: bool,
+    /// The login.
+    pub auth: Option<MailAuth>,
+}
+
+/// A URL query value as nodemailer's `parseConnectionUrl` keeps it (a number, a boolean or the
+/// string).
+#[derive(Debug, Clone, PartialEq)]
+enum QueryValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+impl QueryValue {
+    fn of(raw: &str) -> Self {
+        let number = crate::config::js::number(raw);
+        if !number.is_nan() {
+            return Self::Number(number);
+        }
+        match raw {
+            "true" => Self::Bool(true),
+            "false" => Self::Bool(false),
+            _ => Self::Text(raw.to_owned()),
+        }
+    }
+
+    /// JavaScript's truthiness.
+    fn truthy(&self) -> bool {
+        match self {
+            Self::Bool(b) => *b,
+            Self::Number(n) => *n != 0.0 && !n.is_nan(),
+            Self::Text(s) => !s.is_empty(),
+        }
+    }
+}
+
+/// nodemailer's `SMTPConnection`: the port (465 when secure, else 587, unless set; an unset
+/// `secure` on 465 is secure) and whether it uses TLS (`requireTLS` beats `ignoreTLS`).
+fn security_of(
+    secure: Option<bool>,
+    port: Option<u16>,
+    require_tls: bool,
+    ignore_tls: bool,
+) -> (u16, SmtpSecurity) {
+    let mut implicit = secure.unwrap_or(false);
+    let port = port
+        .filter(|p| *p != 0)
+        .unwrap_or(if implicit { 465 } else { 587 });
+    if secure.is_none() && port == 465 {
+        implicit = true;
+    }
+    let security = if implicit {
+        SmtpSecurity::Implicit
+    } else if require_tls {
+        SmtpSecurity::StartTls
+    } else if ignore_tls {
+        SmtpSecurity::Plain
+    } else {
+        SmtpSecurity::Opportunistic
+    };
+    (port, security)
+}
+
+/// A port nodemailer would take (`Number(x)`, a whole number that fits).
+fn port_of(value: &QueryValue) -> Option<u16> {
+    match value {
+        QueryValue::Number(n) if n.fract() == 0.0 && (1.0..=65535.0).contains(n) => {
+            Some(crate::config::js::to_u16(*n))
+        }
+        _ => None,
+    }
+}
+
+/// `SMTP_URL` as nodemailer's `parseConnectionUrl` reads it: `smtp://` (STARTTLS when offered)
+/// or `smtps://` (TLS from the start), the login, and the query's options; the scheme's
+/// `secure` beats the query's, and of a repeated option the first counts.
+fn url_plan(raw: &str) -> Result<SmtpPlan, MailError> {
+    let url =
+        Url::parse(raw).map_err(|e| MailError::Config(format!("SMTP_URL is not a URL: {e}")))?;
+    let secure = match url.scheme() {
+        "smtp" => Some(false),
+        "smtps" => Some(true),
+        other => {
+            return Err(MailError::Config(format!(
+                "SMTP_URL must be smtp:// or smtps://, not {other}://"
+            )));
+        }
+    };
+    let mut options: Vec<(String, QueryValue)> = Vec::new();
+    let mut tls_options: Vec<(String, QueryValue)> = Vec::new();
+    for (key, value) in url.query_pairs() {
+        let (list, key) = match key.strip_prefix("tls.") {
+            Some(rest) => (&mut tls_options, rest.to_owned()),
+            None if key.contains('.') => continue,
+            None => (&mut options, key.into_owned()),
+        };
+        if !list.iter().any(|(k, _)| *k == key) {
+            list.push((key, QueryValue::of(&value)));
+        }
+    }
+    let option = |name: &str| options.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+    let host = match url.host_str().filter(|h| !h.is_empty()) {
+        Some(h) => h.trim_start_matches('[').trim_end_matches(']').to_owned(),
+        None => match option("host") {
+            Some(QueryValue::Text(h)) => h.clone(),
+            _ => "localhost".to_owned(),
+        },
+    };
+    let port = url.port().or_else(|| option("port").and_then(port_of));
+    let flag = |name: &str| option(name).is_some_and(QueryValue::truthy);
+    let (port, security) = security_of(secure, port, flag("requireTLS"), flag("ignoreTLS"));
+    let accept_invalid_certs = tls_options
+        .iter()
+        .any(|(k, v)| k == "rejectUnauthorized" && *v == QueryValue::Bool(false));
+    let auth =
+        (!url.username().is_empty() || url.password().is_some_and(|p| !p.is_empty())).then(|| {
+            MailAuth {
+                user: percent_decode(url.username()),
+                pass: percent_decode(url.password().unwrap_or("")),
+            }
+        });
+    Ok(SmtpPlan {
+        host,
+        port,
+        security,
+        accept_invalid_certs,
+        auth,
+    })
+}
+
+/// Where and how `smtpSender`'s `nodemailer.createTransport` would send.
+///
+/// # Errors
+/// [`MailError::Config`] for an `SMTP_URL` that isn't an `smtp://` or `smtps://` URL.
+pub fn smtp_plan(options: &MailTransport) -> Result<SmtpPlan, MailError> {
+    match options {
         MailTransport::Smtp {
             host,
             port,
@@ -147,38 +302,41 @@ fn transport(options: &MailTransport) -> Result<AsyncSmtpTransport<Tokio1Executo
             ignore_tls,
             auth,
         } => {
-            if *secure || *require_tls || !*ignore_tls {
-                return Err(MailError::Config(NEEDS_TLS.into()));
-            }
-            (host.clone(), *port, auth.clone())
+            let (port, security) =
+                security_of(Some(*secure), Some(*port), *require_tls, *ignore_tls);
+            Ok(SmtpPlan {
+                host: host.clone(),
+                port,
+                security,
+                accept_invalid_certs: false,
+                auth: auth.clone(),
+            })
         }
-        MailTransport::Url(raw) => {
-            // nodemailer's URL: `smtp://user:pass@host:port/?ignoreTLS=true`; without that
-            // option it would start TLS when the server offers it, which isn't served yet.
-            let url = Url::parse(raw)
-                .map_err(|e| MailError::Config(format!("SMTP_URL is not a URL: {e}")))?;
-            let ignore_tls = url
-                .query_pairs()
-                .any(|(k, v)| k == "ignoreTLS" && v == "true");
-            if url.scheme() != "smtp" || !ignore_tls {
-                return Err(MailError::Config(format!(
-                    "SMTP_URL: {NEEDS_TLS} (smtp://…?ignoreTLS=true)"
-                )));
-            }
-            let Some(host) = url.host_str() else {
-                return Err(MailError::Config("SMTP_URL has no host".into()));
-            };
-            let auth = (!url.username().is_empty()).then(|| MailAuth {
-                user: percent_decode(url.username()),
-                pass: percent_decode(url.password().unwrap_or("")),
-            });
-            (host.to_string(), url.port().unwrap_or(25), auth)
-        }
+        MailTransport::Url(raw) => url_plan(raw),
+    }
+}
+
+/// The transport for the settings: `smtpSender`'s `nodemailer.createTransport`. TLS is rustls
+/// with the system's CA certificates; the host name is checked (Node's defaults).
+fn transport(options: &MailTransport) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailError> {
+    let plan = smtp_plan(options)?;
+    let parameters = || {
+        TlsParameters::builder(plan.host.clone())
+            .dangerous_accept_invalid_certs(plan.accept_invalid_certs)
+            .build_rustls()
+            .map_err(|e| MailError::Config(format!("SMTP TLS: {e}")))
     };
-    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
-        .port(port)
+    let tls = match plan.security {
+        SmtpSecurity::Implicit => Tls::Wrapper(parameters()?),
+        SmtpSecurity::StartTls => Tls::Required(parameters()?),
+        SmtpSecurity::Opportunistic => Tls::Opportunistic(parameters()?),
+        SmtpSecurity::Plain => Tls::None,
+    };
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(plan.host.clone())
+        .port(plan.port)
+        .tls(tls)
         .timeout(Some(SMTP_TIMEOUT));
-    if let Some(auth) = credentials {
+    if let Some(auth) = plan.auth {
         builder = builder.credentials(Credentials::new(auth.user, auth.pass));
     }
     Ok(builder.build())
@@ -188,8 +346,8 @@ impl MailSender {
     /// Through the instance's SMTP server (see `MailConfig`): `smtpSender`.
     ///
     /// # Errors
-    /// [`MailError::Config`] for a config that asks for TLS (not served yet), or whose `from`
-    /// or `reply_to` isn't an address.
+    /// [`MailError::Config`] for an `SMTP_URL` that isn't `smtp://` or `smtps://`, or a `from`
+    /// or `reply_to` that isn't an address.
     pub fn smtp(config: &MailConfig) -> Result<Self, MailError> {
         Ok(Self {
             backend: Backend::Smtp(transport(&config.transport)?),
@@ -529,30 +687,126 @@ mod tests {
         ));
     }
 
+    fn smtp(port: u16, secure: bool, require_tls: bool, ignore_tls: bool) -> MailTransport {
+        MailTransport::Smtp {
+            host: "smtp.example.test".into(),
+            port,
+            secure,
+            require_tls,
+            ignore_tls,
+            auth: None,
+        }
+    }
+
+    fn plan_of(url: &str) -> SmtpPlan {
+        smtp_plan(&MailTransport::Url(url.into())).unwrap()
+    }
+
     #[test]
-    fn a_config_that_asks_for_tls_is_refused() {
+    fn smtp_security_picks_the_transport() {
+        // SMTP_SECURITY=tls, starttls, off (config.rs sets exactly one).
+        for (transport, security) in [
+            (smtp(465, true, false, false), SmtpSecurity::Implicit),
+            (smtp(587, false, true, false), SmtpSecurity::StartTls),
+            (smtp(25, false, false, true), SmtpSecurity::Plain),
+            // Neither: nodemailer upgrades when the server offers STARTTLS.
+            (smtp(2525, false, false, false), SmtpSecurity::Opportunistic),
+            // requireTLS beats ignoreTLS (SMTPConnection).
+            (smtp(587, false, true, true), SmtpSecurity::StartTls),
+            // secure set to false: port 465 stays STARTTLS.
+            (smtp(465, false, true, false), SmtpSecurity::StartTls),
+        ] {
+            let plan = smtp_plan(&transport).unwrap();
+            assert_eq!(plan.security, security, "{transport:?}");
+            assert!(!plan.accept_invalid_certs);
+            assert_eq!(plan.host, "smtp.example.test");
+        }
+        assert_eq!(
+            smtp_plan(&smtp(2525, true, false, false)).unwrap().port,
+            2525
+        );
         for (secure, require_tls, ignore_tls) in [
             (true, false, false),
             (false, true, false),
-            (false, false, false),
+            (false, false, true),
         ] {
-            let config = smtp_config(MailTransport::Smtp {
-                host: "smtp.example.test".into(),
-                port: 587,
-                secure,
-                require_tls,
-                ignore_tls,
-                auth: None,
-            });
-            assert!(matches!(
-                MailSender::smtp(&config),
-                Err(MailError::Config(_))
-            ));
+            let config = smtp_config(smtp(587, secure, require_tls, ignore_tls));
+            assert!(MailSender::smtp(&config).is_ok());
         }
-        for url in [
-            "smtps://u:p@smtp.example.test",
-            "smtp://smtp.example.test:587",
-        ] {
+    }
+
+    #[test]
+    fn smtp_url_reads_as_nodemailer_does() {
+        let plan = plan_of("smtps://us%40er:p%2Fw@mail.example.test");
+        assert_eq!(
+            plan,
+            SmtpPlan {
+                host: "mail.example.test".into(),
+                port: 465,
+                security: SmtpSecurity::Implicit,
+                accept_invalid_certs: false,
+                auth: Some(MailAuth {
+                    user: "us@er".into(),
+                    pass: "p/w".into(),
+                }),
+            }
+        );
+        let plan = plan_of("smtp://mail.example.test");
+        assert_eq!(
+            (plan.port, plan.security, plan.auth),
+            (587, SmtpSecurity::Opportunistic, None)
+        );
+        assert_eq!(
+            plan_of("smtp://mail.example.test:587?requireTLS=true").security,
+            SmtpSecurity::StartTls
+        );
+        assert_eq!(
+            plan_of("smtp://localhost:1025/?ignoreTLS=true").security,
+            SmtpSecurity::Plain
+        );
+        // requireTLS beats ignoreTLS; JS truthiness of the values; the first of a repeated one.
+        assert_eq!(
+            plan_of("smtp://h?ignoreTLS=true&requireTLS=1").security,
+            SmtpSecurity::StartTls
+        );
+        assert_eq!(
+            plan_of("smtp://h?ignoreTLS=0").security,
+            SmtpSecurity::Opportunistic
+        );
+        assert_eq!(
+            plan_of("smtp://h?ignoreTLS=false&ignoreTLS=true").security,
+            SmtpSecurity::Opportunistic
+        );
+        // smtp:// sets secure, so the query's doesn't count; 465 stays STARTTLS when offered.
+        let plan = plan_of("smtp://h:465?secure=true");
+        assert_eq!(
+            (plan.port, plan.security),
+            (465, SmtpSecurity::Opportunistic)
+        );
+        // smtps:// on another port is TLS from the start.
+        let plan = plan_of("smtps://h:2465");
+        assert_eq!((plan.port, plan.security), (2465, SmtpSecurity::Implicit));
+        // A port in the query when the URL has none.
+        assert_eq!(plan_of("smtp://h?port=2525").port, 2525);
+        assert_eq!(plan_of("smtp://h:26?port=2525").port, 26);
+        // tls.rejectUnauthorized=false: any certificate (only the boolean false).
+        assert!(plan_of("smtps://h?tls.rejectUnauthorized=false").accept_invalid_certs);
+        assert!(!plan_of("smtps://h?tls.rejectUnauthorized=0").accept_invalid_certs);
+        // Nested options other than tls.* are ignored.
+        assert_eq!(plan_of("smtp://h?auth.user=x").auth, None);
+        // IPv6 hosts without brackets, as url.parse's hostname.
+        assert_eq!(plan_of("smtp://[::1]:25").host, "::1");
+        assert!(
+            MailSender::smtp(&smtp_config(MailTransport::Url(
+                "smtps://u:p@smtp.example.test".into()
+            )))
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn other_url_schemes_are_refused() {
+        for url in ["direct://h", "https://h", "not a url"] {
             let config = smtp_config(MailTransport::Url(url.into()));
             assert!(
                 matches!(MailSender::smtp(&config), Err(MailError::Config(_))),

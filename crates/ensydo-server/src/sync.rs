@@ -19,6 +19,7 @@ use tokio_postgres::GenericClient;
 use tokio_postgres::types::ToSql;
 use uuid::Uuid;
 
+use crate::data_key::DataKey;
 use crate::error::ApiError;
 
 /// quotas.ts `DEFAULT_LIMITS`, the parts sync uses (`config.limits` is only set by TS's tests).
@@ -433,6 +434,150 @@ pub async fn sync_epoch(db: &impl GenericClient) -> Result<String, ApiError> {
     Err(ApiError::Internal("no sync epoch".into()))
 }
 
+/// `renewSyncEpoch`: a new sync epoch (the admin CLI's `new-epoch`, after restoring a dump that
+/// kept `sync_epoch`): every device pulls everything again and pushes what the database lacks.
+///
+/// # Errors
+/// The database fails.
+pub async fn renew_sync_epoch(db: &impl GenericClient) -> Result<String, ApiError> {
+    let row = db
+        .query_one(
+            "insert into sync_epoch (epoch) values (gen_random_uuid())
+             on conflict (one) do update set epoch = excluded.epoch, created_at = now()
+             returning epoch",
+            &[],
+        )
+        .await?;
+    Ok(row.try_get::<_, Uuid>("epoch")?.to_string())
+}
+
+/// Records still under unkeyed derived IDs, per space kind: `legacyIds` (the admin CLI's
+/// `legacy-ids`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LegacyIds {
+    /// The spaces' kind (`personal`, `list`, …).
+    pub kind: String,
+    /// Records with contents.
+    pub live: i32,
+    /// Tombstones.
+    pub tombstones: i32,
+    /// In how many spaces.
+    pub spaces: i32,
+}
+
+/// `legacyIds`: records under the first generation's unkeyed derived IDs (version digit 8,
+/// variant 8, 9, a or b) in spaces that aren't deleted, per space kind; only in `only` when given.
+///
+/// # Errors
+/// The database fails.
+pub async fn legacy_ids(
+    db: &impl GenericClient,
+    only: Option<&[Uuid]>,
+) -> Result<Vec<LegacyIds>, ApiError> {
+    let rows = db
+        .query(
+            "select s.kind, count(*) filter (where r.ciphertext is not null)::int as live,
+               count(*) filter (where r.ciphertext is null)::int as tombstones,
+               count(distinct r.space_id)::int as spaces
+             from records r join spaces s on s.id = r.space_id and s.deleted_at is null
+             where substr(r.id::text, 15, 1) = '8' and substr(r.id::text, 20, 1) in ('8', '9', 'a', 'b')
+               and ($1::uuid[] is null or s.id = any($1))
+             group by 1 order by 1",
+            &[&only],
+        )
+        .await?;
+    rows.iter()
+        .map(|r| {
+            Ok(LegacyIds {
+                kind: r.try_get("kind")?,
+                live: r.try_get("live")?,
+                tombstones: r.try_get("tombstones")?,
+                spaces: r.try_get("spaces")?,
+            })
+        })
+        .collect()
+}
+
+/// Records per format and space owner: `recordFormats`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordFormat {
+    /// The space owner's address; `None` for spaces without an owner (or an owner without one).
+    pub email: Option<String>,
+    /// The first byte of the ciphertext.
+    pub format: i32,
+    /// How many records.
+    pub records: i32,
+}
+
+/// `recordFormats`: records per format (the first byte of their ciphertext) and space owner, for
+/// the admin (`formats`). Sorted here, the addresses being sealed in the database: by address,
+/// those without one last, then by format.
+///
+/// # Errors
+/// The database fails, or an address doesn't open with `key`.
+pub async fn record_formats(
+    db: &impl GenericClient,
+    key: &DataKey,
+) -> Result<Vec<RecordFormat>, ApiError> {
+    let rows = db
+        .query(
+            "select (array_agg(u.email_enc))[1] as email_enc, get_byte(r.ciphertext, 0) as format,
+               count(*)::int as records
+             from records r
+             join spaces s on s.id = r.space_id and s.deleted_at is null
+             left join space_members m on m.space_id = s.id and m.role = 'owner'
+             left join users u on u.id = m.user_id
+             where r.ciphertext is not null
+             group by u.id, 2",
+            &[],
+        )
+        .await?;
+    let mut out = rows
+        .iter()
+        .map(|r| {
+            let sealed: Option<Vec<u8>> = r.try_get("email_enc")?;
+            Ok(RecordFormat {
+                email: sealed.map(|s| key.open_email(&s)).transpose()?,
+                format: r.try_get("format")?,
+                records: r.try_get("records")?,
+            })
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    out.sort_by(|a, b| {
+        a.email
+            .is_none()
+            .cmp(&b.email.is_none())
+            .then_with(|| {
+                locale_compare(
+                    a.email.as_deref().unwrap_or(""),
+                    b.email.as_deref().unwrap_or(""),
+                )
+            })
+            .then_with(|| a.format.cmp(&b.format))
+    });
+    Ok(out)
+}
+
+/// Close to `String.prototype.localeCompare` (ICU's root collation) for addresses: spaces and
+/// punctuation before digits before letters, letters case-insensitively first; the code points
+/// break ties. (No ICU here: other scripts sort by code point within the letters.)
+fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    fn weight(c: char) -> (u8, String) {
+        let class = if c.is_alphabetic() {
+            2
+        } else if c.is_numeric() {
+            1
+        } else {
+            0
+        };
+        (class, c.to_lowercase().collect())
+    }
+    a.chars()
+        .map(weight)
+        .cmp(b.chars().map(weight))
+        .then_with(|| a.cmp(b))
+}
+
 /// The highest seq handed out so far in a space, and the mark of a deleted server copy.
 #[derive(Debug, Clone, Copy)]
 struct Counted {
@@ -581,7 +726,7 @@ async fn pull_page(
     if ahead.is_some() || reset {
         if let Some((id, seq)) = ahead {
             tracing::warn!(
-                "sync: a client is ahead of the database (seq {seq} in a space at {}): it starts over; after restoring a dump, run cli.js new-epoch",
+                "sync: a client is ahead of the database (seq {seq} in a space at {}): it starts over; after restoring a dump, run `ensydo-server new-epoch`",
                 counted.get(id).map_or(0, |c| c.seq)
             );
         }

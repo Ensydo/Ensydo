@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::AtomicBool;
 
 use tokio::sync::Notify;
-use tokio_postgres::{AsyncMessage, NoTls};
+use tokio_postgres::AsyncMessage;
 use uuid::Uuid;
 
 /// The channel of changes between processes: `CHANNEL`.
@@ -327,14 +327,14 @@ impl ChangeFeed {
     }
 
     /// Hears the changes other processes make, and tells them about this one's, on a connection
-    /// of its own to `database_url`; connects again when it drops (changes in between are
+    /// of its own to `database` (TLS as the pool's); connects again when it drops (changes in between are
     /// missed, but apps pull when their stream reconnects, and streams check their session every
     /// few minutes). Runs until the process ends.
-    pub fn listen(self: &Arc<Self>, database_url: String, pool: Pool) {
+    pub fn listen(self: &Arc<Self>, database: crate::db::Database, pool: Pool) {
         let feed = Arc::clone(self);
         tokio::spawn(async move {
             loop {
-                if let Err(err) = feed.listen_once(&database_url, &pool).await {
+                if let Err(err) = feed.listen_once(&database, &pool).await {
                     tracing::warn!("change feed: {err}; listening again");
                 }
                 *feed.pool.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -343,8 +343,12 @@ impl ChangeFeed {
         });
     }
 
-    async fn listen_once(&self, url: &str, pool: &Pool) -> Result<(), tokio_postgres::Error> {
-        let (client, mut connection) = tokio_postgres::connect(url, NoTls).await?;
+    async fn listen_once(
+        &self,
+        database: &crate::db::Database,
+        pool: &Pool,
+    ) -> Result<(), tokio_postgres::Error> {
+        let (client, mut connection) = database.connect().await?;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let polling = tokio::spawn(async move {
             loop {

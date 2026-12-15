@@ -1,7 +1,8 @@
 //! The Ensydo server in Rust (`ensydo-server`): a port of `apps/server/src/main.ts`. Reads the
 //! `ENSYDO_*` settings, migrates the database (or checks it's migrated, MIGRATE_ON_START=false),
 //! checks the data key against it and serves the API. Deploys nowhere yet: CI runs the black-box
-//! API suite against it.
+//! API suite against it. With arguments it runs an admin command instead (`ensydo-server
+//! migrate`, …: admin_cli.rs) or the image's health check (`health`).
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -19,12 +20,13 @@ async fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("health") {
         return health().await;
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("LOG")
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    // Any other argument: an admin command (admin_cli.rs), which ends the process.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        return admin(&args).await;
+    }
+    // logfmt lines unless ENSYDO_LOG_FORMAT=text (log-format.ts `installLogFormat`).
+    ensydo_server::log_format::install(&environment());
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -32,6 +34,52 @@ async fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `ensydo-server <command> …`: an admin command (`node dist/cli.js` of the TS server), its
+/// output on stdout, a refusal on stderr with exit code 1. Warnings (a changed migration) go to
+/// stderr through the log.
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a command line: what it prints is its answer"
+)]
+async fn admin(args: &[String]) -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("LOG")
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+        )
+        .init();
+    let env = environment();
+    let code = ensydo_server::admin_cli::run_cli(
+        args,
+        ensydo_server::admin_cli::CliIo {
+            env: &env,
+            out: &mut |line| println!("{line}"),
+            err: &mut |line| eprintln!("{line}"),
+            password: &mut read_stdin,
+        },
+    )
+    .await;
+    ExitCode::from(code)
+}
+
+/// The password for set-password: everything on stdin (the CLI drops its trailing newline).
+#[expect(
+    clippy::print_stderr,
+    reason = "the prompt, where a person types the password"
+)]
+fn read_stdin() -> std::io::Result<String> {
+    use std::io::{IsTerminal as _, Read as _};
+    let mut stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        eprintln!("Password (then Enter and Ctrl-D):");
+    }
+    let mut bytes = Vec::new();
+    stdin.read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The server is a shell: it reads its settings from the environment.
@@ -56,14 +104,9 @@ async fn run() -> Result<(), String> {
     for warning in config::config_warnings(&config, &env) {
         tracing::warn!("{warning}");
     }
-    if config.database_ca.is_some() {
-        return Err(
-            "DATABASE_CA: TLS to Postgres isn't in the Rust server yet; \
-                    it won't connect without it"
-                .into(),
-        );
-    }
-    let pool = db::connect(&config.database_url).map_err(|e| e.to_string())?;
+    // DATABASE_URL's sslmode and DATABASE_CA (db.ts `connect`, `databaseTls`).
+    let database = db::Database::of(&config).map_err(|e| e.to_string())?;
+    let pool = database.pool().map_err(|e| e.to_string())?;
     {
         let mut client = pool.get().await.map_err(|e| format!("database: {e}"))?;
         if config.migrate_on_start {
@@ -79,35 +122,24 @@ async fn run() -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             if !missing.is_empty() {
                 return Err(format!(
-                    "migrations not applied ({}): run the TS server's `cli.js migrate` first (ENSYDO_MIGRATE_ON_START=false)",
+                    "migrations not applied ({}): run `ensydo-server migrate` first (ENSYDO_MIGRATE_ON_START=false)",
                     missing.join(", ")
                 ));
             }
         }
-        ensydo_server::data_key_check::check_data_key(&**client, &config.data_key)
+        // The check, then the trial hashes, once across instances (prepareDataKey).
+        let prepared = ensydo_server::data_key_check::prepare_data_key(&**client, &config.data_key)
             .await
             .map_err(|e| e.to_string())?;
-        // The trial hashes, once across instances (prepareDataKey): waits for another
-        // instance's instead of skipping it, as trial checks need the rows keyed.
-        let lock = db::locks::DATA_KEY_BACKFILL;
-        client
-            .execute("select pg_advisory_lock($1)", &[&lock])
-            .await
-            .map_err(|e| format!("database: {e}"))?;
-        let keyed =
-            ensydo_server::trial::key_legacy_trial_hashes(&**client, &config.data_key).await;
-        let _ = client
-            .execute("select pg_advisory_unlock($1)", &[&lock])
-            .await;
-        match keyed {
-            Ok(0) => {}
-            Ok(n) => tracing::info!("data key: keyed {n} trial_emails"),
-            Err(err) => return Err(format!("data key: {err}")),
+        if prepared.checked == ensydo_server::data_key_check::Checked::Stored {
+            tracing::info!("data key: check value stored");
+        }
+        if prepared.keyed_trials > 0 {
+            tracing::info!("data key: keyed {} trial_emails", prepared.keyed_trials);
         }
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
-    let database_url = config.database_url.clone();
     let state = Arc::new(AppState::new(
         config,
         pool.clone(),
@@ -115,7 +147,7 @@ async fn run() -> Result<(), String> {
         setting("BUILD").and_then(|b| b.parse().ok()).unwrap_or(0),
     )?);
     // LISTEN on its own connection, reconnecting when it drops (events.ts `listen`).
-    state.feed.listen(database_url, pool.clone());
+    state.feed.listen(database, pool.clone());
     // The trial's mails and the server copies of trials that ended without a plan.
     if state.config.billing.is_some() {
         ensydo_server::trial::start_trial_sweep(pool.clone(), Arc::clone(&state));

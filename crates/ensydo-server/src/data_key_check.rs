@@ -66,3 +66,38 @@ pub async fn check_data_key(
         Err(DataKeyCheckError::Mismatch)
     }
 }
+
+/// What [`prepare_data_key`] did, for the log.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Prepared {
+    /// Whether the check value was stored now or matched.
+    pub checked: Checked,
+    /// How many trial hashes from before the key it keyed.
+    pub keyed_trials: usize,
+}
+
+/// The check, then the trial hashes, once across instances: `prepareDataKey` (without the
+/// feedback backfill, see the module). Waits for another instance's keying instead of skipping
+/// it, as trial checks need the rows keyed. Run by the server at start and by the admin CLI.
+///
+/// # Errors
+/// [`DataKeyCheckError::Mismatch`], or the database fails.
+pub async fn prepare_data_key(
+    db: &impl GenericClient,
+    key: &DataKey,
+) -> Result<Prepared, DataKeyCheckError> {
+    let checked = check_data_key(db, key).await?;
+    let lock = crate::db::locks::DATA_KEY_BACKFILL;
+    db.execute("select pg_advisory_lock($1)", &[&lock])
+        .await
+        .map_err(|e| DataKeyCheckError::Db(e.to_string()))?;
+    let keyed = crate::trial::key_legacy_trial_hashes(db, key).await;
+    let _ = db.execute("select pg_advisory_unlock($1)", &[&lock]).await;
+    match keyed {
+        Ok(keyed_trials) => Ok(Prepared {
+            checked,
+            keyed_trials,
+        }),
+        Err(err) => Err(DataKeyCheckError::Db(err.to_string())),
+    }
+}

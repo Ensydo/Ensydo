@@ -261,7 +261,7 @@ async fn invite(
         &mut db,
         &state.data_key,
         &email,
-        me.id,
+        Some(me.id),
         name,
         body.free_plan == Some(true) && state.config.billing.is_some(),
     )
