@@ -1,0 +1,167 @@
+//! Upcoming (`apps/web` `model.svelte.ts`, `packages/core/src/tasks.ts` `upcomingTasks` and
+//! `doneTasks`, `arrange.ts` `arrangeUnpinned` and `dueBucket` with the default config
+//! `{ group: 'due', sort: 'due' }`). The web projects no repeats and shows no events here.
+
+use ensydo_kernel::dates::add_days;
+use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::tasks::{
+    Obj, When, in_upcoming, missed_deadline, newest_done, pinned_tasks, when_of,
+};
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+
+use super::Cx;
+use super::row::{TaskRow, days_between, task_row};
+use super::today::sort_by_date;
+
+/// What a group of Upcoming is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupKind {
+    /// A missed deadline (`dueBucket`'s `overdue`).
+    Overdue,
+    /// A day within the week (today plus 6 at most): `date` and `days` are set.
+    Day,
+    /// Further away than the week.
+    Later,
+    /// Without a date.
+    None,
+}
+
+/// One group of Upcoming (`dueBucket`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayGroup {
+    /// Which.
+    pub kind: GroupKind,
+    /// A day group's date, `YYYY-MM-DD`.
+    pub date: Option<String>,
+    /// A day group's distance from today (1 is tomorrow).
+    pub days: Option<i64>,
+    /// Its tasks.
+    pub rows: Vec<TaskRow>,
+}
+
+/// What Upcoming shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Upcoming {
+    /// The date, `YYYY-MM-DD`.
+    pub today: String,
+    /// Pinned tasks, by when they were pinned (`arrange`'s Pinned group, above the others).
+    pub pinned: Vec<TaskRow>,
+    /// The groups in the web's order: overdue, the days, later, no date.
+    pub groups: Vec<DayGroup>,
+    /// Completed tasks that were in Upcoming (`doneTasks(view, inUpcoming)`), newest first.
+    pub done: Vec<TaskRow>,
+}
+
+/// `dueBucket`: the group key (its `order` is the position: overdue, days by date, later, none)
+/// of a task: kind, date.
+fn bucket(t: &Obj, today: &str) -> (GroupKind, Option<String>) {
+    if missed_deadline(t, today) {
+        return (GroupKind::Overdue, None);
+    }
+    let date = match when_of(t, today) {
+        When::Today => Some(today),
+        When::Start => date_of(t, "start"),
+        When::Deadline => date_of(t, "deadline"),
+    };
+    let Some(date) = date.filter(|d| !d.is_empty()) else {
+        return (GroupKind::None, None);
+    };
+    if cmp_utf16(date, &add_days(today, 6.0)).is_le() {
+        (GroupKind::Day, Some(date.to_owned()))
+    } else {
+        (GroupKind::Later, None)
+    }
+}
+
+fn date_of<'a>(t: &'a Obj, key: &str) -> Option<&'a str> {
+    t.get(key)?.as_object()?.get("date")?.as_str()
+}
+
+/// The position of a group: `dueBucket`'s `order` (`0`, `1<date>`, `8`, `9`).
+fn order(kind: GroupKind, date: Option<&str>) -> String {
+    match kind {
+        GroupKind::Overdue => "0".into(),
+        GroupKind::Day => format!("1{}", date.unwrap_or_default()),
+        GroupKind::Later => "8".into(),
+        GroupKind::None => "9".into(),
+    }
+}
+
+/// Upcoming's model: `upcomingTasks` (every shown list's open tasks that are in Upcoming, as
+/// `picks.ts` collects them), arranged by `arrangeUnpinned` grouped and sorted by due date.
+#[must_use]
+pub fn build(view: &ViewData, cx: &Cx) -> Upcoming {
+    let today = cx.today.as_str();
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
+    let mut open: Vec<&Obj> = Vec::new();
+    let mut finished: Vec<&Obj> = Vec::new();
+    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
+        open.extend(
+            tasks_of(&l.open)
+                .into_iter()
+                .filter(|t| in_upcoming(t, today)),
+        );
+        finished.extend(
+            tasks_of(&l.done)
+                .into_iter()
+                .filter(|t| in_upcoming(t, today)),
+        );
+    }
+    finished.sort_by(|a, b| newest_done(a, b));
+
+    let pinned_all: Vec<&Obj> = open
+        .iter()
+        .copied()
+        .filter(|t| truthy(t.get("pinnedAt")))
+        .collect();
+    let pinned: Vec<&Obj> = pinned_tasks(&pinned_all)
+        .into_iter()
+        .filter_map(|i| pinned_all.get(i).copied())
+        .collect();
+    let mut rest: Vec<&Obj> = open
+        .iter()
+        .copied()
+        .filter(|t| !truthy(t.get("pinnedAt")))
+        .collect();
+    sort_by_date(view, &mut rest, today);
+
+    let row = |t: &Obj| task_row(view, t, today, cx.me.as_deref());
+    // Groups in the order their first task came, then by their position (a stable sort).
+    let mut groups: Vec<(String, DayGroup)> = Vec::new();
+    for t in rest {
+        let (kind, date) = bucket(t, today);
+        let key = order(kind, date.as_deref());
+        let at = match groups.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                let at = groups.len();
+                let days = date.as_deref().and_then(|d| days_between(today, d));
+                groups.push((
+                    key,
+                    DayGroup {
+                        kind,
+                        date,
+                        days,
+                        rows: Vec::new(),
+                    },
+                ));
+                at
+            }
+        };
+        if let Some((_, g)) = groups.get_mut(at) {
+            g.rows.push(row(t));
+        }
+    }
+    groups.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+    Upcoming {
+        today: cx.today.clone(),
+        pinned: pinned.into_iter().map(row).collect(),
+        groups: groups.into_iter().map(|(_, g)| g).collect(),
+        done: finished.into_iter().map(row).collect(),
+    }
+}

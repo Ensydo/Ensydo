@@ -109,7 +109,7 @@ fn manual(view: &ViewData, a: &Obj, b: &Obj) -> Ordering {
 /// `arrange.ts` `sortTasks` with sort `due`, ascending: by the date that matters (`whenOf`), the
 /// same date putting higher priorities first, then the manual order. (Not `byDue`: it has no
 /// start-date step.)
-fn sort_by_date(view: &ViewData, tasks: &mut [&Obj], today: &str) {
+pub(super) fn sort_by_date(view: &ViewData, tasks: &mut [&Obj], today: &str) {
     let day = today_due(today);
     tasks.sort_by(|a, b| {
         let (wa, wb) = (

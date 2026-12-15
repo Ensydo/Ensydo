@@ -1,0 +1,339 @@
+//! Search results: what the web's search dialog finds for what's typed.
+#![cfg(feature = "screens")]
+#![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
+
+use ensydo_core::screens::Cx;
+use ensydo_core::screens::search::{HitSource, SearchResults, build};
+use ensydo_core::screens::zone::Tz;
+use ensydo_kernel::view::{Record, ViewOptions, project};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+fn rec(id: &str, space: &str, kind: &str, fields: &Value) -> Record {
+    Record {
+        id: id.into(),
+        space_id: space.into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "00000000100aa", "fields": fields })
+            .as_object()
+            .cloned(),
+    }
+}
+
+fn list(id: &str, order: &str, inbox: bool) -> Record {
+    let fields = json!({ "name": id, "inbox": inbox, "order": order, "deletedAt": null });
+    rec(id, id, "list", &fields)
+}
+
+fn task(id: &str, list: &str, title: &str, extra: &Value) -> Record {
+    let mut fields = json!({ "kind": "task", "title": title, "order": id });
+    for (k, v) in extra.as_object().unwrap() {
+        fields[k] = v.clone();
+    }
+    rec(id, list, "item", &fields)
+}
+
+fn comment(id: &str, list: &str, item: &str, body: &str) -> Record {
+    let fields = json!({
+        "item": item, "body": body, "author": "u2", "createdAt": "2026-12-01T10:00:00.000Z",
+    });
+    rec(id, list, "comment", &fields)
+}
+
+fn base() -> Vec<Record> {
+    vec![list("inbox", "a0", true), list("work", "a1", false)]
+}
+
+fn search(records: Vec<Record>, query: &str) -> SearchResults {
+    let watched = IndexMap::new();
+    let view = project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    );
+    let cx = Cx {
+        now: 1_765_796_400_000.0,
+        today: "2026-12-15".into(),
+        tz: Tz::named("Europe/Berlin"),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: ensydo_core::screens::Language::default(),
+    };
+    build(&view, &cx, query)
+}
+
+fn titles(r: &SearchResults) -> Vec<&str> {
+    r.tasks.iter().map(|t| t.row.title.as_str()).collect()
+}
+
+fn done() -> Value {
+    json!({ "completedAt": "2026-12-10T10:00:00.000Z" })
+}
+
+#[test]
+fn finds_a_title_and_marks_the_word() {
+    let mut r = base();
+    r.push(task("a", "inbox", "Buy milk today", &json!({})));
+    r.push(task("b", "inbox", "Call mom", &json!({})));
+    let found = search(r, "milk");
+    assert_eq!(titles(&found), ["Buy milk today"]);
+    assert!(!found.recent);
+    let span = found.tasks[0].title[0];
+    assert_eq!((span.start, span.end), (4, 8));
+    assert!(found.tasks[0].context.is_none());
+}
+
+#[test]
+fn every_word_must_match() {
+    let mut r = base();
+    r.push(task("a", "inbox", "Buy milk", &json!({})));
+    r.push(task("b", "inbox", "Buy bread", &json!({})));
+    assert_eq!(titles(&search(r.clone(), "buy milk")), ["Buy milk"]);
+    assert!(titles(&search(r, "milk bread")).is_empty());
+}
+
+#[test]
+fn umlauts_and_accents_match_either_way() {
+    let mut r = base();
+    r.push(task("a", "inbox", "Gespräch mit Müller", &json!({})));
+    r.push(task("b", "inbox", "Café", &json!({})));
+    assert_eq!(
+        titles(&search(r.clone(), "mueller")),
+        ["Gespräch mit Müller"]
+    );
+    assert_eq!(
+        titles(&search(r.clone(), "muller")),
+        ["Gespräch mit Müller"]
+    );
+    let found = search(r.clone(), "muel");
+    assert_eq!(found.tasks[0].title.len(), 1);
+    assert_eq!(titles(&search(r, "cafe")), ["Café"]);
+}
+
+#[test]
+fn a_typo_finds_only_when_nothing_matches_without() {
+    let mut r = base();
+    r.push(task("a", "inbox", "Meeting notes", &json!({})));
+    assert_eq!(titles(&search(r.clone(), "meetng")), ["Meeting notes"]);
+    r.push(task("b", "inbox", "Meetng", &json!({})));
+    assert_eq!(titles(&search(r, "meetng")), ["Meetng"]);
+}
+
+#[test]
+fn open_tasks_come_before_done_ones() {
+    let mut r = base();
+    r.push(task("a", "inbox", "plan done", &done()));
+    r.push(task("b", "work", "plan open", &json!({})));
+    let found = search(r, "plan");
+    assert_eq!(titles(&found), ["plan open", "plan done"]);
+    assert!(found.tasks[1].row.done);
+}
+
+#[test]
+fn the_description_shows_as_context_with_the_word_marked() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "Trip",
+        &json!({ "body": "Remember the **passport** and [tickets](https://x.y) please" }),
+    ));
+    let found = search(r, "passport");
+    let ctx = found.tasks[0].context.clone().unwrap();
+    assert_eq!(ctx.source, HitSource::Body);
+    assert_eq!(ctx.text, "Remember the passport and tickets please");
+    let m = ctx.ranges[0];
+    assert_eq!(ctx.text.get(m.start..m.end), Some("passport"));
+    assert_eq!(found.tasks[0].more, 0);
+}
+
+#[test]
+fn a_comment_is_the_context_before_the_description() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "Trip",
+        &json!({ "body": "see the invoice" }),
+    ));
+    r.push(comment("c1", "inbox", "a", "the invoice is paid"));
+    let found = search(r, "invoice");
+    let ctx = found.tasks[0].context.clone().unwrap();
+    assert_eq!(
+        ctx.source,
+        HitSource::Comment {
+            author: "u2".into(),
+            at: "2026-12-01T10:00:00.000Z".into()
+        }
+    );
+    // The body's match is one more.
+    assert_eq!(found.tasks[0].more, 1);
+}
+
+#[test]
+fn a_tag_is_found_by_its_text() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "Water plants",
+        &json!({ "tags": ["garden"] }),
+    ));
+    let found = search(r, "garden");
+    assert_eq!(titles(&found), ["Water plants"]);
+    assert_eq!(
+        found.tasks[0].context.clone().unwrap().source,
+        HitSource::Tag
+    );
+    assert_eq!(found.tags, ["garden"]);
+}
+
+#[test]
+fn a_long_snippet_is_cut_with_dots() {
+    let mut r = base();
+    let body = format!(
+        "{} needle {}",
+        "lorem ipsum ".repeat(20),
+        "dolor sit ".repeat(20)
+    );
+    r.push(task("a", "inbox", "Long", &json!({ "body": body })));
+    let ctx = search(r, "needle").tasks[0].context.clone().unwrap();
+    assert!(ctx.text.starts_with('…') && ctx.text.ends_with('…'));
+    let m = ctx.ranges[0];
+    let units: Vec<u16> = ctx.text.encode_utf16().collect();
+    assert_eq!(String::from_utf16_lossy(&units[m.start..m.end]), "needle");
+}
+
+#[test]
+fn a_tag_word_filters_with_its_subtags() {
+    let mut r = base();
+    r.push(task("a", "inbox", "one", &json!({ "tags": ["work"] })));
+    r.push(task(
+        "b",
+        "inbox",
+        "two",
+        &json!({ "tags": ["work/meeting"] }),
+    ));
+    r.push(task(
+        "c",
+        "inbox",
+        "three",
+        &json!({ "tags": ["workshop"] }),
+    ));
+    let found = search(r, "#work");
+    let mut got = titles(&found);
+    got.sort_unstable();
+    assert_eq!(got, ["one", "two"]);
+    // With filters on, only tasks are found.
+    assert!(found.tags.is_empty() && found.lists.is_empty());
+}
+
+#[test]
+fn list_status_and_person_words_filter_together_with_text() {
+    let mut r = base();
+    r.push(task("a", "inbox", "report a", &json!({})));
+    r.push(task("b", "work", "report b", &json!({})));
+    r.push(task("c", "work", "report c", &done()));
+    r.push(task("d", "work", "report d", &json!({ "assignee": "u1" })));
+    assert_eq!(
+        titles(&search(r.clone(), "report in:work is:done")),
+        ["report c"]
+    );
+    assert_eq!(titles(&search(r.clone(), "in:inbox")), ["report a"]);
+    assert_eq!(titles(&search(r.clone(), "report @me")), ["report d"]);
+    // Two of one kind: either.
+    let found = search(r.clone(), "in:inbox in:work is:open");
+    let mut both = titles(&found);
+    both.sort_unstable();
+    assert_eq!(both, ["report a", "report b", "report d"]);
+    // A word that names nothing is searched for.
+    assert!(titles(&search(r, "report in:nowhere")).is_empty());
+}
+
+#[test]
+fn lists_are_found_by_name_or_section() {
+    let mut r = base();
+    r.push(list("garden", "a2", false));
+    r.push(rec(
+        "s1",
+        "work",
+        "section",
+        &json!({ "name": "Gardening", "order": "a" }),
+    ));
+    let found = search(r, "gard");
+    let got: Vec<(&str, Option<&str>)> = found
+        .lists
+        .iter()
+        .map(|l| (l.id.as_str(), l.section.as_deref()))
+        .collect();
+    assert_eq!(got, [("work", Some("Gardening")), ("garden", None)]);
+}
+
+#[test]
+fn tags_are_found_by_typing_with_or_without_the_hash() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "x",
+        &json!({ "tags": ["travel", "Trash"] }),
+    ));
+    assert_eq!(search(r.clone(), "trav").tags, ["travel"]);
+    assert_eq!(search(r, "tra").tags, ["Trash", "travel"]);
+}
+
+#[test]
+fn nothing_typed_shows_six_recent_tasks_and_the_tags() {
+    let mut r = base();
+    for i in 0..9 {
+        r.push(task(
+            &format!("t{i}"),
+            "inbox",
+            &format!("task {i}"),
+            &json!({}),
+        ));
+    }
+    r.push(task(
+        "w",
+        "inbox",
+        "tagged",
+        &json!({ "tags": ["work/meeting", "alpha"] }),
+    ));
+    let found = search(r, "  ");
+    assert!(found.recent);
+    assert_eq!(found.tasks.len(), 6);
+    assert_eq!(found.hidden_tasks, 4);
+    assert!(found.lists.is_empty());
+    // "work/meeting" right after its implied parent "work".
+    assert_eq!(found.tags, ["alpha", "work", "work/meeting"]);
+    assert_eq!(found.hidden_tags, 0);
+}
+
+#[test]
+fn at_most_fifty_tasks_are_shown() {
+    let mut r = base();
+    for i in 0..60 {
+        r.push(task(
+            &format!("t{i}"),
+            "inbox",
+            &format!("common {i}"),
+            &json!({}),
+        ));
+    }
+    assert_eq!(search(r, "common").tasks.len(), 50);
+}
+
+#[test]
+fn a_list_made_for_a_routine_is_not_offered() {
+    let mut r = base();
+    let fields = json!({ "name": "Workout", "order": "a2", "forRoutine": true, "deletedAt": null });
+    r.push(rec("gym", "gym", "list", &fields));
+    r.push(task("a", "work", "workout plan", &json!({})));
+    let found = search(r.clone(), "workout");
+    assert!(found.lists.is_empty());
+    // `in:workout` names no list it offers, so it stays a search word.
+    let found = search(r, "in:workout");
+    assert!(found.tasks.is_empty());
+}

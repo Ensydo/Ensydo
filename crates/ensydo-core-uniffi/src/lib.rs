@@ -6,8 +6,9 @@
 //! storage requests on SQLite, so a native shell's driver loop hands them over as they came.
 //! Driven by a Kotlin JVM test in `kotlin/`.
 
-use std::sync::Mutex;
+use std::collections::BTreeMap;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex, RwLock};
 
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
@@ -92,9 +93,70 @@ type Job = Box<dyn FnOnce(&mut ensydo_core::Core) + Send>;
 /// core isn't `Send`: the sync engine it hosts keeps `Rc`s and futures that aren't
 /// (`crates/docs/core-pattern.md`, "Hosting the sync engine"). So the core lives on a thread of
 /// its own and every call is sent there and waited for; only JSON and bytes cross. The lock keeps
-/// one call at a time (the driver contract's rule 4). The thread ends with the object.
+/// one call at a time (the driver contract's rule 4): calls queue on the thread, in the order
+/// they came; no lock is held while one runs. The thread ends with the object.
+///
+/// What the app reads at frame rate doesn't go through that queue: the shown screens' models and
+/// quick add's source are published, as immutable snapshots, at the end of every step that
+/// changed them, and [`Core::screen`] and [`Core::quick_add`] read those on the caller's thread.
+/// A long step (a big sync page being applied) never holds them up.
 #[derive(uniffi::Object)]
-pub struct Core(Mutex<mpsc::Sender<Job>>);
+pub struct Core {
+    jobs: Mutex<mpsc::Sender<Job>>,
+    published: Arc<RwLock<Published>>,
+}
+
+/// What [`Core`] publishes for reading off the core's thread.
+#[derive(Default)]
+struct Published {
+    /// Each shown screen's model, as JSON.
+    screens: BTreeMap<ensydo_core::screens::ScreenKey, Arc<str>>,
+    /// What quick add reads.
+    quick: Option<ensydo_core::screens::QuickSource>,
+}
+
+/// Brings `published` up to the core's screens after a step: the models `requests` name as
+/// changed and any shown one not published yet are written again, hidden ones dropped. Runs on the
+/// core's thread; the write lock is held only to swap the entries in.
+fn publish(
+    core: &ensydo_core::Core,
+    requests: &[ensydo_core::Request],
+    published: &RwLock<Published>,
+) {
+    let screens = core.screens();
+    let changed: Vec<&ensydo_core::screens::ScreenKey> = requests
+        .iter()
+        .filter_map(|r| match &r.effect {
+            ensydo_core::Effect::Screens { changed } => Some(changed),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let (missing, quick) = {
+        let Ok(now) = published.read() else { return };
+        let missing: Vec<&ensydo_core::screens::ScreenKey> = screens
+            .shown()
+            .keys()
+            .filter(|k| !now.screens.contains_key(*k))
+            .collect();
+        (missing, screens.quick_source())
+    };
+    let fresh: Vec<(ensydo_core::screens::ScreenKey, Arc<str>)> = changed
+        .into_iter()
+        .chain(missing)
+        .filter_map(|key| {
+            let model = screens.shown().get(key)?;
+            let json = serde_json::to_string(model).ok()?;
+            Some((key.clone(), Arc::from(json)))
+        })
+        .collect();
+    let Ok(mut out) = published.write() else {
+        return;
+    };
+    out.screens.retain(|k, _| screens.shown().contains_key(k));
+    out.screens.extend(fresh);
+    out.quick = Some(quick);
+}
 
 impl Core {
     /// The core `make` makes, on a thread of its own.
@@ -106,7 +168,10 @@ impl Core {
                 job(&mut core);
             }
         });
-        Self(Mutex::new(jobs))
+        Self {
+            jobs: Mutex::new(jobs),
+            published: Arc::default(),
+        }
     }
 
     /// Runs `f` on the core's thread and waits for what it returns. A core whose thread is gone
@@ -115,7 +180,8 @@ impl Core {
         &self,
         f: impl FnOnce(&mut ensydo_core::Core) -> T + Send + 'static,
     ) -> Result<T, CoreError> {
-        let jobs = self.0.lock().map_err(|_| CoreError::Poisoned)?;
+        // The sender is copied out so the lock isn't held while the call runs.
+        let jobs = self.jobs.lock().map_err(|_| CoreError::Poisoned)?.clone();
         let (done, result) = mpsc::sync_channel(1);
         let job: Job = Box::new(move |core| {
             // The caller waits for it; if it's gone, there's no one to tell.
@@ -170,7 +236,12 @@ impl Core {
     )]
     pub fn update(&self, json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
         let event = from_parts(json, &bytes).map_err(|e| decode(&e))?;
-        let requests = self.call(move |core| core.update(event))?;
+        let published = Arc::clone(&self.published);
+        let requests = self.call(move |core| {
+            let requests = core.update(event);
+            publish(core, &requests, &published);
+            requests
+        })?;
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
     }
 
@@ -184,7 +255,14 @@ impl Core {
     )]
     pub fn resolve(&self, id: u32, json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
         let answer = from_parts(json, &bytes).map_err(|e| decode(&e))?;
-        let requests = self.call(move |core| core.resolve(id, answer))??;
+        let published = Arc::clone(&self.published);
+        let requests = self.call(move |core| {
+            let requests = core.resolve(id, answer);
+            if let Ok(requests) = &requests {
+                publish(core, requests, &published);
+            }
+            requests
+        })??;
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
     }
 
@@ -199,29 +277,38 @@ impl Core {
 
     /// A shown screen's model as JSON (`{"screen":"today",…}`), for a key as JSON
     /// (`{"screen":"list","id":"…"}`); `None` for a screen not shown
-    /// (`ensydo_core::screens`). Read it after an `effect: screens` names it.
+    /// (`ensydo_core::screens`). Read it after an `effect: screens` names it. Read from the
+    /// published snapshot on the caller's thread: it doesn't wait for a call that is running.
     ///
     /// # Errors
     /// When the key isn't one, or the core is poisoned.
     pub fn screen(&self, key: &str) -> Result<Option<String>, CoreError> {
         let key: ensydo_core::screens::ScreenKey =
             serde_json::from_str(key).map_err(|e| decode(&e))?;
-        let screen = self.call(move |core| core.screen(&key).cloned())?;
-        screen
-            .map(|s| serde_json::to_string(&s).map_err(|e| encode(&e)))
-            .transpose()
+        let published = self.published.read().map_err(|_| CoreError::Poisoned)?;
+        Ok(published.screens.get(&key).map(ToString::to_string))
     }
 
     /// Quick add's preview as JSON, for what's typed as JSON (`{"text":…,"ignored":[],"now":…,
     /// "note":false}`; `ensydo_core::screens::quick_add`). Keystroke rate: no storage, no
-    /// requests.
+    /// requests. Worked out on the caller's thread from the published view, without waiting for a
+    /// call that is running.
     ///
     /// # Errors
     /// When the input isn't one, or the core is poisoned.
     pub fn quick_add(&self, input: &str) -> Result<String, CoreError> {
         let input: ensydo_core::screens::quick_add::QuickAddInput =
             serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let preview = self.call(move |core| core.quick_add(&input))?;
+        let source = self
+            .published
+            .read()
+            .map_err(|_| CoreError::Poisoned)?
+            .quick
+            .clone();
+        let preview = match source {
+            Some(source) => source.preview(&input),
+            None => self.call(move |core| core.quick_add(&input))?,
+        };
         serde_json::to_string(&preview).map_err(|e| encode(&e))
     }
 }
@@ -320,7 +407,7 @@ fn storage_op(json: &str, bytes: &[u8]) -> Result<ensydo_core::StorageOp, StoreE
 mod tests {
     use ensydo_core::StorageOp;
 
-    use super::{StoreError, storage_op};
+    use super::{Core, StoreError, storage_op};
 
     #[test]
     fn reads_storage_ops_from_the_effect_as_sent() {
@@ -334,6 +421,65 @@ mod tests {
             panic!("not a put")
         };
         assert_eq!(rows[0].record.pending.as_ref().unwrap().ciphertext, [7, 8]);
+    }
+
+    /// The app reads screens and previews quick add at frame rate: neither may wait for a step
+    /// the core is busy with (a big sync page being applied).
+    #[test]
+    fn screens_and_quick_add_read_while_the_core_is_busy() {
+        let core = std::sync::Arc::new(Core::new());
+        let start = r#"{"feature":"screens","event":"start","now":1797395400000,
+            "zone":"America/New_York","me":"u1","inboxName":"Inbox",
+            "language":{"language":"en","dayFirst":false}}"#;
+        let asked: serde_json::Value =
+            serde_json::from_str(&core.update(start, Vec::new()).unwrap().json).unwrap();
+        let id = asked[0]["id"].as_u64().unwrap();
+        core.resolve(
+            u32::try_from(id).unwrap(),
+            r#"{"answer":"records","records":[]}"#,
+            Vec::new(),
+        )
+        .unwrap();
+        let today = r#"{"screen":"today"}"#;
+        let show = format!(r#"{{"feature":"screens","event":"show","key":{today}}}"#);
+        core.update(&show, Vec::new()).unwrap();
+
+        // The core's thread is held, as by a long step, until `release` is sent.
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (started, running) = std::sync::mpsc::channel::<()>();
+        let busy = std::thread::spawn({
+            let core = std::sync::Arc::clone(&core);
+            move || {
+                core.call(move |_| {
+                    started.send(()).unwrap();
+                    held.recv().unwrap();
+                })
+            }
+        });
+        running.recv().unwrap();
+
+        // Read on another thread, so a read that waited for the core fails here instead of hanging.
+        let (read, reads) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let core = std::sync::Arc::clone(&core);
+            move || {
+                let model = core.screen(today).unwrap().unwrap();
+                let preview = core
+                    .quick_add(
+                        r#"{"text":"Call Bo tomorrow","ignored":[],"now":1797395400000,"note":false}"#,
+                    )
+                    .unwrap();
+                let _sent = read.send((model, preview));
+            }
+        });
+        let (model, preview) = reads
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the reads waited for the busy core");
+        assert!(model.contains(r#""today":"2026-12-15""#), "{model}");
+        assert!(preview.contains("2026-12-16"), "{preview}");
+
+        release.send(()).unwrap();
+        busy.join().unwrap().unwrap();
     }
 
     #[test]
