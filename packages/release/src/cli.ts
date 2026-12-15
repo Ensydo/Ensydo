@@ -21,6 +21,10 @@
  *   shard-timings <out> <log>…  what each test took in a full run's gate logs (src/shards.ts)
  *   shard-list <n> <of> <timings> <out> -- <playwright args>
  *                               shard n's tests, packed by those durations, as a --test-list file
+ * Feature parity (features/README.md, src/features.ts):
+ *   features matrix             the feature × app matrix with the tests tagged for each
+ *   features check <base> <head> [--strict]
+ *                               what the range changed on one app only (informational for now)
  * A gate's Playwright run (dev/gate.sh, dev/android-smoke.sh; GATE_QUARANTINE: another list than
  * apps/web/e2e/quarantine.json):
  *   gate <rc> <full.log> [<rerun.log>]
@@ -75,6 +79,8 @@ export async function main(argv: string[]): Promise<number> {
       return (await import('./shards.ts')).timingsMain(a);
     case 'shard-list':
       return (await import('./shards.ts')).listMain(a);
+    case 'features':
+      return (await import('./features.ts')).main(a);
     case 'gate': {
       const read = (f?: string) => (f ? readFileSync(f, 'utf8') : null);
       const list = quarantine.load(process.env.GATE_QUARANTINE || undefined);

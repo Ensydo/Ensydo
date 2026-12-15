@@ -3,7 +3,8 @@
 # part it waits for is.
 #
 # What runs (the `plan` job, packages/release src/pr-gates.ts, from the diff alone):
-# - Always: commit messages, the public-tree guard, pnpm check and the audit (`check`), the unit and
+# - Always: commit messages, the public-tree guard, the feature-parity matrix and its informational
+#   check (features/README.md), pnpm check and the audit (`check`), the unit and
 #   server tests with coverage (`test-*`, beside it), the site, the images and the self-hosting
 #   checks, the desktop app's e2e.
 # - The e2e specs the diff can break (dev/affected-specs' rules with the nightly coverage map), in
@@ -485,6 +486,21 @@ jobs:
           node packages/release/src/cli.ts check "$range"
           # Their authors, committers and messages name nothing private (dev/public-check).
           node packages/release/src/public-check.ts --commits "$range"
+
+      # Feature parity (features/README.md, 8ALs0c9Z): the feature × app matrix in the run's summary,
+      # and what a pull request or merge group changed on one app only, as warnings. Informational:
+      # it never fails the job until the manifest is complete (then `--strict`).
+      - name: Feature parity
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          # A crash (a manifest that doesn't load) warns too: the step stays informational.
+          node packages/release/src/cli.ts features matrix || echo "::warning title=Feature parity::the matrix failed, see the log"
+          if [ -n "$BASE" ]; then
+            node packages/release/src/cli.ts features check "$BASE" "$HEAD" || echo "::warning title=Feature parity::the check failed, see the log"
+          fi
 
       # No secrets (gitleaks) and no internal hosts or names (dev/public-check).
       - name: Public tree

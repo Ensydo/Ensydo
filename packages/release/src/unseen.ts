@@ -16,6 +16,8 @@ export const SHIPPED_CRATES =
 const UNSEEN_BY_ALL = [
   /^docs\//,
   /\.md$/,
+  // The feature-parity manifest (8ALs0c9Z): only packages/release reads it.
+  /^features\//,
   /^apps\/(site|desktop|extension)\//,
   // The CLI's dev scripts (load data, write the docs' MCP tool list): no check runs them.
   /^apps\/cli\/dev\//,
