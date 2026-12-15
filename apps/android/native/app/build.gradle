@@ -16,15 +16,22 @@ android {
         applicationId 'com.ensydo.nativeapp'
         minSdk 26
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName '0.0.0'
+        // From the release (release.yml's `android-native`, as the Capacitor app's: the build number
+        // and the version). Local and CI builds without them are 1 / 0.0.0.
+        versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
+        versionName System.getenv('ENSYDO_VERSION_NAME') ?: '0.0.0'
     }
     buildTypes {
         release {
-            minifyEnabled false
-            // Not distributed yet: signed with the debug key, so CI's emulator installs it. The
-            // cold-start number is taken on this build, not on a debuggable one.
-            signingConfig signingConfigs.debug
+            // R8 (rules: proguard-rules.pro). The mapping is app/build/outputs/mapping/release/mapping.txt.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // By default signed with the debug key, so CI's emulator installs it (the cold-start
+            // number is taken on this build, not on a debuggable one). The release builds it
+            // unsigned (-PensydoUnsigned=true): apps/android/scripts/sign.sh signs it in
+            // `android-native-sign`, which holds the keys and builds nothing.
+            if (findProperty('ensydoUnsigned') != 'true') signingConfig signingConfigs.debug
         }
     }
     sourceSets.main {

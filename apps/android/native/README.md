@@ -60,6 +60,18 @@ cd apps/android/native
 emulator, `arm64-v8a` for phones) and `uniffi-bindgen` at the version in `crates/Cargo.lock`
 (the script says how). Another output directory: `-PensydoCore=<dir>`.
 
+## Releases
+
+`.github/workflows/release.yml` builds the app beside the Capacitor app (`android-native`: the core
+for `arm64-v8a` and `x86_64`, R8 on, built unsigned with `-PensydoUnsigned=true`; the version code
+and name come from the release as the Capacitor app's), `android-native-sign` signs it with the same keys,
+and `native-publish` puts the APK, the bundle and the R8 mapping on the rolling pre-release
+`native`, replacing the previous version's files. It is not attached to the `vX.Y.Z` release
+because servers offer phones the first `.apk` of that, which must stay the Capacitor app's update;
+servers skip `native` (a pre-release, neither `vX.Y.Z` nor `android-N`). The server's update offer
+and Google Play come later; until then it is installed by hand, beside the Capacitor app (its own
+application ID).
+
 ## CI
 
 `.github/workflows/native-app.yml` (pull requests and main that touch this app, `:shared`, the

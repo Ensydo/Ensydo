@@ -58,6 +58,7 @@ const web = 'apps/web/static/';
 const site = 'apps/site/public/';
 const res = 'apps/android/android/app/src/main/res/';
 const wear = 'apps/android/android/wear/src/main/res/';
+const nativeRes = 'apps/android/native/app/src/main/res/';
 const ext = 'apps/extension/icons/';
 
 /** Android's density buckets: px per dp */
@@ -126,6 +127,30 @@ export const TARGETS: Target[] = [
       circle: true,
     },
   ]),
+  // The native Android app (apps/android/native): the same launcher icon as the Capacitor app
+  ...DPI.flatMap(([dpi, k]): Target[] => [
+    {
+      kind: 'png',
+      out: `${nativeRes}drawable-${dpi}/ic_launcher_foreground_ensydo.png`,
+      from: 'foreground',
+      size: 108 * k,
+    },
+    { kind: 'png', out: `${nativeRes}mipmap-${dpi}/ic_launcher.png`, from: 'tile', size: 48 * k },
+    {
+      kind: 'png',
+      out: `${nativeRes}mipmap-${dpi}/ic_launcher_round.png`,
+      from: 'tile',
+      size: 48 * k,
+      circle: true,
+    },
+  ]),
+  {
+    kind: 'vector',
+    out: nativeRes + 'drawable/ic_launcher_monochrome_ensydo.xml',
+    size: 108,
+    fit: 'foreground',
+    note: "Themed icon: the cube in one colour, the tick cut out; placed like the foreground's cube.",
+  },
   // Android's start splash (res/values/styles.xml): the cube as large as the web app's own start
   // splash shows it (4rem, routes/layout.css #boot-shell), in the 288 dp the system draws a splash
   // icon at, so the hand-over to the web page is one picture, not a big cube then a small one,

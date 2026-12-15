@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -689,6 +689,72 @@ describe('the release', () => {
     build('1.2.5');
     await r.extension(ctx, 'c'.repeat(40), dir);
     expect(logs.at(-1)).toMatch(/1.3.0\) is newer than 1.2.5, keeping it/);
+  });
+
+  it("native: its own rolling pre-release; the old version's files go; no version release is touched", async () => {
+    const { f, rp, ctx, logs, released } = setup();
+    const dir = mkdtempSync(join(tmpdir(), 'native-'));
+    const build = (v: string, c: string) => {
+      for (const f of readdirSync(dir)) rmSync(join(dir, f));
+      for (const ext of ['.apk', '.aab', '-mapping.txt.gz'])
+        writeFileSync(join(dir, `ensydo-native-${v}-${c}${ext}`), 'x');
+    };
+    rp.commit('feat: one');
+    released('v1.2.0');
+    const version = f.state.releases[0]!;
+    version.assets.push({
+      id: 900,
+      name: 'ensydo-1.2.0-aaaaaaa-play.apk',
+      url: 'u',
+      browser_download_url: 'b',
+    });
+    build('1.2.0', 'aaaaaaa');
+    await r.nativeApp(ctx, 'a'.repeat(40), dir);
+    const rel = f.state.releases.find((x) => x.tag_name === 'native')!;
+    expect(rel).toMatchObject({
+      name: 'Native Android app 1.2.0',
+      prerelease: true,
+      make_latest: 'false',
+      target_commitish: 'a'.repeat(40),
+    });
+    expect(rel.body).toContain('1.2.0');
+    expect(rel.body).toContain('aaaaaaa');
+    expect(rel.assets.map((a) => a.name).sort()).toEqual([
+      'ensydo-native-1.2.0-aaaaaaa-mapping.txt.gz',
+      'ensydo-native-1.2.0-aaaaaaa.aab',
+      'ensydo-native-1.2.0-aaaaaaa.apk',
+    ]);
+    // The next version replaces the files; the version release keeps its own APK and nothing else.
+    build('1.3.0', 'bbbbbbb');
+    await r.nativeApp(ctx, 'b'.repeat(40), dir);
+    expect(f.state.releases.filter((x) => x.tag_name === 'native')).toHaveLength(1);
+    const next = f.state.releases.find((x) => x.tag_name === 'native')!;
+    expect(next.name).toBe('Native Android app 1.3.0');
+    expect(next.assets.map((a) => a.name).sort()).toEqual([
+      'ensydo-native-1.3.0-bbbbbbb-mapping.txt.gz',
+      'ensydo-native-1.3.0-bbbbbbb.aab',
+      'ensydo-native-1.3.0-bbbbbbb.apk',
+    ]);
+    expect(version.tag_name).toBe('v1.2.0');
+    expect(version.assets.map((a) => a.name)).toEqual(['ensydo-1.2.0-aaaaaaa-play.apk']);
+    // A rerun of the same build, and an older one that must not replace a newer.
+    await r.nativeApp(ctx, 'b'.repeat(40), dir);
+    expect(f.state.releases.find((x) => x.tag_name === 'native')!.assets).toHaveLength(3);
+    build('1.2.5', 'ccccccc');
+    await r.nativeApp(ctx, 'c'.repeat(40), dir);
+    expect(logs.at(-1)).toMatch(/1.3.0\) is newer than 1.2.5, keeping it/);
+    expect(f.state.releases.find((x) => x.tag_name === 'native')!.name).toBe(
+      'Native Android app 1.3.0',
+    );
+  });
+
+  it('native: stops on a directory without its files, or with two versions', async () => {
+    const { ctx } = setup();
+    const dir = mkdtempSync(join(tmpdir(), 'native-'));
+    await expect(r.nativeApp(ctx, 'a'.repeat(40), dir)).rejects.toThrow(/no ensydo-native/);
+    writeFileSync(join(dir, 'ensydo-native-1.0.0-aaaaaaa.apk'), 'x');
+    writeFileSync(join(dir, 'ensydo-native-1.1.0-bbbbbbb.apk'), 'x');
+    await expect(r.nativeApp(ctx, 'a'.repeat(40), dir)).rejects.toThrow(/several versions/);
   });
 
   it("wear: no module, no watch build; the code is the phone's plus the offset", async () => {

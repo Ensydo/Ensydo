@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon: the cube in one colour, the tick cut out; placed like the foreground's cube. Written by assets/build.ts (pnpm assets). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="1.96245" android:scaleY="1.96245" android:translateX="23.0913" android:translateY="15.2441">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M13.693,6.242A3.245,3.245 0 0 1 17.807,6.242L28.589,15.071A3.245,3.245 0 0 1 29.777,17.583L29.777,21.917A3.245,3.245 0 0 1 28.589,24.429L17.807,33.258A3.245,3.245 0 0 1 13.693,33.258L2.911,24.429A3.245,3.245 0 0 1 1.723,21.917L1.723,17.583A3.245,3.245 0 0 1 2.911,15.071ZM10.156,24.802A0.811,0.811 0 0 1 9.858,24.176L9.858,23.102A0.811,0.811 0 0 1 10.156,22.472L11.11,21.69A0.681,0.681 0 0 1 11.973,21.69L15.318,24.432A0.681,0.681 0 0 0 16.182,24.432L24.858,17.326A0.681,0.681 0 0 1 25.721,17.326L26.675,18.105A0.811,0.811 0 0 1 26.97,18.734L26.97,19.808A0.811,0.811 0 0 1 26.675,20.438L16.366,28.88A0.973,0.973 0 0 1 15.134,28.88Z" />
+    </group>
+</vector>

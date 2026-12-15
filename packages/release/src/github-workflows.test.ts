@@ -507,6 +507,33 @@ describe('the release workflow (P0eiKjae)', () => {
     // The release text and the files: the draft's, never a published release's before the end.
     for (const gone of ['notes', 'latest']) expect(job(gone), gone).toBe('');
   });
+  // YAFjltcK: servers offer phones the first .apk of the version release, so the native app's files
+  // only ever go to the rolling pre-release `native`, and no gate waits for its build.
+  it("keeps the native Android app off the version release and off the release's path", () => {
+    const needs = (name: string) =>
+      (/^ {4}needs: \[([^\]]*)\]$/m.exec(job(name))?.[1] ?? '').split(', ');
+    const waiting = jobsOf(code)
+      .filter((j) => needs(j.slice(2, j.indexOf(':'))).includes('android-native'))
+      .map((j) => j.slice(2, j.indexOf(':')))
+      .sort();
+    expect(waiting).toEqual(['android-native-sign']);
+    // `android-sign`, which `attach` waits for, never waits for the native build.
+    expect(needs('android-sign')).not.toContain('android-native');
+    // Its own artifacts: `attach` takes `android`'s, and puts it on the version release.
+    expect(job('android-native')).toMatch(/name: android-native-unsigned/);
+    expect(job('android-native-sign')).toMatch(/name: android-native\n/);
+    expect(job('android-sign')).not.toMatch(/android-native/);
+    expect(job('attach')).not.toMatch(/android-native/);
+    expect(needs('native-publish')).toEqual(['version', 'publish', 'android-native-sign']);
+    expect(job('native-publish')).toMatch(/needs\.publish\.result == 'success'/);
+    expect(job('native-publish')).toMatch(/inputs\.dry != 'true'/);
+    const only = jobsOf(code)
+      .filter((j) => j.includes('gh-release.ts native '))
+      .map((j) => j.slice(2, j.indexOf(':')));
+    expect(only).toEqual(['native-publish']);
+    // It holds no secret and no write permission: it runs Gradle and Cargo.
+    expect(job('android-native')).not.toMatch(/secrets\.|write/);
+  });
   it("builds the extension as this release's version, before the tag exists", () => {
     const build = job('extension');
     const tag = build.indexOf('git tag -f "$TAG" "$SHA"');
