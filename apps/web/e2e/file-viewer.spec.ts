@@ -27,6 +27,7 @@ async function webm(a: Page): Promise<Buffer> {
   return Buffer.from(data, 'base64');
 }
 
+// @feature:attachments.viewer
 test("files open in the app: PDFs and videos in the viewer, a comment's files, audio in the task", async ({
   browser,
 }) => {
@@ -204,6 +205,7 @@ test("files open in the app: PDFs and videos in the viewer, a comment's files, a
   await ctx.close();
 });
 
+// @feature:attachments.viewer
 test('phone: a PDF full screen, pinch to zoom, Back closes it and keeps the sheet', async ({
   browser,
 }) => {
@@ -301,6 +303,7 @@ const NEWER_BUILT_INS = `{
   delete globalThis.Float16Array;
 }`;
 
+// @feature:attachments.viewer
 test('a PDF opens in browsers without the built-ins of Chrome 140 (jlGrtiS2)', async ({
   browser,
 }) => {

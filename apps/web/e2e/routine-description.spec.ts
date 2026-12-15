@@ -59,6 +59,7 @@ async function inView(day: Locator) {
   return !!a && !!b && a.x >= b.x - 1 && a.x + a.width <= b.x + b.width + 1;
 }
 
+// @feature:habits.description
 test('a routine’s description: typed in its details and the editor, on rows when shown', async ({
   page,
 }) => {
@@ -148,6 +149,7 @@ test('a routine’s description: typed in its details and the editor, on rows wh
   await expect(row(page, 'Swim').getByTestId('routine-description')).toHaveCount(0);
 });
 
+// @feature:habits.page
 test('the table’s days: 30 move sideways with a trackpad, Auto fits them again', async ({
   page,
 }) => {
@@ -201,6 +203,7 @@ test('the table’s days: 30 move sideways with a trackpad, Auto fits them again
   expect(await inView(today)).toBe(true);
 });
 
+// @feature:habits.page
 test('phone: 30 days move with a finger; a swipe on a day doesn’t log it', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
   const page = await ctx.newPage();
@@ -235,6 +238,7 @@ test('phone: 30 days move with a finger; a swipe on a day doesn’t log it', asy
   await ctx.close();
 });
 
+// @feature:habits.description
 test('phone: the description in the sheet, typed in place and from ⋯', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
   const page = await ctx.newPage();

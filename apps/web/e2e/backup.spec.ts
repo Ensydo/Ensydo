@@ -47,6 +47,7 @@ async function expectRestored(page: Page) {
   expect((await readFile((await file.path())!)).equals(notes)).toBe(true);
 }
 
+// @feature:backup.download @feature:backup.restore
 test('backup: download, restore into a new account (another device), and merge into the same one', async ({
   browser,
 }) => {
@@ -172,6 +173,7 @@ test('backup: download, restore into a new account (another device), and merge i
  * The recovery key's Download at setup saves a text file with the key (eCzIJd9X: it
  * goes through attachments' download(), which the Android app saves with DownloadsPlugin).
  */
+// @feature:backup.recovery-key
 test('recovery key: Download saves it as a text file', async ({ browser }) => {
   const ctx = await browser.newContext({ acceptDownloads: true });
   const page = await ctx.newPage();

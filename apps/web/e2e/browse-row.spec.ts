@@ -32,6 +32,7 @@ async function cells(page: Page) {
   );
 }
 
+// @feature:views.phone-bar
 test('phone Browse row: tools the pill lacks, favourites, swaps', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();

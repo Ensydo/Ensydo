@@ -13,6 +13,7 @@ const groupKeys = (a: import('@playwright/test').Page) =>
     .locator('main [data-testid=group-part]')
     .evaluateAll((els) => els.map((el) => el.getAttribute('data-group-key')));
 
+// @feature:notes.view @feature:settings.notes-view
 test('desktop Notes view: subtitle, notes-only Add, and View options group by list', async ({
   page: a,
 }) => {
@@ -55,6 +56,7 @@ test('desktop Notes view: subtitle, notes-only Add, and View options group by li
   await a.keyboard.press('Escape');
 });
 
+// @feature:notes.view @feature:notes.add
 test('phone Notes view: + dragged in shows New note as its only spot, and adds a note', async ({
   browser,
 }) => {
@@ -102,6 +104,7 @@ test('phone Notes view: + dragged in shows New note as its only spot, and adds a
   await ctx.close();
 });
 
+// @feature:views.saved-filters @feature:notes.list-description
 test('a saved filter has a description, as a list does', async ({ page: a }) => {
   await setUp(a, `e2e-filter-description-${Date.now()}`, async (s) => {
     await s.list('Work', { tasks: [{ title: 'Call Bob', priority: 3 }] });

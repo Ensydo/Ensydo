@@ -69,6 +69,7 @@ async function openJump(a: Page) {
   return menu;
 }
 
+// @feature:views.jump-menu @feature:sections.jump-outline
 test('phone: the jump menu › a section far down a long list puts it at the top', async ({
   browser,
 }) => {
@@ -237,6 +238,7 @@ const offTop = (a: Page, name: string) =>
     return part.getBoundingClientRect().top - view - stuck;
   }, name);
 
+// @feature:views.jump-menu @feature:sections.jump-outline
 test('phone: the jump menu › one section after another in a list too big to build at once puts each at the top (u6f80Cye)', async ({
   browser,
 }) => {

@@ -41,6 +41,7 @@ async function holdPart(page: Page, marker: string) {
   return { release, asked: () => asked, done };
 }
 
+// @feature:keys.search-palette @feature:search.open-shortcut
 test('⌘K and typing at once: what was typed while search loaded is the search, not shortcuts', async ({
   browser,
 }) => {
@@ -76,6 +77,7 @@ test('⌘K and typing at once: what was typed while search loaded is the search,
   await ctx.close();
 });
 
+// @feature:keys.global @feature:settings.sections-nav
 test('Escape while Settings loads calls it off: it doesn’t come up afterwards over the app', async ({
   browser,
 }) => {
@@ -103,6 +105,7 @@ test('Escape while Settings loads calls it off: it doesn’t come up afterwards 
   await ctx.close();
 });
 
+// @feature:settings.sections-nav
 test('a link to Settings opens them, even when their part comes after the list', async ({
   browser,
 }) => {
@@ -129,6 +132,7 @@ test('a link to Settings opens them, even when their part comes after the list',
   await ctx.close();
 });
 
+// @feature:settings.sections-nav
 test('Settings whose part can’t load are called off: the URL follows the views again', async ({
   browser,
 }) => {
@@ -154,6 +158,7 @@ test('Settings whose part can’t load are called off: the URL follows the views
   await ctx.close();
 });
 
+// @feature:keys.calendar
 test('P right after picking the calendar, while it loads: Plan mode, not a lost key (agiJHkae)', async ({
   browser,
 }) => {

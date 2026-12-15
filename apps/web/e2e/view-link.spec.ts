@@ -8,6 +8,7 @@ import type { SeededList } from './seed';
 // and a comment's author by name, live, as a list or a board as the owner picks, with a way into
 // the app for members; once the owner turns it off the page says it doesn't work any more and the
 // list has a new key.
+// @feature:share.view-link
 test('read-only link: made, opened without an account, live, turned off', async ({
   page,
   browser,

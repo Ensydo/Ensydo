@@ -24,6 +24,7 @@ async function drag(page: Page, grip: Locator, to: Locator, where: 'on' | 'above
   await page.mouse.up();
 }
 
+// @feature:views.phone-arrange
 test('phone Browse: New and Arrange end the lists; New is a sheet that makes an area', async ({
   browser,
 }) => {
@@ -83,6 +84,7 @@ test('phone Browse: New and Arrange end the lists; New is a sheet that makes an 
   await ctx.close();
 });
 
+// @feature:views.phone-arrange
 test('phone Arrange: lists move by their grips, into other areas; areas move too', async ({
   browser,
 }) => {

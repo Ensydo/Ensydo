@@ -65,6 +65,7 @@ async function rested(card: Locator) {
     .toBe(0);
 }
 
+// @feature:tasks.open-details
 test('phone: the card swipes down closed, springs back from a short drag, and up full screen', async ({
   browser,
 }) => {
@@ -449,6 +450,7 @@ test('phone: a swipe on its checklist moves the card; long lines wrap; the line 
   await ctx.close();
 });
 
+// @feature:tasks.open-details
 test('desktop: the caret where the title was clicked; the side panel and back', async ({
   browser,
 }) => {
@@ -514,6 +516,7 @@ test('desktop: the caret where the title was clicked; the side panel and back', 
   await ctx.close();
 });
 
+// @feature:tasks.open-details
 test('desktop: enlarged to the side panel, its edge resizes it and the list makes room (ZKqHbw90)', async ({
   browser,
 }) => {

@@ -5,6 +5,7 @@ import { test, account, addTask, setUp, settingsTab, tasks } from './helpers';
 // the server can read the page, so it's asked only once it's switched on (Settings ›
 // Privacy, off by default); the server's side is in apps/server/test/link-title.test.ts, here
 // it's stood in for, as the e2e server can't reach the internet.
+// @feature:tasks.link-titles
 test('links typed into a new task and a description get their page’s title, on the web only when switched on', async ({
   page,
 }) => {

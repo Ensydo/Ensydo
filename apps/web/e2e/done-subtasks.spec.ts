@@ -21,6 +21,7 @@ async function open(browser: Browser, layout: 'list' | 'board') {
   return { ctx, a, nested: a.getByTestId('subtasks').getByTestId('task-title') };
 }
 
+// @feature:tasks.subtasks
 test('list: a done subtask is hidden while Completed is off, shown while it is on', async ({
   browser,
 }) => {
@@ -51,6 +52,7 @@ test('list: a done subtask is hidden while Completed is off, shown while it is o
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('board: a done subtask shows under its card only while Completed is shown', async ({
   browser,
 }) => {

@@ -10,6 +10,7 @@ const width = (page: Page) => page.getByTestId('view-width');
 const sort = (page: Page) => page.getByRole('combobox', { name: 'Sort', exact: true });
 const group = (page: Page) => page.getByRole('combobox', { name: 'Group', exact: true });
 
+// @feature:views.options
 test('view options: essentials in order, More, and a list against your defaults', async ({
   browser,
 }) => {

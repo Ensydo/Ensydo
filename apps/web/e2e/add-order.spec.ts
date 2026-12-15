@@ -12,6 +12,7 @@ const inSection = (a: Page, name: string) =>
     .filter({ has: a.locator('[data-section-heading]', { hasText: name }) })
     .getByTestId('task-title');
 
+// @feature:tasks.add-again
 test('desktop: tasks typed one after another keep their order, in the list and in a section', async ({
   page: a,
 }) => {
@@ -57,6 +58,7 @@ test('desktop: tasks typed one after another keep their order, in the list and i
   ]);
 });
 
+// @feature:tasks.add
 test('phone: + far down a long list writes the task in a floating card, the list still, and scrolls to it once added (HsQVRTru)', async ({
   browser,
 }) => {

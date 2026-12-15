@@ -12,6 +12,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const SITE = 'https://ensydo.com/';
 
+// @feature:account.menu @feature:settings.get-apps @feature:sync.status
 test('the account menu: Get the apps, Help with Website and Reload page; Sync now keeps the focus', async ({
   page: a,
   context,

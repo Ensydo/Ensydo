@@ -38,6 +38,7 @@ const passphraseAccount = async (browser: Browser) => {
 
 const NOTE = 'Your data is still locked with a passphrase from before.';
 
+// @feature:account.unlock-recovery-key
 test('a key blob under a separate passphrase: the password asks for the recovery key once, then it unlocks', async ({
   browser,
 }) => {
@@ -75,6 +76,7 @@ test('a key blob under a separate passphrase: the password asks for the recovery
   expect((await stored(req)).rev).toBe(after.rev);
 });
 
+// @feature:account.unlock-recovery-key
 test('a key blob under a separate passphrase, logging in on the login screen: the recovery key once, not "password was reset"', async ({
   browser,
 }) => {

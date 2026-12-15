@@ -52,6 +52,7 @@ const folded = (el: Locator) =>
     )
     .toBe(true);
 
+// @feature:views.sidebar @feature:keys.global
 test('the sidebar folds away from its foot, peeks out at the edge, the pin, shortcut and reload agree', async ({
   browser,
 }) => {
@@ -129,6 +130,7 @@ test('the sidebar folds away from its foot, peeks out at the edge, the pin, shor
   await ctx.close();
 });
 
+// @feature:views.url-links
 test('the URL follows the view and the open task: bookmarks, Back, links to lists you lack', async ({
   browser,
 }) => {
@@ -253,6 +255,7 @@ test('desktop list: the scroll area spans the pane; the wheel beside the list sc
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
 });
 
+// @feature:views.sidebar
 test("layout: the sidebar's tools, tasks open in place or in the side panel, phone Tasks tab", async ({
   browser,
 }) => {
@@ -616,6 +619,7 @@ test(
   },
 );
 
+// @feature:views.url-links
 test("a task's link opens it in place in the middle of the screen, wherever it is in the list", async ({
   browser,
 }) => {
@@ -1227,6 +1231,7 @@ test(
   },
 );
 
+// @feature:views.url-links
 test("the sidebar's tools, views and lists are links: Ctrl+click and the list's Open in new tab open a tab, a click stays", async ({
   browser,
 }) => {

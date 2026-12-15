@@ -188,6 +188,7 @@ async function oldRecoverySlot(mk: Uint8Array) {
 
 const before = (page: Page) => tasks(page).filter({ hasText: 'Written before the labels moved' });
 
+// @feature:account.login
 test('a password account from before logs in: hash, login slot and records move, nothing lost', async ({
   browser,
   baseURL,

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, setUp } from './helpers';
 
+// @feature:notes.list-description
 test('a click outside a list’s or a board’s description takes the cursor out of it', async ({
   browser,
 }) => {
@@ -55,6 +56,7 @@ test('a click outside a list’s or a board’s description takes the cursor out
   await ctx.close();
 });
 
+// @feature:notes.list-description
 test('a tap outside a list’s description on a phone takes the cursor out of it', async ({
   browser,
 }) => {

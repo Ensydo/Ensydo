@@ -109,6 +109,7 @@ async function recoveryKeyForm(page: Page, password: string) {
   await row.getByRole('button', { name: 'Use the new key' }).click();
 }
 
+// @feature:account.reauth
 test('a passkey or a new recovery key waits for the password or a passkey', async ({ browser }) => {
   const ctx = await browser.newContext(ownAddress());
   const page = await ctx.newPage();
@@ -158,6 +159,7 @@ test('a passkey or a new recovery key waits for the password or a passkey', asyn
   await ctx.close();
 });
 
+// @feature:account.reauth
 test('an API key, an agent and an admin blocking someone ask first after a while', async ({
   browser,
 }) => {

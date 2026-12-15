@@ -30,6 +30,7 @@ function pulls(page: Page) {
   return seen;
 }
 
+// @feature:sync.live
 test('with the event stream up nothing is polled, and a change from another device arrives through it (GBglQtLj)', async ({
   browser,
 }) => {
@@ -62,6 +63,7 @@ test('with the event stream up nothing is polled, and a change from another devi
   expect(count.n).toBeGreaterThan(0);
 });
 
+// @feature:sync.live
 test('with the event stream cut, a change from another device still arrives by polling (GBglQtLj)', async ({
   browser,
 }) => {
@@ -91,6 +93,7 @@ test('with the event stream cut, a change from another device still arrives by p
   expect(count.n).toBeGreaterThan(0);
 });
 
+// @feature:share.live
 test('shares and members reach open devices by the stream; pulls that bring none ask for no shares (bsmFTrcA)', async ({
   browser,
 }) => {

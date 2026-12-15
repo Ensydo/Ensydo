@@ -29,6 +29,7 @@ const startSync = async (page: Page) => {
 
 const badge = (page: Page) => page.getByTestId('sidebar-account').getByTestId('sync-badge');
 
+// @feature:sync.status
 test(
   'a sync over a second spins on the picture, and stops with it',
   { tag: '@visual' },

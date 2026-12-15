@@ -50,6 +50,7 @@ async function holds(page: Page, titles: string[], described?: [string, string])
   await page.keyboard.press('Escape');
 }
 
+// @feature:sync.merge
 test('two devices of one account: what each adds and edits reaches the other, once (0bbpfLH6)', async ({
   browser,
 }) => {
@@ -76,6 +77,7 @@ test('two devices of one account: what each adds and edits reaches the other, on
   for (const { page } of [a, b]) await holds(page, want, ['Water the plants', 'The ferns too']);
 });
 
+// @feature:offline.queue @feature:sync.merge
 test('both devices offline, then back: nothing is lost and nothing comes twice (0bbpfLH6)', async ({
   browser,
 }) => {
@@ -117,6 +119,7 @@ test('both devices offline, then back: nothing is lost and nothing comes twice (
   await holds(a.page, want);
 });
 
+// @feature:offline.queue @feature:sync.merge
 test('a shared list: both people write in it, offline too, and see each other’s work (0bbpfLH6)', async ({
   browser,
 }) => {

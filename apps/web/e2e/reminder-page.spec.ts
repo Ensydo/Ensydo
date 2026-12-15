@@ -4,6 +4,7 @@ import { closeWhenPanel, localDay, setUp, tasks, test } from './helpers';
 // The When sheet's Reminder page: what's set, as the moments they fire; chips that add and take
 // away the common ones; and one wheel for any other (2vuEaFFg).
 
+// @feature:reminders.set
 test('reminder page: a set chip tapped again takes it away; Other… starts on the day and lists its moment (2vuEaFFg)', async ({
   browser,
 }) => {

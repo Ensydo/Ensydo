@@ -49,6 +49,7 @@ const middle = async (a: Page, testid: string) => {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 };
 
+// @feature:tasks.add-hold-menu
 test('phone, hold menu: held + slides onto Note and lets go: a note; Task; Routine; Section; Ask is a stub (FFDjCKKn)', async ({
   browser,
 }) => {
@@ -165,6 +166,7 @@ test('phone, hold menu: held + slides onto Note and lets go: a note; Task; Routi
   await ctx.close();
 });
 
+// @feature:tasks.add-hold-menu
 test('phone, hold menu: + opens the picks without a long press too (keys, a screen reader) (FFDjCKKn)', async ({
   browser,
 }) => {

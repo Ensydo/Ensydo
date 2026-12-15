@@ -52,6 +52,7 @@ async function newRecoveryKey(page: Page, tab: string, current: string, label: s
   return key;
 }
 
+// @feature:backup.recovery-key-new
 test('a new recovery key, confirmed with the old one: other devices stay, old backups need the old key', async ({
   browser,
 }) => {
@@ -113,6 +114,7 @@ test('a new recovery key, confirmed with the old one: other devices stay, old ba
   for (const ctx of [ctxA, ctxB]) await ctx.close();
 });
 
+// @feature:backup.recovery-key-new
 test('password account: a new recovery key, confirmed with the password', async ({ browser }) => {
   const email = `e2e-keys-pw-${Date.now()}@example.test`;
   const ctxA = await browser.newContext(ownAddress());
@@ -167,6 +169,7 @@ test('password account: a new recovery key, confirmed with the password', async 
   await ctxB.close();
 });
 
+// @feature:backup.recovery-key-new
 test('local mode: a new recovery key in Backup', async ({ browser }) => {
   const ctx = await browser.newContext({ acceptDownloads: true });
   const page = await ctx.newPage();

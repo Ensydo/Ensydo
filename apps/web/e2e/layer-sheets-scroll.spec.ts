@@ -39,6 +39,7 @@ async function scrollsByTouch(a: Page, sheet: Locator, last: Locator, head: Loca
   expect((await head.boundingBox())!.y).toBeCloseTo(headY, 0);
 }
 
+// @feature:calendar.layers
 test('phones: the calendar\'s "Show in calendar" sheet scrolls under its title and Configure', async ({
   browser,
 }) => {

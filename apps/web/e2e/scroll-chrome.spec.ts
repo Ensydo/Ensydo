@@ -82,6 +82,7 @@ test(
   },
 );
 
+// @feature:views.jump-menu
 test('phone: the jump menu, one button for up, down and the sections', async ({ browser }) => {
   const ctx = await browser.newContext({
     hasTouch: true,
@@ -226,6 +227,7 @@ test('phone: the jump menu, one button for up, down and the sections', async ({ 
   await ctx.close();
 });
 
+// @feature:views.jump-menu
 test('phone: the jump menu in a view of tasks from several lists, its groups (uiGXiAgG)', async ({
   browser,
 }) => {
@@ -313,6 +315,7 @@ test('phone: the jump menu in a view of tasks from several lists, its groups (ui
   await ctx.close();
 });
 
+// @feature:views.jump-menu
 test('phone: the jump menu on a board, the columns and to the first and the last', async ({
   browser,
 }) => {

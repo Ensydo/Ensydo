@@ -39,6 +39,7 @@ async function getStarted(page: Page) {
   await expect(page.getByTestId('list')).toHaveText([/Inbox/]);
 }
 
+// @feature:onboarding.local-mode @feature:settings.local-delete @feature:onboarding.start-choice
 test('local mode: get started without an account, no lock, delete', async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -112,6 +113,7 @@ test('the login leads back to the start screen', async ({ browser }) => {
   await ctx.close();
 });
 
+// @feature:backup.local-setup @feature:backup.restore
 test('local mode: backups show the recovery key once, and restore on a new device without an account', async ({
   browser,
 }) => {
@@ -317,6 +319,7 @@ async function attachmentElsewhere(browser: Browser, user: string) {
 const databases = (a: Page) =>
   a.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
 
+// @feature:sync.start
 test('local mode: start syncing moves everything into a new account', async ({ browser }) => {
   test.setTimeout(90_000);
   const user = `e2e-move-${Date.now()}`;
@@ -337,6 +340,7 @@ test('local mode: start syncing moves everything into a new account', async ({ b
   await ctx.close();
 });
 
+// @feature:sync.start
 test('local mode: start syncing keeps the data here until its attachments are up', async ({
   browser,
 }) => {
@@ -385,6 +389,7 @@ test('local mode: start syncing keeps the data here until its attachments are up
   await ctx.close();
 });
 
+// @feature:sync.start
 test('local mode: start syncing into a new password account: the account first, the recovery key once at the end', async ({
   browser,
 }) => {
@@ -418,6 +423,7 @@ test('local mode: start syncing into a new password account: the account first, 
   await ctx.close();
 });
 
+// @feature:sync.start
 test('sync flow: no recovery key first, the new account shows its own at the end (hPJWxuaS)', async ({
   browser,
 }) => {
@@ -466,6 +472,7 @@ test('sync flow: no recovery key first, the new account shows its own at the end
   await ctx.close();
 });
 
+// @feature:sync.start
 test('sync flow: Later on the recovery key leaves a row on top of Settings that makes a new one (hPJWxuaS)', async ({
   browser,
 }) => {
@@ -503,6 +510,7 @@ test('sync flow: Later on the recovery key leaves a row on top of Settings that 
   await ctx.close();
 });
 
+// @feature:sync.start
 test("sync flow: a recovery key saved before (backups) stays the account's, nothing shown (hPJWxuaS)", async ({
   browser,
 }) => {
@@ -533,6 +541,7 @@ test("sync flow: a recovery key saved before (backups) stays the account's, noth
   await ctx.close();
 });
 
+// @feature:sync.start
 test('start syncing: without the local keys here the recovery key opens the move (hPJWxuaS)', async ({
   browser,
 }) => {
@@ -573,6 +582,7 @@ test('start syncing: without the local keys here the recovery key opens the move
   await ctx.close();
 });
 
+// @feature:sync.start
 test('local mode: start syncing can be called off, back to the tasks on this device', async ({
   browser,
 }) => {
@@ -593,6 +603,7 @@ test('local mode: start syncing can be called off, back to the tasks on this dev
   await ctx.close();
 });
 
+// @feature:sync.start
 test("sync flow: the browser's Back goes back one step, not past the page (YFhqmyzw)", async ({
   browser,
 }) => {

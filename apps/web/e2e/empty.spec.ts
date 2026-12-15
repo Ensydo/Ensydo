@@ -6,6 +6,7 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 
+// @feature:lists.inbox @feature:onboarding.empty-states
 test('empty Inbox and Today: no Add a task row, New task, all done', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
@@ -55,6 +56,7 @@ test('empty Inbox and Today: no Add a task row, New task, all done', async ({ br
   await ctx.close();
 });
 
+// @feature:onboarding.empty-states
 test('phone: empty Today has a thumb-sized New task', async ({ browser }) => {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 800 },

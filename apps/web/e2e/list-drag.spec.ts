@@ -28,6 +28,7 @@ async function drag(a: Page, name: string, onto: string, at: number, hover?: () 
   await a.mouse.up();
 }
 
+// @feature:lists.reorder
 test('sidebar: a list dragged over others reorders; dropped on a list’s middle it never goes inside', async ({
   browser,
 }) => {

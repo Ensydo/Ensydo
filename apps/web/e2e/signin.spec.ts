@@ -159,6 +159,7 @@ test(
   },
 );
 
+// @feature:account.login
 test('log-in: logged out, the email is filled in; "Forgot password?" is there from the start', async ({
   browser,
 }) => {
@@ -342,6 +343,7 @@ test('local mode: Log out keeps the data, and Continue opens it again', async ({
   await ctx.close();
 });
 
+// @feature:account.login
 test('logging in again in the same tab, after a logout or the session ending: subscribed to push again', async ({
   browser,
 }) => {

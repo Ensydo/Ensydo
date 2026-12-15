@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, setUp, tasks, addTask, closeWhenPanel } from './helpers';
 
+// @feature:tasks.duration
 test('a timed task has a duration, set on the date menu’s Time page', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

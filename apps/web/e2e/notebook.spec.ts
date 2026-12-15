@@ -89,6 +89,7 @@ async function writesNewNote(a: Page, open: () => Promise<void>, typed = 'Trip p
   await expect(tasks(a).filter({ hasText: 'New note ' })).toHaveCount(0);
 }
 
+// @feature:notes.notebook
 test('desktop notebook: a new note opens in the panel as "New note <date>", its title selected (S0eHUMHo)', async ({
   browser,
 }) => {
@@ -116,6 +117,7 @@ test('desktop notebook: a new note opens in the panel as "New note <date>", its 
   await ctx.close();
 });
 
+// @feature:notes.notebook
 test('phone notebook: + opens the new note in its sheet, its title selected (S0eHUMHo)', async ({
   browser,
 }) => {

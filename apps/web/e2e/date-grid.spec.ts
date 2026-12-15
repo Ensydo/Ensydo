@@ -104,6 +104,7 @@ for (const phone of [false])
       await ctx.close();
     });
 
+// @feature:tasks.due-date
 test('date grid: the arrows move between days and Enter picks one (6qxV6akX)', async ({
   browser,
 }) => {

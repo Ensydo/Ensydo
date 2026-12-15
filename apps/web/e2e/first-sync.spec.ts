@@ -39,6 +39,7 @@ async function seeded(browser: import('@playwright/test').Browser, user: string)
   await expect(tasks(a)).toHaveCount(1);
 }
 
+// @feature:sync.first-sync
 test("a new device's first sync says it's getting the tasks instead of an empty screen", async ({
   browser,
 }) => {
@@ -58,6 +59,7 @@ test("a new device's first sync says it's getting the tasks instead of an empty 
   await expect(tasks(b).filter({ hasText: 'Water the plants' })).toBeVisible();
 });
 
+// @feature:sync.first-sync
 test('phone: a first sync that can\'t reach the server says so, and "Try again" brings the tasks', async ({
   browser,
 }) => {
@@ -101,6 +103,7 @@ test('phone: a first sync that can\'t reach the server says so, and "Try again" 
   await opened;
 });
 
+// @feature:sync.first-sync
 test('a first sync that has brought the lists but not their tasks shows only its status, centred, with nothing to add yet', async ({
   browser,
 }) => {

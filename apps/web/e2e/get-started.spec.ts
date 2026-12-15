@@ -44,6 +44,7 @@ const stepIds = (page: Page) =>
     .getByTestId('start-step')
     .evaluateAll((els) => els.map((el) => el.getAttribute('data-step')));
 
+// @feature:onboarding.get-started
 test('desktop: the empty Inbox asks for a task only; then one step at a time, the tour first, and hiding is undoable', async ({
   browser,
 }) => {
@@ -139,6 +140,7 @@ test('desktop: the empty Inbox asks for a task only; then one step at a time, th
 
 // The phone's: the desktop places the card with the same code (MainPane, ListView, SmartView).
 for (const phone of [true])
+  // @feature:onboarding.get-started
   test(`${phone ? 'phone' : 'desktop'}: Get started is atop the Inbox and Today only, not in other lists or views (7PC9CFC9)`, async ({
     browser,
   }) => {
@@ -178,6 +180,7 @@ for (const phone of [true])
   });
 
 for (const lang of ['en', 'de'] as const)
+  // @feature:onboarding.get-started
   test(`phone (${lang}): the card starts the tour, whose short intro points at the banner right below it, and the tour counts as done`, async ({
     browser,
   }) => {
@@ -225,6 +228,7 @@ for (const lang of ['en', 'de'] as const)
     await ctx.close();
   });
 
+// @feature:onboarding.empty-states
 test('phone: the empty Inbox points at the +, and a task open in place dims the Get started card', async ({
   browser,
 }) => {
@@ -256,6 +260,7 @@ test('phone: the empty Inbox points at the +, and a task open in place dims the 
   await ctx.close();
 });
 
+// @feature:onboarding.empty-states
 test('phone: an empty list points at the + instead of a button of its own', async ({ browser }) => {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 800 },
@@ -277,6 +282,7 @@ test('phone: an empty list points at the + instead of a button of its own', asyn
   await ctx.close();
 });
 
+// @feature:settings.get-apps @feature:account.menu
 test('Get the apps and Settings › Help: the account menu opens the download page and Help; the signed-in devices are in Privacy & security', async ({
   browser,
 }) => {
@@ -316,6 +322,7 @@ test('Get the apps and Settings › Help: the account menu opens the download pa
   await ctx.close();
 });
 
+// @feature:onboarding.get-started
 test('local mode in a browser: no backup step, not even weeks later (the web only downloads one when asked)', async ({
   browser,
 }) => {
@@ -388,6 +395,7 @@ for (const phone of [true, false])
     },
   );
 
+// @feature:onboarding.get-started
 test('notifications allowed, but the browser refuses push (Brave): the reminders step is not open, and Settings says why', async ({
   browser,
 }) => {
@@ -425,6 +433,7 @@ test('notifications allowed, but the browser refuses push (Brave): the reminders
   await ctx.close();
 });
 
+// @feature:onboarding.get-started
 test('the extension step ticks off once the extension signs in, not on the download (Xhk58YM4)', async ({
   browser,
 }) => {

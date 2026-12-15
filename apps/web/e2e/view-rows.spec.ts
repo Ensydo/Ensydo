@@ -61,6 +61,7 @@ async function addDescribed(page: Page) {
 
 const DESCRIPTION = 'Call Anna first · then book the room';
 
+// @feature:views.options
 test('title lines and description: list and board, kept per list', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
   const a = await ctx.newPage();
@@ -119,6 +120,7 @@ test('title lines and description: list and board, kept per list', async ({ brow
   await ctx.close();
 });
 
+// @feature:views.options
 test('title lines and description on a phone', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } });
   const a = await ctx.newPage();

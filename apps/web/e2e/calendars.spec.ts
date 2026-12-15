@@ -208,6 +208,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
+// @feature:calendars.add-ics @feature:calendars.events-in-today @feature:calendar.events @feature:calendars.manage
 test('calendars: add an ICS link in Settings, events in Today and Upcoming, details, make a task, hide', async ({
   browser,
 }) => {
@@ -273,6 +274,7 @@ test('calendars: add an ICS link in Settings, events in Today and Upcoming, deta
   await expect(a.getByTestId('schedule')).toHaveCount(0);
 });
 
+// @feature:calendars.add-ics @feature:calendar.events
 test('calendars on a phone: added in Settings, event details in a sheet', async ({ browser }) => {
   const a = await (await browser.newContext({ hasTouch: true })).newPage();
   await setUp(a, `e2e-calendars-phone-${Date.now()}`);
@@ -300,6 +302,7 @@ test('calendars on a phone: added in Settings, event details in a sheet', async 
   await expect(a.locator('[data-slot=popover-content]')).toHaveCount(0);
 });
 
+// @feature:calendars.events-in-today
 test('phone: the same events in two calendars show in each, Today, Upcoming and the calendar keep working (VavkN6mq)', async ({
   browser,
 }) => {
@@ -328,6 +331,7 @@ test('phone: the same events in two calendars show in each, Today, Upcoming and 
   await expect(a.getByTestId('crash-toast')).toHaveCount(0);
 });
 
+// @feature:search.events
 test('search finds calendar events by title and location; one opens in the calendar at its day (zwPKuwNj)', async ({
   browser,
 }) => {
@@ -365,6 +369,7 @@ test('search finds calendar events by title and location; one opens in the calen
   await expect(a.getByTestId('event-details')).toContainText('Team');
 });
 
+// @feature:search.events
 test('phone: the floating search finds an event; tapped, its sheet opens (zwPKuwNj)', async ({
   browser,
 }) => {
@@ -556,6 +561,7 @@ test('calendar view: Configure under the column opens Settings › Calendars, a 
 });
 
 for (const phone of [false, true]) {
+  // @feature:calendars.add-ics
   test(`a calendar's colour is picked from a dropdown, not shown in full (xMbQkXoD, ${phone ? 'phone' : 'desktop'})`, async ({
     browser,
   }) => {
@@ -664,6 +670,7 @@ test('calendar: events the user declined show struck through, and go with Show d
   await expect(kept).toBeVisible();
 });
 
+// @feature:calendar.events
 test('an invitation: Proton Meet button, your answer, guests, links, attachment, Add to calendar; notifications reach the server (Rv6Ratd8)', async ({
   browser,
 }) => {
@@ -766,6 +773,7 @@ test('an invitation: Proton Meet button, your answer, guests, links, attachment,
 });
 
 for (const phone of [false, true]) {
+  // @feature:calendars.manage
   test(`a calendar added in an app loads in the browser only once agreed to; Refresh fetches now (T4DvURTL, ${phone ? 'phone' : 'desktop'})`, async ({
     browser,
   }) => {
@@ -822,6 +830,7 @@ for (const phone of [false, true]) {
   });
 }
 
+// @feature:calendars.manage
 test('Settings › Calendars: a calendar not agreed to for the browser says so, and asks (T4DvURTL)', async ({
   browser,
 }) => {

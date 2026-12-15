@@ -16,6 +16,7 @@ test.beforeEach(habitCards);
 
 const card = (page: Page, name: string) => page.getByTestId('habit').filter({ hasText: name });
 
+// @feature:habits.watch
 test('share a routine to watch: under Shared with me on their Routines page, no check, then does it too', async ({
   browser,
 }) => {
@@ -111,6 +112,7 @@ test('share a routine to watch: under Shared with me on their Routines page, no 
   await ctxK.close();
 });
 
+// @feature:habits.watch
 test('a watched routine opens read only, is filed in a category of theirs, and they stop watching', async ({
   browser,
 }) => {

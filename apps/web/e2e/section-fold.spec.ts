@@ -64,6 +64,7 @@ async function foldAndWatch(a: Page, list: SeededList, section: string) {
   return shown;
 }
 
+// @feature:sections.manage
 test(
   'phone: a section folding takes its rows out of sight and the lines under them too (2l08o3rK)',
   { tag: '@visual' },
@@ -160,6 +161,7 @@ test(
   },
 );
 
+// @feature:sections.manage
 test(
   'a folded section of a hundred tasks and more holds no room once scrolled away from (ijRzpPng)',
   { tag: '@visual' },

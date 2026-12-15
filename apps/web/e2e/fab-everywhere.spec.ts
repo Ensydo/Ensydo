@@ -56,6 +56,7 @@ async function closeNew(page: Page) {
   await expect(page.locator('[data-fabs][data-card-open]')).toHaveCount(0);
 }
 
+// @feature:tasks.add
 test('phone: + adds a task in every view and list, tapped and with a finger that slides a little', async ({
   browser,
 }) => {
@@ -124,6 +125,7 @@ test('phone: + adds a task in every view and list, tapped and with a finger that
   }
 });
 
+// @feature:tasks.add-drag-plus
 test('phone: + dragged into Today and let go adds a task; brought back onto Cancel, nothing', async ({
   browser,
 }) => {
@@ -172,6 +174,7 @@ test('phone: + dragged into Today and let go adds a task; brought back onto Canc
   await expect(tasks(a)).toHaveCount(3);
 });
 
+// @feature:tasks.add-drag-plus
 test('phone: + dragged by a finger into a list adds the task where it is let go', async ({
   browser,
 }) => {
@@ -226,6 +229,7 @@ test('phone: + dragged by a finger into a list adds the task where it is let go'
   ]);
 });
 
+// @feature:tasks.add
 test('phone: a tap on + opens the new task as the finger lifts, so what is typed next goes into it (nrAz3rgy)', async ({
   browser,
 }) => {

@@ -92,6 +92,7 @@ const tagNames = async (a: Page, title: string) => {
   return ((await icon.getAttribute('aria-label')) ?? '').replace(/^Tags: /, '').split(', ');
 };
 
+// @feature:tags.add
 test("desktop: the card's tag menu ticks its tags, in their colours, and stays open", async ({
   browser,
 }) => {
@@ -132,6 +133,7 @@ test("desktop: the card's tag menu ticks its tags, in their colours, and stays o
   await ctx.close();
 });
 
+// @feature:tags.add
 test("desktop: a row's tag menu ticks its tags and stays open", async ({ browser }) => {
   const { ctx, a } = await desktop(browser, 'row');
   await tagsOf(a, 'Buy milk').click();
@@ -169,6 +171,7 @@ test("desktop: a row's tag menu ticks its tags and stays open", async ({ browser
   await ctx.close();
 });
 
+// @feature:tasks.batch-actions @feature:tags.add
 test("desktop: the selection bar's tag menu says on how many, adds to all and takes off all", async ({
   browser,
 }) => {
@@ -209,6 +212,7 @@ test("desktop: the selection bar's tag menu says on how many, adds to all and ta
   await ctx.close();
 });
 
+// @feature:tags.add
 test("phone: the card's tag sheet ticks its tags, in their colours, and stays open", async ({
   browser,
 }) => {
@@ -235,6 +239,7 @@ test("phone: the card's tag sheet ticks its tags, in their colours, and stays op
   await ctx.close();
 });
 
+// @feature:tasks.batch-actions @feature:tags.add
 test("phone: the selection bar's tag sheet says on how many, adds to all and takes off all", async ({
   browser,
 }) => {

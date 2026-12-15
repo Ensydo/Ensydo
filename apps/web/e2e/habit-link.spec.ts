@@ -3,6 +3,7 @@ import { createHabit } from '@ensydo/core';
 import { test, setUp, localDay } from './helpers';
 
 // A habit's reminder (a tapped notification, a reminder email's link) opens it where it lives.
+// @feature:habits.reminders
 test('a habit’s reminder opens it in its list, or in Habits when it is in none', async ({
   browser,
 }) => {

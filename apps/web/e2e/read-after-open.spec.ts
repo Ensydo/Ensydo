@@ -10,6 +10,7 @@ import { settled, setUp, tasks, test } from './helpers';
  *
  * Seen from the row's unread count, per frame: it stays while the opening moves.
  */
+// @feature:comments.unread
 test('phone: a task opened with new comments marks them read once its card has opened', async ({
   browser,
 }) => {

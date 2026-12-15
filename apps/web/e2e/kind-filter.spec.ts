@@ -31,6 +31,7 @@ const shown = (page: Page) =>
 const row = (page: Page, kind: 'task' | 'note' | 'habit') =>
   page.locator(`[data-testid=kind-filter-row][data-kind=${kind}]`);
 
+// @feature:views.kind-filter
 test('Types: only the kinds a list holds, with counts; focus shows one, the eye hides one', async ({
   browser,
 }) => {
@@ -95,6 +96,7 @@ test('Types: only the kinds a list holds, with counts; focus shows one, the eye 
   await expect(a.getByTestId('kind-filter')).toHaveCount(0);
 });
 
+// @feature:views.kind-filter
 test('Types on a phone: a sheet, and the bar above the routines', async ({ browser }) => {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 800 },

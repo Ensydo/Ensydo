@@ -22,6 +22,7 @@ import {
 const nav = (a: Page) => a.getByTestId('nav-bar');
 const bar = (a: Page) => a.getByTestId('batch-bar');
 
+// @feature:tasks.batch-actions @feature:tasks.selection
 test('phone: picking tasks turns the pill into the batch bar, and its actions work', async ({
   browser,
 }) => {

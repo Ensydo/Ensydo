@@ -24,6 +24,7 @@ const describe = async (page: Page, title: string, body: string) => {
   await saved(page);
 };
 
+// @feature:history.drafts @feature:tasks.unsaved-drafts
 test('changes to a task deleted for good on another device meanwhile show in Drafts: Restore, Let go (W1W0v2AG)', async ({
   browser,
 }) => {
@@ -115,6 +116,7 @@ test('changes to a task deleted for good on another device meanwhile show in Dra
   await expect(b.getByTestId('history-tab-drafts')).toHaveCount(0);
 });
 
+// @feature:history.drafts
 test('a draft kept says so at once: Show opens it in History › Drafts (W1W0v2AG)', async ({
   browser,
 }) => {

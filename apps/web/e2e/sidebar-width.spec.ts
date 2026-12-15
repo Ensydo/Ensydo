@@ -34,6 +34,7 @@ async function drag(a: Page, dx: number) {
   await a.mouse.up();
 }
 
+// @feature:views.sidebar
 test('sidebar: drag its edge wider or narrower, within limits; past the narrowest it folds; no edge on touch', async ({
   page: a,
 }) => {

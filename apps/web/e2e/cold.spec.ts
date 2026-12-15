@@ -21,6 +21,7 @@ const completedLongAgo = (page: Page, id: string) =>
     return r;
   });
 
+// @feature:views.show-older
 test('tasks completed long ago are read only when something shows them', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

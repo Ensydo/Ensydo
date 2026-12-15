@@ -11,6 +11,7 @@ import {
   viewChoice,
 } from './helpers';
 
+// @feature:tasks.drag-reorder @feature:views.upcoming
 test('Upcoming: a task dropped on another day moves there; Undo puts it back', async ({
   browser,
 }) => {
@@ -51,6 +52,7 @@ test('Upcoming: a task dropped on another day moves there; Undo puts it back', a
   await ctx.close();
 });
 
+// @feature:tasks.quick-edit
 test('Quick edit: a task held over it opens it, and dropped on a change gets just that', async ({
   browser,
 }) => {
@@ -89,6 +91,7 @@ test('Quick edit: a task held over it opens it, and dropped on a change gets jus
   await ctx.close();
 });
 
+// @feature:tasks.drag-reorder
 test('a task dropped on Today in the sidebar is due today', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const a = await ctx.newPage();
@@ -108,6 +111,7 @@ test('a task dropped on Today in the sidebar is due today', async ({ browser }) 
   await ctx.close();
 });
 
+// @feature:board.cards @feature:views.sort-group
 test('a board grouped by priority: a column per priority, a card dropped into an empty one takes it', async ({
   browser,
 }) => {
@@ -205,6 +209,7 @@ test(
   },
 );
 
+// @feature:views.sort-group @feature:tasks.drag-reorder
 test('a list sorted by priority: a task dropped into another section changes only its section (P5T0rBpB)', async ({
   browser,
 }) => {

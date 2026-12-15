@@ -22,6 +22,7 @@ import {
   PASSWORD,
 } from './helpers';
 
+// @feature:settings.language
 test('German: follows the browser, can be switched in Settings', async ({ browser }) => {
   const ctx = await browser.newContext({ locale: 'de-DE' });
   const a = await ctx.newPage();
@@ -64,6 +65,7 @@ test('German: follows the browser, can be switched in Settings', async ({ browse
   await ctx.close();
 });
 
+// @feature:settings.sections-nav @feature:settings.accent @feature:settings.density @feature:settings.text-size
 test('settings: sections, the brand accent for everyone, density and text size per device', async ({
   browser,
 }) => {
@@ -141,6 +143,7 @@ test('settings: sections, the brand accent for everyone, density and text size p
   await ctxB.close();
 });
 
+// @feature:import.text @feature:import.ticktick
 test('import: the sources, TickTick, pasted Markdown', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -275,6 +278,7 @@ test('import: the sources, TickTick, pasted Markdown', async ({ browser }) => {
   await ctx.close();
 });
 
+// @feature:import.google-tasks
 test('import from Google Tasks: the Takeout zip, lists, subtasks, done tasks', async ({
   browser,
 }) => {
@@ -328,6 +332,7 @@ test('import from Google Tasks: the Takeout zip, lists, subtasks, done tasks', a
   await ctx.close();
 });
 
+// @feature:import.todoist
 test('import from Todoist: token read in the browser only, projects, Inbox, comments', async ({
   browser,
 }) => {
@@ -456,6 +461,7 @@ const SYNC = {
   reminders: [],
 };
 
+// @feature:settings.sections-nav
 test("phone settings: a sheet, Back and × close it; Import's Back goes from a source to the sources", async ({
   browser,
 }) => {
@@ -689,6 +695,7 @@ test('developer: reload with the latest version drops cached files and keeps the
   expect(await page.evaluate(() => caches.has('stale'))).toBe(false);
 });
 
+// @feature:settings.about @feature:settings.licenses
 test('about: the tools it is built with and every open-source package with its license', async ({
   page,
 }) => {
@@ -727,6 +734,7 @@ test('about: the tools it is built with and every open-source package with its l
   await expect(work.getByRole('link', { name: 'License' })).toBeVisible();
 });
 
+// @feature:settings.sections-nav
 test('settings in the URL: the open section, a link opens it, closing goes back to the view', async ({
   browser,
 }) => {
@@ -765,6 +773,7 @@ test('settings in the URL: the open section, a link opens it, closing goes back 
   await ctx.close();
 });
 
+// @feature:settings.profile @feature:account.profile
 test('Profile picture: letters, an own picture, and back and forth', async ({ page }) => {
   await setUp(page, `pic-e2e-${Date.now()}`);
   await account(page, 'Settings');
@@ -806,6 +815,7 @@ test('Profile picture: letters, an own picture, and back and forth', async ({ pa
   await expect(avatar).toHaveAttribute('src', own);
 });
 
+// @feature:account.profile
 test('Profile picture: an avatar with a picture never shows its letters, however often it is mounted (lM92ouf6)', async ({
   page,
 }) => {
@@ -845,6 +855,7 @@ test('Profile picture: an avatar with a picture never shows its letters, however
   expect(seen.letters).toBe(0);
 });
 
+// @feature:tasks.detail-actions
 test('task details: the bottom row shows the actions chosen in Settings, the rest are in ⋯', async ({
   browser,
 }) => {

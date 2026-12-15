@@ -16,6 +16,7 @@ import {
  * Bob's first visit said "Nothing new" above the very task he'd just been given), a few seconds
  * on the page don't move the rows, and once For you is left it's seen on every device.
  */
+// @feature:updates.for-you
 test('For you: news stays New while it is looked at, seen once For you is left, everywhere', async ({
   browser,
 }) => {

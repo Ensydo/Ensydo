@@ -22,6 +22,7 @@ import {
 /** The login check, whatever it asks with (the app sends its language: ?locale=). */
 const isMe = (url: URL) => url.pathname === '/api/me';
 
+// @feature:tasks.add @feature:tasks.complete @feature:tasks.delete @feature:account.sign-up @feature:account.unlock-password
 test('main flow: set up, add, edit, complete, delete, reload, unlock, second device', async ({
   browser,
 }) => {
@@ -178,6 +179,7 @@ test('main flow: set up, add, edit, complete, delete, reload, unlock, second dev
   await ctxB.close();
 });
 
+// @feature:account.logout
 test('logging out right after unlocking a new device goes straight out: nothing to ask about', async ({
   browser,
 }) => {
@@ -202,6 +204,7 @@ test('logging out right after unlocking a new device goes straight out: nothing 
   await ctxB.close();
 });
 
+// @feature:account.unlock-password
 test('setting up on two devices at once: the second one is asked to unlock', async ({
   browser,
 }) => {
@@ -232,6 +235,7 @@ test('setting up on two devices at once: the second one is asked to unlock', asy
   await ctxB.close();
 });
 
+// @feature:account.sign-up @feature:account.login @feature:account.change-password @feature:account.unlock-password
 test('one password: sign up, log in and unlock elsewhere, change it, set up after a reload', async ({
   browser,
 }) => {
@@ -394,6 +398,7 @@ test('one password: sign up, log in and unlock elsewhere, change it, set up afte
   for (const ctx of [ctxA, ctxB, ctxC, ctxD, ctxE, ctxF, ctxG]) await ctx.close();
 });
 
+// @feature:account.sign-up
 test('sign-up: email and password, then the code makes the account; back keeps both (tszcu81w)', async ({
   browser,
 }) => {
@@ -434,6 +439,7 @@ test('sign-up: email and password, then the code makes the account; back keeps b
   await ctx.close();
 });
 
+// @feature:account.sign-up
 test('sign-up: offline at the code keeps the code; a taken address goes back to it (tszcu81w)', async ({
   browser,
 }) => {
@@ -566,6 +572,7 @@ test('start: a server that does not answer the login check holds a known user up
   await ctx.close();
 });
 
+// @feature:offline.use
 test('start: a known device opens unlocked without the server, and an ended session goes to the login', async ({
   browser,
 }) => {

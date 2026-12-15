@@ -30,6 +30,7 @@ const strip = (a: Page) =>
     };
   });
 
+// @feature:views.tools
 test('folded to the strip, the sidebar shows the current tool under the picture', async ({
   page: a,
 }) => {

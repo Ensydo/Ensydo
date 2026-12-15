@@ -58,6 +58,7 @@ async function moving(page: Page, run: () => Promise<unknown>) {
   });
 }
 
+// @feature:settings.animations
 test('Appearance › Animations off: like reduced motion, per device; the card opens and closes without moving', async ({
   browser,
 }) => {
@@ -116,6 +117,7 @@ test('Appearance › Animations off: like reduced motion, per device; the card o
   await ctx.close();
 });
 
+// @feature:settings.animations
 test('the system asking for reduced motion: Automatic (Off)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const a = await ctx.newPage();

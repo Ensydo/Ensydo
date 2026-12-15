@@ -49,6 +49,7 @@ async function start(browser: Browser, name: string, options = {}) {
   return { ctx, a, detail, heading, add, local, views, inbox, dateButton, menu, done, pickDate };
 }
 
+// @feature:tasks.due-date @feature:tasks.deadline @feature:reminders.set @feature:views.today @feature:views.upcoming
 test('start dates, deadlines, reminders, Today, Upcoming', async ({ browser }) => {
   const { ctx, a, detail, heading, add, local, views, inbox, dateButton, menu, done, pickDate } =
     await start(browser, 'due', withServiceWorker); // reminders: push needs the worker
@@ -317,6 +318,7 @@ function repeatPage(menu: Locator) {
   };
 }
 
+// @feature:tasks.repeat @feature:tasks.repeat-after-completion @feature:tasks.repeat-end-pause
 test('repeats: every 2 weeks, after completion, a number of times', async ({ browser }) => {
   const { ctx, a, detail, add, local, dateButton, menu, done } = await start(browser, 'repeat');
   const rep = repeatPage(menu);
@@ -422,6 +424,7 @@ test('repeats: every 2 weeks, after completion, a number of times', async ({ bro
   await ctx.close();
 });
 
+// @feature:tasks.repeat @feature:tasks.repeat-end-pause
 test('the repeat page says the rule with its next dates; another unit keeps how it counts, ends and pauses (2vuEaFFg)', async ({
   browser,
 }) => {
@@ -507,6 +510,7 @@ test('the repeat page says the rule with its next dates; another unit keeps how 
   await ctx.close();
 });
 
+// @feature:tasks.repeat
 test('repeats on the last day of the month (Lzziaw2e)', async ({ browser }) => {
   const { ctx, a, detail, add, local, dateButton, menu, done } = await start(browser, 'lastday');
   const rep = repeatPage(menu);
@@ -571,6 +575,7 @@ test('repeats on the last day of the month (Lzziaw2e)', async ({ browser }) => {
   await ctx.close();
 });
 
+// @feature:tasks.someday @feature:views.someday
 test('Someday, and search across lists and descriptions', async ({ browser }) => {
   const { ctx, a, detail, heading, add, inbox, dateButton, menu } = await start(browser, 'someday');
   await add('Dentist');
@@ -633,6 +638,7 @@ test('Someday, and search across lists and descriptions', async ({ browser }) =>
   await ctx.close();
 });
 
+// @feature:settings.formats
 test('time picker: wheels on a phone, Exact minutes, 12-hour format from Settings', async ({
   browser,
 }) => {
@@ -729,6 +735,7 @@ test('time picker: wheels on a phone, Exact minutes, 12-hour format from Setting
   await ctx.close();
 });
 
+// @feature:tasks.this-evening
 test('This Evening from the date menu shows under its own heading in Today', async ({
   browser,
 }) => {
@@ -768,6 +775,7 @@ test('This Evening from the date menu shows under its own heading in Today', asy
   await ctx.close();
 });
 
+// @feature:tasks.this-evening
 test('This Evening offers the evening for a reminder, a tap each (pGAmkgPe)', async ({
   browser,
 }) => {
@@ -851,6 +859,7 @@ test('a task open in Today stays where it is when its date is removed, until it 
   await ctx.close();
 });
 
+// @feature:tasks.due-date
 test('When opens on Today for a task without a date; stored only with what needs it (AR5EoMRS)', async ({
   browser,
 }) => {
@@ -892,6 +901,7 @@ test('When opens on Today for a task without a date; stored only with what needs
   await ctx.close();
 });
 
+// @feature:tasks.clear-dates
 test('several tasks: Clear dates takes their dates away, one Undo brings them back (GpdwexsS)', async ({
   browser,
 }) => {

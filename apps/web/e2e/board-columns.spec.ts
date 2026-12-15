@@ -3,6 +3,7 @@ import { saved, setUp, tasks, test, viewOptions } from './helpers';
 
 /** A desktop board's columns: their New task, their ⋯ menu, and the Completed column (G6). */
 
+// @feature:board.columns
 test("board: a column's New task shows over all its height; Completed hidden keeps its chip", async ({
   browser,
 }) => {
@@ -70,6 +71,7 @@ test("board: a column's New task shows over all its height; Completed hidden kee
   await ctx.close();
 });
 
+// @feature:board.columns
 test("board: a column's ⋯ adds a section left or right of it, its name to type (SMiPUTVI)", async ({
   browser,
 }) => {

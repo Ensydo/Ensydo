@@ -26,6 +26,7 @@ async function desktop(browser: Browser) {
   return { ctx, a: await ctx.newPage() };
 }
 
+// @feature:areas.manage @feature:areas.move-list @feature:areas.page
 test('lists nested in lists become an area; lists move between areas; a new area', async ({
   browser,
 }) => {
@@ -121,6 +122,7 @@ test('lists nested in lists become an area; lists move between areas; a new area
   await ctx.close();
 });
 
+// @feature:areas.move-list
 test('areas: a list dragged onto another area’s heading goes into it', async ({ browser }) => {
   const { ctx, a } = await desktop(browser);
   await setUp(a, `e2e-areas-drag-${Date.now()}`, async (s) => {
@@ -162,6 +164,7 @@ test('areas: a list dragged onto another area’s heading goes into it', async (
   await ctx.close();
 });
 
+// @feature:areas.share-confirm
 test('areas: a list moved into a shared area is shared with its people, after asking', async ({
   browser,
 }) => {
@@ -212,6 +215,7 @@ test('areas: a list moved into a shared area is shared with its people, after as
   await bobCtx.close();
 });
 
+// @feature:areas.archive-delete
 test('areas: archiving or deleting an area asks about its lists', async ({ browser }) => {
   const { ctx, a } = await desktop(browser);
   await setUp(a, `e2e-areas-remove-${Date.now()}`, async (s) => {
@@ -257,6 +261,7 @@ test('areas: archiving or deleting an area asks about its lists', async ({ brows
   await ctx.close();
 });
 
+// @feature:areas.manage
 test('areas: every user has a "Personal" area; a new area starts empty', async ({ browser }) => {
   // Reported problems: the first area made took all their lists while its heading
   // stayed hidden; then a built-in "Personal" showed next to their own. Every user has a real

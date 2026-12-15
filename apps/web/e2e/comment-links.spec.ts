@@ -28,6 +28,7 @@ async function commentWithLink(a: Page, touch = false) {
 
 // A link in a comment gets the menu a link in the description gets, but it can only be opened or
 // copied: a comment's text isn't edited there (rYyaAoTh).
+// @feature:comments.links
 test('phone: a tap on a link in a comment offers to open or copy it, not to edit it', async ({
   browser,
 }) => {
@@ -53,6 +54,7 @@ test('phone: a tap on a link in a comment offers to open or copy it, not to edit
   await ctx.close();
 });
 
+// @feature:comments.links
 test('a link in a comment: the mouse resting on it offers to open or copy it, a click opens it', async ({
   browser,
 }) => {

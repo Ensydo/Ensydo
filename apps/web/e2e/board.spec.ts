@@ -83,6 +83,7 @@ async function inColumn(card: Locator, column: Locator) {
     .toBe(true);
 }
 
+// @feature:board.columns @feature:board.cards @feature:board.completed-column @feature:board.add-card
 test('board: columns per section, add in a column, drag between columns, completed column', async ({
   browser,
 }) => {
@@ -384,6 +385,7 @@ test('board: columns per section, add in a column, drag between columns, complet
   await ctx.close();
 });
 
+// @feature:board.cards
 test('board: a card shows its subtasks nested, folds them, and takes them along between columns', async ({
   browser,
 }) => {
@@ -443,6 +445,7 @@ test('board: a card shows its subtasks nested, folds them, and takes them along 
   await ctx.close();
 });
 
+// @feature:board.open-card
 test("board with the side panel: a card's title is edited in the card, moved to another column it stays open, dragged there it lands with no error screen, a task added beside it keeps it", async ({
   browser,
 }) => {
@@ -526,6 +529,7 @@ test("board with the side panel: a card's title is edited in the card, moved to 
   await ctx.close();
 });
 
+// @feature:board.columns
 test('board: the column header menu opens on a click and does not start a drag', async ({
   browser,
 }) => {
@@ -635,6 +639,7 @@ test('phone board: the first column starts at the edge, the ones between snap to
   await ctx.close();
 });
 
+// @feature:board.add-card
 test('phone: new tasks go to the first section, a board column adds in its own, and the new task is scrolled to', async ({
   browser,
 }) => {
@@ -751,6 +756,7 @@ test('phone board: + dragged between two cards has one spot there', async ({ bro
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: a card opens within its column; ⤢ to the side panel and back', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
@@ -852,6 +858,7 @@ test('board: a card opens within its column; ⤢ to the side panel and back', as
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('phone board: a card opens in its column, Back closes it', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -994,6 +1001,7 @@ test('board: keys typed right after Escape closed a card no longer go into its t
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: the floating card opens on the side with more room and keeps the width it was dragged to', async ({
   browser,
 }) => {
@@ -1052,6 +1060,7 @@ test('board: the floating card opens on the side with more room and keeps the wi
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: the floating card is resized by its four edges, never over its task (ASjd9HR9)', async ({
   browser,
 }) => {
@@ -1128,6 +1137,7 @@ test('board: the floating card is resized by its four edges, never over its task
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: the floating card opened from a link finds its card once the board has it (9ccISHqt)', async ({
   browser,
 }) => {
@@ -1184,6 +1194,7 @@ test('board: the floating card opened from a link finds its card once the board 
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: the floating card stays open beside its task after Move to › section of its list (jVuFd6hK)', async ({
   browser,
 }) => {
@@ -1236,6 +1247,7 @@ test('board: the floating card stays open beside its task after Move to › sect
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('board: ticking off the task of the open floating card just closes the card (5h0vsA85)', async ({
   browser,
 }) => {
@@ -1500,6 +1512,7 @@ test("phone board: a task's link scrolls the board to its column (far right, and
   await ctx.close();
 });
 
+// @feature:board.add-card
 test('phone board: + adds the task to the column in view', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -1568,6 +1581,7 @@ test('phone board: + adds the task to the column in view', async ({ browser }) =
   await ctx.close();
 });
 
+// @feature:board.columns
 test('board: S and the header + add a section at the end; adding a card far right keeps the board where it is', async ({
   browser,
 }) => {
@@ -1803,6 +1817,7 @@ test('board: the wheel over a card open in its column scrolls the card, never th
   await ctx.close();
 });
 
+// @feature:board.open-card
 test('a board opens its cards in a floating card by default; a device that picked another way keeps it (kRmk1IQE, ASjd9HR9)', async ({
   browser,
 }) => {
@@ -1832,6 +1847,7 @@ test('a board opens its cards in a floating card by default; a device that picke
   await expect(a.getByTestId('inline-detail')).toBeVisible();
 });
 
+// @feature:board.cards
 test('board: View options › Cards shows each task as a card, its subtasks inside it, kept for the list (CjQ89f1j)', async ({
   browser,
 }) => {

@@ -22,6 +22,7 @@ import type { Page } from '@playwright/test';
 // The cards (their check, history and lines): Year, as before Table was the default
 test.beforeEach(habitCards);
 
+// @feature:habits.create @feature:habits.check-in @feature:habits.streaks @feature:habits.past-days @feature:habits.today-strip @feature:habits.skip @feature:habits.goals @feature:habits.page
 test('habits: create, check off (once and counted), streaks, past days, Today rows, archive, sync', async ({
   browser,
 }) => {
@@ -220,6 +221,7 @@ test(
 
 // A release run once: yesterday was in last month, and the month calendar kept the
 // month the previous habit's details showed, so 'Previous month' went one month too far.
+// @feature:habits.details
 test("habits on the 1st: yesterday is a month back, for each habit's details", async ({
   browser,
 }) => {
@@ -258,6 +260,7 @@ test("habits on the 1st: yesterday is a month back, for each habit's details", a
   await ctx.close();
 });
 
+// @feature:habits.create @feature:habits.check-in @feature:habits.details
 test('habits on a phone: create one, check it off, details in a sheet', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -477,6 +480,7 @@ test('habits: categories group them like sections (add, pick in the editor, fold
   await ctx.close();
 });
 
+// @feature:habits.in-list
 test('habits in a list: move one in (Each of us), rows above the tasks, leave and join', async ({
   browser,
   context,
@@ -563,6 +567,7 @@ test('habits in a list: move one in (Each of us), rows above the tasks, leave an
   await ctx.close();
 });
 
+// @feature:habits.in-list @feature:habits.create
 test('a new habit in a list: from the header +, the habit block, H and the Habits page, made in place', async ({
   browser,
   context,
@@ -619,6 +624,7 @@ test('a new habit in a list: from the header +, the habit block, H and the Habit
   await ctx.close();
 });
 
+// @feature:habits.in-list
 test("a list's habits on the Habits page: dragged to reorder within the list, the order kept and shown by the list too, and out of it", async ({
   browser,
   context,
@@ -863,6 +869,7 @@ for (const phone of [false, true])
   );
 
 // (It ran in both colour schemes; nothing it checks depends on them, its picture takes both.)
+// @feature:habits.check-in @feature:habits.skip
 test('habits beside tasks on a phone: details after the name, swipes check in and skip, headings with icons', async ({
   browser,
 }) => {
@@ -973,6 +980,7 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
   await ctx.close();
 });
 
+// @feature:habits.check-in
 test("quick taps on a counted habit's check each count, before the first is stored (XON6IwJ6)", async ({
   browser,
 }) => {
@@ -1089,6 +1097,7 @@ async function tapWhileHeld(page: Page, target: Spot, probe: Spot, attr?: string
   });
 }
 
+// @feature:habits.check-in
 test("a habit's tick shows in the tap's frame, not once its write is stored (RB30etuU)", async ({
   browser,
 }) => {

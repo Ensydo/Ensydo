@@ -41,6 +41,7 @@ async function settledTop(l: Locator) {
   return (await l.boundingBox())!.y;
 }
 
+// @feature:search.open-shortcut
 test('phone float search: lifts in place, finds places and tags, pulls away', async ({
   browser,
 }) => {

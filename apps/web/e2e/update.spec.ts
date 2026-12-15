@@ -75,6 +75,7 @@ async function started(ctx: BrowserContext, user: string) {
   return a;
 }
 
+// @feature:platform.update
 test('a new version arriving right after a start takes over without reloading the page, which goes on loading its own files (4xV0Ca4a)', async ({
   browser,
 }) => {
@@ -102,6 +103,7 @@ test('a new version arriving right after a start takes over without reloading th
   await ctx.close();
 });
 
+// @feature:platform.update
 test('the older version files go once no page of it is open (4xV0Ca4a)', async ({ browser }) => {
   const ctx = await browser.newContext(withServiceWorker);
   const a = await started(ctx, `e2e-update-gone-${Date.now()}`);
@@ -146,6 +148,7 @@ test("the app's own reload waits for the connection where no service worker can 
   await ctx.close();
 });
 
+// @feature:sync.update-required
 test('a version the server no longer syncs with offers Update, not Send feedback, which reloads into the new one (BEDaDKMt)', async ({
   page,
 }) => {

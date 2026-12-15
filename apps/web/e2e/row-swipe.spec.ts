@@ -45,6 +45,7 @@ const offset = (row: Locator) =>
         .transform ?? '?',
   );
 
+// @feature:tasks.swipe-actions
 test('phone: a row swiped while the list changes under it springs back and swipes again (CNUNel4v)', async ({
   browser,
 }) => {
@@ -99,6 +100,7 @@ test('phone: a row swiped while the list changes under it springs back and swipe
   await ctx.close();
 });
 
+// @feature:tasks.swipe-actions
 test('tablet: swiped to "Pick date…" the row\'s date editor opens, to "Menu" its menu (U7GCY2G4)', async ({
   browser,
 }) => {

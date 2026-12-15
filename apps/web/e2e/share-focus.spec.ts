@@ -116,6 +116,7 @@ for (const [what, shared, text] of [
     'A shared page',
   ],
 ] as const) {
+  // @feature:capture.share-target
   test(`android: ${what} shared into the running app opens with the caret at its title's end`, async ({
     browser,
   }) => {
@@ -132,6 +133,7 @@ for (const [what, shared, text] of [
 
 // The text comes with the plugin's event (WDYeGRm7): taking it with a call of its own waited
 // behind every plugin call the app makes as it comes back to the front, up to seconds.
+// @feature:capture.share-target
 test('android: a share into the running app opens without waiting for the plugin', async ({
   browser,
 }) => {
@@ -145,6 +147,7 @@ test('android: a share into the running app opens without waiting for the plugin
 // hb4sVXgG: a picture shared into the running app opened only after three of the plugin's calls
 // (take, files, setTask), each waiting its turn behind the app's own as it comes back, and showed
 // only once uploaded and downloaded back. The list comes with the event, the picture from its bytes.
+// @feature:capture.share-target
 test('android: a picture shared into the running app opens with it, without waiting for the plugin', async ({
   browser,
 }) => {
@@ -175,6 +178,7 @@ test('android: a picture shared into the running app opens with it, without wait
 // A share opens the app as its task at once, from this device's data, without the server's answer
 // (WDYeGRm7: it waited for the first sync, a second or more on a phone's network after the app
 // had shown).
+// @feature:capture.share-target
 test('a share opens as its task without waiting for the server', async ({ page }) => {
   await setUp(page, `e2e-share-slow-${Date.now()}`);
   await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced');

@@ -52,6 +52,7 @@ async function lookUp(page: Page, email: string) {
   await page.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
 }
 
+// @feature:share.invite-by-email
 test('invite someone without an account: they sign up from the email and the invitation is there', async ({
   browser,
 }) => {
@@ -121,6 +122,7 @@ test('invite someone without an account: they sign up from the email and the inv
   await ctxB.close();
 });
 
+// @feature:share.withdraw
 test('withdraw an invitation that waits for someone to join', async ({ page }) => {
   const stamp = Date.now();
   await setUp(page, `e2e-pend-wd-${stamp}`);
@@ -142,6 +144,7 @@ const INVITE_ONLY =
   process.env.E2E_INVITE_ONLY_URL ??
   (process.env.E2E_BASE_URL ? '' : `http://127.0.0.1:${8796 + instance * 10}`);
 
+// @feature:share.admin-invite @feature:admin.invite-requests @feature:account.sign-up-invite-only
 test('invite-only servers without discovery: ask the admin, who invites; they accept and join', async ({
   browser,
 }) => {

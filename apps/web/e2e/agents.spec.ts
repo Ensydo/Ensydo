@@ -39,6 +39,7 @@ const openShare = async (page: Page) => {
   await page.getByRole('menuitem', { name: 'Share…' }).click();
 };
 
+// @feature:settings.agents @feature:share.agents
 test('an agent: added in Settings, paired with its code, added to a list like a member', async ({
   browser,
   baseURL,
@@ -144,6 +145,7 @@ test('an agent: added in Settings, paired with its code, added to a list like a 
   }
 });
 
+// @feature:share.agents
 test("an editor adds their agent to someone else's list, and takes it out", async ({
   browser,
   baseURL,
@@ -210,6 +212,7 @@ test("an editor adds their agent to someone else's list, and takes it out", asyn
   }
 });
 
+// @feature:settings.agents @feature:settings.api-keys
 test('an agent on two machines signs out on one; an API key logs in as you until revoked', async ({
   browser,
   baseURL,

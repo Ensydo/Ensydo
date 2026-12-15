@@ -71,6 +71,7 @@ async function entersAtEnd(page: Page, name: string, away: { x: number; y: numbe
 }
 
 for (const mode of ['panel', 'inline'] as const) {
+  // @feature:tasks.title
   test(`desktop, task opened ${mode === 'panel' ? 'in the side panel' : 'in place'}: a click in its title's row goes in at the end, one outside it leaves`, async ({
     browser,
   }) => {

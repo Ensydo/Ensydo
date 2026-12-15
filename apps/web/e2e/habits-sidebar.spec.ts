@@ -9,6 +9,7 @@ import { test, setUp, localDay, saved, viewOptions, habitCards } from './helpers
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
+// @feature:habits.sidebar
 test("the Habits sidebar's rows show and hide the page's habits", async ({ page: a }) => {
   await setUp(a, `e2e-habits-sidebar-${Date.now()}`, async (s) => {
     const home = await s.list('Home', { tasks: ['Fix the tap'] });
@@ -87,6 +88,7 @@ test("the Habits sidebar's rows show and hide the page's habits", async ({ page:
  * The Routines filters: each kind is a switch, Relevant today leaves out
  * what isn't due, and a row's solo button shows only it (several soloed add up), as a mixer's.
  */
+// @feature:habits.sidebar
 test('the Routines sidebar filters by kind, by today and solos rows', async ({ page: a }) => {
   await setUp(a, `e2e-habits-filters-${Date.now()}`, async (s) => {
     const home = await s.list('Home', { tasks: ['Fix the tap'] });
@@ -166,6 +168,7 @@ test('the Routines sidebar filters by kind, by today and solos rows', async ({ p
  * sidebar has a row per category, and a list made for a routine is no list: not in the sidebar's
  * lists, its routines under Shared with people.
  */
+// @feature:habits.categories @feature:habits.sidebar
 test('the Routines page groups by category; the sidebar has the categories and Shared with people', async ({
   page: a,
   context,
@@ -224,6 +227,7 @@ test('the Routines page groups by category; the sidebar has the categories and S
  * which habits show is the Habits header's Layers, a sheet with the same
  * rows as the desktop's sidebar.
  */
+// @feature:habits.sidebar
 test("phones: Browse stays the places in Habits; the header's Layers shows and hides habits", async ({
   browser,
 }) => {

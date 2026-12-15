@@ -48,6 +48,7 @@ async function authenticator(page: Page) {
  */
 const afterReload = { timeout: 15_000 };
 
+// @feature:account.login-passkey @feature:account.passkeys @feature:account.unlock-passkey
 test('a passkey signs in and unlocks; removing it stops that', async ({ browser }) => {
   const ctx = await browser.newContext(ownAddress());
   const page = await ctx.newPage();
@@ -139,6 +140,7 @@ test('a passkey signs in and unlocks; removing it stops that', async ({ browser 
   await ctx.close();
 });
 
+// @feature:account.forgot-password @feature:account.reset-recovery-key @feature:account.unlock-passkey
 test('a reset link: a passkey that unlocks opens the data instead of the recovery key', async ({
   browser,
 }) => {
@@ -181,6 +183,7 @@ test('a reset link: a passkey that unlocks opens the data instead of the recover
   await ctx.close();
 });
 
+// @feature:account.reset-recovery-key @feature:account.unlock-passkey
 test('after the admin set a new password, a passkey unlocks and the new password opens from then on', async ({
   browser,
 }) => {

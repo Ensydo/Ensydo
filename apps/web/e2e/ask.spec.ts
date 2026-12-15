@@ -7,6 +7,7 @@ import { account, localDay, settingsTab, setUp, test } from './helpers';
  * make, make it, and find the request under What was sent. The model is OpenAI's address,
  * answered here (the page's CSP allows it; Playwright answers before anything leaves).
  */
+// @feature:ask.ask @feature:ask.make-tasks
 test('ask about the tasks with your own model, make the task it suggests, see what was sent', async ({
   page,
 }, info) => {

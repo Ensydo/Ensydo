@@ -7,6 +7,7 @@ import { addTask, tasks, test } from './helpers';
  * died with "crypto.randomUUID is not a function". The page here is a secure context (localhost),
  * so the init script takes those APIs away the way an insecure page lacks them.
  */
+// @feature:onboarding.local-mode
 test('local mode starts and keeps tasks without the secure-context APIs', async ({ browser }) => {
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => {

@@ -13,6 +13,7 @@ import {
   toast,
 } from './helpers';
 
+// @feature:reminders.default @feature:tasks.duplicate @feature:tasks.reschedule @feature:tasks.templates
 test('default reminder, duplicates, Reschedule and templates', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

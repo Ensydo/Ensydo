@@ -140,6 +140,7 @@ async function phone(browser: import('@playwright/test').Browser, user: string) 
   return { ctx, a };
 }
 
+// @feature:tasks.add-drag-plus
 test('phone: + dropped into a section after Go to writes the task there, and it is saved', async ({
   browser,
 }) => {
@@ -192,6 +193,7 @@ test('phone: + dropped into a section after Go to writes the task there, and it 
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + dragged on even when its touch stops reaching it (the capture lost), and it doesn't stay stuck", async ({
   browser,
 }) => {
@@ -341,6 +343,7 @@ test('phone: + tapped after Go to adds the task to the section at the top', asyn
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test('phone: + dropped under a section the filter emptied adds the task there, and it stays in view (OLyuWU5R)', async ({
   browser,
 }) => {
@@ -399,6 +402,7 @@ test('phone: + dropped under a section the filter emptied adds the task there, a
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test('phone: + dragged into a list with no tasks and no sections shows its outline and adds the task there (rKg7H7Fu)', async ({
   browser,
 }) => {
@@ -429,6 +433,7 @@ test('phone: + dragged into a list with no tasks and no sections shows its outli
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + let go on the outline's New note spot adds a note there; on New task, a task (t7gbqbHx)", async ({
   browser,
 }) => {

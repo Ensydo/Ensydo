@@ -48,6 +48,7 @@ async function open(page: Page, phone: boolean, title: string) {
 
 // The phone's: the desktop's details run the same code, with clicks for taps.
 for (const phone of [true])
+  // @feature:tasks.description-diagrams
   test(`${phone ? 'phone' : 'desktop'}: a diagram in a description fits the card, opens full size, keeps its place, and edits with Edit and Done`, async ({
     browser,
   }) => {
@@ -125,6 +126,7 @@ for (const phone of [true])
     await ctx.close();
   });
 
+// @feature:tasks.description-diagrams
 test('a diagram in a comment is drawn too, and drawn again in the dark theme', async ({
   browser,
 }) => {

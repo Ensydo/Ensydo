@@ -13,6 +13,7 @@ import {
   syncNow,
 } from './helpers';
 
+// @feature:reminders.page @feature:reminders.missed
 test('reminders tool: coming up, missed with a badge, done and checked in clear it', async ({
   browser,
 }) => {
@@ -189,6 +190,7 @@ test('reminders tool: coming up, missed with a badge, done and checked in clear 
   await ctx.close();
 });
 
+// @feature:reminders.missed
 test('missed reminders: marked seen by a swipe, by ⋯ and all at once, on every device', async ({
   browser,
 }) => {

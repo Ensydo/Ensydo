@@ -22,6 +22,7 @@ const cli = (...args: string[]) =>
 /** Desktop: the account menu at the top of the sidebar */
 const accountMenu = (page: Page) => page.getByTestId('sidebar-account').click();
 
+// @feature:feedback.offline-queue @feature:feedback.send @feature:feedback.thread @feature:admin.feedback
 test('feedback sent offline waits, goes once online, and the admin’s reply reaches the sender', async ({
   browser,
 }) => {

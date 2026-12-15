@@ -14,6 +14,7 @@ import {
 const keptTitle = async (page: Page) =>
   (await localSealedRow<{ draft: { title: string } }>(page, 'drafts', 'new'))?.draft.title ?? null;
 
+// @feature:tasks.draft-kept
 test('a new task thrown away with Escape is kept: the next one starts with it, files too, after a reload', async ({
   browser,
 }) => {
@@ -56,6 +57,7 @@ test('a new task thrown away with Escape is kept: the next one starts with it, f
   await ctx.close();
 });
 
+// @feature:tasks.draft-kept
 test('a new task opened while the one thrown away still folds starts with that one, and a click outside adds only what it has (iaKYTfKX)', async ({
   browser,
 }) => {
@@ -103,6 +105,7 @@ test('a new task opened while the one thrown away still folds starts with that o
   await ctx.close();
 });
 
+// @feature:tasks.draft-kept
 test('a new task is saved as it’s written: killed with the card open, the app starts the next new task with it (GtVBqv8a)', async ({
   browser,
 }) => {
@@ -147,6 +150,7 @@ test('a new task is saved as it’s written: killed with the card open, the app 
   await ctx.close();
 });
 
+// @feature:tasks.draft-kept
 test('phones: a new task closed with only a description keeps it for the next one', async ({
   browser,
 }) => {
@@ -177,6 +181,7 @@ test('phones: a new task closed with only a description keeps it for the next on
   await ctx.close();
 });
 
+// @feature:tasks.draft-kept
 test('phones: closing the new-task sheet (Back, swipe down, a tap outside, Escape) keeps it, send adds it', async ({
   browser,
 }) => {

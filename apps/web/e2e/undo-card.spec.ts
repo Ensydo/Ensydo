@@ -16,6 +16,7 @@ async function moveToElsewhere(a: Page, title: string) {
   await expect(bar).toHaveCount(0);
 }
 
+// @feature:tasks.undo
 test('phone: Undo on a card at the bar’s left end, as tall as + and level with it, with Follow to the list a task went to', async ({
   browser,
 }) => {
@@ -99,6 +100,7 @@ test('phone: Undo on a card at the bar’s left end, as tall as + and level with
   await ctx.close();
 });
 
+// @feature:tasks.undo @feature:tasks.move
 test('phone: a move from the task sheet keeps its Undo and the way to the list until the sheet closes', async ({
   browser,
 }) => {
