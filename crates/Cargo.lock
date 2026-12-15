@@ -720,6 +720,7 @@ dependencies = [
  "hmac",
  "http",
  "http-body-util",
+ "httpdate",
  "hyper-rustls",
  "hyper-util",
  "jiff",

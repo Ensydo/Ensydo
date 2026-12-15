@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use ensydo_server::config::{self, Env};
 use ensydo_server::http::AppState;
+use ensydo_server::static_files::StaticFiles;
 use ensydo_server::{db, routes};
 
 #[tokio::main]
@@ -129,7 +130,22 @@ async fn run() -> Result<(), String> {
     // The reminders that are due, every 15 seconds (push.ts `startReminderScheduler`).
     let reminders = ensydo_server::push::reminders::start_for(&state);
     let waker = Arc::clone(&state.push.waker);
-    let app = routes::api(state).map_err(|e| e.to_string())?.into_router();
+    // STATIC_DIR: the web app beside the API, on one origin (static.ts `withStatic`).
+    let files = match &state.config.static_dir {
+        Some(dir) => Some(Arc::new(
+            StaticFiles::new(
+                dir,
+                state.config.app_url.scheme() == "https",
+                &state.config.models,
+                state.config.downloads.as_ref(),
+            )
+            .await?,
+        )),
+        None => None,
+    };
+    let app = routes::api(state)
+        .map_err(|e| e.to_string())?
+        .into_router_with(files);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("can't listen on {addr}: {e}"))?;

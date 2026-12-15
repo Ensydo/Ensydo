@@ -21,6 +21,8 @@ hyper-util.workspace = true
 hyper-rustls.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
+# Dates of the web app's files (static_files.rs): `Last-Modified` and `If-Modified-Since`.
+httpdate.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true

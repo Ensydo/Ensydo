@@ -115,8 +115,8 @@ fn agent_routes(api: Api) -> Result<Api, BuildError> {
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
-/// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` (the
-/// web build it serves) is left out: this server serves no web app.
+/// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` is
+/// the web build it serves (static.ts `webBuild`), left out without one.
 pub async fn health(State(state): State<AppRef>) -> Response {
     let state = Arc::clone(&state);
     let check = async {
@@ -133,14 +133,14 @@ pub async fn health(State(state): State<AppRef>) -> Response {
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     };
-    (
-        status,
-        Json(serde_json::json!({
-            "ok": db,
-            "version": state.version,
-            "build": state.build,
-            "db": db,
-        })),
-    )
-        .into_response()
+    let mut body = serde_json::json!({
+        "ok": db,
+        "version": state.version,
+        "build": state.build,
+        "db": db,
+    });
+    if let (Some(web), Some(map)) = (&state.web, body.as_object_mut()) {
+        map.insert("web".to_owned(), serde_json::Value::String(web.clone()));
+    }
+    (status, Json(body)).into_response()
 }
