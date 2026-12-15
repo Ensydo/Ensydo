@@ -248,10 +248,12 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'test-rest',
       'site',
       'image',
+      'kernel',
       'desktop-e2e',
     ])
       expect(job(name), name).toMatch(
-        /^ {4}needs: reuse\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
+        // (desktop-e2e builds on kernel's WASM, which waits for reuse itself.)
+        /^ {4}needs: (?:reuse|\[reuse, kernel\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
       );
     // Only a green pull request run leaves its tree's marker, as gate's last steps.
     const gate = job('gate');

@@ -1,8 +1,9 @@
 //! Writes the bindings' module list: one `mod` per `<name>.rs` and `<name>/mod.rs` in `src/bind/`
 //! (crates/AGENTS.md, "Module lists"), so a new binding is its file only, and slices that port
 //! different modules don't touch the same lines. Each `mod` carries its absolute `#[path]` (an
-//! `include!`d file's `mod` looks next to it), which lands in this crate's panic locations: fine
-//! for the shim, which no build ships; the kernel's list stays hand-written for that reason.
+//! `include!`d file's `mod` looks next to it), which lands in this crate's panic locations: the
+//! builds that ship (`shim/build.sh --app`, `dev/cli-kernel.sh`) remap it to a relative path; the
+//! kernel's list stays hand-written all the same.
 
 fn main() {
     write_mod_list("src/bind", "bind_modules.rs");

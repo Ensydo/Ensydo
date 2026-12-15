@@ -22,6 +22,10 @@ gradle() {
     ensydo-android-build ./gradlew --no-daemon -q "$@"
 }
 
+# The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as every client ships it.
+"$REPO/crates/ensydo-wasm/shim/build.sh" --app
+export ENSYDO_CORE=rust
+
 # Gradle needs the plugin projects cap sync makes, and cap sync a web build.
 [ -f ../web/build/index.html ] || VITE_DEFAULT_SERVER=$SERVER pnpm -C ../web build
 pnpm exec cap sync android
@@ -31,6 +35,7 @@ git diff --quiet -- licenses.json ||
   echo "apps/android/licenses.json changed: commit it, so the web build credits them too" >&2
 
 VITE_DEFAULT_SERVER=$SERVER pnpm -C ../web build
+node "$REPO/crates/ensydo-wasm/shim/kernel-check.ts" ../web/build
 pnpm exec cap sync android
 gradle assemblePlayRelease assembleFossRelease
 

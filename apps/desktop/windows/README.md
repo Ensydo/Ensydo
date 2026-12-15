@@ -5,6 +5,7 @@ cross-built on Linux. CI attaches `ensydo-X.Y.Z-x64-setup.exe` to every release 
 job `windows`). The plan and its data rules: JbFUG8Wm.
 
 ```sh
+crates/ensydo-wasm/shim/build.sh --app                  # the Rust kernel's WASM the app runs on
 pnpm --filter @ensydo/desktop build                     # the app (heavy)
 apps/desktop/windows/build.sh 1.2.3                   # → windows/out/ensydo-1.2.3-x64-setup.exe
 ENSYDO_DESKTOP_UPDATE_URL=https://… windows/build.sh 1.2.3   # with updates from there (+ latest.yml)

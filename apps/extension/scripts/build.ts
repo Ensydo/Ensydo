@@ -10,10 +10,19 @@
  */
 import { execFileSync, execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { kernelProblem } from '../../../crates/ensydo-wasm/shim/kernel-check';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const web = join(root, '../web');
@@ -22,14 +31,27 @@ const dist = join(root, 'dist');
 const distFirefox = join(root, 'dist-firefox');
 const server = (process.env.ENSYDO_DEFAULT_SERVER ?? 'https://app.ensydo.com').replace(/\/+$/, '');
 
+const shimWasm = join(root, '../../crates/target/shim-pkg/ensydo_wasm_bg.wasm');
+
 if (!process.argv.includes('--no-web')) {
+  // The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as the server's image has it.
+  if (!existsSync(shimWasm))
+    throw new Error('No Rust kernel to build on: run crates/ensydo-wasm/shim/build.sh --app first');
   execSync('pnpm build', {
     cwd: web,
     stdio: 'inherit',
     // Browsers refuse files starting with "_" in an extension (SvelteKit's _app).
-    env: { ...process.env, VITE_DEFAULT_SERVER: server, KIT_APP_DIR: 'app', WEB_OUT: webOut },
+    env: {
+      ...process.env,
+      VITE_DEFAULT_SERVER: server,
+      KIT_APP_DIR: 'app',
+      WEB_OUT: webOut,
+      ENSYDO_CORE: 'rust',
+    },
   });
 }
+const notRust = kernelProblem(webOut);
+if (notRust) throw new Error(notRust);
 
 rmSync(dist, { recursive: true, force: true });
 cpSync(webOut, dist, { recursive: true });
