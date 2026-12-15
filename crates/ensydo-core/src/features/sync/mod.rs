@@ -17,11 +17,12 @@ pub mod random;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
-use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::payload::{PAYLOAD_SCHEMA, parse_payload};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -60,7 +61,11 @@ pub enum Event {
         /// The time.
         now: i64,
     },
-    /// `write`: sets fields of a record (a new task when it isn't stored); `null` removes one.
+    /// `write`: sets fields of a record (a new task when it isn't stored). `null` sets a field to
+    /// `null` (un-completing a task, restoring it from the trash), as TS does; nothing removes
+    /// one (TS's `undefined`, only right for a field never set elsewhere).
+    /// A write whose payload wouldn't parse (`parsePayload`: a new task needs its `title` and
+    /// `order`) fails and changes nothing: other devices couldn't open it.
     Write {
         /// The time.
         now: i64,
@@ -253,6 +258,19 @@ impl Host {
 }
 
 /// A new task: what `write` starts from for a record that isn't stored.
+/// A payload every device can open: what the receiving side's `open_records` parses
+/// (`parsePayload`). Its error names no content: field values never reach a message.
+fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
+    let json = Zeroizing::new(stringify(&Value::Object(payload.clone())));
+    match parse_payload(&json, now) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(EngineError::Other(
+            "the write's payload isn't valid (parsePayload): other devices couldn't open it"
+                .to_owned(),
+        )),
+    }
+}
+
 fn new_task() -> Obj {
     let mut p = Obj::new();
     p.insert("type".into(), "item".into());
@@ -290,17 +308,18 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             let call = Call::Write {
                 id: record.id.clone(),
             };
-            let changes: Vec<(String, Option<Value>)> = fields
-                .into_iter()
-                .map(|(k, v)| (k, (!v.is_null()).then_some(v)))
-                .collect();
+            // `null` is a value (TS's `completedAt: null`), never a removal: a removed field
+            // keeps no time, so an older edit made elsewhere would win over it (merge.ts
+            // `setFields`).
+            let changes: Vec<(String, Option<Value>)> =
+                fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
             host.spawn(call, move |e| async move {
                 e.write(&record, |cur| {
                     let clock = e.edit_clock();
                     let base = cur.cloned().unwrap_or_else(new_task);
-                    Ok(set_fields(&base, &changes, &mut |previous| {
-                        clock(previous)
-                    })?)
+                    let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
+                    readable(&next, now)?;
+                    Ok(next)
                 })
                 .await
             });
