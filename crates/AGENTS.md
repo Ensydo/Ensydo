@@ -33,7 +33,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   for the nonces. The Android app takes it only into a developer build (`dev/core-android.sh`,
   `-PensydoNative`; apps/android/README.md), never a release.
 - `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
-  policy, sign-up, login and `/api/me`; not deployed anywhere yet; its image is
+  policy, sign-up, login and `/api/me`, and the web app from `STATIC_DIR` on the API's origin
+  (`static_files.rs`, static.ts); not deployed anywhere yet; its image is
   `ensydo-server/Dockerfile`, which `.github/workflows/api.yml` runs the API suite against), on axum, tokio-postgres and deadpool
   ([adr-002](docs/adr-002-server-crates.md)). It runs `apps/server/migrations/` as they are (its
   `build.rs` embeds them), reads the same env variables as `apps/server/src/config.ts`, and takes

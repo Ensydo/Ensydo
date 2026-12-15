@@ -104,6 +104,9 @@ tokio-postgres = { version = "0.7.19", default-features = false, features = ["ru
 deadpool-postgres = { version = "0.15.0", default-features = false, features = ["rt_tokio_1"] }
 # CORS (hono/cors) and the body limits (hono/body-limit) as tower layers.
 tower-http = { version = "0.7.1", default-features = false, features = ["cors", "limit"] }
+# HTTP dates (`Last-Modified`, `If-Modified-Since`) of the web app's files (static_files.rs); already
+# in the tree under hyper-util.
+httpdate = "1.0.3"
 # Request and response types axum is built on, for the middleware.
 http = "1.6.0"
 http-body-util = "0.1.5"

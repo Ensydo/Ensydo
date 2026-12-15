@@ -22,6 +22,7 @@ use deadpool_postgres::Pool;
 use http::request::Parts;
 use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use serde::de::DeserializeOwned;
+use tower::ServiceExt;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::auth::{self, Session};
@@ -32,6 +33,7 @@ use crate::limits::PgCounter;
 use crate::mail::MailSender;
 use crate::net::{self, Networks};
 use crate::policy::{Access, Policies, Policy};
+use crate::static_files::StaticFiles;
 
 /// Where the Android app's WebView runs, allowed to call the API: `APP_ORIGIN`.
 pub const APP_ORIGIN: &str = "https://localhost";
@@ -56,6 +58,8 @@ pub struct AppState {
     pub build: u64,
     /// How long `/api/health` waits for the database.
     pub health_db_timeout: Duration,
+    /// The web build served (`_app/version.json`), for `/api/health`: static.ts `webBuild`.
+    pub web: Option<String>,
     /// The data key, shared with the rate limits' counter.
     pub data_key: Arc<DataKey>,
     /// The rate limits' counts, in the database (`PgCounter`).
@@ -92,8 +96,10 @@ impl AppState {
             .transpose()
             .map_err(|e| e.to_string())?;
         let push = crate::push::Push::new(&config, &pool)?;
+        let web = crate::static_files::web_build(config.static_dir.as_deref());
         Ok(Self {
             push,
+            web,
             secure: config.app_url.scheme() == "https",
             policies: crate::policy::route_policies().map_err(|e| e.to_string())?,
             counter: PgCounter::new(pool.clone(), Arc::clone(&data_key)),
@@ -495,6 +501,12 @@ impl Api {
     /// The app with app.ts' middleware around the routes, and `main.ts`'s host checks around
     /// that: `createApp` with `knownHosts` and `proxyOnly`.
     pub fn into_router(self) -> Router {
+        self.into_router_with(None)
+    }
+
+    /// As [`Api::into_router`], and with `files` (STATIC_DIR) the web app on the same origin:
+    /// `withStatic` (static.ts) between the host checks and the API.
+    pub fn into_router_with(self, files: Option<Arc<StaticFiles>>) -> Router {
         let state = self.state;
         let mut router: Router<AppRef> = Router::new();
         for (path, route) in self.paths {
@@ -502,7 +514,7 @@ impl Api {
             router = router.route(&path, route.fallback(not_found));
         }
         // Layers wrap what's added before them: the last one here runs first.
-        router
+        let api = router
             .fallback(not_found)
             .layer(middleware::from_fn_with_state(
                 Arc::clone(&state),
@@ -511,16 +523,60 @@ impl Api {
             .layer(middleware::from_fn(no_store))
             .layer(cors(&state))
             .layer(middleware::from_fn(preflight_no_content))
-            .layer(middleware::from_fn_with_state(
-                Arc::clone(&state),
-                known_hosts,
-            ))
-            .layer(middleware::from_fn_with_state(
-                Arc::clone(&state),
-                proxy_only,
-            ))
-            .with_state(state)
+            .with_state(Arc::clone(&state));
+        let app = match files {
+            None => api,
+            Some(files) => Router::new()
+                .fallback(site)
+                .with_state(Site {
+                    api,
+                    files: Arc::clone(&files),
+                })
+                .layer(middleware::from_fn_with_state(
+                    files,
+                    crate::static_files::security_headers,
+                )),
+        };
+        app.layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            known_hosts,
+        ))
+        .layer(middleware::from_fn_with_state(state, proxy_only))
     }
+}
+
+/// What the web app's router dispatches between: the API, and the files.
+#[derive(Clone)]
+struct Site {
+    api: Router,
+    files: Arc<StaticFiles>,
+}
+
+/// static.ts `withStatic`'s routing: `/api/*` is the API's (its own 404 JSON for an unknown
+/// path), `/.well-known/assetlinks.json` is `/api/assetlinks.json` (where Android looks), the
+/// rest is the web app's.
+async fn site(State(site): State<Site>, mut req: Request) -> Response {
+    let assetlinks = req.uri().path() == "/.well-known/assetlinks.json"
+        && matches!(*req.method(), Method::GET | Method::HEAD);
+    if assetlinks {
+        let target = match req.uri().query() {
+            Some(q) => format!("/api/assetlinks.json?{q}"),
+            None => "/api/assetlinks.json".to_owned(),
+        };
+        if let Ok(uri) = target.parse() {
+            *req.uri_mut() = uri;
+        }
+    }
+    let path = req.uri().path();
+    if assetlinks || path == "/api" || path.starts_with("/api/") {
+        return match site.api.oneshot(req).await {
+            Ok(res) => res,
+            Err(never) => match never {},
+        };
+    }
+    // Without the body, which isn't `Sync` and must not be held across the file reads.
+    let (parts, _body) = req.into_parts();
+    site.files.serve(&parts).await
 }
 
 /// The answer to a path or method no route has: under `/api` the served app's catch-all

@@ -43,6 +43,7 @@ pub mod push;
 pub mod random;
 pub mod releases;
 pub mod routes;
+pub mod static_files;
 pub mod storage;
 pub mod sync;
 pub mod telemetry;
