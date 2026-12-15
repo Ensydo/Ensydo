@@ -39,7 +39,41 @@ export function reloadPage(): Promise<void> {
   return storePending()
     .catch(() => {})
     .then(reachable)
+    .then(() => answers())
     .then(reloadNow);
+}
+
+/** Pauses between asks while the server doesn't answer a reload's page */
+export const ANSWERS_MS = [1000, 2000, 5000, 10_000] as const;
+/** At most this long: then the reload goes ahead (as before: a server that stays away) */
+export const ANSWERS_MAX_MS = 60_000;
+
+/**
+ * Resolves once the server answers for the page, where a reload loads it from there (no service
+ * worker, not an app). Online isn't up: a server restarting refuses the connection, and a page
+ * reloaded then was the browser's error page, the app gone until reloaded by hand (rNnIhgCz: a
+ * file that failed while the server restarted reloads the page, `vite:preloadError`). A 5xx (a
+ * proxy before a server that's starting) waits too, but a redirect (a sign-in proxy's) or a 501
+ * (no HEAD) is an answer; and after `ANSWERS_MAX_MS` the reload goes ahead anyway.
+ */
+export async function answers(
+  get: (url: string) => Promise<{ status: number; type?: string }> = (url) =>
+    fetch(url, { method: 'HEAD', cache: 'no-store', redirect: 'manual' }),
+  sleep: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<void> {
+  const nav = (globalThis as { navigator?: { serviceWorker?: { controller: unknown } } }).navigator;
+  const here = (globalThis as { location?: { href: string } }).location?.href;
+  if (isBundled || isExtension || nav?.serviceWorker?.controller || !here) return;
+  for (let i = 0, waited = 0; waited < ANSWERS_MAX_MS; i++) {
+    const answered = await get(here).then(
+      (r) => r.type === 'opaqueredirect' || (r.status > 0 && (r.status < 500 || r.status === 501)),
+      () => false,
+    );
+    if (answered) return;
+    const ms = ANSWERS_MS[Math.min(i, ANSWERS_MS.length - 1)] ?? ANSWERS_MAX_MS;
+    await sleep(ms);
+    waited += ms;
+  }
 }
 
 /**
