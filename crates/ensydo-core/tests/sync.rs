@@ -140,7 +140,12 @@ impl World {
         self.event(SyncEvent::Write {
             now: self.now,
             record: at(id),
-            fields: obj(json!({ "title": title })),
+            // A new task needs its order too (`parsePayload`), or the core refuses the write.
+            fields: if self.records.contains_key(id) {
+                obj(json!({ "title": title }))
+            } else {
+                obj(json!({ "title": title, "order": "a0" }))
+            },
         });
     }
 
@@ -408,6 +413,55 @@ const SYNC_OK: (Call, Option<String>) = (Call::Sync, None);
 
 fn write_ok(id: &str) -> (Call, Option<String>) {
     (Call::Write { id: id.into() }, None)
+}
+
+/// A new task without its order (or any write whose payload `parsePayload` refuses) fails and
+/// stores nothing: pushed, it would reach every other device as a record none of them can open
+/// (found syncing against the real server, IGMn60S7).
+#[test]
+fn a_write_no_device_could_open_fails_and_stores_nothing() {
+    let mut w = World::new(SEED);
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: at("a"),
+        fields: obj(json!({ "title": "A" })),
+    });
+    w.settle();
+    let done = w.done();
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert_eq!(done[0].0, Call::Write { id: "a".into() });
+    assert!(
+        done[0]
+            .1
+            .as_deref()
+            .is_some_and(|e| e.contains("parsePayload") && !e.contains('A')),
+        "{done:?}"
+    );
+    assert!(w.records.is_empty());
+    // With its order it's a task, and a later write may leave the order out.
+    w.write("a", "A");
+    w.write("a", "B");
+    w.settle();
+    assert_eq!(w.title("a"), Some("B"));
+}
+
+/// `null` sets a field to `null` (un-completing a task), as TS writes it; it doesn't remove the
+/// field, which would keep no time and lose to an older edit made elsewhere (IGMn60S7).
+#[test]
+fn a_null_is_a_value_not_a_removal() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    for completed in [json!("2026-12-15T10:00:00.000Z"), Value::Null] {
+        w.event(SyncEvent::Write {
+            now: T0,
+            record: at("a"),
+            fields: obj(json!({ "completedAt": completed })),
+        });
+        w.settle();
+    }
+    assert_eq!(w.done().last(), Some(&write_ok("a")));
+    let fields = &w.records["a"].payload.as_ref().unwrap()["fields"];
+    assert_eq!(fields.get("completedAt"), Some(&Value::Null), "{fields}");
 }
 
 #[test]

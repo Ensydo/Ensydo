@@ -151,7 +151,8 @@ impl Shell {
     }
 
     fn write(&mut self, id: &str, title: &str) {
-        let fields = match json!({ "title": title }) {
+        // A new task needs its order too (`parsePayload`), or the core refuses the write.
+        let fields = match json!({ "title": title, "order": "a0" }) {
             Value::Object(o) => o,
             _ => Obj::new(),
         };
