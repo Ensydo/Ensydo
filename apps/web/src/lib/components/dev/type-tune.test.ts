@@ -50,19 +50,19 @@ describe('type tuner', () => {
     const e = effective(d, 'desktop');
     expect(e.row).toBe(14);
     expect(e.section).toBe(16);
-    // The open title follows it too (1.0588rem)
-    expect(e.detailTitle).toBeCloseTo(16.94, 2);
+    // The open title follows it too (1.125rem)
+    expect(e.detailTitle).toBe(18);
     expect(deviceCss(d, 'desktop')).toBe(
       '@media (min-width: 768px) {\n  html[data-tune-type] {\n    font-size: 16px !important;\n  }\n}',
     );
   });
 
   it('starts from the Text size and Density settings', () => {
-    expect(shippedRoot('desktop')).toBe(17);
-    expect(shippedRoot('phone', { text: 'large' })).toBe(18);
-    // Desktop's normal rows: 0.15rem = 2.55 px, split into 3 above and 2 below
-    expect(shipped('desktop', 17)).toMatchObject({ rowPadTop: 3, rowPadBottom: 2 });
-    expect(shipped('desktop', 17, { density: 'roomy' })).toMatchObject({
+    expect(shippedRoot('desktop')).toBe(16);
+    expect(shippedRoot('phone', { text: 'large' })).toBe(17);
+    // Desktop's normal rows: 0.15rem = 2.4 px, split into 3 above and 2 below
+    expect(shipped('desktop', 16)).toMatchObject({ rowPadTop: 3, rowPadBottom: 2 });
+    expect(shipped('desktop', 16, { density: 'roomy' })).toMatchObject({
       rowPadTop: 6,
       rowPadBottom: 6,
     });
@@ -79,7 +79,7 @@ describe('type tuner', () => {
     t.desktop.section = 15;
     t.desktop.rowLine = 1.5;
     expect(summary(t)).toBe(
-      'Font: system UI\nDesktop:\n  Section heading: 17px → 15px\n  Row line height: ×1.4 → ×1.5',
+      'Font: system UI\nDesktop:\n  Section heading: 16px → 15px\n  Row line height: ×1.4 → ×1.5',
     );
   });
 
@@ -115,7 +115,7 @@ describe('type tuner', () => {
 
   it("matches the app's sizes and finds what it tunes", () => {
     const layout = read('../../../routes/layout.css');
-    expect(layout).toMatch(/@media \(min-width: 768px\) {\s*html {\s*font-size: 17px;/);
+    expect(layout).toMatch(/html\[data-text='large'\] {\s*font-size: 17px;/);
     expect(layout).toContain('--row-title-lh: round(1.4 * 0.875rem, 1px)');
     expect(layout).toContain('--row-title-lh: round(1.4 * 1rem, 1px)');
     expect(layout).toContain('--task-row-pt: round(up, 0.15rem, 1px)');
@@ -127,15 +127,14 @@ describe('type tuner', () => {
     expect(read('../../task-title.ts')).toContain(
       "'text-base leading-(--row-title-lh) font-normal md:text-sm'",
     );
-    expect(layout).toMatch(/\.markdown-editor \.tiptap {\s*font-size: 0\.8824rem;/);
     const title = read('../../task-title.ts');
-    expect(title).toContain('text-[1.0588rem] leading-[round(1.4em,1px)]');
+    expect(title).toContain('text-[1.125rem] leading-[round(1.4em,1px)]');
     expect(title).toContain('text-[1.03125rem] leading-[round(1.5556em,1px)]');
     const check = read('../app/ChecklistRow.svelte');
     expect(check).toContain('mt-[0.53125rem] size-[1.1875rem] md:mt-[0.5rem] md:size-4');
     expect(check).toContain('text-row');
     expect(check).toContain('py-[0.5625rem] text-row');
-    expect(check).toContain('md:py-[0.4706rem] md:text-check');
+    expect(check).toContain('md:py-2 md:text-check');
     expect(check).toContain('min-h-[2.25rem]');
     expect(check).toContain('md:min-h-8');
     const header = read('../app/PageHeader.svelte');

@@ -23,9 +23,9 @@ export function openTitle(touch: boolean, inPlace = false) {
     // (The row's title: 1rem, from md on 0.875rem; ROW_TITLE.)
     return touch
       ? 'text-[1.03125rem] leading-[calc(var(--row-title-lh)*1.03125)] md:leading-[calc(var(--row-title-lh)*1.03125/0.875)] font-normal'
-      : 'text-[1.0588rem] leading-[calc(var(--row-title-lh)*1.0588)] md:leading-[calc(var(--row-title-lh)*1.0588/0.875)] font-normal';
+      : 'text-[1.125rem] leading-[calc(var(--row-title-lh)*1.125)] md:leading-[calc(var(--row-title-lh)*1.125/0.875)] font-normal';
   return touch
     ? 'text-[1.03125rem] leading-[round(1.5556em,1px)] font-semibold'
-    : 'text-[1.0588rem] leading-[round(1.4em,1px)] font-semibold';
+    : 'text-[1.125rem] leading-[round(1.4em,1px)] font-semibold';
   /* eslint-enable ensydo-style/tokens */
 }

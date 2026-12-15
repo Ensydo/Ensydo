@@ -103,7 +103,7 @@ for (const [theme, dpr] of [
         async (s) => s.open(await s.list('Project')),
       );
       const seen: string[] = [];
-      for (const size of ['small', 'normal', 'large']) {
+      for (const size of ['xsmall', 'small', 'normal', 'large', 'xlarge']) {
         await a.evaluate((s) => (document.documentElement.dataset.text = s), size);
         await a.getByRole('button', { name: 'List menu' }).last().click();
         const items = await offsets(a, dpr);

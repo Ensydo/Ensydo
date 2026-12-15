@@ -141,12 +141,12 @@
     class={cn(
       // Values from the tuning lab (TjCIRQjx), at Normal text size:
       // phones 14 px text, 36 px rows, 18 px round boxes, 10 px to the text; desktop 13.5, 30,
-      // 15, 10. In rem (the root is 16 px on phones, 17 on desktop), so text size scales them.
+      // 15, 10. In rem (the root is 16 px), so text size scales them.
       // The text since: the description's size on both, 3IBVQu7r. Rows 34 px on desktops, 36 on
-      // phones, the box a row's square (17 px; 19 on phones; /dev/type-tune),
+      // phones, the box a row's square (16 px; 19 on phones; /dev/type-tune),
       // the text 15 px on both, as the description and comments (/dev/list-look).
       // A long line wraps (all of it shows): the box and buttons stay by its first line.
-      'relative flex min-h-[2.25rem] items-start gap-[0.5882rem] rounded-control ps-1.5 pe-2.5 pointer-coarse:gap-[0.625rem] md:min-h-8',
+      'relative flex min-h-[2.25rem] items-start gap-[0.625rem] rounded-control ps-1.5 pe-2.5 md:min-h-8',
       swipe.dx ? 'bg-background' : 'hover:bg-accent/50',
       // Snapping back is a move.
       !swipe.active && 'transition-transform duration-(--motion-move) ease-(--ease-out)',
@@ -168,7 +168,7 @@
       bind:this={field}
       rows="1"
       class={cn(
-        'peer/field placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-[0.4706rem] md:text-check',
+        'peer/field placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-2 md:text-check',
         !editing && 'pointer-coarse:pointer-events-none',
         // Done reads muted, like a finished task or subtask (one convention, D3Z5jj6w).
         // Open ones at 82 % ink: a step quieter than the title.

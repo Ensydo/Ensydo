@@ -28,17 +28,17 @@ this once".
 
 All text sizes are in rem, so Settings › Text size scales them. **Never px.**
 
-| Class              | At a 16 px root | For                                                            |
-| ------------------ | --------------- | -------------------------------------------------------------- |
-| `text-tiny`        | 10              | badges, kbd hints                                              |
-| `text-micro`       | 11              | counts, labels in grids and on small chips                     |
-| `text-xs`          | 12              | section labels, segmented controls, secondary chips            |
-| `text-meta`        | 13              | menu rows with a mouse, details beside a title, small buttons  |
-| `text-sm`          | 14              | body text in dialogs and panels, buttons, desktop rows         |
-| `text-row`         | 15              | phone sheet rows, touch menu rows, the bar's cards             |
-| `text-check`       | 15 (desktop)    | checklist items (`md:`), 0.8824rem at the desktop's 17 px root |
-| `text-body`        | 16 (desktop)    | a task's description (`md:`), as the text editor               |
-| `text-base` and up | 16+             | titles, headings                                               |
+| Class              | At a 16 px root | For                                                           |
+| ------------------ | --------------- | ------------------------------------------------------------- |
+| `text-tiny`        | 10              | badges, kbd hints                                             |
+| `text-micro`       | 11              | counts, labels in grids and on small chips                    |
+| `text-xs`          | 12              | section labels, segmented controls, secondary chips           |
+| `text-meta`        | 13              | menu rows with a mouse, details beside a title, small buttons |
+| `text-sm`          | 14              | body text in dialogs and panels, buttons, desktop rows        |
+| `text-row`         | 15              | phone sheet rows, touch menu rows, the bar's cards            |
+| `text-check`       | 15 (desktop)    | checklist items (`md:`)                                       |
+| `text-body`        | 16 (desktop)    | a task's description (`md:`), as the text editor              |
+| `text-base` and up | 16+             | titles, headings                                              |
 
 A size drawn inside a fixed-size graphic (a calendar icon's date) may stay px with a lint
 exception. Headings:

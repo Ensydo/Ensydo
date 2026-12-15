@@ -294,7 +294,7 @@
   },
   "apps/web/src/lib/components/app/ChecklistEditor.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 7
+      "count": 6
     },
     "svelte/no-restricted-html-elements": {
       "count": 2
@@ -302,7 +302,7 @@
   },
   "apps/web/src/lib/components/app/ChecklistRow.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 6
+      "count": 5
     },
     "ensydo-style/primitive-looks": {
       "count": 2

@@ -200,7 +200,7 @@
       {/each}
     </ul>
     <form
-      class="flex min-h-[2.25rem] items-start gap-[0.5882rem] pe-1 pointer-coarse:gap-[0.625rem] md:min-h-8"
+      class="flex min-h-[2.25rem] items-start gap-[0.625rem] pe-1 md:min-h-8"
       onsubmit={(e) => {
         e.preventDefault();
         addTyped();
@@ -213,7 +213,7 @@
       <textarea
         bind:this={addInput}
         rows="1"
-        class="placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-[0.4706rem] md:text-check"
+        class="placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-2 md:text-check"
         placeholder={m.checklist_add()}
         aria-label={m.checklist_add()}
         enterkeyhint="next"
@@ -236,7 +236,7 @@
              than the lines and Add an item. -->
         <button
           type="button"
-          class="text-subtle-foreground hover:text-foreground focus-ring flex h-control items-center gap-[0.5882rem] rounded-md pe-2 text-xs font-medium pointer-coarse:gap-[0.625rem] pointer-coarse:text-meta"
+          class="text-subtle-foreground hover:text-foreground focus-ring flex h-control items-center gap-[0.625rem] rounded-md pe-2 text-xs font-medium pointer-coarse:text-meta"
           aria-expanded={doneOpen}
           data-testid="checklist-done"
           onclick={() => (doneOpen = !doneOpen)}

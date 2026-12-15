@@ -73,7 +73,7 @@ export function applyMotion(animations: Animations) {
 
 /** Per device, like the theme: they depend on the screen. */
 export type Density = 'compact' | 'normal' | 'roomy';
-export type TextSize = 'small' | 'normal' | 'large';
+export type TextSize = 'xsmall' | 'small' | 'normal' | 'large' | 'xlarge';
 
 /** Desktop: a list's width, in rem so it grows with the text (null: the whole pane) */
 export type ListWidth = 'narrow' | 'normal' | 'wide' | 'full';

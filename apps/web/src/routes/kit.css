@@ -24,10 +24,10 @@
 @theme inline {
   /* 15 px at the 16 px root: a phone sheet's rows, menu rows on touch, the bar's cards */
   --text-row: calc(0.9375rem * var(--text-k, 1));
-  /* 16 px on a desktop (its 17 px root): a task's description, as the text editor */
-  --text-body: calc(0.9412rem * var(--text-k, 1));
+  /* 16 px on a desktop: a task's description, as the text editor */
+  --text-body: calc(1rem * var(--text-k, 1));
   /* 15 px on a desktop: checklist items (a step under the description) */
-  --text-check: calc(0.8824rem * var(--text-k, 1));
+  --text-check: calc(0.9375rem * var(--text-k, 1));
   /* 12.5 px on phones: a task row's dates, counts and marks (desktops: text-xs) */
   --text-row-meta: calc(0.78125rem * var(--text-k, 1));
   /* 13 px: menu rows with a mouse, details beside a title, small buttons */

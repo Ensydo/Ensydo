@@ -113,8 +113,10 @@ test(
       await browser.newContext({ viewport: { width: 1400, height: 900 } })
     ).newPage();
     await setUp(a, `e2e-calpass-rows-${Date.now()}`);
-    for (let i = 1; i <= 6; i++) await addTask(a, `Busy ${i} today`);
-    await expect(tasks(a).filter({ hasText: 'Busy 6' })).toBeVisible();
+    // (More than a day of a 900 px window holds at any text size: 6 fit at 16 px)
+    // (Letters: a number before "today" reads as a time)
+    for (const x of 'abcdefghij') await addTask(a, `Busy ${x} today`);
+    await expect(tasks(a).filter({ hasText: 'Busy j' })).toBeVisible();
     await a.getByTestId('tool-calendar').click();
     const weeks = calendar(a).getByTestId('calendar-month-week');
     await expect(weeks.first()).toBeVisible();
