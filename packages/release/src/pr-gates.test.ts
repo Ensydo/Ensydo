@@ -131,6 +131,8 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(full('crates/ensydo-server/src/main.rs')).toBe(true);
     expect(full('apps/server/migrations/065_x.sql')).toBe(true);
     expect(full('apps/web/e2e/dogfood.spec.ts')).toBe(true);
+    expect(full('apps/web/e2e/sync-scenarios.spec.ts')).toBe(true);
+    expect(full('apps/web/e2e/server-restart.spec.ts')).toBe(true);
     expect(full('.github/workflows/ci.yml')).toBe(true);
     expect(full('apps/server/src/app.ts')).toBe(false);
     expect(full('apps/web/src/lib/x.ts')).toBe(false);
