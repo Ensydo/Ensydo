@@ -262,7 +262,15 @@ export function parseArgs(argv: string[]): {
 }
 
 /** The parts every run has (besides plan): the checks, the unit and server tests, the images. */
-const ALWAYS_RUN = ['check', 'test-server', 'test-web', 'test-rest', 'test-coverage', 'image'];
+const ALWAYS_RUN = [
+  'check',
+  'test-server',
+  'test-rust-server',
+  'test-web',
+  'test-rest',
+  'test-coverage',
+  'image',
+];
 
 /**
  * ci.yml's `gate`: the jobs it waits for (`toJSON(needs)`) are green when each passed or was

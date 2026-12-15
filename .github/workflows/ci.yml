@@ -607,6 +607,56 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # The Rust server the image ships (RTiwfx33): its tests against Postgres, clippy, and cargo-deny
+  # (advisories, licenses, bans) on every run, like pnpm audit for the JS side. rust.yml runs the
+  # whole workspace too, but only on its paths and not required: this one counts for the gate, and
+  # the nightly catches a new advisory against an unchanged dependency.
+  test-rust-server:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ensydo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    defaults:
+      run:
+        working-directory: crates
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+      TEST_DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: rust-server
+
+      - name: Clippy
+        run: cargo clippy --locked -p ensydo-server --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked -p ensydo-server
+
+      - name: Install cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
+
+      - name: cargo-deny
+        run: cargo deny --locked check
+
   # The web app's unit tests, in 2 shards (3 minutes in one job), like test-server's.
   test-web:
     needs: reuse
@@ -1771,6 +1821,7 @@ jobs:
       - plan
       - check
       - test-server
+      - test-rust-server
       - test-web
       - test-rest
       - test-coverage
