@@ -10,6 +10,7 @@
 
 pub mod accounts;
 pub mod admin;
+pub mod admin_cli;
 pub mod auth;
 pub mod billing;
 pub mod billing_creem;
@@ -31,10 +32,12 @@ pub mod http;
 pub mod invitations;
 pub mod limits;
 pub mod link_title;
+pub mod log_format;
 pub mod login_devices;
 pub mod logins;
 pub mod mail;
 pub mod net;
+pub mod old_labels;
 pub mod outbound;
 pub mod passkeys;
 pub mod passwords;

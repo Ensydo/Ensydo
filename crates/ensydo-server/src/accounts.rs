@@ -12,6 +12,7 @@ use crate::auth::{create_personal_space, stored_kdf};
 use crate::billing_providers::{Providers, cancel_for_deletion};
 use crate::error::ApiError;
 use crate::http::AppState;
+use crate::storage::Store;
 
 /// What happens to a list the person owns that others are in: handed to `to` (a person in the
 /// list), or deleted for everyone when `to` is `None`: `ListChoice`.
@@ -105,16 +106,32 @@ pub async fn delete_account(
     options: &DeleteOptions,
 ) -> Result<Result<Deleted, DeleteError>, ApiError> {
     let mut db = state.pool.get().await?;
+    let store = state.files.as_deref().map(|files| &files.store);
+    delete_account_with(&mut db, &state.providers, store, user_id, choices, options).await
+}
+
+/// [`delete_account`] without a running server: on this connection, stopping subscriptions at
+/// these `providers` (none: one that still bills refuses the deletion) and deleting the stored
+/// files from `store` (the admin CLI's `deleteAccount(sql, loadFilesConfig(env), id)`).
+///
+/// # Errors
+/// As [`delete_account`].
+pub async fn delete_account_with(
+    db: &mut deadpool_postgres::Client,
+    providers: &Providers,
+    store: Option<&Store>,
+    user_id: Uuid,
+    choices: &[ListChoice],
+    options: &DeleteOptions,
+) -> Result<Result<Deleted, DeleteError>, ApiError> {
     let tx = db.transaction().await?;
-    let (deleted, stored) =
-        match delete_in(&*tx, &state.providers, user_id, choices, options).await? {
-            Ok(done) => done,
-            // Dropping the transaction rolls back what the loop changed before.
-            Err(refused) => return Ok(Err(refused)),
-        };
+    let (deleted, stored) = match delete_in(&*tx, providers, user_id, choices, options).await? {
+        Ok(done) => done,
+        // Dropping the transaction rolls back what the loop changed before.
+        Err(refused) => return Ok(Err(refused)),
+    };
     tx.commit().await?;
-    drop(db);
-    delete_stored(state, &stored).await;
+    delete_stored(store, &stored).await;
     Ok(Ok(deleted))
 }
 
@@ -393,11 +410,11 @@ async fn delete_in(
 
 /// Deletes the stored files of the spaces emptied, after the commit. A failure is only logged:
 /// the hourly cleanup can't find it again (no row), so it's for the admin.
-async fn delete_stored(state: &AppState, stored: &[(Uuid, Uuid)]) {
+async fn delete_stored(store: Option<&Store>, stored: &[(Uuid, Uuid)]) {
     // The hourly cleanup can't find one again (no row): a failure is logged for the admin.
-    if let Some(files) = &state.files {
+    if let Some(store) = store {
         for &(space, id) in stored {
-            if let Err(err) = files.store.delete(space, id).await {
+            if let Err(err) = store.delete(space, id).await {
                 tracing::warn!("deleting a stored file failed: {err}");
             }
         }

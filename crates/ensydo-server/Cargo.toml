@@ -19,6 +19,11 @@ http.workspace = true
 http-body-util.workspace = true
 hyper-util.workspace = true
 hyper-rustls.workspace = true
+# TLS to Postgres (db/tls.rs): tokio-postgres' TLS hook on rustls, the system's roots, and the
+# certificate's signature algorithm for channel binding.
+tokio-rustls.workspace = true
+rustls-native-certs.workspace = true
+spki.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
 # Dates of the web app's files (static_files.rs): `Last-Modified` and `If-Modified-Since`.
@@ -64,6 +69,8 @@ ryu-js.workspace = true
 [dev-dependencies]
 # Test keys are generated from the OS's randomness (no key is committed).
 getrandom = { workspace = true, features = ["sys_rng"] }
+# The TLS tests' certificates (tests/db_tls.rs, tests/mail_tls.rs).
+rcgen.workspace = true
 
 [lints]
 workspace = true

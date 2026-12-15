@@ -1,5 +1,6 @@
 //! The database: the pool, the migrations and the advisory-lock jobs. A port of
-//! `apps/server/src/db.ts` (postgres.js there, tokio-postgres and deadpool here).
+//! `apps/server/src/db.ts` (postgres.js there, tokio-postgres and deadpool here), TLS included
+//! ([`tls`]).
 
 use std::fmt::Write as _;
 use std::future::Future;
@@ -7,7 +8,9 @@ use std::str::FromStr as _;
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
 use sha2::{Digest as _, Sha256};
-use tokio_postgres::{Client, NoTls};
+use tokio_postgres::{Client, Socket};
+
+pub mod tls;
 
 include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
@@ -37,9 +40,9 @@ pub enum DbError {
     /// The connection URL is unusable.
     #[error("DATABASE_URL is invalid: {0}")]
     Url(String),
-    /// The URL asks for TLS, which the Rust server doesn't speak to the database yet.
-    #[error("TLS to the database (sslmode={0}) isn't in the Rust server yet")]
-    Tls(String),
+    /// TLS to the database can't be set up (`DATABASE_CA`, the system's CA certificates).
+    #[error("database TLS: {0}")]
+    Tls(#[from] tls::TlsError),
 }
 
 /// SQL for a `timestamptz` column as JavaScript's `Date#toISOString` writes it (UTC,
@@ -70,41 +73,119 @@ pub mod locks {
 /// How long a request waits for a pooled connection, or for a new one to connect.
 const DB_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// db.ts `connect`: a pool of 10 connections from a `postgres://` URL. TLS (`DATABASE_CA`,
-/// `databaseTls`) isn't ported: a URL with `sslmode` that asks for TLS (`prefer` and `allow` too) is
-/// refused rather than connected without encryption.
-///
-/// # Errors
-/// An unusable URL, a TLS mode, or a pool that can't be built (no connection is made yet).
-pub fn connect(url: &str) -> Result<Pool, DbError> {
-    if let Ok(parsed) = url::Url::parse(url) {
-        for (key, value) in parsed.query_pairs() {
-            // `prefer` and `allow` would quietly connect without TLS here.
-            if key == "sslmode"
-                && matches!(
-                    &*value,
-                    "require" | "verify-ca" | "verify-full" | "prefer" | "allow"
-                )
-            {
-                return Err(DbError::Tls(value.into_owned()));
-            }
+/// A connection of [`Database::connect`] (LISTEN reads its messages).
+pub type Connection = tokio_postgres::Connection<Socket, tls::TlsStream>;
+
+/// The database the server talks to: the URL's settings and its TLS, as db.ts `connect(url, ca)`
+/// gives postgres.js (`databaseTls`). Every connection goes through it: the pool, the change
+/// feed's LISTEN connection, the migrations and the admin commands.
+#[derive(Clone)]
+pub struct Database {
+    config: tokio_postgres::Config,
+    tls: tls::MakeTls,
+}
+
+impl std::fmt::Debug for Database {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Database")
+            .field("ssl_mode", &self.config.get_ssl_mode())
+            .field("tls", &self.tls)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The URL without its `sslmode` and `ssl` parameters (tokio-postgres knows neither
+/// `verify-full` nor `ssl`), and postgres.js' mode: `sslmode`, else `ssl`.
+fn split_tls_mode(url: &str) -> Result<(String, Option<String>), DbError> {
+    if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
+        return Err(DbError::Url("not a postgres:// URL".into()));
+    }
+    let Some((base, query)) = url.split_once('?') else {
+        return Ok((url.to_owned(), None));
+    };
+    let (mut sslmode, mut ssl) = (None, None);
+    let mut kept = Vec::new();
+    for part in query.split('&') {
+        let pair = url::form_urlencoded::parse(part.as_bytes()).next();
+        match pair {
+            Some((key, value)) if key == "sslmode" => sslmode = Some(value.into_owned()),
+            Some((key, value)) if key == "ssl" => ssl = Some(value.into_owned()),
+            _ => kept.push(part),
         }
     }
-    let config = tokio_postgres::Config::from_str(url).map_err(|e| DbError::Url(e.to_string()))?;
-    let manager = Manager::from_config(
-        config,
-        NoTls,
-        ManagerConfig {
-            recycling_method: RecyclingMethod::Fast,
-        },
-    );
-    // Like postgres.js, a database that doesn't answer fails a request instead of hanging it.
-    Ok(Pool::builder(manager)
-        .max_size(POOL_SIZE)
-        .runtime(deadpool_postgres::Runtime::Tokio1)
-        .wait_timeout(Some(DB_TIMEOUT))
-        .create_timeout(Some(DB_TIMEOUT))
-        .build()?)
+    let rest = if kept.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}?{}", kept.join("&"))
+    };
+    Ok((rest, sslmode.or(ssl)))
+}
+
+impl Database {
+    /// The database at `url` (`postgres://…`), with TLS as its `sslmode` and `ca`
+    /// (`DATABASE_CA`, PEM) say ([`tls::TlsPlan::of`]). Connects nothing yet.
+    ///
+    /// # Errors
+    /// An unusable URL or CA, or no system CA certificates where the mode needs them.
+    pub fn new(url: &str, ca: Option<&str>) -> Result<Self, DbError> {
+        let (url, mode) = split_tls_mode(url)?;
+        let mut config =
+            tokio_postgres::Config::from_str(&url).map_err(|e| DbError::Url(e.to_string()))?;
+        let plan = tls::TlsPlan::of(mode.as_deref(), ca.is_some());
+        config.ssl_mode(plan.ssl_mode());
+        let direct = config.get_ssl_negotiation() == tokio_postgres::config::SslNegotiation::Direct;
+        let tls = tls::client_config(plan, ca, direct)?;
+        Ok(Self {
+            config,
+            tls: tls::MakeTls::new(tls),
+        })
+    }
+
+    /// The server's database: `DATABASE_URL` with `DATABASE_CA`.
+    ///
+    /// # Errors
+    /// As [`Database::new`].
+    pub fn of(config: &crate::config::Config) -> Result<Self, DbError> {
+        Self::new(&config.database_url, config.database_ca.as_deref())
+    }
+
+    /// db.ts `connect`: a pool of 10 connections. Connects nothing yet.
+    ///
+    /// # Errors
+    /// The pool can't be built.
+    pub fn pool(&self) -> Result<Pool, DbError> {
+        let manager = Manager::from_config(
+            self.config.clone(),
+            self.tls.clone(),
+            ManagerConfig {
+                recycling_method: RecyclingMethod::Fast,
+            },
+        );
+        // Like postgres.js, a database that doesn't answer fails a request instead of hanging it.
+        Ok(Pool::builder(manager)
+            .max_size(POOL_SIZE)
+            .runtime(deadpool_postgres::Runtime::Tokio1)
+            .wait_timeout(Some(DB_TIMEOUT))
+            .create_timeout(Some(DB_TIMEOUT))
+            .build()?)
+    }
+
+    /// One connection of its own, outside the pool (LISTEN); poll the [`Connection`].
+    ///
+    /// # Errors
+    /// Connecting fails (TLS included).
+    pub async fn connect(&self) -> Result<(Client, Connection), tokio_postgres::Error> {
+        self.config.connect(self.tls.clone()).await
+    }
+}
+
+/// db.ts `connect` without a CA: a pool of 10 connections from a `postgres://` URL, TLS as its
+/// `sslmode` says ([`Database`]).
+///
+/// # Errors
+/// An unusable URL, or a pool that can't be built (no connection is made yet).
+pub fn connect(url: &str) -> Result<Pool, DbError> {
+    Database::new(url, None)?.pool()
 }
 
 /// db.ts `exclusive`: runs `f` unless another server process on this database is running the same

@@ -249,11 +249,21 @@ async fn two_concurrent_migrates_apply_once() {
 }
 
 #[test]
-fn tls_urls_are_refused() {
-    let err = db::connect("postgres://u:p@localhost/x?sslmode=verify-full").unwrap_err();
-    assert!(err.to_string().contains("TLS to the database"));
-    assert!(db::connect("postgres://u:p@localhost/x?sslmode=require").is_err());
+fn tls_urls_make_pools() {
+    // sslmode as postgres.js reads it (db_tls.rs has the handshakes): no connection yet.
+    for mode in [
+        "disable",
+        "prefer",
+        "allow",
+        "require",
+        "verify-ca",
+        "verify-full",
+    ] {
+        let url = format!("postgres://u:p@localhost/x?sslmode={mode}&application_name=a");
+        assert!(db::connect(&url).is_ok(), "{mode}");
+    }
     assert!(db::connect("postgres://u:p@localhost/x").is_ok());
+    assert!(db::connect("postgres://u:p@localhost/x?ssl=require").is_ok());
 }
 
 #[tokio::test]

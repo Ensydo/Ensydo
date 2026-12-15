@@ -45,7 +45,7 @@ pub async fn create_invitation(
     db: &mut deadpool_postgres::Client,
     key: &DataKey,
     email: &str,
-    by: Uuid,
+    by: Option<Uuid>,
     name: Option<&str>,
     free_plan: bool,
 ) -> Result<Invitation, ApiError> {

@@ -75,13 +75,17 @@ deny = [
   { crate = "libsqlite3-sys", wrappers = ["rusqlite"] },
   { crate = "openssl", wrappers = [] },
   { crate = "openssl-sys", wrappers = [] },
-  # The server's outbound TLS (outbound.rs): rustls on ring, never in the core (ADR 002).
-  { crate = "ring", wrappers = ["rustls", "rustls-webpki"] },
+  # The server's TLS (outbound.rs, Postgres in db/tls.rs, SMTP in mail.rs): rustls on ring, never
+  # in the core (ADR 002). rcgen makes the server's TLS tests' certificates (a dev-dependency).
+  { crate = "ring", wrappers = ["rustls", "rustls-webpki", "rcgen"] },
   # The TLS crates that wrap ring, tokio and hyper are banned in turn: cargo-deny checks a banned
   # crate's direct parents only, so without these a core crate could reach ring through rustls.
-  { crate = "rustls", wrappers = ["ensydo-server", "hyper-rustls", "tokio-rustls"] },
+  # lettre: the server's SMTP over TLS (mail.rs).
+  { crate = "rustls", wrappers = ["ensydo-server", "hyper-rustls", "tokio-rustls", "lettre"] },
   { crate = "rustls-webpki", wrappers = ["rustls"] },
-  { crate = "tokio-rustls", wrappers = ["hyper-rustls"] },
+  # ensydo-server: TLS to Postgres (db/tls.rs) and its tests' servers; lettre: SMTP over TLS.
+  { crate = "tokio-rustls", wrappers = ["hyper-rustls", "ensydo-server", "lettre"] },
+  { crate = "rcgen", wrappers = ["ensydo-server"] },
   { crate = "hyper-rustls", wrappers = ["ensydo-server"] },
   { crate = "hyper-util", wrappers = ["ensydo-server", "ensydo-sync-e2e", "axum", "hyper-rustls"] },
   { crate = "sodiumoxide", wrappers = [] },

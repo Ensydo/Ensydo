@@ -170,6 +170,27 @@ pub async fn revoke_ways_in(
     user_id: Uuid,
     keep: Option<&str>,
 ) -> Result<Revoked, ApiError> {
+    revoke(db, user_id, true, keep).await
+}
+
+/// [`revoke_ways_in`] but every passkey stays (the admin CLI's `set-password`, where the admin
+/// vouches for the person): `revokeWaysIn` with `passkeys: false`.
+///
+/// # Errors
+/// The database fails.
+pub async fn revoke_ways_in_but_passkeys(
+    db: &impl GenericClient,
+    user_id: Uuid,
+) -> Result<Revoked, ApiError> {
+    revoke(db, user_id, false, None).await
+}
+
+async fn revoke(
+    db: &impl GenericClient,
+    user_id: Uuid,
+    passkeys: bool,
+    keep: Option<&str>,
+) -> Result<Revoked, ApiError> {
     let row = db
         .query_one(
             "with keys as (delete from api_keys where user_id = $1 returning id),
@@ -179,7 +200,7 @@ pub async fn revoke_ways_in(
              codes as (
                delete from handshakes where kind = 'pairing' and user_id = $1 returning agent_id),
              passkeys as (
-               delete from passkeys where user_id = $1
+               delete from passkeys where $4 and user_id = $1
                  and (id is distinct from $2::text or last_used_at is null
                    or last_used_at <= now() - $3::bigint * interval '1 millisecond')
                returning id),
@@ -188,7 +209,7 @@ pub async fn revoke_ways_in(
                (select count(*) from (select user_id from signed_out
                   union select agent_id from codes) a)::int as agents,
                (select count(*) from passkeys)::int as passkeys",
-            &[&user_id, &keep, &RESET_TTL_MS],
+            &[&user_id, &keep, &RESET_TTL_MS, &passkeys],
         )
         .await?;
     Ok(Revoked {

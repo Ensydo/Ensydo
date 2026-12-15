@@ -132,8 +132,9 @@ hmac = "0.13.0"
 sha1 = { version = "0.11.0", default-features = false }
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 # SMTP for the server's emails (mail.ts's nodemailer): the message builder and the async SMTP
-# transport on tokio, no TLS yet (plain SMTP only; rustls with `ring` comes in a later PR).
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname"] }
+# transport on tokio, with TLS (implicit and STARTTLS) on rustls with `ring` and the system's CA
+# certificates, as outbound.rs (no OpenSSL, no bundled roots).
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname", "tokio1-rustls", "ring", "rustls-native-certs"] }
 # Attachments in an S3-compatible bucket (storage.ts' S3Store, FILES_S3_*): rusty-s3 signs the
 # requests (SigV4 on RustCrypto's hmac and sha2, already here) and sends nothing itself; they go
 # out through crate::outbound.
@@ -143,6 +144,20 @@ rusty-s3 = { version = "0.12.0", default-features = false, features = ["rustcryp
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "tls12", "ring", "native-tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# TLS to Postgres (db/tls.rs, postgres.js' `ssl`): tokio-postgres' TLS hook on rustls, written
+# here because tokio-postgres-rustls pulls x509-cert 0.2 (a second der/spki/const-oid). Already in
+# the tree under hyper-rustls.
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+# The system's CA certificates for `sslmode=verify-full` without DATABASE_CA (Node's default
+# roots); already in the tree under hyper-rustls and lettre.
+rustls-native-certs = "0.8.5"
+# The server certificate's signature algorithm, for SCRAM channel binding
+# (`tls-server-end-point`, as postgres.js and libpq): DER and AlgorithmIdentifier, already in the
+# tree under rsa.
+spki = { version = "0.8.1", default-features = false }
+# Test certificates for the TLS tests (Postgres and SMTP handshakes against local servers):
+# dev-dependency only.
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring", "pem"] }
 # The sync event stream's body (GET /api/sync/events) as a stream of chunks, and the outbound
 # tests' streamed upload (already in the tree through axum and tokio-postgres).
 futures-util = { version = "0.3.34", default-features = false }
