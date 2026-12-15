@@ -35,6 +35,13 @@ const model = (over: Partial<Model> = {}): Model => ({
   radii: { radius: 10, 'radius-card': 16 },
   durations: { 'motion-fade': 120 },
   easings: { 'ease-out': [0.33, 1, 0.68, 1] },
+  motionDurations: { fade: 120 },
+  motionEasings: { 'ease-in': [0.4, 0, 1, 1] },
+  shadows: {
+    light: { float: [{ x: 0, y: 1, blur: 2, spread: 0, color: 0x1f000000 }] },
+    dark: { float: [{ x: 0, y: 1, blur: 2, spread: 0, color: 0x73000000 }] },
+  },
+  veil: { darkenLight: 0.14, darkenDark: 0.34, rows: 0.375 },
   ...over,
 });
 

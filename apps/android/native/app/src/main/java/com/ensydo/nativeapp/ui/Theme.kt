@@ -29,8 +29,12 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.ui.tokens.DarkColors
 import com.ensydo.nativeapp.ui.tokens.DarkTints
-import com.ensydo.nativeapp.ui.tokens.Durations
+import com.ensydo.nativeapp.ui.tokens.DarkShadows
 import com.ensydo.nativeapp.ui.tokens.Easings
+import com.ensydo.nativeapp.ui.tokens.LightShadows
+import com.ensydo.nativeapp.ui.tokens.MotionDurations
+import com.ensydo.nativeapp.ui.tokens.MotionEasings
+import com.ensydo.nativeapp.ui.tokens.Veil
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LightColors
 import com.ensydo.nativeapp.ui.tokens.LightTints
@@ -130,8 +134,8 @@ class EnsydoColors(val dark: Boolean) {
     /** Bar cards' scrim (`bg-scrim/60`). */
     val barScrim = t.scrim.copy(alpha = t.scrim.alpha * 0.6f)
 
-    /** The veil over the list while a task card is open. */
-    val veil = t.recedeShade
+    /** The veil over the phone list while a task card is open (`.row-veil`: the page darkened, at what shows of the rows). */
+    val veil = Color.Black.copy(alpha = (if (dark) Veil.darkenDark else Veil.darkenLight) * (1f - Veil.rows))
 
     // Native-only: the phone's nav pill and header pill have no CSS token with the default look
     // (islands are a data-islands variant), so they are composed from the generated colours.
@@ -151,12 +155,11 @@ class EnsydoColors(val dark: Boolean) {
     val red500 = Ok.lch(0.637f, 0.237f, 25.331f)
     val blue500 = Ok.lch(0.623f, 0.214f, 259.815f)
 
-    // Native-only: the shadows are left out of the generated tokens (they are CSS box-shadow recipes).
-    val shadowFloat = if (dark) {
-        listOf(ShadowLayer(1.dp, 2.dp, Color.Black.copy(alpha = 0.45f)), ShadowLayer(10.dp, 24.dp, Color.Black.copy(alpha = 0.27f)))
-    } else {
-        listOf(ShadowLayer(1.dp, 2.dp, Color.Black.copy(alpha = 0.12f)), ShadowLayer(10.dp, 20.dp, Color.Black.copy(alpha = 0.11f)))
-    }
+    /** layout.css `--shadow-float`. */
+    val shadowFloat = (if (dark) DarkShadows.float else LightShadows.float).map { ShadowLayer(it.y, it.blur, it.color) }
+
+    // Native-only: the islands' lighter shadow and the + button's tinted one are not in the default CSS
+    // (islands.css, press.css variants); no token to read.
     val shadowIsland = if (dark) {
         listOf(ShadowLayer(1.dp, 2.dp, Color.Black.copy(alpha = 0.36f)), ShadowLayer(8.dp, 24.dp, Color.Black.copy(alpha = 0.216f)))
     } else {
@@ -233,9 +236,9 @@ object EnsydoTokens {
         val sheet = Radii.radiusSheet
     }
 
-    /** Milliseconds. The ones with a CSS token take it; the rest are lib/motion/tokens.ts's (TypeScript, not generated): native-only. */
+    /** Milliseconds. Those lib/motion/tokens.ts has (the web's own source) are generated; the rest are literals inside the web's components and motion contracts, no token: native-only. */
     object duration {
-        const val quick = Durations.motionFade
+        const val quick = MotionDurations.fade
         const val popUp = 128
         const val menuOut = 140
         const val fade = 150
@@ -245,16 +248,16 @@ object EnsydoTokens {
         const val settle = 192
         const val menuIn = 200
         const val cardFade = 210
-        const val close = Durations.motionSheetOut
+        const val close = MotionDurations.sheetOut
         const val haptic = 230
-        const val move = Durations.motionMove
-        const val wash = 250
-        const val open = Durations.motionSheet
+        const val move = MotionDurations.move
+        const val wash = MotionDurations.doneWash
+        const val open = MotionDurations.sheet
         const val enter = 300
         const val hold = 320
         const val cardExit = 330
         const val cardPlus = 340
-        const val veilIn = 380
+        const val veilIn = MotionDurations.morph
         const val ride = 420
         const val flash = 1000
         const val tickDelay = 60
@@ -266,17 +269,17 @@ object EnsydoTokens {
     }
 }
 
-/** The motion curves: the four with a CSS token are generated; the rest are lib/motion/tokens.ts's (native-only). */
+/** The motion curves: Out, InOut, Sheet, Pop (CSS --ease-*) and In (lib/motion/tokens.ts) are generated; the rest are literals in the web's components, no token (native-only). */
 object Ease {
     val Out: Easing = Easings.easeOut
     val InOut: Easing = Easings.easeInOut
     val Sheet: Easing = Easings.easeSheet
-    val In: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val In: Easing = MotionEasings.easeIn
     val Pop: Easing = Easings.easePop
     val Menu: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     val CssEaseOut: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
     val CssEaseInOut: Easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
-    val GlideA: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val GlideA: Easing = MotionEasings.easeIn
     val GlideB: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     val LateFade: Easing = CubicBezierEasing(0.55f, 0f, 0.85f, 0.35f)
     val Wash: Easing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)

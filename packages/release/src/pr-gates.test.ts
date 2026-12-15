@@ -134,6 +134,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(tokens('apps/web/src/routes/kit.css')).toBe(true);
     expect(tokens('apps/web/src/routes/+layout.svelte')).toBe(true);
     expect(tokens('apps/web/src/lib/tints.ts')).toBe(true);
+    expect(tokens('apps/web/src/lib/motion/tokens.ts')).toBe(true);
     expect(tokens('apps/android/native/tokens/generate.ts')).toBe(true);
     expect(
       tokens('apps/android/native/app/src/main/java/com/ensydo/nativeapp/ui/tokens/Tokens.kt'),

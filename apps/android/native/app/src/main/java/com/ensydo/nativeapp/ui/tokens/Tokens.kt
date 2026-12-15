@@ -2,13 +2,13 @@
 //
 // Resolved in headless Chromium from the CSS Tailwind compiles from routes/layout.css (which imports
 // tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,
-// for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse">
+// for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>
 // (the controls also with data-pointer="touch"), light as it is and dark with class="dark". No
 // data-islands, data-glass, data-density, data-text, data-light-bg or data-dark-bg, so no other
 // accent, page colour, density or text size. Colours are final sRGB with alpha (oklch, color-mix and
 // var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for
 // every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).
-// Left out because they mean nothing in Kotlin: z-index layers, shadows, recipes (@utility), the
+// Left out because they mean nothing in Kotlin: z-index layers, the drop-shadow filters, recipes (@utility), the
 // attribute-scoped tokens (islands, glass, text size, density), the font family, and the lengths that
 // are not part of the type scale, corners, controls and spacing.
 
@@ -19,6 +19,7 @@ package com.ensydo.nativeapp.ui.tokens
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -113,7 +114,7 @@ val LightColors = EnsydoColors(
   link = Color(0xFF0A66D6),
   highlight = Color(0x47B24500),
   destructiveSoft = Color(0x1AE7000B),
-  scrim = Color(0x66000000),
+  scrim = Color(0x1F000000),
   segmentOn = Color(0xFFFFFFFF),
   background = Color(0xFFFFFFFF),
   foreground = Color(0xFF0A0A0A),
@@ -802,4 +803,65 @@ object Easings {
   val easeInOut = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
   val easeSheet = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
   val easePop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+}
+
+/** lib/motion/tokens.ts (MOTION, DONE_MS, UNFOLD_MS), the web's own source of the durations. Milliseconds. */
+object MotionDurations {
+  const val fade = 120
+  const val pop = 160
+  const val popOut = 120
+  const val move = 240
+  const val sheet = 260
+  const val sheetOut = 220
+  const val morph = 380
+  const val panel = 320
+  const val doneWash = 250
+  const val doneHold = 150
+  const val doneExit = 200
+  const val unfold = 360
+}
+
+/** lib/motion/tokens.ts EASE. */
+object MotionEasings {
+  val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+  val easeInOut = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+  val easeSheet = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+  val easeIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+}
+
+// -- Shadows (layout.css "Shadows"), the box-shadow layers ------------------------------------
+
+data class ShadowToken(val x: Dp, val y: Dp, val blur: Dp, val spread: Dp, val color: Color)
+
+object LightShadows {
+  val raised1 = ShadowToken(0.dp, 0.dp, 1.dp, 0.dp, Color(0x1A000000))
+  val raised2 = ShadowToken(0.dp, 1.dp, 3.dp, 0.dp, Color(0x0F000000))
+  val raised = listOf(raised1, raised2)
+  val float1 = ShadowToken(0.dp, 1.dp, 2.dp, 0.dp, Color(0x1F000000))
+  val float2 = ShadowToken(0.dp, 10.dp, 20.dp, 0.dp, Color(0x1C000000))
+  val float = listOf(float1, float2)
+  val floatUp1 = ShadowToken(0.dp, -1.dp, 2.dp, 0.dp, Color(0x1F000000))
+  val floatUp2 = ShadowToken(0.dp, -10.dp, 20.dp, 0.dp, Color(0x1C000000))
+  val floatUp = listOf(floatUp1, floatUp2)
+}
+
+object DarkShadows {
+  val raised1 = ShadowToken(0.dp, 0.dp, 1.dp, 0.dp, Color(0x33000000))
+  val raised2 = ShadowToken(0.dp, 1.dp, 2.dp, 0.dp, Color(0x2E000000))
+  val raised = listOf(raised1, raised2)
+  val float1 = ShadowToken(0.dp, 1.dp, 2.dp, 0.dp, Color(0x73000000))
+  val float2 = ShadowToken(0.dp, 10.dp, 24.dp, 0.dp, Color(0x45000000))
+  val float = listOf(float1, float2)
+  val floatUp1 = ShadowToken(0.dp, -1.dp, 2.dp, 0.dp, Color(0x73000000))
+  val floatUp2 = ShadowToken(0.dp, -10.dp, 24.dp, 0.dp, Color(0x45000000))
+  val floatUp = listOf(floatUp1, floatUp2)
+}
+
+// -- The phone list's veil (layout.css .row-veil) ---------------------------------------------
+
+/** Black over the list: the page darkened by `darken` at `1 - rows` (what shows of the rows). */
+object Veil {
+  const val darkenLight = 0.14f
+  const val darkenDark = 0.34f
+  const val rows = 0.375f
 }

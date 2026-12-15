@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   bezier,
   COMMAND,
@@ -28,6 +29,7 @@ import {
   render,
   TINT_FIELDS,
   type Model,
+  type ShadowLayer,
   type TintTone,
 } from './kotlin.ts';
 
@@ -49,6 +51,9 @@ const tailwind = createRequire(web.resolve('@tailwindcss/vite'))('@tailwindcss/n
 const { chromium } = web('@playwright/test') as typeof import('@playwright/test');
 
 // -- What to read ------------------------------------------------------------------------------
+
+/** The shadows of layout.css "Shadows" that mean something in Kotlin (not the drop-shadow filter). */
+const SHADOWS = ['raised', 'float', 'float-up'];
 
 const read = (f: string) => readFileSync(join(routes, f), 'utf8');
 
@@ -81,6 +86,7 @@ function inPage(arg: {
   selectors: string[];
   fields: readonly string[];
   tintClasses: Record<string, string>;
+  shadows: string[];
 }) {
   const html = document.documentElement;
   const holder = document.createElement('div');
@@ -205,7 +211,23 @@ function inPage(arg: {
     html.dataset.pointer = 'mouse';
   }
   document.body.style.lineHeight = '';
+  // Shadows and the veil's two numbers: box-shadow is computed per layer (colour, offsets, blur,
+  // spread); the veil's are plain custom properties, read as written.
+  const shadows: Record<string, Record<string, string>> = { light: {}, dark: {} };
+  const veil: Record<string, string> = {};
+  for (const theme of ['light', 'dark'] as const) {
+    html.classList.toggle('dark', theme === 'dark');
+    for (const n of arg.shadows) {
+      probe2.style.boxShadow = `var(--shadow-${n})`;
+      shadows[theme]![n] = getComputedStyle(probe2).boxShadow;
+    }
+    veil[`darken-${theme}`] = getComputedStyle(html).getPropertyValue('--veil-darken').trim();
+  }
+  veil.rows = getComputedStyle(html).getPropertyValue('--recede-rows').trim();
+  html.classList.remove('dark');
   return {
+    shadows,
+    veil,
     colors: { declared, light, dark },
     tints: { light: tl, dark: td },
     styles,
@@ -309,7 +331,8 @@ async function build(): Promise<Model> {
   }
   const css = compiled.join('\n');
   for (const c of used) {
-    const esc = c.replace(/[.:/]/g, '\\$&');
+    // Every regex metacharacter escaped (backslash included), so a utility's name is matched literally.
+    const esc = c.replace(/[\\^$.*+?()[\]{}|:/]/g, '\\$&');
     if (!new RegExp(`\\.${esc}(?![\\w-])`).test(css))
       throw new Error(`Tailwind has no utility ${c}: a token was renamed or removed in the CSS`);
   }
@@ -318,7 +341,7 @@ async function build(): Promise<Model> {
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(
-      `<!doctype html><html lang="en" data-accent="ensydo" data-motion="full" data-pointer="mouse"><head><meta charset="utf-8"><style>${css}</style></head><body></body></html>`,
+      `<!doctype html><html lang="en" data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass><head><meta charset="utf-8"><style>${css}</style></head><body></body></html>`,
     );
     // The motion durations and the base corner are plain custom properties: a probe each.
     await page.evaluate(
@@ -348,7 +371,10 @@ async function build(): Promise<Model> {
       ],
       fields: TINT_FIELDS,
       tintClasses,
+      shadows: SHADOWS,
     })) as unknown as {
+      shadows: Record<'light' | 'dark', Record<string, string>>;
+      veil: Record<string, string>;
       colors: {
         declared: string[];
         light: Record<string, number | null>;
@@ -401,8 +427,58 @@ async function build(): Promise<Model> {
       if (v !== 'normal' && v === style(`inherit:text-${n}`, 'line-height'))
         lineHeights[`text-${n}`] = px(v);
     }
+    for (const n of SHADOWS)
+      if (!new RegExp(`--shadow-${n}\\s*:`).test(layout))
+        throw new Error(`--shadow-${n} is no longer defined in layout.css`);
+    const shadowLayers = (css: string): ShadowLayer[] => {
+      // Computed: `rgba(0, 0, 0, 0.12) 0px 1px 2px 0px, rgba(…) 0px 10px 20px 0px`
+      const layers = [
+        ...css.matchAll(
+          /rgba?\(([^)]*)\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+(-?[\d.]+)px/g,
+        ),
+      ].map((m) => {
+        const [r, g, b, a = '1'] = m[1]!.split(',').map((s) => Number(s.trim()));
+        return {
+          x: Number(m[2]),
+          y: Number(m[3]),
+          blur: Number(m[4]),
+          spread: Number(m[5]),
+          color: (((Math.round(a! * 255) << 24) | (r! << 16) | (g! << 8) | b!) >>> 0) as number,
+        };
+      });
+      if (!layers.length || css.includes('inset')) throw new Error(`can't read the shadow: ${css}`);
+      return layers;
+    };
+    const percent = (v: string | undefined): number => {
+      const n = parseFloat(v ?? '');
+      if (!(n > 0)) throw new Error(`the veil's --veil-darken / --recede-rows is ${v}`);
+      return v!.endsWith('%') ? n / 100 : n;
+    };
+    const motion = await import(
+      pathToFileURL(join(root, 'apps/web/src/lib/motion/tokens.ts')).href
+    );
     const controlList = controls.map((n) => `control${n ? `-${n}` : ''}`);
     const model: Model = {
+      shadows: {
+        light: Object.fromEntries(SHADOWS.map((n) => [n, shadowLayers(got.shadows.light[n]!)])),
+        dark: Object.fromEntries(SHADOWS.map((n) => [n, shadowLayers(got.shadows.dark[n]!)])),
+      },
+      veil: {
+        darkenLight: percent(got.veil['darken-light']),
+        darkenDark: percent(got.veil['darken-dark']),
+        rows: percent(got.veil.rows),
+      },
+      motionDurations: {
+        ...motion.MOTION,
+        ...Object.fromEntries(Object.entries(motion.DONE_MS).map(([k, v]) => [`done-${k}`, v])),
+        unfold: motion.UNFOLD_MS,
+      },
+      motionEasings: Object.fromEntries(
+        Object.entries(motion.EASE as Record<string, string>).map(([k, v]) => [
+          `ease-${k}`,
+          bezier(v),
+        ]),
+      ),
       colorNames,
       light: Object.fromEntries(colorNames.map((n) => [n, got.colors.light[n]!])),
       dark: Object.fromEntries(colorNames.map((n) => [n, got.colors.dark[n]!])),
