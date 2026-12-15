@@ -211,6 +211,7 @@ impl World {
     fn carry_out(&mut self, effect: &Effect) -> Answer {
         match effect {
             Effect::Storage(op) => self.store(op),
+            Effect::Compute(op) => ensydo_core::compute(op.clone()),
             Effect::Server(op) => self.serve(op),
             // The app is ready for the merge.
             Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,

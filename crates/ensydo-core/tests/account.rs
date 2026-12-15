@@ -3,7 +3,8 @@
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::{AccountOp, Call, Event as AccountEvent, Outcome};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp};
+use ensydo_core::{Answer, ComputeOp, Computed, Core, Effect, Event, Request, Secrets, ServerOp};
+use ensydo_kernel::keys::PARAMS_BEFORE;
 use serde_json::json;
 use zeroize::Zeroizing;
 
@@ -126,4 +127,147 @@ fn secrets_stay_out_of_debug_but_not_out_of_json() {
         code: "123456".into(),
     };
     assert!(!format!("{event:?}").contains("123456"));
+}
+
+/// A core that asked for the account's parameters (an older server: 404) and so reached its key
+/// derivation, with the request it asked.
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test helper: a mistake of the test fails it"
+)]
+fn reach_derivation() -> (Core, u32, ComputeOp) {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([7; 32]),
+        master_key: None,
+    });
+    let event: Event = serde_json::from_str(&sign_in()).unwrap();
+    let requests = core.update(event);
+    let id = requests[0].id.unwrap();
+    let next = core
+        .resolve(
+            id,
+            Answer::Response {
+                status: 404,
+                body: Vec::new(),
+            },
+        )
+        .unwrap();
+    let [request] = next.as_slice() else {
+        panic!("one request: {} requests", next.len())
+    };
+    assert!(done(&next).is_empty(), "the flow waits for the keys");
+    match &request.effect {
+        Effect::Compute(op) => (core, request.id.unwrap(), op.clone()),
+        _ => panic!("the core didn't ask for a computation"),
+    }
+}
+
+#[test]
+fn sign_in_asks_the_shell_to_derive_the_keys() {
+    let (_core, _id, op) = reach_derivation();
+    let ComputeOp::LoginKeys {
+        email,
+        password,
+        params,
+        fresh,
+    } = op;
+    assert_eq!(email, "a@b");
+    assert_eq!(password.expose(), secret());
+    assert_eq!(params, PARAMS_BEFORE);
+    assert!(!fresh);
+}
+
+#[test]
+fn abandoning_the_computation_cancels_the_flow() {
+    let (mut core, id, _op) = reach_derivation();
+    let next = core
+        .resolve(
+            id,
+            Answer::Failed {
+                message: "shell closed".into(),
+            },
+        )
+        .unwrap();
+    let results = done(&next);
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].1, Outcome::Failed(Failure::code("cancelled")));
+}
+
+#[test]
+fn a_failed_derivation_ends_with_its_code() {
+    let (mut core, id, _op) = reach_derivation();
+    let next = core
+        .resolve(
+            id,
+            Answer::Computed(Computed::Failed {
+                code: "kdf_memory".into(),
+                message: None,
+            }),
+        )
+        .unwrap();
+    let results = done(&next);
+    assert_eq!(results[0].1, Outcome::Failed(Failure::code("kdf_memory")));
+}
+
+#[test]
+fn the_wrong_kind_of_answer_is_refused() {
+    let (mut core, id, _op) = reach_derivation();
+    assert!(core.resolve(id, Answer::Done).is_err());
+}
+
+#[test]
+fn compute_answers_with_keys_the_flow_goes_on_with() {
+    let (mut core, id, op) = reach_derivation();
+    let answer = ensydo_core::compute(op);
+    assert!(matches!(
+        answer,
+        Answer::Computed(Computed::LoginKeys { old: Some(_), .. })
+    ));
+    // Back through the wire as a shell hands it over.
+    let wire = serde_json::to_string(&answer).unwrap();
+    let answer: Answer = serde_json::from_str(&wire).unwrap();
+    let next = core.resolve(id, answer).unwrap();
+    // On to the login call.
+    let [request] = next.as_slice() else {
+        panic!("one request")
+    };
+    match &request.effect {
+        Effect::Server(ServerOp::Fetch { path, .. }) => assert_eq!(path, "/auth/password/login"),
+        _ => panic!("not the login call"),
+    }
+}
+
+#[test]
+fn compute_types_keep_secrets_out_of_debug() {
+    let (_core, _id, op) = reach_derivation();
+    let debug = format!("{op:?} {:?}", Effect::Compute(op.clone()));
+    assert!(!debug.contains(&secret()), "the password is in Debug");
+    let answer = ensydo_core::compute(op);
+    let Answer::Computed(Computed::LoginKeys { now, .. }) = &answer else {
+        panic!("no keys")
+    };
+    let debug = format!("{answer:?} {now:?}");
+    assert!(!debug.contains(now.auth_key.expose()), "the auth key");
+    let wrap = serde_json::to_value(&now.wrap_key).unwrap();
+    assert!(!debug.contains(wrap.as_str().unwrap()), "the wrap key");
+    assert!(!debug.contains(&format!("{:?}", now.wrap_key.0.as_slice())));
+}
+
+/// A wrapping key that isn't exactly 32 bytes is refused, not padded with zeros.
+#[test]
+fn a_short_or_long_wrap_key_is_refused() {
+    use ensydo_core::SecretKey;
+    use ensydo_kernel::encoding::to_base64;
+    for len in [0_usize, 1, 16, 31, 33, 48] {
+        let text = serde_json::to_string(&to_base64(&vec![7_u8; len])).unwrap();
+        assert!(
+            serde_json::from_str::<SecretKey>(&text).is_err(),
+            "{len} bytes passed as a key"
+        );
+    }
+    let text = serde_json::to_string(&to_base64(&[7_u8; 32])).unwrap();
+    let key: SecretKey = serde_json::from_str(&text).unwrap();
+    assert_eq!(serde_json::to_string(&key).unwrap(), text);
 }

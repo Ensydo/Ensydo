@@ -2,9 +2,13 @@
 //! and the shell's mistakes (`crates/docs/core-pattern.md`, "The boundary"). Plain values with
 //! serde derives; the binding crates choose the encoding.
 
+use base64ct::{Base64, Encoding as _};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::Method;
+use ensydo_types::keys::{KdfParams, LoginParams};
 use serde::{Deserialize, Serialize};
+
+use crate::features::account::Sensitive;
 
 /// The id the shell answers a request with ([`crate::Core::resolve`]).
 pub type RequestId = u32;
@@ -36,6 +40,11 @@ pub enum Effect {
         /// Which.
         changed: Vec<crate::screens::ScreenKey>,
     },
+    /// Heavy pure work (Argon2) the shell runs off the core's thread, on a worker or a background
+    /// dispatcher, with [`crate::compute`]; answered with the [`Answer`] its op names. Never run
+    /// it on the UI thread nor the core's own (`crates/docs/core-pattern.md`, "Heavy work off the
+    /// core's thread"). The account flows ask.
+    Compute(ComputeOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`]).
@@ -155,6 +164,107 @@ pub enum ServerOp {
     },
 }
 
+/// The heavy computations a flow hands to the shell, so the core's one thread never waits for
+/// them: pure functions of their input, run by [`crate::compute`]. Their `Debug` shows no
+/// password.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ComputeOp {
+    /// A login password's keys: `deriveAllLoginKeys(email, password, params)`, or with `fresh`
+    /// `newLoginKeys(email, password, DEFAULT_KDF)` (a new password's keys, stepping the memory
+    /// down as far as the device allows; `params` is then not read). Answer:
+    /// [`Computed::LoginKeys`] or [`Computed::Failed`].
+    LoginKeys {
+        /// The account's email.
+        email: String,
+        /// The login password.
+        password: Sensitive,
+        /// What the keys are derived with (and which labels the old keys use).
+        params: LoginParams,
+        /// New keys on the default parameters instead of `params`.
+        fresh: bool,
+    },
+}
+
+/// What [`ComputeOp::LoginKeys`] came to: `AllLoginKeys` of the kernel's `legacy_labels`, or why
+/// not. Its `Debug` shows no key material.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "computed",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Computed {
+    /// The keys.
+    LoginKeys {
+        /// With Ensydo's labels.
+        now: KeyPair,
+        /// What was run (a `fresh` request may have stepped down).
+        kdf: KdfParams,
+        /// With todo's labels, for the account's `labels` 1 only.
+        old: Option<KeyPair>,
+    },
+    /// The derivation failed: a code as the account flows' failures have (`kdf_memory`,
+    /// `failed`).
+    Failed {
+        /// The code.
+        code: String,
+        /// What went wrong, for developers (never content or keys).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+}
+
+/// The two keys of a login password (`LoginKeyPair`): written out as they are, since the shell
+/// hands them back to the core; never in `Debug`, and wiped when dropped.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyPair {
+    /// Goes to the server instead of the password (base64).
+    pub auth_key: Sensitive,
+    /// Seals the master key; stays on the device (base64 here).
+    pub wrap_key: SecretKey,
+}
+
+impl std::fmt::Debug for KeyPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeyPair { .. }")
+    }
+}
+
+/// A 32-byte key as base64 on the wire; wiped when dropped, never in `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretKey(pub ensydo_kernel::sodium::Key);
+
+impl std::fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SecretKey(..)")
+    }
+}
+
+impl Serialize for SecretKey {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let text = zeroize::Zeroizing::new(Base64::encode_string(self.0.as_slice()));
+        s.serialize_str(&text)
+    }
+}
+
+impl<'de> Deserialize<'de> for SecretKey {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = zeroize::Zeroizing::new(String::deserialize(d)?);
+        let mut key = zeroize::Zeroizing::new([0_u8; 32]);
+        // `decode` fills only as much as the text holds: a shorter key must not pass as one
+        // padded with zeros.
+        let decoded = Base64::decode(text.as_str(), key.as_mut_slice())
+            .map_err(|_| serde::de::Error::custom("a key is 32 bytes of base64"))?
+            .len();
+        if decoded != 32 {
+            return Err(serde::de::Error::custom("a key is 32 bytes of base64"));
+        }
+        Ok(Self(key))
+    }
+}
+
 /// One row of [`StorageOp::PutIfUnchanged`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -266,6 +376,8 @@ pub enum Answer {
         #[serde(with = "ensydo_types::parts::bytes")]
         body: Vec<u8>,
     },
+    /// To [`ComputeOp`]: what it computed.
+    Computed(Computed),
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].
     Failed {

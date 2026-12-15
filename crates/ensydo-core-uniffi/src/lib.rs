@@ -97,7 +97,9 @@ type Job = Box<dyn FnOnce(&mut ensydo_core::Core) + Send>;
 /// (`crates/docs/core-pattern.md`, "Hosting the sync engine"). So the core lives on a thread of
 /// its own and every call is sent there and waited for; only JSON and bytes cross. The lock keeps
 /// one call at a time (the driver contract's rule 4): calls queue on the thread, in the order
-/// they came; no lock is held while one runs. The thread ends with the object.
+/// they came; no lock is held while one runs. The thread ends with the object. So nothing heavy
+/// may run on it: the account flows' Argon2id is the effect `compute`, which the shell runs on a
+/// background dispatcher with the free function [`compute`].
 ///
 /// What the app reads at frame rate doesn't go through that queue: the shown screens' models and
 /// quick add's source are published, as immutable snapshots, at the end of every step that
@@ -316,6 +318,25 @@ impl Core {
     }
 }
 
+/// Runs a computation the core asked for (`{"effect":"compute","op":…}`, JSON and bytes, as the
+/// core sent it): its answer out, ready for `Core.resolve` under the request's id. Argon2id takes
+/// 0.5-1 s on a phone: call this on a background dispatcher, NEVER on the main thread and never
+/// via the [`Core`] object (its one thread would wait, and so would every view call). The shell
+/// may run several at once. Nothing here touches the core: no state, no lock.
+///
+/// # Errors
+/// `Decode` when the input isn't a computation (another effect is refused).
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
+)]
+pub fn compute(json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
+    let op: ensydo_core::ComputeOp = from_parts(json, &bytes).map_err(|e| decode(&e))?;
+    let answer = ensydo_core::compute(op);
+    Ok(to_parts(&answer).map_err(|e| encode(&e))?.into())
+}
+
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
@@ -410,7 +431,7 @@ fn storage_op(json: &str, bytes: &[u8]) -> Result<ensydo_core::StorageOp, StoreE
 mod tests {
     use ensydo_core::StorageOp;
 
-    use super::{Core, StoreError, storage_op};
+    use super::{Core, StoreError, compute, storage_op};
 
     #[test]
     fn reads_storage_ops_from_the_effect_as_sent() {
@@ -497,5 +518,16 @@ mod tests {
                 "{json}"
             );
         }
+    }
+
+    #[test]
+    fn compute_answers_a_compute_effect_and_refuses_others() {
+        let effect = r#"{"effect":"compute","op":"loginKeys","email":"a@b","password":"x",
+            "params":{"kdf":{"alg":"argon2id13","opslimit":1,"memlimit":8192},"labels":2},
+            "fresh":false}"#;
+        let answer = compute(effect, Vec::new()).ok();
+        assert!(answer.is_some_and(|m| m.json.contains(r#""answer":"computed""#)));
+        let other = compute(r#"{"effect":"sync","op":"pushSoon"}"#, Vec::new());
+        assert!(matches!(other, Err(super::CoreError::Decode { .. })));
     }
 }

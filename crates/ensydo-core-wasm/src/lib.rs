@@ -58,6 +58,20 @@ impl From<(String, Vec<u8>)> for Message {
     }
 }
 
+/// Runs a computation the core asked for (`{"effect":"compute","op":…}`, JSON and bytes, as the
+/// core sent it): its answer out, for `Core.resolve` under the request's id. Argon2id takes
+/// seconds on a slow device: call it in a worker (the web's KDF worker), never on the main thread
+/// nor through the [`Core`] object.
+///
+/// # Errors
+/// `decode` when the input isn't a computation.
+#[wasm_bindgen]
+pub fn compute(json: &str, bytes: &[u8]) -> Result<Message, JsError> {
+    let op: ensydo_core::ComputeOp = from_parts(json, bytes).map_err(|e| decode(&e))?;
+    let answer = ensydo_core::compute(op);
+    Ok(to_parts(&answer).map_err(|e| encode(&e))?.into())
+}
+
 /// The core, as a JS class.
 #[wasm_bindgen]
 pub struct Core(ensydo_core::Core);
