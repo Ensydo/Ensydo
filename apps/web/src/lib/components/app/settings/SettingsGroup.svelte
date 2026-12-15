@@ -35,7 +35,7 @@
     <h4 {id} class="settings-title flex items-center gap-2 px-4 pb-1.5">
       {title}
       {#if scope}<span
-          class="bg-fill-quiet text-muted-foreground rounded-full px-2 py-px text-[0.6875rem] font-normal normal-case"
+          class="bg-fill-quiet text-muted-foreground rounded-full px-2 py-px text-micro font-normal normal-case"
           data-testid="settings-scope"
           >{scope === 'device' ? m.settings_scope_device() : m.settings_scope_all()}</span
         >{/if}
