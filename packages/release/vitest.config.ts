@@ -14,7 +14,7 @@ export default defineConfig({
       exclude: ['src/**/*.test.ts', 'src/affected-specs.ts', 'src/play-google.ts'],
       reporter: ['text-summary'],
       // Branches 85: ~45 of affected*.ts's branches are only reached by replays of real commits.
-      thresholds: { lines: 91, statements: 90, branches: 85, functions: 92 },
+      thresholds: { lines: 92, statements: 91, branches: 86, functions: 93 },
     },
   },
 });
