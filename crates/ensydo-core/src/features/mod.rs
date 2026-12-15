@@ -2,6 +2,8 @@
 //! (`crates/docs/core-pattern.md`, "A feature").
 
 pub mod account;
+#[cfg(feature = "screens")]
+pub mod add;
 pub mod complete;
 pub mod list;
 pub mod records;

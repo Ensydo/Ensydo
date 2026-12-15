@@ -1,0 +1,729 @@
+//! Adding a task from quick add: what's typed, read as the draft's preview reads it
+//! ([`crate::screens::quick_add`]), becomes a new task record exactly as the web app writes it,
+//! through the core's sync engine (its HLC, ids and `write`), then a push soon.
+//!
+//! The web's flow, as one function: `apps/web` `NewTaskDraft.svelte` `submit` (an untouched
+//! draft: nothing picked with the buttons, no description, checklist or files) hands
+//! `workspace/actions.svelte.ts` `TaskActions.addTask` the new task, which picks its place and
+//! calls `packages/core` `repo/items.ts` `createItem`. Fixtures: `fixtures/add.fixture.json`
+//! (`apps/web/src/lib/workspace/rust-add-fixtures.test.ts`).
+//!
+//! The parse and the list's tasks are read when the event comes in, from the screens' view (as the
+//! web reads its view); the rest runs as a task on the engine: the automatic reminder (the
+//! settings record), the list from storage when the view doesn't have it, the order, then
+//! `create_item`. The engine's requests are its own ([`crate::features::sync::Waiting`]).
+//!
+//! Adds run first in first out, as the web's `data.edit` keeps them: each waits for the one
+//! before it to be written (or to fail) before it reads anything, so adds in a row get their
+//! order, and are written, in the order they came in, whatever order the shell answers in.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use ensydo_kernel::dates::add_days;
+use ensydo_kernel::filters::NOBODY;
+use ensydo_kernel::js::cmp_utf16;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::order::order_between;
+use ensydo_kernel::quickadd::{
+    self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
+};
+use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::repo::items::create_item;
+use ensydo_kernel::repo::settings::default_reminder;
+use ensydo_kernel::sync::gate::Gate;
+use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
+use ensydo_kernel::tags::tag_key;
+use ensydo_kernel::tasks::{order_at_end, with_tag};
+use ensydo_kernel::view::{ListOut, Record, ViewData, ViewOptions, project};
+use ensydo_kernel::zone::Zone as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::boundary::{Effect, SyncOp};
+use crate::feature::Effects;
+use crate::features::sync::{self, Call, Engine};
+use crate::screens::quick_add::{QuickAddInput, has_note_prefix, targets};
+use crate::screens::{Cx, Screens};
+
+/// `COLD_DAYS` of `sync/storage.ts`: tasks completed longer ago than this aren't in the web's view
+/// (`hotOf`), so they don't count for the end of a list.
+const COLD_DAYS: f64 = 7.0;
+const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+
+/// What the shell asks of this feature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// Quick add's Enter: adds what's typed as a new task. Done tells
+    /// [`SyncOp::Done`] with [`Call::Add`] (the new task's id, or the error), then
+    /// [`SyncOp::PushSoon`].
+    Add {
+        /// What's typed, as for the preview; its `now` is the time of the add (the engine's
+        /// clock too).
+        input: QuickAddInput,
+        /// The screen it's added from.
+        from: AddedFrom,
+        /// The lists the shell shows as notebooks (`notebooks.ts` `isNotebook`, a look kept on the
+        /// device): a task added to one is a note.
+        #[serde(default)]
+        notebooks: Vec<String>,
+        /// The page filter's picks while it's on (`addTask`'s `filter.active`): the task takes
+        /// its tags and person (`forNew`). None: no filter, or none picked.
+        #[serde(default)]
+        filter: Option<Filter>,
+    },
+}
+
+/// What the page filter (`workspace/filter.svelte.ts` `TaskFilter`) has picked: what a task added
+/// under it takes so it matches (`forNew`). Only the picks count: what's typed into it, the tags
+/// left out and the hidden kinds give a new task nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    /// The tags chosen in the filter bar (`tags`).
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// The people chosen (`assignees`): a user id, or `none` for nobody, taken in or left out.
+    #[serde(default)]
+    pub assignees: BTreeMap<String, AssigneePick>,
+}
+
+/// `AssigneePick`: someone's tasks taken in, or left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AssigneePick {
+    /// `'in'`
+    In,
+    /// `'out'`
+    Out,
+}
+
+/// The screen quick add was opened on: where the task goes and what it gets by default
+/// (`MainApp.svelte`'s `listId` and `defaultDue`, `addTask`'s `nav`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "from",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AddedFrom {
+    /// Today: the Inbox, starting today (`model.defaultStart`).
+    Today,
+    /// Upcoming: the Inbox, starting tomorrow.
+    Upcoming,
+    /// Someday: the Inbox, put off to Someday unless a date is typed (`addTask`'s `someday`).
+    Someday,
+    /// The Notes view: the Inbox, as a note (`addTask`'s `current === 'notes'`).
+    Notes,
+    /// A tag's view: the Inbox, with the tag (`addTask`'s `withTag`).
+    Tag {
+        /// The tag.
+        tag: String,
+    },
+    /// A list.
+    List {
+        /// Its id.
+        id: String,
+        /// Where in it (`new-task.ts` `Place`); none: the end of its first section, as quick add
+        /// opened on a list puts it (`NewTaskDraft.svelte` `blank`).
+        #[serde(default)]
+        place: Option<Place>,
+    },
+    /// Any other screen (Anytime, Browse, search…): the Inbox, no date. (The page filter is
+    /// on top of a screen, not one: [`Event::Add`]'s `filter`.)
+    Other,
+}
+
+/// Where in a list (`new-task.ts` `Place`, without `beside` and `pinned`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    /// The section; none: with the tasks that have none.
+    pub section: Option<String>,
+}
+
+/// The feature's state: the last order a new task got, by list and section (`addTask`'s
+/// `#ends`), so a task added right after another goes after it though the view hasn't read the
+/// first yet (ZxXsCbuv). Shared with the engine tasks that pick the order.
+#[derive(Default)]
+pub struct Adds {
+    ends: Rc<RefCell<BTreeMap<String, String>>>,
+    /// The last add's gate: shut until it's written or has failed. The next add waits for it
+    /// (the queue `data.edit` keeps), so adds pick their order and write first in first out.
+    last: RefCell<Option<Gate>>,
+}
+
+impl std::fmt::Debug for Adds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Adds")
+            .field("ends", &self.ends)
+            .field(
+                "waiting",
+                &self.last.borrow().as_ref().is_some_and(Gate::is_shut),
+            )
+            .finish()
+    }
+}
+
+/// Opens an add's gate when the add is over, however it ends (dropped too): the next one goes.
+struct Over(Gate);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+/// A list's tasks as far as its end needs them: its section ids and its top-level tasks' fields.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct ListEnd {
+    sections: Vec<String>,
+    tasks: Vec<Obj>,
+}
+
+/// What [`plan`] works out of the event: the task's values and where it goes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    /// The list.
+    pub list_id: String,
+    /// `NewTask`'s values as `addTask` gets them (without `listId` and `kind`), in its key order.
+    pub values: Obj,
+    /// A note.
+    pub note: bool,
+    /// Put off to Someday (no start date, added from Someday).
+    pub someday: bool,
+}
+
+/// Why nothing was added (as `submit` returns false).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NotAdded {
+    /// Nothing but marks and spaces typed: no title.
+    #[error("nothing to add: no title")]
+    NoTitle,
+    /// No list to add it to (the Inbox isn't known yet).
+    #[error("no list to add the task to")]
+    NoList,
+}
+
+/// `NOTE_PREFIX.replace` of `workspace/views.ts` (`/^note:\s*/i`), then `trim()`.
+fn without_note_prefix(title: &str) -> String {
+    let rest = if has_note_prefix(title) {
+        title.get(5..).unwrap_or_default()
+    } else {
+        title
+    };
+    rest.trim().to_owned()
+}
+
+/// `.replace(/\s+/g, ' ').trim()`.
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn due(d: Option<Due>) -> Value {
+    d.map_or(Value::Null, |d| json!({ "date": d.date, "time": d.time }))
+}
+
+/// A list's first section (`NewTaskDraft.svelte` `firstSection`).
+fn first_section(view: &ViewData, id: &str) -> Option<String> {
+    view.all_lists
+        .get(id)?
+        .fields
+        .get("sections")?
+        .as_array()?
+        .first()?
+        .get("id")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// What the web's `NewTaskDraft.svelte` (`blank`, `parsed`, `marks`, `goesTo`, `shown`, `submit`)
+/// and the start of `addTask` (the tag, `someday`, `note`) make of what's typed on `from`, in
+/// `cx`'s zone and language, under the page `filter` if it's on. `view` is the screens' (the
+/// web's `data.view`).
+///
+/// # Errors
+/// [`NotAdded`] when nothing is to be added.
+pub fn plan(
+    view: &ViewData,
+    cx: &Cx,
+    input: &QuickAddInput,
+    from: &AddedFrom,
+    notebooks: &[String],
+    filter: Option<&Filter>,
+) -> Result<Plan, NotAdded> {
+    let lists = targets(view);
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let now = input.now as f64;
+    let zone = quickadd::Zone::new(cx.tz.clone());
+    let reading = Reading {
+        language: Some(cx.language.language.clone()),
+        day_first: Some(cx.language.day_first),
+        silent: None,
+        all_date: None,
+    };
+    let today = cx.tz.local_date(now);
+    // MainApp.svelte: `listId={shell.quickList ?? nav.list?.id ?? data.view.inbox?.id ?? ''}`.
+    let asked = match from {
+        AddedFrom::List { id, .. } => Some(id.clone()),
+        _ => view.inbox.clone(),
+    };
+    // `blank()`: the list, if a task can go there, else the Inbox.
+    let is_inbox = |l: &&ListName| {
+        view.all_lists
+            .get(&l.id)
+            .is_some_and(|o| o.fields.get("inbox").is_some_and(truthy))
+    };
+    let draft_list = lists
+        .iter()
+        .find(|l| Some(&l.id) == asked.as_ref())
+        .or_else(|| lists.iter().find(is_inbox))
+        .map(|l| l.id.clone())
+        .or(asked)
+        .ok_or(NotAdded::NoList)?;
+    let draft_section = match from {
+        AddedFrom::List {
+            place: Some(place), ..
+        } => place.section.clone(),
+        _ => first_section(view, &draft_list),
+    };
+    // `model.defaultStart`.
+    let default_due = match from {
+        AddedFrom::Today => Some(json!({ "date": today, "time": null })),
+        AddedFrom::Upcoming => Some(json!({ "date": add_days(&today, 1.0), "time": null })),
+        _ => None,
+    };
+    let text = &input.text;
+    let ignored = &input.ignored;
+    let read = |note: bool| {
+        let note_title = note || has_note_prefix(text);
+        let parsed =
+            (!note_title).then(|| parse_quick_add(text, now, &zone, &reading, &lists, ignored));
+        let marks = if note_title {
+            let m = parse_note_marks(text, &lists, ignored, now, &zone);
+            (m.rest, m.tags, 0, m.list_id, None)
+        } else {
+            let m = parse_marks(text, &lists, ignored, now, &zone, &reading);
+            (m.rest, m.tags, m.priority, m.list_id, m.deadline)
+        };
+        (parsed, marks)
+    };
+    let goes_to = |marks: &(String, Vec<String>, u8, Option<String>, Option<Due>)| match &marks.3 {
+        Some(id) if !marks.0.trim().is_empty() => id.clone(),
+        _ => draft_list.clone(),
+    };
+    let mut kind_note = input.note;
+    let (mut parsed, mut marks) = read(kind_note);
+    // Written into a notebook, it's a note (the draft's `$effect`).
+    if !kind_note && notebooks.contains(&goes_to(&marks)) {
+        kind_note = true;
+        (parsed, marks) = read(true);
+    }
+    let goes = goes_to(&marks);
+    let section = if goes == draft_list {
+        draft_section
+    } else {
+        first_section(view, &goes)
+    };
+    let (rest, mark_tags, priority, _, deadline) = marks;
+    let has_rest = !rest.trim().is_empty();
+    let start = if kind_note {
+        Value::Null
+    } else {
+        parsed
+            .as_ref()
+            .and_then(|q| q.when.clone())
+            .map(|d| due(Some(d)))
+            .or(default_due)
+            .unwrap_or(Value::Null)
+    };
+    let repeat = parsed
+        .as_ref()
+        .and_then(|q| q.repeat.as_ref())
+        .and_then(|r| serde_json::to_value(r).ok())
+        .unwrap_or(Value::Null);
+    let evening = parsed.as_ref().is_some_and(|q| q.evening);
+    let deadline = if has_rest { due(deadline) } else { Value::Null };
+    let mut tags: Vec<String> = Vec::new();
+    if has_rest {
+        for t in mark_tags {
+            if !tags.contains(&t) {
+                tags.push(t);
+            }
+        }
+    }
+    // `submit`'s title: `QuickAdd.text`, else what's left of the marks, else as typed.
+    let pick = parsed
+        .as_ref()
+        .map(|q| q.text.clone())
+        .filter(|t| !t.is_empty())
+        .or_else(|| Some(rest.trim().to_owned()).filter(|t| !t.is_empty()))
+        .unwrap_or_else(|| text.clone());
+    let title = one_line(&pick);
+    if title.is_empty() {
+        return Err(NotAdded::NoTitle);
+    }
+    // `onadd`'s object, without `listId` and `kind` (`addTask` takes those apart).
+    let mut values = Obj::new();
+    values.insert("title".into(), json!(title));
+    values.insert("start".into(), start.clone());
+    values.insert("reminders".into(), json!([]));
+    values.insert("repeat".into(), repeat);
+    values.insert("deadline".into(), deadline);
+    values.insert("deadlineReminders".into(), json!([]));
+    if evening && !start.is_null() {
+        values.insert("evening".into(), json!(true));
+    }
+    values.insert("tags".into(), json!(tags));
+    values.insert("priority".into(), json!(priority));
+    values.insert("body".into(), json!(""));
+    values.insert("section".into(), section.map_or(Value::Null, Value::String));
+    values.insert("assignee".into(), Value::Null);
+    // `addTask`: the tag's view adds its tag.
+    if let AddedFrom::Tag { tag } = from
+        && let Some(with) = with_tag(&tags, tag)
+    {
+        tags = with;
+        values.insert("tags".into(), json!(tags));
+    }
+    // Then the filter's: `Object.assign(values, filter.forNew(values.tags, listId))`.
+    if let Some(filter) = filter {
+        // `nav.list`: the list on screen, shown or archived.
+        let on_screen = match from {
+            AddedFrom::List { id, .. } => {
+                (view.lists.contains(id) || view.archived_lists.contains(id)).then_some(id)
+            }
+            _ => None,
+        };
+        let (with, assignee) = for_new(filter, &tags, on_screen == Some(&goes));
+        values.insert("tags".into(), json!(with));
+        if let Some(assignee) = assignee {
+            values.insert("assignee".into(), json!(assignee));
+        }
+    }
+    let someday = start.is_null() && *from == AddedFrom::Someday;
+    let note = kind_note
+        || has_note_prefix(&title)
+        || notebooks.contains(&goes)
+        || *from == AddedFrom::Notes;
+    Ok(Plan {
+        list_id: goes,
+        values,
+        note,
+        someday,
+    })
+}
+
+/// `TaskFilter.forNew`: the task's `tags` and the filter's chosen ones it hasn't (by
+/// `tagKey`), and the one person taken in, if just one is and it's someone, when the task goes
+/// to the list on screen (`in_list_shown`; elsewhere they may not be a member).
+fn for_new(filter: &Filter, tags: &[String], in_list_shown: bool) -> (Vec<String>, Option<String>) {
+    let mut out = tags.to_vec();
+    for t in &filter.tags {
+        if !tags.iter().any(|x| tag_key(x) == tag_key(t)) {
+            out.push(t.clone());
+        }
+    }
+    let mut taken = filter
+        .assignees
+        .iter()
+        .filter(|(_, p)| **p == AssigneePick::In)
+        .map(|(id, _)| id);
+    let assignee = match (taken.next(), taken.next()) {
+        (Some(one), None) if one != NOBODY && in_list_shown => Some(one.clone()),
+        _ => None,
+    };
+    (out, assignee)
+}
+
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// `addTask`'s values for `createItem` without the order and the reminder:
+/// `{ ...values, someday, ...noteValues }`.
+fn task_values(plan: &Plan) -> Obj {
+    let mut v = plan.values.clone();
+    v.insert("someday".into(), json!(plan.someday));
+    if plan.note {
+        let title = v
+            .get("title")
+            .and_then(Value::as_str)
+            .map(without_note_prefix)
+            .unwrap_or_default();
+        v.insert("kind".into(), json!("note"));
+        v.insert("title".into(), json!(title));
+        v.insert("start".into(), Value::Null);
+        v.insert("reminders".into(), json!([]));
+        v.insert("repeat".into(), Value::Null);
+        v.insert("deadline".into(), Value::Null);
+        v.insert("deadlineReminders".into(), json!([]));
+        v.insert("completedAt".into(), Value::Null);
+    }
+    v
+}
+
+/// `withDefaultReminder(null, values, minutes)` for a new task: a time and no reminders gets the
+/// automatic one.
+fn with_reminder(mut values: Obj, minutes: &Value) -> Obj {
+    let timed = values
+        .get("start")
+        .and_then(|s| s.get("time"))
+        .is_some_and(truthy);
+    let none = values
+        .get("reminders")
+        .and_then(Value::as_array)
+        .is_none_or(Vec::is_empty);
+    if !minutes.is_null() && timed && none {
+        values.insert("reminders".into(), json!([js_number(minutes)]));
+    }
+    values
+}
+
+/// A JSON number as JS writes it: an integral float (`DEFAULT_REMINDER`, `0.0`) as an integer.
+fn js_number(v: &Value) -> Value {
+    match v.as_f64() {
+        Some(f) if v.is_f64() && f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 => {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "integral and below 2^53: exact"
+            )]
+            let i = f as i64;
+            json!(i)
+        }
+        _ => v.clone(),
+    }
+}
+
+/// The tasks a list's end is worked out of (`orderAtEnd`'s `list.open` and `list.done`), from a
+/// view of its records; done tasks completed before `cutoff` aren't in the web's view.
+fn list_end(view: &ViewData, list: &ListOut, cutoff: &str) -> ListEnd {
+    let sections = list
+        .fields
+        .get("sections")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.get("id")?.as_str().map(str::to_owned))
+        .collect();
+    let hot = |t: &&Obj| {
+        t.get("completedAt")
+            .and_then(Value::as_str)
+            .is_none_or(|at| !cmp_utf16(at, cutoff).is_lt())
+    };
+    let tasks = list
+        .open
+        .iter()
+        .chain(&list.done)
+        .filter_map(|id| view.tasks.get(id))
+        .filter(hot)
+        .cloned()
+        .collect();
+    ListEnd { sections, tasks }
+}
+
+/// The list `id` of the view's `lists` (not archived or in the trash), as `addTask` finds it.
+fn shown_list<'v>(view: &'v ViewData, id: &str) -> Option<&'v ListOut> {
+    view.lists
+        .iter()
+        .any(|l| l == id)
+        .then(|| view.all_lists.get(id))
+        .flatten()
+}
+
+/// `addTask`'s place at the end: `orderAtEnd`, then after the last one added here if that's later.
+fn pick_order(
+    ends: &RefCell<BTreeMap<String, String>>,
+    list_id: &str,
+    list: Option<&ListEnd>,
+    section: Option<&str>,
+) -> Result<String, String> {
+    let end = match list {
+        Some(l) => {
+            let sections: Vec<&str> = l.sections.iter().map(String::as_str).collect();
+            let tasks: Vec<&Obj> = l.tasks.iter().collect();
+            order_at_end(&sections, &tasks, section)
+        }
+        None => order_between(None, None),
+    }
+    .map_err(|e| e.to_string())?;
+    let known = list
+        .zip(section)
+        .filter(|(l, s)| l.sections.iter().any(|x| x == s))
+        .map_or("", |(_, s)| s);
+    let key = format!("{list_id} {known}");
+    let mut ends = ends.borrow_mut();
+    let order = match ends.get(&key) {
+        Some(given) if !cmp_utf16(given, &end).is_lt() => {
+            order_between(Some(given), None).map_err(|e| e.to_string())?
+        }
+        _ => end,
+    };
+    ends.insert(key, order.clone());
+    Ok(order)
+}
+
+/// The list's end from storage (`hotListFromStorage`): its space's records, but cold and later ones.
+async fn stored_list(
+    engine: &Engine,
+    list_id: &str,
+    cx: &Cx,
+    cutoff: &str,
+) -> Result<Option<ListEnd>, String> {
+    let records: Vec<LocalRecord> = engine
+        .storage
+        .by_space(list_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let hot = records
+        .into_iter()
+        .filter(|r| !is_cold(r, cutoff) && !ensydo_kernel::local_crypto::is_later(r))
+        .map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        });
+    let watched = indexmap::IndexMap::new();
+    let view = project(
+        hot,
+        &ViewOptions {
+            inbox_name: &cx.inbox_name,
+            me: cx.me.as_deref(),
+            watched: &watched,
+        },
+    );
+    Ok(shown_list(&view, list_id).map(|l| list_end(&view, l, cutoff)))
+}
+
+/// The engine task: the automatic reminder, the order, `createItem`.
+async fn add(
+    engine: Rc<Engine>,
+    plan: Plan,
+    known: Option<ListEnd>,
+    cx: Cx,
+    now: f64,
+    ends: Rc<RefCell<BTreeMap<String, String>>>,
+) -> Result<String, String> {
+    let cutoff = iso_string(now - COLD_DAYS * DAY_MS).map_err(|e| e.to_string())?;
+    let reminder = if plan.note {
+        Value::Null
+    } else {
+        default_reminder(engine.as_ref())
+            .await
+            .map_err(|e| e.to_string())?
+    };
+    let list = match known {
+        Some(l) => Some(l),
+        None => stored_list(engine.as_ref(), &plan.list_id, &cx, &cutoff).await?,
+    };
+    let section = plan.values.get("section").and_then(Value::as_str);
+    let order = pick_order(&ends, &plan.list_id, list.as_ref(), section)?;
+    let mut values = task_values(&plan);
+    values.insert("order".into(), json!(order));
+    let values = with_reminder(values, &reminder);
+    create_item(engine.as_ref(), &plan.list_id, &values, None)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Handles an [`Event`]: reads what's typed in the screens' context and starts the add on the
+/// engine.
+pub fn update(
+    adds: &Adds,
+    screens: &Screens,
+    host: &mut sync::Host,
+    event: Event,
+    fx: &mut Effects<'_>,
+) {
+    let Event::Add {
+        input,
+        from,
+        notebooks,
+        filter,
+    } = event;
+    let cx = screens.cx_at(input.now).into_owned();
+    let view = screens.view();
+    let planned = plan(view, &cx, &input, &from, &notebooks, filter.as_ref());
+    let plan = match planned {
+        Ok(p) => p,
+        Err(e) => {
+            fx.tell(Effect::Sync(SyncOp::Done {
+                call: Call::Add { id: None },
+                error: Some(e.to_string()),
+            }));
+            return;
+        }
+    };
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let now = input.now as f64;
+    let known = iso_string(now - COLD_DAYS * DAY_MS)
+        .ok()
+        .and_then(|cutoff| shown_list(view, &plan.list_id).map(|l| list_end(view, l, &cutoff)));
+    let ends = Rc::clone(&adds.ends);
+    // In the queue: after the add before this one, before the next.
+    let mine = Gate::default();
+    mine.shut();
+    let before = adds.last.replace(Some(mine.clone()));
+    host.run_task(input.now, fx, move |engine| async move {
+        let _over = Over(mine);
+        if let Some(before) = before {
+            before.wait().await;
+        }
+        let done = match engine {
+            Some(engine) => add(engine, plan, known, cx, now, ends).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        match done {
+            Ok(id) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: Call::Add { id: Some(id) },
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: Call::Add { id: None },
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_prefix_comes_off_with_its_spaces() {
+        assert_eq!(without_note_prefix("Note:  read this "), "read this");
+        assert_eq!(without_note_prefix("read this"), "read this");
+    }
+
+    #[test]
+    fn integral_floats_are_written_as_integers() {
+        assert_eq!(js_number(&json!(0.0)).to_string(), "0");
+        assert_eq!(js_number(&json!(-15)).to_string(), "-15");
+        assert_eq!(js_number(&json!(1.5)).to_string(), "1.5");
+    }
+
+    #[test]
+    fn the_next_add_goes_after_the_last_one_here() {
+        let ends = RefCell::new(BTreeMap::new());
+        let first = pick_order(&ends, "l", None, None).unwrap_or_default();
+        let second = pick_order(&ends, "l", None, None).unwrap_or_default();
+        assert_eq!(first, "a0");
+        assert_eq!(second, "a1");
+    }
+}

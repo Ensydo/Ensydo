@@ -80,13 +80,13 @@ fn due(d: Due) -> PreviewDue {
 }
 
 /// `NOTE_PREFIX` of `workspace/views.ts` (`/^note:\s*/i`): "note: …" is a note, too.
-fn has_note_prefix(text: &str) -> bool {
+pub(crate) fn has_note_prefix(text: &str) -> bool {
     text.get(..5)
         .is_some_and(|p| p.eq_ignore_ascii_case("note:"))
 }
 
 /// The lists "~name" can name: not areas, not routines' (`targets` of `NewTaskDraft.svelte`).
-fn targets(view: &ViewData) -> Vec<ListName> {
+pub(crate) fn targets(view: &ViewData) -> Vec<ListName> {
     view.lists
         .iter()
         .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
