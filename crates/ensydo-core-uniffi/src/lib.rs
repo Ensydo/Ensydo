@@ -97,6 +97,18 @@ type Job = Box<dyn FnOnce(&mut ensydo_core::Core) + Send>;
 pub struct Core(Mutex<mpsc::Sender<Job>>);
 
 impl Core {
+    /// The core `make` makes, on a thread of its own.
+    fn on_thread(make: impl FnOnce() -> ensydo_core::Core + Send + 'static) -> Self {
+        let (jobs, inbox) = mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            let mut core = make();
+            for job in inbox {
+                job(&mut core);
+            }
+        });
+        Self(Mutex::new(jobs))
+    }
+
     /// Runs `f` on the core's thread and waits for what it returns. A core whose thread is gone
     /// (a call panicked) is poisoned.
     fn call<T: Send + 'static>(
@@ -121,14 +133,31 @@ impl Core {
     #[expect(clippy::new_without_default, reason = "a Kotlin class has no Default")]
     #[must_use]
     pub fn new() -> Self {
-        let (jobs, inbox) = mpsc::channel::<Job>();
-        std::thread::spawn(move || {
-            let mut core = ensydo_core::Core::new();
-            for job in inbox {
-                job(&mut core);
-            }
-        });
-        Self(Mutex::new(jobs))
+        Self::on_thread(ensydo_core::Core::new)
+    }
+
+    /// A core with a random seed (32 fresh bytes from the platform's secure random source, for
+    /// this core only and never stored): what the sync engine and the account flows need. The
+    /// master key comes from an account flow (signing in, unlocking), never from the shell.
+    ///
+    /// # Errors
+    /// `Decode` when the seed isn't 32 bytes.
+    #[uniffi::constructor]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
+    )]
+    pub fn with_seed(seed: Vec<u8>) -> Result<Self, CoreError> {
+        let seed: [u8; 32] = seed.as_slice().try_into().map_err(|_| CoreError::Decode {
+            reason: "the seed must be 32 bytes".to_owned(),
+        })?;
+        let secrets = ensydo_core::Secrets {
+            seed: Zeroizing::new(seed),
+            master_key: None,
+        };
+        Ok(Self::on_thread(move || {
+            ensydo_core::Core::with_secrets(secrets)
+        }))
     }
 
     /// An event in (JSON and bytes), the requests out.

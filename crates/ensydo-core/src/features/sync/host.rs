@@ -145,7 +145,7 @@ impl Bridge {
     }
 
     /// Asks the shell for `effect`; resolves to its answer.
-    fn ask(self: &Rc<Self>, effect: Effect, expects: Expects) -> Ask {
+    pub(crate) fn ask(self: &Rc<Self>, effect: Effect, expects: Expects) -> Ask {
         Ask {
             bridge: Rc::clone(self),
             asking: Some((effect, expects)),
@@ -155,7 +155,7 @@ impl Bridge {
 }
 
 /// A request on its way: filed on the first poll, done once its answer is in.
-struct Ask {
+pub(crate) struct Ask {
     bridge: Rc<Bridge>,
     asking: Option<(Effect, Expects)>,
     ticket: Option<Ticket>,
@@ -489,7 +489,7 @@ pub struct HostShell {
     /// The bridge.
     pub bridge: Rc<Bridge>,
     /// The core's random stream.
-    pub random: RefCell<Stream>,
+    pub random: Rc<RefCell<Stream>>,
     /// Whether to ask [`SyncOp::BeforeMerge`] (the shell opened the engine with it).
     pub before_merge: bool,
 }
