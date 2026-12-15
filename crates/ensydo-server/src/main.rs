@@ -159,31 +159,45 @@ async fn run() -> Result<(), String> {
         let _ = signal.send(true);
     });
     let mut until_stop = signalled.clone();
-    let stopping = tokio::spawn(async move {
+    let mut stopping = tokio::spawn(async move {
         let _ = until_stop.wait_for(|s| *s).await;
         waker.stop();
         let _ = tokio::time::timeout(Duration::from_secs(7), reminders.stop()).await;
     });
     let mut until_drain = signalled;
-    let served = axum::serve(
+    let serving = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
         let _ = until_drain.wait_for(|s| *s).await;
     })
-    .await
-    .map_err(|e| e.to_string());
-    if served.is_ok() {
-        let _ = stopping.await;
-    } else {
-        stopping.abort();
+    .into_future();
+    tokio::pin!(serving);
+    // The graceful shutdown waits for every connection, and a device's event stream
+    // (`/api/sync/events`) never ends: so the process leaves once the reminders have stopped and
+    // the requests in flight have had 2 s more, streams still open or not (main.ts exits after
+    // `server.close()`, the same wait and up to 5 s for the queries running).
+    tokio::select! {
+        served = &mut serving => {
+            let served = served.map_err(|e| e.to_string());
+            if served.is_ok() {
+                let _ = stopping.await;
+            } else {
+                stopping.abort();
+            }
+            served
+        }
+        _ = &mut stopping => {
+            // Requests in flight get a moment more (inside Docker's 10 s with the 7 s above).
+            let _ = tokio::time::timeout(Duration::from_secs(2), &mut serving).await;
+            Ok(())
+        }
     }
-    served
 }
 
-/// SIGINT or SIGTERM (Docker's stop): the server stops taking requests and finishes those in
-/// flight.
+/// SIGINT or SIGTERM (Docker's stop): the server stops taking requests and gives those in flight
+/// a moment to finish (`run`).
 async fn shutdown() {
     let term = async {
         match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
