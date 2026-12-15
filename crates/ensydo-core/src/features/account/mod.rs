@@ -7,12 +7,13 @@
 //! Like the sync engine's calls these are futures on the core's executor
 //! ([`crate::features::sync::Host`]): their server calls are [`crate::ServerOp::Fetch`]
 //! requests and their meta reads and writes [`crate::StorageOp`]s, answered as the engine's are.
-//! Each ends with one notification, [`AccountOp::Done`], holding its [`Outcome`].
+//! Each ends with one notification, [`AccountOp::Done`], holding its [`Outcome`]. Their Argon2id
+//! is the effect [`crate::Effect::Compute`], run by the shell off the core's thread.
 //!
 //! Keys stay in the core: a flow that unlocks the master key keeps it for [`crate::Event::Sync`]'s
 //! `Open` (which follows it), never in a request, a trace or `Debug`. Passwords arrive in events
-//! as [`Password`], which writes itself as `""`: a trace never holds one, so a trace with a
-//! sign-in doesn't replay (by design).
+//! as [`Password`], which writes itself as `""`; the key derivation's request holds it as
+//! [`Sensitive`], so a trace with a sign-in holds it and doesn't replay (by design).
 
 pub mod api;
 
@@ -23,10 +24,9 @@ use ensydo_kernel::account::{
     LoginWrapKeys, bind_device, open_password_keys, unlock_from_session, unlock_on_device,
 };
 use ensydo_kernel::keys::{
-    DEFAULT_KDF, KeyError, PARAMS_BEFORE, checked_login_params, new_login_keys, uses_login_key,
-    wrap_with_login_key,
+    KeyError, PARAMS_BEFORE, checked_login_params, uses_login_key, wrap_with_login_key,
 };
-use ensydo_kernel::legacy_labels::{AllLoginKeys, derive_all_login_keys};
+use ensydo_kernel::legacy_labels::AllLoginKeys;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::gate::Gate;
@@ -522,7 +522,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
     }
 }
 
-fn key_failure(err: &KeyError) -> Failure {
+pub(crate) fn key_failure(err: &KeyError) -> Failure {
     match err {
         KeyError::KdfMemory => Failure::code("kdf_memory"),
         KeyError::WrongPassphrase => Failure::code("wrong_password"),
@@ -550,7 +550,8 @@ async fn login_params(api: &Api, email: &str) -> Result<LoginParams, Failure> {
 
 /// `newPasswordKeys`: a new password's keys on [`DEFAULT_KDF`] (an older server:
 /// `LOGIN_KDF` with Ensydo's labels, all it knows; then no `kdf` is sent).
-fn new_password_keys(
+async fn new_password_keys(
+    api: &Api,
     email: &str,
     password: &Password,
     params: &LoginParams,
@@ -560,20 +561,10 @@ fn new_password_keys(
             labels: LoginLabels::Ensydo,
             ..PARAMS_BEFORE
         };
-        let keys =
-            derive_all_login_keys(email, &password.0, &ensydo).map_err(|e| key_failure(&e))?;
+        let keys = api.login_keys(email, password, &ensydo, false).await?;
         return Ok((keys, false));
     }
-    let (now, kdf) =
-        new_login_keys(email, &password.0, DEFAULT_KDF).map_err(|e| key_failure(&e))?;
-    Ok((
-        AllLoginKeys {
-            now,
-            kdf,
-            old: None,
-        },
-        true,
-    ))
+    Ok((api.login_keys(email, password, params, true).await?, true))
 }
 
 fn insert(body: &mut Map<String, Value>, key: &str, value: Option<String>) {
@@ -591,7 +582,7 @@ async fn sign_up(
     code: Option<String>,
 ) -> Result<Outcome, Failure> {
     let params = login_params(&ctx.api, email).await?;
-    let (keys, send_kdf) = new_password_keys(email, password, &params)?;
+    let (keys, send_kdf) = new_password_keys(&ctx.api, email, password, &params).await?;
     let mut body = Map::new();
     body.insert("email".into(), email.into());
     body.insert("password".into(), keys.now.auth_key.clone().into());
@@ -622,8 +613,7 @@ async fn sign_in(
 ) -> Result<Outcome, Failure> {
     let mut params = login_params(&ctx.api, email).await?;
     for attempt in 0..2 {
-        let keys =
-            derive_all_login_keys(email, &password.0, &params).map_err(|e| key_failure(&e))?;
+        let keys = ctx.api.login_keys(email, password, &params, false).await?;
         let mut body = Map::new();
         body.insert("email".into(), email.into());
         body.insert("password".into(), keys.now.auth_key.clone().into());
@@ -908,8 +898,8 @@ async fn change_password(
     next: &Password,
 ) -> Result<Outcome, Failure> {
     let params = login_params(&ctx.api, email).await?;
-    let old = derive_all_login_keys(email, &current.0, &params).map_err(|e| key_failure(&e))?;
-    let (fresh, send_kdf) = new_password_keys(email, next, &params)?;
+    let old = ctx.api.login_keys(email, current, &params, false).await?;
+    let (fresh, send_kdf) = new_password_keys(&ctx.api, email, next, &params).await?;
     for _ in 0..2 {
         let stored = {
             use ensydo_kernel::account::AccountApi as _;
@@ -981,7 +971,7 @@ async fn delete_account(
     lists: &[Handover],
 ) -> Result<Outcome, Failure> {
     let params = login_params(&ctx.api, email).await?;
-    let keys = derive_all_login_keys(email, &password.0, &params).map_err(|e| key_failure(&e))?;
+    let keys = ctx.api.login_keys(email, password, &params, false).await?;
     let mut body = Map::new();
     body.insert("password".into(), keys.now.auth_key.clone().into());
     insert(

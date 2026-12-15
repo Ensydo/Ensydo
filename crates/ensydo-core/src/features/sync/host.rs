@@ -69,6 +69,8 @@ pub enum Expects {
     Ids,
     /// [`Answer::Response`]
     Response,
+    /// [`Answer::Computed`]
+    Computed,
 }
 
 impl Expects {
@@ -85,6 +87,7 @@ impl Expects {
                 | (Self::Done, Answer::Done)
                 | (Self::Ids, Answer::Ids { .. })
                 | (Self::Response, Answer::Response { .. })
+                | (Self::Computed, Answer::Computed(_))
         )
     }
 }

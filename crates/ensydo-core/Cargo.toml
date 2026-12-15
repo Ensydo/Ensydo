@@ -12,6 +12,8 @@ ensydo-kernel = { path = "../ensydo-kernel" }
 # The sync engine's requests and answers carry its protocol types.
 ensydo-types = { path = "../ensydo-types" }
 chacha20.workspace = true
+# The wire form of a derived key.
+base64ct.workspace = true
 zeroize.workspace = true
 serde.workspace = true
 serde_json.workspace = true

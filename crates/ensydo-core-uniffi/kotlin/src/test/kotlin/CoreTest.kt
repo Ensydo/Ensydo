@@ -8,12 +8,17 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
 import uniffi.ensydo_core_uniffi.Message
+import uniffi.ensydo_core_uniffi.compute
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+
+/** The background dispatcher of the driver contract: `compute` never runs on the main thread nor the core's. */
+private val background = Executors.newFixedThreadPool(2)
 
 /** The byte fields: revived by name, never by shape. */
 private val byteFields = setOf("ciphertext")
@@ -106,6 +111,11 @@ private class Store(records: List<JSONObject>) {
                 if (!req.isNull("id") && effect.getString("effect") == "storage") {
                     val (j, b) = toParts(answer(effect))
                     next += requests(core.resolve(req.getInt("id").toUInt(), j, b))
+                } else if (!req.isNull("id") && effect.getString("effect") == "compute") {
+                    // Argon2 off the core's thread; its answer goes back through `resolve`.
+                    val (j, b) = toParts(effect)
+                    val answer = background.submit<Message> { compute(j, b) }.get()
+                    next += requests(core.resolve(req.getInt("id").toUInt(), answer.json, answer.bytes))
                 }
             }
             queue = next
@@ -189,6 +199,19 @@ class CoreTest {
         assertEquals(2, log.count { it == "storage:getMany" })
         assertEquals(3L, store.rows.getValue("a").getLong("rev"))
         assertEquals("render", log.last())
+    }
+
+    @Test
+    fun derivesLoginKeysOffTheCoresThreadAndRefusesOtherEffects() {
+        // What an account flow asks (cheap Argon2 parameters, so the test stays fast); the shell
+        // runs it on a background thread, never on the core's or the UI's.
+        val effect = JSONObject("""{"effect":"compute","op":"loginKeys","email":"a@b","password":"x",
+            "params":{"kdf":{"alg":"argon2id13","opslimit":1,"memlimit":8192},"labels":2},
+            "fresh":false}""")
+        val (j, b) = toParts(effect)
+        val answer = JSONObject(background.submit<Message> { compute(j, b) }.get().json)
+        assertEquals("computed", answer.getString("answer"))
+        assertFailsWith<CoreException.Decode> { compute("""{"effect":"sync","op":"pushSoon"}""", ByteArray(0)) }
     }
 
     @Test
