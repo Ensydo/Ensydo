@@ -417,6 +417,42 @@ File uploads retry as TS's do (`UPLOAD_RETRIES`, then `UPLOAD_PAUSE`; a 409 on a
 first try's upload): `Upload::after` is that state machine over the time and the device's
 `offline`, which the shell passes in. The files themselves don't run through the core yet.
 
+### Account flows
+
+`features/account/` (m6z6i52m) runs the account flows the same way: signing up and in (with
+two-step sign-in), unlocking on a cold start (the device copy first, then the session), signing
+out, changing the password, the sessions and deleting the account. Each is a future on the
+host's executor, built from the kernel's `account.rs` and `keys.rs`; its server calls are
+`ServerOp::Fetch` requests with JSON bodies (`features/account/api.rs`, the kernel's
+`AccountApi` among them) and its meta reads and writes storage requests. Each ends with one
+notification, `Effect::Account(AccountOp::Done { call, result })`, whose `Outcome` the shell
+switches on (`failed` carries a code: the server's `error`, `too_many_attempts`, `unreachable`,
+`wrong_password`, `unsynced`, …).
+
+- **Keys stay in the core.** A flow that opens the master key keeps it in the host, and the
+  sync engine's `Open` takes it from there when `Secrets` brought none (a key `Secrets` brought
+  is kept there too, so changing the password can rewrap it): on native the shell makes the
+  core with a fresh seed only (`Core.withSeed`), signs in or unlocks, then opens. Changing the
+  password without the master key is refused (`locked`): the login slot couldn't follow, and
+  the new password would sign in to data it can't open.
+- **Signing out** follows the web's `end`: sync, refuse while changes haven't reached the
+  server (`unsynced`, unless `force`), stop the engine, end the session, clear the store.
+  Deleting the account stops the engine and clears the store too. Both leave a core to drop:
+  the shell makes a new one for the next account.
+- **Passwords** come in as `Password`, which writes itself as `""` and never shows in `Debug`:
+  a trace never holds one, so a trace with a sign-in doesn't replay (by design). The keys
+  derived from it stay out of traces too; the requests hold the login's `authKey`, as they
+  hold every request body, which is why traces stay on developers' machines. The session
+  token, a new account's recovery key and a two-step code are `Sensitive`: the shell gets them
+  as they are, `Debug` never shows them.
+- **The session:** the login's token is the session. Until the flow that signed in has ended
+  (and told the shell the token in `SignedIn`), it sends the token itself
+  (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
+  for the engine's.
+- Not yet in the core: the sign-up code request (`/auth/signup/code`), strengthening a weak
+  login, passkeys (and so deleting a passkey-only account), email changes and the password
+  reset; sharing and attachments follow.
+
 ## What isn't decided here
 
 - **The sync engine:** (b), decided by the orchestrator 2026-12-13; the spike holds (above), and

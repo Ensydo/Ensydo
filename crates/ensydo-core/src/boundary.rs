@@ -26,7 +26,8 @@ pub enum Effect {
     Storage(StorageOp),
     /// Tell the sync loop; a notification.
     Sync(SyncOp),
-    /// Call the server; answered with the [`Answer`] its op names. Only the sync engine asks.
+    /// Call the server; answered with the [`Answer`] its op names. The sync engine and the
+    /// account flows ask.
     Server(ServerOp),
     /// Shown screens' models changed: read each with [`crate::Core::screen`]. A notification
     /// (`screens` feature).
@@ -35,6 +36,8 @@ pub enum Effect {
         /// Which.
         changed: Vec<crate::screens::ScreenKey>,
     },
+    /// An account flow's notification ([`crate::features::account`]).
+    Account(crate::features::account::AccountOp),
     /// The view changed: read [`crate::Core::view`]. A notification, at most one per call and
     /// always the last request.
     Render,

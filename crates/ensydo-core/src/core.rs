@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
-use crate::features::{complete, list, records};
+use crate::features::{account, complete, list, records};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -26,6 +26,8 @@ pub enum Event {
     /// [`screens`]: the screens' view models (`screens` feature).
     #[cfg(feature = "screens")]
     Screens(screens::Event),
+    /// [`account`]: signing up, in and out, the password, the sessions.
+    Account(account::Event),
 }
 
 /// What an open request waits for: one variant per feature, holding that feature's waiting
@@ -78,6 +80,8 @@ pub struct Core {
     /// The screens' data and models ([`screens`]): a view builder, so not in the model.
     #[cfg(feature = "screens")]
     screens: Screens,
+    /// A sign-in waiting for its second step ([`account`]): keys, so not in the model.
+    account: account::State,
 }
 
 impl Default for Core {
@@ -97,6 +101,7 @@ impl Core {
             sync: sync::Host::default(),
             #[cfg(feature = "screens")]
             screens: Screens::default(),
+            account: account::State::default(),
         }
     }
 
@@ -119,6 +124,7 @@ impl Core {
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
+            Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
         }
         #[cfg(feature = "screens")]
         screens::follow(&mut self.screens, &mut fx, Vec::new());

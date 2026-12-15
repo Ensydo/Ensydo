@@ -318,23 +318,25 @@ impl Server {
         })
     }
 
+    /// The code the server mails to `email` for a sign-up, made the way the server makes it.
+    pub fn signup_code(&self, email: &str) -> String {
+        let state = Arc::clone(self.state.as_ref().expect("the server is down"));
+        let email = email.to_owned();
+        self.rt.block_on(async move {
+            let db = state.pool.get().await.unwrap();
+            create_email_code(&**db, &state.data_key, CodePurpose::Signup, &email, None)
+                .await
+                .unwrap()
+        })
+    }
+
     /// Signs `name` up through the API (the mailed code made the way the server makes it), with
     /// login keys derived as a client derives them.
     pub fn sign_up(&self, name: &str) -> Account {
         let email = format!("{name}-{}@example.test", short_token()).to_lowercase();
         // Random, as a person picks one: nothing a test writes down.
         let password = new_token();
-        let code = {
-            let state = self.state.as_ref().expect("the server is down");
-            let state = Arc::clone(state);
-            let email = email.clone();
-            self.rt.block_on(async move {
-                let db = state.pool.get().await.unwrap();
-                create_email_code(&**db, &state.data_key, CodePurpose::Signup, &email, None)
-                    .await
-                    .unwrap()
-            })
-        };
+        let code = self.signup_code(&email);
         let keys = derive_login_keys(&email, &password, &LOGIN_KDF).unwrap();
         let (status, answer) = self.json(
             "POST",

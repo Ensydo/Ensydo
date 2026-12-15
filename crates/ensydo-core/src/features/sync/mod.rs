@@ -137,6 +137,12 @@ pub struct Host {
     /// Until [`Event::Open`] takes them.
     secrets: Option<Secrets>,
     opening: bool,
+    /// The core's random stream, from the seed in [`Secrets`]: the engine's and the account
+    /// flows' (`features::account`), which run before the engine is open.
+    random: Option<Rc<RefCell<Stream>>>,
+    /// The master key once an account flow unlocked it (signing in, unlocking from the device):
+    /// [`Event::Open`] takes a copy when [`Secrets`] brought none. Never in a request or trace.
+    master_key: Rc<RefCell<Option<Key>>>,
 }
 
 impl std::fmt::Debug for Host {
@@ -152,10 +158,46 @@ impl Host {
     /// A host that opens the engine with `secrets`.
     #[must_use]
     pub fn new(secrets: Option<Secrets>) -> Self {
+        let random = secrets
+            .as_ref()
+            .map(|s| Rc::new(RefCell::new(Stream::new(&s.seed))));
         Self {
             secrets,
+            random,
             ..Self::default()
         }
+    }
+
+    /// The bridge the host's tasks ask through.
+    pub(crate) fn bridge(&self) -> Rc<Bridge> {
+        Rc::clone(&self.bridge)
+    }
+
+    /// The core's random stream; `None` for a core made without [`Secrets`].
+    pub(crate) fn random(&self) -> Option<Rc<RefCell<Stream>>> {
+        self.random.clone()
+    }
+
+    /// Where an account flow keeps the master key it unlocked.
+    pub(crate) fn master_key(&self) -> Rc<RefCell<Option<Key>>> {
+        Rc::clone(&self.master_key)
+    }
+
+    /// The engine's slot and the gate shut while it opens: a flow that waits for the gate then
+    /// finds the engine there, or `None` (never opened, or closed by signing out).
+    pub(crate) fn engine_handle(&self) -> (Gate, Rc<RefCell<Option<Rc<Engine>>>>) {
+        (self.opened.clone(), Rc::clone(&self.engine))
+    }
+
+    /// Runs a task of another feature on the host's executor (its requests go out as the
+    /// engine's do). It doesn't wait for the engine: see [`Self::engine_handle`].
+    pub(crate) fn spawn_task(&mut self, task: impl Future<Output = ()> + 'static) {
+        self.exec.spawn(Box::pin(task));
+    }
+
+    /// Runs the tasks as far as they go and hands their requests to the shell.
+    pub(crate) fn run_tasks(&mut self, fx: &mut Effects<'_>) {
+        self.run(fx);
     }
 
     /// The time the next answer brings (`Core::resolve_at`).
@@ -190,9 +232,14 @@ impl Host {
         if self.opening {
             return Err("the engine is open already".to_owned());
         }
-        let Some(secrets) = self.secrets.take() else {
+        let (Some(secrets), Some(random)) = (self.secrets.take(), self.random.clone()) else {
             return Err("no secrets: Core::with_secrets".to_owned());
         };
+        // A key the shell brought is the flows' too (changing the password rewraps it).
+        if let Some(key) = &secrets.master_key {
+            *self.master_key.borrow_mut() = Some(key.clone());
+        }
+        let master_key = self.master_key.borrow().clone();
         self.opening = true;
         self.opened.shut();
         let (opened, slot, bridge) = (
@@ -202,12 +249,12 @@ impl Host {
         );
         let shell = HostShell {
             bridge: Rc::clone(&bridge),
-            random: RefCell::new(Stream::new(&secrets.seed)),
+            random,
             before_merge,
         };
         let opts = Options {
             user_id,
-            master_key: secrets.master_key,
+            master_key,
             history_hold_ms: None,
             via: None,
         };
