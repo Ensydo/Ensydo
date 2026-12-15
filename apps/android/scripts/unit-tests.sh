@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The native code's JVM unit tests (Robolectric, android/app/src/test/) of both flavors and the
-# Wear OS watch app's (android/wear/src/test/, once the module exists; GJqATrva), as CI
+# Wear OS watch app's (android/wear/src/test/, once the module exists; GJqATrva) and the shared
+# module's (android/shared/src/test/), as CI
 # (.github/workflows/android-unit.yml) runs them (6GBwymiv).
 # Needs the repo's node_modules (pnpm install), a JDK 21 and ANDROID_HOME: in CI the job's
 # container, elsewhere ensydo-android-build (apps/android/Dockerfile) with node added (see
 # android-unit.yml). Prints `ANDROID-UNIT tests=<n> failed=<n> skipped=<n>` from the JUnit
-# reports at the end, which are in android/{app,wear}/build/test-results/ (HTML: build/reports/tests/).
+# reports at the end, which are in android/{app,wear,shared}/build/test-results/ (HTML: build/reports/tests/).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 web=../web/build
@@ -21,7 +22,7 @@ rc=$?
 [ -n "$stub" ] && rm -f "$web/index.html" && rmdir "$web" 2>/dev/null
 [ "$rc" = 0 ] || { echo "cap sync failed (exit $rc)"; exit "$rc"; }
 
-tasks=(testPlayDebugUnitTest testFossDebugUnitTest)
+tasks=(testPlayDebugUnitTest testFossDebugUnitTest :shared:testDebugUnitTest)
 [ -d android/wear ] && tasks+=(:wear:testDebugUnitTest)
 
 # --continue: the other flavor (and the watch) still runs when one has a red test. A cold cache
@@ -29,7 +30,7 @@ tasks=(testPlayDebugUnitTest testFossDebugUnitTest)
 # after a pause then.
 log=$(mktemp)
 for try in 1 2; do
-  rm -rf android/app/build/test-results android/wear/build/test-results
+  rm -rf android/{app,wear,shared}/build/test-results
   (cd android && ./gradlew --no-daemon --console=plain --continue "${tasks[@]}") 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   [ "$rc" != 0 ] && [ "$try" = 1 ] && grep -qE 'Could not (GET|HEAD|download|resolve) ' "$log" || break
@@ -40,7 +41,7 @@ rm -f "$log"
 
 # The counts over all reports (one XML file per test class).
 tests=0 failed=0 skipped=0
-for f in android/{app,wear}/build/test-results/*/TEST-*.xml; do
+for f in android/{app,wear,shared}/build/test-results/*/TEST-*.xml; do
   [ -f "$f" ] || continue
   head=$(grep -m1 -o '<testsuite [^>]*>' "$f")
   attr() { sed -n "s/.* $1=\"\([0-9]*\)\".*/\1/p" <<< "$head"; }

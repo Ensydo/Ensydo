@@ -1,16 +1,23 @@
-package com.ensydo.app
+package com.ensydo.shared
 
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class VaultTest : AppTest() {
+class VaultTest {
+
+    @Before
+    fun setUp() {
+        // Robolectric has no AndroidKeyStore: Vault seals with a software key here.
+        Vault.testKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    }
 
     @Test
     fun warmUpRunsOnceAndSaysHowLongItTook() {

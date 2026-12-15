@@ -1,5 +1,6 @@
 package com.ensydo.app
 
+import com.ensydo.shared.Vault
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONException

@@ -1,6 +1,8 @@
 include ':app'
 // The Wear OS watch app (wear/README section in apps/android/README.md)
 include ':wear'
+// Platform Kotlin the Capacitor app and the native app share (apps/android/README.md)
+include ':shared'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 

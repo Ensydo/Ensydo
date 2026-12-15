@@ -3,6 +3,7 @@ package com.ensydo.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.ensydo.shared.Vault
 import java.io.File
 import java.io.IOException
 import java.util.UUID

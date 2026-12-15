@@ -1,4 +1,4 @@
-package com.ensydo.app
+package com.ensydo.shared
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -50,12 +50,12 @@ object Vault {
         Thread(r, "Vault").apply { isDaemon = true }
     }
 
-    /** Whether [warm] ran in this process (reset by tests) */
-    internal val warming = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Whether [warm] ran in this process (reset by tests); public for MainActivity's check and the tests */
+    val warming = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** Warm-ups that got as far as the throwaway operation (tests) */
+    /** Warm-ups that got as far as the throwaway operation (public for the tests) */
     @Volatile
-    internal var warmOps = 0
+    var warmOps = 0
 
     /** How long [warm] took (ms), -1 until it's done: content free, for the start's span. */
     @Volatile
