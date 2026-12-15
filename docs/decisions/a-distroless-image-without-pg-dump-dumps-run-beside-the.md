@@ -1,6 +1,7 @@
 # A distroless image without pg_dump; dumps run beside the server
 
 > **Superseded in part** by [Self-hosters dump the database themselves](2026-12-12-self-hosters-dump-the-database-themselves.md): the backup image and its dumps before every start.
+> **Superseded in part** by [The app image runs the Rust server](2026-12-15-the-app-image-runs-the-rust-server.md): no Node in the image; commands and the health check are `/ensydo-server …`.
 
 - **The image is distroless:** `gcr.io/distroless/static-debian13:nonroot` with Node, its musl libraries and the server copied in from `node:24-alpine`. No shell, no package manager, no npm (the CVEs a Trivy scan found in the `node:alpine` image were all in its npm), no `wget` (the health check is `node -e fetch(...)`). Runs as nonroot (65532), not node (1000). Commands still work through `node`: `docker exec -i <container> node dist/cli.js …`.
   **Why:** less to attack and to patch; uid 1000 is usually the first user on the host.

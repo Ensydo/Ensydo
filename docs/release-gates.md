@@ -16,7 +16,8 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 (`pr-gates.ts`, which writes its reasons into the run's summary):
 
 - **Always:** the commit messages, the public-tree guard (`dev/public-check`), `pnpm check`, the
-  unit and server tests with coverage, `pnpm audit`, the site, the images, the self-hosting check
+  unit and server tests with coverage, `pnpm audit`, the Rust server's tests, clippy and
+  `cargo deny` (`test-rust-server`), the site, the images, the self-hosting check
   (`dev/selfhost-smoke.sh`) and the desktop app's e2e.
 - **The e2e specs the diff can break** ([which](landing.md#which-e2e-specs-a-pull-request-runs)),
   in 1, 2, 4 or 8 shards; the whole suite when the diff reaches everything (dependencies, build
@@ -37,8 +38,12 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   the WASM's size and the start times next to the TS build's. The pass share counts the first run,
   without retries; then each shard runs its failed tests again alone, and a test that fails there
   too (and isn't in the quarantine) makes `e2e-rust` red, so `gate` is red on a pull request
-  (ZybIBs80). The nightly's run is a number only: releases ship the app image (`Dockerfile`, the Rust server and the Rust kernel, `ENSYDO_CORE=rust`); the TS server's image (`apps/server/Dockerfile`) stays buildable for a rollback, built by the API workflow's TS job, until the switch is done. The start times are
-  a number everywhere.
+  (ZybIBs80). The start times are a number everywhere. Since the switch (RTiwfx33) the app image
+  (`Dockerfile`: the Rust server and the web app built with `ENSYDO_CORE=rust`) is what every e2e
+  run tests, so these jobs compare a Rust build with a Rust build; the web build on the TS core
+  now ships only inside the Android, desktop and extension apps (`release.yml`), where the
+  emulator and the desktop e2e check it, not the whole suite. The TS server's image
+  (`apps/server/Dockerfile`) stays buildable for a rollback (api.yml's TS job).
 - **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
   `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving
   `rust-web`'s build, in the same stack and 8 shards, when what `e2e-rust` sees, the Rust server or

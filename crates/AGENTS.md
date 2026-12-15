@@ -1,7 +1,9 @@
 # crates/: the Rust workspace
 
-The Rust core the apps will share ([decision](../docs/decisions/rust-core-guardrails.md)). Until
-the switch it is **inert for users**: no shipped web, Android, desktop or server build loads it.
+The Rust core the apps will share ([decision](../docs/decisions/rust-core-guardrails.md)). The app
+image ships it ([decision](../docs/decisions/2026-12-15-the-app-image-runs-the-rust-server.md)): the
+server is `ensydo-server`, and its web app runs on the kernel's WASM (`ENSYDO_CORE=rust`). The
+Android, desktop and extension builds don't load it yet.
 The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular to Rust.
 
 ## Layout
@@ -34,8 +36,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   `-PensydoNative`; apps/android/README.md), never a release.
 - `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
   policy, sign-up, login and `/api/me`, and the web app from `STATIC_DIR` on the API's origin
-  (`static_files.rs`, static.ts); not deployed anywhere yet; its image is
-  `ensydo-server/Dockerfile`, which `.github/workflows/api.yml` runs the API suite against), on axum, tokio-postgres and deadpool
+  (`static_files.rs`, static.ts); the server the app image (`Dockerfile`) runs since RTiwfx33;
+  `ensydo-server/Dockerfile` is the image `.github/workflows/api.yml` runs the API suite against), on axum, tokio-postgres and deadpool
   ([adr-002](docs/adr-002-server-crates.md)). It runs `apps/server/migrations/` as they are (its
   `build.rs` embeds them), reads the same env variables as `apps/server/src/config.ts`, and takes
   each route's gate from `fixtures/route-policies.json`. Its tests need Postgres:
@@ -63,8 +65,9 @@ From `crates/`: `dev/fmt.sh` (rustfmt on every file, [why](#module-lists)),
 `cargo deny check` (install: `cargo install --locked cargo-deny`), `dev/wasm-size.sh`,
 `dev/guardrails.sh`. CI runs them all (`.github/workflows/rust.yml`), on pull requests that touch
 `crates/` or the workflow. It isn't a required check (a path-filtered one can't be): read it
-before a pull request merges, as Android unit's. The shim (below) is the exception: it runs in
-ci.yml, under `gate`.
+before a pull request merges, as Android unit's. Two exceptions run in ci.yml, under `gate`: the
+shim (below), and `test-rust-server` (the shipped server's clippy, tests and `cargo deny`, on
+every run).
 
 ## The guardrails, and why
 

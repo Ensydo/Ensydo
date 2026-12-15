@@ -1,7 +1,7 @@
 //! The Ensydo server in Rust (`ensydo-server`): a port of `apps/server/src/main.ts`. Reads the
 //! `ENSYDO_*` settings, migrates the database (or checks it's migrated, MIGRATE_ON_START=false),
-//! checks the data key against it and serves the API. Deploys nowhere yet: CI runs the black-box
-//! API suite against it. With arguments it runs an admin command instead (`ensydo-server
+//! checks the data key against it and serves the API, and the web app from `STATIC_DIR`: the
+//! server the app image (the repo's `Dockerfile`) runs. With arguments it runs an admin command instead (`ensydo-server
 //! migrate`, …: admin_cli.rs) or the image's health check (`health`).
 #![forbid(unsafe_code)]
 
