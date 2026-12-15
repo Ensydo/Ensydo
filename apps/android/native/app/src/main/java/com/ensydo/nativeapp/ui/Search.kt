@@ -147,7 +147,7 @@ fun FloatSearch(
                     .fillMaxWidth()
                     .height(52.dp)
                     .drawShadowBehind(c, 26.dp)
-                    .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.sheet))
+                    .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.island))
                     .padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

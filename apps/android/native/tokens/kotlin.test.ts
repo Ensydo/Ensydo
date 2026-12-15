@@ -96,7 +96,7 @@ describe('the Kotlin file', () => {
     expect(text).toContain('val textRowMeta = 12.5.sp');
     expect(text).toContain('val radiusCard = 16.dp');
     expect(text).toContain('const val motionFade = 120');
-    expect(text).toContain('val easeOut = CubicBezierEasing(0.33, 1, 0.68, 1)');
+    expect(text).toContain('val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)');
     expect(text).toContain('val fontMedium = FontWeight(500)');
   });
   it('keys each token by where it is', () => {
@@ -145,10 +145,10 @@ describe('rounding tolerance', () => {
     expect(within('12.5.sp', '12.505.sp')).toBe(true);
     expect(within('12.5.sp', '12.6.sp')).toBe(false);
     expect(
-      within('CubicBezierEasing(0.33, 1, 0.68, 1)', 'CubicBezierEasing(0.331, 1, 0.68, 1)'),
+      within('CubicBezierEasing(0.33f, 1f, 0.68f, 1f)', 'CubicBezierEasing(0.331f, 1f, 0.68f, 1f)'),
     ).toBe(true);
     expect(
-      within('CubicBezierEasing(0.33, 1, 0.68, 1)', 'CubicBezierEasing(0.34, 1, 0.68, 1)'),
+      within('CubicBezierEasing(0.33f, 1f, 0.68f, 1f)', 'CubicBezierEasing(0.34f, 1f, 0.68f, 1f)'),
     ).toBe(false);
     expect(within('120', '121')).toBe(false);
     expect(within('12.sp', '12.dp')).toBe(false);

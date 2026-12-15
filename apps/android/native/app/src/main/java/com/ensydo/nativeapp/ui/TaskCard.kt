@@ -240,7 +240,7 @@ class CardGeo(private val scope: CoroutineScope) {
     fun toFull(v: Float = 0f) {
         phase = CardPhase.Drag
         // ms(round(260 · (1 − 0.5p) · (flick ? 0.7 : 1))) at pace 1.5.
-        val base = 260f * (1f - 0.5f * m) * (if (abs(v) > 1f * density) 0.7f else 1f)
+        val base = EnsydoTokens.duration.open.toFloat() * (1f - 0.5f * m) * (if (abs(v) > 1f * density) 0.7f else 1f)
         run((base * 1.5f).roundToInt().coerceAtLeast(137), Ease.Sheet, m = 1f, ty = 0f) { phase = CardPhase.Full }
     }
 
