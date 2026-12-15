@@ -81,6 +81,7 @@ async function clearName(page: Page) {
   await page.keyboard.press('Escape');
 }
 
+// @feature:share.invitations @feature:share.name-prompt @feature:share.invite
 test('an invitation: a banner arrives live, asks a nameless person for a name, Accept opens the list', async ({
   browser,
 }) => {
@@ -130,6 +131,7 @@ test('an invitation: a banner arrives live, asks a nameless person for a name, A
   for (const ctx of [ctxA, ctxB]) await ctx.close();
 });
 
+// @feature:share.invitations
 test('several invitations on a phone: one line, a sheet with all, both in Browse', async ({
   browser,
 }) => {

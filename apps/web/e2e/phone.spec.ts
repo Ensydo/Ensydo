@@ -49,6 +49,7 @@ async function slideUpSearch(page: Page, item: string, text?: string) {
   await page.mouse.up();
 }
 
+// @feature:tasks.swipe-actions @feature:settings.swipe-actions
 test('swipe actions on touch: complete, select, delete, dates, menu, configurable', async ({
   browser,
 }) => {
@@ -277,6 +278,7 @@ for (const details of ['inline', 'sheet'] as const) {
   );
 }
 
+// @feature:tasks.open-details
 test('phone task sheet: swipe up to full, down to half, away (slow or flicked), and open again', async ({
   browser,
 }) => {
@@ -471,6 +473,7 @@ test('phone: Search floats by the thumb with the cursor in its field, choosing o
   await ctx.close();
 });
 
+// @feature:tasks.add @feature:tasks.add-drag-plus
 test('phone: round buttons: + adds, dragged in it adds where it is let go; the bar opens menus', async ({
   browser,
 }) => {
@@ -1356,6 +1359,7 @@ test('phone: Back closes any open sheet or dialog first, the top one; closed in 
   await ctx.close();
 });
 
+// @feature:tasks.open-details
 test('phone: a task opens in place in the list, Back or a tap beside it closes it, a swipe up full screen', async ({
   browser,
 }) => {
@@ -1623,6 +1627,7 @@ test('phone: a new list is a sheet, name first; the icon and colour in a sheet o
   await ctx.close();
 });
 
+// @feature:tasks.add
 test('phone, Inline: + writes the new task in a card where it goes, floating when that is far (scrolled to once added)', async ({
   browser,
 }) => {

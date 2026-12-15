@@ -80,6 +80,7 @@ test(
   },
 );
 
+// @feature:tasks.due-date
 test('phone: a picked day tapped again stays picked; turning to Start time never hops the sheet; Start time is all day or at a time, a set tile says what it is and its × clears it (2vuEaFFg)', async ({
   browser,
 }) => {
@@ -141,6 +142,7 @@ test('phone: a picked day tapped again stays picked; turning to Start time never
   await ctx.close();
 });
 
+// @feature:tasks.deadline
 test('phone: the deadline page sets a day in one tap and its reminders are a page of their own (2vuEaFFg)', async ({
   browser,
 }) => {

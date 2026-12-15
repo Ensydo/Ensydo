@@ -74,6 +74,7 @@ async function searchFor(page: Page, query: string) {
   return popup;
 }
 
+// @feature:attachments.text-search
 test('pictures and scanned PDFs are read by OCR on the device, from the app’s own files, and found by search (lIxlBTvj)', async ({
   browser,
 }) => {

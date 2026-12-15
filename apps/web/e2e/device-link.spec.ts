@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, setUp, signedInOnly, syncNow, tasks } from './helpers';
 
+// @feature:account.unlock-other-device
 test('a new device unlocks by showing a QR code to an unlocked one', async ({ browser }) => {
   const user = `e2e-link-${Date.now()}`;
   const ctxA = await browser.newContext({ serviceWorkers: 'block' });

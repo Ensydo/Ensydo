@@ -56,6 +56,7 @@ function lateFocusTimer() {
 // Light only: the theme changes no line of the editor.
 for (const phone of [false, true])
   for (const colorScheme of ['light'] as const)
+    // @feature:tasks.description
     test(`${phone ? 'phone' : 'desktop'}, ${colorScheme}: no empty line after a description's closing list until the cursor goes there`, async ({
       browser,
     }) => {
@@ -101,6 +102,7 @@ for (const phone of [false, true])
       await ctx.close();
     });
 
+// @feature:tasks.description
 test('a description changed on another device while it’s typed in here keeps that device’s lines, and shows them once left (GtVBqv8a)', async ({
   browser,
 }) => {
@@ -148,6 +150,7 @@ test('a description changed on another device while it’s typed in here keeps t
  * class, title, target and rel, and a code fence's info string, made a full-screen card in the
  * app's look. Both in the description's editor and in a comment (shown as HTML, not an editor).
  */
+// @feature:tasks.description
 test('descriptions and comments take no classes or link attributes from raw HTML', async ({
   page,
 }) => {

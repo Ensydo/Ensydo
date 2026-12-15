@@ -7,6 +7,7 @@ import { setUp, test } from './helpers';
  * sends them once it's stopped, and the tasks the answer suggests are made. The speech recognizer
  * is a stand-in (`__say`), the model Ollama on this computer answered here.
  */
+// @feature:ask.voice
 test('phone: Ask’s question spoken into the field, sent, and the tasks it suggests made', async ({
   browser,
 }, info) => {

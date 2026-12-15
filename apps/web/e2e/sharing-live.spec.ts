@@ -6,6 +6,7 @@ import { test, setUp, syncNow, tasks, newList, addTask, syncStatus } from './hel
 // the server restarted for a deploy just before: one stream reconnected into a 502, after
 // which EventSource gives up for good, and the app only polled (every 30 s, then 60, 120) until
 // a reload. Here the owner's stream drops and its reconnect is refused the same way.
+// @feature:share.live
 test("the invitee's first change after accepting reaches the owner live (770coNuj)", async ({
   browser,
 }) => {

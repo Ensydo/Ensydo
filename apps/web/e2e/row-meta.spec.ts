@@ -4,6 +4,7 @@ import { test, addTask, setUp, tasks } from './helpers';
 const shot = (page: Page, name: string) =>
   process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined;
 
+// @feature:tasks.row-meta-menus
 test("desktop: a row's date and tags open their menus there", async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -48,6 +49,7 @@ test("desktop: a row's date and tags open their menus there", async ({ browser }
   await ctx.close();
 });
 
+// @feature:tasks.row-meta-menus
 test('desktop: nested menus open when the mouse rests on them, and by keyboard', async ({
   browser,
 }) => {

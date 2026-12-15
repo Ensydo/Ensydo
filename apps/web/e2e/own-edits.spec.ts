@@ -11,6 +11,7 @@ import {
   PASSWORD,
 } from './helpers';
 
+// @feature:updates.own-devices
 test('a change on another of my devices: a capsule with the device that opens into what changed, folded; a setting turns it off', async ({
   browser,
 }) => {

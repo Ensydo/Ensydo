@@ -38,6 +38,7 @@ async function drag(a: Page, title: string, onto: string, below = false) {
   await a.mouse.up();
 }
 
+// @feature:tasks.pin
 test('dragged into Pinned a task is pinned; out into a section, unpinned', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -99,6 +100,7 @@ test('dragged into Pinned a task is pinned; out into a section, unpinned', async
  * where it was. The dragged order was kept until the list had it, i.e. for good: the list froze
  * and every other list showed its tasks as empty.
  */
+// @feature:tasks.drag-reorder
 test('a drop that saves another order leaves no list frozen or empty', async ({ page: a }) => {
   const at = '2026-11-02T10:00:00.000Z';
   await setUp(a, `e2e-pin-tie-${Date.now()}`, async (s) => {

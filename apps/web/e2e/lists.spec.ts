@@ -38,6 +38,7 @@ import {
   PASSWORD,
 } from './helpers';
 
+// @feature:lists.create @feature:lists.edit @feature:lists.menu @feature:tasks.move
 test('lists: add, describe, reorder, move tasks, rename, icon, right-click menus', async ({
   browser,
 }) => {
@@ -259,6 +260,7 @@ test('lists: add, describe, reorder, move tasks, rename, icon, right-click menus
   await ctxA.close();
 });
 
+// @feature:lists.create @feature:notes.add
 test('New ▾: task, note, routine, then area, list and filter; New list picks list, board or notebook; each new one starts with its icon and a colour not yet used (8eC7tjR2, AdH2mvz4, 7JWccrgq, zmhqYSSn)', async ({
   page: a,
 }) => {
@@ -368,6 +370,7 @@ test('New ▾: task, note, routine, then area, list and filter; New list picks l
 
 // This and the next test had been the end of the one above, which took ~57 s of its 60 on a quiet
 // runner and ran out of time under load (0.578.0's release run, a3ZboNIW).
+// @feature:history.trash @feature:lists.delete @feature:capture.share-target
 test('trash, another device, share target, settings', async ({ browser }) => {
   const user = `e2e-trash-${Date.now()}`;
   const ctxA = await browser.newContext();
@@ -499,6 +502,7 @@ test('trash, another device, share target, settings', async ({ browser }) => {
   await ctxA.close();
 });
 
+// @feature:views.phone-bar
 test('phone: bottom navigation, drawer, settings sheet, quick switcher, new-task sheet', async ({
   browser,
 }) => {
@@ -631,6 +635,7 @@ test('phone: bottom navigation, drawer, settings sheet, quick switcher, new-task
   await ctxA.close();
 });
 
+// @feature:lists.archive @feature:history.archive @feature:views.completed-toggle @feature:views.sort-group
 test('sidebar views: archive a list, completed, group and sort', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -823,6 +828,7 @@ test(
   },
 );
 
+// @feature:sections.manage
 test('sections: add, rename, move tasks in, drag between, collapse, delete with Undo', async ({
   browser,
 }) => {
@@ -1217,6 +1223,7 @@ test("desktop: a section's Add a task and N over a task write a new task in plac
   await ctx.close();
 });
 
+// @feature:tasks.move
 test('a task dragged onto a list in the sidebar moves there', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -1246,6 +1253,7 @@ test('a task dragged onto a list in the sidebar moves there', async ({ browser }
   await ctx.close();
 });
 
+// @feature:onboarding.empty-states
 test('an empty list offers what to start with: a new task right there, a section, the board', async ({
   browser,
 }) => {
@@ -1304,6 +1312,7 @@ async function exportList(page: Page, item: string) {
   return { name: d.suggestedFilename(), text: await readFile(path, 'utf8') };
 }
 
+// @feature:lists.export @feature:backup.export-json
 test('export: a list as JSON and CSV, everything from Settings', async ({ page }) => {
   await setUp(page, `e2e-export-${Date.now()}`);
   await newList(page);
@@ -1345,6 +1354,7 @@ test('export: a list as JSON and CSV, everything from Settings', async ({ page }
   expect(all.lists.map((l: { name: string }) => l.name)).toContain('Trip, 2026');
 });
 
+// @feature:lists.export
 test('export: a list has its tasks completed long ago too', async ({ page }) => {
   // Completed more than 30 days ago: the list's view doesn't read those until asked (cold).
   const longAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
@@ -1370,6 +1380,7 @@ test('export: a list has its tasks completed long ago too', async ({ page }) => 
   expect(csv).toContain('Sign the lease');
 });
 
+// @feature:views.saved-filters
 test('sidebar: a saved filter shows only the matching tasks, can be edited and deleted', async ({
   browser,
 }) => {
@@ -1508,6 +1519,7 @@ test('desktop: the header + opens a menu: a task, a note or a habit, with their 
   await ctx.close();
 });
 
+// @feature:sections.manage @feature:views.completed-toggle
 test('desktop: the header + adds a section at the end; Completed in the filter bar shows done tasks where they were', async ({
   browser,
 }) => {
@@ -1561,6 +1573,7 @@ test('desktop: the header + adds a section at the end; Completed in the filter b
 });
 
 // The sections' outline in the margin (B6UPcQs4), back in the islands' centred list (SIUCvLNl).
+// @feature:sections.jump-outline
 test('desktop: the sections outline in the margin: names with room, ticks with less, none without; a click glides there (back after the islands, SIUCvLNl)', async ({
   browser,
 }) => {
@@ -1998,6 +2011,7 @@ test('pinned: a pin by its name, loose tasks as far in as sectioned ones', async
   await ctx.close();
 });
 
+// @feature:views.completed-toggle
 test('showing completed tasks is per list and kept (bxotNFbE)', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

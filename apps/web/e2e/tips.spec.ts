@@ -9,6 +9,7 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 const seen = (page: import('@playwright/test').Page) =>
   page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ensydo:tips-seen') ?? '{}')));
 
+// @feature:onboarding.tips @feature:settings.tips-reset
 test('phone: after + was tapped three times, a tip says it can be dragged; Settings resets tips', async ({
   browser,
 }) => {
@@ -79,6 +80,7 @@ test('phone: after + was tapped three times, a tip says it can be dragged; Setti
   await ctx.close();
 });
 
+// @feature:onboarding.tips
 test('phone: a tip put away by a tap elsewhere comes again on a later start; Got it makes it seen', async ({
   browser,
 }) => {
@@ -127,6 +129,7 @@ test('phone: a tip put away by a tap elsewhere comes again on a later start; Got
   await ctx.close();
 });
 
+// @feature:onboarding.tips
 test('desktop: tips on N after adding with the mouse, on Ctrl/Shift-click after one change per task, and quick-add marks', async ({
   browser,
 }) => {
@@ -188,6 +191,7 @@ test('desktop: tips on N after adding with the mouse, on Ctrl/Shift-click after 
   await ctx.close();
 });
 
+// @feature:settings.help @feature:onboarding.tips
 test('Settings › Help: a card per fast way with a demo; Try it closes Settings and points at the button', async ({
   browser,
 }) => {
@@ -256,6 +260,7 @@ test('Settings › Help: a card per fast way with a demo; Try it closes Settings
   await desk.close();
 });
 
+// @feature:onboarding.tips
 test('the first checklist and the first subtask say what they are, once (Qa09AQO3)', async ({
   browser,
 }) => {
@@ -307,6 +312,7 @@ test('the first checklist and the first subtask say what they are, once (Qa09AQO
   await ctx.close();
 });
 
+// @feature:onboarding.tips
 test('someone who already has subtasks isn’t told what one is (Qa09AQO3)', async ({ browser }) => {
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => localStorage.setItem('ensydo:tips', 'true'));

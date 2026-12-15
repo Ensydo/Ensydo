@@ -64,6 +64,7 @@ async function secondDevice(browser: Browser, user: string) {
   return b;
 }
 
+// @feature:attachments.drawing
 test('a drawing: started from the paperclip, saved on close, a picture tile, edited with Undo, saved offline (XHNK3oSe)', async ({
   browser,
 }) => {
@@ -151,6 +152,7 @@ test('a drawing: started from the paperclip, saved on close, a picture tile, edi
   await ctx.close();
 });
 
+// @feature:attachments.drawing
 test('a drawing edited on two devices at once keeps both edits, as one drawing (XHNK3oSe)', async ({
   browser,
 }) => {
@@ -193,6 +195,7 @@ test('a drawing edited on two devices at once keeps both edits, as one drawing (
   expect(await shapes(a)).toEqual(['diamond', 'ellipse', 'rectangle']);
 });
 
+// @feature:attachments.drawing
 test('a desktop draws into a new task and into a comment being written, sent along with it (wVmBOEc3)', async ({
   browser,
 }) => {
@@ -249,6 +252,7 @@ test('a desktop draws into a new task and into a comment being written, sent alo
   await ctx.close();
 });
 
+// @feature:attachments.drawing
 test('phones start a drawing from the ⋯ sheet’s Drawing, and Back saves it (XHNK3oSe)', async ({
   browser,
 }) => {
@@ -275,6 +279,7 @@ test('phones start a drawing from the ⋯ sheet’s Drawing, and Back saves it (
   await phone.close();
 });
 
+// @feature:attachments.drawing
 test('on a phone the comment paperclip offers tiles, Drawing among them (Eph3UIMY)', async ({
   browser,
 }) => {

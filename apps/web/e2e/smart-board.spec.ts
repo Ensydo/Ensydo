@@ -20,6 +20,7 @@ const headings = (a: Page) => columns(a).getByTestId('group').locator('span:firs
 const column = (a: Page, name: string | RegExp) =>
   columns(a).filter({ has: a.getByTestId('group').filter({ hasText: name }) });
 
+// @feature:views.smart-board
 test('Today as a board: a column per list, Overdue first; L and B switch it back and forth', async ({
   browser,
 }) => {
@@ -104,6 +105,7 @@ test('Today as a board: a column per list, Overdue first; L and B switch it back
   await ctx.close();
 });
 
+// @feature:views.smart-board
 test('Upcoming as a board: a column per day; a card dragged into another day takes its date', async ({
   browser,
 }) => {
@@ -149,6 +151,7 @@ test('Upcoming as a board: a column per day; a card dragged into another day tak
   await ctx.close();
 });
 
+// @feature:views.smart-board
 test('a tag as a board: a column per list, its list layout still ungrouped; the Completed chip shows them in their columns', async ({
   browser,
 }) => {
@@ -187,6 +190,7 @@ test('a tag as a board: a column per list, its list layout still ungrouped; the 
   await ctx.close();
 });
 
+// @feature:views.smart-board
 test('an empty Today as a board says so, and its New task writes one into a column', async ({
   browser,
 }) => {

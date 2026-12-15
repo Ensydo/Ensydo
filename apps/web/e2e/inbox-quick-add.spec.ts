@@ -5,6 +5,7 @@ const blur = (a: Page) => a.evaluate(() => (document.activeElement as HTMLElemen
 const inbox = (a: Page) => a.getByTestId('list').filter({ hasText: 'Inbox' });
 
 // (It ran in both colour schemes; only its picture differs, so it takes that in both.)
+// @feature:lists.inbox @feature:tasks.add
 test("desktop: I and the Inbox's + write a new task for the Inbox in a card floating over the page", async ({
   browser,
 }) => {

@@ -7,6 +7,7 @@ import { test, setUp, tasks, localDay, now, openHidden } from './helpers';
 
 const at = (date: string) => ({ date, time: null });
 
+// @feature:views.completed-toggle @feature:history.completed
 test('Today: a task completed today shows only while Completed is on; each view its own', async ({
   browser,
 }) => {
@@ -72,6 +73,7 @@ test('Today: a task completed today shows only while Completed is on; each view 
 });
 
 // Anytime's Completed section was always there, folded; now it follows the chip as in a list.
+// @feature:views.anytime @feature:views.completed-toggle
 test('Anytime: its completed tasks show as the chip says, not before', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();

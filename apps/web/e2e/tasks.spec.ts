@@ -24,6 +24,7 @@ import {
   viewMore,
 } from './helpers';
 
+// @feature:tags.add @feature:tags.view @feature:tasks.priority @feature:tasks.quick-add-parsing
 test('tags and priorities: quick add, details, tag view, remove a tag', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -161,6 +162,7 @@ test('the filter bar scrolls away with the tasks; out of sight, the header shows
   await ctx.close();
 });
 
+// @feature:tags.nested
 test('nested tags: in Search, filter bar, rename', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -237,6 +239,7 @@ test('nested tags: in Search, filter bar, rename', async ({ browser }) => {
   await ctx.close();
 });
 
+// @feature:search.recent
 test('Search with nothing typed: recently changed tasks first, then tag chips, a few of each with Show more', async ({
   browser,
 }) => {
@@ -283,6 +286,7 @@ test('Search with nothing typed: recently changed tasks first, then tag chips, a
   await ctx.close();
 });
 
+// @feature:search.search
 test('Search shows where a task is: its list, and the section in it', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -308,6 +312,7 @@ test('Search shows where a task is: its list, and the section in it', async ({ b
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('subtasks: under their parent, moved with it', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -488,6 +493,7 @@ test(
   },
 );
 
+// @feature:tasks.checklist @feature:tasks.checklist-mode
 test('checklist mode: from the description, add, reorder, check, delete with Undo, back; off right after typing keeps every line, and on again brings them back', async ({
   browser,
 }) => {
@@ -611,6 +617,7 @@ test('checklist mode: from the description, add, reorder, check, delete with Und
   await ctx.close();
 });
 
+// @feature:tasks.checklist
 test('phone checklist: tap to edit, hold to drag, swipe left to delete, Completed folded', async ({
   browser,
 }) => {
@@ -819,6 +826,7 @@ test(
   },
 );
 
+// @feature:tasks.selection
 test('selecting several tasks: Ctrl- and Shift-click, then act on all of them', async ({
   browser,
 }) => {
@@ -1038,6 +1046,7 @@ test('rows: a tap on the date opens the task; Completed lines up without section
   await ctx.close();
 });
 
+// @feature:notes.add @feature:tasks.convert-note
 test('notes: add from the add bar or with "note:", write, preview, convert, not counted', async ({
   browser,
 }) => {
@@ -1095,6 +1104,7 @@ test('notes: add from the add bar or with "note:", write, preview, convert, not 
   await ctx.close();
 });
 
+// @feature:tasks.selection
 test('selected tasks dragged into another section move together; the bar sets tag and date', async ({
   browser,
 }) => {
@@ -1318,6 +1328,7 @@ test(
   },
 );
 
+// @feature:tasks.copy-link
 test('copy link: the details menu copies a link that opens the task', async ({ browser }) => {
   const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
   const a = await ctx.newPage();
@@ -1360,6 +1371,7 @@ test('copy link: the details menu copies a link that opens the task', async ({ b
   await ctx.close();
 });
 
+// @feature:tasks.quick-add-parsing
 test('quick add: "~list" adds to another list, a part of the day sets a time', async ({
   browser,
 }) => {
@@ -1387,6 +1399,7 @@ test('quick add: "~list" adds to another list, a part of the day sets a time', a
   await ctx.close();
 });
 
+// @feature:tasks.title
 test('a link in the title: in the details, the mouse resting on it offers to open, copy, edit or remove it', async ({
   browser,
 }) => {
@@ -1479,6 +1492,7 @@ test("a link in a board card's description: its menu shows by the link", async (
   await ctx.close();
 });
 
+// @feature:keys.title-fields
 test('Ctrl+Enter in the title or description saves and closes; the Move button; icon-only Undo', async ({
   browser,
 }) => {
@@ -1550,6 +1564,7 @@ test('Ctrl+Enter in the title or description saves and closes; the Move button; 
   await ctx.close();
 });
 
+// @feature:views.page-filter
 test('page filter: F or the ⋯ menu opens a field that hides what does not match as you type; Escape or emptying it ends it', async ({
   browser,
 }) => {
@@ -1594,6 +1609,7 @@ test('page filter: F or the ⋯ menu opens a field that hides what does not matc
   await ctx.close();
 });
 
+// @feature:tasks.complete
 test('done: the row is washed, is wiped away, Undo brings it back; checked off while open in place, the card closes first, then the row is checked off; nothing follows it down', async ({
   browser,
 }) => {

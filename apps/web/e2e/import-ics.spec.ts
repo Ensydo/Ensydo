@@ -5,6 +5,7 @@ import { test, account, addTask, newList, setUp, settingsTab, tasks } from './he
 const fixture = (name: string) =>
   readFileSync(new URL(`../src/lib/test-fixtures/${name}`, import.meta.url));
 
+// @feature:import.ics @feature:import.merge-choice
 test('import .ics files: errors per file, names you already have, one list per file', async ({
   browser,
 }) => {

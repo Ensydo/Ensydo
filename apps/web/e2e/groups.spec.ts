@@ -17,6 +17,7 @@ import {
  * it, a new member who gets that list with the one Accept of the group invitation, and leaving the
  * group, which takes it away again.
  */
+// @feature:groups.manage @feature:share.groups
 test('a group: share a list with it, a new member joins it all at once, leaving takes it away', async ({
   browser,
 }) => {
@@ -102,6 +103,7 @@ test('a group: share a list with it, a new member joins it all at once, leaving 
  * Inviting someone without an account to a group (gpdH6hma): an invitation by email, the sign-up
  * link, and the group invitation the owner's app sends by itself once they have their keys.
  */
+// @feature:groups.manage
 test('a group invites someone without an account; they sign up and join it', async ({
   browser,
 }) => {

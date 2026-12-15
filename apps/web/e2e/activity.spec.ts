@@ -13,6 +13,7 @@ async function hide(page: Page) {
   });
 }
 
+// @feature:history.activity @feature:tasks.activity
 test('activity history: what both people did, filtered, and per task', async ({ browser }) => {
   test.slow(); // two users and their syncs (AHZerNcu: 36 s on a busy runner)
   const stamp = Date.now();

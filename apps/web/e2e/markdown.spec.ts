@@ -32,6 +32,7 @@ const paste = (field: Locator, text: string, html?: string) =>
     [text, html],
   );
 
+// @feature:tasks.description
 test('a description is Markdown: kept when edited, pasted or typed, a ticked checkbox ticked', async ({
   browser,
 }) => {

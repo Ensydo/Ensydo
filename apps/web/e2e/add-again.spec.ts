@@ -19,6 +19,7 @@ async function below(a: Page, over: string, key = 't') {
   await expect(title(a)).toBeFocused();
 }
 
+// @feature:tasks.add-again
 test('Shift+Enter keeps adding tasks below, Enter stops', async ({ page: a }) => {
   await setUp(a, `e2e-add-again-${Date.now()}`, async (s) => s.open(await s.list('Trip')));
   await addTask(a, 'Book flights');

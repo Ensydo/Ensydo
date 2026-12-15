@@ -23,6 +23,7 @@ const columns = (a: Page) => a.getByTestId('area-column');
 const columnWidth = async (a: Page) =>
   (await a.getByTestId('board').locator('[data-board-column]').first().boundingBox())!.width;
 
+// @feature:areas.board
 test("an area's board: a column per list, its sections inside, its heading opens the list", async ({
   browser,
 }) => {
@@ -90,6 +91,7 @@ test("an area's board: a column per list, its sections inside, its heading opens
   await ctx.close();
 });
 
+// @feature:board.column-width
 test("a board's column width: a slider in View options, kept per board, no handle", async ({
   browser,
 }) => {

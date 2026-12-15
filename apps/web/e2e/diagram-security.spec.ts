@@ -101,6 +101,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => 'diagramProbe' in window);
 });
 
+// @feature:tasks.description-diagrams
 test('hostile diagrams draw as plain shapes, or not at all', async ({ page }) => {
   const seen = watch(page);
   let drew = 0;
@@ -135,6 +136,7 @@ test('hostile diagrams draw as plain shapes, or not at all', async ({ page }) =>
   expect(await page.evaluate(() => getComputedStyle(document.body).display)).not.toBe('none');
 });
 
+// @feature:tasks.description-diagrams
 test('an ordinary diagram still draws, with its arrows', async ({ page }) => {
   const svg = await page.evaluate(async () => {
     const probe = (window as unknown as { diagramProbe: Probe }).diagramProbe;
@@ -147,6 +149,7 @@ test('an ordinary diagram still draws, with its arrows', async ({ page }) => {
   expect(await findings(page, svg)).toEqual([]);
 });
 
+// @feature:tasks.description-diagrams
 test('a node with a link keeps its place, without the link', async ({ page }) => {
   const placed = await page.evaluate(async () => {
     const probe = (window as unknown as { diagramProbe: Probe }).diagramProbe;
@@ -166,6 +169,7 @@ test('a node with a link keeps its place, without the link', async ({ page }) =>
   expect(placed).toEqual({ links: 0, below: true });
 });
 
+// @feature:tasks.description-diagrams
 test('the SVG pass removes what Mermaid might let through', async ({ page }) => {
   const seen = watch(page);
   const svg = `<svg id="d-x" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">

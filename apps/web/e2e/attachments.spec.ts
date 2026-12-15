@@ -13,6 +13,7 @@ import {
   PASSWORD,
 } from './helpers';
 
+// @feature:attachments.add @feature:attachments.download-share @feature:attachments.remove
 test('attachments: attach, see, download, remove with Undo, drop, move along to another list', async ({
   browser,
 }) => {
@@ -216,6 +217,7 @@ test('attachments: attach, see, download, remove with Undo, drop, move along to 
   await ctx.close();
 });
 
+// @feature:attachments.viewer
 test('phone: pictures open full screen, pinch to zoom, swipe down to close, the sheet stays', async ({
   browser,
 }) => {
@@ -313,6 +315,7 @@ test('phone: pictures open full screen, pinch to zoom, swipe down to close, the 
   await ctx.close();
 });
 
+// @feature:attachments.add
 test('a new task in place takes files like any task: pasted, dropped or picked, attached once added', async ({
   browser,
 }) => {
@@ -349,6 +352,7 @@ test('a new task in place takes files like any task: pasted, dropped or picked, 
   await ctx.close();
 });
 
+// @feature:attachments.upload-progress
 test('uploads show how far they are, for the task and for a comment', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -401,6 +405,7 @@ test('uploads show how far they are, for the task and for a comment', async ({ b
 
 // hb4sVXgG: a picture showed only once it was up, and then downloaded back for its thumbnail
 // (seconds on a phone's network after a share): it shows from its own bytes at once, and stays.
+// @feature:attachments.upload-progress
 test('a picture shows while it uploads, and stays without being downloaded back', async ({
   page: a,
 }) => {
@@ -451,6 +456,7 @@ test('a picture shows while it uploads, and stays without being downloaded back'
   expect(downloads).toBe(0);
 });
 
+// @feature:attachments.upload-progress
 test('a task closed while its files upload shows them coming in its row (c0Z8SoSs)', async ({
   browser,
 }) => {
@@ -511,6 +517,7 @@ test('a task closed while its files upload shows them coming in its row (c0Z8SoS
   await ctx.close();
 });
 
+// @feature:attachments.add
 test('a file picked as its task closes still goes up (dldyHTzs)', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -563,6 +570,7 @@ test('a file picked as its task closes still goes up (dldyHTzs)', async ({ brows
   await ctx.close();
 });
 
+// @feature:attachments.download-share
 test('a download that takes a while says so, then that it is done (8rpuqrLN)', async ({
   browser,
 }) => {

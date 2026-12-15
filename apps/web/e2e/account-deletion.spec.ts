@@ -12,6 +12,7 @@ import {
   tasks,
 } from './helpers';
 
+// @feature:account.delete
 test('deleting an account: shared lists go to a member, comments stay as a former member', async ({
   browser,
 }) => {

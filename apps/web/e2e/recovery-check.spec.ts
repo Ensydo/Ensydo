@@ -40,6 +40,7 @@ async function restart(page: Page) {
 const banner = (page: Page) =>
   page.getByTestId('notice').filter({ hasText: 'Still have your recovery key?' });
 
+// @feature:backup.recovery-key-check
 test('asks for the recovery key after two weeks and checks it on the device', async ({
   browser,
 }) => {
@@ -71,6 +72,7 @@ test('asks for the recovery key after two weeks and checks it on the device', as
   await ctx.close();
 });
 
+// @feature:backup.recovery-key-check
 test('Not now asks again a week later', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

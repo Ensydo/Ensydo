@@ -31,6 +31,7 @@ const bottom = async (l: Locator) => {
 };
 const opacity = (l: Locator) => l.evaluate((el) => getComputedStyle(el).opacity);
 
+// @feature:board.add-card
 test('desktop board: New task under a column adds at its end, in sight below a long one; the thin scrollbar scrolls it', async ({
   browser,
 }) => {
@@ -130,6 +131,7 @@ test('desktop board: New task under a column adds at its end, in sight below a l
   await ctx.close();
 });
 
+// @feature:board.add-card
 test('touch board on a desktop-sized screen: every column shows its New task', async ({
   browser,
 }) => {

@@ -19,6 +19,7 @@ const URL =
 // link's menu), so the title doesn't grow when clicked into and shrink again when left. It did:
 // the click on the date button that left it landed outside the shrunken card and closed it
 // (FasfJFiE).
+// @feature:tasks.title
 test('a link in the title: editing it keeps the link as its text, and a button below still works', async ({
   browser,
 }) => {

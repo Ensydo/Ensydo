@@ -6,6 +6,7 @@ import { nodeDevice } from './seed';
 // Comments as a thread (dz8wcSxX): no comment button in a task's bottom row. The count is a chip:
 // a tap goes to the first new comment, the next down to the reply field with the cursor in it. A
 // shared list's task shows the comment field at its end; a list of one's own only through ⋯.
+// @feature:comments.unread @feature:comments.add
 test("phone card: the comment chip goes to the first new comment, then the reply field; a shared list's task has the field, a private one's doesn't", async ({
   browser,
   baseURL,

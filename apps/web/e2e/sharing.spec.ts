@@ -21,6 +21,7 @@ import {
   signUpWithCode,
 } from './helpers';
 
+// @feature:share.invite @feature:share.security-code @feature:share.members @feature:share.leave @feature:share.assign @feature:tasks.assign
 test('shared lists: invite, security code, accept, edit both ways, remove, hand over, leave', async ({
   browser,
 }) => {
@@ -463,6 +464,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   for (const ctx of [ctxA, ctxB, ctxC]) await ctx.close();
 });
 
+// @feature:share.area @feature:share.members
 test('sharing an area shares its lists; a member removed from it loses them', async ({
   browser,
 }) => {
@@ -598,6 +600,7 @@ test('logging in again: no news of an old join, no "not shared" for the list it 
   for (const ctx of [ctxA, ctxB]) await ctx.close();
 });
 
+// @feature:share.leave
 test('leaving a shared list: asks first, lands calmly, lets go of its tasks, the others are told', async ({
   browser,
 }) => {

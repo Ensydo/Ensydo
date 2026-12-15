@@ -30,6 +30,7 @@ async function taskWithLink(a: Page, title: string) {
 
 // Q0MjQaym: the mouse resting on a link to a task shows that task's floating card beside it,
 // without opening it; it goes once the mouse has left both, or with Escape.
+// @feature:tasks.task-links
 test('desktop: the mouse resting on a link to a task shows its card beside it', async ({
   browser,
 }) => {
@@ -108,6 +109,7 @@ test('desktop: the mouse resting on a link to a task shows its card beside it', 
   await ctx.close();
 });
 
+// @feature:tasks.task-links
 test('desktop: a peek from an open card goes with Escape, the card staying', async ({
   browser,
 }) => {
@@ -170,6 +172,7 @@ test('desktop: a peek from an open card goes with Escape, the card staying', asy
 
 // wf41f1fT: the link's menu opens it with a real link, so a middle click, Ctrl/⌘-click and the
 // context menu work as on any link; a plain click still opens a task here.
+// @feature:tasks.task-links
 test("the link menu's address is a real link: middle click opens a tab, a click opens it here", async ({
   browser,
 }) => {

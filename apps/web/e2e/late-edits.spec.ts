@@ -30,6 +30,7 @@ async function busyQueue(page: Page, row: string) {
   return release;
 }
 
+// @feature:tasks.instant-edits
 test('the details closed while their edits wait: read mark and follow are kept (n9VRKRnK)', async ({
   browser,
 }) => {

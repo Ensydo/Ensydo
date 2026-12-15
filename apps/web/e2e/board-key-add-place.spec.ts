@@ -76,6 +76,7 @@ async function newCard(a: Page) {
   return (await card.boundingBox())!;
 }
 
+// @feature:keys.new-task
 test('desktop board: T writes in the column under the pointer, else in the first one in sight', async ({
   browser,
 }) => {

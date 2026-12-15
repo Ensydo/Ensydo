@@ -7,6 +7,7 @@ import { test, setUp, tasks } from './helpers';
  * then must work all the same: the press makes every row's wiring at once. Idle time is held back
  * here (10 s), so only the press can.
  */
+// @feature:tasks.drag-reorder
 test('a row dragged as soon as its list shows still moves', async ({ page: a }) => {
   await a.addInitScript(() => {
     window.requestIdleCallback = (fn) =>

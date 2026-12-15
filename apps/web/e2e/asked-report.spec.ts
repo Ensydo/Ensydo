@@ -10,6 +10,7 @@ import { account, settingsTab, setUp, tasks, test, touchAgain } from './helpers'
 
 const TITLE = 'Secret plan for the surprise party';
 
+// @feature:feedback.crash-report
 test('a crash asks once: what is in it shows first, Send posts only the report', async ({
   page,
 }) => {
@@ -71,6 +72,7 @@ test('a crash asks once: what is in it shows first, Send posts only the report',
   await expect(toast.getByTestId('crash-send-report')).toHaveCount(0);
 });
 
+// @feature:feedback.crash-report
 test('the offer goes by itself, its time runs along the toast, and a hold keeps it', async ({
   page,
 }) => {
@@ -99,6 +101,7 @@ test('the offer goes by itself, its time runs along the toast, and a hold keeps 
   await expect(toast).toBeHidden({ timeout: 20_000 });
 });
 
+// @feature:feedback.crash-report
 test('phone: the offer sits at the top, and a swipe up lets it go without asking', async ({
   browser,
 }) => {
@@ -193,6 +196,7 @@ test('a change not saved shows on the same card, in its own words, until it is a
   await expect(toast).toHaveCount(0);
 });
 
+// @feature:settings.diagnostics
 test('local mode: Privacy says diagnostics are off and, while it asks, that it asks (y5xNKF5E)', async ({
   page,
 }) => {

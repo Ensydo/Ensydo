@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { linkCode } from '@ensydo/core';
 import { test, setUp, tasks, addTask, fromMore } from './helpers';
 
+// @feature:tasks.task-links
 test('links to tasks: chips with their titles, opened in the app', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -71,6 +72,7 @@ test('links to tasks: chips with their titles, opened in the app', async ({ brow
 });
 
 /** A long title is cut short with an ellipsis in every chip, the whole title on hover (UIlnPe2C). */
+// @feature:tasks.task-links
 test('links to tasks with long titles: chips cut short, full title on hover', async ({
   page: a,
 }) => {
@@ -146,6 +148,7 @@ const BACK_MODES = [
 ];
 
 for (const mode of BACK_MODES) {
+  // @feature:tasks.task-links
   test(`Back after a task's link reopens the task it was in (${mode.name})`, async ({
     browser,
   }) => {
@@ -249,6 +252,7 @@ for (const mode of BACK_MODES) {
  * start URL does here: both put the list's entry under the task's.
  */
 for (const details of ['sheet', 'inline'] as const) {
+  // @feature:tasks.task-links
   test(`phone: Back from a task's link closes it in its list (${details})`, async ({ browser }) => {
     const ctx = await browser.newContext({
       hasTouch: true,

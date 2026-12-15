@@ -41,6 +41,7 @@ async function mouseDrag(a: Page, title: string, to: { x?: number; y: number }) 
   await a.mouse.up();
 }
 
+// @feature:tasks.unnest
 test('a subtask becomes a task of its own from its menus, with Undo', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
@@ -80,6 +81,7 @@ test('a subtask becomes a task of its own from its menus, with Undo', async ({ b
   await ctx.close();
 });
 
+// @feature:tasks.unnest
 test('a subtask dragged out of its parent in a list is a task of its own there', async ({
   browser,
 }) => {
@@ -156,6 +158,7 @@ test('board: a subtask card dragged into another column is a card there, still i
   await ctx.close();
 });
 
+// @feature:tasks.unnest
 test('phone: a subtask is held and dragged out of its parent, or made a task in the ⋯ sheet', async ({
   browser,
 }) => {

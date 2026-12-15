@@ -96,6 +96,7 @@ async function recoveryKeySaves(page: Page, saves: Awaited<ReturnType<typeof wat
   expect(await page.getByTestId('rk-save').evaluate((el) => el.tagName)).toBe('DIV');
 }
 
+// @feature:account.sign-up
 test('password sign-up: the email and new password are what the form submits and saves', async ({
   browser,
 }) => {

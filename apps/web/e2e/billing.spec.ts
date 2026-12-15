@@ -67,6 +67,7 @@ test.describe('with billing', () => {
   // Its own client address: sign-ups here count in the main server's database (`ownAddress`).
   test.use({ baseURL: BILLING, ...ownAddress() });
 
+  // @feature:billing.payment-return @feature:sync.start
   test('without a plan the lists stay on the device; paying turns sync on', async ({
     page,
     context,
@@ -107,6 +108,7 @@ test.describe('with billing', () => {
     await expect(page.getByText("Your lists aren't syncing")).toBeHidden();
   });
 
+  // @feature:billing.play
   test('a plan bought in Google Play is managed there, not bought again (H4wPz55r)', async ({
     page,
     context,
@@ -143,6 +145,7 @@ test.describe('with billing', () => {
     await play.waitForURL(/^https:\/\/play\.google\.com\/store\/account\/subscriptions/);
   });
 
+  // @feature:billing.trial @feature:billing.plan @feature:sync.start
   test('sync flow: from local mode into the free trial, a second device, the plan near its end (r4bGwr0l, tkyAb8oM)', async ({
     page,
     context,
@@ -446,6 +449,7 @@ test.describe('with billing', () => {
     await expect(start.getByTestId('sync-start-go')).toBeVisible();
   });
 
+  // @feature:billing.trial
   test('signing up on the login screen starts the trial its form names, said once it has (T0GEFYhj)', async ({
     page,
   }) => {
@@ -472,6 +476,7 @@ test.describe('with billing', () => {
     await expect(page.getByText('Your free trial is waiting')).toHaveCount(0);
   });
 
+  // @feature:billing.trial
   test('an account without a plan is offered its trial once; starting it is said, with its days (T0GEFYhj)', async ({
     page,
   }) => {

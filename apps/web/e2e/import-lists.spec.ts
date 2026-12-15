@@ -7,6 +7,7 @@ const row = (folder: string, list: string, title: string, id: string) =>
   `"${folder}","${list}","${title}","TEXT","","","N","","","","","0","0","","","1","UTC","false","false","","","list","${id}",""`;
 const csv = (rows: string[]) => ['"Date: 2026-11-18+0000"', HEADER, ...rows].join('\n');
 
+// @feature:import.ticktick @feature:import.merge-choice
 test('TickTick import: every list with Keep · Omit · Archive, a leading emoji as its icon', async ({
   browser,
 }) => {
@@ -74,6 +75,7 @@ test('TickTick import: every list with Keep · Omit · Archive, a leading emoji 
   await ctx.close();
 });
 
+// @feature:import.progress
 test('import: a progress bar, still there after Settings is closed and opened again', async ({
   browser,
 }) => {

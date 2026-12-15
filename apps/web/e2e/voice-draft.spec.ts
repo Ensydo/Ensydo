@@ -40,6 +40,7 @@ async function phone(browser: Browser, brand: string) {
   return { ctx, page };
 }
 
+// @feature:tasks.voice-add
 test('a new task with nothing typed has a mic in place of ✓: explained once, its words go into the title', async ({
   browser,
 }) => {

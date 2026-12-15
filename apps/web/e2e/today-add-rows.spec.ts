@@ -13,6 +13,7 @@ import type { SeededList } from './seed';
 const shown = (row: Locator) =>
   expect.poll(() => row.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
+// @feature:views.today
 test("desktop Today: Routines' row adds a routine, each list's group its own task, Overdue none", async ({
   browser,
 }) => {
@@ -83,6 +84,7 @@ test("desktop Today: Routines' row adds a routine, each list's group its own tas
   await ctx.close();
 });
 
+// @feature:views.today
 test('desktop Today grouped by priority: no group keeps a new task, so one Add a task ends the view', async ({
   browser,
 }) => {

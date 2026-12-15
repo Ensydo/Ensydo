@@ -48,6 +48,7 @@ const rowOf = (list: SeededList, title: string) => `[data-task-id="${list.tasks[
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
+// @feature:tasks.instant-edits
 test(
   'a priority picked from a task’s menu shows in the frame of the tap (gMAtEoIl)',
   { tag: '@visual' },
@@ -66,6 +67,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test(
   'a date picked from a task’s menu shows in the frame of the tap (gMAtEoIl)',
   { tag: '@visual' },
@@ -84,6 +86,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test('two tags picked before the first is stored are both kept (the lost update, gMAtEoIl)', async ({
   page,
 }) => {
@@ -111,6 +114,7 @@ test('two tags picked before the first is stored are both kept (the lost update,
   await expect.poll(names).toBe('home, work, errand');
 });
 
+// @feature:tasks.instant-edits
 test(
   'a move to another section shows in the frame of the tap (gMAtEoIl)',
   { tag: '@visual' },
@@ -133,6 +137,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test(
   'Undo of a delete brings the task back in the frame of the tap (gMAtEoIl)',
   { tag: '@visual' },
@@ -152,6 +157,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test(
   'a section renamed shows its new name in the frame of the Enter, not the old one (gMAtEoIl)',
   { tag: '@visual' },
@@ -175,6 +181,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test('a calendar task’s box ticks in the frame of the tap (gMAtEoIl)', async ({ page }) => {
   await setUp(page, user('calendar'), async (s) => {
     await s.tasks(s.inbox, [
@@ -204,6 +211,7 @@ test('a calendar task’s box ticks in the frame of the tap (gMAtEoIl)', async (
     .toBe(true);
 });
 
+// @feature:tasks.instant-edits
 test(
   'a new list is in the sidebar and open in the frame of the Enter (gMAtEoIl)',
   { tag: '@visual' },
@@ -226,6 +234,7 @@ test(
   },
 );
 
+// @feature:tasks.instant-edits
 test('a reload the app makes right after a tap keeps the edit still being stored (9iibZyYQ)', async ({
   page,
 }) => {

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, addTask, setLayout, setUp, tasks, headerAdd, viewOptions } from './helpers';
 
+// @feature:board.open-card @feature:tasks.open-details
 test('details card: floats over the board, keeps the open card in sight, resizes at its edge', async ({
   browser,
 }) => {

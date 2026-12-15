@@ -85,6 +85,7 @@ test('phone: Move to shows the lists under their areas, never an area, and opens
   await ctx.close();
 });
 
+// @feature:tasks.quick-add-parsing
 test('quick add: "~name" is the list of that name, never an area', async ({ browser }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();

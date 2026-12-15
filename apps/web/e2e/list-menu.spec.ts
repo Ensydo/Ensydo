@@ -23,6 +23,7 @@ const rows = (page: Page) =>
         ),
     );
 
+// @feature:lists.menu @feature:areas.move-list
 test('list menus: the same groups in the sidebar and the header, Move to area, nothing to add', async ({
   browser,
 }) => {

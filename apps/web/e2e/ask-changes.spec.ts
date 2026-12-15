@@ -44,6 +44,7 @@ const none = {
   done: null,
 };
 
+// @feature:ask.changes
 test('Ask changes tasks after a before → after preview, and its last change is undone a reload later, a field changed since left alone', async ({
   page,
 }, info) => {
@@ -133,6 +134,7 @@ test('Ask changes tasks after a before → after preview, and its last change is
   await expect(row(page, 'Water plants').locator('[data-priority="2"]')).toHaveCount(1);
 });
 
+// @feature:tasks.suggest-steps
 test('Suggest steps in a task’s ⋯ menu: faded drafts under it, kept as subtasks', async ({
   page,
 }, info) => {

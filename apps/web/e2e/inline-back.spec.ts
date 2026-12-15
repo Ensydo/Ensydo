@@ -5,6 +5,7 @@ import { inNewList, phoneTool, phoneView, setUp, tasks, test } from './helpers';
  * Phones, tasks open in place (s3ZLXGYD): Back (the Android back gesture is a history Back too)
  * only closes the open task, in a view (Today, Upcoming, …) as in a list; Back again leaves the view.
  */
+// @feature:views.url-links
 test('phone: Back closes a task open in place in a view or a list, and only it', async ({
   browser,
 }) => {
@@ -66,6 +67,7 @@ test('phone: Back closes a task open in place in a view or a list, and only it',
   await ctx.close();
 });
 
+// @feature:views.url-links
 test('phone: started on a task link, a task opened in place in a view after Settings: Back only closes it', async ({
   browser,
 }) => {
@@ -122,6 +124,7 @@ test('phone: started on a task link, a task opened in place in a view after Sett
   await ctx.close();
 });
 
+// @feature:views.url-links
 test('phone: a task opened in place right after a view was picked in Tools: Back only closes it', async ({
   browser,
 }) => {

@@ -31,6 +31,7 @@ const hour = async (a: Page) =>
 
 // 3unLT5wV: going into a day (a day tapped in Month) shows Day for that visit only: the calendar
 // opens on the range picked last again, Month here, never on Day because a day was looked at.
+// @feature:calendar.views
 test("the calendar opens on Month the first time, then on the last view; a day opened from Month doesn't become the calendar's view (phone and desktop)", async ({
   browser,
 }) => {
@@ -79,6 +80,7 @@ test("the calendar opens on Month the first time, then on the last view; a day o
   });
 });
 
+// @feature:calendar.views @feature:keys.calendar
 test('desktop: 1 to 5 pick Day, Week, Month, 4 days and Schedule, as D W M X A do', async ({
   browser,
 }) => {

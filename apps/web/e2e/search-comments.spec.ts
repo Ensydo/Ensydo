@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { addTask, setUp, tasks, test } from './helpers';
 
+// @feature:search.search
 test('search finds a task by its comments, also one written after a search', async ({
   browser,
 }) => {

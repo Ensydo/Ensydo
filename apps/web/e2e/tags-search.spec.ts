@@ -7,6 +7,7 @@ import { openSettings, setUp, settingsTab, tasks, test, touchAgain } from './hel
  * chosen value becomes a chip that narrows the tasks found.
  */
 
+// @feature:tags.settings
 test('Settings › Tags: rename a tag (children follow, merging), recolour it, remove it', async ({
   browser,
 }) => {
@@ -61,6 +62,7 @@ test('Settings › Tags: rename a tag (children follow, merging), recolour it, r
   await ctx.close();
 });
 
+// @feature:search.filters
 test('phone search: the filter button lists the kinds, a chosen tag becomes a chip that narrows the tasks', async ({
   browser,
 }) => {

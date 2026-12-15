@@ -66,6 +66,7 @@ async function layout(a: Page, root: string) {
 
 const closeDone = (ctx: BrowserContext) => ctx.close();
 
+// @feature:attachments.viewer
 test('phone: a picture full screen has its actions on a bottom row, shares, and a swipe up closes it', async ({
   browser,
 }) => {
@@ -125,6 +126,7 @@ test('phone: a picture full screen has its actions on a bottom row, shares, and 
   await closeDone(ctx);
 });
 
+// @feature:attachments.viewer
 test('phone: a PDF full screen has its actions on a bottom row, and a swipe down from its first page closes it', async ({
   browser,
 }) => {

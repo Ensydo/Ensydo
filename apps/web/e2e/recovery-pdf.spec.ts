@@ -8,6 +8,7 @@ import { afterSetup, login, test } from './helpers';
  * PDF with the key in it, and nothing the page sends while making it carries the key.
  */
 
+// @feature:backup.recovery-key
 test('the recovery key saves as a PDF made on the device', async ({ browser }) => {
   const ctx = await browser.newContext({ acceptDownloads: true });
   const page = await ctx.newPage();

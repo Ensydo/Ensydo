@@ -15,6 +15,7 @@ const open = async (page: Page, title: string) => {
   );
 };
 
+// @feature:tasks.open-details
 test('an unsent comment stays with its task when another one with a comment written opens in its place', async ({
   browser,
 }) => {
@@ -50,6 +51,7 @@ test('an unsent comment stays with its task when another one with a comment writ
   await expect(input).toHaveText('Transfer on the 1st');
 });
 
+// @feature:tasks.open-details
 test('a checklist line ticked just before another task opens in its place stays ticked', async ({
   browser,
 }) => {

@@ -48,6 +48,7 @@ async function searchFor(page: Page, query: string) {
   return popup;
 }
 
+// @feature:attachments.text-search
 test('search finds words inside attached PDFs and text files, read on this device and synced encrypted (lIxlBTvj)', async ({
   browser,
 }) => {

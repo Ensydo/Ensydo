@@ -39,6 +39,7 @@ async function phone(browser: Browser) {
   return { ctx, a };
 }
 
+// @feature:tasks.move
 test('phone: the place in the bottom row moves the task, and from Today leads to its list', async ({
   browser,
 }) => {
@@ -116,6 +117,7 @@ test('phone: what scrolls in the card has its scrollbar end above the bottom row
   await ctx.close();
 });
 
+// @feature:tasks.move
 test('desktop: the place opens Move to, and from Today leads to its list', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();

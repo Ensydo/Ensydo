@@ -61,6 +61,7 @@ async function drag(page: Page, x1: number, y1: number, x2: number, y2: number) 
   await page.mouse.up();
 }
 
+// @feature:feedback.screenshot-redact
 test('a screenshot of the view under the dialog, with parts blacked out', async ({ page }) => {
   const sheet = await openFeedback(page);
   // The dialog doesn't scroll sideways (the device info switch's touch area reached past its edge).
@@ -122,6 +123,7 @@ const colours = (
     return seen.size;
   }, rect);
 
+// @feature:feedback.screenshot-redact
 test('the words of lists and tasks are greyed out in it, unless they’re shown', async ({
   page,
 }) => {
@@ -159,6 +161,7 @@ test('the words of lists and tasks are greyed out in it, unless they’re shown'
   expect(await colours(page, where, true)).toBeLessThanOrEqual(greyed);
 });
 
+// @feature:feedback.screenshot-redact
 test('Escape while blacking out goes back to the form, even with the focus gone', async ({
   page,
 }) => {
@@ -175,6 +178,7 @@ test('Escape while blacking out goes back to the form, even with the focus gone'
   await expect(sheet.getByTestId('feedback-screenshot')).toHaveCount(0);
 });
 
+// @feature:feedback.screenshot-redact
 test('phone: a screenshot from the sheet, blacked out without moving the sheet', async ({
   page,
 }) => {

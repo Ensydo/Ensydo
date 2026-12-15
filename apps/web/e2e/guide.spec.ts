@@ -66,6 +66,7 @@ const around = async (outer: Locator, inner: Locator) => {
   expect(o!.y + o!.height).toBeGreaterThanOrEqual(i!.y + i!.height);
 };
 
+// @feature:onboarding.guide @feature:onboarding.get-started
 test('desktop: their own task without a date is walked from Save to done, with a reload at its date button, then Routines, Calendar and Get started', async ({
   browser,
 }) => {
@@ -166,6 +167,7 @@ test('desktop: their own task without a date is walked from Save to done, with a
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('desktop: a date word is added with the card staying open; their task trashed and back with Undo, the guide goes on with it', async ({
   browser,
 }) => {
@@ -201,6 +203,7 @@ test('desktop: a date word is added with the card staying open; their task trash
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('desktop: their task out of sight (another view): the bubble points at its list in the sidebar, which goes back to it', async ({
   browser,
 }) => {
@@ -224,6 +227,7 @@ test('desktop: their task out of sight (another view): the bubble points at its 
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('phone: with the keyboard up the hint answers what is typed and a date word is added without losing the keyboard; Skip can be undone', async ({
   browser,
 }) => {
@@ -292,6 +296,7 @@ test('phone: with the keyboard up the hint answers what is typed and a date word
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('phone: ⋯ shows nothing over its menu; after the tick Routines in the bar, then Browse, which they open, and Calendar in it; a tap on Calendar ends it', async ({
   browser,
 }) => {
@@ -416,6 +421,7 @@ test('phone: ⋯ shows nothing over its menu; after the tick Routines in the bar
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('phone: a task dated tomorrow, added from Today, leaves the view: the bubble points at the Inbox at once, and on from there', async ({
   browser,
 }) => {
@@ -459,6 +465,7 @@ test('phone: a task dated tomorrow, added from Today, leaves the view: the bubbl
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test("phone: their task in a list of their own that is a bar place, out of sight: the bubble points at that list's place", async ({
   browser,
 }) => {
@@ -507,6 +514,7 @@ test("phone: their task in a list of their own that is a bar place, out of sight
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('a second device: its guide stops when the first task comes from the other; an account with tasks never sees it', async ({
   browser,
 }) => {
@@ -544,6 +552,7 @@ test('a second device: its guide stops when the first task comes from the other;
   await ctx3.close();
 });
 
+// @feature:onboarding.guide
 test('week 1: a daily task is offered as a routine; made one, Undo brings the task back', async ({
   browser,
 }) => {
@@ -591,6 +600,7 @@ test('week 1: a daily task is offered as a routine; made one, Undo brings the ta
   await ctx.close();
 });
 
+// @feature:onboarding.guide
 test('week 1 (desktop): a busy Inbox and no list of their own: the Lists offer points at the foot’s New (UgFUVoOw)', async ({
   browser,
 }) => {

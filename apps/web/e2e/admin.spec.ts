@@ -28,6 +28,7 @@ const cli = (...args: string[]) =>
     },
   });
 
+// @feature:account.sign-up-invite-only
 test('an invitee picks their own address: proven with a code, the invitation is used', async ({
   browser,
 }) => {
@@ -118,6 +119,7 @@ test('an invitee picks their own address: proven with a code, the invitation is 
   await ctxB.close();
 });
 
+// @feature:admin.invitations @feature:admin.people @feature:account.sign-up-invite-only
 test('an admin invites someone, who joins with the link; blocking signs them out', async ({
   browser,
 }) => {

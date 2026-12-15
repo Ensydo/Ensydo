@@ -87,6 +87,7 @@ async function mouseDrag(a: Page, title: string, to: { x?: number; y: number }) 
   await a.mouse.up();
 }
 
+// @feature:tasks.subtasks
 test('a subtask moved to another section shows there, its parent named on it, and stays its subtask', async ({
   browser,
 }) => {
@@ -149,6 +150,7 @@ test('a subtask moved to another section shows there, its parent named on it, an
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('several tasks moved at once take their subtasks along; Undo puts back only those', async ({
   browser,
 }) => {
@@ -187,6 +189,7 @@ test('several tasks moved at once take their subtasks along; Undo puts back only
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('a subtask’s subtask made a normal task goes where it shows: below the subtask in another section', async ({
   browser,
 }) => {
@@ -210,6 +213,7 @@ test('a subtask’s subtask made a normal task goes where it shows: below the su
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('a subtask dragged out of its parent into another section stays its subtask there', async ({
   browser,
 }) => {
@@ -238,6 +242,7 @@ test('a subtask dragged out of its parent into another section stays its subtask
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('board: a subtask card in another column is a card there, its parent card says where', async ({
   browser,
 }) => {
@@ -271,6 +276,7 @@ test('board: a subtask card in another column is a card there, its parent card s
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('phone: a subtask held and dragged into another section stays its subtask', async ({
   browser,
 }) => {
@@ -310,6 +316,7 @@ test('phone: a subtask held and dragged into another section stays its subtask',
   await ctx.close();
 });
 
+// @feature:tasks.subtasks
 test('phone board: a subtask in another column is a card there with its parent named', async ({
   browser,
 }) => {

@@ -63,6 +63,7 @@ const leftover = (a: Page) =>
     return left;
   });
 
+// @feature:views.phone-bar
 test('phone: Browse follows the finger up to tall, and comes back down to half before it closes', async ({
   browser,
 }) => {

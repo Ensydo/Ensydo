@@ -63,6 +63,7 @@ const barOrder = (a: Page) =>
         .map((b) => b.name),
     );
 
+// @feature:views.phone-bar @feature:settings.bottom-bar
 test('phone bar: four places, held to pick (Search too), areas, swaps, in Settings too', async ({
   browser,
 }) => {
@@ -166,6 +167,7 @@ test('phone bar: four places, held to pick (Search too), areas, swaps, in Settin
   await ctx.close();
 });
 
+// @feature:settings.bottom-bar
 test('phone bar: a place whose list is gone falls back to one no other place holds', async ({
   browser,
 }) => {
@@ -260,6 +262,7 @@ async function noPeek(a: Page, before: number) {
   expect(await peeks(a)).toBe(before);
 }
 
+// @feature:search.open-shortcut
 test('phone: a list pulled down at its top opens the search, its field ready to type', async ({
   browser,
 }) => {
@@ -366,6 +369,7 @@ async function searchOpened(a: Page, where: string) {
   await expect(search).toBeHidden();
 }
 
+// @feature:search.open-shortcut
 test('phone: every view pulls down to search: Habits, a board, the calendar by month and by day (zwPKuwNj)', async ({
   browser,
 }) => {

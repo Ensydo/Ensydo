@@ -17,6 +17,7 @@ const top = async (el: Locator) => (await el.boundingBox())!.y;
 /** Nothing focused, so a key is a shortcut. */
 const blur = (a: Page) => a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
+// @feature:keys.new-note-habit-section @feature:keys.new-task
 test('T writes a new task below the hovered or open card, sorted boards too; N a new note', async ({
   browser,
 }) => {
@@ -87,6 +88,7 @@ test('T writes a new task below the hovered or open card, sorted boards too; N a
   await ctx.close();
 });
 
+// @feature:keys.new-task
 test('T in Upcoming writes the new task below the hovered task, on its day', async ({
   browser,
 }) => {

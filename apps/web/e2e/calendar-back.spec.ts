@@ -25,6 +25,7 @@ async function phone(a: Page, range: 'schedule' | 'month' | 'day' | '3day') {
 /** The first day the desktop's week or day shows */
 const firstDay = (a: Page) => a.getByTestId('calendar-day').first().getAttribute('data-day');
 
+// @feature:calendar.views
 test('desktop: Back goes month ← week ← day, at the days each showed, then leaves the calendar', async ({
   browser,
 }) => {
@@ -101,6 +102,7 @@ test('desktop: Back goes month ← week ← day, at the days each showed, then l
   await expect.poll(() => firstDay(a)).toBe(day);
 });
 
+// @feature:calendar.views
 test('phone: Back goes month ← day ← 3 days, then leaves the calendar', async ({ browser }) => {
   const a = await (await browser.newContext({ hasTouch: true })).newPage();
   await setUp(a, `e2e-calback-phone-${Date.now()}`, (s) => s.tasks(s.inbox, ['Water the plants']));

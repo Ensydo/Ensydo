@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, setUp, addTask, inNewList } from './helpers';
 
+// @feature:keys.layout @feature:views.layout-switch
 test('L and B show the list as a list or a board; typed in a field they are only letters', async ({
   browser,
 }) => {

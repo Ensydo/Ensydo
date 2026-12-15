@@ -3,6 +3,7 @@ import { test, account, setUp, settingsTab } from './helpers';
 
 // Anonymous usage statistics (pYYOGHqD). The e2e server takes them
 // (dev/e2e-server.ts `usageStats`).
+// @feature:onboarding.usage-stats-offer @feature:settings.privacy-security
 test('usage statistics: asked once after the first day, sent without a session, a switch in Settings', async ({
   page,
 }) => {

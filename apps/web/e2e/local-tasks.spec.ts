@@ -167,6 +167,7 @@ async function unchangedElsewhere(browser: Browser, user: string) {
   await ctx.close();
 }
 
+// @feature:sync.local-tasks-choice
 test('sync flow: start syncing into an account with tasks of its own asks, and Add brings everything in (VF8OYsDA)', async ({
   browser,
 }) => {
@@ -197,6 +198,7 @@ test('sync flow: start syncing into an account with tasks of its own asks, and A
   await ctx.close();
 });
 
+// @feature:sync.local-tasks-choice
 test('sync flow: Keep using this device only goes back to the local tasks, the account as it was (VF8OYsDA)', async ({
   browser,
 }) => {
@@ -231,6 +233,7 @@ test('sync flow: Keep using this device only goes back to the local tasks, the a
   await ctx.close();
 });
 
+// @feature:sync.local-tasks-choice
 test('sync flow: Delete asks again, offers the backup first and waits for the word typed; the account stays as it was (VF8OYsDA, v0IRoEra)', async ({
   browser,
 }) => {
@@ -293,6 +296,7 @@ test('sync flow: Delete asks again, offers the backup first and waits for the wo
   await ctx.close();
 });
 
+// @feature:sync.local-tasks-choice
 test('sync flow: logged out of local mode, then logged in to an account: asked too, and Add brings them in (VF8OYsDA)', async ({
   browser,
 }) => {
@@ -320,6 +324,7 @@ test('sync flow: logged out of local mode, then logged in to an account: asked t
   await ctx.close();
 });
 
+// @feature:sync.local-tasks-choice
 test('sync flow: Add while the server is out of reach keeps the local tasks until they are in (VF8OYsDA)', async ({
   browser,
 }) => {
@@ -364,6 +369,7 @@ test('sync flow: Add while the server is out of reach keeps the local tasks unti
   await ctx.close();
 });
 
+// @feature:sync.local-tasks-choice
 test('sync flow: an Add cut short goes on by itself at the next start, without asking again (VF8OYsDA)', async ({
   browser,
 }) => {

@@ -16,6 +16,7 @@ const overList = async (a: Page) => {
   await a.mouse.move(b.x + b.width / 2, b.y + b.height - 40);
 };
 
+// @feature:notes.add @feature:habits.in-list
 test('a list’s end adds a task, a note or its first routine', async ({ page: a }) => {
   await setUp(a, `e2e-add-kinds-${Date.now()}`, async (s) => s.open(await s.list('Party')));
   await addTask(a, 'Book the venue');
@@ -59,6 +60,7 @@ test('a list’s end adds a task, a note or its first routine', async ({ page: a
   await expect(a.getByTestId('habit-add-row')).toHaveCount(1);
 });
 
+// @feature:notes.add
 test('the sidebar’s New ▾ makes a task, a note, a routine or a list', async ({ page: a }) => {
   await setUp(a, `e2e-add-kinds-new-${Date.now()}`, async (s) => s.open(await s.list('Party')));
   const menu = async () => {

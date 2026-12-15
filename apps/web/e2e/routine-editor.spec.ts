@@ -30,6 +30,7 @@ const shots = async (a: Page, name: string) => {
   await a.emulateMedia({ colorScheme: 'light' });
 };
 
+// @feature:habits.create @feature:habits.kinds @feature:habits.goals
 test('routine editor: each kind, How often presets and custom shapes, How much, edit', async ({
   browser,
 }) => {
@@ -236,6 +237,7 @@ test('routine editor: each kind, How often presets and custom shapes, How much, 
   await ctx.close();
 });
 
+// @feature:habits.share @feature:habits.kinds
 test('routine editor in a shared list: Who for chores, Together / Each of us for Do only', async ({
   browser,
 }) => {
@@ -318,6 +320,7 @@ test('routine editor in a shared list: Who for chores, Together / Each of us for
   await ctx.close();
 });
 
+// @feature:habits.create
 test('phone: the routine editor rows open pages; the kind switch drops its icons when narrow', async ({
   browser,
 }) => {

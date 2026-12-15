@@ -51,6 +51,7 @@ async function expectRoom(a: Page, row: Locator) {
 /** The row's wash: what lights up under the pointer */
 const wash = (row: Locator) => row.locator(':scope > div').last();
 
+// @feature:tasks.context-menu
 test('a hovered row shows its grip and ⋯ outside its wash; ⋯ opens the menu', async ({
   browser,
 }) => {
@@ -96,6 +97,7 @@ test('a hovered row shows its grip and ⋯ outside its wash; ⋯ opens the menu'
   await ctx.close();
 });
 
+// @feature:tasks.drag-reorder
 test('the grip drags its row', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const a = await ctx.newPage();
@@ -125,6 +127,7 @@ test('the grip drags its row', async ({ browser }) => {
   await ctx.close();
 });
 
+// @feature:tasks.context-menu
 test("the right-click menu sets dates and priority in place; a menu's icons say their names under the mouse", async ({
   browser,
 }) => {
@@ -183,6 +186,7 @@ test("the right-click menu sets dates and priority in place; a menu's icons say 
   await ctx.close();
 });
 
+// @feature:tasks.context-menu @feature:tasks.selection
 test('right-clicked inside a selection, the menu acts on all of it', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const a = await ctx.newPage();
@@ -240,6 +244,7 @@ test(
   },
 );
 
+// @feature:tasks.selection
 test('Custom… for a selection dates all of it, each keeping its own time', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const a = await ctx.newPage();

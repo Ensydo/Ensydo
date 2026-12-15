@@ -9,6 +9,7 @@ import { clippedEdges, localDay, reload, settled, setUp, test } from './helpers'
 const boardColumns = (a: Page) => a.getByTestId('board').locator('[data-board-column]');
 
 for (const phone of [false, true])
+  // @feature:board.habits-column
   test(`habits on a board (${phone ? 'phone' : 'desktop'}): their own first column, checked in from there`, async ({
     browser,
   }) => {

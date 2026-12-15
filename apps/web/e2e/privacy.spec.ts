@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, account, haveAccount, setUp, settingsTab } from './helpers';
 
+// @feature:account.privacy-note @feature:settings.privacy-security
 test('privacy note: from the login screen, at sign-up and in Settings › Privacy', async ({
   page,
 }) => {

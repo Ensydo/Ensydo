@@ -54,6 +54,7 @@ async function shownAndLit(a: Page, detail: Locator, commentId: string) {
   await expect(detail.getByTestId('comment-flash')).toHaveCount(0, { timeout: 5000 });
 }
 
+// @feature:comments.links
 test('a comment link: its button copies it; opened, the task scrolls to the comment and lights it', async ({
   browser,
 }) => {
@@ -86,6 +87,7 @@ test('a comment link: its button copies it; opened, the task scrolls to the comm
   await ctx.close();
 });
 
+// @feature:comments.links
 test('phone: a comment link opened from outside shows that comment, lit', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -105,6 +107,7 @@ test('phone: a comment link opened from outside shows that comment, lit', async 
   await ctx.close();
 });
 
+// @feature:comments.links
 test('a comment link in another task opens that task at the comment', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();

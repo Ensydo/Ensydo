@@ -33,6 +33,7 @@ const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 16; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const LATEST = { tag: 'v1.0.0', version: '1.0.0', apk: { size: 9e6 }, published: '' };
 
+// @feature:account.app-handoff
 test('on Android, an invitation signs up in the app', async ({ browser }) => {
   const to = `e2e-app-join-${Date.now()}@example.test`;
   const link = new URL(/https?:\/\/\S+\/join#token=[\w-]+/.exec(cli('invite', to))![0]);
@@ -67,6 +68,7 @@ test('on Android, an invitation signs up in the app', async ({ browser }) => {
   await desk.close();
 });
 
+// @feature:account.app-handoff
 test('the app opened with an invitation signs up there; its login offers the browser', async ({
   browser,
 }) => {
@@ -128,6 +130,7 @@ test('the app opened with an invitation signs up there; its login offers the bro
   await app.close();
 });
 
+// @feature:account.app-handoff
 test('an invitation opened in local mode opens its account at once, the tasks moving in (ZOF216ix)', async ({
   browser,
 }) => {
@@ -168,6 +171,7 @@ test('an invitation opened in local mode opens its account at once, the tasks mo
   await ctx.close();
 });
 
+// @feature:account.app-handoff
 test("the app signs in with the browser's session, unlocked", async ({ page, playwright }) => {
   const name = `e2e-handoff-${Date.now()}`;
   await setUp(page, name);
@@ -289,6 +293,7 @@ const playApp = (ctx: BrowserContext, referrer: string) =>
     { referrer },
   );
 
+// @feature:account.app-handoff
 test('on Android with the app on Play, the invitation goes through the install into the app', async ({
   browser,
 }) => {
@@ -348,6 +353,7 @@ test('on Android with the app on Play, the invitation goes through the install i
   await desk.close();
 });
 
+// @feature:account.app-handoff
 test('the app Play installed from a signed-in browser opens on Continue with the browser', async ({
   browser,
 }) => {

@@ -80,6 +80,7 @@ async function stroke(page: Page, dx = 120) {
   await page.mouse.up();
 }
 
+// @feature:attachments.edit-picture
 test('a picture just attached: no note, Edit in the viewer (white, with the other buttons), crop square and draw, saved in its place, Undo brings the original back', async ({
   browser,
 }) => {
@@ -157,6 +158,7 @@ test('a picture just attached: no note, Edit in the viewer (white, with the othe
   await ctx.close();
 });
 
+// @feature:attachments.edit-picture
 test('phone: Edit from the viewer; Back with edits asks first, Discard keeps the picture as it was; no Edit for GIFs', async ({
   browser,
 }) => {
@@ -216,6 +218,7 @@ test('phone: Edit from the viewer; Back with edits asks first, Discard keeps the
   await ctx.close();
 });
 
+// @feature:attachments.edit-picture
 test('a picture in my comment: Edit from the viewer, the edited copy takes its place in the comment, Undo brings the original back', async ({
   browser,
 }) => {
@@ -280,6 +283,7 @@ test('a picture in my comment: Edit from the viewer, the edited copy takes its p
   await ctx.close();
 });
 
+// @feature:attachments.edit-picture
 test('Save closes the editor at once, the picture is encoded behind it (mtklRd0X)', async ({
   browser,
 }) => {
@@ -320,6 +324,7 @@ test('Save closes the editor at once, the picture is encoded behind it (mtklRd0X
   await ctx.close();
 });
 
+// @feature:attachments.edit-picture
 test('a new task in place: its picture previews, opens and edits as an added task does, and is added edited; Undo swaps back first (kd9MZyzq)', async ({
   browser,
 }) => {

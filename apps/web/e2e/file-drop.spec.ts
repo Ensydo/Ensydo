@@ -37,6 +37,7 @@ async function holdFileAt(page: Page, x: number, y: number) {
   }).toPass();
 }
 
+// @feature:attachments.add
 test('desktop: a file dropped between two tasks: the rows part, the card opens there with it', async ({
   page: a,
 }) => {
@@ -84,6 +85,7 @@ test('desktop: a file dropped between two tasks: the rows part, the card opens t
   await expect(a.getByTestId('task-detail').getByTestId('attachment')).toHaveText([/notes\.txt/]);
 });
 
+// @feature:attachments.add
 test('desktop: a file dropped in Routines or the calendar is an Inbox task (the calendar: today)', async ({
   page: a,
 }) => {
@@ -121,6 +123,7 @@ test('desktop: a file dropped in Routines or the calendar is an Inbox task (the 
 
 // (bMqfyM8p's cause too: beside a pinned task the card went into its section, where that task
 // isn't shown, so none showed.)
+// @feature:attachments.add
 test('desktop: a file dropped on a pinned task: the card opens in Pinned, the task added pinned', async ({
   page: a,
 }) => {
@@ -149,6 +152,7 @@ test('desktop: a file dropped on a pinned task: the card opens in Pinned, the ta
   await expect(pinned.getByTestId('task-title')).toHaveText(['Visa', 'Passport photo']);
 });
 
+// @feature:attachments.add
 test("desktop: a file dropped on an open task's details is attached to it, no new task", async ({
   page: a,
 }) => {

@@ -5,6 +5,7 @@ import { holdToSelect, NOT_WARM, setUp, tasks, test, touchAgain } from './helper
  * Phones (1FFmtIB2): once a task is selected, every row shows a round box at its right end that
  * selects or deselects it, besides tapping the row and swiping. No selection, no boxes.
  */
+// @feature:tasks.selection
 test('phone: once a task is selected, a round box on every row picks it', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();

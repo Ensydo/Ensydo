@@ -35,6 +35,7 @@ const comment = (a: Page) =>
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  // @feature:tasks.context-menu @feature:keys.task-menu-keys @feature:keys.complete-date-priority
   test("one task menu: a row's and the open task's ⋯, its Add tiles, its keys", async ({
     page: a,
   }) => {
@@ -103,6 +104,7 @@ test.describe('desktop', () => {
     });
   });
 
+  // @feature:tasks.delete @feature:tasks.context-menu
   test('a right-click inside a selection deletes all of it, the menu fading out without a crash (r20e5ZqR)', async ({
     page: a,
   }) => {
@@ -140,6 +142,7 @@ test.describe('desktop', () => {
     expect(errors).toEqual([]);
   });
 
+  // @feature:tasks.context-menu
   test("a right-click inside a selection offers the menu for one's actions, for all of them (x3qFzmv0)", async ({
     page: a,
   }) => {
@@ -198,6 +201,7 @@ test.describe('desktop', () => {
     ]);
   });
 
+  // @feature:keys.task-menu-keys @feature:tasks.context-menu
   test('for a parent and its subtasks: its key duplicates the parent once, Make it a normal task takes the subtasks out (x3qFzmv0)', async ({
     page: a,
   }) => {
@@ -248,6 +252,7 @@ test.describe('desktop', () => {
     await expect(nested).toHaveText(['Plates', 'Glasses']);
   });
 
+  // @feature:tasks.context-menu
   test("a new task's menu keeps every tile in its place, greyed where it can't be used yet", async ({
     page: a,
   }) => {

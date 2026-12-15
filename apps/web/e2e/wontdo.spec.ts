@@ -11,6 +11,7 @@ import {
   touchAgain,
 } from './helpers';
 
+// @feature:tasks.wont-do @feature:tasks.repeat-wont-do @feature:history.completed
 test("won't do: from the menus, apart in Completed and History, a repeating one asks, reopened", async ({
   browser,
 }) => {
@@ -84,6 +85,7 @@ const waterPlants = {
   repeat: { freq: 'daily' as const, interval: 1 },
 };
 
+// @feature:tasks.wont-do
 test("won't do on a phone: the dialog's first tap answers it, with the card open in place (eCzIJd9X)", async ({
   browser,
 }) => {
@@ -114,6 +116,7 @@ test("won't do on a phone: the dialog's first tap answers it, with the card open
   await ctx.close();
 });
 
+// @feature:tasks.wont-do
 test("won't do on a desktop: letter shortcuts don't reach the task behind the dialog (eCzIJd9X)", async ({
   browser,
 }) => {

@@ -387,6 +387,7 @@ test(
 // The draft is kept per task, whatever shows the field: one desktop and one phone container (the
 // phone's Send button) cover it.
 for (const mode of MODES.filter((m) => ['desktop, in place', 'phone, sheet'].includes(m.name))) {
+  // @feature:comments.draft
   test(`an unsent comment is kept per task on this device (${mode.name})`, async ({ browser }) => {
     const ctx = await browser.newContext({
       hasTouch: mode.phone,

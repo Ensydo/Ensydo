@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { loginScreen, test, account, localRecords, saved, setUp, tasks } from './helpers';
 
+// @feature:account.logout
 test('logging out in one tab logs out the others, and the local data stays deleted', async ({
   browser,
 }) => {

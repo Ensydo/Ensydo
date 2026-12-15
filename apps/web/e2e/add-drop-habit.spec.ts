@@ -42,6 +42,7 @@ async function phone(browser: Browser, user: string, seed: (s: Seeder) => Promis
 
 const habitRow = (a: Page, name: string) => a.getByTestId('list-habit').filter({ hasText: name });
 
+// @feature:tasks.add-drag-plus
 test("phone: + dragged over Today's habits shows a New habit spot there, and let go starts a new habit", async ({
   browser,
 }) => {
@@ -101,6 +102,7 @@ test("phone: + dragged over Today's habits shows a New habit spot there, and let
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + let go over a list's habits starts a new habit in that list", async ({
   browser,
 }) => {
@@ -130,6 +132,7 @@ test("phone: + let go over a list's habits starts a new habit in that list", asy
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + let go over a board's habits column starts a new habit in that list (3CA8rO8T)", async ({
   browser,
 }) => {
@@ -174,6 +177,7 @@ test("phone: + let go over a board's habits column starts a new habit in that li
 // YwdvASCZ (Routines on a phone: + dragged showed no outline and did nothing where it was let go;
 // it should work as in a list, adding a routine wherever it's let go). Among the routines the
 // outline is one New routine spot; they part for it, and the new routine is saved there.
+// @feature:tasks.add-drag-plus
 test("phone: + dragged among the Routines page's routines adds one where it was let go", async ({
   browser,
 }) => {

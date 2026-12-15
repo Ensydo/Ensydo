@@ -5,6 +5,7 @@ import { test, setUp, anotherDevice, tasks, syncNow, saved } from './helpers';
 // it offline (W1W0v2AG): moving copies the task under a new ID and deletes the old one for good,
 // which used to throw the offline device's description and comment away when it came back.
 
+// @feature:tasks.move
 test('a task moved on one device keeps what another wrote in it offline meanwhile (W1W0v2AG)', async ({
   browser,
 }) => {

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, setUp, tasks } from './helpers';
 
+// @feature:tasks.quick-add-keep-text @feature:tasks.quick-add-parsing
 test('quick add: {…} sets the deadline, marked apart from the start date; a clicked mark or Alt+Enter keeps the words as text, also in a kept draft', async ({
   browser,
 }) => {
@@ -70,6 +71,7 @@ test('quick add: {…} sets the deadline, marked apart from the start date; a cl
   await ctx.close();
 });
 
+// @feature:tasks.quick-add-keep-text
 test('phones: a tapped mark stays text and the keyboard stays up', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -88,6 +90,7 @@ test('phones: a tapped mark stays text and the keyboard stays up', async ({ brow
   await ctx.close();
 });
 
+// @feature:tasks.quick-add-keep-text
 test('board: clicking a marked word in a column’s new task keeps it as text', async ({
   browser,
 }) => {

@@ -22,6 +22,7 @@ const shown = (page: Page) =>
   tasks(page).filter({ visible: true }).locator('[data-testid=task-title]');
 const ALL = ['Milk', 'Mop', 'Call', 'Shop', 'Plain'];
 
+// @feature:tags.filter
 test('filter bar: one Tags filter instead of a chip per tag; one and two tags narrow the view', async ({
   browser,
 }) => {
@@ -81,6 +82,7 @@ test('filter bar: one Tags filter instead of a chip per tag; one and two tags na
   await ctx.close();
 });
 
+// @feature:tags.filter
 test('filter bar: choosing a tag again leaves it out, and once more lets it go', async ({
   browser,
 }) => {
@@ -114,6 +116,7 @@ test('filter bar: choosing a tag again leaves it out, and once more lets it go',
   await ctx.close();
 });
 
+// @feature:tags.filter
 test('filter bar on a phone: the Tags filter opens a sheet of the tags', async ({ browser }) => {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },

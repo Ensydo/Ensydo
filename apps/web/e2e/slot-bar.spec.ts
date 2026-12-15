@@ -34,6 +34,7 @@ async function centre(l: Locator): Promise<Point> {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
+// @feature:views.phone-bar
 test('phone slot bar: slots, Today again, slides, Search, Browse', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
@@ -214,6 +215,7 @@ test('phone slot bar: slots, Today again, slides, Search, Browse', async ({ brow
   await ctx.close();
 });
 
+// @feature:views.phone-bar
 test('phones: Browse opens on the list you are in, at its top while that shows there; lists flush', async ({
   browser,
 }) => {
@@ -325,6 +327,7 @@ test('phones: Browse opens on the list you are in, at its top while that shows t
   await ctx.close();
 });
 
+// @feature:views.phone-bar
 test('phones: Today tapped while Search or Browse is open over it closes the card, stays on Today', async ({
   browser,
 }) => {

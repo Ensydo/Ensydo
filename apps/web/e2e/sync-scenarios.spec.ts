@@ -67,6 +67,7 @@ async function closeCard(page: Page) {
   await saved(page);
 }
 
+// @feature:sync.merge
 test('the same task edited on two devices at once: titles agree, both descriptions and the done stay (rNnIhgCz)', async ({
   browser,
 }) => {
@@ -140,6 +141,7 @@ test('the same task edited on two devices at once: titles agree, both descriptio
   for (const { page } of [a, b]) await expect(row(page, 'Fix the tap')).toHaveCount(0);
 });
 
+// @feature:offline.queue
 test('a long stretch offline, 50 changes, then back: the other device ends up the same (rNnIhgCz)', async ({
   browser,
 }) => {
@@ -241,6 +243,7 @@ test('a big account: 1,000 tasks reach a new device, which opens and scrolls the
   }).toPass({ timeout: 30_000 });
 });
 
+// @feature:offline.queue
 test('the server gone for a while with the app open: it comes back by itself, nothing lost (rNnIhgCz)', async ({
   browser,
 }) => {

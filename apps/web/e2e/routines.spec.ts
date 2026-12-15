@@ -15,6 +15,7 @@ test.beforeEach(habitCards);
 const card = (page: Page, name: string) => page.getByTestId('habit').filter({ hasText: name });
 const ask = (page: Page) => page.getByTestId('routine-ask');
 
+// @feature:habits.check-in @feature:habits.slips @feature:habits.chores @feature:habits.today-strip
 test('routines: log an amount, log and undo a slip, chores due and overdue, Today', async ({
   browser,
 }) => {
@@ -134,6 +135,7 @@ test('routines: log an amount, log and undo a slip, chores due and overdue, Toda
   await ctx.close();
 });
 
+// @feature:habits.chores
 test('a chore in a list shared by two: whose turn, who did it, logged for the other', async ({
   browser,
 }) => {
@@ -214,6 +216,7 @@ test('a chore in a list shared by two: whose turn, who did it, logged for the ot
   await robin.context().close();
 });
 
+// @feature:habits.check-in @feature:habits.slips
 test('phone: a long press on the ring opens Add; a slip asks in a sheet', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
   const a = await ctx.newPage();

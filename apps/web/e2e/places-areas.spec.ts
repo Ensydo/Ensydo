@@ -6,6 +6,7 @@ import { allLists, setUp, test } from './helpers';
 // (docs/decisions/areas-hold-lists-lists-don-t-nest.md): each area's heading, its lists
 // under it; an area opens its page, its lists' tasks grouped by list.
 
+// @feature:views.phone-bar
 test('phone Browse: lists grouped under their areas; an area opens its page', async ({
   browser,
 }) => {

@@ -99,6 +99,7 @@ async function unseal(page: Page) {
   );
 }
 
+// @feature:offline.sealed-data
 test('the device keeps its data sealed; data from before sealing opens offline and gets sealed (local mode)', async ({
   browser,
 }) => {
@@ -142,6 +143,7 @@ test('the device keeps its data sealed; data from before sealing opens offline a
   await ctx.close();
 });
 
+// @feature:offline.sealed-data
 test("drafts and the names of people aren't readable in the browser's storage either", async ({
   browser,
 }) => {
@@ -180,6 +182,7 @@ test("drafts and the names of people aren't readable in the browser's storage ei
   await ctx.close();
 });
 
+// @feature:offline.sealed-data
 test("a tag's name isn't kept in the browser's storage by the views and filters that show it (tb3cyt05)", async ({
   browser,
 }) => {

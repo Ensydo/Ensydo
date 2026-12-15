@@ -88,6 +88,7 @@ async function logIn(page: Page, email: string) {
   await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced', { timeout: 30_000 });
 }
 
+// @feature:account.login
 test('a password account from before moves to 256 MiB at its next login; older apps get "wrong password"', async ({
   browser,
 }) => {
@@ -126,6 +127,7 @@ test('a password account from before moves to 256 MiB at its next login; older a
   expect((await stored(b.request)).rev).toBe(after.rev);
 });
 
+// @feature:account.login
 test('against a server without login parameters (404) the app logs in with 64 MiB, as before', async ({
   browser,
 }) => {
@@ -143,6 +145,7 @@ test('against a server without login parameters (404) the app logs in with 64 Mi
   expect(await paramsOf(page.context().request, email)).toEqual({ kdf: BEFORE, labels: 2 });
 });
 
+// @feature:account.login
 test('a device that logs in while another moves the account opens it with the new parameters', async ({
   browser,
 }) => {
@@ -164,6 +167,7 @@ test('a device that logs in while another moves the account opens it with the ne
   expect(after.rev).toBe(2);
 });
 
+// @feature:account.login
 test('a login with parameters from just before another device moved the account tries once more', async ({
   browser,
 }) => {

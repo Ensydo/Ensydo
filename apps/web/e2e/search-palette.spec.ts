@@ -6,6 +6,7 @@ import { setUp, test } from './helpers';
 // are and how many more there are, lists by a section, filters as chips (typed after a prefix,
 // from the filter button) and the tips behind "?".
 
+// @feature:search.search @feature:search.filters
 test('search shows context per result and filters by chips', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
@@ -125,6 +126,7 @@ test('search shows context per result and filters by chips', async ({ browser })
 
 // Desktop: the dialog's foot names a few keys, "?" among them (syaUe6h3);
 // clicked, "?" shows the tips. Phones (touch) have none: no keys there.
+// @feature:keys.search-palette
 test('desktop search: key hints at the foot, ? shows the tips', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();

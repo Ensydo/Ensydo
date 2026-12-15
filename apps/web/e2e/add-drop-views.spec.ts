@@ -95,6 +95,7 @@ async function writeInPlace(a: Page, title: string) {
   await expect(row(a, title)).toBeVisible();
 }
 
+// @feature:tasks.add-drag-plus
 test("phone: + dropped into Today's Overdue, Pinned and day adds the task there, with today's date and Pinned's pin", async ({
   browser,
 }) => {
@@ -135,6 +136,7 @@ test("phone: + dropped into Today's Overdue, Pinned and day adds the task there,
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + dropped into one of Upcoming's days adds the task on that day (in the sheet too)", async ({
   browser,
 }) => {
@@ -181,6 +183,7 @@ test("phone: + dropped into one of Upcoming's days adds the task on that day (in
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + dropped into a list's Pinned adds a pinned task there", async ({ browser }) => {
   const { ctx, a, drop } = await phone(browser, 'e2e-drop-pinned', async (s) =>
     s.open(
@@ -206,6 +209,7 @@ test("phone: + dropped into a list's Pinned adds a pinned task there", async ({ 
   await ctx.close();
 });
 
+// @feature:tasks.add-drag-plus
 test("phone: + dropped among an area's list's tasks adds the task to that list", async ({
   browser,
 }) => {

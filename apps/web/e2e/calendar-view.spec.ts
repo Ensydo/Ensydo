@@ -37,6 +37,7 @@ async function phoneRange(a: Page, id: 'schedule' | 'day' | '3day' | 'week' | 'm
   await expect(a.getByTestId('view-sheet')).toHaveCount(0);
 }
 
+// @feature:calendar.views @feature:calendar.plan-mode @feature:calendar.drag-move @feature:calendar.layers @feature:calendar.add-task
 test('calendar view: calm week, Plan mode, drag to a time with a ghost, resize, month, layers, new task in an hour', async ({
   browser,
 }) => {
@@ -309,6 +310,7 @@ test('calendar view: calm week, Plan mode, drag to a time with a ghost, resize, 
   await expect(page.getByTestId('calendar-draft')).toHaveCount(0);
 });
 
+// @feature:calendar.views @feature:calendar.plan-mode
 test('calendar view on a phone: Schedule, the month menu, Day, Plan mode and tap to place', async ({
   browser,
 }) => {
@@ -388,6 +390,7 @@ test('calendar view on a phone: Schedule, the month menu, Day, Plan mode and tap
   if (SHOTS) await a.screenshot({ path: `${SHOTS}/phone-day-plan.png` });
 });
 
+// @feature:calendar.plan-mode @feature:calendar.layers
 test('calendar header on a phone: Plan, what shows and Today as a calendar with the date', async ({
   browser,
 }) => {
@@ -433,6 +436,7 @@ test('calendar header on a phone: Plan, what shows and Today as a calendar with 
   }
 });
 
+// @feature:calendar.add-task
 test('calendar on a phone: + dragged to an hour or a day writes the new task there', async ({
   browser,
 }) => {
@@ -513,6 +517,7 @@ test('calendar on a phone: + dragged to an hour or a day writes the new task the
   await expect(page.getByTestId('calendar-month-item')).toHaveCount(before);
 });
 
+// @feature:calendar.views
 test('month: a full day shows as many items as fit, then "n more" for the rest', async ({
   page: a,
 }) => {
@@ -543,6 +548,7 @@ test('month: a full day shows as many items as fit, then "n more" for the rest',
   expect(mb.y + mb.height).toBeLessThanOrEqual(c.y + c.height);
 });
 
+// @feature:calendar.layers
 test("the calendar's column: the sidebar's tree, each row the switch; only this, show all, an area (JzEIUm07)", async ({
   browser,
 }) => {
@@ -645,6 +651,7 @@ const cutAtStrip = (a: Page) =>
     return cut;
   });
 
+// @feature:calendar.add-task
 test("the calendar's column: New task on the day shown, no To the top, folded away in a narrow window (JzEIUm07)", async ({
   browser,
 }) => {
@@ -684,6 +691,7 @@ test("the calendar's column: New task on the day shown, no To the top, folded aw
   await ctx.close();
 });
 
+// @feature:calendar.routine-rings
 test("a day's habits: one ring, its popover checks one off (JzEIUm07)", async ({ browser }) => {
   const a = await (
     await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
@@ -712,6 +720,7 @@ test("a day's habits: one ring, its popover checks one off (JzEIUm07)", async ({
     .toBeGreaterThan(before);
 });
 
+// @feature:calendar.layers
 test('a routine hidden in the calendar stays hidden once shared into a list (iCQ7C7WM)', async ({
   browser,
 }) => {

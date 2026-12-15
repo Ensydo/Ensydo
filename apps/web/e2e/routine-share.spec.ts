@@ -29,6 +29,7 @@ test.beforeEach(routinesByList);
 
 const card = (page: Page, name: string) => page.getByTestId('habit').filter({ hasText: name });
 
+// @feature:habits.share @feature:share.routines
 test('share a routine: the Share button, faces on cards and lists, headings and Today', async ({
   browser,
 }) => {
@@ -166,6 +167,7 @@ test('share a routine: the Share button, faces on cards and lists, headings and 
   await ctx.close();
 });
 
+// @feature:habits.move @feature:habits.share
 test('drag a routine into another list: at once when nobody else sees it, else Share asks first (NATTSBKu)', async ({
   browser,
 }) => {
@@ -261,6 +263,7 @@ test('drag a routine into another list: at once when nobody else sees it, else S
   await ctx.close();
 });
 
+// @feature:habits.move
 test('phones: Share with many lists keeps Move in reach, the lists scroll (NATTSBKu)', async ({
   browser,
 }) => {
@@ -300,6 +303,7 @@ test('phones: Share with many lists keeps Move in reach, the lists scroll (NATTS
   await ctx.close();
 });
 
+// @feature:habits.share @feature:share.routines
 test('share a routine with people: its own list, all of a list instead, only some of it (KSGxtCti)', async ({
   browser,
 }) => {
@@ -438,6 +442,7 @@ test('share a routine with people: its own list, all of a list instead, only som
   await ctx.close();
 });
 
+// @feature:share.routines
 test('the routine shared with you: its invitation, no list in your sidebar, Leave routine; its list never in the trash', async ({
   browser,
 }) => {
