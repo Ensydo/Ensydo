@@ -760,6 +760,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ensydo-sync-e2e"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "ensydo-core",
+ "ensydo-kernel",
+ "ensydo-server",
+ "ensydo-store-sqlite",
+ "ensydo-types",
+ "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper-util",
+ "serde_json",
+ "tokio",
+ "tokio-postgres",
+ "zeroize",
+]
+
+[[package]]
 name = "ensydo-types"
 version = "0.0.0"
 dependencies = [

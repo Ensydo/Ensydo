@@ -1,0 +1,268 @@
+//! Seeded random convergence: random edits on random devices of two people, random syncs,
+//! devices going offline, app restarts, lost answers and server crashes; then every device
+//! syncs and each person's devices must hold the same tasks, with each last-writer-wins field
+//! holding the last value written (one shared clock orders every write).
+//!
+//! Fixed seeds by default (1 to 4, 150 steps each, as `cargo test` runs it in CI); for longer
+//! runs `ENSYDO_E2E_SEEDS` (how many), `ENSYDO_E2E_SEED_BASE` (the first, 1 by default) and
+//! `ENSYDO_E2E_STEPS` (nightly.yml's `core-sync`). A failure names its seed and shows its last
+//! steps; `ENSYDO_E2E_SEED=<seed>` (with the same `ENSYDO_E2E_STEPS`) replays it alone and shows
+//! all of them. Needs `TEST_DATABASE_URL`.
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "tests: the helpers outside #[test] fns may panic too"
+)]
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{Account, Clock, Device, Fault, Server, assert_converged, task};
+use serde_json::{Value, json};
+
+/// splitmix64: the test's own randomness, so a seed replays the same run.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        usize::try_from(self.next() % (n as u64)).unwrap()
+    }
+    fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the run's size comes from the environment"
+)]
+fn env_number(name: &str) -> Option<u64> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
+/// The fields a step edits; all but `body` are last-writer-wins (`body` merges as text).
+const FIELDS: [&str; 5] = ["title", "order", "completedAt", "deletedAt", "body"];
+
+fn value_for(rng: &mut Rng, field: &str, n: u64) -> Value {
+    match field {
+        "title" => json!(format!("title {n}")),
+        "order" => json!(format!("a{}", rng.below(30))),
+        "completedAt" | "deletedAt" if rng.chance(30) => Value::Null,
+        "completedAt" | "deletedAt" => {
+            json!(format!("2026-12-{:02}T10:00:00.000Z", 1 + rng.below(28)))
+        }
+        _ => json!(format!("line one\nline {n}\nline three")),
+    }
+}
+
+struct Run {
+    server: Server,
+    clock: Clock,
+    rng: Rng,
+    people: Vec<(Account, Vec<Device>)>,
+    /// What each last-writer-wins field of each task should end up holding, per person.
+    want: Vec<BTreeMap<(String, String), Value>>,
+    next_task: u64,
+    log: Vec<String>,
+}
+
+impl Run {
+    fn step(&mut self, i: usize) {
+        let p = self.rng.below(self.people.len());
+        let d = self.rng.below(self.people[p].1.len());
+        let roll = self.rng.below(100);
+        let Self {
+            server,
+            clock,
+            rng,
+            people,
+            want,
+            next_task,
+            log,
+        } = self;
+        let device = &mut people[p].1[d];
+        let name = device.name.clone();
+        match roll {
+            // Add a task.
+            0..20 => {
+                *next_task += 1;
+                let id = task(*next_task);
+                let title = format!("new {}", *next_task);
+                let error = device.add(server, &id, &title);
+                assert_eq!(error, None, "{name}: add");
+                want[p].insert((id.clone(), "title".into()), json!(title));
+                want[p].insert((id.clone(), "order".into()), json!("a0"));
+                log.push(format!("{i}: {name} adds {id}"));
+            }
+            // Edit a task this device holds.
+            20..55 => {
+                let ids: Vec<String> = device.payloads().into_keys().collect();
+                if ids.is_empty() {
+                    return;
+                }
+                let id = ids[rng.below(ids.len())].clone();
+                let field = FIELDS[rng.below(FIELDS.len())];
+                let value = value_for(rng, field, i as u64);
+                // Writing the value it holds changes nothing, not even its time (`setFields`):
+                // an older edit from elsewhere still wins over it.
+                let unchanged = device.field(&id, field).as_ref() == Some(&value);
+                let error = device.write(server, &id, json!({ field: value.clone() }));
+                assert_eq!(error, None, "{name}: write {field}");
+                if field != "body" && !unchanged {
+                    want[p].insert((id.clone(), field.into()), value.clone());
+                }
+                log.push(format!("{i}: {name} sets {id} {field} = {value}"));
+            }
+            // Sync.
+            55..85 => {
+                let faults = device.faults.len();
+                let error = device.sync(server);
+                // Offline, or an answer lost on purpose, fails it; nothing else may.
+                assert!(
+                    device.offline || device.faults.len() < faults || error.is_none(),
+                    "{name}: sync failed online: {error:?}"
+                );
+                log.push(format!("{i}: {name} syncs: {error:?}"));
+            }
+            // Offline or back.
+            85..91 => {
+                device.offline = !device.offline;
+                log.push(format!("{i}: {name} offline = {}", device.offline));
+            }
+            // The app restarts.
+            91..94 => {
+                device.restart(server);
+                log.push(format!("{i}: {name} restarts"));
+            }
+            // The answer to its next push gets lost.
+            94..97 => {
+                device.faults.push(("/sync/push".into(), Fault::LoseAnswer));
+                log.push(format!("{i}: {name} will lose its next push's answer"));
+            }
+            // The server crashes before its next push, and starts again.
+            97..99 => {
+                if device.offline {
+                    return;
+                }
+                device.faults.push(("/sync/push".into(), Fault::Crash));
+                let error = device.sync(server);
+                // With nothing to push there was no push to crash on.
+                device.faults.retain(|(_, f)| *f != Fault::Crash);
+                if !server.is_up() {
+                    server.up();
+                }
+                log.push(format!("{i}: {name} syncs into a crash: {error:?}"));
+            }
+            // Time passes.
+            _ => {
+                clock.advance(i64::try_from(rng.below(86_400_000)).unwrap());
+                log.push(format!("{i}: time passes"));
+            }
+        }
+    }
+
+    /// Everyone back online, every fault gone, two rounds of syncs.
+    fn settle(&mut self) {
+        for (_, devices) in &mut self.people {
+            for d in devices.iter_mut() {
+                d.offline = false;
+                d.faults.clear();
+            }
+        }
+        for _ in 0..2 {
+            for (_, devices) in &mut self.people {
+                for d in devices.iter_mut() {
+                    d.synced(&mut self.server);
+                }
+            }
+        }
+    }
+
+    fn check(&self) {
+        for (p, (account, devices)) in self.people.iter().enumerate() {
+            let refs: Vec<&Device> = devices.iter().collect();
+            assert_converged(&refs);
+            let first = &devices[0];
+            for ((id, field), value) in &self.want[p] {
+                let got = first.field(id, field).unwrap_or(Value::Null);
+                assert_eq!(&got, value, "{}: {id} {field}", account.user_id);
+            }
+            let tasks: Vec<&String> = self.want[p]
+                .keys()
+                .filter(|(_, f)| f == "title")
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(first.payloads().len(), tasks.len(), "no task lost or added");
+        }
+    }
+}
+
+fn run(seed: u64, steps: usize) {
+    let Some(mut server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut people = Vec::new();
+    for (name, count) in [("ana", 3), ("bob", 2)] {
+        let account = server.sign_up(name);
+        let devices = (0..count)
+            .map(|i| Device::sign_in(&mut server, &account, &format!("{name}-{i}"), &clock))
+            .collect();
+        people.push((account, devices));
+    }
+    let mut r = Run {
+        server,
+        clock,
+        rng: Rng(seed),
+        want: vec![BTreeMap::new(); people.len()],
+        people,
+        next_task: 0,
+        log: Vec::new(),
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for i in 0..steps {
+            r.step(i);
+        }
+        r.settle();
+        r.check();
+    }));
+    if let Err(e) = outcome {
+        // A replayed seed shows its whole run, the others their last steps.
+        let tail = if env_number("ENSYDO_E2E_SEED").is_some() {
+            0
+        } else {
+            r.log.len().saturating_sub(60)
+        };
+        panic!(
+            "seed {seed} failed ({}); its last steps:\n{}",
+            e.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default(),
+            r.log[tail..].join("\n")
+        );
+    }
+}
+
+#[test]
+fn random_edits_converge() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(150, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_SEEDS").unwrap_or(4);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run(seed, steps);
+    }
+}

@@ -1,7 +1,7 @@
 # The Rust workspace (docs: crates/AGENTS.md). Every rule below is a CI check (.github/workflows/rust.yml).
 [workspace]
 resolver = "3"
-members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi", "ensydo-store-sqlite", "ensydo-server"]
+members = ["ensydo-types", "ensydo-kernel", "ensydo-wasm", "ensydo-core", "ensydo-core-wasm", "ensydo-core-uniffi", "ensydo-store-sqlite", "ensydo-server", "ensydo-sync-e2e"]
 
 [workspace.package]
 version = "0.0.0"
@@ -211,3 +211,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Argon2 runs in tests on every login and sign-up (the kernel's key derivation, the server's
+# password hash); unoptimized it takes seconds per hash.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
