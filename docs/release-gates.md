@@ -59,7 +59,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   and `gate` passes on it. Only `warm` runs: it writes the caches pull requests read from main
   (theirs and the queue's stay under their own refs), and only those main doesn't have yet
   (`packages/release/src/cache-warm.ts`): the pnpm stores by the lockfile, the app image's build
-  cache by the build's sources (`dev/build-sources.sh`), the site image's by its dependencies.
+  cache by the build's sources (`dev/build-sources.sh`), the Dockerfile and `crates/`, the site image's by its dependencies.
   Without such a run, the always-on part runs.
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
   `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge

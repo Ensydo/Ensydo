@@ -147,7 +147,7 @@ jobs:
   # from main:
   # - the pnpm stores of `check` (the test jobs' too) and `site`, keyed by the lockfile (`warm-pnpm`, `warm-pnpm-site`);
   # - `image`'s build caches (buildx, scopes app and site). The app's build layers are keyed by the
-  #   build's sources (dev/build-sources.sh, its VERSION): a pull request that changes none of them
+  #   build's sources (dev/build-sources.sh, its VERSION), the Dockerfile and crates/: a pull request that changes none of them
   #   takes the whole build from there. The site's build reads the history (its changelog), so only
   #   its install layer carries over: warmed when the site's dependencies change.
   # The e2e image's cache, the coverage map and the timings are the nightly's own. Best effort: a
@@ -182,7 +182,10 @@ jobs:
         id: keys
         env:
           LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
-          APP: ${{ hashFiles('Dockerfile') }}
+          # The Rust stages' sources too: the build sources are the web app's (and the migrations
+          # the server embeds), so a commit that changed only crates/ would leave main's cache
+          # with the old server's layers, and every pull request after it would build it cold.
+          APP: ${{ hashFiles('Dockerfile', 'crates/**') }}
           SITE: ${{ hashFiles('apps/site/Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'apps/site/package.json') }}
         run: |
           sources=$(dev/build-sources.sh)
