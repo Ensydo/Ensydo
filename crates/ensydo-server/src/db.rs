@@ -83,6 +83,8 @@ pub type Connection = tokio_postgres::Connection<Socket, tls::TlsStream>;
 pub struct Database {
     config: tokio_postgres::Config,
     tls: tls::MakeTls,
+    /// Connections in the pool: the URL's `max`, else postgres.js' 10.
+    pool_size: usize,
 }
 
 impl std::fmt::Debug for Database {
@@ -90,54 +92,233 @@ impl std::fmt::Debug for Database {
         f.debug_struct("Database")
             .field("ssl_mode", &self.config.get_ssl_mode())
             .field("tls", &self.tls)
+            .field("pool_size", &self.pool_size)
             .finish_non_exhaustive()
     }
 }
 
-/// The URL without its `sslmode` and `ssl` parameters (tokio-postgres knows neither
-/// `verify-full` nor `ssl`), and postgres.js' mode: `sslmode`, else `ssl`.
-fn split_tls_mode(url: &str) -> Result<(String, Option<String>), DbError> {
+/// postgres.js' own options (its `defaults`) that tune its pool or driver: the Rust server has no
+/// such knob, so they're dropped with a warning ([`Database::new`]). `max` is the pool's size.
+const DRIVER_OPTIONS: &[&str] = &[
+    "min",
+    "idle_timeout",
+    "queue_timeout",
+    "query_timeout",
+    "cancel_timeout",
+    "max_lifetime",
+    "max_pipeline",
+    "scheduler",
+    "backoff",
+    "keep_alive",
+    "prepare",
+    "debug",
+    "fetch_types",
+    "infer",
+    "publications",
+    "slot",
+];
+
+/// Options postgres.js reads that tokio-postgres reads from the URL with the same meaning.
+const SHARED_OPTIONS: &[&str] = &[
+    "host",
+    "port",
+    "connect_timeout",
+    "channel_binding",
+    "sslnegotiation",
+    "target_session_attrs",
+];
+
+/// `DATABASE_URL`'s query, sorted the way postgres.js 4 reads it (`parseOptions`, `certificates`).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct UrlOptions {
+    /// The URL without its query, then [`Self::shared`] percent-encoded again.
+    url: String,
+    /// `sslmode` (when not empty), else `ssl`.
+    mode: Option<String>,
+    /// `sslrootcert`: `system` or a PEM file's path.
+    root_cert: Option<String>,
+    /// `sslcert`: the client certificate's PEM file.
+    cert: Option<String>,
+    /// `sslkey`: its key's PEM file.
+    key: Option<String>,
+    /// `max`: the pool's size.
+    max: Option<usize>,
+    /// `application_name`.
+    application_name: Option<String>,
+    /// `user` and `database`, which postgres.js sends in the startup message as they are.
+    user: Option<String>,
+    database: Option<String>,
+    /// `options` followed by every other key as `-c key=value`: what postgres.js sends as startup
+    /// parameters (`connection`), settings such as `search_path` or `statement_timeout`.
+    options: Option<String>,
+    /// [`DRIVER_OPTIONS`] given.
+    dropped: Vec<String>,
+}
+
+/// A word of libpq's `options`: backslash and whitespace escaped with a backslash.
+fn options_word(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    for c in word.chars() {
+        if c == '\\' || c.is_whitespace() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Percent-encodes everything but RFC 3986's unreserved characters (tokio-postgres decodes `%XX`,
+/// not `+`).
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+/// Reads `DATABASE_URL`'s query as postgres.js does (a key given twice: the last one).
+fn url_options(url: &str) -> Result<UrlOptions, DbError> {
     if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
         return Err(DbError::Url("not a postgres:// URL".into()));
     }
-    let Some((base, query)) = url.split_once('?') else {
-        return Ok((url.to_owned(), None));
-    };
-    let (mut sslmode, mut ssl) = (None, None);
-    let mut kept = Vec::new();
-    for part in query.split('&') {
-        let pair = url::form_urlencoded::parse(part.as_bytes()).next();
-        match pair {
-            Some((key, value)) if key == "sslmode" => sslmode = Some(value.into_owned()),
-            Some((key, value)) if key == "ssl" => ssl = Some(value.into_owned()),
-            _ => kept.push(part),
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        match pairs.iter_mut().find(|(k, _)| *k == key) {
+            Some(pair) => pair.1 = value.into_owned(),
+            None => pairs.push((key.into_owned(), value.into_owned())),
         }
     }
-    let rest = if kept.is_empty() {
+    let mut out = UrlOptions::default();
+    let (mut sslmode, mut ssl) = (None, None);
+    let mut shared = Vec::new();
+    let mut settings = Vec::new();
+    for (key, value) in pairs {
+        match key.as_str() {
+            "sslmode" => sslmode = Some(value).filter(|v| !v.is_empty()),
+            "ssl" => ssl = Some(value),
+            "sslrootcert" => out.root_cert = Some(value),
+            "sslcert" => out.cert = Some(value),
+            "sslkey" => out.key = Some(value),
+            "max" => match value.parse::<usize>() {
+                Ok(max) if max > 0 => out.max = Some(max),
+                _ => return Err(DbError::Url("max must be a whole number above 0".into())),
+            },
+            "target_session_attrs"
+                if !matches!(value.as_str(), "any" | "read-write" | "read-only") =>
+            {
+                return Err(DbError::Url(format!(
+                    "target_session_attrs={value} isn't supported (read-write or read-only)"
+                )));
+            }
+            k if SHARED_OPTIONS.contains(&k) => {
+                shared.push(format!(
+                    "{}={}",
+                    percent_encode(&key),
+                    percent_encode(&value)
+                ));
+            }
+            k if DRIVER_OPTIONS.contains(&k) => out.dropped.push(key),
+            "application_name" => out.application_name = Some(value),
+            "user" => out.user = Some(value),
+            "database" => out.database = Some(value),
+            "options" => settings.insert(0, value),
+            _ => settings.push(format!(
+                "-c {}={}",
+                options_word(&key),
+                options_word(&value)
+            )),
+        }
+    }
+    out.mode = sslmode.or(ssl);
+    out.options = (!settings.is_empty()).then(|| settings.join(" "));
+    out.url = if shared.is_empty() {
         base.to_owned()
     } else {
-        format!("{base}?{}", kept.join("&"))
+        format!("{base}?{}", shared.join("&"))
     };
-    Ok((rest, sslmode.or(ssl)))
+    Ok(out)
+}
+
+/// Reads a file `DATABASE_URL` names (`sslrootcert`, `sslcert`, `sslkey`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server is a shell: DATABASE_URL names files, as postgres.js reads them"
+)]
+fn read_named(key: &str, path: &str) -> Result<String, DbError> {
+    std::fs::read_to_string(path).map_err(|e| DbError::Url(format!("{key}: {path}: {e}")))
 }
 
 impl Database {
-    /// The database at `url` (`postgres://…`), with TLS as its `sslmode` and `ca`
-    /// (`DATABASE_CA`, PEM) say ([`tls::TlsPlan::of`]). Connects nothing yet.
+    /// The database at `url` (`postgres://…`), with TLS as its `sslmode`, `sslrootcert`,
+    /// `sslcert`, `sslkey` and `ca` (`DATABASE_CA`, PEM) say ([`tls::TlsPlan`]), and the rest of
+    /// its query as postgres.js reads it: tokio-postgres' own options, the pool's size (`max`),
+    /// and every other key a setting for the session (`-c key=value` in `options`). Connects
+    /// nothing yet.
     ///
     /// # Errors
-    /// An unusable URL or CA, or no system CA certificates where the mode needs them.
+    /// An unusable URL, CA or certificate file, or no system CA certificates where the mode needs
+    /// them.
     pub fn new(url: &str, ca: Option<&str>) -> Result<Self, DbError> {
-        let (url, mode) = split_tls_mode(url)?;
-        let mut config =
-            tokio_postgres::Config::from_str(&url).map_err(|e| DbError::Url(e.to_string()))?;
-        let plan = tls::TlsPlan::of(mode.as_deref(), ca.is_some());
+        let options = url_options(url)?;
+        if !options.dropped.is_empty() {
+            tracing::warn!(
+                "DATABASE_URL: ignoring {}, which only postgres.js has",
+                options.dropped.join(", ")
+            );
+        }
+        let mut config = tokio_postgres::Config::from_str(&options.url)
+            .map_err(|e| DbError::Url(e.to_string()))?;
+        if let Some(name) = &options.application_name {
+            config.application_name(name);
+        }
+        if let Some(user) = &options.user {
+            config.user(user);
+        }
+        if let Some(database) = &options.database {
+            config.dbname(database);
+        }
+        if let Some(settings) = &options.options {
+            config.options(settings);
+        }
+        // postgres.js' `certificates`: the files are read whatever else is set, and DATABASE_CA
+        // (db.ts' `ssl`) wins over `sslrootcert` (`{ ...files, ...ssl }`).
+        let mut mode = options.mode.clone();
+        let mut root_file = None;
+        match options.root_cert.as_deref() {
+            Some("system") if ca.is_none() => mode = Some("verify-full".into()),
+            Some("system") | None => {}
+            Some(path) => root_file = Some(read_named("sslrootcert", path)?),
+        }
+        let client = match (&options.cert, &options.key) {
+            (Some(cert), Some(key)) => Some(tls::ClientCert {
+                cert: read_named("sslcert", cert)?,
+                key: read_named("sslkey", key)?,
+            }),
+            (None, None) => None,
+            _ => {
+                return Err(DbError::Url(
+                    "sslcert and sslkey go together: give both or neither".into(),
+                ));
+            }
+        };
+        let plan = if ca.is_some() {
+            tls::TlsPlan::of(mode.as_deref(), true)
+        } else {
+            tls::TlsPlan::with_files(mode.as_deref(), root_file.is_some(), client.is_some())
+        };
         config.ssl_mode(plan.ssl_mode());
         let direct = config.get_ssl_negotiation() == tokio_postgres::config::SslNegotiation::Direct;
-        let tls = tls::client_config(plan, ca, direct)?;
+        let tls = tls::client_config(plan, ca.or(root_file.as_deref()), client.as_ref(), direct)?;
         Ok(Self {
             config,
             tls: tls::MakeTls::new(tls),
+            pool_size: options.max.unwrap_or(POOL_SIZE),
         })
     }
 
@@ -149,7 +330,7 @@ impl Database {
         Self::new(&config.database_url, config.database_ca.as_deref())
     }
 
-    /// db.ts `connect`: a pool of 10 connections. Connects nothing yet.
+    /// db.ts `connect`: a pool of 10 connections (the URL's `max`). Connects nothing yet.
     ///
     /// # Errors
     /// The pool can't be built.
@@ -163,7 +344,7 @@ impl Database {
         );
         // Like postgres.js, a database that doesn't answer fails a request instead of hanging it.
         Ok(Pool::builder(manager)
-            .max_size(POOL_SIZE)
+            .max_size(self.pool_size)
             .runtime(deadpool_postgres::Runtime::Tokio1)
             .wait_timeout(Some(DB_TIMEOUT))
             .create_timeout(Some(DB_TIMEOUT))
@@ -442,4 +623,154 @@ pub async fn migrate_with<'a>(
 pub async fn migrate(client: &mut Client) -> Result<Vec<String>, DbError> {
     let applied = migrate_with(client, MIGRATIONS, &mut |m| tracing::warn!("{m}")).await?;
     Ok(applied.into_iter().map(str::to_owned).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(query: &str) -> UrlOptions {
+        url_options(&format!("postgres://u:p@db.example.test:5433/x{query}")).unwrap()
+    }
+
+    #[test]
+    fn tls_keys_are_taken_out() {
+        let got = options("?sslmode=require&sslrootcert=/ca.pem&sslcert=/c.pem&sslkey=/k.pem");
+        assert_eq!(got.url, "postgres://u:p@db.example.test:5433/x");
+        assert_eq!(got.mode.as_deref(), Some("require"));
+        assert_eq!(got.root_cert.as_deref(), Some("/ca.pem"));
+        assert_eq!(got.cert.as_deref(), Some("/c.pem"));
+        assert_eq!(got.key.as_deref(), Some("/k.pem"));
+        assert_eq!(got.options, None);
+        // sslmode first, ssl when it's missing or empty (postgres.js `query.sslmode &&`).
+        assert_eq!(options("?ssl=true").mode.as_deref(), Some("true"));
+        assert_eq!(options("?sslmode=&ssl=true").mode.as_deref(), Some("true"));
+        assert_eq!(
+            options("?ssl=true&sslmode=disable").mode.as_deref(),
+            Some("disable")
+        );
+        assert_eq!(options("").mode, None);
+    }
+
+    #[test]
+    fn tokio_postgres_keeps_what_it_reads_alike() {
+        let got = options(
+            "?connect_timeout=10&channel_binding=require&target_session_attrs=read-write\
+             &sslnegotiation=direct&host=%2Fvar%2Frun%2Fpostgresql&port=5434",
+        );
+        assert_eq!(
+            got.url,
+            "postgres://u:p@db.example.test:5433/x?connect_timeout=10&channel_binding=require\
+             &target_session_attrs=read-write&sslnegotiation=direct\
+             &host=%2Fvar%2Frun%2Fpostgresql&port=5434"
+        );
+        assert!(got.dropped.is_empty());
+        assert_eq!(got.options, None);
+        // postgres.js' other session targets have no counterpart: refused by name.
+        let err = url_options("postgres://u@h/x?target_session_attrs=primary").unwrap_err();
+        assert!(
+            err.to_string().contains("target_session_attrs=primary"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn driver_options_are_dropped_and_max_sizes_the_pool() {
+        let got = options("?max=5&idle_timeout=20&prepare=false&keep_alive=30&fetch_types=false");
+        assert_eq!(got.max, Some(5));
+        assert_eq!(
+            got.dropped,
+            ["idle_timeout", "prepare", "keep_alive", "fetch_types"]
+        );
+        assert_eq!(got.url, "postgres://u:p@db.example.test:5433/x");
+        assert_eq!(got.options, None);
+        for bad in ["0", "-1", "ten", ""] {
+            assert!(
+                url_options(&format!("postgres://u@h/x?max={bad}")).is_err(),
+                "{bad}"
+            );
+        }
+        let database = Database::new("postgres://u@h/x?max=3", None).unwrap();
+        assert_eq!(database.pool_size, 3);
+        assert_eq!(database.pool().unwrap().status().max_size, 3);
+        let database = Database::new("postgres://u@h/x", None).unwrap();
+        assert_eq!(database.pool_size, POOL_SIZE);
+    }
+
+    #[test]
+    fn other_keys_become_session_settings() {
+        let got = options(
+            "?application_name=ensydo%20api&search_path=app,public&statement_timeout=5s\
+             &options=-c%20geqo%3Doff&odd%20key=a%20b%5Cc&plus=x+y",
+        );
+        assert_eq!(got.application_name.as_deref(), Some("ensydo api"));
+        assert_eq!(
+            got.options.as_deref(),
+            Some(
+                "-c geqo=off -c search_path=app,public -c statement_timeout=5s \
+                 -c odd\\ key=a\\ b\\\\c -c plus=x\\ y"
+            )
+        );
+        assert_eq!(got.url, "postgres://u:p@db.example.test:5433/x");
+        // A key given twice: the last one, as URLSearchParams into an object.
+        assert_eq!(
+            options("?search_path=a&search_path=b").options.as_deref(),
+            Some("-c search_path=b")
+        );
+        let database = Database::new(
+            "postgres://u@h/x?application_name=a&search_path=s&user=v&database=d",
+            None,
+        )
+        .unwrap();
+        assert_eq!(database.config.get_application_name(), Some("a"));
+        assert_eq!(database.config.get_options(), Some("-c search_path=s"));
+        assert_eq!(database.config.get_user(), Some("v"));
+        assert_eq!(database.config.get_dbname(), Some("d"));
+    }
+
+    #[test]
+    fn tls_files_are_read_or_refused_by_name() {
+        let err = Database::new("postgres://u@h/x?sslrootcert=/nonexistent/ca.pem", None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("sslrootcert: /nonexistent/ca.pem"), "{err}");
+        let err = Database::new("postgres://u@h/x?sslcert=/nonexistent/c.pem", None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("sslcert and sslkey go together"), "{err}");
+        let err = Database::new(
+            "postgres://u@h/x?sslcert=/nonexistent/c.pem&sslkey=/nonexistent/k.pem",
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("sslcert: /nonexistent/c.pem"), "{err}");
+        // DATABASE_CA doesn't spare the file a read (postgres.js reads it first).
+        assert!(
+            Database::new(
+                "postgres://u@h/x?sslrootcert=/nonexistent/ca.pem",
+                Some("not used")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn sslrootcert_system_is_verify_full() {
+        // Whatever sslmode says, as postgres.js; system roots may be missing in a sandbox.
+        for url in [
+            "postgres://u@h/x?sslrootcert=system",
+            "postgres://u@h/x?sslmode=disable&sslrootcert=system",
+        ] {
+            match Database::new(url, None) {
+                Ok(database) => assert_eq!(
+                    database.config.get_ssl_mode(),
+                    tokio_postgres::config::SslMode::Require,
+                    "{url}"
+                ),
+                Err(DbError::Tls(tls::TlsError::Roots(_))) => {}
+                Err(e) => panic!("{url}: {e}"),
+            }
+        }
+    }
 }

@@ -1,18 +1,24 @@
 //! TLS to Postgres: what postgres.js' `ssl` option does in db.ts (`connect`, `databaseTls`), as
 //! tokio-postgres' TLS hook on rustls with `ring` (the server's TLS stack, ADR 002).
 //!
-//! postgres.js 4 takes the mode from the URL's `sslmode` (or `ssl`) and, with `DATABASE_CA`, a
-//! `ca` of its own ([`TlsPlan::of`] decides it the same way):
+//! postgres.js 4 takes the mode from the URL's `sslmode` (or `ssl`), its files from `sslrootcert`,
+//! `sslcert` and `sslkey` (`certificates`, `withCertificates`) and, with `DATABASE_CA`, a `ca` of
+//! its own ([`TlsPlan::of`] and [`TlsPlan::with_files`] decide it the same way):
 //!
-//! - no mode, `disable` or `false`, and no CA: plain TCP;
+//! - no mode, `disable` or `false`, and no CA or file: plain TCP;
 //! - `require`, `prefer`, `allow` without a CA: encrypted, any certificate; `prefer` and `allow`
 //!   connect without TLS when the server has none, `require` refuses;
-//! - any other mode without a CA (`verify-full`, `verify-ca`, `true`): Node's defaults, the chain
-//!   against the system's CA certificates and the host name;
+//! - any other mode without a CA (`verify-full`, `verify-ca`, `true`, or `sslrootcert=system`):
+//!   Node's defaults, the chain against the system's CA certificates and the host name;
 //! - `DATABASE_CA` (whatever the mode): TLS is a must, the chain is checked against that CA only,
-//!   the host name too only with `sslmode=verify-full` (libpq's `verify-ca`/`verify-full`).
+//!   the host name too only with `sslmode=verify-full` (libpq's `verify-ca`/`verify-full`);
+//! - a file (`sslrootcert=<path>`, or a client certificate) without `DATABASE_CA`: TLS is a must
+//!   (`require` when no mode is given) unless the mode is `disable`; `verify-full` and `true`
+//!   check the chain (against the file, else the system's) and the name, any other mode the
+//!   chain against the file only, or nothing without one. `DATABASE_CA` wins over the file.
 //!
-//! SCRAM's channel binding (`tls-server-end-point`) works over it, as in postgres.js and libpq.
+//! A client certificate (`sslcert` and `sslkey`, PEM) goes with whatever plan. SCRAM's channel
+//! binding (`tls-server-end-point`) works over it, as in postgres.js and libpq.
 
 use std::future::Future;
 use std::io;
@@ -24,7 +30,7 @@ use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms};
 use rustls::pki_types::pem::PemObject as _;
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
 };
@@ -64,8 +70,8 @@ pub enum TlsPlan {
 
 impl TlsPlan {
     /// postgres.js' choice for `ssl` (the URL's `sslmode`, else its `ssl`; `databaseTls` when
-    /// there's a CA). `PGSSLMODE` and `sslrootcert` aren't read (the TS server's settings don't
-    /// name them either).
+    /// there's a CA, `DATABASE_CA`). `PGSSLMODE` isn't read (the TS server's settings don't name
+    /// it either).
     #[must_use]
     pub fn of(mode: Option<&str>, has_ca: bool) -> Self {
         if has_ca {
@@ -93,6 +99,28 @@ impl TlsPlan {
         }
     }
 
+    /// postgres.js' `withCertificates` without `DATABASE_CA`: `ca` when `sslrootcert` names a
+    /// file, `client` with `sslcert` and `sslkey` (`sslrootcert=system` is the mode
+    /// `verify-full`). With either, TLS is a must unless the mode is `disable`, and `require` is
+    /// the mode when none is given.
+    #[must_use]
+    pub fn with_files(mode: Option<&str>, ca: bool, client: bool) -> Self {
+        if !ca && !client {
+            return Self::of(mode, false);
+        }
+        let verify = match mode.unwrap_or("") {
+            "disable" | "false" => return Self::Off,
+            "true" | "verify-full" if ca => Verify::Ca { hostname: true },
+            "true" | "verify-full" => Verify::System,
+            _ if ca => Verify::Ca { hostname: false },
+            _ => Verify::Any,
+        };
+        Self::On {
+            fallback: false,
+            verify,
+        }
+    }
+
     /// tokio-postgres' mode for it.
     #[must_use]
     pub fn ssl_mode(self) -> SslMode {
@@ -106,12 +134,29 @@ impl TlsPlan {
     }
 }
 
+/// A client certificate for the database (`sslcert` and `sslkey`): the PEM files' text.
+pub struct ClientCert {
+    /// The certificate, then any intermediates.
+    pub cert: String,
+    /// Its private key (PKCS #8, PKCS #1 or SEC1, unencrypted).
+    pub key: String,
+}
+
+impl std::fmt::Debug for ClientCert {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientCert").finish_non_exhaustive()
+    }
+}
+
 /// Why TLS to the database can't be set up.
 #[derive(Debug, thiserror::Error)]
 pub enum TlsError {
-    /// `DATABASE_CA` holds no usable certificate.
-    #[error("DATABASE_CA: {0}")]
+    /// The CA (`DATABASE_CA`, else `sslrootcert`'s file) holds no usable certificate.
+    #[error("the CA certificate (DATABASE_CA, else sslrootcert): {0}")]
     Ca(String),
+    /// `sslcert` or `sslkey` holds no usable certificate or key.
+    #[error("{0}")]
+    Client(String),
     /// The system's CA certificates couldn't be read.
     #[error("the system's CA certificates: {0}")]
     Roots(String),
@@ -153,14 +198,32 @@ fn system_roots() -> Result<RootCertStore, TlsError> {
     Ok(roots)
 }
 
-/// The rustls setup for a plan (`None` for [`TlsPlan::Off`]); `alpn`: `sslnegotiation=direct`,
-/// which names the protocol as postgres.js does.
+/// The certificate chain and key of a [`ClientCert`].
+fn client_identity(
+    client: &ClientCert,
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
+    let chain = CertificateDer::pem_slice_iter(client.cert.as_bytes())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| TlsError::Client(format!("sslcert: {e}")))?;
+    if chain.is_empty() {
+        return Err(TlsError::Client("sslcert: no certificate in it".into()));
+    }
+    let key = PrivateKeyDer::from_pem_slice(client.key.as_bytes())
+        .map_err(|e| TlsError::Client(format!("sslkey: {e}")))?;
+    Ok((chain, key))
+}
+
+/// The rustls setup for a plan (`None` for [`TlsPlan::Off`]), with the CA ([`Verify::Ca`]) and
+/// the client certificate if any; `alpn`: `sslnegotiation=direct`, which names the protocol as
+/// postgres.js does.
 ///
 /// # Errors
-/// An unusable `DATABASE_CA`, no system CA certificates where they're needed, or rustls refusing.
+/// An unusable CA or client certificate, no system CA certificates where they're needed, or
+/// rustls refusing.
 pub fn client_config(
     plan: TlsPlan,
     ca: Option<&str>,
+    client: Option<&ClientCert>,
     alpn: bool,
 ) -> Result<Option<Arc<ClientConfig>>, TlsError> {
     let TlsPlan::On { verify, .. } = plan else {
@@ -169,20 +232,17 @@ pub fn client_config(
     let provider = provider();
     let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()?;
-    let mut config = match verify {
+    let builder = match verify {
         Verify::Any => builder
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AnyCertificate(
                 provider.signature_verification_algorithms,
-            )))
-            .with_no_client_auth(),
-        Verify::System => builder
-            .with_root_certificates(system_roots()?)
-            .with_no_client_auth(),
+            ))),
+        Verify::System => builder.with_root_certificates(system_roots()?),
         Verify::Ca { hostname } => {
             let roots = ca_roots(ca.unwrap_or(""))?;
             if hostname {
-                builder.with_root_certificates(roots).with_no_client_auth()
+                builder.with_root_certificates(roots)
             } else {
                 let chain = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
                     .build()
@@ -190,9 +250,17 @@ pub fn client_config(
                 builder
                     .dangerous()
                     .with_custom_certificate_verifier(Arc::new(ChainOnly(chain)))
-                    .with_no_client_auth()
             }
         }
+    };
+    let mut config = match client {
+        Some(client) => {
+            let (chain, key) = client_identity(client)?;
+            builder
+                .with_client_auth_cert(chain, key)
+                .map_err(|e| TlsError::Client(format!("sslcert and sslkey: {e}")))?
+        }
+        None => builder.with_no_client_auth(),
     };
     if alpn {
         config.alpn_protocols = vec![b"postgresql".to_vec()];
@@ -474,23 +542,105 @@ mod tests {
     }
 
     #[test]
+    fn files_follow_postgres_js_with_certificates() {
+        let on = |verify| TlsPlan::On {
+            fallback: false,
+            verify,
+        };
+        // No file: as without.
+        assert_eq!(TlsPlan::with_files(None, false, false), TlsPlan::Off);
+        assert_eq!(
+            TlsPlan::with_files(Some("prefer"), false, false),
+            TlsPlan::of(Some("prefer"), false)
+        );
+        // A CA file: `require` when no mode is given, the chain without the name; prefer too.
+        for mode in [
+            None,
+            Some(""),
+            Some("require"),
+            Some("prefer"),
+            Some("verify-ca"),
+        ] {
+            assert_eq!(
+                TlsPlan::with_files(mode, true, false),
+                on(Verify::Ca { hostname: false }),
+                "{mode:?}"
+            );
+        }
+        for mode in ["verify-full", "true"] {
+            assert_eq!(
+                TlsPlan::with_files(Some(mode), true, false),
+                on(Verify::Ca { hostname: true })
+            );
+            assert_eq!(
+                TlsPlan::with_files(Some(mode), false, true),
+                on(Verify::System)
+            );
+        }
+        // A client certificate alone: any server certificate, TLS a must.
+        assert_eq!(TlsPlan::with_files(None, false, true), on(Verify::Any));
+        assert_eq!(
+            TlsPlan::with_files(Some("prefer"), false, true),
+            on(Verify::Any)
+        );
+        for mode in ["disable", "false"] {
+            assert_eq!(TlsPlan::with_files(Some(mode), true, true), TlsPlan::Off);
+        }
+    }
+
+    #[test]
+    fn a_client_certificate_must_be_usable() {
+        let plan = TlsPlan::of(Some("require"), false);
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["client".into()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        let good = ClientCert {
+            cert: cert.pem(),
+            key: key.serialize_pem(),
+        };
+        assert!(client_config(plan, None, Some(&good), false).is_ok());
+        let no_key = ClientCert {
+            cert: cert.pem(),
+            key: "nothing".into(),
+        };
+        assert!(matches!(
+            client_config(plan, None, Some(&no_key), false),
+            Err(TlsError::Client(m)) if m.starts_with("sslkey")
+        ));
+        let no_cert = ClientCert {
+            cert: "nothing".into(),
+            key: key.serialize_pem(),
+        };
+        assert!(matches!(
+            client_config(plan, None, Some(&no_cert), false),
+            Err(TlsError::Client(m)) if m.starts_with("sslcert")
+        ));
+    }
+
+    #[test]
     fn a_ca_that_isnt_a_certificate_is_refused() {
         let plan = TlsPlan::of(None, true);
         assert!(matches!(
-            client_config(plan, Some("not pem"), false),
+            client_config(plan, Some("not pem"), None, false),
             Err(TlsError::Ca(_))
         ));
         let broken = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         assert!(matches!(
-            client_config(plan, Some(broken), false),
+            client_config(plan, Some(broken), None, false),
             Err(TlsError::Ca(_))
         ));
     }
 
     #[test]
     fn off_has_no_tls_setup() {
-        assert!(client_config(TlsPlan::Off, None, false).unwrap().is_none());
-        let on = client_config(TlsPlan::of(Some("require"), false), None, true)
+        assert!(
+            client_config(TlsPlan::Off, None, None, false)
+                .unwrap()
+                .is_none()
+        );
+        let on = client_config(TlsPlan::of(Some("require"), false), None, None, true)
             .unwrap()
             .unwrap();
         assert_eq!(on.alpn_protocols, vec![b"postgresql".to_vec()]);

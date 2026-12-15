@@ -267,6 +267,29 @@ fn tls_urls_make_pools() {
 }
 
 #[tokio::test]
+async fn the_url_s_other_keys_are_session_settings() {
+    let Some(base) = base_url() else { return };
+    let sep = if base.contains('?') { '&' } else { '?' };
+    // As postgres.js sends them: settings, the application's name, and its own options dropped.
+    let url = format!(
+        "{base}{sep}search_path=%22ensydo%20x%22,public&application_name=ensydo-test\
+         &statement_timeout=1234&max=2&idle_timeout=20"
+    );
+    let pool = db::connect(&url).unwrap();
+    assert_eq!(pool.status().max_size, 2);
+    let conn = pool.get().await.unwrap();
+    let show = async |name: &str| -> String {
+        conn.query_one(&format!("show {name}"), &[])
+            .await
+            .unwrap()
+            .get(0)
+    };
+    assert_eq!(show("search_path").await, "\"ensydo x\",public");
+    assert_eq!(show("application_name").await, "ensydo-test");
+    assert_eq!(show("statement_timeout").await, "1234ms");
+}
+
+#[tokio::test]
 async fn exclusive_skips_a_job_another_connection_is_running() {
     let Some(base) = base_url() else { return };
     let db = TestDb::create(&base).await;

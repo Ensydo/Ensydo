@@ -5,7 +5,8 @@
 #![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
-    reason = "tests: the helpers outside #[test] fns may panic too"
+    clippy::disallowed_methods,
+    reason = "tests: the helpers outside #[test] fns may panic, and write the URL's files"
 )]
 
 use std::sync::Arc;
@@ -51,6 +52,67 @@ fn issue(names: &[&str]) -> Pki {
         ca_pem: ca.pem(),
         server: Arc::new(server),
     }
+}
+
+/// A [`Pki`] whose server asks for a client certificate issued by a CA of its own, and such a
+/// client certificate and its key (PEM).
+fn with_client_auth(names: &[&str]) -> (Pki, String, String) {
+    let mut ca = CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let ca = CertifiedIssuer::self_signed(ca, KeyPair::generate().unwrap()).unwrap();
+    let client_key = KeyPair::generate().unwrap();
+    let client = CertificateParams::new(vec!["ensydo".to_owned()])
+        .unwrap()
+        .signed_by(&client_key, &ca)
+        .unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca.der().clone()).unwrap();
+    #[expect(deprecated, reason = "ring's provider, as the server's")]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        provider.clone(),
+    )
+    .build()
+    .unwrap();
+    let server_key = KeyPair::generate().unwrap();
+    let server_ca = {
+        let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
+    };
+    let leaf = CertificateParams::new(names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>())
+        .unwrap()
+        .signed_by(&server_key, &server_ca)
+        .unwrap();
+    let server = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(
+            vec![leaf.der().clone()],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server_key.serialize_der())),
+        )
+        .unwrap();
+    (
+        Pki {
+            ca_pem: server_ca.pem(),
+            server: Arc::new(server),
+        },
+        client.pem(),
+        client_key.serialize_pem(),
+    )
+}
+
+/// Writes `text` to a file of its own for the URL to name; its path.
+fn file(name: &str, text: &str) -> String {
+    let suffix: String = ensydo_server::random::bytes::<6>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let path = std::env::temp_dir().join(format!("ensydo-db-tls-{suffix}-{name}"));
+    std::fs::write(&path, text).unwrap();
+    path.to_str().unwrap().to_owned()
 }
 
 /// What the stand-in saw of the one connection it took.
@@ -250,6 +312,82 @@ async fn database_ca_checks_the_chain_and_the_name_only_with_verify_full() {
     let other = issue(&["db.example.test"]);
     let url = "postgres://u:p@127.0.0.1:{port}/x?sslmode=require";
     assert_eq!(connect(url, ca, Some(other.server)).await, REFUSED);
+}
+
+#[tokio::test]
+async fn sslrootcert_is_a_ca_as_database_ca_is() {
+    let pki = issue(&["db.example.test"]);
+    let ca = file("ca.pem", &pki.ca_pem);
+    // No mode: require with the file (postgres.js `certificates`), the chain without the name.
+    for query in ["", "&sslmode=require", "&sslmode=prefer"] {
+        let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?sslrootcert={ca}{query}");
+        assert_eq!(
+            connect(&url, None, Some(pki.server.clone())).await,
+            THROUGH_TLS,
+            "{query}"
+        );
+        assert_eq!(connect(&url, None, None).await, REFUSED, "{query}");
+    }
+    // verify-full: the name too.
+    let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?sslrootcert={ca}&sslmode=verify-full");
+    assert_eq!(connect(&url, None, Some(pki.server.clone())).await, REFUSED);
+    // disable: plain.
+    let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?sslrootcert={ca}&sslmode=disable");
+    assert_eq!(connect(&url, None, Some(pki.server.clone())).await, PLAIN);
+    // Another CA's certificate is refused; DATABASE_CA wins over the file.
+    let other = issue(&["db.example.test"]);
+    let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?sslrootcert={ca}");
+    assert_eq!(
+        connect(&url, None, Some(other.server.clone())).await,
+        REFUSED
+    );
+    assert_eq!(
+        connect(&url, Some(&other.ca_pem), Some(other.server)).await,
+        THROUGH_TLS
+    );
+    // system: the system's CA certificates and the name, whatever sslmode says.
+    let url = "postgres://u:p@localhost:{port}/x?sslmode=require&sslrootcert=system";
+    if Database::new(url, None).is_ok() {
+        let named = issue(&["localhost"]);
+        assert_eq!(connect(url, None, Some(named.server)).await, REFUSED);
+    }
+}
+
+#[tokio::test]
+async fn sslcert_and_sslkey_are_the_client_s_certificate() {
+    let (pki, cert, key) = with_client_auth(&["db.example.test"]);
+    let (cert, key, ca) = (
+        file("client.pem", &cert),
+        file("client.key", &key),
+        file("ca.pem", &pki.ca_pem),
+    );
+    // Asked for one, without it the handshake fails.
+    let url = "postgres://u:p@127.0.0.1:{port}/x?sslmode=require";
+    assert_eq!(connect(url, None, Some(pki.server.clone())).await, REFUSED);
+    for (case, query) in [
+        ("no mode", format!("sslcert={cert}&sslkey={key}")),
+        (
+            "prefer",
+            format!("sslmode=prefer&sslcert={cert}&sslkey={key}"),
+        ),
+        (
+            "with sslrootcert",
+            format!("sslcert={cert}&sslkey={key}&sslrootcert={ca}"),
+        ),
+    ] {
+        let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?{query}");
+        assert_eq!(
+            connect(&url, None, Some(pki.server.clone())).await,
+            THROUGH_TLS,
+            "{case}"
+        );
+    }
+    // With DATABASE_CA too.
+    let url = format!("postgres://u:p@127.0.0.1:{{port}}/x?sslcert={cert}&sslkey={key}");
+    assert_eq!(
+        connect(&url, Some(&pki.ca_pem), Some(pki.server)).await,
+        THROUGH_TLS
+    );
 }
 
 #[test]

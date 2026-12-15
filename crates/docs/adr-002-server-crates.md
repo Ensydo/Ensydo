@@ -86,10 +86,20 @@ Accepted for now; each is fixed when a route that meets it is ported:
   `0000-01-01 00:00:00Z`, with a space, is year 0 here and 2000 in TS.
 - The limits TS keeps in memory (feedback, usage, client errors) count per Rust process too, apart
   from the TS server's.
-- Postgres TLS: `PGSSLMODE`, `sslrootcert`, `sslcert` and `sslkey` (which postgres.js reads)
-  aren't: the TS server's settings name neither (`DATABASE_CA` is the CA). `DATABASE_URL` must be a
-  `postgres://` URL (postgres.js takes nothing else either); tokio-postgres' key=value strings are
-  refused. Without TLS on the server, `prefer`/`allow` go on in plain text, as postgres.js.
+- Postgres TLS: `PGSSLMODE` and the other `PG*` variables (which postgres.js reads) aren't.
+  `DATABASE_URL` must be a `postgres://` URL (postgres.js takes nothing else either);
+  tokio-postgres' key=value strings are refused. Without TLS on the server, `prefer`/`allow` go
+  on in plain text, as postgres.js. `sslrootcert`, `sslcert` and `sslkey` are read as
+  postgres.js' `certificates` does (`DATABASE_CA` wins over `sslrootcert`, as db.ts' `ssl` over
+  the file); an encrypted key file is refused.
+- `DATABASE_URL`'s other keys: postgres.js' pool and driver options other than `max` (the pool's
+  size), `connect_timeout`, `channel_binding`, `sslnegotiation`, `target_session_attrs`, `host` and
+  `port` (`idle_timeout`, `prepare`, `keep_alive`, ...) are ignored with a warning at start.
+  `target_session_attrs` other than `read-write`/`read-only` (`primary`, `standby`,
+  `prefer-standby`) is refused at start. A `host` in the query is tried after the URL's own, where
+  postgres.js uses it instead. Every other key is a setting for the session, as postgres.js'
+  startup parameters (`-c key=value` in `options`; `application_name`, `user` and `database` as
+  such).
 - SMTP: an `SMTP_URL` other than `smtp://` or `smtps://` (nodemailer's `direct:`, or a `secure`
   query on an unknown scheme) is refused at start. Of the URL's options only `requireTLS`,
   `ignoreTLS`, `port`, `host` and `tls.rejectUnauthorized=false` count; `opportunisticTLS` (plain
