@@ -4,7 +4,9 @@
 #![cfg(test)]
 
 use ensydo_kernel::encoding::{from_base64, to_hex};
-use ensydo_kernel::files::{FILE_CHUNK, FileError, decrypt_file, encrypt_file, encrypted_size};
+use ensydo_kernel::files::{
+    FILE_CHUNK, FileError, FileOpener, FileSealer, decrypt_file, encrypt_file, encrypted_size,
+};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::SodiumError;
 use ensydo_kernel::sodium::secretstream::{self, ABYTES, TAG_FINAL, TAG_MESSAGE, TAG_PUSH};
@@ -151,4 +153,156 @@ fn edges_the_fixtures_dont_reach() {
     assert_eq!(encrypted_size(0.0), 41.0);
     assert_eq!(encrypted_size(65_536.0), 24.0 + 65_536.0 + 17.0);
     assert_eq!(encrypted_size(65_537.0), 24.0 + 65_537.0 + 34.0);
+}
+
+/// A random stream that repeats, to draw the same key and header twice.
+struct Stream(u8);
+impl Random for Stream {
+    fn fill(&mut self, dest: &mut [u8]) {
+        for b in dest {
+            self.0 = self.0.wrapping_mul(167).wrapping_add(13);
+            *b = self.0;
+        }
+    }
+}
+
+/// `data` sealed by a [`FileSealer`], fed in pieces of the given (uneven) sizes, held back the
+/// way a shell does: whole chunks first, the tail with `last`.
+fn sealed_in_pieces(data: &[u8], pieces: &[usize]) -> (String, Vec<u8>) {
+    let (mut sealer, key, header) = FileSealer::new(&mut Stream(1)).unwrap();
+    let mut out = header;
+    let mut held: Vec<u8> = Vec::new();
+    let mut rest = data;
+    for n in pieces.iter().cycle() {
+        let (piece, tail) = rest.split_at((*n).min(rest.len()));
+        rest = tail;
+        held.extend_from_slice(piece);
+        if rest.is_empty() {
+            break;
+        }
+        let whole = held.len() / FILE_CHUNK * FILE_CHUNK;
+        // Keep the last chunk until the end is known.
+        let take = if whole == held.len() {
+            whole.saturating_sub(FILE_CHUNK)
+        } else {
+            whole
+        };
+        let head: Vec<u8> = held.drain(..take).collect();
+        out.extend(sealer.push(&head, false).unwrap());
+    }
+    out.extend(sealer.push(&held, true).unwrap());
+    (key.to_string(), out)
+}
+
+const SIZES: [usize; 8] = [
+    0,
+    1,
+    65_535,
+    65_536,
+    65_537,
+    3 * 65_536,
+    1 << 20,
+    (1 << 20) + 5,
+];
+
+#[test]
+fn a_sealer_makes_what_encrypt_file_makes() {
+    for size in SIZES {
+        let plain = bytes(size, 3);
+        let whole = encrypt_file(&plain, &mut Stream(1)).unwrap();
+        for pieces in [
+            vec![size.max(1)],
+            vec![1000, 70_000, 5],
+            vec![65_536],
+            vec![100_000, 3],
+        ] {
+            let (key, data) = sealed_in_pieces(&plain, &pieces);
+            assert_eq!(key, whole.key, "size {size}");
+            assert!(data == whole.data, "size {size} pieces {pieces:?}");
+        }
+        assert_eq!(decrypt_file(&whole.data, &whole.key).unwrap(), plain);
+    }
+}
+
+#[test]
+fn an_opener_opens_what_encrypt_file_made_in_uneven_runs_of_chunks() {
+    for size in SIZES {
+        let plain = bytes(size, 9);
+        let made = encrypt_file(&plain, &mut Stream(5)).unwrap();
+        let (header, body) = made.data.split_at(24);
+        for run in [1, 2, 16] {
+            let mut opener = FileOpener::new(&made.key, header).unwrap();
+            let mut out = Vec::new();
+            for part in body.chunks(run * (FILE_CHUNK + 17)) {
+                out.extend(opener.pull(part).unwrap());
+            }
+            opener.finish().unwrap();
+            assert!(out == plain, "size {size} run {run}");
+        }
+    }
+}
+
+#[test]
+fn an_opener_refuses_what_decrypt_file_refuses() {
+    let plain = bytes(3 * FILE_CHUNK + 10, 1);
+    let made = encrypt_file(&plain, &mut Stream(2)).unwrap();
+    let (header, body) = made.data.split_at(24);
+    let open = |body: &[u8], key: &str| -> Result<Vec<u8>, FileError> {
+        let mut opener = FileOpener::new(key, header)?;
+        let out = opener.pull(body)?;
+        opener.finish()?;
+        Ok(out)
+    };
+    assert_eq!(open(body, &made.key).unwrap(), plain);
+    // Cut off after a whole chunk, and after part of one.
+    assert_eq!(
+        open(&body[..FILE_CHUNK + 17], &made.key),
+        Err(FileError::Incomplete)
+    );
+    assert_eq!(
+        open(&body[..FILE_CHUNK + 40], &made.key),
+        Err(FileError::Undecryptable)
+    );
+    assert_eq!(
+        open(&body[..FILE_CHUNK + 17 + 5], &made.key),
+        Err(FileError::TooShort)
+    );
+    // Data after the end.
+    let mut more = body.to_vec();
+    more.extend([0xaa; 40]);
+    let mut opener = FileOpener::new(&made.key, header).unwrap();
+    opener.pull(body).unwrap();
+    assert_eq!(
+        opener.pull(&more[body.len()..]),
+        Err(FileError::DataAfterEnd)
+    );
+    // A flipped byte, in the first and the last chunk.
+    for at in [10, body.len() - 3] {
+        let mut flipped = body.to_vec();
+        flipped[at] ^= 1;
+        assert_eq!(open(&flipped, &made.key), Err(FileError::Undecryptable));
+    }
+    // Another key, a key that isn't one, a header of the wrong length.
+    let other = encrypt_file(&[], &mut Stream(9)).unwrap().key;
+    assert_eq!(open(body, &other), Err(FileError::Undecryptable));
+    assert!(matches!(
+        FileOpener::new("not base64!", header),
+        Err(FileError::Base64(_))
+    ));
+    assert_eq!(
+        FileOpener::new(&made.key, &header[..23]).err(),
+        Some(FileError::KeyLength)
+    );
+}
+
+#[test]
+fn a_sealer_refuses_a_misuse() {
+    let (mut sealer, _, _) = FileSealer::new(&mut Stream(1)).unwrap();
+    // A part that isn't whole chunks must be the last.
+    assert!(sealer.push(&[1, 2, 3], false).is_err());
+    assert!(sealer.push(&[], false).unwrap().is_empty());
+    assert_eq!(sealer.push(&[], true).unwrap().len(), 17);
+    // Nothing after the final chunk.
+    assert!(sealer.push(&[], true).is_err());
+    assert!(sealer.push(&[1], false).is_err());
 }

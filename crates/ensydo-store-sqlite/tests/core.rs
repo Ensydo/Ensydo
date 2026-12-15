@@ -95,7 +95,9 @@ impl Shell {
 
     /// The server: an empty pull, every push accepted.
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, body, .. } = op;
+        let ServerOp::Fetch { path, body, .. } = op else {
+            panic!("no file uploads here: {op:?}")
+        };
         let body = match path.as_str() {
             "/sync/pull" => encode_wire(&PullResponse {
                 spaces: vec![

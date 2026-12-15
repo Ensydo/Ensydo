@@ -315,7 +315,10 @@ impl World {
             path,
             headers,
             body,
-        } = op;
+        } = op
+        else {
+            panic!("no file uploads here: {op:?}")
+        };
         assert_eq!(*method, Method::Post);
         assert_eq!(
             headers,

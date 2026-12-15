@@ -8,8 +8,9 @@
 //! time comes with each event and answer, the randomness from the core's [`Secrets`]), so a
 //! trace replays exactly.
 //!
-//! Open, sync (pull, receive, push) and write. Not here yet: file storage, `rejoinMoved`
-//! (`repo/moved.ts`), unlocking later than at open.
+//! Open, sync (pull, receive, push) and write, with file storage ([`host::HostFiles`]; the flows
+//! that use it are [`crate::features::files`]). Not here yet: `rejoinMoved` (`repo/moved.ts`),
+//! unlocking later than at open.
 
 pub mod host;
 pub mod random;
@@ -295,7 +296,7 @@ impl Host {
             via: None,
         };
         let storage = HostStorage(Rc::clone(&bridge));
-        let transport = HostTransport(Rc::clone(&bridge));
+        let transport = HostTransport::new(Rc::clone(&bridge));
         self.exec.spawn(Box::pin(async move {
             let created = SyncEngine::create(storage, transport, shell, opts).await;
             let error = match created {

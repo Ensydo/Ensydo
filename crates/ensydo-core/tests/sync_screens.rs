@@ -313,7 +313,9 @@ impl Shell {
 
     /// The server: one pull brings `incoming`; nothing is dirty, so nothing is pushed.
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, .. } = op;
+        let ServerOp::Fetch { path, .. } = op else {
+            panic!("not a fetch: {op:?}")
+        };
         assert_eq!(path, "/sync/pull");
         let records = std::mem::take(&mut self.incoming);
         let seq = u64::try_from(records.len()).unwrap();
