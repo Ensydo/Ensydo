@@ -12,6 +12,11 @@ The app migrates its database when it starts. Migrations only go forward: take a
 upgrade ([Backups](/docs/self-hosting/backups/)). Apps load the new web app on their next start; the Android
 app updates itself.
 
+**The server in Rust:** from this release the image runs the server written in Rust, on the same
+database and settings. Building it compiles Rust, which takes much more memory and time than
+before: on a small server, build on another machine. Its commands are `/ensydo-server <command>` instead of
+`node dist/cli.js <command>` (e.g. `docker compose -f compose.example.yaml exec app /ensydo-server invite you@example.com`).
+
 Read the [changelog](/docs/changelog/) before you upgrade: until
 1.0, a release marked **BREAKING** may need the apps updated on every device.
 
