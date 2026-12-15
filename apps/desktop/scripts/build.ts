@@ -31,27 +31,23 @@ const server = (process.env.ENSYDO_DEFAULT_SERVER ?? 'https://app.ensydo.com').r
 
 const shimWasm = join(root, '../../crates/target/shim-pkg/ensydo_wasm_bg.wasm');
 // The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as the server's image has it.
-// ENSYDO_CORE=ts only for the offline Flatpak from source (flatpak/com.ensydo.app.source.yml),
-// which has no Rust toolchain yet: no release ships it.
-const tsCore = process.env.ENSYDO_CORE === 'ts';
 
 if (!process.argv.includes('--no-web')) {
-  if (!tsCore && !existsSync(shimWasm))
+  if (!existsSync(shimWasm))
     throw new Error('No Rust kernel to build on: run crates/ensydo-wasm/shim/build.sh --app first');
-  const { ENSYDO_CORE: _, ...rest } = process.env;
   execSync('pnpm build', {
     cwd: web,
     stdio: 'inherit',
     env: {
-      ...rest,
+      ...process.env,
       VITE_DEFAULT_SERVER: server,
       WEB_OUT: webOut,
-      ...(tsCore ? {} : { ENSYDO_CORE: 'rust' }),
+      ENSYDO_CORE: 'rust',
     },
   });
 }
 if (!existsSync(join(webOut, 'index.html'))) throw new Error(`No web build in ${webOut}`);
-const notRust = tsCore ? null : kernelProblem(webOut);
+const notRust = kernelProblem(webOut);
 if (notRust) throw new Error(notRust);
 
 rmSync(dist, { recursive: true, force: true });

@@ -41,7 +41,7 @@ checksum:
 
 - **The code:** `git archive` of the committed HEAD (`src.tar`, top folder `ensydo/`; a dirty
   worktree's changes are not in it).
-- **The npm packages:** `generate-sources.sh` turns `pnpm-lock.yaml` into `node-sources.json` with
+- **The npm packages:** `generate-sources.sh node` turns `pnpm-lock.yaml` into `node-sources.json` with
   `flatpak-node-generator pnpm … --pnpm-store-version v11 --no-playwright-browsers`
   (flatpak-builder-tools at a pinned commit, in a Python container, ~3 min; 1,750 packages, the whole
   lockfile). Its sources fill a pnpm store in `flatpak-node/pnpm-store`, append `storeDir:` to
@@ -49,12 +49,31 @@ checksum:
   zip (`flatpak-node/cache/electron/`) and esbuild's binary for each arch.
 - **pnpm:** `@pnpm/exe.linux-x64` / `-arm64`, the version of `packageManager`, from the registry.
 - **Node:** the SDK extension `org.freedesktop.Sdk.Extension.node24`.
+- **The Rust kernel's WASM** (every client ships it; the desktop build has no opt-out, and the
+  build runs `crates/ensydo-wasm/shim/build.sh --app` before it), from three more pieces, each a
+  module or sources file:
+  - `cargo-sources.json`: every crate of `crates/Cargo.lock` by checksum (363), from
+    `generate-sources.sh cargo` (flatpak-cargo-generator at the same pinned flatpak-builder-tools
+    commit). It fills `cargo/vendor` and a `CARGO_HOME/config` that redirects crates-io to it; the
+    `ensydo` module sets `CARGO_HOME` to it and `CARGO_NET_OFFLINE`.
+  - **Module `rust`:** rustc, cargo and the wasm32-unknown-unknown std at the version
+    `crates/rust-toolchain.toml` pins, from static.rust-lang.org by the checksums it publishes
+    (`build.sh` looks them up like pnpm's), installed in `/app/rust` and dropped again (`cleanup`).
+    **Not the SDK extension `rust-stable`:** its 25.08 branch ships Rust 1.98.1 while
+    `crates/Cargo.toml` says `rust-version = "1.100"` (cargo refuses), and it has no wasm32 std at
+    all (only the host's and, on arm, a compat target's). A rustup-less build ignores
+    `rust-toolchain.toml`, so the module pins the same version by hand.
+  - **Module `wasm-bindgen-cli`:** the version `crates/Cargo.lock` pins for `wasm-bindgen` (`shim/build.sh`
+    refuses another), built from its `.crate` and the crates of the `Cargo.lock` that ships in it
+    (253), both in `wasm-bindgen-cli-sources.json` (`generate-sources.sh wasm-bindgen-cli`, which
+    checks the download against the crates.io index). `cargo install --offline --locked` puts it in
+    `/app/wasm-bindgen-cli/bin`, on the `ensydo` module's PATH, and drops it again.
 
 The sources are generated on every build (cached in `out/` by the lockfile's hash), not committed:
 nothing can go stale, so no check that they match the lockfile. The build then runs
 `pnpm install --offline --frozen-lockfile --trust-lockfile --ignore-scripts` (`--trust-lockfile`:
 no registry metadata offline, which `minimumReleaseAge` would ask for; no install script is
-needed), `pnpm --filter @ensydo/desktop build` (with `VERSION` = the bundle's version, as there's no git: Settings → About shows `0.672.0`, or `0.671.1-main.<sha>` in the nightly, where the release's own build shows the commit) and installs
+needed), `crates/ensydo-wasm/shim/build.sh --app` (offline, on the vendored crates), `pnpm --filter @ensydo/desktop build` (with `VERSION` = the bundle's version, as there's no git: Settings → About shows `0.672.0`, or `0.671.1-main.<sha>` in the nightly, where the release's own build shows the commit) and installs
 like `com.ensydo.app.yml`. `build.sh` downloads everything first, then runs flatpak-builder with
 `--disable-download` under `unshare --net`, so a build that still reached for the network fails.
 The permissions are `com.ensydo.app.yml`'s; `build.sh` stops when the two lists differ.
@@ -86,18 +105,23 @@ in prose:
 
 - **The file:** `com.ensydo.app.yml` in the Flathub repo, the same top part as ours (ID, runtime
   and SDK 25.08 or newer, `org.electronjs.Electron2.BaseApp` of the same version, the node24 SDK
-  extension, `command: ensydo-desktop`, the same finish-args) and one module.
-- **The module's sources:** a `git` source of the public repo with `tag` and `commit` (instead of
+  extension, `command: ensydo-desktop`, the same finish-args) and the modules `rust`,
+  `wasm-bindgen-cli` and `ensydo`. Flathub's own way to Rust is the SDK extension `rust-stable`;
+  on 25.08 it can't build the kernel (see "From source": Rust 1.98.1 against `rust-version` 1.100,
+  and no wasm32 std), so the `rust` module's checksummed toolchain stands in for it, which the reviewers may object
+  to. The maintainer decides.
+- **The `ensydo` module's sources:** a `git` source of the public repo with `tag` and `commit` (instead of
   our `src.tar`); the two `@pnpm/exe.linux-*` archives (arch-specific, sha512 from the registry's
-  `dist.integrity`, converted to hex); the generated `node-sources.json`, committed next to the
-  manifest (regenerate it per update: `apps/desktop/flatpak/generate-sources.sh
-<the tag's pnpm-lock.yaml>`).
+  `dist.integrity`, converted to hex); the generated `node-sources.json`, `cargo-sources.json` and
+  `wasm-bindgen-cli-sources.json`, committed next to the manifest (regenerate them per update:
+  `apps/desktop/flatpak/generate-sources.sh node|cargo|wasm-bindgen-cli <the tag's lockfile>`).
 - **The module's commands:** the same steps as `com.ensydo.app.source.yml`: merge the generated
-  `pnpm-workspace.yaml` into the checkout's, the offline install, the desktop build with `VERSION`
+  `pnpm-workspace.yaml` into the checkout's, the offline install, `shim/build.sh --app`, the
+  desktop build with `VERSION`
   set to the release, unpack Electron's zip into `/app/lib/ensydo`, the app into its
   `resources/app`, and install the launcher, desktop file, metainfo and icon from the checkout.
-- **Per update:** bump `tag`/`commit`, regenerate `node-sources.json`, check the pnpm version
-  against `packageManager`, run `flatpak-builder-lint` (or `lint.sh` here on our build).
+- **Per update:** bump `tag`/`commit`, regenerate the three sources files, check the pnpm
+  version against `packageManager` and Rust's against `rust-toolchain.toml` (with their checksums), run `flatpak-builder-lint` (or `lint.sh` here on our build).
 
 **Metainfo** (`com.ensydo.app.metainfo.xml`, upstream, ours): developer, homepage, branding,
 OARS rating and a release are in. Before submitting: screenshots (`pnpm screenshots`, hosted at a

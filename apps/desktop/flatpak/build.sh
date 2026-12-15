@@ -32,19 +32,38 @@ if [ -n "$from_source" ]; then
     { echo "finish-args of com.ensydo.app.yml and com.ensydo.app.source.yml differ" >&2; exit 1; }
   # A top folder: an archive source strips one (strip-components: 1).
   git -C "$repo" archive --format=tar --prefix=ensydo/ -o "$stage/flatpak/src.tar" HEAD
-  # The npm sources of HEAD's lockfile (the code is HEAD's), by its and the generator's checksum:
-  # the generator takes ~3 min.
-  key=$( { git -C "$repo" show HEAD:pnpm-lock.yaml; cat "$here/generate-sources.sh"; } | sha256sum | cut -c1-16)
-  sources=$out/node-sources-$key.json
-  if [ ! -s "$sources" ]; then
-    mkdir -p "$out"
-    lock=$stage/pnpm-lock.yaml
-    git -C "$repo" show HEAD:pnpm-lock.yaml > "$lock"
-    "$here/generate-sources.sh" "$lock" > "$sources.tmp"
-    rm -f "$out"/node-sources-*.json
-    mv "$sources.tmp" "$sources"
-  fi
-  cp "$sources" "$stage/flatpak/node-sources.json"
+  # The sources of HEAD's lockfiles (the code is HEAD's), by their and the generator's checksum:
+  # the node generator takes ~3 min.
+  generated() { # <mode> <file in HEAD> <name staged next to the manifest>
+    local key sources lock
+    key=$( { git -C "$repo" show "HEAD:$2"; cat "$here/generate-sources.sh"; } | sha256sum | cut -c1-16)
+    sources=$out/$1-sources-$key.json
+    if [ ! -s "$sources" ]; then
+      mkdir -p "$out"
+      lock=$stage/$(basename "$2")
+      git -C "$repo" show "HEAD:$2" > "$lock"
+      "$here/generate-sources.sh" "$1" "$lock" > "$sources.tmp"
+      rm -f "$out/$1"-sources-*.json
+      mv "$sources.tmp" "$sources"
+    fi
+    cp "$sources" "$stage/flatpak/$3"
+  }
+  generated node pnpm-lock.yaml node-sources.json
+  generated cargo crates/Cargo.lock cargo-sources.json
+  generated wasm-bindgen-cli crates/Cargo.lock wasm-bindgen-cli-sources.json
+  # Rust, the version crates/rust-toolchain.toml pins, by the checksums static.rust-lang.org
+  # publishes: rustc and cargo for each arch, and the wasm32 std.
+  rust=$(git -C "$repo" show HEAD:crates/rust-toolchain.toml | sed -n 's/^channel = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p')
+  [ -n "$rust" ] || { echo "crates/rust-toolchain.toml pins no x.y.z channel" >&2; exit 1; }
+  rust_sum() { # <dist file without .tar.xz>
+    local sum
+    sum=$(curl -fsSL --retry 3 "https://static.rust-lang.org/dist/$1.tar.xz.sha256" | cut -d' ' -f1)
+    [[ $sum =~ ^[0-9a-f]{64}$ ]] || { echo "no checksum for $1" >&2; exit 1; }
+    echo "$sum"
+  }
+  rust_x64=$(rust_sum "rust-$rust-x86_64-unknown-linux-gnu")
+  rust_arm64=$(rust_sum "rust-$rust-aarch64-unknown-linux-gnu")
+  rust_wasm=$(rust_sum "rust-std-$rust-wasm32-unknown-unknown")
   # pnpm, the version HEAD's packageManager pins, by the registry's checksum (hex, for flatpak-builder).
   pnpm=$(git -C "$repo" show HEAD:package.json | node -e "let s='';process.stdin.on('data',d=>s+=d)
     .on('end',()=>console.log(JSON.parse(s).packageManager.replace(/^pnpm@/, '')))")
@@ -59,10 +78,11 @@ if [ -n "$from_source" ]; then
   # Named after the app ID, as Flathub's linter wants it.
   manifest=com.ensydo.app.yml
   sed -e "s/@VERSION@/$version/" -e "s/@PNPM@/$pnpm/g" -e "s/@PNPM_X64@/$pnpm_x64/" \
-    -e "s/@PNPM_ARM64@/$pnpm_arm64/" "$here/com.ensydo.app.source.yml" > "$stage/flatpak/$manifest"
+    -e "s/@PNPM_ARM64@/$pnpm_arm64/" -e "s/@RUST@/$rust/g" -e "s/@RUST_X64@/$rust_x64/" \
+    -e "s/@RUST_ARM64@/$rust_arm64/" -e "s/@RUST_WASM@/$rust_wasm/" "$here/com.ensydo.app.source.yml" > "$stage/flatpak/$manifest"
   # The manifest with what it names next to it, for lint.sh.
   rm -rf "$out/source" && mkdir -p "$out/source"
-  cp "$stage/flatpak/"{"$manifest",node-sources.json,com.ensydo.app.metainfo.xml} "$out/source/"
+  cp "$stage/flatpak/"{"$manifest",node-sources.json,cargo-sources.json,wasm-bindgen-cli-sources.json,com.ensydo.app.metainfo.xml} "$out/source/"
 else
   [ -f "$desktop/dist/main.cjs" ] || { echo "no $desktop/dist: pnpm --filter @ensydo/desktop build" >&2; exit 1; }
   cp "$here"/com.ensydo.app.yml "$here"/ensydo-desktop.sh "$stage/flatpak/"

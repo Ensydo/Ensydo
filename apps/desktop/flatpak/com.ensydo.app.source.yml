@@ -1,8 +1,10 @@
 # The Flatpak built from source, offline, the way Flathub builds apps (task yD6GwhmF):
 # `build.sh --from-source` stages it with a `git archive` of the commit (src.tar), the npm packages
-# of pnpm-lock.yaml (node-sources.json, from generate-sources.sh) and pnpm itself, all by checksum,
-# so flatpak-builder needs no network. Everything else (ID, permissions, what goes where) is
-# com.ensydo.app.yml's: build.sh fails when the two manifests' finish-args differ. README.md,
+# of pnpm-lock.yaml (node-sources.json, from generate-sources.sh), the crates of crates/Cargo.lock
+# (cargo-sources.json), Rust's toolchain, wasm-bindgen-cli's source and its crates and pnpm itself,
+# all by checksum, so flatpak-builder needs no network. The web app is built on the Rust kernel's
+# WASM, like every client's (docs/decisions/2026-12-15-every-client-ships-the-rust-kernel.md).
+# Everything else (ID, permissions, what goes where) is com.ensydo.app.yml's: build.sh fails when the two manifests' finish-args differ. README.md,
 # "From source", says how it works and "Flathub" what a Flathub manifest needs from it.
 id: com.ensydo.app
 runtime: org.freedesktop.Platform
@@ -23,6 +25,52 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   - --filesystem=xdg-documents/Ensydo backups:create
 modules:
+  # Rust's toolchain for the kernel's WASM, the version crates/rust-toolchain.toml pins, from
+  # static.rust-lang.org by checksum: rustc, cargo and the host's std (the combined installer, without its other tools), and
+  # the wasm32-unknown-unknown std. Not the SDK extension rust-stable (README "From source": 25.08
+  # ships Rust 1.98, crates/Cargo.toml needs 1.100, and it has no wasm32 std). Only for the build:
+  # cleanup drops it from the app.
+  - name: rust
+    buildsystem: simple
+    cleanup: ['*']
+    build-options:
+      no-debuginfo: true
+      strip: false
+    build-commands:
+      - ./host/install.sh --prefix=/app/rust --disable-ldconfig --without=rust-docs,rust-docs-json-preview,clippy-preview,rustfmt-preview,rust-analyzer-preview,llvm-tools-preview,llvm-bitcode-linker-preview,rust-analysis-x86_64-unknown-linux-gnu,rust-analysis-aarch64-unknown-linux-gnu
+      - ./wasm/install.sh --prefix=/app/rust --disable-ldconfig
+    sources:
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-@RUST@-x86_64-unknown-linux-gnu.tar.xz
+        sha256: '@RUST_X64@'
+        dest: host
+        only-arches: [x86_64]
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-@RUST@-aarch64-unknown-linux-gnu.tar.xz
+        sha256: '@RUST_ARM64@'
+        dest: host
+        only-arches: [aarch64]
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-std-@RUST@-wasm32-unknown-unknown.tar.xz
+        sha256: '@RUST_WASM@'
+        dest: wasm
+  # wasm-bindgen-cli at the version crates/Cargo.lock pins for wasm-bindgen (the shim's build
+  # insists on it), built from its crate and its own vendored crates (wasm-bindgen-cli-sources.json:
+  # the .crate first, then cargo/vendor and cargo/config).
+  - name: wasm-bindgen-cli
+    buildsystem: simple
+    cleanup: ['*']
+    build-options:
+      no-debuginfo: true
+      strip: false
+      append-path: /app/rust/bin
+      env:
+        CARGO_HOME: /run/build/wasm-bindgen-cli/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo install --offline --locked --path . --bin wasm-bindgen --root /app/wasm-bindgen-cli
+    sources:
+      - wasm-bindgen-cli-sources.json
   - name: ensydo
     buildsystem: simple
     subdir: main
@@ -30,17 +78,17 @@ modules:
       # Electron's own build: nothing to strip, no debug info to split off.
       no-debuginfo: true
       strip: false
-      append-path: /usr/lib/sdk/node24/bin:/run/build/ensydo/pnpm
+      append-path: /usr/lib/sdk/node24/bin:/run/build/ensydo/pnpm:/app/rust/bin:/app/wasm-bindgen-cli/bin
       env:
         # The version the app shows (apps/web/vite.config.ts; no git in here).
         VERSION: '@VERSION@'
         XDG_CACHE_HOME: /run/build/ensydo/flatpak-node/cache
         # No telemetry or update checks from the build tools.
         CI: 'true'
-        # The web app on the TS core: no Rust toolchain or vendored crates in here yet, which the
-        # Rust kernel's WASM needs (crates/ensydo-wasm/shim/build.sh). The releases' Flatpak
-        # (com.ensydo.app.yml) packs the build on the Rust kernel; a Flathub build needs both.
-        ENSYDO_CORE: ts
+        # The crates by checksum (cargo-sources.json: cargo/vendor and this CARGO_HOME's config,
+        # which redirects crates-io to it): nothing is fetched.
+        CARGO_HOME: /run/build/ensydo/cargo
+        CARGO_NET_OFFLINE: 'true'
     sources:
       - type: archive
         path: src.tar
@@ -59,6 +107,8 @@ modules:
       # Every package of pnpm-lock.yaml and Electron's zip (flatpak-node-generator): fills a pnpm
       # store in flatpak-node/pnpm-store and names it in ../pnpm-workspace.yaml.
       - node-sources.json
+      # Every crate of crates/Cargo.lock (flatpak-cargo-generator), vendored in cargo/vendor.
+      - cargo-sources.json
       - type: file
         path: com.ensydo.app.metainfo.xml
     build-commands:
@@ -68,6 +118,9 @@ modules:
       # --ignore-scripts: none is needed (esbuild runs from its @esbuild/linux-* package,
       # Electron comes from the zip below).
       - pnpm install --offline --frozen-lockfile --trust-lockfile --ignore-scripts
+      # The Rust kernel's WASM the web app runs on (crates/AGENTS.md, "The WASM shim"); the desktop
+      # build refuses to go on without it.
+      - crates/ensydo-wasm/shim/build.sh --app
       - pnpm --filter @ensydo/desktop build
       - mkdir -p /app/lib/ensydo
       # Electron's zip for this arch (the generator's sources have one per arch).
