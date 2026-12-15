@@ -17,8 +17,9 @@ pub mod screens;
 pub mod trace;
 
 pub use boundary::{
-    Answer, CachedCalendar, ComputeOp, Computed, CoreError, Effect, KeyPair, PutRow, Request,
-    RequestId, RevOf, SecretKey, ServerOp, StorageOp, SyncOp, View, ViewError, ViewItem,
+    Answer, Bytes, CachedCalendar, ComputeOp, Computed, CoreError, Effect, KeyPair, PutRow,
+    Request, RequestId, RevOf, SecretKey, ServerOp, StorageOp, SyncOp, TransferOp, View, ViewError,
+    ViewItem,
 };
 pub use compute::compute;
 pub use core::{Core, Event, Model, OpenList, Waiting};

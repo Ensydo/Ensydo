@@ -62,36 +62,155 @@ pub struct EncryptedFile {
     pub data: Vec<u8>,
 }
 
+/// `encryptFile`, one chunk run at a time: the new key (base64) and the header, then
+/// [`FileSealer::push`] seals the plaintext as it comes, in whole 64 KiB chunks, so a shell can
+/// stream a file of any size through a bounded buffer. What [`encrypt_file`] makes is what
+/// `push`ing the pieces makes, byte for byte.
+pub struct FileSealer {
+    state: secretstream::State,
+    finished: bool,
+}
+
+impl std::fmt::Debug for FileSealer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FileSealer(..)")
+    }
+}
+
+impl FileSealer {
+    /// `encryptFile`'s start: draws the key, then the header (TS's `randomBytes`, then
+    /// libsodium's own draw in `init_push`), and returns the sealer, the key (base64, for the
+    /// attachment's entry) and the header (the first 24 bytes of the file).
+    ///
+    /// # Errors
+    /// None in practice: the key it draws has the length `init_push` wants.
+    pub fn new(
+        random: &mut impl Random,
+    ) -> Result<(Self, Zeroizing<String>, Vec<u8>), SodiumError> {
+        let key = Zeroizing::new(random.array::<KEY_BYTES>());
+        let (state, header) = secretstream::init_push(&*key, random)?;
+        let sealer = Self {
+            state,
+            finished: false,
+        };
+        Ok((sealer, Zeroizing::new(to_base64(&*key)), header.to_vec()))
+    }
+
+    /// `encryptFile`'s loop over `data.chunks(FILE_CHUNK)`, for a part of the file: seals `plain`
+    /// as a whole number of [`FILE_CHUNK`] chunks, each [`ABYTES`] longer sealed. Every chunk is
+    /// full but the last of a `last` push, which is tagged final (an empty `plain` with `last` is
+    /// the empty file's one empty final chunk). Without `last`, `plain` must be a whole number of
+    /// chunks (possibly none).
+    ///
+    /// # Errors
+    /// [`SodiumError::InvalidUsage`] for a part that isn't whole chunks without `last`, or any
+    /// push after the final one.
+    pub fn push(&mut self, plain: &[u8], last: bool) -> Result<Vec<u8>, SodiumError> {
+        if self.finished || (!last && !plain.len().is_multiple_of(FILE_CHUNK)) {
+            return Err(SodiumError::InvalidUsage);
+        }
+        let chunks = plain.len().div_ceil(FILE_CHUNK).max(usize::from(last));
+        let mut out = Vec::with_capacity(plain.len() + chunks * ABYTES);
+        let mut pieces = plain.chunks(FILE_CHUNK).peekable();
+        if last && pieces.peek().is_none() {
+            out.extend_from_slice(&self.state.push(&[], None, TAG_FINAL));
+        }
+        while let Some(chunk) = pieces.next() {
+            let tag = if last && pieces.peek().is_none() {
+                TAG_FINAL
+            } else {
+                TAG_MESSAGE
+            };
+            out.extend_from_slice(&self.state.push(chunk, None, tag));
+        }
+        self.finished = last;
+        Ok(out)
+    }
+}
+
 /// `encryptFile`: encrypts a file with a new key. `random` draws the key, then the header (TS's
-/// `randomBytes`, then libsodium's own draw in `init_push`).
+/// `randomBytes`, then libsodium's own draw in `init_push`). A [`FileSealer`] that gets the
+/// whole file.
 ///
 /// # Errors
 /// None in practice: the key it draws has the length `init_push` wants.
 pub fn encrypt_file(data: &[u8], random: &mut impl Random) -> Result<EncryptedFile, SodiumError> {
-    let key = Zeroizing::new(random.array::<KEY_BYTES>());
-    let (mut state, header) = secretstream::init_push(&*key, random)?;
+    let (mut sealer, key, header) = FileSealer::new(random)?;
     let chunks = data.len().div_ceil(FILE_CHUNK).max(1);
     let mut out = Vec::with_capacity(HEADER_BYTES + data.len() + chunks * ABYTES);
     out.extend_from_slice(&header);
-    let mut pieces = data.chunks(FILE_CHUNK).peekable();
-    if pieces.peek().is_none() {
-        out.extend_from_slice(&state.push(&[], None, TAG_FINAL));
-    }
-    while let Some(chunk) = pieces.next() {
-        let tag = if pieces.peek().is_none() {
-            TAG_FINAL
-        } else {
-            TAG_MESSAGE
-        };
-        out.extend_from_slice(&state.push(chunk, None, tag));
-    }
+    out.extend_from_slice(&sealer.push(data, true)?);
     Ok(EncryptedFile {
-        key: to_base64(&*key),
+        key: (*key).clone(),
         data: out,
     })
 }
 
-/// `decryptFile`: what [`encrypt_file`] made, decrypted.
+/// `decryptFile`, one run of chunks at a time: opens what [`FileSealer`] or [`encrypt_file`]
+/// made, from the header on, as the shell hands it over in pieces of whole sealed chunks.
+pub struct FileOpener {
+    state: secretstream::State,
+    last: bool,
+}
+
+impl std::fmt::Debug for FileOpener {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FileOpener(..)")
+    }
+}
+
+impl FileOpener {
+    /// `decryptFile`'s start: the key (base64) and the file's first [`HEADER_BYTES`] bytes.
+    ///
+    /// # Errors
+    /// [`FileError::Base64`] for a key that isn't base64, [`FileError::KeyLength`] for one that
+    /// isn't 32 bytes or a header that isn't 24 (libsodium.js's `invalid key length`).
+    pub fn new(key: &str, header: &[u8]) -> Result<Self, FileError> {
+        let key = Zeroizing::new(from_base64(key)?);
+        let state = secretstream::init_pull(header, &key).map_err(|_| FileError::KeyLength)?;
+        Ok(Self { state, last: false })
+    }
+
+    /// `decryptFile`'s loop over `body.chunks(FILE_CHUNK + ABYTES)`, for a part of the file:
+    /// opens a whole number of sealed chunks (all [`FILE_CHUNK`] + [`ABYTES`] long but the last
+    /// of the file, which may be shorter) and returns their plaintext. Remembers whether the
+    /// final one came.
+    ///
+    /// # Errors
+    /// [`FileError::DataAfterEnd`] for a chunk after the final one, [`FileError::TooShort`] for
+    /// one shorter than a tag, [`FileError::Undecryptable`] for one that was changed or opens
+    /// under another key.
+    pub fn pull(&mut self, sealed: &[u8]) -> Result<Vec<u8>, FileError> {
+        let mut out = Vec::with_capacity(sealed.len());
+        for chunk in sealed.chunks(FILE_CHUNK + ABYTES) {
+            if self.last {
+                return Err(FileError::DataAfterEnd);
+            }
+            let (message, tag) = self.state.pull(chunk, None).map_err(|err| match err {
+                SodiumError::TooShort => FileError::TooShort,
+                _ => FileError::Undecryptable,
+            })?;
+            out.extend_from_slice(&message);
+            self.last = tag == TAG_FINAL;
+        }
+        Ok(out)
+    }
+
+    /// `decryptFile`'s last check: the file ended with its final chunk.
+    ///
+    /// # Errors
+    /// [`FileError::Incomplete`] when no chunk was tagged final (the file is cut short).
+    pub fn finish(&self) -> Result<(), FileError> {
+        if self.last {
+            Ok(())
+        } else {
+            Err(FileError::Incomplete)
+        }
+    }
+}
+
+/// `decryptFile`: what [`encrypt_file`] made, decrypted. A [`FileOpener`] that gets the whole
+/// file, chunk by chunk.
 ///
 /// # Errors
 /// A [`FileError`] when it was changed, cut short or the key is wrong, as `decryptFile` throws.
@@ -100,30 +219,19 @@ pub fn decrypt_file(data: &[u8], key: &str) -> Result<Vec<u8>, FileError> {
         return Err(FileError::NotEncrypted);
     }
     let (header, body) = data.split_at(HEADER_BYTES);
-    let key = Zeroizing::new(from_base64(key)?);
-    let mut state = secretstream::init_pull(header, &key).map_err(|_| FileError::KeyLength)?;
+    let mut opener = FileOpener::new(key, header)?;
     // What decryptFile sets aside: right for every chunk but a last one shorter than a tag.
     let room = body
         .len()
         .saturating_sub(ABYTES * body.len().div_ceil(FILE_CHUNK + ABYTES));
     let mut out = Vec::with_capacity(room);
-    let mut last = false;
     for chunk in body.chunks(FILE_CHUNK + ABYTES) {
-        if last {
-            return Err(FileError::DataAfterEnd);
-        }
-        let (message, tag) = state.pull(chunk, None).map_err(|err| match err {
-            SodiumError::TooShort => FileError::TooShort,
-            _ => FileError::Undecryptable,
-        })?;
+        let message = opener.pull(chunk)?;
         if out.len() + message.len() > room {
             return Err(FileError::OutOfBounds);
         }
         out.extend_from_slice(&message);
-        last = tag == TAG_FINAL;
     }
-    if !last {
-        return Err(FileError::Incomplete);
-    }
+    opener.finish()?;
     Ok(out)
 }

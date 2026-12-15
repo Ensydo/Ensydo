@@ -53,6 +53,11 @@ pub enum Effect {
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`]).
     Sharing(crate::features::sharing::SharingOp),
+    /// A files flow's notification ([`crate::features::files`]).
+    Files(crate::features::files::FilesOp),
+    /// Move file bytes between the shell's storage, the network and the core, a piece at a time
+    /// ([`TransferOp`]); answered with the [`Answer`] its op names.
+    Transfer(TransferOp),
     /// The view changed: read [`crate::Core::view`]. A notification, at most one per call and
     /// always the last request.
     Render,
@@ -231,7 +236,8 @@ pub struct RevOf {
 }
 
 /// The server calls of `packages/core/src/sync/transport.ts`, as HTTP requests the core builds
-/// (`fetchTransport`'s, from `ensydo_kernel::sync::transport`): the shell only sends them.
+/// (`fetchTransport`'s, from `ensydo_kernel::sync::transport`): the shell only sends them. And
+/// [`ServerOp::Wait`], the core's only use of a timer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ServerOp {
@@ -250,6 +256,146 @@ pub enum ServerOp {
         #[serde(with = "ensydo_types::parts::bytes")]
         body: Vec<u8>,
     },
+    /// Waits `ms` milliseconds, then answers [`Answer::Done`]: the pause between the tries of a
+    /// file upload (`setTimeout` in `fetchTransport`). The core has no clock or timer of its own.
+    /// A shell may answer earlier when it knows the connection is back (the upload then tries
+    /// at once); it answers with the time ([`crate::Core::resolve_at`]), as for any request of
+    /// the engine's, since the upload's next failure counts from it. A shell that can't wait
+    /// answers [`Answer::Done`] at once: the upload's tries then follow each other without a
+    /// pause, which is wrong against a server that is overloaded, not broken.
+    Wait {
+        /// How long, in ms.
+        ms: u64,
+    },
+}
+
+/// Bytes of a file piece on the boundary: the JSON carries a marker into the call's byte buffer
+/// ([`ensydo_types::parts`]), and `Debug` shows only the length, never the content.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct Bytes(pub Vec<u8>);
+
+impl std::fmt::Debug for Bytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Bytes({} bytes)", self.0.len())
+    }
+}
+
+impl Serialize for Bytes {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        ensydo_types::parts::bytes::serialize(&self.0, s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        ensydo_types::parts::bytes::deserialize(d).map(Self)
+    }
+}
+
+/// The file transfers of the files flows (`crates/docs/core-pattern.md`, "Attachments"). The
+/// core has no file system, network or threads, so the shell does all the I/O of a file as a
+/// stream and the core holds one bounded piece at a time (at most 1 MiB plus tags). The shell
+/// runs each op off the main thread and off the core's thread, and answers when it's done.
+///
+/// `file` is an opaque name in one namespace the shell maps to its storage: a source it handed
+/// in with an event (a picked document's handle), or a temporary the core names from the
+/// event's `transfer`, always `"<transfer>.sealed"` or `"<transfer>.plain"`. Bytes that were
+/// pushed or pulled by the network are the shell's to count: a progress bar of the network
+/// transfer itself is the shell's, the core reports plaintext progress only
+/// ([`crate::features::files::FilesOp::Progress`]). Its `Debug` hides [`TransferOp::Read`]'s
+/// `file`, which may be the handle of a document the user picked.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TransferOp {
+    /// Reads up to `len` bytes of `file` from `offset`. Answer: [`Answer::Chunk`]. The shell may
+    /// return fewer bytes than `len` (a stream's short reads); only 0 bytes means the end of
+    /// the file. The core buffers partial data until it has whole chunks.
+    Read {
+        /// The file.
+        file: String,
+        /// Where to start.
+        offset: u64,
+        /// The most to read.
+        len: u32,
+    },
+    /// Appends `bytes` to `file`, creating it on the first append. Answer: [`Answer::Done`].
+    Append {
+        /// The file.
+        file: String,
+        /// The bytes.
+        bytes: Bytes,
+    },
+    /// Sends `file` as the request body, streamed with its content length, to the API `path`
+    /// (as [`ServerOp::Fetch`] would send a body in memory). Answer: [`Answer::Response`], or
+    /// [`Answer::Failed`] when there was no answer; the shell reports the network progress.
+    Upload {
+        /// The file.
+        file: String,
+        /// The method.
+        method: Method,
+        /// The path under the API's base.
+        path: String,
+        /// The headers, `[name, value]`.
+        headers: Vec<(String, String)>,
+    },
+    /// Requests the API `path` and streams a 2xx answer's body into `file` (replacing it).
+    /// Answer: [`Answer::Response`]: for a 2xx the `body` is empty and the file holds the
+    /// bytes; otherwise `body` is the error body and nothing is written. [`Answer::Failed`]
+    /// when there was no answer (a partly written file is the core's to discard).
+    Download {
+        /// The path under the API's base.
+        path: String,
+        /// The headers, `[name, value]`.
+        headers: Vec<(String, String)>,
+        /// The file to write.
+        file: String,
+    },
+    /// Deletes `file`; an unknown one is fine. Answer: [`Answer::Done`].
+    Discard {
+        /// The file.
+        file: String,
+    },
+}
+
+impl std::fmt::Debug for TransferOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read { offset, len, .. } => f
+                .debug_struct("Read")
+                .field("file", &"..")
+                .field("offset", offset)
+                .field("len", len)
+                .finish(),
+            Self::Append { file, bytes } => f
+                .debug_struct("Append")
+                .field("file", file)
+                .field("bytes", bytes)
+                .finish(),
+            Self::Upload {
+                file,
+                method,
+                path,
+                headers,
+            } => f
+                .debug_struct("Upload")
+                .field("file", file)
+                .field("method", method)
+                .field("path", path)
+                .field("headers", headers)
+                .finish(),
+            Self::Download {
+                path,
+                headers,
+                file,
+            } => f
+                .debug_struct("Download")
+                .field("path", path)
+                .field("headers", headers)
+                .field("file", file)
+                .finish(),
+            Self::Discard { file } => f.debug_struct("Discard").field("file", file).finish(),
+        }
+    }
 }
 
 /// The heavy computations a flow hands to the shell, so the core's one thread never waits for
@@ -449,14 +595,20 @@ pub enum Answer {
         value: Option<String>,
     },
     /// To a write that returns nothing ([`StorageOp::SetMeta`], `Remove`, `Clear`), and to
-    /// [`SyncOp::BeforeMerge`].
+    /// [`SyncOp::BeforeMerge`], [`ServerOp::Wait`], and [`TransferOp::Append`] and `Discard`.
     Done,
     /// To [`StorageOp::RemoveUnchanged`]: the ids that had changed and stay.
     Ids {
         /// The ids.
         ids: Vec<String>,
     },
-    /// To [`ServerOp::Fetch`]: the server's answer, whatever its status; the core reads it.
+    /// To [`TransferOp::Read`]: the bytes read: possibly fewer than asked, none at the end of the file.
+    Chunk {
+        /// The bytes (never in `Debug`).
+        bytes: Bytes,
+    },
+    /// To [`ServerOp::Fetch`], [`TransferOp::Upload`] and [`TransferOp::Download`]: the server's
+    /// answer, whatever its status; the core reads it.
     Response {
         /// The HTTP status.
         status: u16,

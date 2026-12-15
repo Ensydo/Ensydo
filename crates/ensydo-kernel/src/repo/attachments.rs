@@ -118,27 +118,70 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
             file.progress,
         )
         .await?;
-    let kind = if file.kind.is_empty() {
-        type_by_name(file.name)
+    record_attachment(
+        engine,
+        item_id,
+        &id,
+        file.name,
+        file.kind,
+        file.data.len() as u64,
+        &encrypted.key,
+        file.added_at,
+        now,
+    )
+    .await?;
+    Ok(id)
+}
+
+/// The record write of `addAttachment`: the entry for the uploaded file `id` (its `size` in
+/// plaintext bytes and its `key`) on the item or comment `item_id`. [`add_attachment`] calls it
+/// after its upload; a shell that streams the file up in chunks calls it once the file is stored.
+///
+/// # Errors
+/// `No item <id>`; the engine's.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "addAttachment's own values, one per entry field"
+)]
+pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    id: &str,
+    name: &str,
+    kind: &str,
+    size: u64,
+    key: &str,
+    added_at: Option<String>,
+    now: f64,
+) -> Result<()> {
+    let record = engine.storage.get(item_id).await?;
+    if record
+        .filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment))
+        .is_none()
+    {
+        return Err(fail(format!("No item {item_id}")));
+    }
+    let kind = if kind.is_empty() {
+        type_by_name(name)
     } else {
-        file.kind
+        kind
     };
-    let added_at = match file.added_at {
+    let added_at = match added_at {
         Some(at) => at,
         None => iso_string(now)?,
     };
     let entry = json!({
-        "name": slice_u16(file.name, 255),
+        "name": slice_u16(name, 255),
         "type": slice_u16(kind, 255),
-        "size": file.data.len(),
-        "key": encrypted.key,
+        "size": size,
+        "key": key,
         "addedAt": added_at,
         "deletedAt": null,
     });
     let Value::Object(entry) = entry else {
         return Err(fail("not an object"));
     };
-    let changes = IndexMap::from([(id.clone(), entry.clone())]);
+    let changes = IndexMap::from([(id.to_owned(), entry.clone())]);
     update_entries(
         engine,
         item_id,
@@ -147,8 +190,7 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         &|_| Some(entry.clone()),
         now,
     )
-    .await?;
-    Ok(id)
+    .await
 }
 
 /// `setAttachmentDeleted`: removes an attachment (`deleted_at`) or restores it (`None`). Only the

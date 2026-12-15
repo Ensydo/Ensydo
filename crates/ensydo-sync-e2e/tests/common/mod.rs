@@ -23,9 +23,12 @@ use std::sync::Arc;
 use ensydo_core::features::account::{
     AccountOp, Call as AccountCall, Event as AccountEvent, Outcome as AccountOutcome,
 };
+use ensydo_core::features::files::FilesOp;
 use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp};
+use ensydo_core::{
+    Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp, TransferOp,
+};
 use ensydo_kernel::account::{
     AccountApi, AccountError, IncomingShare, LoginWrapKeys, ShareKind, SharesResponse,
     open_password_keys,
@@ -794,7 +797,11 @@ impl Device {
             path,
             mut headers,
             body,
-        } = op;
+        } = op
+        else {
+            // A pause between an upload's tries: nothing to wait for here.
+            return Answer::Done;
+        };
         if self.offline {
             self.sent.push((path, 0));
             return Answer::Failed {
@@ -950,6 +957,17 @@ pub struct Phone {
     pub warnings: Vec<String>,
     /// The sharing flows' notifications, until [`Phone::sharing`] takes them.
     pub sharing_ops: Vec<SharingOp>,
+    /// The files flows' notifications, until the test takes them.
+    pub files_ops: Vec<FilesOp>,
+    /// The waits the core asked for (`ServerOp::Wait`), answered at once.
+    pub waits: Vec<u64>,
+    /// The phone's files, by the opaque names the core uses ([`TransferOp`]): what the user
+    /// picked, and the core's temporaries.
+    pub disk: BTreeMap<String, Vec<u8>>,
+    /// Reads return at most this many bytes, varying from a fixed seed (a stream's short
+    /// reads); `None`: as many as asked.
+    pub short_reads: Option<usize>,
+    pub rng: u64,
 }
 
 impl Drop for Phone {
@@ -1001,6 +1019,11 @@ impl Phone {
             done: Vec::new(),
             warnings: Vec::new(),
             sharing_ops: Vec::new(),
+            files_ops: Vec::new(),
+            waits: Vec::new(),
+            disk: BTreeMap::new(),
+            short_reads: None,
+            rng: 0x2545_f491_4f6c_dd1d,
         }
     }
 
@@ -1023,11 +1046,16 @@ impl Phone {
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
                 Effect::Compute(op) => ensydo_core::compute(op.clone()),
+                Effect::Server(ServerOp::Wait { ms }) => {
+                    self.waits.push(ms);
+                    Answer::Done
+                }
                 Effect::Server(op) => self.serve(server, op),
+                Effect::Transfer(op) => self.transfer(server, op),
                 Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
                 other => panic!("not a request: {other:?}"),
             };
-            let next = self.core.resolve(id, answer).unwrap();
+            let next = self.core.resolve_at(id, self.clock.tick(), answer).unwrap();
             self.take(next, &mut open, &mut account);
         }
         (account, before)
@@ -1050,6 +1078,7 @@ impl Phone {
                     self.warnings.push(message.clone());
                 }
                 (None, Effect::Sharing(op)) => self.sharing_ops.push(op.clone()),
+                (None, Effect::Files(op)) => self.files_ops.push(op.clone()),
                 (None, _) => {}
             }
         }
@@ -1061,7 +1090,10 @@ impl Phone {
             path,
             mut headers,
             body,
-        } = op;
+        } = op
+        else {
+            return Answer::Done;
+        };
         if self.offline {
             return Answer::Failed {
                 message: "offline".into(),
@@ -1077,6 +1109,95 @@ impl Phone {
         match server.send(method.as_str(), &format!("/api{path}"), &headers, body) {
             Ok((status, body)) => Answer::Response { status, body },
             Err(message) => Answer::Failed { message },
+        }
+    }
+
+    /// A file transfer of the core, on the phone's disk and over HTTP to the server: what the
+    /// native shell's streams do.
+    pub fn transfer(&mut self, server: &Server, op: TransferOp) -> Answer {
+        let auth = |token: &Option<String>| {
+            token
+                .iter()
+                .map(|t| ("authorization".to_owned(), format!("Bearer {t}")))
+                .collect::<Vec<_>>()
+        };
+        match op {
+            TransferOp::Read { file, offset, len } => {
+                let mut len = usize::try_from(len).unwrap();
+                if let Some(cap) = self.short_reads {
+                    self.rng = self
+                        .rng
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695_040_888_963_407);
+                    len = len.min(1 + usize::try_from(self.rng >> 33).unwrap() % cap);
+                }
+                let Some(data) = self.disk.get(&file) else {
+                    return Answer::Failed {
+                        message: "no such file".into(),
+                    };
+                };
+                let start = usize::try_from(offset).unwrap().min(data.len());
+                let end = (start + len).min(data.len());
+                Answer::Chunk {
+                    bytes: Bytes(data[start..end].to_vec()),
+                }
+            }
+            TransferOp::Append { file, bytes } => {
+                self.disk
+                    .entry(file)
+                    .or_default()
+                    .extend_from_slice(&bytes.0);
+                Answer::Done
+            }
+            TransferOp::Discard { file } => {
+                self.disk.remove(&file);
+                Answer::Done
+            }
+            TransferOp::Upload {
+                file,
+                method,
+                path,
+                mut headers,
+            } => {
+                if self.offline {
+                    return Answer::Failed {
+                        message: "offline".into(),
+                    };
+                }
+                let Some(body) = self.disk.get(&file).cloned() else {
+                    return Answer::Failed {
+                        message: "no such file".into(),
+                    };
+                };
+                headers.extend(auth(&self.token));
+                match server.send(method.as_str(), &format!("/api{path}"), &headers, body) {
+                    Ok((status, body)) => Answer::Response { status, body },
+                    Err(message) => Answer::Failed { message },
+                }
+            }
+            TransferOp::Download {
+                path,
+                mut headers,
+                file,
+            } => {
+                if self.offline {
+                    return Answer::Failed {
+                        message: "offline".into(),
+                    };
+                }
+                headers.extend(auth(&self.token));
+                match server.send("GET", &format!("/api{path}"), &headers, Vec::new()) {
+                    Ok((status, body)) if (200..300).contains(&status) => {
+                        self.disk.insert(file, body);
+                        Answer::Response {
+                            status,
+                            body: Vec::new(),
+                        }
+                    }
+                    Ok((status, body)) => Answer::Response { status, body },
+                    Err(message) => Answer::Failed { message },
+                }
+            }
         }
     }
 
@@ -1241,6 +1362,7 @@ impl Phone {
                 Effect::Storage(op) => self.store.answer(op),
                 Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 Effect::Server(op) => self.serve(server, op),
+                Effect::Transfer(op) => self.transfer(server, op),
                 Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
                 other => panic!("not a request: {other:?}"),
             };

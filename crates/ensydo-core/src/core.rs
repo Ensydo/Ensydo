@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 #[cfg(feature = "screens")]
 use crate::features::add;
 use crate::features::sync::{self, Secrets};
-use crate::features::{account, complete, list, records, sharing};
+use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -35,6 +35,8 @@ pub enum Event {
     Account(account::Event),
     /// [`sharing`]: inviting, members and roles, answering invitations.
     Sharing(sharing::Event),
+    /// [`files`]: attachments.
+    Files(files::Event),
 }
 
 /// What an open request waits for: one variant per feature, holding that feature's waiting
@@ -94,6 +96,8 @@ pub struct Core {
     /// Where the last tasks added went ([`add`]): shared with its engine tasks.
     #[cfg(feature = "screens")]
     adds: add::Adds,
+    /// The running file transfers ([`files`]), for cancelling them.
+    files: files::State,
 }
 
 impl Default for Core {
@@ -117,6 +121,7 @@ impl Core {
             sharing: sharing::State::default(),
             #[cfg(feature = "screens")]
             adds: add::Adds::default(),
+            files: files::State::default(),
         }
     }
 
@@ -149,6 +154,7 @@ impl Core {
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
             Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
+            Event::Files(e) => files::update(&mut self.sync, &self.files, e, &mut fx),
         }
         #[cfg(feature = "screens")]
         {

@@ -192,7 +192,9 @@ impl Shell {
     }
 
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, .. } = op;
+        let ServerOp::Fetch { path, .. } = op else {
+            panic!("not a fetch: {op:?}")
+        };
         if path.ends_with("/spaces/l1/members") {
             self.asked += 1;
             let (status, body) = &self.members;

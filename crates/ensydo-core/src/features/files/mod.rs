@@ -1,0 +1,999 @@
+//! The attachment flows: attaching a file to a task, opening one, removing and restoring it,
+//! moving a task with its files, and the sweep of removed files. Mirrors the web's
+//! `TaskAttachments.svelte` (`remove`), `edit-attached.ts` (the restore), `attachments.ts`
+//! (opening) and `sync-loop.svelte.ts` ("removed files"), on the kernel's `repo/attachments.rs`
+//! and `repo/items.rs` (`moveItem`).
+//!
+//! Like the account flows these are futures on the core's executor
+//! ([`crate::features::sync::Host`]) that run on the open engine: they wait for it to be open
+//! (an engine that never opened, or was closed by signing out, fails them with `not_open`).
+//! Their file calls are [`crate::ServerOp::Fetch`] requests ([`crate::features::sync::host::HostFiles`]),
+//! with [`crate::ServerOp::Wait`] between the tries of an upload. Each event ends with one
+//! notification, [`FilesOp::Done`], holding its [`Outcome`].
+//!
+//! The server's refusals come back as [`Failure`] codes (the account flows' type): `quota`,
+//! `too_large`, `too_many_files` (413, the body's `error`), `sync_paused` (402), `no_access`
+//! (403), `unreachable` (the network, a timeout, an overloaded server), else the body's `error`
+//! or `http_<status>`.
+//!
+//! Attachments stream: the core never holds a whole file. The shell does all the file and HTTP
+//! I/O as streams ([`crate::TransferOp`]) and the core seals or opens one piece at a time
+//! (at most 1 MiB plus tags in memory), so a 100 MB file doesn't block the core's thread.
+//! `Attach` reads the picked file (`source`) in pieces (a read may return fewer bytes than asked;
+//! only one of 0 bytes is the end), seals each into the temporary
+//! `"<transfer>.sealed"`, uploads that file (a retry sends it again, it doesn't read the source
+//! again), discards it and records the attachment. `Open` downloads into `"<transfer>.sealed"`,
+//! opens it piece by piece into `"<transfer>.plain"` and answers with that file, which the shell
+//! shows or moves and then discards. [`Event::Cancel`] stops a transfer at its next step.
+//! [`FilesOp::Progress`] reports plaintext bytes in 10% steps; the network's own progress during
+//! the upload or download is the shell's, which owns the stream.
+//!
+//! File names never reach `Debug` ([`FileName`] shows nothing), and neither do the bytes of a
+//! piece ([`crate::boundary::Bytes`] shows its length); neither reaches a log. They are in
+//! events and outcomes as they are, which a trace of a session holds (traces are for tests).
+//!
+//! Not here: the sweep that uploads files the server lost (`restoreFiles` needs the device's
+//! copies of the encrypted files, which the shell's file cache holds: a storage request for
+//! them comes with that cache). `Attach`, `Open`, `Remove` and `Restore` take a comment's id as
+//! they take a task's.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::rc::Rc;
+
+use ensydo_kernel::file_types::type_by_name;
+use ensydo_kernel::files::{FILE_CHUNK, FileError, FileOpener, FileSealer};
+use ensydo_kernel::ids::new_id;
+use ensydo_kernel::repo::attachments::{
+    delete_removed_files, record_attachment, set_attachment_deleted,
+};
+use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::repo::items::move_item;
+use ensydo_kernel::sodium::secretstream::{ABYTES, HEADER_BYTES};
+use ensydo_kernel::sync::engine::EngineError;
+use ensydo_kernel::sync::shell::ShellRandom;
+use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter};
+use ensydo_kernel::sync::transport::{
+    FileTransport, HttpRequest, TransportError, get_request, put_request, sent, transient,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::boundary::{Answer, Bytes, Effect, TransferOp};
+use crate::feature::Effects;
+use crate::features::account::api::Failure;
+use crate::features::sync::host::{Bridge, Expects};
+use crate::features::sync::{Engine, Host};
+
+/// How much plaintext one read of the source takes: 16 chunks.
+const READ: usize = 16 * FILE_CHUNK;
+/// How much of the downloaded file one read takes: 16 sealed chunks.
+const SEALED_READ: usize = 16 * (FILE_CHUNK + ABYTES);
+
+/// A file's name (decrypted content): a plain string in events and outcomes, never in `Debug`.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FileName(pub String);
+
+impl std::fmt::Debug for FileName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FileName(..)")
+    }
+}
+
+/// A picked file's handle as the shell names it (a path, a document URI): a plain string in
+/// events, never in `Debug`, since it can name the user's file.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FileSource(pub String);
+
+impl std::fmt::Debug for FileSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("..")
+    }
+}
+
+/// What the shell asks of the attachments. Each carries the time (ms).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// Attaches a file to a task or comment (`addAttachment`), streamed: reads `source` in
+    /// pieces ([`TransferOp::Read`]), seals them into `"<transfer>.sealed"`, uploads that file
+    /// (tries again after a transient failure, without reading `source` again), discards it and
+    /// records the attachment on `item` with the size it counted. On any failure or cancel the
+    /// temporary file is discarded first.
+    Attach {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// This transfer's name, unique among the running ones; the temporary files and
+        /// [`FilesOp::Progress`] carry it, and [`Event::Cancel`] names it. A temporary file left
+        /// under the name (an app killed mid-transfer) is discarded first.
+        transfer: String,
+        /// The picked file, as the shell names it in [`TransferOp::Read`].
+        source: FileSource,
+        /// Its size as the shell knows it (what [`FilesOp::Progress`] measures against; the
+        /// entry gets the size the core counted).
+        size: u64,
+        /// The file's name.
+        name: FileName,
+        /// Its MIME type; empty: by the name's ending.
+        #[serde(default)]
+        kind: String,
+        /// When it was picked (ISO), so several picked together keep their order; else `now`.
+        #[serde(default)]
+        added_at: Option<String>,
+    },
+    /// Downloads and decrypts an attachment (`readAttachment`), streamed: the sealed file goes
+    /// to `"<transfer>.sealed"` ([`TransferOp::Download`]), is opened piece by piece into
+    /// `"<transfer>.plain"`, which [`Outcome::Opened`] hands to the shell (to show or move, then
+    /// [`TransferOp::Discard`]). A file that doesn't open fails `corrupt`, both temporaries
+    /// discarded.
+    Open {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+        /// This transfer's name, as for [`Event::Attach`].
+        transfer: String,
+    },
+    /// Cancels a running [`Event::Attach`] or [`Event::Open`]: ends at once with
+    /// [`Outcome::Cancelled`] (a transfer that isn't running is fine too). The transfer itself
+    /// notices at its next step, discards its temporary files and ends with `Failed` code
+    /// `cancelled`, never trying again. One that sent its file (and so may have stored it on the
+    /// server) makes a best-effort delete of it first.
+    Cancel {
+        /// The time.
+        now: i64,
+        /// The transfer.
+        transfer: String,
+    },
+    /// Removes an attachment (`setAttachmentDeleted`): only the entry is marked deleted, its file
+    /// stays on the server so that [`Event::Restore`] can bring it back. The sweep
+    /// [`Event::Tidy`] deletes the file once the removal is an hour old (the shell runs it, e.g.
+    /// after a sync). An id the item doesn't have fails `not_found`, writing nothing.
+    Remove {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+    },
+    /// Takes a removed attachment back (`setAttachmentDeleted(…, null)`): its file is still
+    /// there, as [`Event::Remove`] leaves it for [`Event::Tidy`], an hour after the removal at
+    /// the earliest. An id the item doesn't have fails `not_found`.
+    Restore {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+    },
+    /// Moves a task to another list (`moveItem`): the kernel copies its files to the new list.
+    /// Until an items feature owns moves. The outcome holds the copy's id, which the shell uses
+    /// from now on; its attachments keep their ids.
+    MoveItem {
+        /// The time.
+        now: i64,
+        /// The task.
+        item: String,
+        /// The list it goes to.
+        to_list: String,
+    },
+    /// The sweep of removed files (`deleteRemovedFiles`): deletes the files of attachments
+    /// removed more than an hour ago, which the web does daily with the sync.
+    Tidy {
+        /// The time.
+        now: i64,
+    },
+}
+
+impl Event {
+    fn now(&self) -> i64 {
+        match self {
+            Self::Attach { now, .. }
+            | Self::Open { now, .. }
+            | Self::Cancel { now, .. }
+            | Self::Remove { now, .. }
+            | Self::Restore { now, .. }
+            | Self::MoveItem { now, .. }
+            | Self::Tidy { now } => *now,
+        }
+    }
+
+    fn call(&self) -> Call {
+        match self {
+            Self::Attach { item, transfer, .. } => Call::Attach {
+                item: item.clone(),
+                transfer: transfer.clone(),
+            },
+            Self::Open {
+                item, id, transfer, ..
+            } => Call::Open {
+                item: item.clone(),
+                id: id.clone(),
+                transfer: transfer.clone(),
+            },
+            Self::Cancel { transfer, .. } => Call::Cancel {
+                transfer: transfer.clone(),
+            },
+            Self::Remove { item, id, .. } => Call::Remove {
+                item: item.clone(),
+                id: id.clone(),
+            },
+            Self::Restore { item, id, .. } => Call::Restore {
+                item: item.clone(),
+                id: id.clone(),
+            },
+            Self::MoveItem { item, .. } => Call::MoveItem { item: item.clone() },
+            Self::Tidy { .. } => Call::Tidy,
+        }
+    }
+}
+
+/// Which event a [`FilesOp::Done`] is for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "call",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Call {
+    /// [`Event::Attach`]
+    Attach {
+        /// The task or comment.
+        item: String,
+        /// The transfer.
+        transfer: String,
+    },
+    /// [`Event::Open`]
+    Open {
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+        /// The transfer.
+        transfer: String,
+    },
+    /// [`Event::Cancel`]
+    Cancel {
+        /// The transfer.
+        transfer: String,
+    },
+    /// [`Event::Remove`]
+    Remove {
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+    },
+    /// [`Event::Restore`]
+    Restore {
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+    },
+    /// [`Event::MoveItem`]
+    MoveItem {
+        /// The task.
+        item: String,
+    },
+    /// [`Event::Tidy`]
+    Tidy,
+}
+
+/// How a files flow ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "outcome",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Outcome {
+    /// Uploaded and recorded.
+    Attached {
+        /// The attachment's id.
+        id: String,
+    },
+    /// Downloaded and decrypted into the temporary file `file` (`"<transfer>.plain"`), which the
+    /// shell shows or moves and then discards ([`TransferOp::Discard`]).
+    Opened {
+        /// The plaintext file, in the shell's namespace.
+        file: String,
+        /// Its name.
+        name: FileName,
+        /// Its MIME type.
+        kind: String,
+        /// Its size in bytes.
+        size: u64,
+    },
+    /// [`Event::Cancel`] was taken: the transfer ends by itself, at its next step.
+    Cancelled,
+    /// Removed (its file stays until a sweep).
+    Removed,
+    /// Taken back.
+    Restored,
+    /// Moved.
+    Moved {
+        /// The task's new id.
+        id: String,
+    },
+    /// The sweep ran.
+    Tidied {
+        /// How many files it deleted.
+        deleted: u32,
+    },
+    /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
+    /// and then failed to record it leaves the file, which the server's sweep or the user's
+    /// quota meets later).
+    Failed(Failure),
+}
+
+/// The files flows' notifications.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FilesOp {
+    /// An event's flow ended.
+    Done {
+        /// The event.
+        call: Call,
+        /// How.
+        result: Outcome,
+    },
+    /// How far a transfer is, in plaintext bytes: at most once per 10% of `total` (the declared
+    /// size for [`Event::Attach`], the entry's for [`Event::Open`]), never per chunk. The
+    /// network's own progress during the upload or download is the shell's.
+    Progress {
+        /// The transfer.
+        transfer: String,
+        /// Bytes sealed (attach) or opened (open) so far.
+        done: u64,
+        /// The total.
+        total: u64,
+    },
+}
+
+/// The running transfers and whether each was cancelled: what [`Event::Cancel`] reaches the
+/// flow through. An entry lives while its flow does.
+#[derive(Debug, Default)]
+pub struct State {
+    transfers: Rc<RefCell<BTreeMap<String, bool>>>,
+}
+
+impl State {
+    /// Registers a transfer; `None` when one of that name runs already.
+    fn begin(&self, transfer: &str) -> Option<Live> {
+        let mut transfers = self.transfers.borrow_mut();
+        if transfers.contains_key(transfer) {
+            return None;
+        }
+        transfers.insert(transfer.to_owned(), false);
+        Some(Live {
+            transfers: Rc::clone(&self.transfers),
+            transfer: transfer.to_owned(),
+        })
+    }
+
+    fn cancel(&self, transfer: &str) {
+        if let Some(cancelled) = self.transfers.borrow_mut().get_mut(transfer) {
+            *cancelled = true;
+        }
+    }
+}
+
+/// A registered transfer, unregistered when its flow ends.
+struct Live {
+    transfers: Rc<RefCell<BTreeMap<String, bool>>>,
+    transfer: String,
+}
+
+impl Live {
+    fn cancelled(&self) -> bool {
+        self.transfers
+            .borrow()
+            .get(&self.transfer)
+            .copied()
+            .unwrap_or(false)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.transfers.borrow_mut().remove(&self.transfer);
+    }
+}
+
+/// What a flow does its I/O through: the bridge, with a check for [`Event::Cancel`] before every
+/// request and after every answer.
+struct Io {
+    bridge: Rc<Bridge>,
+    live: Live,
+}
+
+fn cancelled() -> Failure {
+    Failure::code("cancelled")
+}
+
+impl Io {
+    fn live(&self) -> Result<(), Failure> {
+        if self.live.cancelled() {
+            Err(cancelled())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// One transfer request and its answer, unless cancelled before or after it. The shell's
+    /// failure (`file_io`) carries its message, for developers.
+    async fn ask(&self, op: TransferOp, expects: Expects) -> Result<Answer, Failure> {
+        self.live()?;
+        let answer = self.bridge.ask(Effect::Transfer(op), expects).await;
+        self.live()?;
+        match answer {
+            Answer::Failed { message } => Err(Failure {
+                message: Some(message),
+                ..Failure::code("file_io")
+            }),
+            answer => Ok(answer),
+        }
+    }
+
+    async fn read(&self, file: &str, offset: u64, len: usize) -> Result<Vec<u8>, Failure> {
+        let len = u32::try_from(len).map_err(|_| Failure::code("failed"))?;
+        let op = TransferOp::Read {
+            file: file.to_owned(),
+            offset,
+            len,
+        };
+        match self.ask(op, Expects::Chunk).await? {
+            Answer::Chunk { bytes } => Ok(bytes.0),
+            _ => Err(Failure::code("failed")),
+        }
+    }
+
+    async fn append(&self, file: &str, bytes: Vec<u8>) -> Result<(), Failure> {
+        let op = TransferOp::Append {
+            file: file.to_owned(),
+            bytes: Bytes(bytes),
+        };
+        self.ask(op, Expects::Done).await.map(drop)
+    }
+
+    /// Deletes a temporary file, whatever happened (also after a cancel); its answer doesn't
+    /// matter.
+    async fn discard(&self, file: &str) {
+        let op = TransferOp::Discard {
+            file: file.to_owned(),
+        };
+        self.bridge.ask(Effect::Transfer(op), Expects::Done).await;
+    }
+
+    fn progress(&self, done: u64, total: u64) {
+        self.bridge.tell(Effect::Files(FilesOp::Progress {
+            transfer: self.live.transfer.clone(),
+            done,
+            total,
+        }));
+    }
+}
+
+/// When [`FilesOp::Progress`] is due: each time `done` crosses the next tenth of `total`.
+struct Pace {
+    total: u64,
+    next: u64,
+}
+
+impl Pace {
+    fn new(total: u64) -> Self {
+        Self { total, next: 1 }
+    }
+
+    fn crossed(&mut self, done: u64) -> bool {
+        let mut crossed = false;
+        while self.next <= 10 && done.saturating_mul(10) >= self.total.saturating_mul(self.next) {
+            self.next += 1;
+            crossed = true;
+        }
+        crossed
+    }
+}
+
+/// Handles an event: starts its flow on the host's executor and runs it as far as it goes.
+pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>) {
+    host.set_now(event.now());
+    let call = event.call();
+    match event {
+        Event::Cancel { .. } => {
+            if let Call::Cancel { transfer } = &call {
+                state.cancel(transfer);
+            }
+            fx.tell(Effect::Files(FilesOp::Done {
+                call,
+                result: Outcome::Cancelled,
+            }));
+        }
+        Event::Attach {
+            now,
+            item,
+            transfer,
+            source,
+            size,
+            name,
+            kind,
+            added_at,
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            let file = Upload {
+                item,
+                source,
+                size,
+                name,
+                kind,
+                added_at,
+            };
+            attach(engine, io, file, now)
+        }),
+        Event::Open {
+            item, id, transfer, ..
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            open(engine, io, item, id)
+        }),
+        event => {
+            let bridge = host.bridge();
+            let (gate, slot) = host.engine_handle();
+            host.spawn_task(async move {
+                gate.wait().await;
+                let engine = slot.borrow().clone();
+                let result = match engine {
+                    Some(engine) => run(&engine, event).await.unwrap_or_else(Outcome::Failed),
+                    None => Outcome::Failed(Failure::code("not_open")),
+                };
+                bridge.tell(Effect::Files(FilesOp::Done { call, result }));
+            });
+            host.run_tasks(fx);
+        }
+    }
+}
+
+/// Starts a transfer's flow: registered under its name for the length of the flow (a name that
+/// runs already fails `transfer_in_use`), on the open engine.
+fn spawn_transfer<F, Fut>(
+    host: &mut Host,
+    state: &State,
+    transfer: &str,
+    call: Call,
+    fx: &mut Effects<'_>,
+    flow: F,
+) where
+    F: FnOnce(Rc<Engine>, Io) -> Fut + 'static,
+    Fut: Future<Output = Result<Outcome, Failure>> + 'static,
+{
+    let Some(live) = state.begin(transfer) else {
+        fx.tell(Effect::Files(FilesOp::Done {
+            call,
+            result: Outcome::Failed(Failure::code("transfer_in_use")),
+        }));
+        return;
+    };
+    let bridge = host.bridge();
+    let (gate, slot) = host.engine_handle();
+    host.spawn_task(async move {
+        gate.wait().await;
+        let engine = slot.borrow().clone();
+        let io = Io {
+            bridge: Rc::clone(&bridge),
+            live,
+        };
+        let result = match engine {
+            Some(engine) => flow(engine, io).await.unwrap_or_else(Outcome::Failed),
+            None => Outcome::Failed(Failure::code("not_open")),
+        };
+        bridge.tell(Effect::Files(FilesOp::Done { call, result }));
+    });
+    host.run_tasks(fx);
+}
+
+/// An event's time as the kernel takes it (a JS number).
+#[expect(clippy::cast_precision_loss, reason = "times in ms are far below 2^53")]
+fn millis(now: i64) -> f64 {
+    now as f64
+}
+
+/// The failure of an engine call: what the server refused, in the shell's words, else the
+/// account flows' own mapping ([`Failure::from_engine`]).
+#[must_use]
+pub fn failure_of(err: &EngineError) -> Failure {
+    let EngineError::Transport(err) = err else {
+        return Failure::from_engine(err);
+    };
+    match err {
+        TransportError::Http { status, code } => {
+            let code = match *status {
+                402 => "sync_paused".to_owned(),
+                403 => "no_access".to_owned(),
+                _ if transient(err) => "unreachable".to_owned(),
+                _ => code
+                    .clone()
+                    .filter(|c| !c.is_empty())
+                    .unwrap_or_else(|| format!("http_{status}")),
+            };
+            Failure {
+                status: Some(*status),
+                ..Failure::code(&code)
+            }
+        }
+        TransportError::Network(_) => Failure::code("unreachable"),
+        TransportError::Other(message) => Failure {
+            message: Some(message.clone()),
+            ..Failure::code("failed")
+        },
+    }
+}
+
+async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
+    let shown = |e: EngineError| failure_of(&e);
+    match event {
+        Event::Attach { .. } | Event::Open { .. } | Event::Cancel { .. } => {
+            // Their own flows ([`spawn_transfer`]).
+            Err(Failure::code("failed"))
+        }
+        Event::Remove { now, item, id } => {
+            attachment_entry(engine, &item, &id).await?;
+            let at = iso_string(millis(now)).map_err(shown)?;
+            set_attachment_deleted(engine, &item, &id, Some(&at), millis(now))
+                .await
+                .map_err(shown)?;
+            Ok(Outcome::Removed)
+        }
+        Event::Restore { now, item, id } => {
+            attachment_entry(engine, &item, &id).await?;
+            set_attachment_deleted(engine, &item, &id, None, millis(now))
+                .await
+                .map_err(shown)?;
+            Ok(Outcome::Restored)
+        }
+        Event::MoveItem { item, to_list, .. } => {
+            let id = move_item(engine, &item, &to_list, None)
+                .await
+                .map_err(shown)?;
+            Ok(Outcome::Moved { id })
+        }
+        Event::Tidy { now } => {
+            let deleted = delete_removed_files(engine, millis(now))
+                .await
+                .map_err(shown)?;
+            Ok(Outcome::Tidied { deleted })
+        }
+    }
+}
+
+/// The record of `item` and its attachment entry `id` (its `fields`), else `not_found`.
+async fn attachment_entry(
+    engine: &Engine,
+    item: &str,
+    id: &str,
+) -> Result<(LocalRecord, serde_json::Map<String, Value>), Failure> {
+    let record = engine
+        .storage
+        .get(item)
+        .await
+        .map_err(|e| failure_of(&e.into()))?
+        .ok_or_else(|| Failure::code("not_found"))?;
+    let entry = record
+        .payload
+        .as_ref()
+        .and_then(|p| p.get("fields")?.get("attachments")?.get(id)?.get("fields"))
+        .and_then(Value::as_object)
+        .cloned()
+        .ok_or_else(|| Failure::code("not_found"))?;
+    Ok((record, entry))
+}
+
+/// What [`Event::Attach`] brings, less the transfer.
+struct Upload {
+    item: String,
+    source: FileSource,
+    size: u64,
+    name: FileName,
+    kind: String,
+    added_at: Option<String>,
+}
+
+/// `addAttachment`, streamed: seals `source` into `"<transfer>.sealed"` piece by piece, uploads
+/// that file, discards it, records the attachment. Whatever happens, the temporary file is gone
+/// when this ends.
+async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Outcome, Failure> {
+    let sealed = format!("{}.sealed", io.live.transfer);
+    let stored = seal_and_upload(&engine, &io, &file, &sealed).await;
+    io.discard(&sealed).await;
+    let (id, space, key, counted) = stored?;
+    // Stored, then cancelled: take the file back off the server, as far as that works.
+    if io.live().is_err() {
+        if let Ok(files) = engine.files() {
+            let _ = files.delete(&space, &id).await;
+        }
+        return Err(cancelled());
+    }
+    record_attachment(
+        &engine,
+        &file.item,
+        &id,
+        &file.name.0,
+        &file.kind,
+        counted,
+        &key,
+        file.added_at,
+        millis(now),
+    )
+    .await
+    .map_err(|e| failure_of(&e))?;
+    Ok(Outcome::Attached { id })
+}
+
+/// The new file's id, its space, its key and the plaintext bytes counted.
+type Stored = (String, String, zeroize::Zeroizing<String>, u64);
+
+/// Reads `file.source` in pieces of [`READ`], seals them (the last chunk held back until the
+/// source has ended, so that it carries the final tag) into `sealed`, and uploads it.
+async fn seal_and_upload(
+    engine: &Engine,
+    io: &Io,
+    file: &Upload,
+    sealed: &str,
+) -> Result<Stored, Failure> {
+    let shown = |e: EngineError| failure_of(&e);
+    let record = engine
+        .storage
+        .get(&file.item)
+        .await
+        .map_err(|e| failure_of(&e.into()))?;
+    let is_item = record
+        .as_ref()
+        .and_then(|r| r.payload.as_ref())
+        .and_then(|p| p.get("type"))
+        .and_then(Value::as_str)
+        .is_some_and(|t| t == "item" || t == "comment");
+    let Some(record) = record.filter(|_| is_item) else {
+        return Err(shown(EngineError::Other(format!("No item {}", file.item))));
+    };
+    let id = new_id(&mut ShellRandom(&engine.shell));
+    let (mut sealer, key, header) = FileSealer::new(&mut ShellRandom(&engine.shell))
+        .map_err(|e| shown(EngineError::Other(e.to_string())))?;
+    let sealing = |e: ensydo_kernel::sodium::SodiumError| Failure {
+        message: Some(e.to_string()),
+        ..Failure::code("failed")
+    };
+    // Appends create the file: one left by an earlier run under the same name (an app killed
+    // mid-transfer) must not end up in front of this one.
+    io.discard(sealed).await;
+    io.append(sealed, header).await?;
+    let mut pace = Pace::new(file.size);
+    let (mut offset, mut held): (u64, Vec<u8>) = (0, Vec::new());
+    loop {
+        let piece = io.read(&file.source.0, offset, READ).await?;
+        let ended = piece.is_empty();
+        offset += piece.len() as u64;
+        held.extend_from_slice(&piece);
+        drop(piece);
+        // A read may be short: whole chunks only, and the last chunk stays until a read of 0
+        // bytes says the source ended, so that the final tag lands on the real last chunk.
+        let tail = match held.len() % FILE_CHUNK {
+            0 if !held.is_empty() => FILE_CHUNK,
+            rest => rest,
+        };
+        let whole = held.len() - tail;
+        if whole > 0 {
+            let out = sealer
+                .push(held.get(..whole).unwrap_or_default(), false)
+                .map_err(sealing)?;
+            held.drain(..whole);
+            io.append(sealed, out).await?;
+        }
+        if ended {
+            io.append(sealed, sealer.push(&held, true).map_err(sealing)?)
+                .await?;
+            held.clear();
+        }
+        if pace.crossed(offset) {
+            io.progress(offset, file.size);
+        }
+        if ended {
+            break;
+        }
+    }
+    let request = put_request(&record.space_id, &id, &file.item, Vec::new());
+    let files = engine.files().map_err(shown)?;
+    let went_out = Cell::new(false);
+    let sent_up = files
+        .tries(|| io.upload_try(sealed, &request, &went_out))
+        .await;
+    match sent_up {
+        Ok(()) => Ok((id, record.space_id, key, offset)),
+        Err(_) if io.live().is_err() => {
+            // Cancelled after a try went out: the server may hold the file (an answer lost, or
+            // refused only because of the cancel), so take it back off as far as that works.
+            if went_out.get() {
+                let _ = files.delete(&record.space_id, &id).await;
+            }
+            Err(cancelled())
+        }
+        Err(e) => Err(shown(EngineError::Transport(e))),
+    }
+}
+
+impl Io {
+    /// One try of an upload ([`TransferOp::Upload`] of `file` with `request`'s method, path and
+    /// headers), noting in `went_out` that one was sent. A cancel ends the tries at once (a
+    /// refusal that [`transient`] doesn't retry), except that a stored file stays stored: the
+    /// caller takes it back off.
+    async fn upload_try(
+        &self,
+        file: &str,
+        request: &HttpRequest,
+        went_out: &Cell<bool>,
+    ) -> Result<(), TransportError> {
+        let stop = || TransportError::Other("cancelled".to_owned());
+        if self.live().is_err() {
+            return Err(stop());
+        }
+        let op = TransferOp::Upload {
+            file: file.to_owned(),
+            method: request.method,
+            path: request.path.clone(),
+            headers: headers_of(request),
+        };
+        went_out.set(true);
+        let answer = self
+            .bridge
+            .ask(Effect::Transfer(op), Expects::Response)
+            .await;
+        let result = match answer {
+            Answer::Response { status, body } => sent(status, &body),
+            Answer::Failed { message } => Err(TransportError::Network(message)),
+            _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
+        };
+        if result.is_err() && self.live().is_err() {
+            return Err(stop());
+        }
+        result
+    }
+}
+
+fn headers_of(request: &HttpRequest) -> Vec<(String, String)> {
+    request
+        .headers
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect()
+}
+
+/// `readAttachment`, streamed, for the entry `id` of `item`: downloads into
+/// `"<transfer>.sealed"`, opens it into `"<transfer>.plain"` and discards the sealed file; the
+/// plain one is the outcome's. A failure discards both.
+async fn open(engine: Rc<Engine>, io: Io, item: String, id: String) -> Result<Outcome, Failure> {
+    let (record, entry) = attachment_entry(&engine, &item, &id).await?;
+    let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or_default();
+    let key = text("key");
+    if key.is_empty() {
+        return Err(Failure::code("not_found"));
+    }
+    let name = text("name").to_owned();
+    let kind = match text("type") {
+        "" => type_by_name(&name).to_owned(),
+        kind => kind.to_owned(),
+    };
+    let total = entry.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let transfer = io.live.transfer.clone();
+    let (sealed, plain) = (format!("{transfer}.sealed"), format!("{transfer}.plain"));
+    let request = get_request(&record.space_id, &id);
+    // Appends create the plain file: one left under the same name must not end up in front.
+    io.discard(&plain).await;
+    let result = download_and_open(&io, &request, key, total, &sealed, &plain).await;
+    io.discard(&sealed).await;
+    match result {
+        Ok(size) => Ok(Outcome::Opened {
+            file: plain,
+            name: FileName(name),
+            kind,
+            size,
+        }),
+        Err(failure) => {
+            io.discard(&plain).await;
+            Err(failure)
+        }
+    }
+}
+
+/// The download and its opening; the plaintext size.
+async fn download_and_open(
+    io: &Io,
+    request: &HttpRequest,
+    key: &str,
+    total: u64,
+    sealed: &str,
+    plain: &str,
+) -> Result<u64, Failure> {
+    let op = TransferOp::Download {
+        path: request.path.clone(),
+        headers: headers_of(request),
+        file: sealed.to_owned(),
+    };
+    let (status, body) = io.ask_net(op).await?;
+    sent(status, &body).map_err(|e| failure_of(&EngineError::Transport(e)))?;
+    let corrupt = |_: FileError| Failure::code("corrupt");
+    // The header may come in short reads too.
+    let mut header = Vec::with_capacity(HEADER_BYTES);
+    while header.len() < HEADER_BYTES {
+        let more = io
+            .read(sealed, header.len() as u64, HEADER_BYTES - header.len())
+            .await?;
+        if more.is_empty() {
+            return Err(Failure::code("corrupt"));
+        }
+        header.extend_from_slice(&more);
+    }
+    let mut opener = FileOpener::new(key, &header).map_err(corrupt)?;
+    // The plain file exists even when the file is empty.
+    io.append(plain, Vec::new()).await?;
+    let mut pace = Pace::new(total);
+    let (mut offset, mut written) = (HEADER_BYTES as u64, 0u64);
+    let mut held: Vec<u8> = Vec::new();
+    loop {
+        let piece = io.read(sealed, offset, SEALED_READ).await?;
+        // A read may be short, and only one of 0 bytes is the end: whole chunks are opened as
+        // they come, the rest (the file's short last chunk) when the file has ended.
+        let ended = piece.is_empty();
+        offset += piece.len() as u64;
+        held.extend_from_slice(&piece);
+        drop(piece);
+        let whole = if ended {
+            held.len()
+        } else {
+            held.len() / (FILE_CHUNK + ABYTES) * (FILE_CHUNK + ABYTES)
+        };
+        let opened = opener
+            .pull(held.get(..whole).unwrap_or_default())
+            .map_err(corrupt)?;
+        held.drain(..whole);
+        if !opened.is_empty() {
+            written += opened.len() as u64;
+            io.append(plain, opened).await?;
+            if pace.crossed(written) {
+                io.progress(written, total);
+            }
+        }
+        if ended {
+            break;
+        }
+    }
+    opener.finish().map_err(corrupt)?;
+    Ok(written)
+}
+
+impl Io {
+    /// A [`TransferOp::Download`]'s answer: the status and the error body (empty for a 2xx);
+    /// no answer at all is the network's failure.
+    async fn ask_net(&self, op: TransferOp) -> Result<(u16, Vec<u8>), Failure> {
+        self.live()?;
+        let answer = self
+            .bridge
+            .ask(Effect::Transfer(op), Expects::Response)
+            .await;
+        self.live()?;
+        match answer {
+            Answer::Response { status, body } => Ok((status, body)),
+            Answer::Failed { .. } => Err(Failure::code("unreachable")),
+            _ => Err(Failure::code("failed")),
+        }
+    }
+}

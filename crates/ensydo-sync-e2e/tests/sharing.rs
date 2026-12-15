@@ -1,7 +1,7 @@
 //! What the core doesn't do yet, driven through the kernel's own flows against the real server:
 //! sharing a list with another person and taking it back, and attachments up and down. Each
 //! person is a kernel `SyncEngine` over a SQLite store, with an HTTP transport that has file
-//! storage (the core's `HostTransport` has none yet).
+//! storage (written before the core's `HostTransport` had any; `tests/files.rs` drives the core).
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 mod common;

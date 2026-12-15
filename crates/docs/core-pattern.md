@@ -486,7 +486,7 @@ holds no protocol: no MessagePack, no paths, no error codes. A forget the server
 
 File uploads retry as TS's do (`UPLOAD_RETRIES`, then `UPLOAD_PAUSE`; a 409 on a retry is the
 first try's upload): `Upload::after` is that state machine over the time and the device's
-`offline`, which the shell passes in. The files themselves don't run through the core yet.
+`offline`, which the shell passes in. The core runs the files now: see "Attachments" below.
 
 ### Account flows
 
@@ -524,7 +524,7 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   for the engine's.
 - Not yet in the core: the sign-up code request (`/auth/signup/code`), strengthening a weak
   login, passkeys (and so deleting a passkey-only account), email changes and the password
-  reset; attachments follow (sharing is below).
+  reset (sharing and attachments are covered by their sections below).
 
 ### Heavy work off the core's thread
 
@@ -649,6 +649,96 @@ transaction holds the write connection sees only what was committed) and the bin
 one step of the core's before the first part is written, and the screens' answers queue behind
 it on the core's thread; ending the step between batches needs a request the shell answers, as
 `beforeMerge` is.
+
+### Attachments
+
+`features/files/` (m6z6i52m) runs the attachment flows on the open engine, as the account flows
+run: `Attach` (`addAttachment`: seal, upload, record), `Open` (`readAttachment`: download and
+open, with the name and type from the record), `Cancel`, `Remove` (`setAttachmentDeleted`
+only: the file stays on the server, so a `Restore` has something to open),
+`Restore`, `MoveItem` (the kernel's `moveItem`, which copies the files through the engine; "until
+an items feature owns moves") and `Tidy` (`deleteRemovedFiles`, the web's daily sweep). Each ends
+with one `Effect::Files(FilesOp::Done { call, result })` whose `Outcome` the shell switches on;
+an engine that isn't open fails them with `not_open`. `Remove` and `Restore` of an id the item
+doesn't have fail `not_found`, writing nothing. Files of removed attachments are deleted only by
+`Tidy`, once the removal is more than an hour old (the kernel's `REMOVED_GRACE_MS`, by the
+entry's `deletedAt` and its stamp's clock); the shell runs it, e.g. after a sync. The web deletes
+a file itself once its Undo toast has passed; the core leaves that to `Tidy`. File names
+(`FileName`) and the bytes of a piece (`Bytes`) never show in `Debug`.
+
+**Files stream; the core never holds one.** The core runs on one thread, one call at a time, so
+sealing a 100 MB file there would block every other call, and it has no file system, network or
+threads. The shell does all file and HTTP I/O as streams, off the main thread and off the core's
+thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one piece at a time:
+
+- **`Read { file, offset, len }`** → `Answer::Chunk { bytes }` (possibly fewer bytes than `len`, as a
+  stream's short reads are; only 0 bytes is the end of the file, and the core buffers partial
+  data until it has whole chunks); **`Append { file, bytes }`** → `Done` (the first one creates the file);
+  **`Upload { file, method, path, headers }`** → `Response`: the shell streams the file as the
+  request body, with its content length; **`Download { path, headers, file }`** → `Response`:
+  for a 2xx the shell streams the body into `file` and answers with an empty `body`, else `body`
+  is the error body and nothing is written; **`Discard { file }`** → `Done` (an unknown file is
+  fine).
+- **`file` is an opaque name in one namespace** the shell maps to its storage: a source the shell
+  handed in with the event (`Attach.source`, e.g. a picked document's handle) or a temporary the
+  core makes from the event's `transfer`, always `"<transfer>.sealed"` or `"<transfer>.plain"`.
+  The shell picks `transfer` (unique among running ones, else `transfer_in_use`).
+- **Memory bound:** a read of the source is at most 1 MiB (`16 * FILE_CHUNK`) of plaintext, of the sealed
+  file 16 sealed chunks; the buffer is at most a read plus one chunk, an `Append` at most a read
+  plus 16 tags. The format is the web's
+  (`files.ts`): a 24-byte header, then secretstream chunks of 64 KiB, the last tagged final, which
+  the kernel's `FileSealer` and `FileOpener` produce and read a run of chunks at a time
+  (`encrypt_file` and `decrypt_file` are built on them).
+- **`Attach`:** `Append` the header, then `Read` the source piece by piece, sealing and appending
+  each; the last chunk is held back until a read of 0 bytes shows the source ended, so the
+  final tag lands on the real last chunk (an empty file, or a size that is a multiple of the
+  read, included). Then `Upload` the sealed file (the retry loop of `put`, `HostFiles::tries`:
+  after a transient failure the same file is sent again after a `ServerOp::Wait`, the source is
+  not read again), `Discard` it, and record the entry (`record_attachment`) with the size
+  counted while reading. The server's refusals come back as codes: `quota`, `too_large`,
+  `too_many_files` (413, the body's `error`), `sync_paused` (402), `no_access` (403),
+  `unreachable` (no answer, a 5xx, 408 or 429 that outlasted its retries).
+- **`Open`:** `Download` to the sealed file, `Read` its header (24 bytes) and then pieces,
+  `FileOpener::pull` each, `Append` to the plain file (created empty first, so an empty file
+  has one), `finish()`, `Discard` the sealed file, and answer
+  `Outcome::Opened { file, name, kind, size }`: the shell shows or moves `file` and discards it
+  when done. A file that doesn't open fails `corrupt`.
+- **Temporaries never stay:** on any failure or cancel the flow discards its temporary files
+  before it ends.
+- **`Cancel { transfer }`** ends at once with `Outcome::Cancelled` (idempotent; an unknown
+  transfer is fine). The transfer's own flow checks a flag, kept in `files::State` while the
+  flow runs, before every request and after every answer; it discards its temporaries and ends
+  with `Failed` code `cancelled`, and never retries (an `Answer::Failed` to a request in flight
+  after a cancel is the same). A cancel that comes after the upload stored the file asks the
+  server to delete it (best effort) and records nothing.
+- **`FilesOp::Progress { transfer, done, total }`** is in plaintext bytes (`total` is the
+  declared `size` for `Attach`, the entry's for `Open`), sent each time `done` crosses the next
+  10% of `total`: at most ten times per transfer, never per chunk. The network's own byte
+  progress during the `Upload` and `Download` is the shell's, which owns the stream.
+
+The engine's `HostTransport` has file storage now (`HostFiles`): `get`, `delete`, `copy` and
+`missing` are `ServerOp::Fetch` requests built by the kernel's `transport.rs`, and `put` (and the streamed upload) follow
+`fetchTransport`'s retry loop with the kernel's `Upload` and one `Uploads` per host:
+
+- **`ServerOp::Wait { ms }`** is the only timer the core asks for: after a transient failure
+  (the network, a 5xx, 408, 429) an upload waits 1 s, 4 s, 15 s and tries again; a 409 after a
+  retry counts as stored (the first try's answer was lost); a refusal (413, 403, 402) is final.
+  The shell answers `Answer::Done` after `ms`, and may answer earlier when it knows the
+  connection is back. It answers with the time (`resolve_at`): an upload that spent its tries
+  leaves the next ones a single try for a minute (`UPLOAD_PAUSE`), counted from that time.
+- **`offline` is always `false`:** the core can't see the device's connectivity, so an upload on
+  a dead connection costs its three waits (20 s) before it fails `unreachable`. A shell that
+  knows it's offline answers the `Wait`s at once.
+- **No progress** is reported by `put` (`progress` is `None`); the streamed `Attach` reports plaintext progress itself.
+- **Failures are the account flows' `Failure`:** the server's refusals come back as codes:
+  `quota`, `too_large` and `too_many_files` (413, the body's `error`), `sync_paused` (402),
+  `no_access` (403), `unreachable` (no answer, a 5xx, 408 or 429 that outlasted its retries);
+  any other status is the body's `error` or `http_<status>`, with the status.
+
+Left out: `restoreFiles` (uploading again what the server lost needs the device's copies of the
+encrypted files, which the shell's file cache holds: it comes with a storage request for them),
+the sweep that asks the server which files it has (`missingFiles`, which only `restoreFiles`
+uses), and `rejoinMoved`.
 
 ## What isn't decided here
 

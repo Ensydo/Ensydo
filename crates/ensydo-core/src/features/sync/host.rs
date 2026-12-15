@@ -21,8 +21,9 @@ use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
 };
 use ensydo_kernel::sync::transport::{
-    Body, FileRef, FileTransport, HttpRequest, Transport, TransportError, forget_request,
-    pull_request, push_request, sync_answer,
+    Body, FileRef, FileTransport, HttpRequest, Progress, Transport, TransportError, Upload,
+    UploadStep, Uploads, copy_request, delete_request, forget_request, get_request, missing_answer,
+    missing_request, pull_request, push_request, put_request, sent, sync_answer,
 };
 use ensydo_types::protocol::{
     ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
@@ -71,6 +72,8 @@ pub enum Expects {
     Response,
     /// [`Answer::Computed`]
     Computed,
+    /// [`Answer::Chunk`]
+    Chunk,
 }
 
 impl Expects {
@@ -88,6 +91,7 @@ impl Expects {
                 | (Self::Ids, Answer::Ids { .. })
                 | (Self::Response, Answer::Response { .. })
                 | (Self::Computed, Answer::Computed(_))
+                | (Self::Chunk, Answer::Chunk { .. })
         )
     }
 }
@@ -456,57 +460,61 @@ impl StorageAdapter for HostStorage {
     }
 }
 
-/// `Transport` as HTTP requests ([`ServerOp::Fetch`]), `fetchTransport`'s. No file storage yet.
-#[derive(Debug)]
-pub struct HostTransport(pub Rc<Bridge>);
-
-/// No file storage: a type with no values.
-#[derive(Debug)]
-pub enum NoFiles {}
-
-impl FileTransport for NoFiles {
-    async fn copy(
-        &self,
-        _: &FileRef,
-        _: &str,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<(), TransportError> {
-        match *self {}
-    }
-    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
-        match *self {}
+/// Sends `request` ([`ServerOp::Fetch`]); the status and the body of whatever came back. No
+/// answer at all ([`Answer::Failed`]) is the network's failure, which passes by itself.
+async fn fetch(
+    bridge: &Rc<Bridge>,
+    request: HttpRequest,
+) -> Result<(u16, Vec<u8>), TransportError> {
+    let body = match request.body {
+        Body::Bytes(b) => b,
+        Body::Text(t) => t.into_bytes(),
+        Body::None => Vec::new(),
+    };
+    let op = ServerOp::Fetch {
+        method: request.method,
+        path: request.path,
+        headers: request
+            .headers
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect(),
+        body,
+    };
+    match bridge.ask(Effect::Server(op), Expects::Response).await {
+        Answer::Response { status, body } => Ok((status, body)),
+        Answer::Failed { message } => Err(TransportError::Network(message)),
+        _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
     }
 }
 
+/// `Transport` as HTTP requests ([`ServerOp::Fetch`]), `fetchTransport`'s, with file storage
+/// ([`HostFiles`]).
+#[derive(Debug)]
+pub struct HostTransport {
+    bridge: Rc<Bridge>,
+    files: HostFiles,
+}
+
 impl HostTransport {
-    /// Sends `request` ([`ServerOp::Fetch`]); its answer as `transport.ts` reads a sync answer.
-    /// No answer at all ([`Answer::Failed`]) is the network's failure, which passes by itself.
+    /// A transport over `bridge`.
+    #[must_use]
+    pub fn new(bridge: Rc<Bridge>) -> Self {
+        let files = HostFiles {
+            bridge: Rc::clone(&bridge),
+            uploads: Cell::new(Uploads::default()),
+        };
+        Self { bridge, files }
+    }
+
+    /// A sync request's answer, as `transport.ts` reads it.
     async fn sync<T: serde::de::DeserializeOwned>(
         &self,
         request: Result<HttpRequest, WireError>,
     ) -> Result<T, TransportError> {
         let request = request.map_err(|e| TransportError::Other(e.to_string()))?;
-        let body = match request.body {
-            Body::Bytes(b) => b,
-            Body::Text(t) => t.into_bytes(),
-            Body::None => Vec::new(),
-        };
-        let op = ServerOp::Fetch {
-            method: request.method,
-            path: request.path,
-            headers: request
-                .headers
-                .into_iter()
-                .map(|(k, v)| (k.to_owned(), v))
-                .collect(),
-            body,
-        };
-        match self.0.ask(Effect::Server(op), Expects::Response).await {
-            Answer::Response { status, body } => sync_answer(status, &body),
-            Answer::Failed { message } => Err(TransportError::Network(message)),
-            _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
-        }
+        let (status, body) = fetch(&self.bridge, request).await?;
+        sync_answer(status, &body)
     }
 }
 
@@ -528,9 +536,111 @@ impl Transport for HostTransport {
     ) -> Option<Result<ForgetResponse, TransportError>> {
         Some(self.sync(forget_request(request)).await)
     }
-    type Files = NoFiles;
-    fn files(&self) -> Option<&NoFiles> {
-        None
+    type Files = HostFiles;
+    fn files(&self) -> Option<&HostFiles> {
+        Some(&self.files)
+    }
+}
+
+/// `fetchTransport`'s `files`: the file endpoints as [`ServerOp::Fetch`] requests, an upload
+/// that tries again after [`ServerOp::Wait`]s (the kernel's [`Upload`], over the host's one
+/// [`Uploads`]).
+///
+/// Left out: `progress` (uploads report none), and the device's connectivity: the core can't see
+/// it, so an upload is always `offline = false` and a dead connection costs its three waits
+/// (20 s) before it fails. A shell that knows better answers the waits early or the fetches with
+/// [`Answer::Failed`] at once, and an upload that spent its tries leaves the next ones one try
+/// for a minute.
+#[derive(Debug)]
+pub struct HostFiles {
+    bridge: Rc<Bridge>,
+    uploads: Cell<Uploads>,
+}
+
+impl HostFiles {
+    /// A plain request's answer: `Ok` for 2xx ([`sent`]).
+    async fn send(&self, request: HttpRequest) -> Result<Vec<u8>, TransportError> {
+        let (status, body) = fetch(&self.bridge, request).await?;
+        sent(status, &body)?;
+        Ok(body)
+    }
+
+    /// Asks the shell to wait `ms`. Any answer ends the wait: a shell that fails it can't wait.
+    async fn wait(&self, ms: u64) {
+        let _ = self
+            .bridge
+            .ask(Effect::Server(ServerOp::Wait { ms }), Expects::Done)
+            .await;
+    }
+}
+
+impl HostFiles {
+    /// The tries of an upload, `fetchTransport`'s loop: `send` makes one try; after each, the
+    /// kernel's [`Upload::after`] says stored, failed or wait (then [`ServerOp::Wait`]). A
+    /// caller that streams its body ([`TransferOp::Upload`]) passes the try's own request.
+    pub(crate) async fn tries<F, Fut>(&self, mut send: F) -> Result<(), TransportError>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<(), TransportError>>,
+    {
+        let mut upload = Upload::default();
+        loop {
+            let outcome = send().await;
+            let mut uploads = self.uploads.get();
+            let step = upload.after(&mut uploads, outcome, self.bridge.now.get(), false);
+            self.uploads.set(uploads);
+            match step {
+                UploadStep::Stored => return Ok(()),
+                UploadStep::Fail(err) => return Err(err),
+                UploadStep::Wait(ms) => self.wait(ms).await,
+            }
+        }
+    }
+}
+
+impl FileTransport for HostFiles {
+    /// The upload's tries ([`HostFiles::tries`]), each sending `data` as it is.
+    async fn put(
+        &self,
+        space: &str,
+        id: &str,
+        item: &str,
+        data: &[u8],
+        _progress: Option<Progress>,
+    ) -> Result<(), TransportError> {
+        self.tries(|| async {
+            self.send(put_request(space, id, item, data.to_vec()))
+                .await
+                .map(drop)
+        })
+        .await
+    }
+    async fn get(&self, space: &str, id: &str) -> Result<Vec<u8>, TransportError> {
+        self.send(get_request(space, id)).await
+    }
+    async fn delete(&self, space: &str, id: &str) -> Result<(), TransportError> {
+        self.send(delete_request(space, id)).await.map(drop)
+    }
+    async fn copy(
+        &self,
+        from: &FileRef,
+        to_space: &str,
+        to_item: &str,
+        to_id: Option<&str>,
+    ) -> Result<(), TransportError> {
+        let request = copy_request(from, to_space, to_item, to_id)
+            .map_err(|e| TransportError::Other(e.to_string()))?;
+        self.send(request).await.map(drop)
+    }
+    async fn missing(&self, files: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        let request = match missing_request(files) {
+            Ok(request) => request,
+            Err(e) => return Some(Err(TransportError::Other(e.to_string()))),
+        };
+        Some(match fetch(&self.bridge, request).await {
+            Ok((status, body)) => missing_answer(status, &body, files),
+            Err(e) => Err(e),
+        })
     }
 }
 
