@@ -2,6 +2,7 @@ package com.ensydo.app
 
 import android.content.Context
 import android.util.Log
+import com.ensydo.shared.Vault
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

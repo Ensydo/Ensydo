@@ -112,6 +112,7 @@ dependencies {
     playImplementation "com.android.installreferrer:installreferrer:$playInstallReferrerVersion"
     // A new version from Play (PlayUpdate.kt): Play's In-App Updates, in the Play build only.
     playImplementation "com.google.android.play:app-update:$playAppUpdateVersion"
+    implementation project(':shared')
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
     testImplementation "junit:junit:$junitVersion"

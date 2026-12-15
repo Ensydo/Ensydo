@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.util.Log
+import com.ensydo.shared.Vault
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Calendar

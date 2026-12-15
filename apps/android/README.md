@@ -30,6 +30,10 @@ What the app adds to the web app (`apps/web/src/lib/native/`):
 - Install on a watch: `adb -s <watch> install wear-release.apk` (with the phone's app from the same release, signed with the same key). Over Wi-Fi: Developer options → Wireless debugging on the watch, `adb pair`/`adb connect`.
 - **Emulator check without a phone** (debug builds, `src/debug/TestHooks.kt`): a Wear OS AVD (`system-images;android-34;android-wear;x86_64`, device `wearos_large_round`, 454 px), install `wear-debug.apk`, write a view (the shape is in the phone's `WatchView.kt`) with `adb shell run-as com.ensydo.app sh -c 'cat > files/test-view.json' < view.json`, then `adb shell am broadcast -n com.ensydo.app/com.ensydo.wear.TestHooks -a com.ensydo.wear.TEST_VIEW`. Pairing the watch emulator with a phone emulator needs the Wear OS companion app (Play Store image, Google account), so phone↔watch is covered by the unit tests on both sides, not on emulators.
 
+## Shared Kotlin (`android/shared`)
+
+A library module (`:shared`) that both the Capacitor app (`:app`) and the native app (`apps/android/native`, coming) build from. Platform code (Keystore, reminders, widget, billing, push, passkeys) moves into it as the native app needs it; the Capacitor plugin glue (the `@PluginMethod`s) stays in `app/`. `Vault` (the AndroidKeyStore wrapper) is the first. Its JVM tests run with Robolectric like the app's: `./gradlew :shared:testDebugUnitTest`.
+
 ## Build flavors
 
 - **`play`**: Google Play and the repo's releases. Firebase Messaging plus the UnifiedPush connector: FCM where the phone has Google Play services, UnifiedPush where it doesn't (GrapheneOS without sandboxed Play).

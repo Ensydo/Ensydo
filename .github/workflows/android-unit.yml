@@ -4,7 +4,7 @@
 name: Android unit
 
 # The native code's JVM unit tests (Robolectric, apps/android/android/app/src/test/, both flavors,
-# and the Wear OS watch app's, :wear:testDebugUnitTest; apps/android/scripts/unit-tests.sh), on pushes to main and pull requests that change
+# the Wear OS watch app's, :wear:testDebugUnitTest, and the shared module's, :shared:testDebugUnitTest; apps/android/scripts/unit-tests.sh), on pushes to main and pull requests that change
 # apps/android (6GBwymiv). Nothing else ran them: CI's check doesn't build Kotlin, the release's
 # android job only assembles. Its own workflow so the path filter leaves CI's other jobs alone,
 # and so it costs nothing on the other ~95 % of pushes.
@@ -199,7 +199,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-unit-reports
-          path: apps/android/android/app/build/reports/tests
+          path: |
+            apps/android/android/app/build/reports/tests
+            apps/android/android/wear/build/reports/tests
+            apps/android/android/shared/build/reports/tests
           if-no-files-found: ignore
           retention-days: 7
 

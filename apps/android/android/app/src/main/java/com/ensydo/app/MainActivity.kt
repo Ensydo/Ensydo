@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.ensydo.shared.Vault
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.JSObject
 import com.getcapacitor.WebViewListener
