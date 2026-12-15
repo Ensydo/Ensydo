@@ -88,6 +88,9 @@ class Driver(
     private val http: Http,
     private val listener: DriverListener,
 ) {
+    /** The trace: `adb shell setprop log.tag.EnsydoDriver DEBUG` (the smoke run turns it on). Kinds, paths, statuses and times only. */
+    private val trace = Log.isLoggable(TAG, Log.DEBUG)
+
     private val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-core") }
     private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
 
@@ -139,8 +142,12 @@ class Driver(
         var render = false
         while (queue.isNotEmpty()) {
             val call = queue.removeFirst()
+            val started = System.nanoTime()
             val batch = try {
-                call.run()
+                call.run().also {
+                    val ms = (System.nanoTime() - started) / 1_000_000
+                    if (trace && ms >= SLOW_MS) Log.d(TAG, "core call ${call.id ?: "event"} took $ms ms")
+                }
             } catch (e: CoreException) {
                 // A mistake of ours (rule 7): log it and read the view, which shows the ended flow.
                 Log.w(TAG, "core refused a call: ${e::class.simpleName}")
@@ -156,6 +163,7 @@ class Driver(
                 val id = RawJson.field(request, "id")?.takeIf { it != "null" }?.toUInt()
                 val effect = RawJson.field(request, "effect") ?: continue
                 val kind = JSONObject(effect).getString("effect")
+                if (trace) Log.d(TAG, "→ $kind ${JSONObject(effect).optString("op")} ${if (kind == "server") JSONObject(effect).optString("path").substringBefore('?') else ""} id=$id")
                 when {
                     kind == "render" -> render = true
                     id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
@@ -200,6 +208,7 @@ class Driver(
             return null
         }
         val result = op.getJSONObject("result")
+        if (trace) Log.d(TAG, "account ${op.optJSONObject("call")?.optString("call")} ${result.optString("outcome")} ${result.optString("code")}")
         return when (result.optString("outcome")) {
             "signedIn" -> AccountNote.SignedIn(
                 result.getString("userId"),
@@ -244,6 +253,8 @@ class Driver(
         require(request.getString("op") == "fetch") { "unknown server op" }
         val method = request.getString("method")
         val path = request.getString("path")
+        // For the trace: a query can hold an address (`/users?email=…`).
+        val bare = path.substringBefore('?')
         val headers = request.optJSONArray("headers")?.let { h ->
             (0 until h.length()).map { h.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
         } ?: emptyList()
@@ -251,13 +262,16 @@ class Driver(
             bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))
         }
         network.execute {
+            val started = System.nanoTime()
             val answer = try {
                 val response = http.send(method, path, headers, body)
+                if (trace) Log.d(TAG, "← $method $bare ${response.status} in ${(System.nanoTime() - started) / 1_000_000} ms")
                 Message(
                     """{"answer":"response","status":${response.status},"body":{"${'$'}bytes":[0,${response.body.size}]}}""",
                     response.body,
                 )
             } catch (e: IOException) {
+                if (trace) Log.d(TAG, "← $method $bare ${e::class.simpleName}")
                 Message(failed("offline"), ByteArray(0))
             } catch (e: Exception) {
                 // Rule 1: whatever went wrong, the request is answered.
@@ -273,6 +287,7 @@ class Driver(
 
     companion object {
         private const val TAG = "EnsydoDriver"
+        private const val SLOW_MS = 200L
         private const val ANSWER_DONE = """{"answer":"done"}"""
 
         /** `Answer::Failed`, for developers (no content: [message] names a kind, never a value). */
