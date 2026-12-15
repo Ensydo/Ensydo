@@ -11,18 +11,21 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ensydo_kernel::account::{AccountApi, IncomingShare, Meta, ShareKind, SharesResponse};
+use ensydo_kernel::keys::LoginKeyPair;
+use ensydo_kernel::legacy_labels::AllLoginKeys;
 use ensydo_kernel::share_requests::ShareRequest;
 use ensydo_kernel::sharing::UserInfo;
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::shell::ShellError;
 use ensydo_kernel::sync::storage::StorageAdapter;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component};
-use ensydo_types::keys::{KeyBlob, KeysResponse};
+use ensydo_types::keys::{KeyBlob, KeysResponse, LoginParams};
 use serde::Serialize;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use crate::boundary::{Answer, Effect, ServerOp};
+use crate::boundary::{Answer, ComputeOp, Computed, Effect, ServerOp};
+use crate::features::account::{Password, Sensitive};
 use crate::features::sync::host::{Bridge, Expects, HostStorage};
 
 /// `SYNC_PROTOCOL`, sent with the identity as the web's `putIdentity` does.
@@ -160,6 +163,51 @@ impl Api {
     /// The session to send from now on (a login's token).
     pub fn sign_in(&self, token: &str) {
         *self.token.borrow_mut() = Some(Zeroizing::new(token.to_owned()));
+    }
+
+    /// A login password's keys, derived by the shell off the core's thread
+    /// ([`Effect::Compute`]): `deriveAllLoginKeys`, or with `fresh` `newLoginKeys` on the default
+    /// parameters.
+    ///
+    /// # Errors
+    /// The derivation's code (`kdf_memory`, `failed`), or `cancelled` when the shell abandoned
+    /// it.
+    pub async fn login_keys(
+        &self,
+        email: &str,
+        password: &Password,
+        params: &LoginParams,
+        fresh: bool,
+    ) -> Result<AllLoginKeys, Failure> {
+        let op = ComputeOp::LoginKeys {
+            email: email.to_owned(),
+            password: Sensitive::from(password.0.as_str()),
+            params: *params,
+            fresh,
+        };
+        match self
+            .bridge
+            .ask(Effect::Compute(op), Expects::Computed)
+            .await
+        {
+            Answer::Computed(Computed::LoginKeys { now, kdf, old }) => Ok(AllLoginKeys {
+                now: LoginKeyPair {
+                    auth_key: now.auth_key.expose().to_owned(),
+                    wrap_key: now.wrap_key.0.clone(),
+                },
+                kdf,
+                old: old.map(|o| LoginKeyPair {
+                    auth_key: o.auth_key.expose().to_owned(),
+                    wrap_key: o.wrap_key.0.clone(),
+                }),
+            }),
+            Answer::Computed(Computed::Failed { code, message }) => Err(Failure {
+                code,
+                status: None,
+                message,
+            }),
+            _ => Err(Failure::code("cancelled")),
+        }
     }
 
     /// Sends a request; the status and the JSON body (`null` when empty or not JSON).

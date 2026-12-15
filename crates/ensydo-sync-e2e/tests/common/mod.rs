@@ -760,6 +760,7 @@ impl Device {
             };
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
+                Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 Effect::Server(op) => self.serve(server, op),
                 Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
                 other => panic!("not a request: {other:?}"),
@@ -1021,6 +1022,7 @@ impl Phone {
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
+                Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 Effect::Server(op) => self.serve(server, op),
                 Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
                 other => panic!("not a request: {other:?}"),
@@ -1237,6 +1239,7 @@ impl Phone {
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
+                Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 Effect::Server(op) => self.serve(server, op),
                 Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
                 other => panic!("not a request: {other:?}"),

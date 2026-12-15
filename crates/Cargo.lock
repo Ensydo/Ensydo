@@ -708,6 +708,7 @@ dependencies = [
 name = "ensydo-core"
 version = "0.0.0"
 dependencies = [
+ "base64ct",
  "chacha20",
  "ensydo-kernel",
  "ensydo-types",

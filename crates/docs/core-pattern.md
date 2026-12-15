@@ -52,6 +52,7 @@ pub struct Request { pub id: Option<RequestId>, pub effect: Effect } // id None:
 pub enum Effect {
     Storage(StorageOp), // answered with the Answer its op names
     Sync(SyncOp),       // notification: there's something to push
+    Compute(ComputeOp), // heavy pure work for a worker thread (below); answered with Answer::Computed
     Render,             // notification: read view(); at most one per call, always last
 }
 pub enum Answer {
@@ -178,6 +179,9 @@ What every shell's loop must do (web: about 15 lines of TS; Kotlin the same):
    accepted and dropped. Only a mistake of the shell's is a `CoreError`; the shell logs it and
    reads the view, which may show the ended flow's error.
 8. **Render** comes last in a batch, at most once: read `view()` after handling the batch.
+9. **Compute off the main thread.** A `Compute` request is run with `compute` on a worker or a
+   background dispatcher, never on the UI thread nor the core's own, and answered with its
+   result (`failed` when abandoned). See "Heavy work off the core's thread".
 
 ## Errors without panics
 
@@ -500,12 +504,14 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   server (`unsynced`, unless `force`), stop the engine, end the session, clear the store.
   Deleting the account stops the engine and clears the store too. Both leave a core to drop:
   the shell makes a new one for the next account.
-- **Passwords** come in as `Password`, which writes itself as `""` and never shows in `Debug`:
-  a trace never holds one, so a trace with a sign-in doesn't replay (by design). The keys
-  derived from it stay out of traces too; the requests hold the login's `authKey`, as they
-  hold every request body, which is why traces stay on developers' machines. The session
-  token, a new account's recovery key and a two-step code are `Sensitive`: the shell gets them
-  as they are, `Debug` never shows them.
+- **Passwords** come in as `Password`, which writes itself as `""` and never shows in `Debug`.
+  The key derivation is an effect ("Heavy work off the core's thread", below), so the password
+  leaves the core once, inside `ComputeOp::LoginKeys` as `Sensitive` (real in the JSON the shell
+  hands to `compute`, redacted in `Debug`), and the keys come back in `Computed::LoginKeys`
+  (`KeyPair`, `SecretKey`: redacted too). A trace of a sign-in therefore holds the password and
+  the derived keys, and doesn't replay: traces are for tests and developer builds, never logs.
+  The session token, a new account's recovery key and a two-step code are `Sensitive` as well:
+  the shell gets them as they are, `Debug` never shows them.
 - **The session:** the login's token is the session. Until the flow that signed in has ended
   (and told the shell the token in `SignedIn`), it sends the token itself
   (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
@@ -513,6 +519,25 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
 - Not yet in the core: the sign-up code request (`/auth/signup/code`), strengthening a weak
   login, passkeys (and so deleting a passkey-only account), email changes and the password
   reset; attachments follow (sharing is below).
+
+### Heavy work off the core's thread
+
+The core lives on one thread (native: behind a mutex; every `update`, `resolve` and `view` runs
+there in turn), and it may not spawn threads. Work that takes long (Argon2id of the login keys:
+0.5-1 s on a phone) must not run inside a call, or every view call waits behind it. So it is an
+effect the shell runs elsewhere: `Effect::Compute(ComputeOp)`, a request with an id.
+
+- The core asks (`Api::login_keys`: sign-up, sign-in, changing the password, deleting the
+  account) and its flow waits like for any answer; the core's thread is free meanwhile.
+- The shell passes the effect to `compute` (`ensydo_core::compute`, a pure function of the op,
+  no core and no state: UniFFI's free function `compute(json, bytes)`, the WASM binding's
+  `compute(json, bytes)`) on a worker thread or background dispatcher, and resolves the request
+  with its answer, `Answer::Computed`. Several may run at once.
+- **Answering `failed` cancels:** the shell abandoned it (closed, shutting down), and the flow
+  ends with `Failure { code: "cancelled" }`. A derivation that failed on its own comes back as
+  `Computed::Failed { code }` (`kdf_memory`), the code the inline call used to give.
+- **The driver contract's rule 9:** never call `compute` on the main/UI thread nor on the
+  core's thread (nor through the `Core` object). A test driver may call it inline.
 
 ### Sharing flows
 

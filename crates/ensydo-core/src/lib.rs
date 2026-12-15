@@ -7,6 +7,7 @@
 //! Like the kernel it builds on, inert for users until the switch.
 
 pub mod boundary;
+mod compute;
 mod core;
 pub mod exec;
 pub mod feature;
@@ -16,9 +17,10 @@ pub mod screens;
 pub mod trace;
 
 pub use boundary::{
-    Answer, CoreError, Effect, PutRow, Request, RequestId, RevOf, ServerOp, StorageOp, SyncOp,
-    View, ViewError, ViewItem,
+    Answer, ComputeOp, Computed, CoreError, Effect, KeyPair, PutRow, Request, RequestId, RevOf,
+    SecretKey, ServerOp, StorageOp, SyncOp, View, ViewError, ViewItem,
 };
+pub use compute::compute;
 pub use core::{Core, Event, Model, OpenList, Waiting};
 pub use feature::{Effects, WrongAnswer};
 pub use features::sync::Secrets;
