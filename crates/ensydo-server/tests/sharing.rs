@@ -21,6 +21,7 @@ use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::{db, routes};
+use ensydo_types::protocol::SYNC_PROTOCOL;
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -147,7 +148,7 @@ impl World {
             // As the suite's client: this build's protocol, unless the test says.
             Some(mut body) => {
                 if let Some(o) = body.as_object_mut() {
-                    o.entry("protocol").or_insert(json!(5));
+                    o.entry("protocol").or_insert(json!(SYNC_PROTOCOL));
                 }
                 req.header("content-type", "application/json")
                     .body(Body::from(body.to_string()))

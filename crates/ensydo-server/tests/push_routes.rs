@@ -292,7 +292,7 @@ impl World {
                 "/api/reminders",
                 Some(json!({
                     "reminders": [{ "token": "ab".repeat(16), "fire_at": fire_at }],
-                    "protocol": 5,
+                    "protocol": SYNC_PROTOCOL,
                 })),
                 token,
             )
