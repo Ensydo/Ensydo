@@ -150,4 +150,19 @@
     <string name="habit_day_all">Alle %1$s</string>
     <string name="habit_skip_today">Heute aussetzen</string>
     <string name="habit_unskip_today">Heute nicht aussetzen</string>
+    <string name="month_previous">Vorheriger Monat</string>
+    <string name="month_next">Nächster Monat</string>
+    <string name="habit_day_hint_touch">Einen Tag antippen, um ihn abzuhaken, noch einmal zum Aussetzen, ein drittes Mal zum Leeren.</string>
+    <string name="habit_day_hint_count_touch">Einen Tag antippen, um seine Anzahl zu ändern oder ihn auszusetzen.</string>
+    <string name="habit_day">%1$s, %2$s: %3$s</string>
+    <string name="habit_state_done">erledigt</string>
+    <string name="habit_state_partial">%1$s von %2$s</string>
+    <string name="habit_state_skipped">ausgesetzt</string>
+    <string name="habit_state_missed">nicht erledigt</string>
+    <string name="habit_state_open">noch nicht erledigt</string>
+    <string name="routine_card_kept">gehalten</string>
+    <string name="routine_card_slip">Ausrutscher</string>
+    <string name="routine_card_over">über dem Limit</string>
+    <string name="routine_card_overdue_state">überfällig</string>
+    <string name="habit_state_off">nicht fällig</string>
 </resources>

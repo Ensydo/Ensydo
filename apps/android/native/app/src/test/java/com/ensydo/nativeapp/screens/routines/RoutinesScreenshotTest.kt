@@ -92,4 +92,22 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun detailsDark() = details("routine-dark")
+
+    /** The details' month alone, on the sheet's colour (the details scroll it out of the screen). */
+    private fun month(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Column(Modifier.fillMaxWidth().background(c.popover).padding(16.dp)) {
+                RoutineMonth(ScreenState.Ready(sampleMonth), "Read", c.routineInk(null), {}, { _, _ -> })
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun monthLight() = month("routine-month-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun monthDark() = month("routine-month-dark")
 }

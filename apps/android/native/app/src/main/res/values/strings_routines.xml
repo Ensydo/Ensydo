@@ -150,4 +150,19 @@
     <string name="habit_day_all">All %1$s</string>
     <string name="habit_skip_today">Skip today</string>
     <string name="habit_unskip_today">Don\'t skip today</string>
+    <string name="month_previous">Previous month</string>
+    <string name="month_next">Next month</string>
+    <string name="habit_day_hint_touch">Tap a day to check it off, again to skip it, a third time to clear it.</string>
+    <string name="habit_day_hint_count_touch">Tap a day to change its count or skip it.</string>
+    <string name="habit_day">%1$s, %2$s: %3$s</string>
+    <string name="habit_state_done">done</string>
+    <string name="habit_state_partial">%1$s of %2$s</string>
+    <string name="habit_state_skipped">skipped</string>
+    <string name="habit_state_missed">not done</string>
+    <string name="habit_state_open">not done yet</string>
+    <string name="routine_card_kept">kept</string>
+    <string name="routine_card_slip">slip</string>
+    <string name="routine_card_over">over the limit</string>
+    <string name="routine_card_overdue_state">overdue</string>
+    <string name="habit_state_off">not due</string>
 </resources>

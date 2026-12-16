@@ -63,6 +63,9 @@ fun RoutineDetails(
     state: ScreenState<RoutineDetailsModel>,
     onTap: (date: String, tap: Tap) -> Unit = { _, _ -> },
     onAdd: (date: String) -> Unit = {},
+    month: ScreenState<RoutineMonthModel> = ScreenState.Loading,
+    onMonth: (String) -> Unit = {},
+    onMonthDay: (date: String, tap: MonthTap) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -88,6 +91,7 @@ fun RoutineDetails(
         if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
         Year(model.year, today, r.kind, ink, c)
         Stats(model, c)
+        RoutineMonth(month, r.name.ifEmpty { stringResource(R.string.untitled) }, ink, onMonth, onMonthDay)
     }
 }
 

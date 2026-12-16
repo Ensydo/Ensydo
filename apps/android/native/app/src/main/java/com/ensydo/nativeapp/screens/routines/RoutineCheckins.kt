@@ -27,6 +27,9 @@ object Taps {
     /** A day of the table. */
     fun tableDay() = tap("tableDay")
 
+    /** A day of the details' month: it cycles, or the core asks for its Add sheet. */
+    fun day() = tap("day")
+
     /** "Log a slip", asked first. */
     fun slip() = tap("slip")
 

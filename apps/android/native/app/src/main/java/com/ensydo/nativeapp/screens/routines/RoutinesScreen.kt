@@ -110,10 +110,19 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
     EnsydoSheet(visible = open != null, onDismiss = { open = null }) {
         val id = open ?: return@EnsydoSheet
         Box {
+            var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
             RoutineDetails(
                 rememberRoutine(id, details),
                 onTap = { date, tap -> vm.checkin(id, date, tap) },
                 onAdd = { date -> ask = DayAsk(id, date, DaySheet.Add) },
+                month = rememberMonth(id, month, vm),
+                onMonth = { month = it },
+                onMonthDay = { date, tap ->
+                    when (tap) {
+                        MonthTap.Edit -> ask = DayAsk(id, date, DaySheet.Add)
+                        MonthTap.Cycle -> vm.checkin(id, date, Taps.day())
+                    }
+                },
             )
             toastHere(16.dp)
         }
@@ -167,6 +176,17 @@ private fun rememberDay(a: DayAsk, vm: RoutinesViewModel): ScreenState<RoutineDa
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val day = viewModel(owner) { vm.day(a.id, a.date) }
     val s by day.state.collectAsState()
+    return s
+}
+
+/** A routine's month while its details show: [month] (null: today's), its view model cleared with it. */
+@Composable
+private fun rememberMonth(id: String, month: String?, vm: RoutinesViewModel): ScreenState<RoutineMonthModel> {
+    val store = remember(id, month) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    val m = viewModel(owner) { vm.month(id, month) }
+    val s by m.state.collectAsState()
     return s
 }
 
@@ -246,7 +266,7 @@ private fun heading(head: GroupHead, headed: Boolean) = when (head) {
 
 /** A weekday's narrow name (0 = Sunday), in the app's language. */
 @Composable
-private fun weekdayLetter(weekday: Int): String =
+internal fun weekdayLetter(weekday: Int): String =
     DayOfWeek.of(if (weekday == 0) 7 else weekday).getDisplayName(JTextStyle.NARROW, LocalConfiguration.current.locales[0])
 
 /** The table's days: the weekday's letter over the day of the month, today's in the text's colour. */
