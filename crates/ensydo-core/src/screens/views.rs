@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::Cx;
 use super::arrange::{Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange};
 use super::list::{DoneMode, ListLook, ListOptions};
-use super::row::{TaskRow, list_name, task_row};
+use super::row::{Row, Rows, list_name};
 
 /// Which view.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -73,7 +73,7 @@ pub struct ViewGroup {
     /// A list's group: the list's name.
     pub list_name: Option<String>,
     /// Its tasks (subtasks as rows of their own, as the web's views show them).
-    pub rows: Vec<TaskRow>,
+    pub rows: Vec<Row>,
 }
 
 /// A view of tasks from every list.
@@ -91,7 +91,7 @@ pub struct ViewScreen {
     /// The completed tasks it would show if they were open, newest first: the Completed
     /// section's when [`DoneMode::Section`]. Empty for a filter that picks by status itself (it
     /// has no Completed chip: `offersDone` false).
-    pub done: Vec<TaskRow>,
+    pub done: Vec<Row>,
     /// Whether the Completed chip is offered.
     pub offers_done: bool,
 }
@@ -238,11 +238,21 @@ pub fn build(view: &ViewData, cx: &Cx, kind: &ViewKind, look: &ListLook) -> Opti
         .iter()
         .map(|l| picks_of(view, cx, kind, l))
         .collect();
-    build_from(view, cx, kind, look, &picks.iter().collect::<Vec<_>>())
+    let rows = Rows::fresh(view, &cx.today, cx.me.as_deref());
+    build_from(
+        &rows,
+        view,
+        cx,
+        kind,
+        look,
+        &picks.iter().collect::<Vec<_>>(),
+    )
 }
 
-/// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order.
+/// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order, with the
+/// rows from `rows`.
 pub(super) fn build_from(
+    rows: &Rows<'_>,
     view: &ViewData,
     cx: &Cx,
     kind: &ViewKind,
@@ -250,7 +260,6 @@ pub(super) fn build_from(
     picks: &[&ViewPicks],
 ) -> Option<ViewScreen> {
     let today = cx.today.as_str();
-    let me = cx.me.as_deref();
     let (name, rules) = rules_of(view, kind)?;
     let offers_done = status_of(rules.as_ref()) == "open";
     let tasks_of = |ids: &[String]| {
@@ -271,7 +280,7 @@ pub(super) fn build_from(
     if done_mode == DoneMode::Inline {
         shown.extend(done.iter().copied());
     }
-    let row = |t: &Obj| task_row(view, t, today, me);
+    let row = |t: &Obj| rows.row(t);
     let groups = arrange(view, &shown, config, today)
         .into_iter()
         .map(|(key, tasks)| ViewGroup {

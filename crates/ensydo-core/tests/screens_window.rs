@@ -1,0 +1,314 @@
+//! A long screen as the shell reads it (`screens/window.rs`): a list's or a view's head with
+//! `count` and the items of the window the shell draws, headings among the rows, in the order it
+//! draws them; `window` moves it and tells the screen changed.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "tests: a panic fails the test"
+)]
+
+use ensydo_core::screens::{self, Language, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+
+/// 2026-12-15 12:00 in Berlin.
+const NOON: i64 = 1_797_332_400_000;
+
+fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// A list `l` of 300 tasks: 10 pinned, 90 without a section, 100 in each of two sections, and
+/// 50 more completed.
+fn records() -> Vec<LocalRecord> {
+    let mut out = vec![
+        record("l", "l", "list", &json!({ "name": "L", "order": "a" })),
+        record(
+            "s1",
+            "l",
+            "section",
+            &json!({ "name": "One", "order": "a" }),
+        ),
+        record(
+            "s2",
+            "l",
+            "section",
+            &json!({ "name": "Two", "order": "b" }),
+        ),
+    ];
+    for n in 0..350 {
+        let section = match n {
+            100..200 => json!("s1"),
+            200..300 => json!("s2"),
+            _ => Value::Null,
+        };
+        out.push(record(
+            &format!("t{n:03}"),
+            "l",
+            "item",
+            &json!({ "kind": "task", "title": format!("Task {n}"), "order": format!("b{n:03}"),
+                     "section": section,
+                     "pinnedAt": (n < 10).then(|| format!("2026-12-01T10:{n:02}:00.000Z")),
+                     "completedAt": (n >= 300).then_some("2026-12-10T10:00:00.000Z") }),
+        ));
+    }
+    out
+}
+
+fn shown(keys: &[ScreenKey]) -> Core {
+    shown_with(keys, None)
+}
+
+/// [`shown`], with `window` asked for each key before it's shown.
+fn shown_with(keys: &[ScreenKey], window: Option<(u32, u32)>) -> Core {
+    let mut core = Core::new();
+    let out = core.update(Event::Screens(screens::Event::Start {
+        now: NOON,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: None,
+    }));
+    let id = |out: &[Request], all: bool| {
+        out.iter()
+            .find_map(|r| match (&r.effect, r.id) {
+                (Effect::Storage(StorageOp::All), Some(id)) if all => Some(id),
+                (Effect::Storage(StorageOp::GetMeta { .. }), Some(id)) if !all => Some(id),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let out = core
+        .resolve(id(&out, false), Answer::Meta { value: None })
+        .unwrap();
+    for key in keys {
+        if let Some((from, to)) = window {
+            let window = screens::Event::Window {
+                key: key.clone(),
+                from,
+                to,
+            };
+            assert!(core.update(Event::Screens(window)).is_empty());
+        }
+        core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+    }
+    core.resolve(id(&out, true), Answer::Records { records: records() })
+        .unwrap();
+    core
+}
+
+fn json_of(core: &Core, key: &ScreenKey) -> Value {
+    serde_json::from_str(&core.screens().shell_json(key).unwrap().unwrap()).unwrap()
+}
+
+/// Each item as its kind and its task's id or heading's name.
+fn items(v: &Value) -> Vec<String> {
+    v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            let (kind, it) = i.as_object().unwrap().iter().next().unwrap();
+            let what = match kind.as_str() {
+                "row" => it["task"]["id"].clone(),
+                "task" => it["id"].clone(),
+                "head" => it.get("name").unwrap_or(&it["kind"]).clone(),
+                "group" if it["listName"].is_null() => it["key"]["kind"].clone(),
+                "group" => it["listName"].clone(),
+                _ => it["count"].clone(),
+            };
+            format!(
+                "{kind} {}",
+                what.as_str()
+                    .map_or_else(|| what.to_string(), str::to_owned)
+            )
+        })
+        .collect()
+}
+
+fn list(look: screens::list::ListLook) -> ScreenKey {
+    ScreenKey::List {
+        id: "l".into(),
+        look,
+    }
+}
+
+#[test]
+fn a_list_reads_by_windows_headings_among_its_rows() {
+    let key = list(screens::list::ListLook::default());
+    let mut core = shown(std::slice::from_ref(&key));
+    // Until the shell asks for a window, the whole model.
+    assert_eq!(
+        json_of(&core, &key)["rows"].as_array().map(Vec::len),
+        Some(300)
+    );
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 0,
+        to: 120,
+    }));
+    let v = json_of(&core, &key);
+    // The head without its rows: 300 open rows and the headings of the pinned ones and the two
+    // sections.
+    assert_eq!(v["screen"], "list");
+    assert_eq!(v["name"], "L");
+    assert!(v.get("rows").is_none() && v.get("done").is_none());
+    assert_eq!(
+        (v["count"].as_u64(), v["from"].as_u64()),
+        (Some(303), Some(0))
+    );
+    // Each part: its key and heading, where its rows start among the items, how many, how many
+    // open.
+    let parts: Vec<(Value, Value, u64, u64, u64)> = v["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let head = &p["head"]["head"];
+            let head = head.get("name").unwrap_or(&head["kind"]).clone();
+            let n = |k: &str| p[k].as_u64().unwrap();
+            (p["key"].clone(), head, n("at"), n("rows"), n("open"))
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (json!("pinned"), json!("pinned"), 1, 10, 10),
+            (json!("none"), Value::Null, 11, 90, 90),
+            (json!("sec:s1"), json!("One"), 102, 100, 100),
+            (json!("sec:s2"), json!("Two"), 203, 100, 100),
+        ]
+    );
+    assert_eq!(v["doneCount"], 50);
+    let first = items(&v);
+    assert_eq!(first.len(), 120);
+    assert_eq!(first[..3], ["head pinned", "row t000", "row t001"]);
+    assert_eq!(first[100..102], ["row t099", "head One"]);
+
+    let out = core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 195,
+        to: 210,
+    }));
+    let told: Vec<&Request> = out
+        .iter()
+        .filter(|r| matches!(&r.effect, Effect::Screens { changed } if changed == std::slice::from_ref(&key)))
+        .collect();
+    assert_eq!(told.len(), 1);
+    let v = json_of(&core, &key);
+    assert_eq!(
+        (v["count"].as_u64(), v["from"].as_u64()),
+        (Some(303), Some(195))
+    );
+    let w = items(&v);
+    assert_eq!(w.len(), 15);
+    assert_eq!(w[6..9], ["row t199", "head Two", "row t200"]);
+    // The same window again: nothing to tell.
+    let out = core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 195,
+        to: 210,
+    }));
+    assert!(
+        out.iter()
+            .all(|r| !matches!(r.effect, Effect::Screens { .. }))
+    );
+    // Past the end: what there is.
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 290,
+        to: 400,
+    }));
+    let w = items(&json_of(&core, &key));
+    assert_eq!(w.len(), 13);
+    assert_eq!(w.last().map(String::as_str), Some("row t299"));
+}
+
+#[test]
+fn completed_tasks_in_their_section_and_a_view_by_list() {
+    let key = list(screens::list::ListLook {
+        show_done: Some(true),
+        done_section: Some(true),
+        ..Default::default()
+    });
+    let anytime = ScreenKey::View {
+        view: screens::views::ViewKind::Anytime,
+        look: screens::list::ListLook::default(),
+    };
+    let mut core = shown(&[key.clone(), anytime.clone()]);
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 301,
+        to: 305,
+    }));
+    let v = json_of(&core, &key);
+    assert_eq!(v["count"].as_u64(), Some(354));
+    let done = v["parts"].as_array().unwrap().last().unwrap();
+    assert_eq!(
+        (&done["key"], &done["at"], &done["rows"], &done["open"]),
+        (&json!("done"), &json!(304), &json!(50), &json!(50))
+    );
+    // (Completed at once: newest first, then by order.)
+    assert_eq!(
+        items(&v),
+        ["row t298", "row t299", "head completed", "row t300"]
+    );
+
+    core.update(Event::Screens(screens::Event::Window {
+        key: anytime.clone(),
+        from: 0,
+        to: 20,
+    }));
+    let v = json_of(&core, &anytime);
+    assert_eq!(v["screen"], "view");
+    assert!(v.get("groups").is_none());
+    // The pinned tasks first, then each list's.
+    assert_eq!(v["count"].as_u64(), Some(302));
+    let w = items(&v);
+    assert_eq!(w[..2], ["group pinned", "task t000"]);
+    assert_eq!(w[10..13], ["task t009", "group L", "task t010"]);
+}
+
+#[test]
+fn a_window_asked_before_the_screen_is_shown_is_its_first_read() {
+    let key = list(screens::list::ListLook::default());
+    let core = shown_with(std::slice::from_ref(&key), Some((0, 30)));
+    let v = json_of(&core, &key);
+    assert_eq!((v["count"].as_u64(), items(&v).len()), (Some(303), 30));
+}
+
+#[test]
+fn other_screens_read_whole() {
+    let mut core = shown(&[ScreenKey::Today]);
+    let v = json_of(&core, &ScreenKey::Today);
+    assert_eq!(v["screen"], "today");
+    assert!(v.get("items").is_none());
+    // A window of a screen not shown, or not long, is nothing.
+    let out = core.update(Event::Screens(screens::Event::Window {
+        key: list(screens::list::ListLook::default()),
+        from: 0,
+        to: 5,
+    }));
+    assert!(
+        out.iter()
+            .all(|r| !matches!(r.effect, Effect::Screens { .. }))
+    );
+}

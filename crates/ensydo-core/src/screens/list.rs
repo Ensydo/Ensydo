@@ -12,7 +12,7 @@ use super::Cx;
 use super::arrange::{
     Dir, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks,
 };
-use super::row::{TaskRow, task_row};
+use super::row::{Row, Rows};
 
 /// A section of a list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +37,7 @@ pub struct ListRow {
     /// A subtask shown in its own section, away from its parent: the parent's id.
     pub apart: Option<String>,
     /// The task.
-    pub task: TaskRow,
+    pub task: Row,
 }
 
 /// How this device shows a list (`list-looks.ts` `ListLook`, the parts a phone has): what the
@@ -185,7 +185,7 @@ pub struct ListScreen {
     pub groups: Vec<RowGroup>,
     /// The completed tasks, newest first, without done subtasks of open tasks (`listDone`),
     /// whatever the Completed chip: shown as the Completed section when [`DoneMode::Section`].
-    pub done: Vec<TaskRow>,
+    pub done: Vec<Row>,
     /// Completed subtasks of open tasks: shown under their parents while completed tasks show,
     /// counted by the Completed chip.
     pub done_subtasks: u32,
@@ -238,6 +238,23 @@ pub(super) fn sections_of(f: &Obj) -> Vec<Section> {
 /// `progress` is `listProgress` over all open and completed tasks, in thousandths.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<ListScreen> {
+    build_with(
+        &Rows::fresh(view, &cx.today, cx.me.as_deref()),
+        view,
+        cx,
+        id,
+        look,
+    )
+}
+
+/// [`build`], with the rows from `rows`.
+pub(super) fn build_with(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    cx: &Cx,
+    id: &str,
+    look: &ListLook,
+) -> Option<ListScreen> {
     let list = view.all_lists.get(id)?;
     let f = &list.fields;
     let config = look
@@ -282,7 +299,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
     } else {
         &[]
     };
-    let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
+    let row = |t: &Obj| rows.row(t);
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
         Some(ListRow {
             section: r.section,
@@ -411,7 +428,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
         reason = "0..=1000"
     )]
     let progress = (share * 1000.0).round().clamp(0.0, 1000.0) as u32;
-    let done: Vec<TaskRow> = list_done.into_iter().map(row).collect();
+    let done: Vec<Row> = list_done.into_iter().map(row).collect();
     let parts = parts_of(config.group, done_mode, &sections, &rows, &groups, &done);
     Some(ListScreen {
         id: id.to_owned(),
@@ -450,7 +467,7 @@ fn parts_of(
     sections: &[Section],
     rows: &[ListRow],
     groups: &[RowGroup],
-    done: &[TaskRow],
+    done: &[Row],
 ) -> Vec<ListPart> {
     let part = |key: String, head: Option<PartHead>, rows: Vec<ListRow>| ListPart {
         key,

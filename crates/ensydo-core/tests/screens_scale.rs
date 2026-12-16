@@ -200,7 +200,8 @@ fn fastest(mut round: impl FnMut(usize)) -> f64 {
 struct Times {
     /// A task of list 0 retitled and read again.
     change: f64,
-    /// The changed screens' models written out for the shell, as `publish` does.
+    /// The changed screens written out for the shell, as `publish` does (a long one by its
+    /// window).
     publish: f64,
     /// Every record read again with one retitled.
     reload: f64,
@@ -246,8 +247,7 @@ fn times_in(tasks: usize, keys: Vec<ScreenKey>, huge: bool, changed: usize) -> T
         .collect();
     let publish = fastest(|_| {
         for key in &changed {
-            let model = core.screens().shown().get(key).unwrap();
-            std::hint::black_box(serde_json::to_string(model).unwrap());
+            std::hint::black_box(core.screens().shell_json(key).unwrap().unwrap());
         }
     });
     // (Timed from the answer: the records' copy for it isn't the core's work.)

@@ -31,6 +31,7 @@ pub mod browse;
 pub mod calendars;
 mod kept;
 pub mod list;
+mod list_patch;
 pub mod members;
 pub mod notes;
 pub mod quick_add;
@@ -44,6 +45,7 @@ pub mod task;
 pub mod today;
 pub mod upcoming;
 pub mod views;
+pub mod window;
 pub mod zone;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,6 +114,18 @@ pub enum Event {
     Show {
         /// Which.
         key: ScreenKey,
+    },
+    /// The items of long screen `key` (a list, a view: [`window`]) the shell draws, from `from`
+    /// to before `to`: the model the shell reads holds those. Until it says, it reads the whole
+    /// model (a shell that doesn't draw by windows never says). It may come before `Show` (so
+    /// the first read is a window already); `Hide` forgets it.
+    Window {
+        /// Which.
+        key: ScreenKey,
+        /// The first item.
+        from: u32,
+        /// After the last.
+        to: u32,
     },
     /// The shell no longer draws it.
     Hide {
@@ -474,6 +488,12 @@ pub struct Screens {
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.
     kept: BTreeMap<ScreenKey, Screen>,
+    /// The long screens' rows, kept between computes ([`row::RowCache`]).
+    rows: std::cell::RefCell<row::RowCache>,
+    /// What patching each shown list's model needs ([`list_patch`]), as of its model.
+    tallies: BTreeMap<ScreenKey, list_patch::Tally>,
+    /// The windows the shell draws of long screens ([`Event::Window`]).
+    windows: BTreeMap<ScreenKey, (u32, u32)>,
     /// Counts the starts, so a read for an earlier one is dropped.
     generation: u32,
     /// Every record was read for the current start.
@@ -629,6 +649,19 @@ impl Screens {
         &self.shown
     }
 
+    /// Shown screen `key`'s model as the shell reads it, as JSON: a long screen's head and the
+    /// window the shell asked for ([`Event::Window`], [`window`]); else the whole model.
+    ///
+    /// # Errors
+    /// When it can't be written (it always can: plain values).
+    pub fn shell_json(&self, key: &ScreenKey) -> Option<serde_json::Result<String>> {
+        let model = self.shown.get(key)?;
+        self.windows
+            .get(key)
+            .and_then(|&at| window::json(model, at))
+            .or_else(|| Some(serde_json::to_string(model)))
+    }
+
     /// The context, once started.
     #[must_use]
     pub fn cx(&self) -> Option<&Cx> {
@@ -671,6 +704,7 @@ impl Screens {
             return self.kept.get(key).cloned().unwrap_or(Screen::Loading);
         };
         let v = self.builder.view();
+        let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.rows);
         let people = |list: &str| {
             let data = self.people.get(list)?.data.as_ref()?;
             routines::list_people(&data.members, cx.me.as_deref())
@@ -731,10 +765,9 @@ impl Screens {
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
-            ScreenKey::List { id, look } => {
-                list::build(v, cx, id, look).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
-            }
-            ScreenKey::Board { id, look } => board::build(v, cx, id, look)
+            ScreenKey::List { id, look } => list::build_with(&rows, v, cx, id, look)
+                .map_or(Screen::Missing, |l| Screen::List(Box::new(l))),
+            ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Task { id } => {
                 task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
@@ -748,7 +781,7 @@ impl Screens {
             ScreenKey::View { view, look } => {
                 let picks = self.picks(&Picker::View(view.clone()), v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-                views::build_from(v, cx, view, look, &picks)
+                views::build_from(&rows, v, cx, view, look, &picks)
                     .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
             }
             ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
@@ -810,8 +843,18 @@ impl Screens {
             if touched.is_some_and(|t| !self.concerns(&key, t)) {
                 continue;
             }
+            let patched = touched.map(|t| self.patch(&key, t));
+            if let Some(list_patch::Patched::Done(told)) = patched {
+                if told && !changed.contains(&key) {
+                    changed.push(key);
+                }
+                continue;
+            }
             let next = self.compute(&key);
-            if self.shown.get(&key) != Some(&next) {
+            self.tally(&key);
+            // (A patch that gave up may have left the model half done: told all the same.)
+            if patched == Some(list_patch::Patched::Spoiled) || self.shown.get(&key) != Some(&next)
+            {
                 self.shown.insert(key.clone(), next);
                 if !changed.contains(&key) {
                     changed.push(key);
@@ -821,6 +864,37 @@ impl Screens {
         if !changed.is_empty() {
             fx.tell(Effect::Screens { changed });
         }
+    }
+
+    /// Patches shown screen `key`'s model with what `touched` touched ([`list_patch`]).
+    fn patch(&mut self, key: &ScreenKey, touched: &Touched) -> list_patch::Patched {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return list_patch::Patched::Not;
+        };
+        let (Some(mut tally), Some(Screen::List(model))) =
+            (self.tallies.get(key).copied(), self.shown.get_mut(key))
+        else {
+            return list_patch::Patched::Not;
+        };
+        let view = self.builder.view();
+        let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+        let patched = list_patch::patch(model, &mut tally, &touched.tasks, &rows, view);
+        if matches!(patched, list_patch::Patched::Done(_)) {
+            self.tallies.insert(key.clone(), tally);
+        }
+        patched
+    }
+
+    /// Keeps what patching `key`'s model needs, as it was just worked out.
+    fn tally(&mut self, key: &ScreenKey) {
+        let tally = match key {
+            ScreenKey::List { id, .. } if self.loaded => list_patch::tally(self.builder.view(), id),
+            _ => None,
+        };
+        match tally {
+            Some(t) => self.tallies.insert(key.clone(), t),
+            None => self.tallies.remove(key),
+        };
     }
 
     /// Brings [`Screens::today_picks`] up to the view: the lists not picked yet (all of them on a
@@ -920,6 +994,15 @@ impl Screens {
             watched: &watched,
         });
         let touched = before.and_then(|b| touched(&delta, b, self.builder.view()));
+        // The rows of what changed are made again; all of them when more than tasks changed.
+        match &touched {
+            Some(t) => self.rows.get_mut().forget(
+                t.tasks
+                    .iter()
+                    .filter_map(|t| t.get("id").and_then(serde_json::Value::as_str)),
+            ),
+            None => self.rows.get_mut().clear(),
+        }
         if delta.full {
             self.today_picks.clear();
         }
@@ -1173,9 +1256,19 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 fx.tell(Effect::Screens { changed: vec![key] });
             }
         }
+        Event::Window { key, from, to } => {
+            // Kept for a screen not shown yet too: a shell sends it before `Show`, so the first
+            // model it reads is already the window (not a whole long list).
+            let at = (from, to.max(from));
+            if s.windows.insert(key.clone(), at) != Some(at) && s.shown.contains_key(&key) {
+                fx.tell(Effect::Screens { changed: vec![key] });
+            }
+        }
         Event::Hide { key } => {
             // The people it needed are let go by [`people`], unless Today still needs them.
             s.shown.remove(&key);
+            s.tallies.remove(&key);
+            s.windows.remove(&key);
         }
         Event::Changed { ids } => s.reread(ids, fx),
         Event::Keep => {

@@ -2,6 +2,10 @@
 //! as the date, the time and how many days from today, so the shell words them ("Tomorrow",
 //! "3 days left") and colours them in the user's language and look.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use ensydo_kernel::dates::days_from_civil;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{Obj, missed_deadline, unread_comments};
@@ -209,6 +213,95 @@ pub fn task_row(view: &ViewData, t: &Obj, today: &str, me: Option<&str>) -> Task
         attachments: count(t.get("attachments")),
         id,
         list_id,
+    }
+}
+
+/// A task's row as the long screens share it (a list, a view, a board): one value for the same
+/// task across screens and computes, so a change to one task doesn't make every row again.
+pub type Row = Arc<TaskRow>;
+
+/// Each task's row, kept between computes until its task changes (iwSTm6K1): the screens forget
+/// the tasks a change touched (their parents among them: a row counts its subtasks), and every
+/// row when it touched more or the day or the user is another.
+#[derive(Debug, Default)]
+pub(super) struct RowCache {
+    /// The day and the user the rows are of.
+    at: Option<(String, Option<String>)>,
+    rows: BTreeMap<String, Row>,
+}
+
+impl RowCache {
+    /// Forgets the rows of `ids`.
+    pub(super) fn forget<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        for id in ids {
+            self.rows.remove(id);
+        }
+    }
+
+    /// Forgets every row.
+    pub(super) fn clear(&mut self) {
+        self.rows.clear();
+    }
+}
+
+/// Where a screen gets its tasks' rows: made each time, or kept in a [`RowCache`].
+pub(super) struct Rows<'a> {
+    view: &'a ViewData,
+    today: &'a str,
+    me: Option<&'a str>,
+    cache: Option<&'a RefCell<RowCache>>,
+}
+
+impl<'a> Rows<'a> {
+    /// Rows made each time.
+    pub(super) const fn fresh(view: &'a ViewData, today: &'a str, me: Option<&'a str>) -> Self {
+        Self {
+            view,
+            today,
+            me,
+            cache: None,
+        }
+    }
+
+    /// Rows kept in `cache`.
+    pub(super) const fn kept(
+        view: &'a ViewData,
+        today: &'a str,
+        me: Option<&'a str>,
+        cache: &'a RefCell<RowCache>,
+    ) -> Self {
+        Self {
+            view,
+            today,
+            me,
+            cache: Some(cache),
+        }
+    }
+
+    /// Task `t`'s row.
+    pub(super) fn row(&self, t: &Obj) -> Row {
+        let make = || Arc::new(task_row(self.view, t, self.today, self.me));
+        let (Some(cache), Some(id)) = (self.cache, t.get("id").and_then(Value::as_str)) else {
+            return make();
+        };
+        let Ok(mut cache) = cache.try_borrow_mut() else {
+            return make();
+        };
+        let at = (self.today, self.me);
+        if cache
+            .at
+            .as_ref()
+            .is_none_or(|(day, me)| (day.as_str(), me.as_deref()) != at)
+        {
+            cache.rows.clear();
+            cache.at = Some((self.today.to_owned(), self.me.map(str::to_owned)));
+        }
+        if let Some(row) = cache.rows.get(id) {
+            return Arc::clone(row);
+        }
+        let row = make();
+        cache.rows.insert(id.to_owned(), Arc::clone(&row));
+        row
     }
 }
 
