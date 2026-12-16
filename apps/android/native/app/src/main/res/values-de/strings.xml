@@ -11,6 +11,9 @@
     <string name="day_today">Heute</string>
     <string name="tool_calendar">Kalender</string>
     <string name="day_tomorrow">Morgen</string>
+    <string name="day_yesterday">Gestern</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_undo">Rückgängig</string>
     <string name="no_date">Kein Datum</string>
     <string name="group_none">Keine</string>
     <string name="group_section">Abschnitt</string>

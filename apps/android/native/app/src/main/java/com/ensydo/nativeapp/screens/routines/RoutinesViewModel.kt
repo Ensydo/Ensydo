@@ -3,11 +3,24 @@ package com.ensydo.nativeapp.screens.routines
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapNotNull
 import org.json.JSONObject
 
 /** The Routines page: the core's `{"screen":"routines"}` (this device's default look). */
 class RoutinesViewModel(screens: ScreenSource) : ScreenViewModel<RoutinesModel>(screens, Route.Routines.coreKey!!) {
     override fun parse(json: JSONObject) = RoutinesModel.parse(json)
+
+    /** How check-ins ended: the sheets to open and the toasts to show (parsed off the main thread). */
+    val checkins: Flow<CheckinEnd> = screens.checkins.mapNotNull(CheckinEnd::parse).flowOn(Dispatchers.Default)
+
+    /** A tap on routine [id]'s [date]: the core works out what it writes. */
+    fun checkin(id: String, date: String, tap: Tap) = screens.checkin(id, date, tap)
+
+    /** The day a sheet shows, while it's open. */
+    fun day(id: String, date: String) = RoutineDayViewModel(screens, id, date)
 }
 
 /** A routine's details: the core's `{"screen":"routine","id":…}`, watched while its sheet is open. */

@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.core
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,6 +27,9 @@ interface ScreenSource {
 
     /** Sends an event to the core; [event] is built on the core's thread (take the tap's time before). */
     fun send(event: () -> JSONObject)
+
+    /** How routine check-ins ended (the core's `{"call":"checkin",…}`): what to ask or toast next. */
+    val checkins: Flow<String> get() = emptyFlow()
 }
 
 /**
@@ -74,6 +81,15 @@ class ScreenHub : ScreenSource {
 
     override fun send(event: () -> JSONObject) {
         driver?.send(event)
+    }
+
+    private val ended = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    override val checkins: Flow<String> = ended.asSharedFlow()
+
+    /** A check-in ended ([SyncNote.Checkin]), on any thread: passed on to the screen that's on. */
+    fun checkin(call: String) {
+        ended.tryEmit(call)
     }
 
     companion object {

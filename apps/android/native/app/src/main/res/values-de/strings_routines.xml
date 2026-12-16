@@ -121,4 +121,33 @@
     <string name="routine_card_per_week">pro Woche</string>
     <string name="routine_card_per_month">pro Monat</string>
     <string name="often_few_days">Alle paar Tage</string>
+    <!-- Checking in (RoutineAsk.svelte, RoutineAmount.svelte, HabitDetail.svelte) -->
+    <string name="routine_card_slip_log">Ausrutscher eintragen</string>
+    <plurals name="routine_card_slip_ends">
+        <item quantity="one">Beendet die Serie von %1$s Tag. Du kannst es rückgängig machen.</item>
+        <item quantity="other">Beendet die Serie von %1$s Tagen. Du kannst es rückgängig machen.</item>
+    </plurals>
+    <string name="routine_card_slip_undo">Du kannst es rückgängig machen.</string>
+    <string name="routine_card_slip_logged">Ausrutscher eingetragen</string>
+    <string name="routine_card_who_title">%1$s ist dran. Wer hat\'s gemacht?</string>
+    <string name="routine_card_who_them_plain">Für %1$s abgehakt.</string>
+    <string name="routine_card_who_them">Für %1$s abgehakt. Als Nächstes bist du dran.</string>
+    <string name="routine_card_who_them_next">Für %1$s abgehakt. Danach ist %2$s dran.</string>
+    <string name="routine_card_who_me">Ich</string>
+    <string name="routine_card_who_me_desc">Du hast es für %1$s gemacht. %1$s bleibt dran.</string>
+    <string name="routine_card_who_did">Wer hat\'s gemacht?</string>
+    <string name="habit_you">Du</string>
+    <string name="routine_card_done_by_you">Von dir erledigt</string>
+    <string name="routine_card_change">Ändern</string>
+    <string name="routine_card_add">Hinzufügen</string>
+    <string name="routine_card_amount">Menge</string>
+    <string name="routine_card_less">%1$s weniger</string>
+    <string name="routine_card_more">%1$s mehr</string>
+    <string name="habit_remove_one">Einmal weniger</string>
+    <string name="habit_one_more">Einmal mehr</string>
+    <string name="habit_skip_day">Tag aussetzen</string>
+    <string name="habit_unskip_day">Nicht aussetzen</string>
+    <string name="habit_day_all">Alle %1$s</string>
+    <string name="habit_skip_today">Heute aussetzen</string>
+    <string name="habit_unskip_today">Heute nicht aussetzen</string>
 </resources>
