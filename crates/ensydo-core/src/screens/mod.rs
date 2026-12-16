@@ -37,6 +37,8 @@ pub mod members;
 pub mod notes;
 pub mod quick_add;
 pub mod reminders;
+pub mod routine_day;
+pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
 pub mod row;
@@ -230,6 +232,13 @@ pub enum ScreenKey {
         /// The habit's id.
         id: String,
     },
+    /// A routine's day: its Add sheet and what a tap asks ([`routine_day`]).
+    RoutineDay {
+        /// The habit's id.
+        id: String,
+        /// The day.
+        date: String,
+    },
     /// The Reminders tool: missed and coming up.
     Reminders,
     /// The Notes view: every note, pinned first, then This week and Earlier.
@@ -381,6 +390,8 @@ pub enum Screen {
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
     Routine(Box<routines_page::RoutineDetails>),
+    /// [`ScreenKey::RoutineDay`].
+    RoutineDay(Box<routine_day::RoutineDay>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
     /// [`ScreenKey::Notes`].
@@ -635,14 +646,14 @@ fn wanted_people(
     // doesn't ask again. Only the chores Today could show: the user's, taking turns.
     let me = cx.and_then(|cx| cx.me.as_ref());
     // The Routines page: every chore taking turns, whoever takes part (its card says whose
-    // turn it is); a routine's details: its own, archived or not.
+    // turn it is); a routine's details and day: its own, archived or not.
     let page = shown
         .keys()
         .any(|k| matches!(k, ScreenKey::Routines { .. }));
     let details: BTreeSet<&str> = shown
         .keys()
         .filter_map(|k| match k {
-            ScreenKey::Routine { id } => Some(id.as_str()),
+            ScreenKey::Routine { id } | ScreenKey::RoutineDay { id, .. } => Some(id.as_str()),
             _ => None,
         })
         .collect();
@@ -654,9 +665,13 @@ fn wanted_people(
             let active = !ensydo_kernel::js::truthy(h.get("archivedAt"));
             let asked = details.contains(text(h.get("id")).unwrap_or_default())
                 || (active && (page || (today && ensydo_kernel::js::truthy(h.get("takesPart")))));
-            let wanted = text(routine.get("kind")) == Some("chore")
-                && text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns")
-                && asked;
+            // Where it can be checked in (the page, its details and day), any chore's: whether
+            // its list is shared decides what a tap asks (`tapPlan`), and "Who did it?" names them.
+            let checkable =
+                details.contains(text(h.get("id")).unwrap_or_default()) || (active && page);
+            let turns = text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns");
+            let wanted =
+                text(routine.get("kind")) == Some("chore") && ((turns && asked) || checkable);
             let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
             wanted.then(|| list.to_owned())
         }));
@@ -724,6 +739,13 @@ impl Screens {
         }
     }
 
+    /// A list's people for turns (`listPeople`), `None` while not known.
+    pub(crate) fn list_people(&self, list: &str) -> Option<Vec<String>> {
+        let data = self.people.get(list)?.data.as_ref()?;
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_deref());
+        routines::list_people(&data.members, me)
+    }
+
     /// The started context, or before a start UTC and English at `now` (ms).
     pub(crate) fn cx_at(&self, now: i64) -> std::borrow::Cow<'_, Cx> {
         self.cx.as_ref().map_or_else(
@@ -771,6 +793,11 @@ impl Screens {
             }
             ScreenKey::Routine { id } => routines_page::details(v, cx, id, &people)
                 .map_or(Screen::Missing, |d| Screen::Routine(Box::new(d))),
+            ScreenKey::RoutineDay { id, date } => {
+                let members = |list: &str| self.people.get(list)?.data.as_ref();
+                routine_day::build(v, cx, id, date, &people, &members)
+                    .map_or(Screen::Missing, |d| Screen::RoutineDay(Box::new(d)))
+            }
             ScreenKey::Reminders => {
                 let records: Vec<HabitRecord<'_>> = self
                     .reminder_ids
@@ -1529,6 +1556,11 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 call: Call::Batch { ids: wrote },
                 ..
             }) => ids.extend(wrote.iter().cloned()),
+            #[cfg(feature = "screens")]
+            Effect::Sync(SyncOp::Done {
+                call: Call::Checkin { written, .. },
+                error: None,
+            }) => ids.extend(written.iter().cloned()),
             _ => {}
         }
     }

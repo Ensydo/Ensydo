@@ -8,6 +8,8 @@ crates/target/
 apps/android/native/app/src/test/resources/notes-*sample.*
 # The calendar's month as the core gives it (`tests/screens_calendar_page.rs` writes it), byte for byte
 apps/android/native/app/src/test/resources/calendar-month.json
+# A routine's day as the core gives it (`tests/routine.rs` writes it), byte for byte
+apps/android/native/app/src/test/resources/routine-day.json
 dist/
 dist-firefox/
 .svelte-kit/

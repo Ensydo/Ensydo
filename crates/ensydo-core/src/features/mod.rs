@@ -10,5 +10,7 @@ pub mod complete;
 pub mod files;
 pub mod list;
 pub mod records;
+#[cfg(feature = "screens")]
+pub mod routine;
 pub mod sharing;
 pub mod sync;

@@ -1,0 +1,378 @@
+//! What a tap on a routine writes: `routine-view.ts` `tapChange`, `cycleDay`, `dayTap` and
+//! `tapPlan`, over a habit as the view resolves it (`ResolvedHabit`: `routine`, `data`,
+//! `byPerson`, `listId`). The shell sends the tap; the core works out the change from the habit
+//! as stored, so taps in a row each see the one before them (the web's `withTaps`).
+
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::routines::{Kind, Track, day_progress, turn_of};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::routines::{by_person_days, done_on};
+
+/// `routines.ts` `MAX_DAY_AMOUNT`: the most a day holds.
+pub const MAX_DAY_AMOUNT: f64 = 99_999.0;
+
+/// `habits.ts` `CheckinChange`: what a day's check-in becomes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// How much, in the routine's unit.
+    pub count: f64,
+    /// Skipped that day.
+    pub skipped: bool,
+    /// Whom it's for: absent leaves it as it is; `Some(None)` the user; else a member's id.
+    #[serde(
+        rename = "for",
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "for_user"
+    )]
+    pub for_user: Option<Option<String>>,
+}
+
+// Counts come from JSON numbers and the routine's, never NaN: equal to themselves.
+impl Eq for Change {}
+
+impl Change {
+    /// The change as `setHabitDay` takes it, in the web's key order (`count`, `skipped`, `for`).
+    #[must_use]
+    pub fn to_obj(&self) -> Obj {
+        let mut o = Obj::new();
+        o.insert("count".into(), number(self.count));
+        o.insert("skipped".into(), json!(self.skipped));
+        if let Some(f) = &self.for_user {
+            o.insert("for".into(), json!(f));
+        }
+        o
+    }
+}
+
+/// `for` given (`null`: the user) or left out.
+mod for_user {
+    use serde::{Deserialize as _, Deserializer, Serialize as _, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<Option<String>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(f) => f.serialize(s),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Option<String>>, D::Error> {
+        Option::<String>::deserialize(d).map(Some)
+    }
+}
+
+/// A whole number as JS writes it (`1`, not `1.0`).
+fn number(n: f64) -> Value {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "whole and within a day's most"
+    )]
+    if n.fract() == 0.0 && n.abs() <= MAX_DAY_AMOUNT * 2.0 {
+        json!(n as i64)
+    } else {
+        json!(n)
+    }
+}
+
+/// What a tap on a routine's ring does (`TapPlan`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "plan",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Plan {
+    /// Avoid: "Log a slip" is asked first.
+    AskSlip,
+    /// A chore in a shared list completed on someone else's turn: "Who did it?".
+    AskWho {
+        /// Whose turn it is.
+        turn: String,
+    },
+    /// Written as it is; `toast`: a chore done by the user in a shared list says so.
+    Write {
+        /// The day's check-in.
+        change: Change,
+        /// "Done by you · Change".
+        toast: bool,
+    },
+}
+
+/// What a tap on a day of a routine's history does (`dayTap`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tap", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DayTap {
+    /// The day's Add sheet opens.
+    Edit,
+    /// The day cycles (`cycleDay`).
+    Write {
+        /// The day's check-in.
+        change: Change,
+    },
+}
+
+fn track(h: &Obj) -> Track {
+    Track::from_json(h.get("data").unwrap_or(&Value::Null))
+}
+
+fn amount_of(t: &Track, date: &str) -> f64 {
+    t.data.checkins.get(date).map_or(0.0, |d| d.count)
+}
+
+fn routine_amount(h: &Obj, key: &str) -> Option<Value> {
+    h.get("routine")
+        .and_then(|r| r.get("amount"))
+        .and_then(|a| a.get(key))
+        .cloned()
+}
+
+/// `r.amount.step`, at least 1.
+fn step_of(h: &Obj) -> f64 {
+    routine_amount(h, "step")
+        .and_then(|s| s.as_f64())
+        .unwrap_or(1.0)
+        .max(1.0)
+}
+
+/// `tapChange`: Do and chores, one step more, and back to nothing once the goal is reached;
+/// Avoid, one slip more. Never past [`MAX_DAY_AMOUNT`]. A chore's tap is done by the user.
+#[must_use]
+pub fn tap_change(h: &Obj, date: &str) -> Change {
+    let t = track(h);
+    let amount = amount_of(&t, date);
+    let step = step_of(h);
+    if t.routine.kind == Kind::Avoid {
+        return Change {
+            count: MAX_DAY_AMOUNT.min(amount + step),
+            skipped: false,
+            for_user: None,
+        };
+    }
+    let need = day_progress(&t, date).need;
+    let count = if amount >= need {
+        0.0
+    } else {
+        MAX_DAY_AMOUNT.min(amount + step)
+    };
+    Change {
+        count,
+        skipped: false,
+        for_user: (t.routine.kind == Kind::Chore).then_some(None),
+    }
+}
+
+/// `cycleDay`: a plain day not done → done (the day's whole count) → skipped → nothing; a
+/// chore done → nothing.
+#[must_use]
+pub fn cycle_day(h: &Obj, date: &str) -> Change {
+    let t = track(h);
+    let need = day_progress(&t, date).need;
+    let day = t.data.checkins.get(date);
+    let done = day.map_or(0.0, |d| d.count) >= need;
+    let (count, skipped, for_user) = if t.routine.kind == Kind::Chore {
+        (if done { 0.0 } else { need }, false, Some(None))
+    } else if done {
+        (0.0, true, None)
+    } else if day.is_some_and(|d| d.skipped) {
+        (0.0, false, None)
+    } else {
+        (need, false, None)
+    };
+    Change {
+        count,
+        skipped,
+        for_user,
+    }
+}
+
+/// `dayTap`: a plain once-a-day routine cycles; counts, amounts and Avoid's slips open the
+/// day's Add sheet.
+#[must_use]
+pub fn day_tap(h: &Obj, date: &str) -> DayTap {
+    let t = track(h);
+    let unit = routine_amount(h, "unit");
+    let times = unit
+        .as_ref()
+        .and_then(Value::as_str)
+        .is_none_or(|u| u == "times");
+    if t.routine.kind == Kind::Avoid || !times || day_progress(&t, date).need > 1.0 {
+        return DayTap::Edit;
+    }
+    DayTap::Write {
+        change: cycle_day(h, date),
+    }
+}
+
+/// `tapPlan`: Avoid asks first; a chore in a list shared with others asks who did it when it
+/// completes the day on someone else's turn; anything else writes, and a chore completed by the
+/// user in a shared list says so. `people`: the list's (`listPeople`).
+#[must_use]
+pub fn tap_plan(h: &Obj, date: &str, me: &str, people: Option<&[String]>) -> Plan {
+    let t = track(h);
+    if t.routine.kind == Kind::Avoid {
+        return Plan::AskSlip;
+    }
+    let change = tap_change(h, date);
+    let in_list = h
+        .get("listId")
+        .and_then(Value::as_str)
+        .is_some_and(|l| !l.is_empty());
+    let shared = in_list && people.is_some_and(|p| p.len() > 1);
+    if t.routine.kind != Kind::Chore || !shared {
+        return Plan::Write {
+            change,
+            toast: false,
+        };
+    }
+    let completes = change.count >= day_progress(&t, date).need && !done_on(&t, date);
+    if !completes {
+        return Plan::Write {
+            change,
+            toast: false,
+        };
+    }
+    match turn_of(&by_person_days(h), &t.routine, people) {
+        Some(turn) if !turn.is_empty() && turn != me => Plan::AskWho { turn },
+        _ => Plan::Write {
+            change,
+            toast: true,
+        },
+    }
+}
+
+/// `turnAfter`: whose turn it is after the user ticks the day off as `member`'s (credited to
+/// them, or the user's own).
+#[must_use]
+pub fn turn_after(
+    h: &Obj,
+    date: &str,
+    member: &str,
+    me: &str,
+    people: Option<&[String]>,
+) -> Option<String> {
+    let t = track(h);
+    let mut by_person = by_person_days(h);
+    let own = by_person.entry(me.to_owned()).or_default();
+    let count = own.get(date).map_or(0.0, |d| d.count);
+    own.insert(
+        date.to_owned(),
+        ensydo_kernel::habits::Day {
+            count: t.routine.target.max(1.0).max(count),
+            skipped: false,
+            for_user: (member != me).then(|| member.to_owned()),
+        },
+    );
+    turn_of(&by_person, &t.routine, people)
+}
+
+/// The slip note's run (`RoutineAsk`'s `slipNote`): the streak a slip on `date` ends, when it
+/// makes the day go over the limit and there is one; `None`: "You can undo it."
+#[must_use]
+pub fn slip_ends(h: &Obj, date: &str, today: &str, week_start: i64) -> Option<f64> {
+    use ensydo_kernel::routines::{routine_day_state, routine_stats};
+    let t = track(h);
+    let mut after = t.clone();
+    let change = tap_change(h, date);
+    after.data.checkins.insert(
+        date.to_owned(),
+        ensydo_kernel::habits::Day {
+            count: change.count,
+            skipped: false,
+            for_user: None,
+        },
+    );
+    let run = routine_stats(&t, today, week_start)
+        .ok()
+        .and_then(|s| s.streak)
+        .unwrap_or(0.0);
+    let breaks = routine_day_state(&after, date, today, week_start).ok() == Some("over");
+    (breaks && run > 0.0).then_some(run)
+}
+
+/// `RoutineAmount`'s `set`: the day's amount, rounded and within a day, not skipped.
+#[must_use]
+pub fn set_to(n: f64) -> Change {
+    Change {
+        count: n.round().clamp(0.0, MAX_DAY_AMOUNT),
+        skipped: false,
+        for_user: None,
+    }
+}
+
+/// The day as the habit has it: its amount and whether it's skipped.
+#[must_use]
+pub fn day_of(h: &Obj, date: &str) -> (f64, bool) {
+    let t = track(h);
+    t.data
+        .checkins
+        .get(date)
+        .map_or((0.0, false), |d| (d.count, d.skipped))
+}
+
+/// The day's goal (`dayProgress(…).need`).
+#[must_use]
+pub fn need_of(h: &Obj, date: &str) -> f64 {
+    day_progress(&track(h), date).need
+}
+
+/// The routine's step, at least 1.
+#[must_use]
+pub fn step(h: &Obj) -> f64 {
+    step_of(h)
+}
+
+/// `HabitDetail`'s minus: one step less, the day's skip kept.
+#[must_use]
+pub fn less(h: &Obj, date: &str) -> Change {
+    let (amount, skipped) = day_of(h, date);
+    Change {
+        count: (amount - step_of(h)).max(0.0),
+        skipped,
+        for_user: None,
+    }
+}
+
+/// `HabitDetail`'s Skip today: the count kept, skipped turned over.
+#[must_use]
+pub fn skip_keeping(h: &Obj, date: &str) -> Change {
+    let (amount, skipped) = day_of(h, date);
+    Change {
+        count: amount,
+        skipped: !skipped,
+        for_user: None,
+    }
+}
+
+/// `RoutineAmount`'s Skip this day: nothing counted, skipped turned over.
+#[must_use]
+pub fn skip_day(h: &Obj, date: &str) -> Change {
+    Change {
+        count: 0.0,
+        skipped: !day_of(h, date).1,
+        for_user: None,
+    }
+}
+
+/// `HabitTable`'s tap on a day: a count or an amount adds one step, a plain day cycles.
+#[must_use]
+pub fn table_change(h: &Obj, date: &str) -> Change {
+    match day_tap(h, date) {
+        DayTap::Edit => tap_change(h, date),
+        DayTap::Write { change } => change,
+    }
+}
+
+/// `addSteps`: the step, twice and four times it, within a day.
+#[must_use]
+pub fn add_steps(step: f64) -> Vec<f64> {
+    let s = step.max(1.0);
+    [s, 2.0 * s, 4.0 * s]
+        .into_iter()
+        .filter(|n| *n <= MAX_DAY_AMOUNT)
+        .collect()
+}
