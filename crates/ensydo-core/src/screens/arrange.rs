@@ -35,6 +35,8 @@ pub enum Grouping {
     Tag,
     /// By list (views across lists only).
     List,
+    /// By when they changed: This week and Earlier (the Notes view only).
+    Changed,
 }
 
 /// How a view's tasks are sorted (`ListView['sort']`).
@@ -93,7 +95,8 @@ impl ViewConfig {
         }
         let o = v?.as_object()?;
         Some(Self {
-            group: pick(o, "group")?,
+            // The Notes view's own grouping isn't a list's (`ListViewSchema` doesn't know it).
+            group: pick(o, "group").filter(|g| *g != Grouping::Changed)?,
             sort: pick(o, "sort")?,
             dir: pick(o, "dir")?,
         })
@@ -160,6 +163,10 @@ pub enum GroupKey {
         /// The list's id.
         id: String,
     },
+    /// Changed in the last 7 days (the Notes view).
+    Week,
+    /// Changed before (the Notes view).
+    Earlier,
 }
 
 fn text<'a>(t: &'a Obj, key: &str) -> &'a str {
@@ -415,7 +422,8 @@ fn group_of(view: &ViewData, t: &Obj, group: Grouping, today: &str) -> (GroupKey
             let at = view.lists.iter().position(|l| l == id).unwrap_or(0);
             (GroupKey::List { id: id.to_owned() }, format!("{at:05}"))
         }
-        Grouping::None | Grouping::Section => (GroupKey::All, String::new()),
+        // (`changed` is the Notes view's own: `arrangeNotes`.)
+        Grouping::None | Grouping::Section | Grouping::Changed => (GroupKey::All, String::new()),
     }
 }
 
@@ -462,7 +470,10 @@ fn arrange_unpinned<'a>(
     today: &str,
 ) -> Vec<(GroupKey, Vec<&'a Obj>)> {
     sort_tasks(view, &mut tasks, config.sort, config.dir, today);
-    if matches!(config.group, Grouping::None | Grouping::Section) {
+    if matches!(
+        config.group,
+        Grouping::None | Grouping::Section | Grouping::Changed
+    ) {
         return vec![(GroupKey::All, tasks)];
     }
     let mut groups: Vec<(GroupKey, String, Vec<&Obj>)> = Vec::new();

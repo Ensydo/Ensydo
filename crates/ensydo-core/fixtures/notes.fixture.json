@@ -1,0 +1,925 @@
+{
+  "now": 1797336000000,
+  "today": "2026-12-15",
+  "records": [
+    {
+      "id": "u1",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn81kyo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "",
+          "inbox": true,
+          "order": "a",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "l",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn82v9c000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Journal",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "m",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn845k0000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Ideas",
+          "order": "a1",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "old",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn85fuo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Old",
+          "order": "a2",
+          "deletedAt": null,
+          "archivedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "today",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxonmktc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "Banana bread",
+          "order": "a4",
+          "body": "# Recipe\n\n- [x] flour\n- sugar",
+          "tags": ["Food"]
+        }
+      }
+    },
+    {
+      "id": "yesterday",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn880g0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "apple",
+          "order": "a5",
+          "body": "Plain **bold** and `code`",
+          "priority": 2
+        }
+      }
+    },
+    {
+      "id": "six days",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxesrdeo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "Écrire",
+          "order": "a6",
+          "body": "> quoted\n> more",
+          "tags": ["work"]
+        }
+      }
+    },
+    {
+      "id": "eight days",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxd87mdc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "cherry",
+          "order": "a7",
+          "body": "```\ncode\n```\nafter",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "a month",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mwhsk600000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "date",
+          "order": "a8",
+          "body": "",
+          "tags": ["Food"]
+        }
+      }
+    },
+    {
+      "id": "pinned old",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mw3i6xmo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "Pinned",
+          "order": "a9",
+          "body": "",
+          "pinnedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "pinned new",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxlsyl9c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "pinned 2",
+          "order": "a10",
+          "body": "",
+          "pinnedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "inboxed",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mxkdk0w0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "",
+          "order": "a11",
+          "body": ""
+        }
+      }
+    },
+    {
+      "id": "done",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxonwv6o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "done note",
+          "order": "a12",
+          "body": "",
+          "completedAt": "2026-12-15T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "archived",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mxony5hc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "in an archived list",
+          "order": "a13",
+          "body": ""
+        }
+      }
+    },
+    {
+      "id": "task",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8jl40000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "a task",
+          "order": "z"
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "config": null,
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned new", "pinned old"]
+        },
+        {
+          "key": "week",
+          "ids": ["done", "today", "yesterday", "inboxed", "six days"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["eight days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned new", "pinned old"]
+        },
+        {
+          "key": "week",
+          "ids": ["done", "today", "yesterday", "inboxed", "six days"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["eight days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["a month", "eight days"]
+        },
+        {
+          "key": "week",
+          "ids": ["six days", "inboxed", "yesterday", "today", "done"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "week",
+          "ids": ["inboxed", "yesterday", "today", "done", "six days"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["eight days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned new", "pinned old"]
+        },
+        {
+          "key": "week",
+          "ids": ["six days", "done", "today", "yesterday", "inboxed"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["a month", "eight days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "week",
+          "ids": ["yesterday", "inboxed", "done", "today", "six days"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["eight days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "changed",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "week",
+          "ids": ["inboxed", "done", "today", "six days", "yesterday"]
+        },
+        {
+          "key": "earlier",
+          "ids": ["a month", "eight days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["done", "today", "yesterday", "eight days"]
+        },
+        {
+          "key": "m",
+          "ids": ["six days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["eight days", "yesterday", "today", "done"]
+        },
+        {
+          "key": "m",
+          "ids": ["a month", "six days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["yesterday", "today", "eight days", "done"]
+        },
+        {
+          "key": "m",
+          "ids": ["a month", "six days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["done", "eight days", "today", "yesterday"]
+        },
+        {
+          "key": "m",
+          "ids": ["six days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["yesterday", "eight days", "done", "today"]
+        },
+        {
+          "key": "m",
+          "ids": ["six days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "list",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "u1",
+          "ids": ["inboxed"]
+        },
+        {
+          "key": "l",
+          "ids": ["done", "today", "eight days", "yesterday"]
+        },
+        {
+          "key": "m",
+          "ids": ["six days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["today", "a month"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["done", "yesterday", "inboxed", "eight days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["a month", "today"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["eight days", "inboxed", "yesterday", "done"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["today", "a month"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["inboxed", "yesterday", "eight days", "done"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["a month", "today"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["done", "eight days", "yesterday", "inboxed"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["today", "a month"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["yesterday", "eight days", "inboxed", "done"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "#food",
+          "ids": ["today", "a month"]
+        },
+        {
+          "key": "#work",
+          "ids": ["six days"]
+        },
+        {
+          "key": "no-tag",
+          "ids": ["inboxed", "done", "eight days", "yesterday"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["done", "today", "yesterday", "inboxed", "six days", "eight days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["a month", "eight days", "six days", "inboxed", "yesterday", "today", "done"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["inboxed", "yesterday", "today", "eight days", "a month", "done", "six days"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["six days", "done", "a month", "eight days", "today", "yesterday", "inboxed"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["yesterday", "eight days", "inboxed", "done", "today", "six days", "a month"]
+        }
+      ]
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "groups": [
+        {
+          "key": "pinned",
+          "ids": ["pinned old", "pinned new"]
+        },
+        {
+          "key": "all",
+          "ids": ["inboxed", "done", "today", "six days", "a month", "eight days", "yesterday"]
+        }
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "id": "done",
+      "lines": []
+    },
+    {
+      "id": "today",
+      "lines": ["Recipe", "flour", "sugar"]
+    },
+    {
+      "id": "yesterday",
+      "lines": ["Plain bold and code"]
+    },
+    {
+      "id": "pinned new",
+      "lines": []
+    },
+    {
+      "id": "inboxed",
+      "lines": []
+    },
+    {
+      "id": "six days",
+      "lines": ["quoted", "more"]
+    },
+    {
+      "id": "eight days",
+      "lines": ["code", "after"]
+    },
+    {
+      "id": "a month",
+      "lines": []
+    },
+    {
+      "id": "pinned old",
+      "lines": []
+    }
+  ],
+  "bodies": [
+    {
+      "body": "",
+      "one": [],
+      "three": [],
+      "all": []
+    },
+    {
+      "body": "one line",
+      "one": ["one line"],
+      "three": ["one line"],
+      "all": ["one line"]
+    },
+    {
+      "body": "\n\n  \nfirst\n\nsecond\nthird\nfourth",
+      "one": ["first"],
+      "three": ["first", "second", "third"],
+      "all": ["first", "second", "third", "fourth"]
+    },
+    {
+      "body": "# Title\n## Sub\n###### six\n####### seven\n#nospace",
+      "one": ["Title"],
+      "three": ["Title", "Sub", "six"],
+      "all": ["Title", "Sub", "six", "####### seven", "#nospace"]
+    },
+    {
+      "body": "> quote\n>> nested\n> # heading in a quote\n  > indented",
+      "one": ["quote"],
+      "three": ["quote", "nested", "heading in a quote"],
+      "all": ["quote", "nested", "heading in a quote", "indented"]
+    },
+    {
+      "body": "- item\n* star\n+ plus\n1. one\n2) two\n-nospace\n10. ten",
+      "one": ["item"],
+      "three": ["item", "star", "plus"],
+      "all": ["item", "star", "plus", "one", "two", "-nospace", "ten"]
+    },
+    {
+      "body": "- [ ] open\n- [x] done\n- [X] Done\n- [x]nospace\n* [ ]  two spaces",
+      "one": ["open"],
+      "three": ["open", "done", "Done"],
+      "all": ["open", "done", "Done", "[x]nospace", "two spaces"]
+    },
+    {
+      "body": "---\n***\n-----  \n--\n--- text\n```js\ncode\n```\n```a\rb",
+      "one": ["--"],
+      "three": ["--", "--- text", "code"],
+      "all": ["--", "--- text", "code", "`a\rb"]
+    },
+    {
+      "body": "**bold** and __under__ and *it* and _it_ and ~~gone~~ and `code`",
+      "one": ["bold and under and it and it and gone and code"],
+      "three": ["bold and under and it and it and gone and code"],
+      "all": ["bold and under and it and it and gone and code"]
+    },
+    {
+      "body": "** not ** and *a * and * b* and **unclosed and `a`b` and ***three***",
+      "one": ["* not * and a * and * b and unclosed and `a`b` and *three*"],
+      "three": ["* not * and a * and * b and unclosed and `a`b` and *three*"],
+      "all": ["* not * and a * and * b and unclosed and `a`b` and *three*"]
+    },
+    {
+      "body": "snake_case_name and 2*3*4 and a__b__c",
+      "one": ["snakecasename and 234 and abc"],
+      "three": ["snakecasename and 234 and abc"],
+      "all": ["snakecasename and 234 and abc"]
+    },
+    {
+      "body": "![alt](img.png) and ![](x) and ![broken] and ![a](b and [link](https://x.org/a) text",
+      "one": ["alt and  and ![broken] and a text"],
+      "three": ["alt and  and ![broken] and a text"],
+      "all": ["alt and  and ![broken] and a text"]
+    },
+    {
+      "body": "[safe](https://example.org) and [bad](javascript:alert(1)) and [x]",
+      "one": ["safe and [bad](javascript:alert(1)) and [x]"],
+      "three": ["safe and [bad](javascript:alert(1)) and [x]"],
+      "all": ["safe and [bad](javascript:alert(1)) and [x]"]
+    },
+    {
+      "body": "  \t indented\r\nwindows line\r\n nbsp sep",
+      "one": ["indented"],
+      "three": ["indented", "windows line", "nbsp sep"],
+      "all": ["indented", "windows line", "nbsp sep"]
+    },
+    {
+      "body": "emoji 🎉 **🎉** _é_ and ä*b*c",
+      "one": ["emoji 🎉 🎉 é and äbc"],
+      "three": ["emoji 🎉 🎉 é and äbc"],
+      "all": ["emoji 🎉 🎉 é and äbc"]
+    },
+    {
+      "body": "# \n- \n> \n1. \n",
+      "one": [],
+      "three": [],
+      "all": []
+    },
+    {
+      "body": "*x* or *y* and _a_ and _b_ and `a` and `bc` and **a** and **b** and *a*b*",
+      "one": ["x* or *y and a_ and _b and a` and `bc and a** and **b and a*b"],
+      "three": ["x* or *y and a_ and _b and a` and `bc and a** and **b and a*b"],
+      "all": ["x* or *y and a_ and _b and a` and `bc and a** and **b and a*b"]
+    }
+  ]
+}

@@ -340,9 +340,10 @@ add's parser for nothing).
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
   `nextDayAt`), a calendar changed, one of Today's events ended (`events.nextChangeAt`), a row of
-  the Reminders tool moved (its `nextChangeAt`) or a task card's evening chips lost an hour (the
-  card's `nextChangeAt`). The clock moves only by `Tick`, so the shell sends `tick` before
-  showing a screen that reads it after a while unseen (the Reminders tool, a task card).
+  the Reminders tool moved (its `nextChangeAt`), a note turned a week old (the Notes view's) or
+  a task card's evening chips lost an hour (the card's `nextChangeAt`). The clock moves only by
+  `Tick`, so the shell sends `tick` before showing a screen that reads it after a while unseen
+  (the Reminders tool, the Notes view, a task card).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
   keystroke and needs nothing from storage.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
@@ -404,6 +405,12 @@ add's parser for nothing).
   trashed list offers no sections (the web's `view.lists`). Checked against
   `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
   writes.
+- The Notes view (`{"screen":"notes","look":{…}}`, `screens/notes.rs`) is the web's: every open
+  note of every list that isn't archived (`noteTasks`), pinned first, then This week and Earlier
+  by their last activity (`arrangeNotes`; Oldest first puts Earlier first), or as View options
+  group them otherwise (list, tag, none). Each row carries its note's first three lines as plain
+  text (`notePreview`). `nextChangeAt` is when the oldest of This week turns a week old. The
+  note being edited in place keeps its slot on the web while open: that's the editor's to hold.
 - Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
   says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
   value, else its fallback) with `held`, the ones the record has, whatever their value (the

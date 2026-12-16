@@ -64,6 +64,8 @@ fn web_key(k: &GroupKey) -> String {
         GroupKey::Tag { tag } => format!("#{}", tag_key(tag)),
         GroupKey::NoTag => "no-tag".into(),
         GroupKey::List { id } => id.clone(),
+        GroupKey::Week => "week".into(),
+        GroupKey::Earlier => "earlier".into(),
     }
 }
 
