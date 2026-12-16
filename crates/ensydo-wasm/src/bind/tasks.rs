@@ -564,6 +564,8 @@ thread_local! {
     /// A part's (a list's open or done tasks) most recently changed, kept while the part is the
     /// same array (`recentParts`): `{ limit, top }`
     static RECENT_PARTS: WeakMap = WeakMap::new();
+    /// `recentTasks`' last answer for a view's lists (`recentViews`): `{ limit, top }`
+    static RECENT_VIEWS: WeakMap = WeakMap::new();
 }
 
 /// `recentOf(part, limit)`: a part's own most recently changed, kept while it's the same array.
@@ -619,17 +621,35 @@ pub fn recent_tasks(view: &JsValue, limit: &JsValue) -> Result<Array, JsValue> {
     if limit <= 0.0 {
         return Ok(Array::new());
     }
+    // The same lists (a new array whenever a list's tasks change): the same tasks, without a walk
+    // over every list on each call (`recentViews`; a list switch at many lists, mTrFyq8z).
+    let all = get(view, "lists")?;
+    let key = all.dyn_ref::<Object>();
+    if let Some(key) = key {
+        let had = RECENT_VIEWS.with(|views| views.get(key));
+        if !had.is_undefined() && get(&had, "limit")?.as_f64() == Some(limit) {
+            return Ok(Array::from(&get(&had, "top")?).slice(0, u32::MAX));
+        }
+    }
     let mut parts: Vec<Objs> = Vec::new();
-    for l in lists(view)? {
+    for l in items(&all)? {
         parts.push(recent_objs(recent_of(&get(&l, "open")?, limit)?)?);
         parts.push(recent_objs(recent_of(&get(&l, "done")?, limit)?)?);
     }
     let refs: Vec<Vec<&Obj>> = parts.iter().map(Objs::refs).collect();
     let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
-    Ok(kernel::recent_tasks(&slices, limit)
+    let top: Array = kernel::recent_tasks(&slices, limit)
         .into_iter()
         .filter_map(|(p, i)| parts.get(p).and_then(|part| part.js.get(i)))
-        .collect())
+        .collect();
+    if let Some(key) = key {
+        let entry = object(&[
+            ("limit", limit.into()),
+            ("top", top.slice(0, u32::MAX).into()),
+        ])?;
+        RECENT_VIEWS.with(|views| views.set(key, &entry));
+    }
+    Ok(top)
 }
 
 /// `tasks.ts` `searchLists`
