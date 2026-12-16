@@ -22,6 +22,7 @@ use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
+use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::payload::{PAYLOAD_SCHEMA, parse_payload};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,6 +67,8 @@ pub enum Event {
     /// one (TS's `undefined`, only right for a field never set elsewhere).
     /// A write whose payload wouldn't parse (`parsePayload`: a new task needs its `title` and
     /// `order`) fails and changes nothing: other devices couldn't open it.
+    /// A record without a `keyId` keeps the key it's stored under, and a new one takes its list's
+    /// current key (the web's `keyIdFor`), so a shell never picks keys.
     Write {
         /// The time.
         now: i64,
@@ -421,6 +424,7 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             let changes: Vec<(String, Option<Value>)> =
                 fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
             host.spawn(call, move |e| async move {
+                let record = with_key(&e, record).await?;
                 e.write(&record, |cur| {
                     let clock = e.edit_clock();
                     let base = cur.cloned().unwrap_or_else(new_task);
@@ -433,6 +437,23 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
         }
     }
     host.run(fx);
+}
+
+/// The record with its key: the one given, else the stored record's, else its list's current key
+/// (`keyIdFor`: none fails the write, as on the web).
+async fn with_key(e: &Engine, mut record: RecordRef) -> Result<RecordRef, EngineError> {
+    if !record.key_id.is_empty() {
+        return Ok(record);
+    }
+    let stored = e.storage.get(&record.id).await?;
+    record.key_id = match stored.filter(|r| r.space_id == record.space_id) {
+        Some(r) => r.key_id,
+        None => e
+            .current_key_id(&record.space_id)
+            .await?
+            .ok_or_else(|| EngineError::Other(format!("No key for list {}", record.space_id)))?,
+    };
+    Ok(record)
 }
 
 /// Hands an answer to the task that asked and runs the tasks as far as they go.

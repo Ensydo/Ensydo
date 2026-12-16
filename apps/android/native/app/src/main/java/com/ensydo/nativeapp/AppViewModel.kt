@@ -395,7 +395,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send {
-            val record = JSONObject().put("spaceId", space).put("id", id).put("keyId", PERSONAL_KEY)
+            // No keyId: the core keeps the stored record's key, or takes its list's current one.
+            val record = JSONObject().put("spaceId", space).put("id", id)
             event("sync", "write").put("now", at).put("record", record).put("fields", fields())
         }
     }
@@ -426,8 +427,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val DEV_WRITES = "devWrites"
         private const val PUSH_DELAY_MS = 800L
 
-        /** The personal space's records are sealed with the master key. */
-        private const val PERSONAL_KEY = "master"
 
         /**
          * Where a new task goes. A placeholder until the core picks a new task's place (its order
