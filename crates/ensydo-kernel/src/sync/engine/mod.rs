@@ -113,7 +113,9 @@ pub struct RecordRef {
     pub space_id: String,
     /// Its ID.
     pub id: String,
-    /// Its key ID.
+    /// Its key ID. Empty (left out of the JSON): the one who writes picks it (`ensydo-core`'s
+    /// sync `write`: the stored record's, else its list's current key).
+    #[serde(default)]
     pub key_id: String,
 }
 
