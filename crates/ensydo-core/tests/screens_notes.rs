@@ -62,6 +62,7 @@ fn the_notes_view_is_the_webs() {
         inbox_name: "Inbox".into(),
         language: Language::default(),
         week_start: 1,
+        email: None,
     };
     let previews: IndexMap<String, Value> = fx["previews"]
         .as_array()

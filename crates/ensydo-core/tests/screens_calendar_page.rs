@@ -1,0 +1,601 @@
+//! The calendar's month (`screens/calendar_page.rs`, the web's `CalendarPhone.svelte` month): the
+//! weeks of the month, each day's items in the web's order (deadlines, open tasks, done tasks,
+//! repeats, then timed ones by start), bars for what covers whole days, the layers the settings
+//! hide, and which task changes reach it.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use ensydo_core::screens::calendar_page::{CalendarMonth, ItemKind, MonthDay};
+use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+
+/// 2026-12-15 12:00 in Berlin, a Tuesday.
+const NOON: i64 = 1_797_332_400_000;
+const URL: &str = "https://cal.example/home.ics";
+
+fn record(id: &str, space: &str, kind: &str, fields: Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn list(id: &str, color: Option<&str>) -> LocalRecord {
+    record(
+        id,
+        id,
+        "list",
+        json!({ "name": id, "order": id, "deletedAt": null, "inbox": id == "u1", "color": color }),
+    )
+}
+
+fn task(id: &str, list: &str, extra: Value) -> LocalRecord {
+    let mut fields = json!({ "kind": "task", "title": id, "order": id });
+    let obj = fields.as_object_mut().unwrap();
+    for (k, v) in extra.as_object().unwrap() {
+        obj.insert(k.clone(), v.clone());
+    }
+    record(id, list, "item", fields)
+}
+
+fn day(date: &str) -> Value {
+    json!({ "date": date, "time": null })
+}
+
+fn calendar() -> LocalRecord {
+    named_calendar("Home")
+}
+
+fn named_calendar(name: &str) -> LocalRecord {
+    record(
+        "home",
+        "u1",
+        "calendar",
+        json!({ "name": name, "color": "green", "order": "a0",
+                "source": { "kind": "ics", "url": URL }, "hidden": false, "inToday": false }),
+    )
+}
+
+fn settings(hidden: &[&str]) -> LocalRecord {
+    record("set", "u1", "settings", json!({ "calendarHidden": hidden }))
+}
+
+fn ics() -> String {
+    [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch\r\nDTSTART:20261215T110000Z\r\nDTEND:20261215T120000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:early\r\nSUMMARY:Early\r\nDTSTART:20261215T060000Z\r\nDTEND:20261215T063000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:trip\r\nSUMMARY:Trip\r\nDTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261217\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:off\r\nSUMMARY:Off\r\nSTATUS:CANCELLED\r\nDTSTART:20261215T080000Z\r\nDTEND:20261215T090000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:no\r\nSUMMARY:Declined\r\nDTSTART:20261216T080000Z\r\nDTEND:20261216T090000Z\r\nATTENDEE;PARTSTAT=DECLINED:mailto:ME@example.com\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:long\r\nSUMMARY:Retreat\r\nDTSTART:20261227T160000Z\r\nDTEND:20261229T100000Z\r\nEND:VEVENT",
+        "END:VCALENDAR",
+    ]
+    .join("\r\n")
+}
+
+fn kept(body: String) -> CachedCalendar {
+    CachedCalendar {
+        id: "home".into(),
+        url: URL.into(),
+        hash: Some(ensydo_kernel::calendar::content_hash(&body)),
+        body: body.into_bytes(),
+        etag: None,
+        last_modified: None,
+        fetched_at: NOON,
+        checked_at: NOON,
+        error: None,
+    }
+}
+
+fn storage(requests: &[Request]) -> Vec<(u32, StorageOp)> {
+    requests
+        .iter()
+        .filter_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn told(requests: &[Request]) -> Vec<ScreenKey> {
+    requests
+        .iter()
+        .filter_map(|r| match &r.effect {
+            Effect::Screens { changed } => Some(changed.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn key(month: Option<&str>) -> ScreenKey {
+    ScreenKey::Calendar {
+        month: month.map(str::to_owned),
+    }
+}
+
+/// Started at noon (Monday-first weeks unless `sunday`), the month shown, these records loaded
+/// and the calendar's kept file read.
+fn loaded(records: Vec<LocalRecord>, sunday: bool) -> Core {
+    loaded_from(records, sunday, ics(), Some("me@example.com"))
+}
+
+/// [loaded], with this feed in the calendar's kept file.
+fn loaded_from(records: Vec<LocalRecord>, sunday: bool, feed: String, email: Option<&str>) -> Core {
+    let mut core = Core::new();
+    let out = core.update(Event::Screens(screens::Event::Start {
+        now: NOON,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: sunday.then_some(0),
+        email: email.map(str::to_owned),
+    }));
+    // No screens kept from before.
+    let [(id, StorageOp::GetMeta { .. })] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core.resolve(id, Answer::Meta { value: None }).unwrap();
+    let [(id, StorageOp::All)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.update(Event::Screens(screens::Event::Show { key: key(None) }));
+    let out = core.resolve(id, Answer::Records { records }).unwrap();
+    if let [(id, StorageOp::Calendars)] = storage(&out)[..] {
+        core.resolve(
+            id,
+            Answer::Calendars {
+                calendars: vec![kept(feed)],
+            },
+        )
+        .unwrap();
+    }
+    core
+}
+
+fn month(core: &Core, month: Option<&str>) -> CalendarMonth {
+    match core.screen(&key(month)) {
+        Some(Screen::Calendar(m)) => (**m).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn on<'a>(m: &'a CalendarMonth, date: &str) -> &'a MonthDay {
+    m.weeks
+        .iter()
+        .flat_map(|w| &w.days)
+        .find(|d| d.date == date)
+        .unwrap()
+}
+
+fn items(d: &MonthDay) -> Vec<(&str, ItemKind)> {
+    d.items.iter().map(|i| (i.key.as_str(), i.kind)).collect()
+}
+
+fn base() -> Vec<LocalRecord> {
+    vec![
+        list("u1", None),
+        list("l", Some("blue")),
+        calendar(),
+        task(
+            "low",
+            "l",
+            json!({ "start": day("2026-12-15"), "priority": 1 }),
+        ),
+        task(
+            "high",
+            "l",
+            json!({ "start": day("2026-12-15"), "priority": 3 }),
+        ),
+        task(
+            "done",
+            "l",
+            json!({ "start": day("2026-12-15"), "completedAt": "2026-12-15T08:00:00.000Z" }),
+        ),
+        task(
+            "late",
+            "u1",
+            json!({ "deadline": { "date": "2026-12-10", "time": null } }),
+        ),
+        task(
+            "soon",
+            "l",
+            json!({ "deadline": { "date": "2026-12-15", "time": null }, "priority": 0 }),
+        ),
+        task(
+            "nine",
+            "l",
+            json!({ "start": { "date": "2026-12-15", "time": "09:00" }, "duration": 30 }),
+        ),
+        task(
+            "week",
+            "u1",
+            json!({ "start": day("2026-12-01"), "repeat": { "freq": "weekly", "interval": 1 } }),
+        ),
+        task(
+            "trek",
+            "l",
+            json!({ "start": day("2026-12-21"), "duration": 3 * 24 * 60 }),
+        ),
+        task(
+            "memo",
+            "l",
+            json!({ "kind": "note", "start": day("2026-12-15") }),
+        ),
+    ]
+}
+
+#[test]
+fn the_month_is_its_whole_weeks() {
+    let m = month(&loaded(base(), false), None);
+    assert_eq!(
+        (m.month.as_str(), m.prev.as_str(), m.next.as_str()),
+        ("2026-12", "2026-11", "2027-01")
+    );
+    assert_eq!(
+        (m.today.as_str(), m.this_month.as_str()),
+        ("2026-12-15", "2026-12")
+    );
+    assert_eq!(m.weekdays, vec![1, 2, 3, 4, 5, 6, 0]);
+    assert_eq!(m.weeks.len(), 5);
+    let first = &m.weeks[0].days[0];
+    assert_eq!(
+        (first.date.as_str(), first.day, first.in_month),
+        ("2026-11-30", 30, false)
+    );
+    assert!(on(&m, "2026-12-15").today && !on(&m, "2026-12-16").today);
+    // Midnight in Berlin: the shell's tick then moves today on.
+    assert_eq!(m.next_day_at, Some(NOON + 12 * 3_600_000));
+
+    let m = month(&loaded(base(), true), None);
+    assert_eq!(m.weekdays, vec![0, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(m.weeks[0].days[0].date, "2026-11-29");
+}
+
+#[test]
+fn a_day_lists_deadlines_tasks_by_priority_done_repeats_then_timed() {
+    let m = month(&loaded(base(), false), None);
+    let d = on(&m, "2026-12-15");
+    assert_eq!(
+        items(d),
+        vec![
+            ("dl:soon", ItemKind::Deadline),
+            ("high", ItemKind::Task),
+            ("low", ItemKind::Task),
+            ("done", ItemKind::Task),
+            ("rep:week:2026-12-15", ItemKind::Ghost),
+            ("home/early", ItemKind::Event),
+            ("nine", ItemKind::Task),
+            ("home/lunch", ItemKind::Event),
+        ]
+    );
+    // Colours: the list's, none for the Inbox, the calendar's for events.
+    assert_eq!(d.items[1].color.as_deref(), Some("blue"));
+    assert_eq!(d.items[4].color, None);
+    assert_eq!(d.items[7].color.as_deref(), Some("green"));
+    assert!(d.items[3].done && !d.items[1].done);
+    // A deadline today is due, as is a missed one.
+    assert!(d.items[0].due);
+    assert_eq!(
+        items(on(&m, "2026-12-10")),
+        vec![("dl:late", ItemKind::Deadline)]
+    );
+    assert!(on(&m, "2026-12-10").items[0].due);
+    // The weekly ghosts: every Tuesday after its start, within the grid.
+    for date in ["2026-12-08", "2026-12-22", "2026-12-29"] {
+        assert_eq!(items(on(&m, date))[0].1, ItemKind::Ghost, "{date}");
+    }
+    assert_eq!(items(on(&m, "2026-12-01")), vec![("week", ItemKind::Task)]);
+    // A declined event (by the account's address, ME@example.com in the feed) is shown struck through.
+    let no = &on(&m, "2026-12-16").items[0];
+    assert!(no.key == "home/no" && no.done);
+}
+
+#[test]
+fn whole_days_are_bars_across_the_week() {
+    let m = month(&loaded(base(), false), None);
+    // Dec 14–20: the trip, Monday to Wednesday.
+    let w = &m.weeks[2];
+    assert_eq!(w.days[0].date, "2026-12-14");
+    let [trip] = &w.bars[..] else {
+        panic!("{:?}", w.bars)
+    };
+    assert_eq!(
+        (trip.key.as_str(), trip.start, trip.end, trip.line),
+        ("home/trip", 0, 2, 0)
+    );
+    assert!(!trip.cut_start && !trip.cut_end);
+    assert_eq!(w.days[1].bar_lines, vec![0]);
+    assert!(w.days[3].bar_lines.is_empty());
+    // Dec 21–27: the trek over three days, then the retreat that starts on Sunday and goes on.
+    let w = &m.weeks[3];
+    let keys: Vec<(&str, u8, u8, u32, bool)> = w
+        .bars
+        .iter()
+        .map(|b| (b.key.as_str(), b.start, b.end, b.line, b.cut_end))
+        .collect();
+    assert_eq!(
+        keys,
+        vec![("span:trek", 0, 2, 0, false), ("home/long", 6, 6, 0, true)]
+    );
+    assert_eq!(w.bars[0].task_id.as_deref(), Some("trek"));
+    // A span's task isn't a chip too; the retreat isn't one of the day's timed events.
+    assert!(on(&m, "2026-12-21").items.is_empty());
+    assert!(on(&m, "2026-12-27").items.is_empty());
+    let next = &m.weeks[4].bars[0];
+    assert_eq!(
+        (next.key.as_str(), next.start, next.end, next.cut_start),
+        ("home/long", 0, 1, true)
+    );
+}
+
+#[test]
+fn the_layers_hide_lists_deadlines_completed_and_declined() {
+    let mut records = base();
+    records.push(settings(&["list:l", "deadlines", "completed", "declined"]));
+    let m = month(&loaded(records, false), None);
+    assert_eq!(
+        items(on(&m, "2026-12-15")),
+        vec![
+            ("rep:week:2026-12-15", ItemKind::Ghost),
+            ("home/early", ItemKind::Event),
+            ("home/lunch", ItemKind::Event),
+        ]
+    );
+    assert!(on(&m, "2026-12-16").items.is_empty());
+    assert!(on(&m, "2026-12-10").items.is_empty());
+}
+
+#[test]
+fn another_month_is_its_own_key() {
+    let mut core = loaded(base(), false);
+    core.update(Event::Screens(screens::Event::Show {
+        key: key(Some("2027-01")),
+    }));
+    let m = month(&core, Some("2027-01"));
+    assert_eq!((m.month.as_str(), m.prev.as_str()), ("2027-01", "2026-12"));
+    assert_eq!(m.weeks[0].days[0].date, "2026-12-28");
+    // The weekly task's ghosts go on into January.
+    assert_eq!(
+        items(on(&m, "2027-01-05")),
+        vec![("rep:week:2027-01-05", ItemKind::Ghost)]
+    );
+}
+
+#[test]
+fn a_task_elsewhere_leaves_the_month_alone() {
+    let mut core = loaded(base(), false);
+    // Changed records are read again; the month is told only when one of them is on it.
+    let read = |core: &mut Core, record: LocalRecord| {
+        let out = core.update(Event::Screens(screens::Event::Changed {
+            ids: vec![record.id.clone()],
+        }));
+        let [(id, StorageOp::GetMany { .. })] = storage(&out)[..] else {
+            panic!("{out:?}")
+        };
+        let out = core
+            .resolve(
+                id,
+                Answer::Many {
+                    records: vec![Some(record)],
+                },
+            )
+            .unwrap();
+        told(&out)
+    };
+    let mut far = task("far", "l", json!({ "start": day("2027-03-02") }));
+    far.rev = 2;
+    assert!(!read(&mut core, far).contains(&key(None)));
+    let mut near = task("near", "l", json!({ "start": day("2026-12-31") }));
+    near.rev = 2;
+    assert!(read(&mut core, near).contains(&key(None)));
+    assert_eq!(
+        items(on(&month(&core, None), "2026-12-31")),
+        vec![("near", ItemKind::Task)]
+    );
+}
+
+/// The month of the web-and-native comparison's sample (the native app's screenshot test draws
+/// it: apps/android/native/app/src/test/resources/calendar-month.json, written anew with
+/// `UPDATE_FIXTURES=1`): what the core sends the app, so the app is tested on the core's JSON.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_sample_is_the_cores_month() {
+    let named = |id: &str, name: &str, color: Option<&str>| {
+        record(
+            id,
+            id,
+            "list",
+            json!({ "name": name, "order": id, "deletedAt": null, "inbox": id == "u1", "color": color }),
+        )
+    };
+    let team = record(
+        "home",
+        "u1",
+        "calendar",
+        json!({ "name": "Team", "color": "violet", "order": "a0",
+                "source": { "kind": "ics", "url": URL }, "hidden": false, "inToday": false }),
+    );
+    let titled = |id: &str, list: &str, title: &str, extra: Value| {
+        let mut r = task(id, list, extra);
+        if let Some(fields) = r
+            .payload
+            .as_mut()
+            .and_then(|p| p.get_mut("fields"))
+            .and_then(Value::as_object_mut)
+        {
+            fields.insert("title".into(), title.into());
+        }
+        r
+    };
+    let records = vec![
+        named("u1", "Inbox", None),
+        named("work", "Work", Some("blue")),
+        named("home2", "Home", Some("green")),
+        team,
+        titled(
+            "q",
+            "work",
+            "Quarterly report",
+            json!({ "deadline": day("2026-12-11") }),
+        ),
+        titled(
+            "pr",
+            "work",
+            "Review PR",
+            json!({ "start": day("2026-12-15"), "priority": 3 }),
+        ),
+        titled(
+            "sprint",
+            "work",
+            "Plan the sprint",
+            json!({ "start": day("2026-12-14") }),
+        ),
+        titled(
+            "rel",
+            "work",
+            "Release",
+            json!({ "start": { "date": "2026-12-16", "time": "09:00" }, "duration": 30 }),
+        ),
+        titled(
+            "conf",
+            "work",
+            "Conference",
+            json!({ "start": day("2026-12-02"), "duration": 2 * 24 * 60 }),
+        ),
+        titled(
+            "water",
+            "home2",
+            "Water the plants",
+            json!({ "start": day("2026-12-01"), "repeat": { "freq": "weekly", "interval": 1 } }),
+        ),
+        titled(
+            "rent",
+            "home2",
+            "Pay rent",
+            json!({ "start": day("2026-12-01"), "completedAt": "2026-12-01T09:00:00.000Z" }),
+        ),
+        titled(
+            "gifts",
+            "home2",
+            "Buy gifts",
+            json!({ "start": day("2026-12-19"), "priority": 2 }),
+        ),
+        titled(
+            "mom",
+            "u1",
+            "Call mom",
+            json!({ "start": day("2026-12-15") }),
+        ),
+        titled(
+            "flights",
+            "u1",
+            "Book flights",
+            json!({ "deadline": day("2026-12-20") }),
+        ),
+    ];
+    let feed = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "X-WR-CALNAME:Team",
+        "BEGIN:VEVENT\r\nUID:sync\r\nSUMMARY:Team sync\r\nDTSTART:20261201T100000\r\nDTEND:20261201T103000\r\nRRULE:FREQ=WEEKLY;COUNT=5\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch with Sam\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:ski\r\nSUMMARY:Ski trip\r\nDTSTART;VALUE=DATE:20261226\r\nDTEND;VALUE=DATE:20261230\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:party\r\nSUMMARY:Holiday party\r\nDTSTART:20261218T190000\r\nDTEND:20261218T230000\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:dentist\r\nSUMMARY:Dentist\r\nDTSTART:20261209T150000\r\nDTEND:20261209T160000\r\nEND:VEVENT",
+        "END:VCALENDAR",
+    ]
+    .join("\r\n");
+    let core = loaded_from(records, false, feed, None);
+    let screen = core.screen(&key(None)).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/calendar-month.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}
+
+#[test]
+fn the_tick_at_midnight_moves_today_on() {
+    let mut core = loaded(base(), false);
+    core.update(Event::Screens(screens::Event::Tick {
+        now: NOON + 12 * 3_600_000 + 1_000,
+    }));
+    let m = month(&core, None);
+    assert_eq!(m.today, "2026-12-16");
+    assert!(on(&m, "2026-12-16").today && !on(&m, "2026-12-15").today);
+}
+
+#[test]
+fn declined_is_by_the_accounts_address_or_the_calendars_names() {
+    let declined = |records: Vec<LocalRecord>, email: Option<&str>| {
+        let m = month(&loaded_from(records, false, ics(), email), None);
+        let no = &on(&m, "2026-12-16").items[0];
+        assert_eq!(no.key, "home/no");
+        no.done
+    };
+    let with = |cal: LocalRecord| {
+        let mut r = base();
+        r.retain(|x| x.id != "home");
+        r.push(cal);
+        r
+    };
+    // Signed out, a calendar named otherwise: not the user's address.
+    assert!(!declined(with(named_calendar("Home")), None));
+    // Signed out, a calendar named by the address (Google's are): it is.
+    assert!(declined(with(named_calendar(" Me@Example.com")), None));
+    // Another account's address: not declined by this user.
+    assert!(!declined(base(), Some("other@example.com")));
+}
+
+#[test]
+fn the_settings_week_start_goes_before_the_shells() {
+    let weekdays = |week: Option<&str>, sunday: bool| {
+        let mut r = base();
+        r.push(record(
+            "set",
+            "u1",
+            "settings",
+            json!({ "weekStart": week }),
+        ));
+        month(&loaded(r, sunday), None).weekdays[0]
+    };
+    // "sun" and "mon" in the settings win; "auto" (or none) is the shell's region.
+    assert_eq!(weekdays(Some("sun"), false), 0);
+    assert_eq!(weekdays(Some("mon"), true), 1);
+    assert_eq!(weekdays(Some("auto"), true), 0);
+    assert_eq!(weekdays(None, false), 1);
+}

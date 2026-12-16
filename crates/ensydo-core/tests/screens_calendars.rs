@@ -94,6 +94,7 @@ fn start(now: i64) -> Event {
             day_first: true,
         },
         week_starts_on: None,
+        email: None,
     })
 }
 

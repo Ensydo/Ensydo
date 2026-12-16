@@ -114,6 +114,7 @@ fn today_shows_the_events_the_web_shows() {
                     day_first: true,
                 },
                 week_starts_on: None,
+                email: None,
             }),
         );
         let (id, StorageOp::All) = storage_ask(&out) else {

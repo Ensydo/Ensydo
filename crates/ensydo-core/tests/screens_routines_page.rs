@@ -63,6 +63,7 @@ fn cx(today: &str, case: &Value) -> Cx {
         inbox_name: "Inbox".into(),
         language: Language::default(),
         week_start: case["weekStartsOn"].as_i64().unwrap(),
+        email: None,
     }
 }
 

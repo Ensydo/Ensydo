@@ -23,6 +23,7 @@ fn cx(today: &str, me: Option<&str>, week_start: i64) -> Cx {
         inbox_name: "Inbox".into(),
         language: ensydo_core::screens::Language::default(),
         week_start,
+        email: None,
     }
 }
 

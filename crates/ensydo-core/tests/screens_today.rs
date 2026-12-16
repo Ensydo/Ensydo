@@ -69,6 +69,7 @@ fn today_of(records: Vec<Record>) -> Today {
         inbox_name: "Inbox".into(),
         language: ensydo_core::screens::Language::default(),
         week_start: 1,
+        email: None,
     };
     build(&view, &cx, &|_| None)
 }
