@@ -3351,6 +3351,7 @@
   "local_recovery_new": "New recovery key",
   "local_recovery_new_desc": "Replaces the recovery key your backups open with. Backups made before still open with the old one only.",
   "settings_sync": "Start syncing",
+  "settings_sync_short": "Sync",
   "sync_start_desc": "Your tasks, lists and routines on all your devices, and lists you share with others. Everything is end-to-end encrypted on your device before it's uploaded: only you and the people you share with can read it.",
   "sync_start": "Start syncing",
   "sync_start_menu": "Start syncing (create an account)",

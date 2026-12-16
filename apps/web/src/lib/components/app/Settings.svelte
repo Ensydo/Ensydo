@@ -383,25 +383,6 @@
   </div>
 {/snippet}
 
-{#snippet syncRow(grouped: boolean)}
-  <!-- Local mode: where your tasks are, and the way to sync them (no longer a row of the list) -->
-  <button
-    type="button"
-    class={cn(
-      'flex shrink-0 items-center gap-2 text-left',
-      grouped
-        ? 'bg-card active:bg-accent mt-2 min-h-11 rounded-page px-3 text-sm'
-        : 'hover:bg-foreground/5 mb-1 rounded-md px-2.5 py-1 text-xs',
-    )}
-    data-testid="settings-start-sync"
-    onclick={() => show('sync')}
-  >
-    <span class="bg-warning size-1.5 shrink-0 rounded-full"></span>
-    <span class="text-muted-foreground min-w-0 flex-1 truncate">{m.local_only_here()}</span>
-    <span class="text-primary-text shrink-0 font-medium">{m.settings_sync()}</span>
-  </button>
-{/snippet}
-
 {#snippet groupLabel(label: string, grouped: boolean)}
   <!-- The group's name, visible (it used to be for screen readers only) -->
   <p
@@ -495,34 +476,52 @@
             {/if}
             {#if !admin}
               <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-              <div role="tablist" aria-label={m.settings_profile()} class="contents">
-                <button
-                  type="button"
-                  role="tab"
-                  id="settings-tab-profile"
-                  aria-controls="settings-profile"
-                  aria-selected={active === 'profile'}
-                  aria-label={m.settings_profile()}
-                  class="bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left"
-                  data-testid="settings-profile-card"
-                  onclick={() => show('profile')}
-                >
-                  <MemberAvatar
-                    userId={app.me?.id}
-                    email={app.me?.email ?? ''}
-                    class="size-11"
-                    fallbackClass="text-base font-medium"
-                  />
-                  <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate font-medium">{m.settings_profile()}</span>
-                    {#if myName}
-                      <span class="text-muted-foreground truncate text-xs">{myName}</span>
-                    {/if}
-                  </span>
-                  <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-                </button>
+              <div class="relative flex flex-col">
+                <div role="tablist" aria-label={m.settings_profile()} class="contents">
+                  <button
+                    type="button"
+                    role="tab"
+                    id="settings-tab-profile"
+                    aria-controls="settings-profile"
+                    aria-selected={active === 'profile'}
+                    aria-label={m.settings_profile()}
+                    class={cn(
+                      'bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left',
+                    )}
+                    data-testid="settings-profile-card"
+                    onclick={() => show('profile')}
+                  >
+                    <MemberAvatar
+                      userId={app.me?.id}
+                      email={app.me?.email ?? ''}
+                      class="size-11"
+                      fallbackClass="text-base font-medium"
+                    />
+                    <!-- (Leaves the Sync button its room; the chevron stays at the end) -->
+                    <span class={cn('flex min-w-0 flex-1 flex-col', app.local && 'pe-16')}>
+                      <span class="truncate font-medium">{m.settings_profile()}</span>
+                      {#if app.local}
+                        <span class="text-muted-foreground truncate text-xs"
+                          >{m.local_only_here()}</span
+                        >
+                      {:else if myName}
+                        <span class="text-muted-foreground truncate text-xs">{myName}</span>
+                      {/if}
+                    </span>
+                    <ChevronRight class="text-muted-foreground size-4 shrink-0" />
+                  </button>
+                </div>
+                {#if app.local}
+                  <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->
+                  <Button
+                    size="xs"
+                    class="absolute top-1/2 right-9 -translate-y-1/2 rounded-full"
+                    data-testid="settings-start-sync"
+                    aria-label={m.settings_sync()}
+                    onclick={() => show('sync')}>{m.settings_sync_short()}</Button
+                  >
+                {/if}
               </div>
-              {#if app.local}{@render syncRow(true)}{/if}
             {/if}
             {#each groups as group (group.label)}
               {#if group.sections.length}
@@ -576,7 +575,7 @@
     >
       <div class="flex min-h-0 flex-1 overflow-hidden">
         <nav
-          class="bg-muted/40 flex w-64 shrink-0 flex-col border-r px-3 pt-4 pb-3"
+          class="bg-muted/40 flex w-68 shrink-0 flex-col border-r px-3 pt-4 pb-3"
           aria-label={title}
         >
           <Dialog.Title class="px-2 pb-3 text-lg font-semibold title-lg">{title}</Dialog.Title>
@@ -604,36 +603,56 @@
               {/if}
               {#if !admin}
                 <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-                <div role="tablist" aria-label={m.settings_profile()} class="contents">
-                  <button
-                    type="button"
-                    role="tab"
-                    id="settings-tab-profile"
-                    aria-controls="settings-profile"
-                    aria-selected={active === 'profile'}
-                    aria-label={m.settings_profile()}
-                    class={cn(
-                      'mb-1 flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
-                      active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
-                    )}
-                    data-testid="settings-profile-card"
-                    onclick={() => show('profile')}
-                  >
-                    <MemberAvatar
-                      userId={app.me?.id}
-                      email={app.me?.email ?? ''}
-                      class="size-8"
-                      fallbackClass="text-xs font-medium"
-                    />
-                    <span class="flex min-w-0 flex-1 flex-col leading-tight">
-                      <span class="truncate font-medium">{m.settings_profile()}</span>
-                      {#if myName}
-                        <span class="text-muted-foreground truncate text-xs">{myName}</span>
-                      {/if}
-                    </span>
-                  </button>
+                <div class="relative flex flex-col">
+                  <div role="tablist" aria-label={m.settings_profile()} class="contents">
+                    <button
+                      type="button"
+                      role="tab"
+                      id="settings-tab-profile"
+                      aria-controls="settings-profile"
+                      aria-selected={active === 'profile'}
+                      aria-label={m.settings_profile()}
+                      class={cn(
+                        'mb-1 flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
+                        active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
+                      )}
+                      data-testid="settings-profile-card"
+                      onclick={() => show('profile')}
+                    >
+                      <MemberAvatar
+                        userId={app.me?.id}
+                        email={app.me?.email ?? ''}
+                        class="size-8"
+                        fallbackClass="text-xs font-medium"
+                      />
+                      <span
+                        class={cn(
+                          'flex min-w-0 flex-1 flex-col leading-tight',
+                          app.local && 'pe-14',
+                        )}
+                      >
+                        <span class="truncate font-medium">{m.settings_profile()}</span>
+                        {#if app.local}
+                          <span class="text-muted-foreground truncate text-xs"
+                            >{m.local_only_here()}</span
+                          >
+                        {:else if myName}
+                          <span class="text-muted-foreground truncate text-xs">{myName}</span>
+                        {/if}
+                      </span>
+                    </button>
+                  </div>
+                  {#if app.local}
+                    <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->
+                    <Button
+                      size="xs"
+                      class="absolute top-1/2 right-2 -translate-y-1/2 rounded-full"
+                      data-testid="settings-start-sync"
+                      aria-label={m.settings_sync()}
+                      onclick={() => show('sync')}>{m.settings_sync_short()}</Button
+                    >
+                  {/if}
                 </div>
-                {#if app.local}{@render syncRow(false)}{/if}
               {/if}
               {#each groups as group (group.label)}
                 {#if group.sections.length}

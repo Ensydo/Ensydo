@@ -3351,6 +3351,7 @@
   "local_recovery_new": "Neuer Wiederherstellungsschlüssel",
   "local_recovery_new_desc": "Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten.",
   "settings_sync": "Synchronisieren",
+  "settings_sync_short": "Sync",
   "sync_start_desc": "Deine Aufgaben, Listen und Routinen auf all deinen Geräten, und Listen, die du mit anderen teilst. Alles wird auf deinem Gerät Ende-zu-Ende-verschlüsselt, bevor es hochgeladen wird: Nur du und die Leute, mit denen du teilst, können es lesen.",
   "sync_start": "Synchronisieren starten",
   "sync_start_menu": "Synchronisieren (Konto erstellen)",
