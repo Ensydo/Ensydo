@@ -10,7 +10,7 @@ want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.
 have=$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2 || true)
 if [[ "$have" != "$want" ]]; then
   echo "wasm-bindgen-cli $want is needed (found: ${have:-none}):" \
-    "cargo install --locked wasm-bindgen-cli --version $want" >&2
+    "crates/dev/wasm-bindgen-install.sh ~/.cargo/bin (Linux), or cargo install --locked wasm-bindgen-cli --version $want" >&2
   exit 1
 fi
 target=wasm32-unknown-unknown

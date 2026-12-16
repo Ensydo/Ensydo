@@ -1237,9 +1237,7 @@ jobs:
       - name: Install wasm-bindgen-cli
         working-directory: crates
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
-            cargo install --locked --force wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
 
       # The shim's WASM, then the app on it, with the copies the server sends compressed (as the
       # Dockerfile makes them). The build's own checks (start-check, later-files…) fail the job.
@@ -1654,9 +1652,7 @@ jobs:
       - name: Build the kernel
         working-directory: crates
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
-            cargo install --locked --force wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           ensydo-wasm/shim/build.sh --app
 
       - name: Upload
@@ -1895,9 +1891,7 @@ jobs:
       - name: Install wasm-bindgen-cli
         working-directory: crates
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
-            cargo install --locked --force wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
 
       - name: Every core test on Rust
         env:
