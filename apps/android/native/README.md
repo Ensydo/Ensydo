@@ -54,7 +54,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   core, which derives the keys, opens the master key and keeps its device copy in the store.
   `DeviceKeys` (`Account.kt`) keeps the session and the storage key sealed with the Keystore
   (`Vault`, from `:shared`).
-- `AppViewModel`: the core's view as Compose state, taps as the core's events. No task logic.
+- `AppViewModel`: the session, sync and the open list's id as Compose state, taps as the core's
+  events. No task logic: what a screen lists is the core's screen for it (`screens/`, `ScreenHub`).
 - `ui/`: the screens.
 - `:shared` is `../android/shared`, the Kotlin both Android apps build from.
 
@@ -65,8 +66,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   time, an id) and hands the rest on; `AppViewModel` holds an immutable `UiState` in a `StateFlow`
   that the screens collect.
 - **Core thread (`ensydo-core`):** the one thread that enters the core. `Driver.send`
-  takes a lambda that builds the event's JSON there; the view and the sync notifications are
-  parsed there too and reach the view model as immutable values (`ListView`, `SyncNote`).
+  takes a lambda that builds the event's JSON there; the sync and account notifications are
+  parsed there too and reach the view model as immutable values (`SyncNote`, `AccountNote`).
 - **Store thread (`ensydo-store`):** the core's storage requests, one at a time in the order asked
   (`SqliteStore.carryOut`); the answer stays in Rust and goes back to the core thread
   (`Core.resolveStored`), so reading a large account's every record at start neither goes through

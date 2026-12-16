@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.core
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
-import com.ensydo.nativeapp.TaskRow
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
@@ -17,10 +16,6 @@ import uniffi.ensydo_core_uniffi.Message
 import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.Stored
 import uniffi.ensydo_core_uniffi.compute
-
-/** The open list as the core's view shows it, parsed on the core's thread. */
-@Immutable
-data class ListView(val spaceId: String?, val tasks: List<TaskRow>, val loading: Boolean, val error: String?)
 
 /** A notification of the sync engine's, parsed on the core's thread: nothing here is JSON. */
 sealed interface SyncNote {
@@ -76,9 +71,6 @@ sealed interface AccountNote {
 
 /** What the driver tells the app. Called on the core's thread, with immutable values: hand them to the UI's. */
 interface DriverListener {
-    /** The view changed (the core's `Render`). */
-    fun onView(view: ListView)
-
     /** A notification of the sync engine's (`{"effect":"sync","op":…}`). */
     fun onSync(note: SyncNote)
 
@@ -99,7 +91,9 @@ interface DriverListener {
  * answer in Rust: a large account's every record never goes through JSON), the server's to
  * [http], and their answers go back under their ids; a computation (`compute`, the login keys'
  * Argon2) runs on its own thread, one at a time. Every request with an id is answered exactly
- * once, a failure as `failed`; notifications (`Render`, `Sync`, `Account`) are never answered.
+ * once, a failure as `failed`; notifications (`Render`, `Sync`, `Account`, `Screens`) are never
+ * answered. What the app draws comes from the core's screens ([screen], `effect: screens`): the
+ * core's flat list view isn't read (crates/docs/core-pattern.md, "Screens: the view models").
  * All core calls run on one thread, so the core is never entered twice at once; the store, HTTP
  * and computations run beside it, so reading every record at start doesn't hold up the events
  * (the contract's rule 3: answers come in any order, any time).
@@ -215,7 +209,6 @@ class Driver(
         if (closed) return
         val queue = ArrayDeque<Call>()
         queue.add(first)
-        var render = false
         while (queue.isNotEmpty()) {
             val call = queue.removeFirst()
             val started = System.nanoTime()
@@ -225,14 +218,13 @@ class Driver(
                     if (trace && ms >= SLOW_MS) Log.d(TAG, "core call ${call.id ?: "event"} took $ms ms")
                 }
             } catch (e: CoreException) {
-                // A mistake of ours (rule 7): log it and read the view, which shows the ended flow.
+                // A mistake of ours (rule 7): log it.
                 Log.w(TAG, "core refused a call: ${e::class.simpleName}")
                 // Rule 5: an answer the binding couldn't decode leaves its request open.
                 if (e is CoreException.Decode && call.id != null) {
                     val id = call.id
                     queue.add(Call(null) { core.resolve(id, failed("decode"), ByteArray(0)) })
                 }
-                render = true
                 continue
             }
             for (request in RawJson.elements(batch.json)) {
@@ -241,7 +233,8 @@ class Driver(
                 val kind = JSONObject(effect).getString("effect")
                 if (trace) Log.d(TAG, "→ $kind ${JSONObject(effect).optString("op")} ${if (kind == "server") JSONObject(effect).optString("path").substringBefore('?') else ""} id=$id")
                 when {
-                    kind == "render" -> render = true
+                    // The flat list view changed: nothing here draws it.
+                    kind == "render" -> Unit
                     id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
                     id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
                     id == null && kind == "screens" -> {
@@ -266,14 +259,6 @@ class Driver(
                     kind == "sync" -> queue.add(Call(id) { core.resolve(id, ANSWER_DONE, ByteArray(0)) })
                     else -> queue.add(Call(null) { core.resolve(id, failed("unknown effect $kind"), ByteArray(0)) })
                 }
-            }
-        }
-        // Rule 8: once, after the batch.
-        if (render) {
-            try {
-                listener.onView(listView(core.view()))
-            } catch (e: CoreException) {
-                Log.w(TAG, "the view couldn't be read: ${e::class.simpleName}")
             }
         }
     }
@@ -333,20 +318,6 @@ class Driver(
             Log.w(TAG, "Browse didn't parse: ${e::class.simpleName}")
             null
         }
-    }
-
-    private fun listView(json: String): ListView {
-        val view = JSONObject(json)
-        val items = view.optJSONArray("items")
-        val tasks = (0 until (items?.length() ?: 0)).map { i ->
-            items!!.getJSONObject(i).let { TaskRow(it.getString("id"), it.getString("title"), it.getBoolean("done")) }
-        }
-        return ListView(
-            spaceId = view.optString("spaceId").ifEmpty { null },
-            tasks = tasks,
-            loading = view.optBoolean("loading"),
-            error = view.optJSONObject("error")?.getString("code"),
-        )
     }
 
     private fun Core.resolve(id: UInt, answer: Message): Message = resolve(id, answer.json, answer.bytes)

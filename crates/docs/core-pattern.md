@@ -53,7 +53,7 @@ pub enum Effect {
     Storage(StorageOp), // answered with the Answer its op names
     Sync(SyncOp),       // notification: there's something to push
     Compute(ComputeOp), // heavy pure work for a worker thread (below); answered with Answer::Computed
-    Render,             // notification: read view(); at most one per call, always last
+    Render,             // notification: the web reads view(); at most one per call, always last
 }
 pub enum Answer {
     Records { records: Vec<LocalRecord> },      // to BySpace (later Query)
@@ -178,7 +178,9 @@ What every shell's loop must do (web: about 15 lines of TS; Kotlin the same):
 7. **Stale answers** are the core's business: an answer for a list that's no longer open is
    accepted and dropped. Only a mistake of the shell's is a `CoreError`; the shell logs it and
    reads the view, which may show the ended flow's error.
-8. **Render** comes last in a batch, at most once: read `view()` after handling the batch.
+8. **Render** comes last in a batch, at most once: the web reads `view()` after handling the
+   batch. The native binding has no `view()`: its shell draws only the screens (below), whose
+   changes come as `effect: screens`.
 9. **Compute off the main thread.** A `Compute` request is run with `compute` on a worker or a
    background dispatcher, never on the UI thread nor the core's own, and answered with its
    result (`failed` when abandoned). See "Heavy work off the core's thread".
@@ -258,7 +260,7 @@ web:    update(json: string, bytes: Uint8Array): Message       // Message { json
         view(): string
 native: fun update(json: String, bytes: ByteArray): Message
         fun resolve(id: UInt, json: String, bytes: ByteArray): Message
-        fun view(): String
+        fun screen(key: String): String?   // a shown screen's model; no flat view()
 ```
 
 - **Bytes.** Every ciphertext (`ServerRecord.ciphertext`, so a `LocalRecord`'s `pending` too) is

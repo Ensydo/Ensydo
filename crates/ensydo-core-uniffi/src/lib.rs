@@ -41,13 +41,13 @@ pub enum CoreError {
         /// What was wrong.
         reason: String,
     },
-    /// No open request has this id: answered twice, or never asked. Log it, read the view.
+    /// No open request has this id: answered twice, or never asked. Log it.
     #[error("no open request {id}")]
     UnknownRequest {
         /// The id.
         id: u32,
     },
-    /// The answer didn't fit the request; its flow ended. Log it, read the view.
+    /// The answer didn't fit the request; its flow ended. Log it.
     #[error("request {id} got the wrong kind of answer")]
     WrongAnswer {
         /// The id.
@@ -301,15 +301,6 @@ impl Core {
             requests
         })??;
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
-    }
-
-    /// The view as JSON (a view carries no bytes).
-    ///
-    /// # Errors
-    /// When the core is poisoned.
-    pub fn view(&self) -> Result<String, CoreError> {
-        let view = self.call(|core| core.view())?;
-        Ok(to_parts(&view).map_err(|e| encode(&e))?.0)
     }
 
     /// A shown screen's model as JSON (`{"screen":"today",…}`), for a key as JSON

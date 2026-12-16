@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -93,30 +92,15 @@ fun ListScreen(
     ui: Chrome,
     listState: LazyListState,
     place: Place,
-    onOpenTask: (Task) -> Unit,
-    onCheck: (Task, Boolean) -> Unit,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Page(pageHead(state, place), ui, listState, modifier) {
         if (state.phase != Phase.Ready) {
             item(key = "signed-out") { SignedOut(onSignIn) }
-        } else if (place != Place.Inbox) {
-            item(key = "not-yet") { NotYet() }
-        } else if (state.tasks.isEmpty()) {
-            // Still reading the list: nothing, so the empty state doesn't flash.
-            if (!state.loading) item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
         } else {
-            items(state.tasks, key = { it.id }) { t ->
-                SwipeRow(
-                    task = t,
-                    ui = ui,
-                    onCheck = onCheck,
-                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
-                ) {
-                    TaskRow(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
-                }
-            }
+            // A signed-in list is the core's list screen (screens/list): this page only frames the rest.
+            item(key = "not-yet") { NotYet() }
         }
     }
 }

@@ -336,8 +336,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.card?.let { req ->
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
-                val cardList = req.task?.let { it.listId ?: state.tasksSpace ?: state.spaceId }
-                    ?: if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else state.inboxId
+                val cardList = req.task?.let { it.listId ?: state.spaceId }
+                    ?: if (route == Route.Inbox || route is Route.List) state.spaceId else state.inboxId
                 val card = rememberCard(vm, req.task?.id)
                 val body = card?.body
                 val context = LocalContext.current
@@ -361,10 +361,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     body = body,
                     notesCore = notesCore,
                     links = links,
-                    // The card has closed (its title kept): the task opens in the card itself when it's in the open list, else as its route.
+                    // The card has closed (its title kept): a task its notes link to opens in the card itself, from the core's task screen (with its list), else as its route.
                     onOpenTask = { id ->
-                        val row = state.tasks.firstOrNull { it.id == id }
-                        if (row != null) openTask(row) else vm.nav.go(Route.Card(id))
+                        val linked = card?.linked?.firstOrNull { it.id == id }
+                        if (linked != null) openTask(TaskRow(linked.id, linked.title, linked.done, linked.listId)) else vm.nav.go(Route.Card(id))
                     },
                     onBody = { task, md -> vm.setBody(task.id, md, task.listId) },
                     onDone = { flashId ->
@@ -470,8 +470,6 @@ private fun Destination(
                     ui = ui,
                     place = Place.Inbox,
                     listState = listState,
-                    onOpenTask = onOpenTask,
-                    onCheck = { t, done -> vm.setDone(t.id, done) },
                     onSignIn = onSignIn,
                 )
             } else if (listId == null) {

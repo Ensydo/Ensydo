@@ -78,6 +78,8 @@ pub struct LinkedTask {
     pub title: String,
     /// It is done, or in the trash (the chip is struck through).
     pub done: bool,
+    /// Its list: opening it in the card writes to that list.
+    pub list_id: String,
 }
 
 /// A task's card.
@@ -237,11 +239,13 @@ fn linked_tasks(view: &ViewData, body: &str) -> Vec<LinkedTask> {
         .filter_map(|code| {
             let id = index.task(&code, view)?;
             let t = view.tasks.get(&id)?;
+            let list_id = text(t, "listId")?;
             Some(LinkedTask {
                 title: super::arrange::plain_title(&text(t, "title").unwrap_or_default())
                     .trim()
                     .to_owned(),
                 done: truthy(t.get("completedAt")) || truthy(t.get("deletedAt")),
+                list_id,
                 code,
                 id,
             })

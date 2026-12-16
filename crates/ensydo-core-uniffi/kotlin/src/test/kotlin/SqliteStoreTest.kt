@@ -95,13 +95,14 @@ class SqliteStoreTest {
         val core = Core()
         val open = JSONObject().put("feature", "list").put("event", "open").put("spaceId", "s1")
         assertEquals(listOf("storage:bySpace", "render", "render"), store.run(core, open))
-        val titles = JSONObject(core.view()).getJSONArray("items").map { (it as JSONObject).getString("title") }
+        // Both tasks are in the store, and open with its key.
+        val read = store.carry(storage("bySpace").put("spaceId", "s1")).getJSONArray("records")
+        val titles = read.map { (it as JSONObject).getJSONObject("payload").getJSONObject("fields").getString("title") }.sorted()
         assertEquals(listOf("First", "Second"), titles)
 
         val complete = JSONObject().put("feature", "complete").put("event", "complete")
             .put("id", "a").put("now", "2026-12-13T10:00:00.000Z").put("stamp", "0000000080000dev1")
         assertEquals(listOf("storage:getMany", "storage:putIfUnchanged", "sync:pushSoon", "render"), store.run(core, complete))
-        assertTrue(JSONObject(core.view()).getJSONArray("items").getJSONObject(0).getBoolean("done"))
 
         // The app starts again: the same file, a new store.
         val again = open(path)

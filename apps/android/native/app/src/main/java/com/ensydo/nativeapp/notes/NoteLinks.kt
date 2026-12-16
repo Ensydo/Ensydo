@@ -26,7 +26,7 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
  * link to a task the core doesn't list shows its code.
  */
 @Immutable
-data class LinkedTask(val code: String, val id: String, val title: String, val done: Boolean)
+data class LinkedTask(val code: String, val id: String, val title: String, val done: Boolean, val listId: String? = null)
 
 /**
  * What the editor needs to draw and open links: the chips' tasks, and what opening one does
