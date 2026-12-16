@@ -269,12 +269,14 @@ const ALWAYS_RUN = [
   'test-web',
   'test-rest',
   'test-coverage',
+  'image-server',
+  'image-web',
   'image',
 ];
 
 /**
  * ci.yml's `gate`: the jobs it waits for (`toJSON(needs)`) are green when each passed or was
- * skipped by the plan; plan, check, the unit and server tests (test-*) and image never skip, so
+ * skipped by the plan; plan, check, the unit and server tests (test-*) and the image (image-*) never skip, so
  * skipped there means they didn't run.
  * Except in a merge group whose files its pull request's run already passed, or main's push whose
  * commit its merge group's run passed (`reuse` names that run, same-tree.ts): then everything else
