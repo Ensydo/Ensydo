@@ -413,6 +413,7 @@ describe('select', () => {
       `${W}src/routes/layout.css`,
       'apps/server/src/sync.ts',
       'dev/compose.e2e.yaml',
+      'dev/test-image.sh',
     ])
       expect(picked(diff(p, '@@ -1 +1 @@', '-a', '+b')).all).toHaveLength(1);
     expect(picked(diff(`${W}src/b.ts`, '@@ -3 +3 @@', '-a', '+b'), repo(), null).all).toEqual([

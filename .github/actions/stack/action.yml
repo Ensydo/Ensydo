@@ -27,6 +27,13 @@ runs:
       shell: bash
       run: dev/runner-cpus.sh >> "$GITHUB_ENV"
 
+    # The test image's base (Playwright's), which ci.yml's test-image leaves out of its artifact
+    # (dev/test-image.sh): pulled from its registry while the artifacts download.
+    - name: Pull the test image's base
+      shell: bash
+      run: |
+        (dev/test-image.sh pull > "$RUNNER_TEMP/base.log" 2>&1; echo $? > "$RUNNER_TEMP/base.tmp"; mv "$RUNNER_TEMP/base.tmp" "$RUNNER_TEMP/base.rc") &
+
     - name: Download the images
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -42,6 +49,9 @@ runs:
     - name: Start the stack
       shell: bash
       run: |
+        while [ ! -f "$RUNNER_TEMP/base.rc" ]; do sleep 1; done
+        cat "$RUNNER_TEMP/base.log"
+        [ "$(cat "$RUNNER_TEMP/base.rc")" = 0 ] || { echo "pulling the test image's base failed"; exit 1; }
         docker load -i test-image.tar
         rm test-image.tar
         gunzip -c images.tar.gz | docker load

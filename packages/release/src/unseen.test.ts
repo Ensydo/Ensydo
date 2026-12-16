@@ -199,6 +199,7 @@ describe('UNSEEN', () => {
       'dev/compose.e2e.yaml',
       'dev/e2e.Dockerfile',
       'dev/gate.sh',
+      'dev/test-image.sh',
       '.github/workflows/ci.yml',
       'new-folder/x.ts',
     ];
