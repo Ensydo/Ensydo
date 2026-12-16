@@ -2,7 +2,7 @@
 //! moving a task with its files, and the sweep of removed files. Mirrors the web's
 //! `TaskAttachments.svelte` (`remove`), `edit-attached.ts` (the restore), `attachments.ts`
 //! (opening) and `sync-loop.svelte.ts` ("removed files"), on the kernel's `repo/attachments.rs`
-//! and `repo/items.rs` (`moveItem`).
+//! and `repo/items.rs` (`moveTree`, the core of the web workspace's move in `actions.svelte.ts`).
 //!
 //! Like the account flows these are futures on the core's executor
 //! ([`crate::features::sync::Host`]) that run on the open engine: they wait for it to be open
@@ -52,7 +52,7 @@ use ensydo_kernel::repo::attachments::{
     set_attachment_deleted,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::move_item;
+use ensydo_kernel::repo::items::{Moved, RandomIds, move_tree};
 use ensydo_kernel::sodium::secretstream::{ABYTES, HEADER_BYTES};
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -183,9 +183,13 @@ pub enum Event {
         /// The attachment.
         id: String,
     },
-    /// Moves a task to another list (`moveItem`): the kernel copies its files to the new list.
-    /// Until an items feature owns moves. The outcome holds the copy's id, which the shell uses
-    /// from now on; its attachments keep their ids.
+    /// Moves a task with its subtasks to another list (`moveTree`, the web's move without its UI
+    /// steps: a task moved into a notebook stays a task, the shell turns it into a note):
+    /// each record is copied with a new id and its files are copied to the new list (keeping
+    /// their ids), the subtasks under their parent's copy; the old records are purged once all
+    /// are copied, and if a copy fails (a file the server won't copy, the quota, offline) the
+    /// copies made so far are purged instead and nothing moved. Until an items feature owns
+    /// moves. The outcome holds the copies' ids, which the shell uses from now on.
     MoveItem {
         /// The time.
         now: i64,
@@ -193,6 +197,13 @@ pub enum Event {
         item: String,
         /// The list it goes to.
         to_list: String,
+        /// The task it goes under there; none: the top.
+        #[serde(default)]
+        parent: Option<String>,
+        /// The user ids of the list's members (`Core::members`), when the shell knows them: an
+        /// assignee who isn't one is dropped (`moveItem`'s `members`); none keeps assignees.
+        #[serde(default)]
+        members: Option<Vec<String>>,
     },
     /// The sweep of removed files (`deleteRemovedFiles`): deletes the files of attachments
     /// removed more than an hour ago, which the web does daily with the sync.
@@ -355,6 +366,10 @@ pub enum Outcome {
     Moved {
         /// The task's new id.
         id: String,
+        /// Each moved task's id before and after (`moveTree`'s `moved`), the task first, then
+        /// its subtasks: what the shell had open or selected follows them.
+        #[serde(default)]
+        moved: Vec<MovedTask>,
     },
     /// The sweep ran.
     Tidied {
@@ -715,11 +730,26 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
                 .map_err(shown)?;
             Ok(Outcome::Restored)
         }
-        Event::MoveItem { item, to_list, .. } => {
-            let id = move_item(engine, &item, &to_list, None)
-                .await
-                .map_err(shown)?;
-            Ok(Outcome::Moved { id })
+        Event::MoveItem {
+            item,
+            to_list,
+            parent,
+            members,
+            ..
+        } => {
+            let mut moved = Pairs(Vec::new());
+            let id = move_tree(
+                engine,
+                &item,
+                &to_list,
+                parent.as_deref(),
+                &mut moved,
+                members.as_deref(),
+                &mut RandomIds(&engine.shell),
+            )
+            .await
+            .map_err(shown)?;
+            Ok(Outcome::Moved { id, moved: moved.0 })
         }
         Event::Tidy { now } => {
             let deleted = delete_removed_files(engine, millis(now))
@@ -770,6 +800,28 @@ async fn restore_files_kept(engine: Rc<Engine>, io: Io) -> Result<Outcome, Failu
         }
         Err(_) if io.live().is_err() => Err(cancelled()),
         Err(e) => Err(failure_of(&e)),
+    }
+}
+
+/// A task a move gave a new id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovedTask {
+    /// Its id before.
+    pub from: String,
+    /// Its id now.
+    pub to: String,
+}
+
+/// `moveTree`'s `moved`, collected.
+struct Pairs(Vec<MovedTask>);
+
+impl Moved for Pairs {
+    async fn moved(&mut self, from: &str, to: &str) -> ensydo_kernel::repo::Result<()> {
+        self.0.push(MovedTask {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        });
+        Ok(())
     }
 }
 

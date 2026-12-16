@@ -522,9 +522,11 @@ fn moving_a_task_takes_its_files_along() {
             now,
             item: TASK.to_owned(),
             to_list: list.clone(),
+            parent: None,
+            members: None,
         },
     );
-    let Outcome::Moved { id: moved } = outcome else {
+    let Outcome::Moved { id: moved, .. } = outcome else {
         panic!("not moved: {outcome:?}")
     };
     assert_ne!(moved, TASK);
@@ -836,4 +838,150 @@ fn files_the_server_lost_go_up_again_from_the_phones_kept_copies() {
     );
     ana.assert_no_warnings();
     laptop.assert_no_warnings();
+}
+
+const SUBTASK: &str = "00000000-0000-4000-8000-000000000002";
+
+/// A subtask of `TASK` with a file, and `TASK`'s list made elsewhere, synced.
+fn task_with_a_subtask_file(
+    server: &Server,
+    clock: &Clock,
+    ana: &mut Phone,
+    data: &[u8],
+) -> String {
+    let fields = json!({ "title": "Valve", "order": "a0", "parent": TASK });
+    assert_eq!(ana.write(server, SUBTASK, fields), None);
+    attached(ana.attach(server, SUBTASK, "valve.txt", data));
+    ana.sync_ok(server);
+    let account = Account::of(&email("ana"), &PW, &ana.user_id);
+    let list = list_made_elsewhere(server, clock, &account);
+    ana.sync_ok(server);
+    list
+}
+
+#[test]
+fn moving_a_task_takes_its_subtasks_and_their_files_along() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let bob = signed_up(&server, &clock, "bob", false);
+    let mut ana = signed_up(&server, &clock, "ana", false);
+    let fields = json!({ "title": "Gate", "order": "a0", "assignee": bob.user_id });
+    assert_eq!(ana.write(&server, TASK, fields), None);
+    let secret = b"the valve turns left".repeat(40);
+    let list = task_with_a_subtask_file(&server, &clock, &mut ana, &secret);
+    let mine = json!({ "assignee": ana.user_id });
+    assert_eq!(ana.write(&server, SUBTASK, mine), None);
+    // The list is shared with bob, so only `members` (which the shell says no longer holds
+    // him) decides whether his assignment stays.
+    server.exec(&format!(
+        "insert into space_members (space_id, user_id, role) values ('{list}', '{}', 'editor')",
+        bob.user_id
+    ));
+    ana.sync_ok(&server);
+
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::MoveItem {
+            now,
+            item: TASK.to_owned(),
+            to_list: list.clone(),
+            parent: None,
+            members: Some(vec![ana.user_id.clone()]),
+        },
+    );
+    let Outcome::Moved {
+        id: moved,
+        moved: pairs,
+    } = outcome
+    else {
+        panic!("not moved: {outcome:?}")
+    };
+    // The task first, then its subtask, each under a new id.
+    let froms: Vec<&str> = pairs.iter().map(|p| p.from.as_str()).collect();
+    assert_eq!(froms, [TASK, SUBTASK]);
+    assert_eq!(pairs[0].to, moved);
+    let sub = pairs[1].to.clone();
+    assert!(sub != SUBTASK && sub != moved);
+    ana.sync_ok(&server);
+
+    let task = ana.store.get(&moved).unwrap().unwrap().payload.unwrap();
+    // Not in `members`: bob's assignment is dropped; ana's own stays.
+    assert!(
+        task["fields"]["assignee"].is_null(),
+        "{:?}",
+        task["fields"]["assignee"]
+    );
+    let copy = ana.store.get(&sub).unwrap().unwrap().payload.unwrap();
+    assert_eq!(copy["fields"]["parent"], json!(moved));
+    assert_eq!(copy["fields"]["assignee"], json!(ana.user_id));
+    let ids = ana.attachment_ids(&sub);
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let outcome = ana.open_file(&server, &sub, &ids[0]);
+    let (name, _, data) = opened(&mut ana, outcome);
+    assert_eq!(name, "valve.txt");
+    assert!(data == secret, "the moved file differs");
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from files where space_id = '{list}'"
+        )),
+        1
+    );
+    // The originals are gone.
+    for old in [TASK, SUBTASK] {
+        assert!(
+            ana.store
+                .get(old)
+                .unwrap()
+                .is_none_or(|r| r.payload.is_none())
+        );
+    }
+    ana.assert_no_warnings();
+}
+
+#[test]
+fn a_move_whose_subtask_file_cannot_be_copied_moves_nothing() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut ana = signed_up(&server, &clock, "ana", false);
+    let list = task_with_a_subtask_file(&server, &clock, &mut ana, b"gone soon");
+    // The server lost the subtask's file: its copy is refused, after the task's copy was made.
+    server.exec("delete from files");
+    let in_list = format!(
+        "select count(*) from records where space_id = '{list}' and ciphertext is not null"
+    );
+    let before = server.count(&in_list);
+
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::MoveItem {
+            now,
+            item: TASK.to_owned(),
+            to_list: list.clone(),
+            parent: None,
+            members: None,
+        },
+    );
+    assert_eq!(failed(&outcome), ("not_found", Some(404)));
+    ana.sync_ok(&server);
+    // Both are where they were, and the new list holds no copy.
+    for old in [TASK, SUBTASK] {
+        assert!(
+            ana.store
+                .get(old)
+                .unwrap()
+                .is_some_and(|r| r.payload.is_some()),
+            "{old} is gone"
+        );
+    }
+    assert_eq!(
+        ana.store.get(SUBTASK).unwrap().unwrap().payload.unwrap()["fields"]["parent"],
+        json!(TASK)
+    );
+    assert_eq!(server.count(&in_list), before, "a copy stayed in the list");
 }

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::files::{
-    Call, Event as FilesEvent, FileName, FileSource, FilesOp, Outcome, failure_of,
+    Call, Event as FilesEvent, FileName, FileSource, FilesOp, MovedTask, Outcome, failure_of,
 };
 use ensydo_core::features::sync::host::Expects;
 use ensydo_core::features::sync::{Call as SyncCall, Event as SyncEvent};
@@ -565,6 +565,31 @@ fn json_shapes() {
     )
     .unwrap();
     assert!(matches!(moved, Event::Files(FilesEvent::MoveItem { to_list, .. }) if to_list == "l"));
+    let under: Event = serde_json::from_value(json!({"feature":"files","event":"moveItem","now":1,
+        "item":"t","toList":"l","parent":"p","members":["u"]}))
+    .unwrap();
+    assert!(
+        matches!(under, Event::Files(FilesEvent::MoveItem { parent: Some(p), members: Some(m), .. })
+        if p == "p" && m == ["u"])
+    );
+    let moved = Outcome::Moved {
+        id: "t2".into(),
+        moved: vec![MovedTask {
+            from: "t".into(),
+            to: "t2".into(),
+        }],
+    };
+    assert_eq!(
+        serde_json::to_value(&moved).unwrap(),
+        json!({"outcome":"moved","id":"t2","moved":[{"from":"t","to":"t2"}]})
+    );
+    assert_eq!(
+        serde_json::from_value::<Outcome>(json!({"outcome":"moved","id":"t2"})).unwrap(),
+        Outcome::Moved {
+            id: "t2".into(),
+            moved: vec![]
+        }
+    );
 
     let done = FilesOp::Done {
         call: Call::Open {
