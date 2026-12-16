@@ -156,15 +156,19 @@ jobs:
           # shellcheck disable=SC2086 # one file per word
           echo "key=android-unit-$(cat $files | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
 
-      # Gradle's dependencies and Robolectric's Android jars (~/.m2). The release's android job
-      # has no cache (it signs).
+      # Gradle's dependencies and wrapper, and Robolectric's Android jars (.m2). The release's
+      # android job has no cache (it signs). Absolute paths: in this container the steps' HOME
+      # (actions/cache's `~`) is /github/home, but the JVM's user.home is root's /root, where
+      # Gradle and Robolectric write; with `~` the cache was never saved (zmX0we10: every run
+      # downloaded Gradle and every dependency from Maven Central, which answered 429).
       - name: Cache Gradle
         timeout-minutes: 5
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.gradle
-            ~/.m2
+            /root/.gradle/caches
+            /root/.gradle/wrapper
+            /root/.m2
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: android-unit-
 
