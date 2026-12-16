@@ -366,9 +366,13 @@ add's parser for nothing).
   first read is one; hiding the screen forgets it. `Core::screen` (the whole model) stays for
   tests and the CLI. A change to a list's tasks moves only their rows, in `rows` and `parts`,
   when the list is laid out plainly (by section, manual order, completed hidden) and the tasks
-  stand alone (`screens/list_patch.rs`); else the list is laid out again. Either
-  way rows are kept per task and day (`screens/row.rs`). **Tested** by `tests/screens_window.rs`
-  and `tests/screens_list_patch.rs` (random changes, compared with a fresh layout);
+  stand alone (`screens/list_patch.rs`); else the list is laid out again. A view's (Anytime,
+  Someday, a saved filter) the same, by any grouping but tag and any sort (`sortTasks`' order is
+  a total one; `arrange::Sorter`), completed tasks not inline (`screens/views_patch.rs`); what it
+  picks from each list is kept and only the touched tasks picked again (`views::patch_picks`).
+  Either way rows are kept per task and day (`screens/row.rs`). **Tested** by
+  `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
+  (random changes, compared with a fresh layout);
   `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks
   ([decision](../../docs/decisions/2026-12-16-a-long-native-screen-is-read-by-windows.md)).
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's

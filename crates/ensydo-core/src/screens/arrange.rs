@@ -331,35 +331,53 @@ pub(super) fn fold(s: &str) -> String {
         .collect()
 }
 
-/// `sortTasks(tasks, sort, dir, lists)`: sorted as View options say; ties in the manual order.
-/// Each task's keys (its list's place, folded title, last activity) are worked out once, not
-/// per comparison: a list can hold thousands.
-pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, today: &str) {
-    struct Keys<'a> {
-        list: usize,
-        order: &'a str,
-        id: &'a str,
-        when: Option<&'a Obj>,
-        priority: f64,
-        title: String,
-        activity: f64,
+/// A task's keys for [`Sorter`]: its list's place, folded title, last activity, worked out once
+/// per task, not per comparison.
+pub(super) struct Keys<'a> {
+    list: usize,
+    order: &'a str,
+    id: &'a str,
+    when: Option<&'a Obj>,
+    priority: f64,
+    title: String,
+    activity: f64,
+}
+
+/// `sortTasks`' comparison, as View options say; ties in the manual order (so two tasks are
+/// equal only when they are the same task).
+pub(super) struct Sorter<'v> {
+    lists: IndexMap<&'v str, usize>,
+    today: Obj,
+    sort: Sorting,
+    dir: Dir,
+}
+
+impl<'v> Sorter<'v> {
+    /// For `view`'s lists on day `today`.
+    pub(super) fn new(view: &'v ViewData, sort: Sorting, dir: Dir, today: &str) -> Self {
+        Self {
+            lists: view
+                .lists
+                .iter()
+                .enumerate()
+                .rev()
+                .map(|(i, l)| (l.as_str(), i))
+                .collect(),
+            today: day(today),
+            sort,
+            dir,
+        }
     }
-    let today = day(today);
-    let lists: IndexMap<&str, usize> = view
-        .lists
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(i, l)| (l.as_str(), i))
-        .collect();
-    let keys: Vec<Keys<'_>> = tasks
-        .iter()
-        .map(|t| Keys {
-            list: lists.get(text(t, "listId")).copied().unwrap_or(0),
+
+    /// Task `t`'s keys.
+    pub(super) fn keys<'a>(&'a self, t: &'a Obj) -> Keys<'a> {
+        let sort = self.sort;
+        Keys {
+            list: self.lists.get(text(t, "listId")).copied().unwrap_or(0),
             order: text(t, "order"),
             id: text(t, "id"),
             when: if sort == Sorting::Due {
-                when(t, &today)
+                when(t, &self.today)
             } else {
                 None
             },
@@ -374,35 +392,23 @@ pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, 
             } else {
                 0.0
             },
-        })
-        .collect();
-    let manual = |a: &Keys<'_>, b: &Keys<'_>| {
-        a.list
-            .cmp(&b.list)
-            .then_with(|| cmp_utf16(a.order, b.order))
-            .then_with(|| cmp_utf16(a.id, b.id))
-    };
-    let by = |a: &Keys<'_>, b: &Keys<'_>| -> Ordering {
+        }
+    }
+
+    /// Where `a` goes against `b`.
+    pub(super) fn cmp(&self, a: &Keys<'_>, b: &Keys<'_>) -> Ordering {
+        let manual = |a: &Keys<'_>, b: &Keys<'_>| {
+            a.list
+                .cmp(&b.list)
+                .then_with(|| cmp_utf16(a.order, b.order))
+                .then_with(|| cmp_utf16(a.id, b.id))
+        };
         let higher = || {
             b.priority
                 .partial_cmp(&a.priority)
                 .unwrap_or(Ordering::Equal)
         };
-        match sort {
-            Sorting::Manual => manual(a, b),
-            // Tasks without a date go last either way; the same date puts higher priorities first.
-            Sorting::Due => compare_due(a.when, b.when).then_with(higher),
-            Sorting::Priority => higher(),
-            Sorting::Title => cmp_utf16(&a.title, &b.title),
-            Sorting::Changed => b
-                .activity
-                .partial_cmp(&a.activity)
-                .unwrap_or(Ordering::Equal),
-        }
-    };
-    let mut order: Vec<(&Obj, &Keys<'_>)> = tasks.iter().copied().zip(keys.iter()).collect();
-    order.sort_by(|&(_, a), &(_, b)| {
-        if sort == Sorting::Due {
+        if self.sort == Sorting::Due {
             let (da, db) = (a.when.is_some(), b.when.is_some());
             if da != db {
                 return if da {
@@ -412,10 +418,33 @@ pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, 
                 };
             }
         }
-        let o = by(a, b);
-        let o = if dir == Dir::Desc { o.reverse() } else { o };
+        let o = match self.sort {
+            Sorting::Manual => manual(a, b),
+            // Tasks without a date go last either way; the same date puts higher priorities first.
+            Sorting::Due => compare_due(a.when, b.when).then_with(higher),
+            Sorting::Priority => higher(),
+            Sorting::Title => cmp_utf16(&a.title, &b.title),
+            Sorting::Changed => b
+                .activity
+                .partial_cmp(&a.activity)
+                .unwrap_or(Ordering::Equal),
+        };
+        let o = if self.dir == Dir::Desc {
+            o.reverse()
+        } else {
+            o
+        };
         o.then_with(|| manual(a, b))
-    });
+    }
+}
+
+/// `sortTasks(tasks, sort, dir, lists)`: sorted as View options say; ties in the manual order.
+/// Each task's keys are worked out once, not per comparison: a list can hold thousands.
+pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, today: &str) {
+    let sorter = Sorter::new(view, sort, dir, today);
+    let keys: Vec<Keys<'_>> = tasks.iter().map(|t| sorter.keys(t)).collect();
+    let mut order: Vec<(&Obj, &Keys<'_>)> = tasks.iter().copied().zip(keys.iter()).collect();
+    order.sort_by(|&(_, a), &(_, b)| sorter.cmp(a, b));
     let sorted: Vec<&Obj> = order.into_iter().map(|(t, _)| t).collect();
     tasks.copy_from_slice(&sorted);
 }
@@ -447,7 +476,12 @@ fn due_bucket(t: &Obj, today: &str) -> (GroupKey, String) {
 }
 
 /// The group of `t` under `group` and its place (`arrangeUnpinned`'s `put`).
-fn group_of(view: &ViewData, t: &Obj, group: Grouping, today: &str) -> (GroupKey, String) {
+pub(super) fn group_of(
+    view: &ViewData,
+    t: &Obj,
+    group: Grouping,
+    today: &str,
+) -> (GroupKey, String) {
     match group {
         Grouping::Due => due_bucket(t, today),
         Grouping::Priority => {
@@ -481,7 +515,7 @@ fn group_of(view: &ViewData, t: &Obj, group: Grouping, today: &str) -> (GroupKey
 }
 
 /// The grouping key of a [`GroupKey::Tag`] is the tag's `tagKey`: "#Work" and "#work" together.
-fn same_group(a: &GroupKey, b: &GroupKey) -> bool {
+pub(super) fn same_group(a: &GroupKey, b: &GroupKey) -> bool {
     match (a, b) {
         (GroupKey::Tag { tag: x }, GroupKey::Tag { tag: y }) => tag_key(x) == tag_key(y),
         _ => a == b,
