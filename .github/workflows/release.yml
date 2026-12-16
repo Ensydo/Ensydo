@@ -116,7 +116,7 @@ jobs:
           NIGHTLY_HOLDS: ${{ vars.NIGHTLY_HOLDS }}
         run: node packages/release/src/gh-release.ts version "$COMMIT"
 
-  # The app image, built once from the commit (as ci.yml's `image`); the gates test it and
+  # The app image, built once from the commit (the Dockerfile ci.yml's image jobs build, in one build here); the gates test it and
   # `images` publishes it.
   image:
     needs: version
@@ -147,7 +147,9 @@ jobs:
           context: .
           load: true
           tags: ensydo:ci
-          cache-from: type=gha,scope=app
+          cache-from: |
+            type=gha,scope=app
+            type=gha,scope=server
           build-args: |
             VERSION=${{ steps.vars.outputs.sources }}
             COMMIT=${{ needs.version.outputs.sha }}

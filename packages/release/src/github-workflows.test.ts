@@ -248,13 +248,16 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'test-web',
       'test-rest',
       'site',
+      'image-server',
+      'image-web',
       'image',
       'kernel',
       'desktop-e2e',
     ])
       expect(job(name), name).toMatch(
-        // (desktop-e2e builds on kernel's WASM, which waits for reuse itself.)
-        /^ {4}needs: (?:reuse|\[reuse, kernel\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
+        // (desktop-e2e builds on kernel's WASM, image on its two parts; they wait for reuse
+        // themselves.)
+        /^ {4}needs: (?:reuse|\[reuse, kernel\]|\[reuse, image-server, image-web\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
       );
     // Only a green pull request run leaves its tree's marker, as gate's last steps.
     const gate = job('gate');
@@ -353,11 +356,19 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(job('warm')).toMatch(/echo "pnpm pnpm-\$LOCK"/);
     expect(job('warm')).toMatch(/echo "pnpm_site pnpm-site-\$LOCK"/);
     expect(job('warm')).toMatch(/LOCK: \$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/);
-    // The build caches it writes are image's scopes.
-    for (const scope of ['app', 'site']) {
-      expect(job('image')).toContain(`cache-from: type=gha,scope=${scope}\n`);
+    // The build caches it writes are those the image's jobs read.
+    for (const [scope, of] of [
+      ['app', 'image-web'],
+      ['server', 'image-server'],
+      ['site', 'image'],
+    ] as const) {
+      expect(job(of), of).toContain(`cache-from: type=gha,scope=${scope}\n`);
       expect(job('warm')).toContain(`cache-to: type=gha,scope=${scope},mode=max\n`);
     }
+    // The image's parts are its stages, put together as named contexts.
+    expect(job('image-server')).toMatch(/^ {10}target: server-out$/m);
+    expect(job('image-web')).toMatch(/^ {10}target: web-out$/m);
+    expect(job('image')).toMatch(/server-out=.*\n.*web-out=/);
     for (const name of ['warm', 'warm-pnpm', 'warm-pnpm-site'])
       expect(job(name), name).toMatch(/^ {4}continue-on-error: true$/m);
   });
