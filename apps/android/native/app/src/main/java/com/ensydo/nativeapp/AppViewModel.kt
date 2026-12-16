@@ -306,6 +306,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
+                    is SyncNote.Failed -> {
+                        Log.w(TAG, "sync ${note.call} failed: ${note.error}")
+                        // What's on screen goes back to what's stored.
+                        if (note.call == "write") reopen()
+                    }
                     SyncNote.Other -> Unit
                 }
             }

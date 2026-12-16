@@ -243,6 +243,11 @@ impl Host {
                 Some(engine) => call(engine).await.err().map(|e| e.to_string()),
                 None => Some("the engine isn't open".to_owned()),
             };
+            // A change made here goes out soon, as `add` and `complete` ask (the web's sync
+            // trigger after a write).
+            if error.is_none() && matches!(which, Call::Write { .. }) {
+                bridge.tell(Effect::Sync(SyncOp::PushSoon));
+            }
             bridge.tell(Effect::Sync(SyncOp::Done { call: which, error }));
         }));
     }
