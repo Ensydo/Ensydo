@@ -315,7 +315,7 @@ add's parser for nothing).
 - `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
   (`StorageOp::All`) and builds the view. Again with a new user or zone.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
-  `browse`, `list`, `task`, `search` with its query, `members` with its list). The core keeps a
+  `browse`, `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the
   query changes.
 - A list's key carries its `look`, this device's choices for it (View options' grouping and
@@ -323,6 +323,10 @@ add's parser for nothing).
   unset, the list record's `view` applies, then the device's default for lists. A new choice is a
   new key, as a new query is. Grouped by section the model has `rows`; grouped any other way,
   `groups` (`arrange.ts`), each keyed by what its heading names (a day, a priority, a tag).
+- `view` keys Anytime, Someday and a saved filter (`{"screen":"view","view":{"kind":"filter","id":…}}`),
+  with a `look` as a list's (the web's `ensydo:view-config` and `ensydo:view-done`). Their model
+  is `groups` across lists (by list until chosen; a filter ungrouped by date) and their completed
+  tasks; a filter that picks by status offers no Completed chip, and one that's gone is missing.
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a
   `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
   didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the
