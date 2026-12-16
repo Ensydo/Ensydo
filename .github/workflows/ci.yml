@@ -1931,12 +1931,17 @@ jobs:
   # In 8 shards, a runner each (2 of the 16 tests): in one job the three shards took ~27 min after
   # ~7 of setup, past the step's limit once; in 4 a shard's tests took ~7 min. Every shard builds
   # the emulator images itself: built once and handed on as an artifact, the download and load
-  # took ~3 min a shard, after ~5 min of building in series before them.
+  # took ~3 min a shard, after ~5 min of building in series before them. They don't need the app,
+  # so a shard starts after `plan` and builds them (~4 min) while `image` builds the app, then
+  # waits for `image` (zmX0we10: was ~4 min after it on the critical path). actions: read for that.
   android:
-    needs: [plan, image]
+    needs: plan
     if: needs.plan.outputs.android == 'true' || inputs.only == 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -1961,22 +1966,46 @@ jobs:
       - name: Free disk space
         uses: ./.github/actions/free-disk
 
-      - name: Download the images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: images
-
       # The emulator image and compose's `android` on it, their layers in zstd (gzip's export took
       # ~2 min of the build).
       - name: Build the emulator images
         run: |
-          gunzip -c images.tar.gz | docker load
-          rm images.tar.gz
           zstd=compression=zstd,compression-level=3,force-compression=true
           docker build --progress=plain --output "type=image,name=ensydo-android-emu,$zstd" \
             -f dev/android-emu.Dockerfile dev
           docker build --progress=plain --output "type=image,name=ensydo-e2e-android,$zstd" \
             --build-arg BASE=ensydo-android-emu -f dev/e2e.Dockerfile .
+
+      # The `image` job of this run: green (this attempt's, or an earlier one's that a "re-run
+      # failed jobs" kept), its `images` artifact is there; this attempt's failed, cancelled or
+      # skipped, this shard can't run. One request every 30 s (GITHUB_TOKEN has 1,000 an hour for
+      # the repo; `image` is among the run's first 100 jobs, created before the shards of e2e).
+      - name: Wait for the app image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          for _ in $(seq 40); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.name == "image") | "\(.run_attempt) \(.status) \(.conclusion)"') || state=''
+            case "$state" in
+              *' completed success') echo "image is ready (waited $SECONDS s)"; exit 0 ;;
+              "$ATTEMPT completed "*) echo "::error::the image job ended: $state"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no image after 20 min"; exit 1
+
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+
+      - name: Start the app
+        run: |
+          gunzip -c images.tar.gz | docker load
+          rm images.tar.gz
           read -ra dc <<< "$COMPOSE"
           "${dc[@]}" up -d --wait ensydo || { dev/stack-logs.sh "${dc[@]}"; exit 1; }
 
