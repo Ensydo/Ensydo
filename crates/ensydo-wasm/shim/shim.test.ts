@@ -10,7 +10,7 @@ import { setHost } from '../../../packages/core/src/host.ts';
 import { MemoryStorage } from '../../../packages/core/src/sync/storage.ts';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 import { standIns } from './kernel.ts';
-import { exportsOf, portName, shim } from './plugin.ts';
+import { coreSrc, exportsOf, portName, shim, standIn } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
 const source = (text: string) => {
@@ -24,6 +24,19 @@ describe('the shim', () => {
     const { applyToEnvironment } = shim({ app: true });
     expect(applyToEnvironment?.({ name: 'serviceWorker' } as never)).toBe(false);
     expect(applyToEnvironment?.({ name: 'client' } as never)).toBe(true);
+  });
+
+  it("keeps the TS ViewBuilder and its cold-path guard in the app only: the kernel's rebuilds the whole view per change (mTrFyq8z)", () => {
+    const view = join(coreSrc, 'view.ts');
+    const app = standIn(view, 'browser.ts', true);
+    expect(app).toContain('const $shim$ViewBuilder = real["ViewBuilder"];');
+    expect(app).toContain('port("view.ts", "project", real["project"])');
+    const coldPath = standIn(join(coreSrc, 'cold-path.ts'), 'browser.ts', true);
+    expect(coldPath).toContain('const $shim$coldPath = real["coldPath"];');
+    expect(coldPath).toContain('const $shim$guardColdPaths = real["guardColdPaths"];');
+    expect(standIn(view, 'runtime.ts')).toContain(
+      'const $shim$ViewBuilder = port("view.ts", "ViewBuilder", real["ViewBuilder"]);',
+    );
   });
 
   it('names a port after its module and export', () => {

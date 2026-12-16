@@ -335,7 +335,9 @@ there's none yet. That's the target for every port, from day one.
   which leaves out the WASM's name section; apps/web/vite.config.ts) builds the app and its workers with every core export the app imports
   swapped the same way (`plugin.ts` `shim({ app: true })`), except that what isn't ported stays the
   real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
-  loaders share). Unset, the build is the TS one, byte for byte. The service worker stays TS.
+  loaders share). `plugin.ts` `APP_SHELL` names the ports the app keeps TS for now, with why
+  (the kernel's `ViewBuilder`, which rebuilds the whole view on each change, and the `coldPath` guard its
+  TS link codes report to). Unset, the build is the TS one, byte for byte. The service worker stays TS.
   Every client ships this build: the server's image (`Dockerfile`), and the desktop app, the
   extension and the Android app, whose builds set `ENSYDO_CORE=rust` and fail unless
   `kernel-check.ts` finds the kernel in what they ship (one WASM, `browser.ts`'s loader); their
