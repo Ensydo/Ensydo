@@ -1,0 +1,164 @@
+//! The Reminders tool and the task card's details, checked against the web's
+//! (`fixtures/reminders.fixture.json`, written by
+//! `apps/web/src/lib/rust-reminders-fixtures.test.ts`) in Berlin at several moments.
+#![cfg(feature = "screens")]
+#![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
+
+use ensydo_core::screens::reminders::{Reminder, build};
+use ensydo_core::screens::task::{self, evening_reminders};
+use ensydo_core::screens::zone::Tz;
+use ensydo_core::screens::{Cx, Language};
+use ensydo_kernel::habits::HabitRecord;
+use ensydo_kernel::reminders::concerns_reminders;
+use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+fn fixture() -> Value {
+    serde_json::from_str(include_str!("../fixtures/reminders.fixture.json")).unwrap()
+}
+
+fn records(fx: &Value) -> Vec<Record> {
+    fx["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| Record {
+            id: r["id"].as_str().unwrap().into(),
+            space_id: r["spaceId"].as_str().unwrap().into(),
+            payload: r["payload"].as_object().cloned(),
+        })
+        .collect()
+}
+
+fn view(fx: &Value, records: &[Record]) -> ViewData {
+    let watched = IndexMap::new();
+    project(
+        records.to_vec(),
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: fx["me"].as_str(),
+            watched: &watched,
+        },
+    )
+}
+
+fn cx(fx: &Value, case: &Value) -> Cx {
+    Cx {
+        now: case["now"].as_f64().unwrap(),
+        today: case["today"].as_str().unwrap().into(),
+        tz: Tz::named(fx["zone"].as_str().unwrap()),
+        me: fx["me"].as_str().map(str::to_owned),
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_start: 1,
+    }
+}
+
+fn row(r: &Reminder) -> Value {
+    json!({
+        "id": r.id,
+        "at": r.at,
+        "source": r.source,
+        "occ": r.occ,
+        "subject": r.subject,
+    })
+}
+
+/// Numbers compared as numbers (JSON keeps 0 and 0.0 apart).
+fn n(v: &Value) -> Value {
+    match v {
+        Value::Number(x) => json!(x.as_f64().unwrap()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), n(v))).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(n).collect()),
+        v => v.clone(),
+    }
+}
+
+#[test]
+fn the_reminders_tool_is_the_webs() {
+    let fx = fixture();
+    let records = records(&fx);
+    let v = view(&fx, &records);
+    let concerned: Vec<HabitRecord<'_>> = records
+        .iter()
+        .map(|r| HabitRecord {
+            id: &r.id,
+            space_id: &r.space_id,
+            payload: r.payload.as_ref(),
+        })
+        .filter(|r| concerns_reminders(r.payload))
+        .collect();
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(&fx, case);
+        assert_eq!(cx.tz.local_hour(cx.now), case["hour"].as_i64().unwrap());
+        let s = build(&concerned, &v, &cx);
+        let missed: Vec<Value> = s
+            .missed
+            .iter()
+            .map(|m| json!({ "last": row(&m.last), "occs": m.occs, "seen": m.seen }))
+            .collect();
+        let at = case["today"].as_str().unwrap();
+        assert_eq!(n(&json!(missed)), n(&case["missed"]), "missed {at}");
+        assert_eq!(json!(s.unseen), case["unseen"], "unseen {at}");
+        let coming: Vec<Value> = s.coming.iter().map(row).collect();
+        assert_eq!(n(&json!(coming)), n(&case["coming"]), "coming {at}");
+        // The next change: the first coming one, a missed one leaving the week, one coming into
+        // it, or midnight (a routine's missed ones are today's), whichever is first.
+        #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+        let midnight = cx.tz.next_midnight(cx.now).unwrap() as f64;
+        let next = s.next_change_at.unwrap();
+        assert!(next > cx.now && next <= midnight, "next change {at}");
+        if let Some(first) = s.coming.first() {
+            assert!(next <= first.at, "next change {at}");
+        }
+        assert!(s.coming.iter().all(|c| c.at <= cx.now + 7.0 * 86_400_000.0));
+    }
+}
+
+#[test]
+fn task_details_are_the_webs() {
+    let fx = fixture();
+    let records = records(&fx);
+    let v = view(&fx, &records);
+    let mut checked = 0;
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(&fx, case);
+        for want in case["tasks"].as_array().unwrap() {
+            let id = want["id"].as_str().unwrap();
+            let c = task::build(&v, &cx, id).unwrap();
+            let got = json!({
+                "id": id,
+                "when": c.when,
+                "section": c.section.as_ref().map(|s| s.id.clone()),
+                "sections": c.sections.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
+                "following": c.following,
+                "reminderChoices": c.reminder_choices,
+                "deadlineReminderChoices": c.deadline_reminder_choices,
+            });
+            assert_eq!(got, *want, "{id} at {}", case["today"]);
+            // Tonight's chips lose an hour at the next full hour: the card asks for a tick then.
+            let tonight = c.reminder_choices.tonight && !c.reminder_choices.chips.is_empty();
+            #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
+            let now = cx.now as i64;
+            assert_eq!(
+                c.next_change_at
+                    .map(|at| at > now && at <= now + 3_600_000 && at % 3_600_000 == 0),
+                tonight.then_some(true),
+                "{id} at {}",
+                case["today"]
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 40, "{checked}");
+}
+
+#[test]
+fn the_evenings_hours_are_the_webs() {
+    let fx = fixture();
+    for (hour, want) in fx["evening"].as_array().unwrap().iter().enumerate() {
+        let hour = i64::try_from(hour).unwrap();
+        assert_eq!(json!(evening_reminders(hour)), *want, "{hour}");
+    }
+}

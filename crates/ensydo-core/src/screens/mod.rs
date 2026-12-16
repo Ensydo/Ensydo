@@ -12,7 +12,9 @@
 //! - Whenever a shown screen's model changed, the core tells the shell
 //!   [`Effect::Screens`] with their keys; the shell reads them with [`crate::Core::screen`].
 //! - [`Event::Tick`] moves the clock: the screens are worked out again when the day changed
-//!   (each [`today::Today`] says when that is).
+//!   (each [`today::Today`] says when that is), or a shown screen's `next_change_at` came (Today's
+//!   events, the Reminders tool, a task card's evening chips). Only a tick moves it: the shell
+//!   ticks before showing a screen that reads the clock after a while unseen.
 //!
 //! Records are read again whole, and the view built again whole (`ViewBuilder::build`): the
 //! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
@@ -23,6 +25,7 @@ pub mod calendars;
 pub mod list;
 pub mod members;
 pub mod quick_add;
+pub mod reminders;
 pub mod routines;
 pub mod routines_page;
 pub mod row;
@@ -35,6 +38,7 @@ pub mod zone;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::quickadd::Reading;
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::view::{Record, ViewBuilder, ViewData, ViewOptions};
@@ -86,7 +90,9 @@ pub enum Event {
         #[serde(default)]
         week_starts_on: Option<u8>,
     },
-    /// The time now: on resume, and at the time [`today::Today::next_day_at`] names.
+    /// The time now: on resume, before showing the Reminders tool or a task card after a while,
+    /// and at the earliest time a shown screen names ([`today::Today::next_day_at`], Today's
+    /// events', the Reminders tool's and a task card's `next_change_at`).
     Tick {
         /// The time (ms).
         now: i64,
@@ -175,6 +181,8 @@ pub enum ScreenKey {
         /// The habit's id.
         id: String,
     },
+    /// The Reminders tool: missed and coming up.
+    Reminders,
 }
 
 /// A screen's model.
@@ -203,6 +211,8 @@ pub enum Screen {
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
     Routine(Box<routines_page::RoutineDetails>),
+    /// [`ScreenKey::Reminders`].
+    Reminders(Box<reminders::RemindersScreen>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -341,6 +351,9 @@ pub struct Screens {
     unannounced: BTreeSet<ScreenKey>,
     /// The external calendars: their kept files, occurrences and fetches.
     calendars: calendars::Calendars,
+    /// The records in `builder` that have a part in reminders (`concerns_reminders`), kept as
+    /// records come and go so the Reminders tool doesn't walk them all.
+    reminder_ids: BTreeSet<String>,
 }
 
 /// What the screens know of a list's people ([`people`]).
@@ -465,6 +478,19 @@ impl Screens {
             }
             ScreenKey::Routine { id } => routines_page::details(v, cx, id, &people)
                 .map_or(Screen::Missing, |d| Screen::Routine(Box::new(d))),
+            ScreenKey::Reminders => {
+                let records: Vec<HabitRecord<'_>> = self
+                    .reminder_ids
+                    .iter()
+                    .filter_map(|id| self.builder.get(id))
+                    .map(|r| HabitRecord {
+                        id: &r.id,
+                        space_id: &r.space_id,
+                        payload: r.payload.as_ref(),
+                    })
+                    .collect();
+                Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
+            }
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
@@ -606,6 +632,20 @@ impl Screens {
                 self.builder.remove(id);
             }
         }
+        self.note_reminders(id);
+    }
+
+    /// Keeps [`Screens::reminder_ids`] up to date for `id`, as `builder` holds it now.
+    fn note_reminders(&mut self, id: &str) {
+        let concerns = self
+            .builder
+            .get(id)
+            .is_some_and(|r| ensydo_kernel::reminders::concerns_reminders(r.payload.as_ref()));
+        if concerns {
+            self.reminder_ids.insert(id.to_owned());
+        } else {
+            self.reminder_ids.remove(id);
+        }
     }
 
     /// Reads every record again, keeping the models meanwhile: after a sync, which may also have
@@ -693,7 +733,16 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.shown.get(&ScreenKey::Today),
                 Some(Screen::Today(t)) if t.events.next_change_at.is_some_and(|at| at <= now_ms)
             );
-            if new_day || changed || event_ended {
+            // A reminder comes due, or a missed one leaves the week.
+            let reminder_moved = matches!(
+                s.shown.get(&ScreenKey::Reminders),
+                Some(Screen::Reminders(r)) if r.next_change_at.is_some_and(|at| at <= now)
+            );
+            // Tonight's reminder chips lose an hour.
+            let card_moved = s.shown.values().any(
+                |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
+            );
+            if new_day || changed || event_ended || reminder_moved || card_moved {
                 s.refresh(fx);
             }
         }
@@ -749,12 +798,14 @@ pub fn resolve(
             // A reload keeps what it knows newer than the read (a write read again meanwhile).
             let old = std::mem::take(&mut s.builder);
             let old_revs = std::mem::take(&mut s.revs);
+            s.reminder_ids.clear();
             for r in records {
                 let id = r.id.clone();
                 match (old_revs.get(&id), old.get(&id)) {
                     (Some(&(rev, seq)), Some(known)) if rev > r.rev || seq > r.seq => {
-                        s.revs.insert(id, (rev, seq));
+                        s.revs.insert(id.clone(), (rev, seq));
                         s.builder.add(known.clone());
+                        s.note_reminders(&id);
                     }
                     _ => s.take(&id, Some(r)),
                 }
