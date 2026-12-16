@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { createSession, revokeSession } from '../src/auth';
 import { connect } from '../src/db';
@@ -48,6 +48,20 @@ function watch(res: Response) {
     },
     close: () => reader.cancel().catch(() => {}),
   };
+}
+
+/**
+ * Opens a stream whose periodic check is a whole interval away. Streams spread their first check
+ * over the interval (`Math.random()`, so streams opened together don't check together); a draw
+ * near 1 would check within the test's window and see the expiry.
+ */
+async function unspread<T>(open: () => Promise<T>): Promise<T> {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  try {
+    return await open();
+  } finally {
+    random.mockRestore();
+  }
 }
 
 const sqlA = connect(testConfig.databaseUrl);
@@ -165,7 +179,7 @@ describe('a read-only link’s stream', () => {
 
   it("doesn't look the link up on every ping", async () => {
     const app = createApp({ config: testConfig, sql: sqlA, eventPingMs: 50 });
-    const { list, stream } = await linkedList(app);
+    const { list, stream } = await unspread(() => linkedList(app));
     // Expired without its row going: only a lookup would notice.
     await sqlA`update view_links set expires_at = now() where space_id = ${list}`;
     expect(await stream.endsWithin(600)).toBe(false);
@@ -178,7 +192,7 @@ describe('the periodic session check', () => {
   it("doesn't run on every ping", async () => {
     const app = createApp({ config: testConfig, sql: sqlA, eventPingMs: 50 });
     const c = await loggedIn(app);
-    const stream = await openStream(c);
+    const stream = await unspread(() => openStream(c));
     // Expired without its row going (no NOTIFY): only a lookup would notice.
     await sqlA`update sessions set expires_at = now() where id = ${c.sessionId}`;
     expect(await stream.endsWithin(600)).toBe(false);

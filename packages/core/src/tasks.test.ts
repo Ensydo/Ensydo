@@ -800,7 +800,10 @@ describe('search', () => {
     // yardstick until gd0qxnYY: memory-bound, it swung 2x apart from the search under load.)
     // Broad words only log.
     const queries = ['e', vocab[0]!, 'dentist', 'muell strasse', 'Größe', 'meetnig'];
-    const rounds = Array.from({ length: 3 }, () => {
+    // Seven rounds: on CI a burst that slowed all three of a query's searches (and none of the
+    // three without the cache) put 'muell strasse' at 0.503, where 20 runs before it ranged
+    // 0.12-0.32 (wACw0oRv).
+    const rounds = Array.from({ length: 7 }, () => {
       const fresh = viewOf(
         list(
           'l1',
