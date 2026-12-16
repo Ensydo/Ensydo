@@ -254,6 +254,10 @@ The fixtures are written by TS, never by hand:
   keeps the new task's list, order and fields through `itemPayload`; `tests/add.rs` must write the
   same record, key order included. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/people.fixture.json`: `apps/web/src/lib/rust-people-fixtures.test.ts` keeps
+  `displayName`, `initials` (people.ts) and `autoPersonColor` (colors.ts) of addresses and names;
+  the members screen's (`tests/screens_members.rs`) must give the same. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-people` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

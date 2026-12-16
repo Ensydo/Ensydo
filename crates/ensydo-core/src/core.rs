@@ -151,7 +151,10 @@ impl Core {
             Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
         }
         #[cfg(feature = "screens")]
-        screens::follow(&mut self.screens, &mut fx, Vec::new());
+        {
+            screens::follow(&mut self.screens, &mut fx, Vec::new());
+            follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+        }
         let out = fx.finish();
         self.commit(out)
     }
@@ -188,7 +191,10 @@ impl Core {
         match done {
             Ok(()) => {
                 #[cfg(feature = "screens")]
-                screens::follow(&mut self.screens, &mut fx, wrote);
+                {
+                    screens::follow(&mut self.screens, &mut fx, wrote);
+                    follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                }
                 let out = fx.finish();
                 Ok(self.commit(out))
             }
@@ -267,4 +273,19 @@ impl Core {
         self.waiting.append(&mut asked);
         requests
     }
+}
+
+/// The shown members screens take the people a `Members` brought, and ask for them where
+/// they're stale ([`screens::people`]).
+#[cfg(feature = "screens")]
+fn follow_people(
+    screens: &mut Screens,
+    sharing: &sharing::State,
+    sync: &mut sync::Host,
+    fx: &mut Effects<'_>,
+) {
+    screens::people(screens, fx, |list, fx| {
+        let now = sync.now();
+        sharing::update(sharing, sync, sharing::Event::Members { now, list }, fx);
+    });
 }

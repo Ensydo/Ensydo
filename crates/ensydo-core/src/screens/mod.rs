@@ -19,6 +19,7 @@
 
 pub mod browse;
 pub mod list;
+pub mod members;
 pub mod quick_add;
 pub mod row;
 pub mod search;
@@ -41,6 +42,7 @@ use self::zone::Tz;
 use crate::boundary::{Answer, Effect, Request, StorageOp, SyncOp, ViewError};
 use crate::core::Model;
 use crate::feature::{Effects, WrongAnswer};
+use crate::features::sharing;
 use crate::features::sync::Call;
 
 /// How quick add reads dates in the user's language (`quickadd.ts` `ReadingOptions`, as the web's
@@ -126,6 +128,11 @@ pub enum ScreenKey {
         /// The query.
         query: String,
     },
+    /// A shared list's people: the core asks the server for them while it's shown.
+    Members {
+        /// The list.
+        list: String,
+    },
 }
 
 /// A screen's model.
@@ -144,6 +151,8 @@ pub enum Screen {
     Browse(Box<browse::Browse>),
     /// [`ScreenKey::Search`].
     Search(Box<search::SearchResults>),
+    /// [`ScreenKey::Members`].
+    Members(Box<members::MembersScreen>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -263,6 +272,61 @@ pub struct Screens {
     stale: BTreeSet<String>,
     /// The shown screens and their models.
     shown: BTreeMap<ScreenKey, Screen>,
+    /// The people of the lists whose [`ScreenKey::Members`] is shown.
+    people: BTreeMap<String, PeopleSlot>,
+    /// The lists whose people are asked and not answered yet (kept when the screen is hidden,
+    /// so showing it again doesn't ask twice).
+    asking: BTreeSet<String>,
+    /// Members screens shown in this step: told once, by [`people`].
+    unannounced: BTreeSet<ScreenKey>,
+}
+
+/// What the screens know of a list's people ([`people`]).
+#[derive(Debug, Default)]
+struct PeopleSlot {
+    /// The server's last answer.
+    data: Option<members::People>,
+    /// To be asked: the screen was shown, or a flow changed the people since the last ask.
+    stale: bool,
+    /// The last ask failed: no rows, not asked again until the screen is shown again.
+    failed: bool,
+}
+
+impl PeopleSlot {
+    fn fetch(&self, asking: bool) -> members::Fetch {
+        match (asking || self.stale, &self.data) {
+            (true, None) => members::Fetch::Loading,
+            (true, Some(_)) => members::Fetch::Refreshing,
+            (false, _) if self.failed => members::Fetch::Failed,
+            (false, Some(_)) => members::Fetch::Ready,
+            (false, None) => members::Fetch::Loading,
+        }
+    }
+}
+
+/// The list whose people a finished sharing flow changed (as `sharing::State` drops its kept
+/// members for).
+fn changes_people<'a>(call: &'a sharing::Call, result: &sharing::Outcome) -> Option<&'a str> {
+    use sharing::{Call as C, Outcome as O};
+    match (call, result) {
+        (
+            C::Invite { list }
+            | C::InviteByEmail { list }
+            | C::WithdrawInvite { list }
+            | C::SetRole { list, .. }
+            | C::Remove { list, .. }
+            | C::MakeOwner { list }
+            | C::Leave { list },
+            O::Invited { .. }
+            | O::InvitedByEmail { .. }
+            | O::Withdrawn
+            | O::RoleSet
+            | O::Removed { .. }
+            | O::OwnerMade { .. }
+            | O::Left,
+        ) => Some(list),
+        _ => None,
+    }
 }
 
 impl Screens {
@@ -330,18 +394,35 @@ impl Screens {
             ScreenKey::Upcoming => Screen::Upcoming(Box::new(upcoming::build(v, cx))),
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
             ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
+            ScreenKey::Members { list } => {
+                let slot = self.people.get(list);
+                let asking = self.asking.contains(list);
+                let fetch = slot.map_or(members::Fetch::Loading, |p| p.fetch(asking));
+                let people = slot.and_then(|p| p.data.as_ref());
+                Screen::Members(Box::new(members::build(v, cx, list, people, fetch)))
+            }
         }
     }
 
     /// Works out every shown screen again; tells the shell those that changed.
     fn refresh(&mut self, fx: &mut Effects<'_>) {
+        self.refresh_telling(fx, BTreeSet::new());
+    }
+
+    /// [`Screens::refresh`], telling `also` (shown keys) whether or not they changed.
+    fn refresh_telling(&mut self, fx: &mut Effects<'_>, also: BTreeSet<ScreenKey>) {
         let keys: Vec<ScreenKey> = self.shown.keys().cloned().collect();
-        let mut changed = Vec::new();
+        let mut changed: Vec<ScreenKey> = also
+            .into_iter()
+            .filter(|k| self.shown.contains_key(k))
+            .collect();
         for key in keys {
             let next = self.compute(&key);
             if self.shown.get(&key) != Some(&next) {
                 self.shown.insert(key.clone(), next);
-                changed.push(key);
+                if !changed.contains(&key) {
+                    changed.push(key);
+                }
             }
         }
         if !changed.is_empty() {
@@ -462,6 +543,18 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
         }
         Event::Show { key } => {
+            // A members screen asks for its people each time it's shown (the dialog's `load()`),
+            // unless an ask is on its way already, and is told once, after the ask ([`people`]).
+            if let ScreenKey::Members { list } = &key {
+                let asking = s.asking.contains(list);
+                let slot = s.people.entry(list.clone()).or_default();
+                slot.stale = !asking;
+                slot.failed = false;
+                let screen = s.compute(&key);
+                s.shown.insert(key.clone(), screen);
+                s.unannounced.insert(key);
+                return;
+            }
             let screen = s.compute(&key);
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
@@ -470,6 +563,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         }
         Event::Hide { key } => {
             s.shown.remove(&key);
+            if let ScreenKey::Members { list } = key {
+                s.people.remove(&list);
+            }
         }
         Event::Changed { ids } => s.reread(ids, fx),
     }
@@ -576,6 +672,80 @@ pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) 
     }
     ids.extend(wrote);
     s.reread(ids, fx);
+}
+
+/// After any call, for the shown [`ScreenKey::Members`]: takes the people a finished
+/// [`sharing::Event::Members`] brought, and asks for them (`ask`) where they're stale (the screen
+/// was shown, or a flow changed the people) and no ask is on its way. A change while an ask is on
+/// its way asks again once it's answered, as that answer may be from before the change. A failed
+/// ask isn't repeated until the screen is shown again. Tells the screens shown in this step once.
+pub(crate) fn people(
+    s: &mut Screens,
+    fx: &mut Effects<'_>,
+    mut ask: impl FnMut(String, &mut Effects<'_>),
+) {
+    let mut seen = 0;
+    let mut changed = false;
+    loop {
+        let requests = fx.requests();
+        for r in requests.get(seen..).unwrap_or_default() {
+            let Effect::Sharing(sharing::SharingOp::Done { call, result }) = &r.effect else {
+                continue;
+            };
+            if let sharing::Call::Members { list } = call {
+                s.asking.remove(list);
+                if let Some(slot) = s.people.get_mut(list) {
+                    match result {
+                        sharing::Outcome::Members {
+                            members,
+                            invited,
+                            pending,
+                        } => {
+                            slot.data = Some(members::People {
+                                members: members.clone(),
+                                invited: invited.clone(),
+                                pending: pending.clone(),
+                            });
+                            slot.failed = false;
+                        }
+                        _ if !slot.stale => {
+                            slot.data = None;
+                            slot.failed = true;
+                        }
+                        _ => {}
+                    }
+                    changed = true;
+                }
+            } else if let Some(list) = changes_people(call, result)
+                && let Some(slot) = s.people.get_mut(list)
+            {
+                slot.stale = true;
+                changed = true;
+            }
+        }
+        seen = requests.len();
+        let due: Vec<String> = s
+            .people
+            .iter()
+            .filter(|(list, slot)| slot.stale && !s.asking.contains(*list))
+            .map(|(list, _)| list.clone())
+            .collect();
+        if due.is_empty() {
+            break;
+        }
+        for list in due {
+            if let Some(slot) = s.people.get_mut(&list) {
+                slot.stale = false;
+            }
+            s.asking.insert(list.clone());
+            changed = true;
+            ask(list, fx);
+        }
+    }
+    let shown = std::mem::take(&mut s.unannounced);
+    if changed || !shown.is_empty() {
+        s.refresh_telling(fx, shown);
+    }
 }
 
 #[cfg(test)]

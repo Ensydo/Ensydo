@@ -227,6 +227,12 @@ impl Host {
         self.bridge.now.set(now);
     }
 
+    /// The engine's clock: the time of the last event or answer that carried one.
+    #[cfg(feature = "screens")]
+    pub(crate) fn now(&self) -> i64 {
+        self.bridge.now.get()
+    }
+
     /// A task that waits for the engine to be open, runs `call` on it and tells the shell when
     /// it's done.
     fn spawn<F, Fut>(&mut self, which: Call, call: F)

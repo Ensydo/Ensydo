@@ -396,6 +396,12 @@ pub struct Member {
     pub email: Option<String>,
     /// Their X25519 public key (base64), for the fingerprint.
     pub public_key: String,
+    /// Their X-Wing public key, once their app registered one: in the fingerprint too.
+    #[serde(default)]
+    pub kem_public_key: Option<String>,
+    /// The user whose agent this is, for an agent.
+    #[serde(default)]
+    pub agent_of: Option<String>,
     /// `owner`, `editor` or `viewer`: an invitation's only when it is to read only.
     pub role: Option<SpaceRole>,
     /// `false` when they're in the list only through a group.
@@ -1050,6 +1056,8 @@ async fn members(s: &CoreSharer, list: &str) -> Result<Outcome, Failure> {
                     id: person.user.id,
                     email: person.user.email,
                     public_key: person.user.public_key,
+                    kem_public_key: person.user.kem_public_key,
+                    agent_of: v.get("agentOf").and_then(Value::as_str).map(str::to_owned),
                     role: person.role,
                     direct: person.direct,
                     groups: person.groups,
