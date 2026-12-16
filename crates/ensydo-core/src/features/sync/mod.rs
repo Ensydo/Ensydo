@@ -159,6 +159,17 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Save`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    RoutineSaved {
+        /// The routine's id (a new one's once it's made).
+        id: Option<String>,
+        /// It was made, not changed.
+        created: bool,
+        /// The records it wrote: the screens read them again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the

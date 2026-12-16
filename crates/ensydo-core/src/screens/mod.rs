@@ -39,6 +39,7 @@ pub mod notes;
 pub mod quick_add;
 pub mod reminders;
 pub mod routine_day;
+pub mod routine_editor;
 pub mod routine_month;
 pub mod routine_taps;
 pub mod routines;
@@ -838,6 +839,23 @@ impl Screens {
     #[must_use]
     pub fn when_text(&self, input: &when_text::WhenTextInput) -> Option<when_text::WhenReading> {
         when_text::reading(&self.cx_at(input.now), input)
+    }
+
+    /// The routine editor for `input` (`routine_editor`), in the started context; none for a
+    /// routine that isn't there or that the user only watches.
+    #[must_use]
+    pub fn routine_editor(
+        &self,
+        input: routine_editor::EditorInput,
+    ) -> Option<routine_editor::Editor> {
+        let fallback;
+        let cx = if let Some(cx) = self.cx.as_ref() {
+            cx
+        } else {
+            fallback = fallback_cx(0);
+            &fallback
+        };
+        routine_editor::editor(self.view(), cx, input)
     }
 
     /// What quick add reads, as a value another thread can keep: the lists it can name (shared,
@@ -1767,7 +1785,10 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             }) => ids.extend(wrote.iter().cloned()),
             #[cfg(feature = "screens")]
             Effect::Sync(SyncOp::Done {
-                call: Call::Checkin { written, .. } | Call::RoutineSet { written, .. },
+                call:
+                    Call::Checkin { written, .. }
+                    | Call::RoutineSet { written, .. }
+                    | Call::RoutineSaved { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),
             _ => {}

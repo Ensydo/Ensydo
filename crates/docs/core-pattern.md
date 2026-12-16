@@ -397,6 +397,12 @@ add's parser for nothing).
   keystroke and needs nothing from storage. So is a date typed into the When picker
   (`Core::when_text`, `when_text(json)`: the reading under the field); the `when` feature's
   `typed` edit reads the same text again when it writes.
+- The routine editor is a plain call too (`Core::routine_editor`, the binding's
+  `routine_editor(json)`, `screens/routine_editor.rs`): `{"op":"start","id":…,"now":…}` opens a
+  routine's draft (or a new one's, `id` null), and `{"op":"change","draft":…,"change":…}` applies a
+  tap by the web's rules (`routine-editor.ts`: a switch of kind keeps how often where it can, how
+  much stays within a check-in). The shell keeps the draft while the editor is open (the name and
+  description as typed) and draws what comes back: every row's words, the presets, Custom…'s panel.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
   nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
   UTF-16 ranges, as Kotlin and JS strings count. Each letter typed is a new key (a new screen):
@@ -649,6 +655,13 @@ the kernel's `update_habit` (`archivedAt` in the user's habitPrefs, `deletedAt` 
 `habits.svelte.ts` `archive` and `remove`). Then `Done { call: routineSet, id, set, name, undo,
 written }`: `undo` is the toast's Undo, sent back as another `set` (archiving and deleting have
 one, undoing them doesn't), `name` the habit's for the toast's words.
+
+The editor's Save is `{"feature":"routine","event":"save","draft":…,"now":…}`: the draft's
+changes (`HabitEditor.svelte` `save`: the name trimmed, the description on one line, how much
+`null` when it's once, the category only if it's one of the user's) go through `update_habit`, or
+`create_habit` for a new one (the user's own, last, starting today). Then `Done { call:
+routineSaved, id, created, written }`; a draft without a name, or of a routine that isn't there
+or that the user only watches, ends with the reason as `error` and writes nothing.
 
 ## Hosting the sync engine
 

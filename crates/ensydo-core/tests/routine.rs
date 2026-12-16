@@ -16,6 +16,10 @@ use std::collections::BTreeMap;
 use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::routine_editor::{
+    self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Per,
+    Shape,
+};
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -797,6 +801,452 @@ fn the_native_apps_menu_sample_is_the_cores() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../apps/android/native/app/src/test/resources/routine-set.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+// The routine editor ------------------------------------------------------------------------
+
+impl World {
+    /// The editor for `input`.
+    fn editor(&self, input: EditorInput) -> Option<Editor> {
+        self.core.routine_editor(input)
+    }
+
+    /// The editor on `draft` after `change`.
+    fn change(&self, draft: Draft, change: EditorChange) -> Editor {
+        self.editor(EditorInput::Change {
+            draft: Box::new(draft),
+            change,
+        })
+        .unwrap()
+    }
+
+    /// Saves `draft` as Save does; the call the shell is told and its error.
+    fn save(&mut self, draft: Draft) -> (Call, Option<String>) {
+        self.notes.clear();
+        self.event(Event::Routine(RoutineEvent::Save {
+            draft: Box::new(draft),
+            now: NOW,
+        }));
+        self.settle();
+        let mut done = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call, error)),
+                _ => None,
+            });
+        let d = done.next().unwrap();
+        assert_eq!(done.next(), None);
+        d
+    }
+
+    fn fields(&self, id: &str) -> Value {
+        self.records[id].payload.as_ref().unwrap()["fields"].clone()
+    }
+}
+
+// @feature:habits.goals @feature:habits.kinds
+#[test]
+fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
+    let w = World::new(&[("p", pages()), ("s", avoid())]);
+    let e = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap();
+    assert!(!e.creating);
+    assert_eq!(e.draft.name, "Pages");
+    assert_eq!(e.draft.kind, Kind::Build);
+    assert_eq!(
+        e.draft.often,
+        DraftOften::Times {
+            per: Per::Day,
+            count: 1,
+            days: None
+        }
+    );
+    assert_eq!(
+        e.draft.amount,
+        DraftAmount {
+            target: 20,
+            unit: "pages".into(),
+            step: 5
+        }
+    );
+    assert!(!e.once && e.show_amount);
+    assert_eq!(
+        e.presets
+            .iter()
+            .map(|p| (p.id.as_str(), p.on))
+            .collect::<Vec<_>>(),
+        [
+            ("daily", true),
+            ("weekdays", false),
+            ("week-3", false),
+            ("twice", false),
+            ("few-days", false),
+            ("custom", false)
+        ]
+    );
+    // An old limit reads as Avoid's times: at most 2 a day.
+    let s = w
+        .editor(EditorInput::Start {
+            id: Some("s".into()),
+            now: NOW,
+        })
+        .unwrap();
+    assert!(s.limit && s.panel.shapes.is_empty() && s.panel.at_most);
+    assert_eq!(s.panel.min_count, 0);
+    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    assert!(new.creating && new.once);
+    assert_eq!(
+        new.draft.often,
+        DraftOften::Times {
+            per: Per::Day,
+            count: 1,
+            days: None
+        }
+    );
+    assert!(new.draft.color.is_some());
+    assert_eq!(
+        w.editor(EditorInput::Start {
+            id: Some("nope".into()),
+            now: NOW
+        }),
+        None
+    );
+}
+
+// @feature:habits.goals @feature:habits.kinds
+#[test]
+fn the_editors_changes_follow_the_webs_rules() {
+    let w = World::new(&[]);
+    let new = w
+        .editor(EditorInput::Start { id: None, now: NOW })
+        .unwrap()
+        .draft;
+    // Every day to Chore: its first preset, How much hidden until Custom….
+    let chore = w.change(new.clone(), EditorChange::Kind { kind: Kind::Chore });
+    assert_eq!(
+        chore.draft.often,
+        DraftOften::Every {
+            n: 1,
+            unit: Per::Week,
+            from: routine_editor::Anchor::Done
+        }
+    );
+    assert!(!chore.show_amount);
+    let custom = w.change(
+        chore.draft,
+        EditorChange::Preset {
+            id: "custom".into(),
+        },
+    );
+    assert!(custom.custom && custom.show_amount);
+    assert_eq!(custom.panel.shape, Shape::Every);
+    // On days: Monday, Wednesday, Friday; a tap takes one out, the last one stays.
+    let days = w.change(new.clone(), EditorChange::Shape { shape: Shape::Days });
+    assert_eq!(
+        days.panel
+            .days
+            .iter()
+            .filter(|d| d.on)
+            .map(|d| d.day)
+            .collect::<Vec<_>>(),
+        [1, 3, 5]
+    );
+    let mut d = days.draft;
+    for day in [1, 3, 5] {
+        d = w.change(d, EditorChange::Day { day }).draft;
+    }
+    assert_eq!(
+        d.often,
+        DraftOften::Times {
+            per: Per::Day,
+            count: 1,
+            days: Some(vec![5])
+        }
+    );
+    // A day's count × target stays within a check-in.
+    let ml = w
+        .change(new.clone(), EditorChange::AmountUnit { unit: "ml".into() })
+        .draft;
+    assert_eq!(
+        ml.amount,
+        DraftAmount {
+            target: 1,
+            unit: "ml".into(),
+            step: 250
+        }
+    );
+    let big = w.change(ml, EditorChange::Target { target: 60_000 });
+    assert_eq!(big.amount.max, 99_999);
+    assert_eq!(big.panel.max_count, 1);
+    let twice = w.change(big.draft, EditorChange::Count { count: 5 });
+    assert_eq!(
+        twice.draft.often,
+        DraftOften::Times {
+            per: Per::Day,
+            count: 1,
+            days: None
+        }
+    );
+    let own = w.change(
+        new,
+        EditorChange::AmountUnit {
+            unit: "  laps ".into(),
+        },
+    );
+    assert!(own.amount.own);
+    assert_eq!(own.draft.amount.unit, "laps");
+}
+
+// @feature:habits.goals
+#[test]
+fn every_goes_up_to_999_and_no_days_is_every_day() {
+    let w = World::new(&[]);
+    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    assert_eq!((new.panel.min_every, new.panel.max_every), (1, 999));
+    assert_eq!(new.amount.max_step, 99_999);
+    let every = w
+        .change(
+            new.draft.clone(),
+            EditorChange::Shape {
+                shape: Shape::Every,
+            },
+        )
+        .draft;
+    let far = w.change(every, EditorChange::Every { n: 500 });
+    assert!(matches!(far.draft.often, DraftOften::Every { n: 500, .. }));
+    let too_far = w.change(far.draft, EditorChange::Every { n: 5000 });
+    assert!(matches!(
+        too_far.draft.often,
+        DraftOften::Every { n: 999, .. }
+    ));
+    // A stored `days: []` (no day listed) is every day, as on the web.
+    let mut d = new.draft;
+    d.often = DraftOften::Times {
+        per: Per::Day,
+        count: 1,
+        days: Some(vec![]),
+    };
+    let e = w.change(d, EditorChange::Count { count: 1 });
+    assert_eq!(e.panel.shape, Shape::Times);
+    assert!(e.presets.iter().any(|p| p.id == "daily" && p.on));
+}
+
+// @feature:habits.create @feature:habits.chores
+#[test]
+fn save_keeps_a_chores_who_and_only_the_users_categories() {
+    let w = World::new(&[("p", pages())]);
+    let mut d = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap()
+        .draft;
+    d.category = Some("not-mine".into());
+    // An edited chore keeps its who (no Who row here to change it).
+    let chore = w
+        .change(d.clone(), EditorChange::Kind { kind: Kind::Chore })
+        .draft;
+    let c = routine_editor::changes(&chore, &["mine"]).unwrap();
+    assert!(!c.contains_key("who"));
+    assert_eq!(c["category"], json!(null));
+    // Not a chore, or new: none.
+    assert_eq!(
+        routine_editor::changes(&d, &["mine"]).unwrap()["who"],
+        json!(null)
+    );
+    let mut new = chore.clone();
+    new.id = None;
+    assert_eq!(
+        routine_editor::changes(&new, &["mine"]).unwrap()["who"],
+        json!(null)
+    );
+    d.category = Some("mine".into());
+    assert_eq!(
+        routine_editor::changes(&d, &["mine"]).unwrap()["category"],
+        json!("mine")
+    );
+}
+
+// @feature:habits.create
+#[test]
+fn a_new_routine_is_saved_last_starting_today() {
+    let mut w = World::new(&[("h", plain())]);
+    let mut d = w
+        .editor(EditorInput::Start { id: None, now: NOW })
+        .unwrap()
+        .draft;
+    d.name = "  Walk ".into();
+    d.description = "Around\nthe block".into();
+    let d = w.change(d, EditorChange::Kind { kind: Kind::Avoid }).draft;
+    let (call, error) = w.save(d.clone());
+    assert_eq!(error, None);
+    let Call::RoutineSaved {
+        id: Some(id),
+        created: true,
+        written,
+    } = call
+    else {
+        panic!("{call:?}");
+    };
+    let key = derive_id_key(&MASTER).unwrap();
+    assert_eq!(
+        written,
+        [
+            id.clone(),
+            record_ids::habit_prefs(key.as_slice(), &id).unwrap()
+        ]
+    );
+    let f = w.fields(&id);
+    assert_eq!(f["name"], json!("Walk"));
+    assert_eq!(f["description"], json!("Around the block"));
+    assert_eq!(f["kind"], json!("avoid"));
+    assert_eq!(
+        f["often"],
+        json!({ "type": "times", "per": "day", "count": 0 })
+    );
+    assert_eq!(f["startDate"], json!(TODAY));
+    assert_eq!(f["color"], json!(d.color));
+    assert_eq!(f["createdBy"], json!(ME));
+    // On the page (after "h", which has no order: those without come last).
+    assert_eq!(w.page().0, [id, "h".to_owned()]);
+}
+
+// @feature:habits.goals @feature:habits.description
+#[test]
+fn an_edit_saves_the_routines_changes() {
+    let mut w = World::new(&[("p", pages())]);
+    let e = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap();
+    let mut d = w
+        .change(
+            e.draft,
+            EditorChange::Preset {
+                id: "week-3".into(),
+            },
+        )
+        .draft;
+    d.description = "A chapter".into();
+    let (call, error) = w.save(d);
+    assert_eq!(error, None);
+    assert!(
+        matches!(call, Call::RoutineSaved { id: Some(ref id), created: false, .. } if id == "p")
+    );
+    let f = w.fields("p");
+    assert_eq!(
+        f["often"],
+        json!({ "type": "times", "per": "week", "count": 3 })
+    );
+    // The goal older clients read, from how often.
+    assert_eq!(f["goal"]["per"], json!("week"));
+    assert_eq!(f["goal"]["count"].as_f64(), Some(3.0));
+    assert_eq!(
+        f["amount"],
+        json!({ "target": 20, "unit": "pages", "step": 5 })
+    );
+    assert_eq!(f["description"], json!("A chapter"));
+    let again = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap();
+    assert_eq!(
+        again.draft.often,
+        DraftOften::Times {
+            per: Per::Week,
+            count: 3,
+            days: None
+        }
+    );
+}
+
+#[test]
+fn a_draft_without_a_name_or_of_a_routine_that_isnt_there_writes_nothing() {
+    let mut w = World::new(&[("p", pages())]);
+    let before = w.records.clone();
+    let mut d = w
+        .editor(EditorInput::Start { id: None, now: NOW })
+        .unwrap()
+        .draft;
+    d.name = "   ".into();
+    let (call, error) = w.save(d.clone());
+    assert_eq!(error.as_deref(), Some("a routine needs a name"));
+    assert_eq!(
+        call,
+        Call::RoutineSaved {
+            id: None,
+            created: true,
+            written: vec![]
+        }
+    );
+    d.name = "Gone".into();
+    d.id = Some("nope".into());
+    let (_, error) = w.save(d);
+    assert_eq!(error.as_deref(), Some("no such routine"));
+    assert_eq!(w.records.len(), before.len());
+}
+
+/// The native app's sample of the editor (`src/test/resources/routine-editor.json`, written anew
+/// with `UPDATE_FIXTURES=1`): what it asks, the editor it gets, and Save's event and call.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_editor_sample_is_the_cores() {
+    let mut w = World::new(&[("p", pages())]);
+    let start = EditorInput::Start {
+        id: Some("p".into()),
+        now: NOW,
+    };
+    let opened = w.editor(start.clone()).unwrap();
+    let kind = EditorInput::Change {
+        draft: Box::new(opened.draft.clone()),
+        change: EditorChange::Kind { kind: Kind::Chore },
+    };
+    let chore = w.editor(kind.clone()).unwrap();
+    let custom = EditorInput::Change {
+        draft: Box::new(chore.draft.clone()),
+        change: EditorChange::Preset {
+            id: "custom".into(),
+        },
+    };
+    let customised = w.editor(custom.clone()).unwrap();
+    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    let save = Event::Routine(RoutineEvent::Save {
+        draft: Box::new(customised.draft.clone()),
+        now: NOW,
+    });
+    let (call, _) = w.save(customised.draft.clone());
+    let json = serde_json::to_string_pretty(&json!({
+        "inputs": [start, kind, custom],
+        "editors": [opened, chore, customised, new],
+        "save": save,
+        "call": call,
+    }))
+    .unwrap()
+        + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-editor.json"
     );
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &json).unwrap();

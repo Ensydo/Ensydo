@@ -17,8 +17,9 @@ use std::rc::Rc;
 
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
+use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::habits::{
-    checkin_log_id, habit_of, set_checkin, set_habit_day, update_habit,
+    checkin_log_id, create_habit, habit_of, set_checkin, set_habit_day, update_habit,
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::gate::Gate;
@@ -29,6 +30,7 @@ use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
+use crate::screens::routine_editor::{self, Draft};
 use crate::screens::routine_taps::{self, Change, Plan};
 
 /// What the shell asks of this feature.
@@ -59,6 +61,14 @@ pub enum Event {
         now: i64,
         /// What changes.
         set: Set,
+    },
+    /// Saves the routine editor's draft (`HabitEditor.svelte` `save`): a new routine (the
+    /// user's own, last, starting today), or routine `draft.id`'s changes.
+    Save {
+        /// The draft (`screens::routine_editor`).
+        draft: Box<Draft>,
+        /// The time (ms): the engine's clock.
+        now: i64,
     },
 }
 
@@ -278,6 +288,9 @@ pub fn update(
         Event::Checkin { id, date, now, tap } => (id, date, now, tap),
         Event::Set { id, now, set } => {
             return set_routine(checkins, screens, host, id, now, set, fx);
+        }
+        Event::Save { draft, now } => {
+            return save_routine(checkins, screens, host, &draft, now, fx);
         }
     };
     let cx = screens.cx_at(now);
@@ -517,6 +530,121 @@ fn set_routine(
             })],
         }
     });
+}
+
+/// Handles [`Event::Save`]: the draft's changes, written after the writes before it; a draft
+/// without a name, or of a routine that isn't there or the user only watches, writes nothing.
+fn save_routine(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    draft: &Draft,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let view = screens.view();
+    let shown = draft.id.as_deref().map(|id| {
+        view.habits
+            .iter()
+            .chain(&view.archived_habits)
+            .find(|h| h.get("id").and_then(Value::as_str) == Some(id))
+    });
+    let categories: Vec<&str> = view
+        .habit_categories
+        .iter()
+        .filter_map(|c| c.get("id").and_then(Value::as_str))
+        .collect();
+    let changes = routine_editor::changes(draft, &categories);
+    let why = match (&changes, shown) {
+        (None, _) => Some("a routine needs a name"),
+        (_, Some(shown)) => refused(shown, Set::Archived { archived: false }),
+        (Some(_), None) => None,
+    };
+    let call = |id: Option<String>, written: Vec<String>| Call::RoutineSaved {
+        id,
+        created: draft.id.is_none(),
+        written,
+    };
+    let Some(mut changes) = changes.filter(|_| why.is_none()) else {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: call(draft.id.clone(), Vec::new()),
+            error: Some(why.unwrap_or_default().to_owned()),
+        }));
+        return;
+    };
+    if draft.id.is_none() {
+        // Last of the user's routines, starting today (`habits.svelte.ts` `save`).
+        let last = view
+            .habits
+            .last()
+            .and_then(|h| h.get("order"))
+            .and_then(Value::as_str);
+        match order_between(last, None) {
+            Ok(order) => changes.insert("order".into(), order.into()),
+            Err(e) => {
+                fx.tell(Effect::Sync(SyncOp::Done {
+                    call: call(None, Vec::new()),
+                    error: Some(e.to_string()),
+                }));
+                return;
+            }
+        };
+        changes.insert("startDate".into(), screens.cx_at(now).today.clone().into());
+    }
+    let id = draft.id.clone();
+    let created = id.is_none();
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            Some(engine) => write_save(&engine, id.as_deref(), &changes).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        match done {
+            Ok((id, written)) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: Call::RoutineSaved {
+                        id: Some(id),
+                        created,
+                        written,
+                    },
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: Call::RoutineSaved {
+                    id,
+                    created,
+                    written: Vec::new(),
+                },
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Writes [`Event::Save`]: creates the routine (the user's own) or changes routine `id`;
+/// returns its id and the records it wrote (the habit and the user's habitPrefs).
+async fn write_save(
+    engine: &Engine,
+    id: Option<&str>,
+    changes: &Obj,
+) -> Result<(String, Vec<String>), String> {
+    let id = match id {
+        Some(id) => {
+            update_habit(engine, id, changes)
+                .await
+                .map_err(|e| e.to_string())?;
+            id.to_owned()
+        }
+        None => create_habit(engine, changes, None)
+            .await
+            .map_err(|e| e.to_string())?,
+    };
+    let key = engine.id_key().await.map_err(|e| e.to_string())?;
+    let prefs = record_ids::habit_prefs(key.as_slice(), &id).map_err(|e| e.to_string())?;
+    Ok((id.clone(), vec![id, prefs]))
 }
 
 /// Why [`Event::Set`] can't change `shown` (the routine as the screens have it): someone else's

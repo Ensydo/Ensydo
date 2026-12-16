@@ -364,6 +364,22 @@ impl Core {
         };
         serde_json::to_string(&reading).map_err(|e| encode(&e))
     }
+
+    /// The routine editor as JSON, for its input as JSON (`{"op":"start","id":…,"now":…}` or
+    /// `{"op":"change","draft":…,"change":…}`; `ensydo_core::screens::routine_editor`); `None` for
+    /// a routine that isn't there or that the user only watches. A tap's rate: no storage, no
+    /// requests; worked out on the core's thread.
+    ///
+    /// # Errors
+    /// When the input isn't one, or the core is poisoned.
+    pub fn routine_editor(&self, input: &str) -> Result<Option<String>, CoreError> {
+        let input: ensydo_core::screens::routine_editor::EditorInput =
+            serde_json::from_str(input).map_err(|e| decode(&e))?;
+        let editor = self.call(move |core| core.routine_editor(input))?;
+        editor
+            .map(|e| serde_json::to_string(&e).map_err(|e| encode(&e)))
+            .transpose()
+    }
 }
 
 /// Runs a computation the core asked for (`{"effect":"compute","op":…}`, JSON and bytes, as the
