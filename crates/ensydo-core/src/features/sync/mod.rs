@@ -109,6 +109,19 @@ pub enum Call {
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Checkin`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    Checkin {
+        /// The habit's id.
+        id: String,
+        /// The day.
+        date: String,
+        /// How it ended; none when it failed.
+        outcome: Option<crate::features::routine::Outcome>,
+        /// The records it wrote (the user's habitLog): the screens read them again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the

@@ -350,6 +350,26 @@ pub async fn set_checkin<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await
 }
 
+/// The id of the user's habitLog that holds `date`'s check-ins of habit `id`: the record
+/// [`set_checkin`] writes, so a reader can read it again.
+///
+/// # Errors
+/// As [`set_checkin`].
+pub async fn checkin_log_id<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    date: &str,
+) -> Result<String> {
+    let (record, _) = habit_ref(engine, id).await?;
+    let key = log_key(engine, &record.space_id).await?;
+    Ok(record_ids::habit_log(
+        key.as_slice(),
+        id,
+        engine.personal_space(),
+        year_of(date)?,
+    )?)
+}
+
 /// `setHabitDay`: sets a day of the track the user sees (`habit`: the `ResolvedHabit` with
 /// `id`, `listId`, `mode`, `byPerson` and `data`): a Together habit's count is everyone's, so
 /// the user's own becomes what's left of it after the others' (never below 0).

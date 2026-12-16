@@ -314,6 +314,14 @@ pub fn auto_person_color(key: &str) -> &'static str {
     auto_tag_color(&format!("person:{key}"))
 }
 
+/// A person's name and avatar from the profile they share, for one not among a list's people
+/// (yet).
+#[must_use]
+pub fn person_of(view: &ViewData, user: &str) -> (String, Avatar) {
+    let profile = profile_of(view, user);
+    (name_of(profile, false, None), avatar(profile, user, None))
+}
+
 /// `MemberAvatar.svelte`: the picture, else the letters on their colour.
 fn avatar(profile: Option<&Obj>, user: &str, email: Option<&str>) -> Avatar {
     let picture = Some(text(profile, "avatar"))

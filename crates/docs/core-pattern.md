@@ -427,9 +427,19 @@ add's parser for nothing).
   whose turn it is (the people of every list with a chore taking turns are asked while the page
   is shown, whoever takes part), and its week's day states. A routine's details
   (`{"screen":"routine","id":…}`, archived ones too) add this period's and this month's counts,
-  Skip today, and a year of day states (53 whole weeks; the shell shows those that fit). Checked
+  Skip today, the minus and + Add beside today's ring (whether each is offered, and whether the
+  minus is on, as `HabitDetail.svelte` decides), and a year of day states (53 whole weeks; the shell shows those
+  that fit). Checked
   against `fixtures/routines-page.fixture.json`, which
   `apps/web/src/lib/rust-routines-page-fixtures.test.ts` writes.
+- A routine's day (`{"screen":"routineDay","id":…,"date":…}`, `screens/routine_day.rs`) is what
+  the sheets a check-in opens show (`RoutineAsk.svelte`): the Add sheet's amount, goal, step, +n
+  steps and skip, which of its field, Skip this day and All it offers and which of its minus,
+  plus and All are on; how far the day is from today
+  and whether it's this year (for its title); the run a slip would end; on someone else's turn, whose it is and who's next;
+  the list's people for "Who did it?" and whom the user's check-in is credited to. While it's
+  shown, the people of its list are asked for any chore (whether the list is shared decides what a
+  tap asks), as they are for the page's and the details' chores.
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
@@ -532,6 +542,26 @@ again. Fixtures: `ensydo-core/fixtures/add.fixture.json`, from the real `addTask
 (`apps/web/src/lib/workspace/rust-add-fixtures.test.ts`; after changing either:
 `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`), checked by
 `tests/add.rs`.
+
+### Checking a routine in
+
+A check-in is an event too (`features/routine.rs`, behind `screens`):
+`{"feature":"routine","event":"checkin","id":…,"date":…,"now":…,"tap":{"tap":…}}`. The shell
+says what was tapped, never the change: `ring` (the web's `tapPlan`), `slip` and `who` (the
+answers to what the ring asks), `tableDay` (a day of the Routines page's table), the Add sheet's
+`by`, `set`, `all` and `skipDay`, the details' `less` and `skip`, `credit` (the Change of "Done
+by you") and `undo` (a toast's, with the change the toast gave). Check-ins run on the engine first
+in first out, as adds do, and each reads the habit as stored (`habit_of`) when it runs, so taps in
+a row each see the one before (the web's `withTaps`). The change comes from
+`screens/routine_taps.rs` (`tapChange`, `cycleDay`, `dayTap`, `tapPlan`, `turnAfter`, and the
+components' minus, skips and slip note, checked against `fixtures/routine-taps.fixture.json`
+from `apps/web/src/lib/rust-routine-taps-fixtures.test.ts` by `tests/routine_taps.rs`) and is
+written with the kernel's `set_habit_day` (a credit: `set_checkin`, `for` only). A routine the user
+only watches writes nothing. Then `Done { call: checkin, id, date, outcome, written }`: `written`
+with its toast (`doneByYou` or `slipLogged`, and the change its Undo sends back), `asked` with what
+to ask first (`slip`, `who` with the turn, `add`: the day's Add sheet), or `nothing`; `written`
+names the habitLog, which the screens read again. Then `Sync(PushSoon)`. `tests/routine.rs` runs
+them on an engine.
 
 ## Hosting the sync engine
 

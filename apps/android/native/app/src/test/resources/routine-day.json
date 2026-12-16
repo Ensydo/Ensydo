@@ -1,0 +1,108 @@
+{
+  "pages": {
+    "screen": "routineDay",
+    "id": "p",
+    "name": "Pages",
+    "date": "2026-10-29",
+    "days": 0,
+    "thisYear": true,
+    "kind": "build",
+    "unit": "pages",
+    "amount": 10.0,
+    "need": 20.0,
+    "step": 5.0,
+    "steps": [
+      5.0,
+      10.0,
+      20.0
+    ],
+    "field": true,
+    "canSkipDay": true,
+    "canAll": true,
+    "max": 99999.0,
+    "less": true,
+    "more": true,
+    "all": true,
+    "skipped": false,
+    "watching": false,
+    "slipEnds": null,
+    "who": null,
+    "people": [],
+    "credited": "me"
+  },
+  "slip": {
+    "screen": "routineDay",
+    "id": "s",
+    "name": "Snacks",
+    "date": "2026-10-29",
+    "days": 0,
+    "thisYear": true,
+    "kind": "avoid",
+    "unit": "times",
+    "amount": 1.0,
+    "need": 1.0,
+    "step": 1.0,
+    "steps": [],
+    "field": false,
+    "canSkipDay": false,
+    "canAll": false,
+    "max": 99999.0,
+    "less": true,
+    "more": true,
+    "all": false,
+    "skipped": false,
+    "watching": false,
+    "slipEnds": 59.0,
+    "who": null,
+    "people": [],
+    "credited": "me"
+  },
+  "calls": [
+    {
+      "call": "checkin",
+      "id": "p",
+      "date": "2026-10-29",
+      "outcome": {
+        "outcome": "written",
+        "toast": null
+      }
+    },
+    {
+      "call": "checkin",
+      "id": "s",
+      "date": "2026-10-29",
+      "outcome": {
+        "outcome": "asked",
+        "ask": {
+          "ask": "add"
+        }
+      }
+    },
+    {
+      "call": "checkin",
+      "id": "s",
+      "date": "2026-10-29",
+      "outcome": {
+        "outcome": "asked",
+        "ask": {
+          "ask": "slip"
+        }
+      }
+    },
+    {
+      "call": "checkin",
+      "id": "s",
+      "date": "2026-10-29",
+      "outcome": {
+        "outcome": "written",
+        "toast": {
+          "kind": "slipLogged",
+          "undo": {
+            "count": 0.0,
+            "skipped": false
+          }
+        }
+      }
+    }
+  ]
+}

@@ -35,7 +35,7 @@ import {
   type ListFacts,
   type RoutinesGroupBy,
 } from './routine-groups';
-import { doneOn, progressText, turnFor } from './routine-view';
+import { dayTap, doneOn, progressText, turnFor } from './routine-view';
 import type { Habit } from './tasks';
 
 /**
@@ -410,7 +410,11 @@ function facts(h: Habit, me: string | null, ws: 0 | 1, people: string[] | null) 
     }),
     period: period ? `${period.times}/${period.need}` : null,
     month: { done, due, slips },
-    canSkip: r.kind === 'build' && day.amount < day.need,
+    // HabitDetail.svelte: the Skip, "+ Add" and minus buttons (their row needs takesPart)
+    canSkip: !!h.takesPart && r.kind === 'build' && day.amount < day.need,
+    less: r.kind !== 'avoid' && dayTap(h, TODAY) === 'edit' && !h.watching,
+    lessOn: day.amount > 0,
+    add: !!h.takesPart && !h.watching && (dayTap(h, TODAY) === 'edit' || r.kind === 'avoid'),
     daysDone: Object.keys(h.data.checkins).filter((d) => doneOn(h, d)).length,
     year: Array.from({ length: 53 * 7 }, (_, i) =>
       routineDayState(h.data, shiftDate(first, i), TODAY, ws),

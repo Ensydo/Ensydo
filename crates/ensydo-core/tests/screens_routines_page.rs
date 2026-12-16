@@ -143,6 +143,9 @@ fn cards_and_details_are_the_webs() {
             got["month"] =
                 json!({ "done": d.month.done, "due": d.month.due, "slips": d.month.slips });
             got["canSkip"] = d.can_skip.into();
+            got["less"] = d.less.into();
+            got["lessOn"] = d.less_on.into();
+            got["add"] = d.add.into();
             got["daysDone"] = d.days_done.into();
             got["pies"] = d.card.week.iter().map(|d| d.pie).collect::<Vec<_>>().into();
             got["year"] = d

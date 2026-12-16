@@ -1,0 +1,2187 @@
+{
+  "today": "2026-10-29",
+  "weekStartsOn": 1,
+  "cases": [
+    {
+      "habit": {
+        "id": "plain",
+        "name": "plain",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {}
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain",
+        "name": "plain",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {}
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain",
+        "name": "plain",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {}
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-done",
+        "name": "plain-done",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 0, "skipped": false },
+      "cycleDay": { "count": 0, "skipped": true },
+      "dayTap": { "count": 0, "skipped": true },
+      "table": { "count": 0, "skipped": true },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-done",
+        "name": "plain-done",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-done",
+        "name": "plain-done",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-skipped",
+        "name": "plain-skipped",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 0, "skipped": true } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 0, "skipped": false },
+      "dayTap": { "count": 0, "skipped": false },
+      "table": { "count": 0, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": true },
+      "skip": { "count": 0, "skipped": false },
+      "skipDay": { "count": 0, "skipped": false },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-skipped",
+        "name": "plain-skipped",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 0, "skipped": true } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "plain-skipped",
+        "name": "plain-skipped",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 0, "skipped": true } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": { "count": 1, "skipped": false },
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice",
+        "name": "thrice",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 2, "skipped": false },
+      "cycleDay": { "count": 3, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 2, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 2, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 2, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 2, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice",
+        "name": "thrice",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 3, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice",
+        "name": "thrice",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 3, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice-full",
+        "name": "thrice-full",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 3 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 0, "skipped": false },
+      "cycleDay": { "count": 0, "skipped": true },
+      "dayTap": "edit",
+      "table": { "count": 0, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 2, "skipped": false },
+      "skip": { "count": 3, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice-full",
+        "name": "thrice-full",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 3 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 3, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "thrice-full",
+        "name": "thrice-full",
+        "goal": { "per": "day", "count": 3 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 3 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 3 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 3 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 3 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 3, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 3,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages",
+        "name": "pages",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 15 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 20, "skipped": false },
+      "cycleDay": { "count": 20, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 20, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 10, "skipped": false },
+      "skip": { "count": 15, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 20, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 20, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 20, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages",
+        "name": "pages",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 15 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 5, "skipped": false },
+      "cycleDay": { "count": 20, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 5, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages",
+        "name": "pages",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 15 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 5, "skipped": false },
+      "cycleDay": { "count": 20, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 5, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages-full",
+        "name": "pages-full",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 20 }, "2026-10-28": { "count": 5 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 0, "skipped": false },
+      "cycleDay": { "count": 0, "skipped": true },
+      "dayTap": "edit",
+      "table": { "count": 0, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 15, "skipped": false },
+      "skip": { "count": 20, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 0, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages-full",
+        "name": "pages-full",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 20 }, "2026-10-28": { "count": 5 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 10, "skipped": false },
+      "cycleDay": { "count": 20, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 10, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 5, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 10, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 10, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 10, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "pages-full",
+        "name": "pages-full",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "build",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 20, "unit": "pages", "step": 5 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "build",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 20, "unit": "pages", "step": 5 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-29": { "count": 20 }, "2026-10-28": { "count": 5 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 5, "skipped": false },
+      "cycleDay": { "count": 20, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 5, "skipped": false },
+      "need": 20,
+      "steps": [5, 10, 20],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 5, "skipped": false }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid",
+        "name": "avoid",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 2 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 2 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 },
+            "2026-10-29": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 2, "skipped": false },
+      "cycleDay": { "count": 2, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 2, "skipped": false },
+      "need": 2,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid",
+        "name": "avoid",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 2 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 2 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 },
+            "2026-10-29": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 2, "skipped": false },
+      "cycleDay": { "count": 2, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 2, "skipped": false },
+      "need": 2,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid",
+        "name": "avoid",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 2 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 2 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 },
+            "2026-10-29": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 2, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 2,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid-never",
+        "name": "avoid-never",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid-never",
+        "name": "avoid-never",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 2, "skipped": false },
+      "cycleDay": { "count": 0, "skipped": true },
+      "dayTap": "edit",
+      "table": { "count": 2, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": 59,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "avoid-never",
+        "name": "avoid-never",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "avoid",
+          "often": { "type": "times", "per": "day", "count": 1 },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "avoid",
+            "often": { "type": "times", "per": "day", "count": 1 },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-22": { "count": 1 },
+            "2026-10-23": { "count": 1 },
+            "2026-10-24": { "count": 1 },
+            "2026-10-25": { "count": 1 },
+            "2026-10-26": { "count": 1 },
+            "2026-10-27": { "count": 1 },
+            "2026-10-28": { "count": 1 }
+          }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false },
+      "cycleDay": { "count": 1, "skipped": false },
+      "dayTap": "edit",
+      "table": { "count": 1, "skipped": false },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        { "people": null, "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me"], "plan": { "ask": "slip" }, "next": null },
+        { "people": ["me", "sam", "robin"], "plan": { "ask": "slip" }, "next": null }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore",
+        "name": "chore",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-20": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore",
+        "name": "chore",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-20": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore",
+        "name": "chore",
+        "goal": { "per": "day", "count": 1 },
+        "listId": null,
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": null
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {},
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": null
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-20": { "count": 1 } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-turns",
+        "name": "chore-turns",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "me": { "2026-10-10": { "count": 1 } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-10": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "ask": "who", "turn": "sam" },
+          "next": "robin"
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-turns",
+        "name": "chore-turns",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "me": { "2026-10-10": { "count": 1 } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-10": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "ask": "who", "turn": "sam" },
+          "next": "robin"
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-turns",
+        "name": "chore-turns",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "me": { "2026-10-10": { "count": 1 } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-10": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "ask": "who", "turn": "sam" },
+          "next": "robin"
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-mine",
+        "name": "chore-mine",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {
+          "sam": { "2026-10-12": { "count": 1 } },
+          "robin": { "2026-10-14": { "count": 1 } }
+        },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-12": { "count": 1, "skipped": false },
+            "2026-10-14": { "count": 1, "skipped": false }
+          }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": true },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-mine",
+        "name": "chore-mine",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {
+          "sam": { "2026-10-12": { "count": 1 } },
+          "robin": { "2026-10-14": { "count": 1 } }
+        },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-12": { "count": 1, "skipped": false },
+            "2026-10-14": { "count": 1, "skipped": false }
+          }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": true },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-mine",
+        "name": "chore-mine",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": {
+          "sam": { "2026-10-12": { "count": 1 } },
+          "robin": { "2026-10-14": { "count": 1 } }
+        },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "turns", "members": ["me", "sam", "robin"] }
+          },
+          "startDate": "2026-09-01",
+          "checkins": {
+            "2026-10-12": { "count": 1, "skipped": false },
+            "2026-10-14": { "count": 1, "skipped": false }
+          }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": true },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-anyone",
+        "name": "chore-anyone",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "anyone" }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "sam": { "2026-10-01": { "count": 1, "for": "me" } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "anyone" }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-01": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-29",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": true },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-anyone",
+        "name": "chore-anyone",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "anyone" }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "sam": { "2026-10-01": { "count": 1, "for": "me" } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "anyone" }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-01": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-28",
+      "tapChange": { "count": 1, "skipped": false, "for": null },
+      "cycleDay": { "count": 1, "skipped": false, "for": null },
+      "dayTap": { "count": 1, "skipped": false, "for": null },
+      "table": { "count": 1, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 0, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 1, "skipped": false, "for": null }, "toast": true },
+          "next": null
+        }
+      ]
+    },
+    {
+      "habit": {
+        "id": "chore-anyone",
+        "name": "chore-anyone",
+        "goal": { "per": "day", "count": 1 },
+        "listId": "home",
+        "routine": {
+          "kind": "chore",
+          "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+          "amount": { "target": 1, "unit": "times", "step": 1 },
+          "who": { "mode": "anyone" }
+        },
+        "mode": "together",
+        "takesPart": true,
+        "byPerson": { "sam": { "2026-10-01": { "count": 1, "for": "me" } } },
+        "data": {
+          "goal": { "per": "day", "count": 1 },
+          "routine": {
+            "kind": "chore",
+            "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+            "amount": { "target": 1, "unit": "times", "step": 1 },
+            "who": { "mode": "anyone" }
+          },
+          "startDate": "2026-09-01",
+          "checkins": { "2026-10-01": { "count": 1, "skipped": false } }
+        }
+      },
+      "date": "2026-10-01",
+      "tapChange": { "count": 0, "skipped": false, "for": null },
+      "cycleDay": { "count": 0, "skipped": false, "for": null },
+      "dayTap": { "count": 0, "skipped": false, "for": null },
+      "table": { "count": 0, "skipped": false, "for": null },
+      "need": 1,
+      "steps": [1, 2, 4],
+      "slipEnds": null,
+      "less": { "count": 0, "skipped": false },
+      "skip": { "count": 1, "skipped": true },
+      "skipDay": { "count": 0, "skipped": true },
+      "plans": [
+        {
+          "people": null,
+          "plan": { "write": { "count": 0, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me"],
+          "plan": { "write": { "count": 0, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        },
+        {
+          "people": ["me", "sam", "robin"],
+          "plan": { "write": { "count": 0, "skipped": false, "for": null }, "toast": false },
+          "next": null
+        }
+      ]
+    }
+  ]
+}

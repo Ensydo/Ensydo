@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch};
+use crate::features::{add, batch, routine};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -29,6 +29,10 @@ pub enum Event {
     /// [`batch`]: a bulk action on the tasks selected (`screens` feature: its zone is theirs).
     #[cfg(feature = "screens")]
     Batch(batch::Event),
+    /// [`routine`]: check a routine in (`screens` feature: the habit and its people are the
+    /// screens').
+    #[cfg(feature = "screens")]
+    Routine(routine::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -102,6 +106,8 @@ pub struct Core {
     /// The tasks a bulk Done is completing ([`batch`]).
     #[cfg(feature = "screens")]
     batches: batch::Batches,
+    #[cfg(feature = "screens")]
+    checkins: routine::Checkins,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -129,6 +135,8 @@ impl Core {
             adds: add::Adds::default(),
             #[cfg(feature = "screens")]
             batches: batch::Batches::default(),
+            #[cfg(feature = "screens")]
+            checkins: routine::Checkins::default(),
             files: files::State::default(),
         }
     }
@@ -161,6 +169,10 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Batch(e) => {
                 batch::update(&self.batches, &self.screens, &mut self.sync, e, &mut fx);
+            }
+            #[cfg(feature = "screens")]
+            Event::Routine(e) => {
+                routine::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx);
             }
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),

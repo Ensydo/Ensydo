@@ -535,6 +535,13 @@ pub struct RoutineDetails {
     pub skipped: bool,
     /// Skip today is offered (Do, not done yet).
     pub can_skip: bool,
+    /// "One less" beside today's ring (`HabitDetail.svelte`: not Avoid, not a plain
+    /// once-a-day, not watched).
+    pub less: bool,
+    /// That minus is on: there's something today to take back.
+    pub less_on: bool,
+    /// "+ Add" opens the day's amount sheet (an amount, a count or Avoid; the user takes part).
+    pub add: bool,
     /// The year: whole weeks from the week a year back up to this one (days after today
     /// `none`), oldest first; the shell shows the weeks that fit.
     pub year: Vec<HistoryDay>,
@@ -1068,6 +1075,9 @@ pub fn details(
         d = next;
     }
     let dp = day_progress(&t, today);
+    let plain = super::routine_taps::day_tap(h, today) != super::routine_taps::DayTap::Edit;
+    let watching = truthy(h.get("watching"));
+    let takes_part = truthy(h.get("takesPart"));
     let year = week_of(today, ws)
         .ok()
         .and_then(|w| shift_date(&w, -7 * 52).ok())
@@ -1087,7 +1097,10 @@ pub fn details(
         today_amount: dp.amount,
         today_need: dp.need,
         skipped: t.data.checkins.get(today).is_some_and(|c| c.skipped),
-        can_skip: t.routine.kind == Kind::Build && dp.amount < dp.need,
+        can_skip: takes_part && t.routine.kind == Kind::Build && dp.amount < dp.need,
+        less: t.routine.kind != Kind::Avoid && !plain && !watching,
+        less_on: dp.amount > 0.0,
+        add: takes_part && !watching && (!plain || t.routine.kind == Kind::Avoid),
         year,
         days_done: t.data.checkins.keys().filter(|d| done_on(&t, d)).count(),
         per: match &t.routine.often {
