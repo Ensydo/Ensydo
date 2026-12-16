@@ -190,7 +190,7 @@ test(
     await a.getByTestId('fab-places').tap();
     await a.getByTestId('sidebar-account').filter({ visible: true }).first().tap();
     await a.getByTestId('open-settings').tap();
-    await a.getByRole('tab', { name: 'General' }).tap();
+    await a.getByRole('tab', { name: 'Language & region' }).tap();
     const value = a.getByLabel('Time format');
     // (The label's 10 letters' widths beside "Automatic (24-hour)" don't fit 320 px: it wraps.)
     await expect(value).toContainText(/^Automatic \(/);

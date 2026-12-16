@@ -97,13 +97,18 @@
   /** A hit picked: its page, then its row scrolled to and flashed */
   function pick(hit: SettingsHit) {
     query = '';
+    // Phones: the keyboard goes before the page slides in (the sheet follows its height)
+    if (phone) searchEl?.blur();
     show(hit.section);
     if (hit.label) {
       const label = hit.label;
       flashRow(() => document.getElementById(`settings-${hit.section}`), label);
     }
   }
+  /** Results in place of the list: Settings only (the Admin menu has no search) */
+  const searching = $derived(!admin && !!query.trim());
   function searchKey(e: KeyboardEvent) {
+    if (e.isComposing) return;
     if (e.key === 'Enter' && hits[0]) {
       e.preventDefault();
       pick(hits[0]);
@@ -237,7 +242,8 @@
   <div
     id="settings-{active}"
     role="tabpanel"
-    aria-labelledby="settings-tab-{active}"
+    aria-labelledby={searching ? undefined : `settings-tab-${active}`}
+    aria-label={searching ? settingsSection(active)?.label() : undefined}
     class="flex flex-col gap-6"
     data-settings
   >
@@ -360,7 +366,7 @@
         >
       </Button>
     {:else}
-      <p class="text-muted-foreground px-2.5 py-2 text-sm">
+      <p role="status" class="text-muted-foreground px-2.5 py-2 text-sm">
         {m.settings_search_none({ q: query.trim() })}
       </p>
     {/each}
@@ -439,7 +445,7 @@
           data-sheet-scroll
         >
           {#if !admin}<div class="mt-1">{@render search(true)}</div>{/if}
-          {#if query.trim()}
+          {#if searching}
             {@render results(true)}
           {:else}
             {#if app.recoveryUnsaved && !admin}
@@ -460,7 +466,7 @@
             {/if}
             {#if !admin}
               <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-              <div class="relative flex flex-col">
+              <div class="relative mt-3 flex flex-col">
                 <div role="tablist" aria-label={m.settings_profile()} class="contents">
                   <button
                     type="button"
@@ -470,7 +476,7 @@
                     aria-selected={active === 'profile'}
                     aria-label={m.settings_profile()}
                     class={cn(
-                      'bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left',
+                      'bg-card active:bg-accent flex shrink-0 items-center gap-3 rounded-page p-3 text-left',
                     )}
                     data-testid="settings-profile-card"
                     onclick={() => show('profile')}
@@ -567,7 +573,7 @@
           <!-- The same groups as on phones, the profile on top, set apart by space alone (their names
                only for screen readers). (Room for the rings at its edges.) -->
           <div class="-m-1 flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1 *:shrink-0">
-            {#if query.trim()}
+            {#if searching}
               {@render results(false)}
             {:else}
               {#if app.recoveryUnsaved && !admin}
@@ -587,7 +593,7 @@
               {/if}
               {#if !admin}
                 <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-                <div class="relative flex flex-col">
+                <div class="relative mb-1 flex flex-col">
                   <div role="tablist" aria-label={m.settings_profile()} class="contents">
                     <button
                       type="button"
@@ -597,7 +603,7 @@
                       aria-selected={active === 'profile'}
                       aria-label={m.settings_profile()}
                       class={cn(
-                        'mb-1 flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
+                        'flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
                         active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
                       )}
                       data-testid="settings-profile-card"
