@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
@@ -15,12 +17,14 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
+import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.nav.Nav
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
@@ -120,7 +125,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var http: Http? = null
     private var pushSoon: Job? = null
 
+    /** The network: back after it was lost, the poll syncs at once (the web's `online` event). */
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        // The callback says the network that's up when it's registered: not a "back".
+        @Volatile
+        private var lost = false
+
+        override fun onAvailable(n: Network) {
+            if (!lost) return
+            lost = false
+            viewModelScope.launch { online() }
+        }
+
+        override fun onLost(n: Network) {
+            lost = true
+        }
+    }
+
     init {
+        runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut, loading = false) else start(session)
@@ -168,11 +192,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
     }
 
-    /** Signed in or unlocked: the sync engine opens and syncs (the core holds the master key now). */
+    /**
+     * Signed in or unlocked: the sync engine opens and syncs (the core holds the master key now),
+     * and from then on [SyncPoll] says when: a failed first sync is retried, and the app polls
+     * while it's on screen.
+     */
     private fun startSync(userId: String) {
         val at = now()
         driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
-        driver?.send { event("sync", "sync").put("now", at) }
+        // An unlock retried by the poll is its sync for now; the sync itself follows at once.
+        syncDone(true)
+        poll().run()
+    }
+
+    /** The sync poll of the core that's open, made with the first sync. */
+    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce).also {
+        syncPoll = it
+        if (!shown) it.visible(false)
+    }
+
+    private var syncPoll: SyncPoll? = null
+
+    /** The sync the poll waits for: its `done` (or the retried unlock's end) completes it. */
+    private var syncWaiter: CompletableDeferred<Boolean>? = null
+
+    /** On screen (between the activity's start and stop). */
+    private var shown = true
+
+    /** One sync for the poll: sent to the core, true once it ended well. */
+    private suspend fun syncOnce(): Boolean {
+        syncWaiter?.complete(false)
+        val waiter = CompletableDeferred<Boolean>()
+        syncWaiter = waiter
+        if (!sendSync()) syncDone(false)
+        // A sync the core never ends (it can't, but a hang mustn't stop the poll for good).
+        return withTimeoutOrNull(SYNC_TIMEOUT_MS) { waiter.await() } ?: false
+    }
+
+    private fun syncDone(ok: Boolean) {
+        // Taken before it's completed: completing may resume the poll at once (the main thread's
+        // immediate dispatch), whose next sync sets the next waiter, which must stay.
+        val waiter = syncWaiter
+        syncWaiter = null
+        waiter?.complete(ok)
+    }
+
+    /** The app came on screen or went off it (the activity's start and stop). */
+    fun shown(on: Boolean) {
+        shown = on
+        syncPoll?.visible(on)
+        // The day may have changed while it was away: Today and the dates read the time again.
+        if (on) {
+            val at = now()
+            driver?.send { event("screens", "tick").put("now", at) }
+        }
+    }
+
+    /** The network came back after it was lost. */
+    fun online() {
+        syncPoll?.online()
     }
 
     /**
@@ -267,6 +345,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> {
                 Log.w(TAG, "unlock failed for now: $note")
                 lockedSession = session
+                // A retry the poll ran: it failed. A cold start's: the poll retries it.
+                if (syncWaiter != null) syncDone(false) else poll().failed()
                 val code = (note as? AccountNote.Failed)?.code
                 state = state.copy(syncStatus = "error", syncError = if (code == "unreachable") "offline" else code)
             }
@@ -280,6 +360,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var unlockedAs: Session? = null
 
     private fun closeDriver() {
+        syncPoll?.stop()
+        syncPoll = null
+        syncDone(false)
         screens.attach(null)
         driver?.close()
         driver = null
@@ -311,7 +394,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         // What's on screen goes back to what's stored.
                         if (note.call == "write" || note.call == "add") reopen()
+                        if (note.call == "sync") syncDone(false)
                     }
+                    SyncNote.Synced -> syncDone(true)
                     SyncNote.Other -> Unit
                 }
             }
@@ -393,18 +478,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
     }
 
+    /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
     fun sync() {
+        syncPoll?.run()
+    }
+
+    /**
+     * Sends one sync, or the unlock again when that failed for now (its end then ends the poll's
+     * wait); false when nothing could be sent.
+     */
+    private fun sendSync(): Boolean {
         lockedSession?.let { s ->
-            if (flow != null) return
+            if (flow != null) return false
             lockedSession = null
             flow = Flow.Unlock(s)
             val at = now()
             driver?.send { event("account", "unlock").put("now", at).put("userId", s.userId) }
-            return
+            return true
         }
-        if (unlockedAs == null) return
+        if (unlockedAs == null || driver == null) return false
         val at = now()
         driver?.send { event("sync", "sync").put("now", at) }
+        return true
     }
 
     /** [fields] is built on the core's thread, the time is the tap's. */
@@ -420,6 +515,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
         closeDriver()
     }
@@ -442,6 +538,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")
 
         private const val PUSH_DELAY_MS = 800L
+
+        /** The longest a sync may take before the poll counts it as failed. */
+        private const val SYNC_TIMEOUT_MS = 5 * 60_000L
 
         private val ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 

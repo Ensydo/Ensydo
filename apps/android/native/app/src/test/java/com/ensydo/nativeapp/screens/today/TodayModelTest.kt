@@ -28,11 +28,13 @@ class TodayModelTest {
         assertEquals("Inbox", model.groups[1].name)
         assertEquals(listOf(TaskRow("a", "Task a", false, "i"), TaskRow("b", "Task b", false, "i")), model.groups[1].rows)
         assertTrue(model.groups.last().rows.single().done)
+        assertEquals(1L, model.nextDayAt)
     }
 
     @Test
     fun onlyDoneTasksIsAnEmptyDay() {
         val json = JSONObject("""{"today":"2026-12-16","pinned":[],"overdue":[],"groups":[],"evening":[],"done":[${row("d", "i", true)}]}""")
         assertTrue(TodayModel.parse(json).empty)
+        assertEquals(null, TodayModel.parse(json).nextDayAt)
     }
 }
