@@ -1,6 +1,7 @@
 //! Bulk actions (`features::batch`, wACw0oRv) on a core whose engine a [`World`] answers like a
 //! store: Done completes the open tasks (a repeating one moves on and leaves a completed copy),
-//! Delete trashes each with its subtasks, Date sets the start keeping each task's own time.
+//! Delete trashes each with its subtasks, Date sets the start keeping each task's own time, Move
+//! puts them into a section or another list.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -198,6 +199,24 @@ impl World {
                 }
                 Answer::Put { conflicts }
             }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
             StorageOp::GetMeta { key } => Answer::Meta {
                 value: self.meta.get(key).cloned(),
             },
@@ -263,6 +282,23 @@ fn list(id: &str) -> LocalRecord {
         space_id: id.into(),
         key_id: "k1".into(),
         payload: json!({ "type": "list", "schema": 4, "t": "00000000100aadev1",
+                         "fields": { "name": id, "order": "a0" } })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn section(id: &str, list: &str) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: list.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": "section", "schema": 4, "t": "00000000100aadev1",
                          "fields": { "name": id, "order": "a0" } })
         .as_object()
         .cloned(),
@@ -498,4 +534,203 @@ fn a_second_done_while_the_first_runs_skips_its_tasks() {
     assert_eq!(wrote[0][0], "r");
     assert!(w.records.contains_key(&wrote[0][1]));
     assert_eq!(w.fields("r")["start"]["date"], json!("2026-12-17"));
+}
+
+/// The ids the batch's Done names.
+fn wrote(notes: &[SyncOp]) -> Vec<String> {
+    notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Batch { ids },
+                error: None,
+            } => Some(ids.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{notes:?}"))
+}
+
+fn move_to(list: &str, section: Option<&str>, ids: &[&str]) -> BatchEvent {
+    BatchEvent::Move {
+        now: NOON,
+        ids: ids.iter().map(|&id| id.to_owned()).collect(),
+        list_id: list.into(),
+        section: section.map(str::to_owned),
+        notebook: false,
+        members: None,
+    }
+}
+
+#[test]
+fn move_within_the_list_changes_the_section_and_the_subtasks_follow() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("c", "l1", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(move_to("l1", Some("s1"), &["a", "c"]));
+    done_well(&notes);
+    assert_eq!(w.fields("a")["section"], json!("s1"));
+    assert_eq!(w.fields("a1")["section"], json!("s1"));
+    // Already there: not written.
+    assert_eq!(wrote(&notes), ["a", "a1"]);
+    let notes = w.batch(move_to("l1", None, &["a"]));
+    assert!(w.fields("a")["section"].is_null());
+    assert!(w.fields("a1")["section"].is_null());
+    assert_eq!(wrote(&notes), ["a", "a1"]);
+}
+
+#[test]
+fn move_to_another_list_copies_each_with_its_subtasks() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s2", "l2"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({})),
+            item("x", "l2", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(move_to("l2", Some("s2"), &["a", "a1", "b", "x"]));
+    done_well(&notes);
+    // The originals are gone; x was in l2 and goes into the section only.
+    for id in ["a", "a1", "b"] {
+        assert!(!w.records.contains_key(id), "{id}");
+    }
+    assert_eq!(w.fields("x")["section"], json!("s2"));
+    let in_l2 = |w: &World, title: &str| -> (String, Value) {
+        let r = w
+            .records
+            .values()
+            .find(|r| {
+                r.space_id == "l2"
+                    && r.payload
+                        .as_ref()
+                        .and_then(|p| p.get("fields"))
+                        .is_some_and(|f| f.get("title") == Some(&json!(title)))
+            })
+            .unwrap_or_else(|| panic!("no {title} in l2"));
+        (r.id.clone(), w.fields(&r.id))
+    };
+    let (a, fa) = in_l2(&w, "a");
+    let (_, fa1) = in_l2(&w, "a1");
+    let (_, fb) = in_l2(&w, "b");
+    assert_eq!(fa["section"], json!("s2"));
+    assert_eq!(fb["section"], json!("s2"));
+    // The subtask is under its parent's copy, in its section.
+    assert_eq!(fa1["parent"], json!(a));
+    assert_eq!(fa1["section"], json!("s2"));
+    // The originals and their copies, then x.
+    let ids = wrote(&notes);
+    assert_eq!(ids.len(), 7, "{ids:?}");
+    for id in ["a", "a1", "b", "x"] {
+        assert!(ids.iter().any(|i| i == id), "{id}");
+    }
+}
+
+#[test]
+fn moved_into_a_notebook_tasks_and_their_subtasks_become_notes() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({ "kind": "note" })),
+        ],
+        &json!("unset"),
+    );
+    let mut e = move_to("l2", None, &["a", "b"]);
+    if let BatchEvent::Move { notebook, .. } = &mut e {
+        *notebook = true;
+    }
+    done_well(&w.batch(e));
+    let moved = in_list(&w, "l2");
+    assert_eq!(moved.len(), 3);
+    for f in &moved {
+        assert_eq!(f["kind"], json!("note"), "{f}");
+    }
+}
+
+#[test]
+fn moved_to_a_shared_list_an_assignee_who_isnt_a_member_is_dropped() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({ "assignee": "u2", "assignedBy": "u1" })),
+            item("b", "l1", &json!({ "assignee": "u3", "assignedBy": "u1" })),
+        ],
+        &json!("unset"),
+    );
+    // l2 is shared with u3.
+    w.meta.insert(
+        "spaces".into(),
+        json!([{ "id": "l2", "kind": "list", "role": "owner", "members": 2 }]).to_string(),
+    );
+    let mut e = move_to("l2", None, &["a", "b"]);
+    if let BatchEvent::Move { members, .. } = &mut e {
+        *members = Some(vec!["u1".into(), "u3".into()]);
+    }
+    done_well(&w.batch(e));
+    let mut assignees: Vec<Value> = in_list(&w, "l2")
+        .iter()
+        .map(|f| f.get("assignee").cloned().unwrap_or(Value::Null))
+        .collect();
+    assignees.sort_by_key(Value::is_null);
+    assert_eq!(assignees, [json!("u3"), Value::Null]);
+}
+
+#[test]
+fn a_picked_grandchild_goes_along_and_the_rest_still_moves() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("g", "l1", &json!({ "parent": "a1" })),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(move_to("l2", None, &["a", "g", "b"])));
+    assert_eq!(in_list(&w, "l2").len(), 4);
+    assert!(in_list(&w, "l1").is_empty());
+}
+
+/// The tasks stored in `list`, their fields.
+fn in_list(w: &World, list: &str) -> Vec<Value> {
+    w.records
+        .values()
+        .filter(|r| r.space_id == list && r.payload.as_ref().is_some_and(|p| p["type"] == "item"))
+        .map(|r| w.fields(&r.id))
+        .collect()
+}
+
+#[test]
+fn the_move_event_as_json() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "batch", "event": "move", "now": 1, "ids": ["a"], "listId": "l2"
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Move {
+            now: 1,
+            ids: vec!["a".into()],
+            list_id: "l2".into(),
+            section: None,
+            notebook: false,
+            members: None,
+        })
+    );
 }
