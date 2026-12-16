@@ -8,10 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
-#[cfg(feature = "screens")]
-use crate::features::add;
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
+#[cfg(feature = "screens")]
+use crate::features::{add, batch};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -26,6 +26,9 @@ pub enum Event {
     /// [`add`]: add a task from quick add (`screens` feature: the parse is the screens').
     #[cfg(feature = "screens")]
     Add(add::Event),
+    /// [`batch`]: a bulk action on the tasks selected (`screens` feature: its zone is theirs).
+    #[cfg(feature = "screens")]
+    Batch(batch::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -96,6 +99,9 @@ pub struct Core {
     /// Where the last tasks added went ([`add`]): shared with its engine tasks.
     #[cfg(feature = "screens")]
     adds: add::Adds,
+    /// The tasks a bulk Done is completing ([`batch`]).
+    #[cfg(feature = "screens")]
+    batches: batch::Batches,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -121,6 +127,8 @@ impl Core {
             sharing: sharing::State::default(),
             #[cfg(feature = "screens")]
             adds: add::Adds::default(),
+            #[cfg(feature = "screens")]
+            batches: batch::Batches::default(),
             files: files::State::default(),
         }
     }
@@ -150,6 +158,10 @@ impl Core {
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Batch(e) => {
+                batch::update(&self.batches, &self.screens, &mut self.sync, e, &mut fx);
+            }
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
