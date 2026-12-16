@@ -201,6 +201,101 @@
         "ownMax": 20,
         "maxStep": 99999
       },
+      "colors": {
+        "none": true,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": false
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": null
+      },
+      "canAddReminder": true,
       "descriptionMax": 500
     },
     {
@@ -326,6 +421,101 @@
         "ownMax": 20,
         "maxStep": 99999
       },
+      "colors": {
+        "none": true,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": false
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": null
+      },
+      "canAddReminder": true,
       "descriptionMax": 500
     },
     {
@@ -451,6 +641,101 @@
         "ownMax": 20,
         "maxStep": 99999
       },
+      "colors": {
+        "none": true,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": false
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": null
+      },
+      "canAddReminder": true,
       "descriptionMax": 500
     },
     {
@@ -586,6 +871,892 @@
         "ownMax": 20,
         "maxStep": 99999
       },
+      "colors": {
+        "none": false,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": true
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": null
+      },
+      "canAddReminder": true,
+      "descriptionMax": 500
+    }
+  ],
+  "lookInputs": [
+    {
+      "op": "change",
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": null,
+        "color": "sage",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "change": {
+        "change": "lucide",
+        "name": "dumbbell"
+      }
+    },
+    {
+      "op": "change",
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": "lucide:dumbbell",
+        "color": "sage",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "change": {
+        "change": "customColor"
+      }
+    },
+    {
+      "op": "change",
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": "lucide:dumbbell",
+        "color": "hue:145",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "change": {
+        "change": "addReminder",
+        "time": "07:30"
+      }
+    }
+  ],
+  "lookEditors": [
+    {
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": "lucide:dumbbell",
+        "color": "sage",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": true,
+      "limit": false,
+      "often": {
+        "say": "daily"
+      },
+      "presets": [
+        {
+          "id": "daily",
+          "says": {
+            "say": "daily"
+          },
+          "on": true
+        },
+        {
+          "id": "weekdays",
+          "says": {
+            "say": "weekdays"
+          },
+          "on": false
+        },
+        {
+          "id": "week-3",
+          "says": {
+            "say": "timesWeek",
+            "count": 3.0
+          },
+          "on": false
+        },
+        {
+          "id": "twice",
+          "says": {
+            "say": "twiceADay"
+          },
+          "on": false
+        },
+        {
+          "id": "few-days",
+          "says": {
+            "say": "fewDays"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "times",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": true,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "colors": {
+        "none": false,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": true
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": null
+      },
+      "canAddReminder": true,
+      "descriptionMax": 500
+    },
+    {
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": "lucide:dumbbell",
+        "color": "hue:145",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": true,
+      "limit": false,
+      "often": {
+        "say": "daily"
+      },
+      "presets": [
+        {
+          "id": "daily",
+          "says": {
+            "say": "daily"
+          },
+          "on": true
+        },
+        {
+          "id": "weekdays",
+          "says": {
+            "say": "weekdays"
+          },
+          "on": false
+        },
+        {
+          "id": "week-3",
+          "says": {
+            "say": "timesWeek",
+            "count": 3.0
+          },
+          "on": false
+        },
+        {
+          "id": "twice",
+          "says": {
+            "say": "twiceADay"
+          },
+          "on": false
+        },
+        {
+          "id": "few-days",
+          "says": {
+            "say": "fewDays"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "times",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": true,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "colors": {
+        "none": false,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": false
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": {
+          "hue": 145,
+          "soft": false
+        }
+      },
+      "canAddReminder": true,
+      "descriptionMax": 500
+    },
+    {
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": "lucide:dumbbell",
+        "color": "hue:145",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [
+          "07:30"
+        ],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": true,
+      "limit": false,
+      "often": {
+        "say": "daily"
+      },
+      "presets": [
+        {
+          "id": "daily",
+          "says": {
+            "say": "daily"
+          },
+          "on": true
+        },
+        {
+          "id": "weekdays",
+          "says": {
+            "say": "weekdays"
+          },
+          "on": false
+        },
+        {
+          "id": "week-3",
+          "says": {
+            "say": "timesWeek",
+            "count": 3.0
+          },
+          "on": false
+        },
+        {
+          "id": "twice",
+          "says": {
+            "say": "twiceADay"
+          },
+          "on": false
+        },
+        {
+          "id": "few-days",
+          "says": {
+            "say": "fewDays"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "times",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": true,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "colors": {
+        "none": false,
+        "swatches": [
+          {
+            "color": "red",
+            "on": false
+          },
+          {
+            "color": "orange",
+            "on": false
+          },
+          {
+            "color": "amber",
+            "on": false
+          },
+          {
+            "color": "yellow",
+            "on": false
+          },
+          {
+            "color": "lime",
+            "on": false
+          },
+          {
+            "color": "green",
+            "on": false
+          },
+          {
+            "color": "emerald",
+            "on": false
+          },
+          {
+            "color": "teal",
+            "on": false
+          },
+          {
+            "color": "cyan",
+            "on": false
+          },
+          {
+            "color": "sky",
+            "on": false
+          },
+          {
+            "color": "blue",
+            "on": false
+          },
+          {
+            "color": "indigo",
+            "on": false
+          },
+          {
+            "color": "violet",
+            "on": false
+          },
+          {
+            "color": "purple",
+            "on": false
+          },
+          {
+            "color": "magenta",
+            "on": false
+          },
+          {
+            "color": "pink",
+            "on": false
+          },
+          {
+            "color": "rose",
+            "on": false
+          },
+          {
+            "color": "sand",
+            "on": false
+          },
+          {
+            "color": "sage",
+            "on": false
+          },
+          {
+            "color": "slate",
+            "on": false
+          },
+          {
+            "color": "mauve",
+            "on": false
+          },
+          {
+            "color": "gray",
+            "on": false
+          }
+        ],
+        "custom": {
+          "hue": 145,
+          "soft": false
+        }
+      },
+      "canAddReminder": true,
       "descriptionMax": 500
     }
   ],

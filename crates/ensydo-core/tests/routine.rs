@@ -1044,6 +1044,165 @@ fn every_goes_up_to_999_and_no_days_is_every_day() {
     assert!(e.presets.iter().any(|p| p.id == "daily" && p.on));
 }
 
+// @feature:habits.create
+#[test]
+fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
+    let mut w = World::new(&[("p", pages())]);
+    let d = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap()
+        .draft;
+    let d = w
+        .change(
+            d,
+            EditorChange::Lucide {
+                name: "dumbbell".into(),
+            },
+        )
+        .draft;
+    assert_eq!(d.icon.as_deref(), Some("lucide:dumbbell"));
+    // Not an icon's name, or not an emoji: nothing changes.
+    let same = w
+        .change(
+            d.clone(),
+            EditorChange::Lucide {
+                name: "Dumb bell".into(),
+            },
+        )
+        .draft;
+    assert_eq!(same.icon, d.icon);
+    let same = w
+        .change(
+            d.clone(),
+            EditorChange::Emoji {
+                emoji: "run".into(),
+            },
+        )
+        .draft;
+    assert_eq!(same.icon, d.icon);
+    // A keycap and a letter in a box are emoji too.
+    for e in ["1️⃣", "🅰️", "ℹ️"] {
+        let picked = w
+            .change(d.clone(), EditorChange::Emoji { emoji: e.into() })
+            .draft;
+        assert_eq!(picked.icon, Some(format!("emoji:{e}")));
+    }
+    let same = w
+        .change(d.clone(), EditorChange::Emoji { emoji: "7".into() })
+        .draft;
+    assert_eq!(same.icon, d.icon);
+    let d = w
+        .change(
+            d,
+            EditorChange::Emoji {
+                emoji: "🏃🏽‍♀️".into()
+            },
+        )
+        .draft;
+    assert_eq!(d.icon.as_deref(), Some("emoji:🏃🏽‍♀️"));
+    let reset = w.change(d.clone(), EditorChange::NoIcon).draft;
+    assert_eq!(reset.icon, None);
+    // Swatches: a palette name or none; Custom takes the colour's hue, the slider snaps to 5.
+    let e = w.change(
+        d,
+        EditorChange::Color {
+            color: Some("teal".into()),
+        },
+    );
+    assert!(e.colors.swatches.iter().any(|s| s.color == "teal" && s.on));
+    assert_eq!(e.colors.swatches.len(), 22);
+    assert!(!e.colors.none && e.colors.custom.is_none());
+    let custom = w.change(e.draft, EditorChange::CustomColor);
+    assert_eq!(custom.draft.color.as_deref(), Some("hue:185"));
+    let soft = w.change(custom.draft, EditorChange::Soft { soft: true });
+    let hue = w.change(soft.draft, EditorChange::Hue { hue: 303 });
+    assert_eq!(hue.draft.color.as_deref(), Some("hue:305:soft"));
+    assert_eq!(
+        hue.colors.custom,
+        Some(routine_editor::CustomHue {
+            hue: 305,
+            soft: true
+        })
+    );
+    let bad = w.change(
+        hue.draft.clone(),
+        EditorChange::Color {
+            color: Some("chartreuse".into()),
+        },
+    );
+    assert_eq!(bad.draft.color, hue.draft.color);
+    let none = w.change(hue.draft, EditorChange::Color { color: None });
+    assert!(none.colors.none);
+    // Reminders: HH:MM, sorted, once each, at most 24.
+    let mut d = none.draft;
+    for t in ["18:30", "07:05", "18:30", "25:00", "7:05"] {
+        d = w
+            .change(d, EditorChange::AddReminder { time: t.into() })
+            .draft;
+    }
+    assert_eq!(d.reminders, ["07:05", "18:30"]);
+    d = w
+        .change(
+            d,
+            EditorChange::RemoveReminder {
+                time: "18:30".into(),
+            },
+        )
+        .draft;
+    assert_eq!(d.reminders, ["07:05"]);
+    for h in 0..30 {
+        d = w
+            .change(
+                d,
+                EditorChange::AddReminder {
+                    time: format!("{:02}:00", h % 24),
+                },
+            )
+            .draft;
+    }
+    let full = w.change(
+        d,
+        EditorChange::RemoveReminder {
+            time: "nope".into(),
+        },
+    );
+    assert_eq!(full.draft.reminders.len(), 24);
+    assert!(!full.can_add_reminder);
+    // Saved: the icon and colour on the routine, the reminders in the user's prefs.
+    let mut d = w
+        .change(
+            full.draft,
+            EditorChange::Lucide {
+                name: "dumbbell".into(),
+            },
+        )
+        .draft;
+    d = w
+        .change(
+            d,
+            EditorChange::Color {
+                color: Some("sage".into()),
+            },
+        )
+        .draft;
+    d.reminders.truncate(2);
+    let (_, error) = w.save(d);
+    assert_eq!(error, None);
+    let again = w
+        .editor(EditorInput::Start {
+            id: Some("p".into()),
+            now: NOW,
+        })
+        .unwrap()
+        .draft;
+    assert_eq!(again.icon.as_deref(), Some("lucide:dumbbell"));
+    assert_eq!(again.color.as_deref(), Some("sage"));
+    assert_eq!(again.reminders, ["00:00", "01:00"]);
+}
+
 // @feature:habits.create @feature:habits.chores
 #[test]
 fn save_keeps_a_chores_who_and_only_the_users_categories() {
@@ -1236,9 +1395,34 @@ fn the_native_apps_editor_sample_is_the_cores() {
         now: NOW,
     });
     let (call, _) = w.save(customised.draft.clone());
+    // The icon, colour and reminders, on the new routine.
+    let look_changes = [
+        EditorChange::Lucide {
+            name: "dumbbell".into(),
+        },
+        EditorChange::CustomColor,
+        EditorChange::AddReminder {
+            time: "07:30".into(),
+        },
+    ];
+    let mut look_inputs = Vec::new();
+    let mut look_editors = Vec::new();
+    let mut d = new.draft.clone();
+    for change in look_changes {
+        let input = EditorInput::Change {
+            draft: Box::new(d),
+            change,
+        };
+        let e = w.editor(input.clone()).unwrap();
+        d = e.draft.clone();
+        look_inputs.push(input);
+        look_editors.push(e);
+    }
     let json = serde_json::to_string_pretty(&json!({
         "inputs": [start, kind, custom],
         "editors": [opened, chore, customised, new],
+        "lookInputs": look_inputs,
+        "lookEditors": look_editors,
         "save": save,
         "call": call,
     }))
