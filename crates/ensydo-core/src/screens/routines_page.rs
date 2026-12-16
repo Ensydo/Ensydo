@@ -759,11 +759,11 @@ fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> Ro
         label,
         week: (-6..=0)
             .filter_map(|n| shift_date(today, n).ok())
-            .map(|d| day(&t, d, today, ws))
+            .map(|d| day_state(&t, d, today, ws))
             .collect(),
         recent: (1 - RECENT_DAYS..=0)
             .filter_map(|n| shift_date(today, n).ok())
-            .map(|d| day(&t, d, today, ws))
+            .map(|d| day_state(&t, d, today, ws))
             .collect(),
         often: OftenSays::of(
             t.routine.kind,
@@ -775,7 +775,8 @@ fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> Ro
     }
 }
 
-fn day(t: &Track, date: String, today: &str, ws: i64) -> HistoryDay {
+/// A day of a routine's history: its state, pie and whether it's ahead.
+pub(super) fn day_state(t: &Track, date: String, today: &str, ws: i64) -> HistoryDay {
     let state = routine_day_state(t, &date, today, ws).unwrap_or("none");
     #[expect(
         clippy::cast_possible_truncation,
@@ -1084,7 +1085,7 @@ pub fn details(
         .map(|first| {
             (0..53 * 7)
                 .filter_map(|n| shift_date(&first, n).ok())
-                .map(|date| day(&t, date, today, ws))
+                .map(|date| day_state(&t, date, today, ws))
                 .collect()
         })
         .unwrap_or_default();

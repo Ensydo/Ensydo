@@ -506,3 +506,70 @@ fn how_often_picks_the_webs_words() {
         }
     );
 }
+
+#[test]
+fn a_chores_month_has_the_face_of_whom_each_done_day_is_credited_to() {
+    use ensydo_core::screens::routine_month;
+    let fx = fixture();
+    let v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let m = routine_month::build(&v, &cx, "turns done", None, &|_| None).unwrap();
+    assert_eq!(m.month, "2026-10");
+    let faces: Vec<(&str, &str)> = m
+        .days
+        .iter()
+        .filter_map(|d| Some((d.date.as_str(), d.face.as_ref()?.id.as_str())))
+        .collect();
+    // The last of each done day: a check-in for someone else is theirs.
+    assert_eq!(
+        faces,
+        [
+            ("2026-10-10", "robin"),
+            ("2026-10-15", "sam"),
+            ("2026-10-29", "robin")
+        ]
+    );
+    for d in &m.days {
+        assert_eq!(d.face.is_some(), d.state == "done", "{}", d.date);
+    }
+    // Not a chore in a list: no faces.
+    let home = routine_month::build(&v, &cx, "in home", None, &|_| None).unwrap();
+    assert!(home.days.iter().all(|d| d.face.is_none()));
+    assert!(routine_month::build(&v, &cx, "turns done", Some("nope"), &|_| None).is_none());
+}
+
+#[test]
+fn a_month_taps_and_hints_by_kind_and_by_whether_the_user_takes_part() {
+    use ensydo_core::screens::routine_month::{self, Hint, MonthTap};
+    let fx = fixture();
+    let v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let past = |m: &routine_month::RoutineMonth| {
+        m.days
+            .iter()
+            .filter(|d| !d.ahead)
+            .map(|d| d.tap)
+            .collect::<Vec<_>>()
+    };
+    // Avoid: every past day opens the Add sheet; no hint.
+    let avoid = routine_month::build(&v, &cx, "avoid", None, &|_| None).unwrap();
+    assert!(avoid.nav);
+    assert!(past(&avoid).iter().all(|t| *t == Some(MonthTap::Edit)));
+    assert_eq!(avoid.hint, None);
+    // Someone else's, watched: nothing to tap or move, no hint.
+    let watched = routine_month::build(&v, &cx, "watched", None, &|_| None).unwrap();
+    assert!(!watched.nav);
+    assert!(watched.days.iter().all(|d| d.tap.is_none()));
+    assert_eq!(watched.hint, None);
+    // A plain one: its hint, and its days cycle.
+    let done = routine_month::build(&v, &cx, "done", None, &|_| None).unwrap();
+    assert_eq!(done.hint, Some(Hint::Plain));
+    assert!(past(&done).iter().all(|t| *t == Some(MonthTap::Cycle)));
+    // A month that isn't one: no screen, and no endless month.
+    for bad in ["", "2026-13", "2026-1", "-001-01"] {
+        assert!(
+            routine_month::build(&v, &cx, "done", Some(bad), &|_| None).is_none(),
+            "{bad}"
+        );
+    }
+}
