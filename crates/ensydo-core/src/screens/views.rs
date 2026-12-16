@@ -6,7 +6,9 @@
 use ensydo_kernel::filters::matches_filter;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{Obj, in_someday, newest_done};
-use ensydo_kernel::view::ViewData;
+use std::collections::BTreeSet;
+
+use ensydo_kernel::view::{ListOut, ViewData};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -166,65 +168,159 @@ pub(super) struct ViewPicks {
     pub(super) done: Vec<String>,
 }
 
-/// [`ViewPicks`] of list `list` (none for a saved filter that isn't there).
-pub(super) fn picks_of(view: &ViewData, cx: &Cx, kind: &ViewKind, list: &str) -> ViewPicks {
-    let today = cx.today.as_str();
-    let me = cx.me.as_deref();
-    let (Some((_, rules)), Some(l)) = (rules_of(view, kind), view.all_lists.get(list)) else {
-        return ViewPicks::default();
-    };
-    let status = status_of(rules.as_ref());
-    let picks = |t: &Obj| -> bool {
-        match kind {
+/// How a view picks a list's tasks, one task at a time (`smartTasks`, `viewDone`).
+struct Pick<'a> {
+    kind: &'a ViewKind,
+    rules: Option<Obj>,
+    /// An open tasks filter's rules for its completed ones.
+    done_rules: Option<Obj>,
+    /// `filterTasks`' `from`: a filter's status says which of a list's tasks it looks at (open:
+    /// the open ones; all: both; done, won't do: the closed ones).
+    from_open: bool,
+    from_done: bool,
+    /// `viewDone`: a filter by status has none; one of open tasks offers its rules' done ones.
+    offers_done: bool,
+    today: &'a str,
+    me: Option<&'a str>,
+}
+
+impl<'a> Pick<'a> {
+    /// `None` for a saved filter that isn't there.
+    fn new(view: &ViewData, cx: &'a Cx, kind: &'a ViewKind) -> Option<Self> {
+        let (_, rules) = rules_of(view, kind)?;
+        let status = status_of(rules.as_ref());
+        let done_rules = rules.as_ref().map(|r| {
+            let mut r = r.clone();
+            r.insert("status".into(), Value::String("all".into()));
+            r
+        });
+        Some(Self {
+            kind,
+            rules,
+            done_rules,
+            from_open: status == "open" || status == "all",
+            from_done: matches!(kind, ViewKind::Filter { .. }) && status != "open",
+            offers_done: status == "open",
+            today: cx.today.as_str(),
+            me: cx.me.as_deref(),
+        })
+    }
+
+    /// Whether it shows task `t` (of the tasks it looks at).
+    fn shows(&self, t: &Obj) -> bool {
+        match self.kind {
             ViewKind::Anytime => {
                 !truthy(t.get("someday"))
                     && t.get("start")
                         .and_then(Value::as_object)
                         .and_then(|s| s.get("date"))
                         .and_then(Value::as_str)
-                        .is_none_or(|d| d <= today)
+                        .is_none_or(|d| d <= self.today)
             }
-            ViewKind::Someday => in_someday(t, today),
-            ViewKind::Filter { .. } => rules
+            ViewKind::Someday => in_someday(t, self.today),
+            ViewKind::Filter { .. } => self
+                .rules
                 .as_ref()
-                .is_some_and(|r| matches_filter(t, r, today, me)),
+                .is_some_and(|r| matches_filter(t, r, self.today, self.me)),
         }
+    }
+
+    /// Whether completed task `t` is among its completed ones.
+    fn done(&self, t: &Obj) -> bool {
+        self.offers_done
+            && match self.kind {
+                ViewKind::Anytime => true,
+                ViewKind::Someday => in_someday(t, self.today),
+                ViewKind::Filter { .. } => self
+                    .done_rules
+                    .as_ref()
+                    .is_some_and(|r| matches_filter(t, r, self.today, self.me)),
+            }
+    }
+
+    /// Where the tasks it shows come from, in order.
+    fn sources<'l>(&self, l: &'l ListOut) -> impl Iterator<Item = &'l String> {
+        let open = if self.from_open {
+            l.open.as_slice()
+        } else {
+            &[]
+        };
+        let done = if self.from_done {
+            l.done.as_slice()
+        } else {
+            &[]
+        };
+        open.iter().chain(done)
+    }
+}
+
+/// [`ViewPicks`] of list `list` (none for a saved filter that isn't there).
+pub(super) fn picks_of(view: &ViewData, cx: &Cx, kind: &ViewKind, list: &str) -> ViewPicks {
+    let (Some(pick), Some(l)) = (Pick::new(view, cx, kind), view.all_lists.get(list)) else {
+        return ViewPicks::default();
     };
-    let pick = |ids: &[String], keep: &dyn Fn(&Obj) -> bool| -> Vec<String> {
-        ids.iter()
-            .filter(|id| view.tasks.get(*id).is_some_and(keep))
+    let task = |id: &String| view.tasks.get(id);
+    ViewPicks {
+        shown: pick
+            .sources(l)
+            .filter(|id| task(id).is_some_and(|t| pick.shows(t)))
             .cloned()
-            .collect()
-    };
-    // `filterTasks`' `from`: a filter's status says which of a list's tasks it looks at (open:
-    // the open ones; all: both; done, won't do: the closed ones).
-    let from_open = status == "open" || status == "all";
-    let from_done = matches!(kind, ViewKind::Filter { .. }) && status != "open";
-    let mut shown = Vec::new();
-    if from_open {
-        shown.extend(pick(&l.open, &picks));
+            .collect(),
+        done: if pick.offers_done {
+            l.done
+                .iter()
+                .filter(|id| task(id).is_some_and(|t| pick.done(t)))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        },
     }
-    if from_done {
-        shown.extend(pick(&l.done, &picks));
+}
+
+/// `picks` ([`picks_of`] list `list` before the change) brought up to the view after a change
+/// to the tasks `ids` alone: each picked or not again and put where [`picks_of`] puts it, the
+/// others kept. Costs the list's ids once, not a test of each task. `None` when the list or the
+/// saved filter isn't there: pick it again.
+pub(super) fn patch_picks(
+    view: &ViewData,
+    cx: &Cx,
+    kind: &ViewKind,
+    list: &str,
+    picks: &mut ViewPicks,
+    ids: &BTreeSet<&str>,
+) -> Option<()> {
+    let pick = Pick::new(view, cx, kind)?;
+    let l = view.all_lists.get(list)?;
+    picks.shown.retain(|id| !ids.contains(id.as_str()));
+    picks.done.retain(|id| !ids.contains(id.as_str()));
+    for id in ids {
+        let Some(t) = view.tasks.get(*id) else {
+            continue;
+        };
+        if pick.shows(t) {
+            put_in_order(&mut picks.shown, pick.sources(l), id);
+        }
+        if pick.offers_done && pick.done(t) {
+            put_in_order(&mut picks.done, l.done.iter(), id);
+        }
     }
-    // `viewDone`: a filter by status has none; one of open tasks offers its rules' done ones.
-    let done = if status == "open" {
-        let done_rules = rules.as_ref().map(|r| {
-            let mut r = r.clone();
-            r.insert("status".into(), Value::String("all".into()));
-            r
-        });
-        pick(&l.done, &|t| match kind {
-            ViewKind::Anytime => true,
-            ViewKind::Someday => in_someday(t, today),
-            ViewKind::Filter { .. } => done_rules
-                .as_ref()
-                .is_some_and(|r| matches_filter(t, r, today, me)),
-        })
-    } else {
-        Vec::new()
-    };
-    ViewPicks { shown, done }
+    Some(())
+}
+
+/// Puts `id` into `picked` (some of `from`, in its order) where it is in `from`; not at all when
+/// `from` doesn't have it.
+fn put_in_order<'l>(picked: &mut Vec<String>, from: impl Iterator<Item = &'l String>, id: &str) {
+    let mut at = 0;
+    for f in from {
+        if f == id {
+            picked.insert(at, id.to_owned());
+            return;
+        }
+        if picked.get(at) == Some(f) {
+            at += 1;
+        }
+    }
 }
 
 /// The view's model, `None` for a saved filter that isn't there.

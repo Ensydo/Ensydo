@@ -47,6 +47,7 @@ pub mod task;
 pub mod today;
 pub mod upcoming;
 pub mod views;
+mod views_patch;
 pub mod window;
 pub mod zone;
 
@@ -570,6 +571,25 @@ pub struct Screens {
     shell_week_start: i64,
 }
 
+/// [`Screens::picks`] from the picks kept (`current`: of this start and day).
+fn picks_in<'a>(
+    kept: &'a BTreeMap<(Picker, String), views::ViewPicks>,
+    current: bool,
+    picker: &Picker,
+    v: &ViewData,
+    cx: &Cx,
+) -> Vec<std::borrow::Cow<'a, views::ViewPicks>> {
+    v.lists
+        .iter()
+        .map(
+            |l| match kept.get(&(picker.clone(), l.clone())).filter(|_| current) {
+                Some(p) => std::borrow::Cow::Borrowed(p),
+                None => std::borrow::Cow::Owned(picker.picks_of(v, cx, l)),
+            },
+        )
+        .collect()
+}
+
 /// What the screens know of a list's people ([`people`]).
 #[derive(Debug, Default)]
 struct PeopleSlot {
@@ -945,6 +965,25 @@ impl Screens {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return list_patch::Patched::Not;
         };
+        if let ScreenKey::View { view: kind, .. } = key {
+            let view = self.builder.view();
+            let current = self.view_picked.as_ref().is_some_and(|(generation, day)| {
+                *generation == self.generation && *day == cx.today
+            });
+            let picks = picks_in(
+                &self.view_picks,
+                current,
+                &Picker::View(kind.clone()),
+                view,
+                cx,
+            );
+            let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
+            let Some(Screen::View(model)) = self.shown.get_mut(key) else {
+                return list_patch::Patched::Not;
+            };
+            let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+            return views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today);
+        }
         let (Some(mut tally), Some(Screen::List(model))) =
             (self.tallies.get(key).copied(), self.shown.get_mut(key))
         else {
@@ -1003,19 +1042,7 @@ impl Screens {
             .view_picked
             .as_ref()
             .is_some_and(|(generation, day)| *generation == self.generation && *day == cx.today);
-        v.lists
-            .iter()
-            .map(|l| {
-                match self
-                    .view_picks
-                    .get(&(picker.clone(), l.clone()))
-                    .filter(|_| current)
-                {
-                    Some(p) => std::borrow::Cow::Borrowed(p),
-                    None => std::borrow::Cow::Owned(picker.picks_of(v, cx, l)),
-                }
-            })
-            .collect()
+        picks_in(&self.view_picks, current, picker, v, cx)
     }
 
     /// Brings [`Screens::view_picks`] up to the view for the shown views and Upcoming, as
@@ -1112,11 +1139,21 @@ impl Screens {
             _ if delta.full || delta.filters => self.view_picks.clear(),
             (Some(t), Some(cx)) => {
                 let view = self.builder.view();
-                self.view_picks.retain(|(picker, list), _| {
-                    !t.tasks.iter().any(|t| {
-                        t.get("listId").and_then(serde_json::Value::as_str) == Some(list.as_str())
-                            && picker.concerns(view, cx, t)
-                    })
+                self.view_picks.retain(|(picker, list), picks| {
+                    let ids: BTreeSet<&str> = t
+                        .tasks
+                        .iter()
+                        .filter(|t| {
+                            t.get("listId").and_then(serde_json::Value::as_str)
+                                == Some(list.as_str())
+                                && picker.concerns(view, cx, t)
+                        })
+                        .filter_map(|t| t.get("id").and_then(serde_json::Value::as_str))
+                        .collect();
+                    // A view's picks of the touched tasks alone, the list's others kept.
+                    ids.is_empty()
+                        || matches!(picker, Picker::View(kind)
+                            if views::patch_picks(view, cx, kind, list, picks, &ids).is_some())
                 });
             }
             _ => self
