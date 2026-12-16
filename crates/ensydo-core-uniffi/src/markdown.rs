@@ -58,6 +58,55 @@ pub fn markdown_apply(doc: &str, caret: &str, edit: &str) -> Result<String, Mark
         .map_err(|e| failed(&e))
 }
 
+/// A note's Markdown opened for the editor: `{"doc":…,"rows":[…]}`, the document (as
+/// [`markdown_parse`], with the trailing paragraph the editor always has) and its rows.
+#[uniffi::export]
+#[must_use]
+pub fn markdown_open(markdown: &str) -> String {
+    let mut doc = markdown::parse(markdown);
+    if doc.content.last().is_none_or(|n| n.kind != "paragraph") {
+        doc.content.push(Node::new("paragraph"));
+    }
+    serde_json::json!({ "doc": doc, "rows": markdown::rows(&doc) }).to_string()
+}
+
+/// The editor's rows of a document (JSON, as [`markdown_parse`] gives it): one per textblock.
+///
+/// # Errors
+/// [`MarkdownError::Decode`] when `doc` isn't a document.
+#[uniffi::export]
+pub fn markdown_rows(doc: &str) -> Result<String, MarkdownError> {
+    let doc: Node = serde_json::from_str(doc).map_err(|e| MarkdownError::Decode {
+        reason: e.to_string(),
+    })?;
+    serde_json::to_string(&markdown::rows(&doc)).map_err(|e| MarkdownError::Decode {
+        reason: e.to_string(),
+    })
+}
+
+/// [`markdown_apply`] with everything the editor draws next: `{"doc":…,"caret":…,"rows":[…],
+/// "markdown":"…"}`, so one call per keystroke gives the shell the new rows and the Markdown to
+/// save.
+///
+/// # Errors
+/// As [`markdown_apply`].
+#[uniffi::export]
+pub fn markdown_edit(doc: &str, caret: &str, edit: &str) -> Result<String, MarkdownError> {
+    let failed = |e: &dyn std::fmt::Display| MarkdownError::Decode {
+        reason: e.to_string(),
+    };
+    let doc: Node = serde_json::from_str(doc).map_err(|e| failed(&e))?;
+    let caret: Caret = serde_json::from_str(caret).map_err(|e| failed(&e))?;
+    let edit: Edit = serde_json::from_str(edit).map_err(|e| failed(&e))?;
+    let (doc, caret) = markdown::apply(&doc, &caret, &edit).map_err(|e| failed(&e))?;
+    let rows = markdown::rows(&doc);
+    let markdown = markdown::serialize(&doc);
+    serde_json::to_string(&serde_json::json!({
+        "doc": doc, "caret": caret, "rows": rows, "markdown": markdown,
+    }))
+    .map_err(|e| failed(&e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +133,38 @@ mod tests {
             "- [ ] milk\n- [ ] \n\n"
         );
         assert!(markdown_apply(&doc, r#"{"path":[],"offset":0}"#, r#"{"op":"enter"}"#).is_err());
+    }
+
+    #[test]
+    fn opens_and_edits_with_rows() {
+        let open: serde_json::Value = serde_json::from_str(&markdown_open("- [ ] milk")).unwrap();
+        assert_eq!(open["rows"][0]["marker"]["type"], "check");
+        let doc = open["doc"].to_string();
+        let out = markdown_edit(
+            &doc,
+            r#"{"path":[0,0,0],"offset":4}"#,
+            r#"{"op":"replace","from":4,"to":4,"text":"!"}"#,
+        )
+        .unwrap();
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["rows"][0]["text"], "milk!");
+        assert_eq!(out["markdown"], "- [ ] milk!\n\n");
+        assert_eq!(
+            markdown_rows(&out["doc"].to_string()).unwrap(),
+            out["rows"].to_string()
+        );
+        assert!(markdown_rows("[]").is_err());
+    }
+
+    #[test]
+    fn opening_adds_the_trailing_paragraph() {
+        let md = "# Title\n\n```\ncode\n```";
+        let open: serde_json::Value = serde_json::from_str(&markdown_open(md)).unwrap();
+        assert_eq!(open["rows"].as_array().unwrap().len(), 3);
+        // As the web's editor, which also ends the document with an empty paragraph.
+        assert_eq!(
+            markdown_serialize(&open["doc"].to_string()).unwrap(),
+            format!("{md}\n\n")
+        );
     }
 }

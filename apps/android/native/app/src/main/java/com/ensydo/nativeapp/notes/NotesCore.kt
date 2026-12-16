@@ -1,0 +1,46 @@
+package com.ensydo.nativeapp.notes
+
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.markdownEdit
+import uniffi.ensydo_core_uniffi.markdownOpen
+
+/**
+ * The Markdown part of the Rust core, as the editor's state calls it: plain functions with no state
+ * (`crates/ensydo-core-uniffi/src/markdown.rs`). Called on the state's own thread, never the main one.
+ * A test passes a fake.
+ */
+interface NotesCore {
+    /** A note's Markdown opened: `{"doc":…,"rows":[…]}`. */
+    fun open(markdown: String): String
+
+    /** An edit of [doc] at [caret] (JSON, as the core's `Caret` and `Edit`): `{"doc","caret","rows","markdown"}`. */
+    fun edit(doc: String, caret: String, edit: String): String
+}
+
+/** The real core. */
+object UniffiNotesCore : NotesCore {
+    override fun open(markdown: String): String = markdownOpen(markdown)
+    override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit)
+}
+
+/** The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for this row). */
+fun caretJson(path: List<Int>, offset: Int, stored: String?): String = JSONObject().apply {
+    put("path", JSONArray(path))
+    put("offset", offset)
+    if (stored != null) put("stored", JSONArray(stored))
+}.toString()
+
+/** The core's JSON for an edit. */
+fun EditOp.toJson(): String = JSONObject().apply {
+    when (val op = this@toJson) {
+        is EditOp.Replace -> put("op", "replace").put("from", op.from).put("to", op.to).put("text", op.text)
+        is EditOp.Enter -> put("op", "enter")
+        is EditOp.ShiftEnter -> put("op", "shiftEnter")
+        is EditOp.Paste -> put("op", "paste").put("text", op.text)
+        EditOp.Backspace -> put("op", "backspace")
+        is EditOp.Tab -> put("op", "tab")
+        is EditOp.ShiftTab -> put("op", "shiftTab")
+        EditOp.ToggleCheck -> put("op", "toggleCheck")
+    }
+}.toString()

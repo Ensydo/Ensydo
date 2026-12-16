@@ -53,6 +53,12 @@ android {
     testOptions.unitTests.includeAndroidResources = true
 }
 
+// -PrustLib=<dir with libensydo_core_uniffi.so> (crates/dev/core-kotlin.sh builds it into crates/target/debug)
+// lets the unit tests call the real core; without it those tests are skipped.
+tasks.withType(Test).configureEach {
+    if (findProperty('rustLib')) systemProperty 'jna.library.path', findProperty('rustLib')
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
@@ -82,6 +88,8 @@ dependencies {
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"
     testImplementation "junit:junit:$junitVersion"
+    // The Rust core on the JVM (notes/NotesEditorRealCoreTest, with -PrustLib): JNA's host build, beside the Android one.
+    testImplementation "net.java.dev.jna:jna:$jnaVersion"
     // Screenshot and model tests on the JVM: Robolectric draws Compose, Roborazzi records and compares.
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
     testImplementation 'org.robolectric:robolectric:4.18.1'

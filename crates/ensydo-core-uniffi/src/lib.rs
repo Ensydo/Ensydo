@@ -17,7 +17,9 @@ use zeroize::Zeroizing;
 
 mod markdown;
 mod storage_key;
-pub use markdown::{MarkdownError, markdown_parse, markdown_serialize};
+pub use markdown::{
+    MarkdownError, markdown_edit, markdown_open, markdown_parse, markdown_rows, markdown_serialize,
+};
 pub use storage_key::{KeyError, new_storage_key};
 
 uniffi::setup_scaffolding!();

@@ -15,6 +15,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 - **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
   the menu. Other devices' changes arrive with each sync. A new task goes through the core's quick
   add, which reads the title's dates and tags and picks the task's order, like the web.
+- **The notes editor** (`notes/`, AhwwSInz, first version): `NotesEditor(markdown, onChange)` shows a
+  note's Markdown as the core's rows (`markdown_open`, `markdown_edit`: paragraphs, headings, lists,
+  nested checklists, quotes, inline marks; code blocks and tables read only) and sends what the
+  user types, Enter, Backspace, Tab, a checkbox and a paste to the core, which does the edit as the
+  web's editor does and answers with the new rows and the Markdown. `NotesEditorState` calls the
+  core on its own thread, in order, and shows only the answer that counts every edit sent. **Not
+  on a screen yet:** nothing opens it (the task card plugs it in later); it is reached by the unit
+  tests and the screenshots (`notes-editor-light.png`, `-dark.png`) only.
 - The navigation and look of the spike (`spike/rust-android`): Today, Upcoming, Browse and Search
   are there but empty until the core has their view models.
 

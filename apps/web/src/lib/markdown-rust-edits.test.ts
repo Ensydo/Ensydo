@@ -243,6 +243,14 @@ const scenarios: [string, Plan[]][] = [
   ['abc‸', [{ del: 1 }]],
   ['a😀‸', [{ del: 2 }]],
   ['one‸ two', [{ fwd: 4 }]],
+  // The empty line the editor keeps below a list, quote, code or heading (trailingNode) comes with
+  // the first change and is then in the Markdown; a note ending in a paragraph has none.
+  ['- ‸a', [typed('x')]],
+  ['> ‸q', [typed('x')]],
+  ['```\n‸c\n```', [typed('x')]],
+  ['# ‸h', [typed('x')]],
+  ['‸p', [typed('x')]],
+  ['- a\n\n‸p', [typed('x')]],
   // Marks continue as typed text gets them
   ['**bo‸ld**', [typed('X')]],
   ['**bold‸** end', [typed('x')]],
@@ -563,6 +571,18 @@ describe('the native editor’s edits', () => {
   // One scenario a line, so a change reads as a diff of the ones it touched.
   const content = `[\n${corpus.map((s) => JSON.stringify(s)).join(',\n')}\n]\n`;
   if (env.UPDATE_RUST_FIXTURES) writeFileSync(file, content);
+
+  // The editor adds the empty last line (StarterKit's trailingNode) in its first transaction, and
+  // `getMarkdown()` writes it as a blank line: the native editor does the same (rows are the
+  // document's, `markdown_open` adds it), so a first edit writes the same as the web's does.
+  it('writes the empty line below a list, quote, code or heading after the first edit only', () => {
+    const out = (md: string) => scenario(md, [typed('x')]).out;
+    expect(out('- ‸a')).toBe('- x‸a\n\n');
+    expect(out('> ‸q')).toBe('> x‸q\n\n');
+    expect(out('```\n‸c\n```')).toBe('```\nx‸c\n```\n\n');
+    expect(out('‸p')).toBe('x‸p');
+    expect(out('- a\n\n‸p')).toBe('- a\n\nx‸p');
+  });
 
   it('is what Tiptap does', () => {
     expect(existsSync(file), 'UPDATE_RUST_FIXTURES=1 pnpm vitest run markdown-rust-edits').toBe(
