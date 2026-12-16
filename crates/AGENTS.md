@@ -26,7 +26,10 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   storage and sync as requests with ids, JSON plus one byte buffer at the boundary
   (`ensydo-types` `parts`). `ensydo-core-wasm/` and `ensydo-core-uniffi/` are its web and native
   bindings. `dev/core-wasm.sh` and `dev/core-kotlin.sh` run their shell tests, `dev/core-bench.mjs`
-  times them.
+  times them. `src/markdown/` (feature `markdown`, the native binding's) is the native notes
+  editor's document: a note's Markdown read (pulldown-cmark) and written (a port of
+  `@tiptap/markdown`'s serializer) as the web's editor does, byte for byte
+  ([decision](../docs/decisions/2026-12-16-the-native-notes-editor-writes-tiptap-s-markdown-from-rust.md)).
 - `dev/cli-kernel.sh`: ensydo-wasm for the CLI (apps/cli): the shim's crate with web glue and no
   name section, into `target/cli-kernel/`, which the CLI's build embeds (the CLI runs on it, see
   [the shim](#the-wasm-shim)) and its tests load (rust.yml's `cli-kernel` job; the release's `cli`
@@ -255,6 +258,12 @@ The fixtures are written by TS, never by hand:
   keeps the new task's list, order and fields through `itemPayload`; `tests/add.rs` must write the
   same record, key order included. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/markdown/corpus.json`: `apps/web/src/lib/markdown-rust-corpus.test.ts`
+  reads each sample note with the web editor's schema (Tiptap's `MarkdownManager`) and keeps the
+  document (`doc`) and the Markdown it writes back (`out`), one note a line (Prettier skips it);
+  `tests/markdown_corpus.rs` must read and write the same. After changing the schema, upgrading
+  Tiptap or adding samples: `UPDATE_RUST_FIXTURES=1 pnpm vitest run markdown-rust-corpus` in
+  `apps/web`.
 - `ensydo-core/fixtures/people.fixture.json`: `apps/web/src/lib/rust-people-fixtures.test.ts` keeps
   `displayName`, `initials` (people.ts) and `autoPersonColor` (colors.ts) of addresses and names;
   the members screen's (`tests/screens_members.rs`) must give the same. After changing either:

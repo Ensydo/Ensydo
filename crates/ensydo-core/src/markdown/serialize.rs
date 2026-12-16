@@ -1,0 +1,1334 @@
+//! The document written as Markdown as Tiptap writes it (`@tiptap/markdown`
+//! `MarkdownManager.serialize` with the extensions' `renderMarkdown`), function by function: each
+//! Rust function names the TypeScript one it ports. Strings are measured and cut the way
+//! JavaScript does where it shows (whitespace is JavaScript's `\s`, a table column's width is in
+//! UTF-16 code units).
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+
+use super::{Mark, Node};
+
+/// The text a paragraph without content is written as, after another empty one
+/// (`EMPTY_PARAGRAPH_MARKDOWN` in `@tiptap/extension-paragraph`; a list item's `EMPTY_ITEM_TEXT`).
+const NBSP_ENTITY: &str = "&nbsp;";
+/// One level of indentation (`MarkdownManager.indentString`: two spaces).
+const INDENT: &str = "  ";
+
+/// `MarkdownManager.serialize`: the Markdown the web's editor writes for this document.
+/// Fixtures: `fixtures/markdown/corpus.json` (`out`).
+#[must_use]
+pub fn serialize(doc: &Node) -> String {
+    let result = render_node_to_markdown(doc, Some(doc), 0, 0);
+    if is_empty_output(&result) {
+        String::new()
+    } else {
+        result
+    }
+}
+
+/// `MarkdownManager.isEmptyOutput`: nothing but spaces and the `&nbsp;` of empty paragraphs.
+fn is_empty_output(markdown: &str) -> bool {
+    if js_trim(markdown).is_empty() {
+        return true;
+    }
+    let cleaned = markdown.replace(NBSP_ENTITY, "").replace('\u{a0}', "");
+    js_trim(&cleaned).is_empty()
+}
+
+// JavaScript's strings and values
+
+/// JavaScript's `\s` (and what `String.prototype.trim` cuts).
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// `String.prototype.trim`.
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
+/// The text cut at its trailing whitespace run: what `text.match(/(\s+)$/)` finds, as
+/// (text without it, the run).
+fn split_trailing_whitespace(text: &str) -> (&str, &str) {
+    let kept = text.trim_end_matches(is_js_space).len();
+    text.split_at_checked(kept).unwrap_or((text, ""))
+}
+
+/// The text cut at its leading whitespace run (`text.match(/^(\s+)/)`), as (the run, the rest).
+fn split_leading_whitespace(text: &str) -> (&str, &str) {
+    let rest = text.trim_start_matches(is_js_space).len();
+    let cut = text.len().saturating_sub(rest);
+    text.split_at_checked(cut).unwrap_or(("", text))
+}
+
+/// A value as JavaScript's template strings write it.
+fn js_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Null => "null".to_owned(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(items) => items.iter().map(js_string).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
+    }
+}
+
+/// JavaScript's truthiness of an attribute.
+fn js_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// `Object.is` on two attribute values (objects and arrays are never the same one).
+fn js_same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(_) | Value::Object(_), _) | (_, Value::Array(_) | Value::Object(_)) => false,
+        _ => a == b,
+    }
+}
+
+/// `attrsEqual` (`@tiptap/core`): the same keys with the same values.
+fn attrs_equal(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .all(|(key, value)| b.get(key).is_some_and(|other| js_same_value(value, other)))
+}
+
+/// The UTF-16 length JavaScript's `.length` gives.
+fn js_length(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+// Ordered maps and sets of marks (JavaScript's `Map` keeps insertion order)
+
+/// A JavaScript `Map` keyed by mark type: insertion order, a replaced key keeps its place.
+struct OrderedMap<'a, V> {
+    entries: Vec<(&'a str, V)>,
+}
+
+impl<'a, V> OrderedMap<'a, V> {
+    fn new() -> Self {
+        Self { entries: vec![] }
+    }
+
+    fn get(&self, key: &str) -> Option<&V> {
+        self.entries.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
+    fn set(&mut self, key: &'a str, value: V) {
+        match self.entries.iter_mut().find(|(k, _)| *k == key) {
+            Some(entry) => entry.1 = value,
+            None => self.entries.push((key, value)),
+        }
+    }
+
+    fn delete(&mut self, key: &str) {
+        self.entries.retain(|(k, _)| *k != key);
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn keys(&self) -> Vec<&'a str> {
+        self.entries.iter().map(|(k, _)| *k).collect()
+    }
+}
+
+/// A node's marks as the `Map` the serializer keeps (`new Map(marks.map(m => [m.type, m]))`).
+fn marks_map(node: &Node) -> OrderedMap<'_, &Mark> {
+    let mut map = OrderedMap::new();
+    for mark in &node.marks {
+        map.set(mark.kind.as_str(), mark);
+    }
+    map
+}
+
+/// How a mark was opened (`markOpeningModes`): as Markdown, or as the HTML tag it reopens with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Markdown,
+    Html,
+}
+
+// Rendering nodes
+
+/// The nodes whose children are one level deeper (`markdownOptions.indentsContent`).
+fn is_indenting(kind: &str) -> bool {
+    matches!(kind, "bulletList" | "orderedList" | "taskList")
+}
+
+/// The level a node's children are rendered at (`renderChildren`, `renderChild`).
+fn child_level(node: &Node, level: usize) -> usize {
+    if is_indenting(&node.kind) {
+        level + 1
+    } else {
+        level
+    }
+}
+
+/// `renderChildren` of the renderers' helpers: the nodes rendered as the children of `node`.
+fn render_children(node: &Node, nodes: &[Node], separator: &str, level: usize) -> String {
+    render_nodes(nodes, Some(node), separator, child_level(node, level))
+}
+
+/// `renderChild` of the renderers' helpers: one child rendered on its own.
+fn render_child(node: &Node, child: &Node, index: usize, level: usize) -> String {
+    render_node_to_markdown(child, Some(node), index, child_level(node, level))
+}
+
+/// `MarkdownManager.encodeTextForMarkdown`: a text with its HTML characters and Markdown signs
+/// escaped, unless it is code.
+fn encode_text_for_markdown(text: &str, node: &Node, parent: Option<&Node>) -> String {
+    let is_code = |kind: &str| matches!(kind, "code" | "codeBlock");
+    let inside_code =
+        parent.is_some_and(|p| is_code(&p.kind)) || node.marks.iter().any(|m| is_code(&m.kind));
+    if inside_code {
+        return text.to_owned();
+    }
+    escape_markdown_syntax(&encode_html_entities(text))
+}
+
+/// `encodeHtmlEntities` (`@tiptap/core`): `&`, `<` and `>`.
+fn encode_html_entities(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// `MarkdownManager.escapeMarkdownSyntax`: a backslash before every `\ ` * _ [ ] ~`.
+fn escape_markdown_syntax(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '\\' | '`' | '*' | '_' | '[' | ']' | '~') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `MarkdownManager.renderNodeToMarkdown`: one node, by its type's `renderMarkdown`.
+fn render_node_to_markdown(
+    node: &Node,
+    parent: Option<&Node>,
+    index: usize,
+    level: usize,
+) -> String {
+    if node.kind == "text" {
+        return encode_text_for_markdown(node.text.as_deref().unwrap_or(""), node, parent);
+    }
+    match node.kind.as_str() {
+        "doc" => render_doc(node, level),
+        "paragraph" => render_paragraph(node, parent, index, level),
+        "heading" => render_heading(node, level),
+        "blockquote" => render_blockquote(node, level),
+        "bulletList" | "orderedList" | "taskList" => render_list(node, level),
+        "listItem" => render_list_item(node, parent, index, level),
+        "taskItem" => render_task_item(node, level),
+        "codeBlock" => render_code_block(node, level),
+        "horizontalRule" => "---".to_owned(),
+        "hardBreak" => "  \n".to_owned(),
+        "image" => render_image(node),
+        "table" => js_trim(&render_table(node, index, level)).to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// `MarkdownManager.renderNodes` for an array: the nodes, one after the other.
+fn render_nodes(nodes: &[Node], parent: Option<&Node>, separator: &str, level: usize) -> String {
+    render_nodes_with_mark_boundaries(nodes, parent, separator, level)
+}
+
+/// `Document.renderMarkdown`: the blocks, an empty line between.
+fn render_doc(node: &Node, level: usize) -> String {
+    render_children(node, &node.content, "\n\n", level)
+}
+
+/// `Paragraph.renderMarkdown`: its inline content; an empty one after an empty one is `&nbsp;`.
+fn render_paragraph(node: &Node, parent: Option<&Node>, index: usize, level: usize) -> String {
+    if node.content.is_empty() {
+        let previous = parent.and_then(|p| index.checked_sub(1).and_then(|i| p.content.get(i)));
+        let after_empty_paragraph =
+            previous.is_some_and(|p| p.kind == "paragraph" && p.content.is_empty());
+        return if after_empty_paragraph {
+            NBSP_ENTITY.to_owned()
+        } else {
+            String::new()
+        };
+    }
+    render_children(node, &node.content, "", level)
+}
+
+/// `Heading.renderMarkdown`: `#`s by its level, a space, its inline content.
+fn render_heading(node: &Node, level: usize) -> String {
+    if node.content.is_empty() {
+        return String::new();
+    }
+    let depth = match node.attrs.get("level") {
+        Some(value) if js_truthy(Some(value)) => parse_int(&js_string(value)),
+        _ => 1,
+    };
+    let hashes = "#".repeat(usize::try_from(depth).unwrap_or(0));
+    format!(
+        "{hashes} {}",
+        render_children(node, &node.content, "", level)
+    )
+}
+
+/// `parseInt(text, 10)`, 0 where JavaScript has `NaN` (which `repeat` takes as 0).
+fn parse_int(text: &str) -> i64 {
+    let text = text.trim_start_matches(is_js_space);
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    let number: i64 = digits
+        .split_at_checked(end)
+        .and_then(|(d, _)| d.parse().ok())
+        .unwrap_or(0);
+    if negative { -number } else { number }
+}
+
+/// `Blockquote.renderMarkdown`: every line after a `>`, the children apart by a `>` line.
+fn render_blockquote(node: &Node, level: usize) -> String {
+    let prefix = ">";
+    let parts: Vec<String> = node
+        .content
+        .iter()
+        .enumerate()
+        .map(|(index, child)| {
+            render_child(node, child, index, level)
+                .split('\n')
+                .map(|line| {
+                    if js_trim(line).is_empty() {
+                        prefix.to_owned()
+                    } else {
+                        format!("{prefix} {line}")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect();
+    parts.join(&format!("\n{prefix}\n"))
+}
+
+/// `BulletList`, `OrderedList` and `TaskList` `renderMarkdown`: the items, a line each.
+fn render_list(node: &Node, level: usize) -> String {
+    render_children(node, &node.content, "\n", level)
+}
+
+/// `ListItem.renderMarkdown`: its marker (by the list it is in), its text, what is nested under it.
+fn render_list_item(node: &Node, parent: Option<&Node>, index: usize, level: usize) -> String {
+    let prefix = list_item_prefix(parent, index);
+    let in_ordered_list = parent.is_some_and(|p| p.kind == "orderedList");
+    let output = render_nested_markdown_content(
+        node,
+        &prefix,
+        level,
+        NestedOptions {
+            align_nested_to_prefix: in_ordered_list,
+            indent_main_content: false,
+        },
+    );
+    let leading_paragraph_empty = node
+        .content
+        .first()
+        .is_some_and(|first| first.kind == "paragraph" && first.content.is_empty());
+    // (`isNested`: the item's level is deeper than the first list's.)
+    if !leading_paragraph_empty || level <= 1 {
+        return output;
+    }
+    // A bare nested marker is read as a heading underline.
+    let rest = output.strip_prefix(prefix.as_str()).unwrap_or("");
+    format!("{prefix}{NBSP_ENTITY}{rest}")
+}
+
+/// `ListItem.renderMarkdown`'s `getPrefix`: `- `, or the number, letter or numeral by the ordered list's
+/// `start` and `type`.
+fn list_item_prefix(parent: Option<&Node>, index: usize) -> String {
+    let Some(list) = parent.filter(|p| p.kind == "orderedList") else {
+        return "- ".to_owned();
+    };
+    let start = list
+        .attrs
+        .get("start")
+        .filter(|v| js_truthy(Some(v)))
+        .and_then(|v| v.as_i64().or_else(|| js_string(v).parse().ok()))
+        .unwrap_or(1);
+    let position = i64::try_from(index).unwrap_or(0);
+    let list_type = list.attr("type").and_then(Value::as_str);
+    get_list_marker(list_type, start.saturating_sub(1).saturating_add(position))
+}
+
+/// `getListMarker` (`@tiptap/extension-list`, `ordered-list/roman.ts`) with the `. ` separator.
+fn get_list_marker(list_type: Option<&str>, index: i64) -> String {
+    let position = index.saturating_add(1);
+    match list_type {
+        // (A numeral that long is only in a document made by hand: as a number, not megabytes of
+        // `m`.)
+        Some("i" | "I") if position > ROMAN_MAX => format!("{position}. "),
+        Some("a") => format!("{}. ", to_roman_alpha(position)),
+        Some("A") => format!("{}. ", to_roman_alpha(position).to_uppercase()),
+        Some("i") => format!("{}. ", to_roman(position)),
+        Some("I") => format!("{}. ", to_roman(position).to_uppercase()),
+        _ => format!("{position}. "),
+    }
+}
+
+/// The largest number written as a roman numeral (`get_list_marker`).
+const ROMAN_MAX: i64 = 10_000;
+
+/// `toRoman`: lower case roman numerals.
+fn to_roman(num: i64) -> String {
+    const NUMERALS: [(i64, &str); 13] = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let mut remaining = num;
+    let mut out = String::new();
+    for (value, numeral) in NUMERALS {
+        while remaining >= value {
+            out.push_str(numeral);
+            remaining -= value;
+        }
+    }
+    out
+}
+
+/// `toRomanAlpha`: `a` to `z`, then `aa`, `ab`, … (an index past `z` is JavaScript's `undefined`).
+fn to_roman_alpha(num: i64) -> String {
+    const ALPHA: &str = "abcdefghijklmnopqrstuvwxyz";
+    let letter = |index: i64| -> String {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| ALPHA.chars().nth(i))
+            .map_or_else(|| "undefined".to_owned(), String::from)
+    };
+    if num <= 26 {
+        return letter(num.saturating_sub(1));
+    }
+    let first = (num - 1).div_euclid(26) - 1;
+    let second = (num - 1) % 26;
+    if first < 0 {
+        return letter(second);
+    }
+    format!("{}{}", letter(first), letter(second))
+}
+
+/// `TaskItem.renderMarkdown`: `- [x] ` or `- [ ] `, its text, what is nested under it.
+fn render_task_item(node: &Node, level: usize) -> String {
+    let checked = if js_truthy(node.attrs.get("checked")) {
+        'x'
+    } else {
+        ' '
+    };
+    render_nested_markdown_content(
+        node,
+        &format!("- [{checked}] "),
+        level,
+        NestedOptions {
+            align_nested_to_prefix: false,
+            indent_main_content: true,
+        },
+    )
+}
+
+/// What `renderNestedMarkdownContent` is asked for besides the prefix.
+#[derive(Clone, Copy)]
+struct NestedOptions {
+    /// `alignNestedToPrefix`
+    align_nested_to_prefix: bool,
+    /// `indentMainContent`
+    indent_main_content: bool,
+}
+
+/// `columnWidth` (`@tiptap/core`): the width of an indentation in columns, a tab to the next
+/// tab stop.
+fn column_width(text: &str) -> usize {
+    text.chars().fold(0, |width, c| {
+        if c == '\t' {
+            width + 4 - (width % 4)
+        } else {
+            width + 1
+        }
+    })
+}
+
+/// `renderNestedMarkdownContent` (`@tiptap/core`): the prefix and the first child on the first
+/// line, the other children indented under it.
+fn render_nested_markdown_content(
+    node: &Node,
+    prefix: &str,
+    level: usize,
+    options: NestedOptions,
+) -> String {
+    let Some((content, children)) = node.content.split_first() else {
+        return String::new();
+    };
+    let main = render_children(node, std::slice::from_ref(content), "", level);
+    let main = if options.indent_main_content {
+        main.split('\n')
+            .enumerate()
+            .map(|(i, line)| {
+                if i == 0 {
+                    line.to_owned()
+                } else {
+                    format!("{INDENT}{line}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        main
+    };
+    let mut output = format!("{prefix}{main}");
+    let indentation =
+        if options.align_nested_to_prefix && column_width(INDENT) < column_width(prefix) {
+            " ".repeat(column_width(prefix))
+        } else {
+            INDENT.to_owned()
+        };
+    for (index, child) in children.iter().enumerate() {
+        let child_content = render_child(node, child, index + 1, level);
+        let indented = child_content
+            .split('\n')
+            .map(|line| format!("{indentation}{line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        output.push_str(if child.kind == "paragraph" {
+            "\n\n"
+        } else {
+            "\n"
+        });
+        output.push_str(&indented);
+    }
+    output
+}
+
+/// `CodeBlock.renderMarkdown`: a fence with its language, the code, a fence.
+fn render_code_block(node: &Node, level: usize) -> String {
+    let language = match node.attrs.get("language") {
+        Some(value) if js_truthy(Some(value)) => js_string(value),
+        _ => String::new(),
+    };
+    if node.content.is_empty() {
+        return format!("```{language}\n\n```");
+    }
+    let code = render_children(node, &node.content, "", level);
+    format!("```{language}\n{code}\n```")
+}
+
+/// `PictureLink.renderMarkdown` (`markdown-schema.ts`): `![alt](src "title")`.
+fn render_image(node: &Node) -> String {
+    // (A destructuring default is for a missing attribute only: a `null` one is written as "null".)
+    let attr = |key: &str| node.attrs.get(key).map_or_else(String::new, js_string);
+    let (src, alt) = (attr("src"), attr("alt"));
+    match node.attrs.get("title") {
+        Some(title) if js_truthy(Some(title)) => {
+            format!("![{alt}]({src} \"{}\")", js_string(title))
+        }
+        _ => format!("![{alt}]({src})"),
+    }
+}
+
+// Tables
+
+/// `replace(/[ \t]*\r?\n[ \t]*/g, '<br>')`: a table cell's line breaks.
+fn line_breaks_to_br(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let at = |i: usize| chars.get(i).copied();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let mut j = i;
+        while matches!(at(j), Some(' ' | '\t')) {
+            j += 1;
+        }
+        if at(j) == Some('\r') {
+            j += 1;
+        }
+        if at(j) == Some('\n') {
+            j += 1;
+            while matches!(at(j), Some(' ' | '\t')) {
+                j += 1;
+            }
+            out.push_str("<br>");
+            i = j;
+        } else if let Some(c) = at(i) {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `collapseWhitespace` (`@tiptap/extension-table`): every run of whitespace a single space, trimmed.
+fn collapse_whitespace(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_space = false;
+    for c in text.chars() {
+        if c == '\u{1f}' || is_js_space(c) {
+            if !in_space {
+                out.push(' ');
+            }
+            in_space = true;
+        } else {
+            out.push(c);
+            in_space = false;
+        }
+    }
+    js_trim(&out).to_owned()
+}
+
+/// `escapePipesInCellText`: a `|` in a cell gets a backslash, unless it has one already.
+fn escape_pipes_in_cell_text(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            }
+            '|' => out.push_str("\\|"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// A table cell as `renderTableToMarkdown` reads it.
+struct TableCell {
+    text: String,
+    is_header: bool,
+    align: Option<&'static str>,
+}
+
+/// `renderTableToMarkdown` (`@tiptap/extension-table`): the table with its columns padded and its
+/// alignments in the delimiter row. `table_index` and `level` are the table's own.
+fn render_table(table: &Node, table_index: usize, level: usize) -> String {
+    if table.content.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<Vec<TableCell>> = table
+        .content
+        .iter()
+        .map(|row| {
+            row.content
+                .iter()
+                .map(|cell| table_cell(table, cell, table_index, level))
+                .collect()
+        })
+        .collect();
+    let column_count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if column_count == 0 {
+        return String::new();
+    }
+    let text_at = |row: &[TableCell], i: usize| -> String {
+        row.get(i).map(|c| c.text.clone()).unwrap_or_default()
+    };
+    let col_widths: Vec<usize> = (0..column_count)
+        .map(|i| {
+            rows.iter()
+                .map(|row| js_length(&text_at(row, i)))
+                .max()
+                .unwrap_or(0)
+                .max(3)
+        })
+        .collect();
+    let pad =
+        |s: &str, width: usize| format!("{s}{}", " ".repeat(width.saturating_sub(js_length(s))));
+    let line = |texts: Vec<String>| -> String {
+        let cells: Vec<String> = texts
+            .iter()
+            .zip(&col_widths)
+            .map(|(t, w)| pad(t, *w))
+            .collect();
+        format!("| {} |\n", cells.join(" | "))
+    };
+    let header_row = rows.first();
+    let has_header = header_row.is_some_and(|r| r.iter().any(|c| c.is_header));
+    let alignments: Vec<Option<&str>> = (0..column_count)
+        .map(|i| rows.iter().find_map(|r| r.get(i).and_then(|c| c.align)))
+        .collect();
+
+    let mut out = String::from("\n");
+    let header_texts = (0..column_count)
+        .map(|i| match header_row {
+            Some(r) if has_header => text_at(r, i),
+            _ => String::new(),
+        })
+        .collect();
+    out.push_str(&line(header_texts));
+    let delimiters: Vec<String> = col_widths
+        .iter()
+        .zip(&alignments)
+        .map(|(w, align)| {
+            let dashes = "-".repeat(*w);
+            match *align {
+                Some("left") => format!(":{dashes}"),
+                Some("right") => format!("{dashes}:"),
+                Some("center") => format!(":{dashes}:"),
+                _ => dashes,
+            }
+        })
+        .collect();
+    out.push_str(&format!("| {} |\n", delimiters.join(" | ")));
+    let body = rows.iter().skip(usize::from(has_header));
+    for row in body {
+        out.push_str(&line((0..column_count).map(|i| text_at(row, i)).collect()));
+    }
+    out
+}
+
+/// One cell of `renderTableToMarkdown`: its content on a single line, pipes escaped.
+fn table_cell(table: &Node, cell: &Node, table_index: usize, level: usize) -> TableCell {
+    // (The helpers' `renderChildren` is the table's: its blocks are children of the table node.)
+    let raw = if cell.content.len() > 1 {
+        cell.content
+            .iter()
+            .map(|child| {
+                if child.content.is_empty() {
+                    render_node_to_markdown(child, Some(table), table_index, level)
+                } else {
+                    render_nodes(&child.content, Some(table), "", level)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        render_nodes(&cell.content, Some(table), "", level)
+    };
+    let single_line = collapse_whitespace(&line_breaks_to_br(&raw));
+    let align = match cell.attrs.get("align").and_then(Value::as_str) {
+        Some("left") => Some("left"),
+        Some("right") => Some("right"),
+        Some("center") => Some("center"),
+        _ => None,
+    };
+    TableCell {
+        text: escape_pipes_in_cell_text(&single_line),
+        is_header: cell.kind == "tableHeader",
+        align,
+    }
+}
+
+// Marks
+
+/// `MarkdownManager.getHtmlReopenTags`: the tags a mark reopens with at a crossed boundary.
+fn html_reopen_tags(mark_type: &str) -> Option<(&'static str, &'static str)> {
+    match mark_type {
+        "bold" => Some(("<strong>", "</strong>")),
+        "italic" => Some(("<em>", "</em>")),
+        _ => None,
+    }
+}
+
+/// `shortestUnusedBacktickRun` (`@tiptap/extension-code`).
+fn shortest_unused_backtick_run(text: &str) -> usize {
+    let mut runs = vec![];
+    let mut current = 0;
+    for c in text.chars() {
+        if c == '`' {
+            current += 1;
+        } else if current > 0 {
+            runs.push(current);
+            current = 0;
+        }
+    }
+    if current > 0 {
+        runs.push(current);
+    }
+    (1..).find(|n| !runs.contains(n)).unwrap_or(1)
+}
+
+/// The Markdown a mark's `renderMarkdown` writes around its text, as (opening, closing).
+fn mark_delimiters(mark_type: &str, mark: &Mark, mark_text: &str) -> (String, String) {
+    match mark_type {
+        "bold" => ("**".to_owned(), "**".to_owned()),
+        "italic" => ("*".to_owned(), "*".to_owned()),
+        "strike" => ("~~".to_owned(), "~~".to_owned()),
+        "code" => {
+            let fence = "`".repeat(shortest_unused_backtick_run(mark_text));
+            let padding = if mark_text.starts_with('`') || mark_text.ends_with('`') {
+                " "
+            } else {
+                ""
+            };
+            (format!("{fence}{padding}"), format!("{padding}{fence}"))
+        }
+        "link" => {
+            let attr = |key: &str| mark.attrs.get(key).filter(|v| !v.is_null());
+            let href = attr("href").map(js_string).unwrap_or_default();
+            let closing = match attr("title").filter(|v| js_truthy(Some(v))) {
+                Some(title) => format!("]({href} \"{}\")", js_string(title)),
+                None => format!("]({href})"),
+            };
+            ("[".to_owned(), closing)
+        }
+        _ => (String::new(), String::new()),
+    }
+}
+
+/// `MarkdownManager.getMarkOpening`: what is written where a mark begins.
+fn get_mark_opening(mark_type: &str, mark: &Mark, mode: Mode, mark_text: Option<&str>) -> String {
+    if mode == Mode::Html {
+        return html_reopen_tags(mark_type).map_or_else(String::new, |(open, _)| open.to_owned());
+    }
+    mark_delimiters(mark_type, mark, mark_text.unwrap_or("")).0
+}
+
+/// `MarkdownManager.getMarkClosing`: what is written where a mark ends.
+fn get_mark_closing(mark_type: &str, mark: &Mark, mode: Mode, mark_text: Option<&str>) -> String {
+    if mode == Mode::Html {
+        return html_reopen_tags(mark_type).map_or_else(String::new, |(_, close)| close.to_owned());
+    }
+    mark_delimiters(mark_type, mark, mark_text.unwrap_or("")).1
+}
+
+/// `MarkdownManager.markSetsEqual`: the same mark types, with the same attributes.
+fn mark_sets_equal(a: &OrderedMap<'_, &Mark>, b: &OrderedMap<'_, &Mark>) -> bool {
+    a.entries.len() == b.entries.len()
+        && a.entries.iter().all(|(kind, mark)| {
+            b.get(kind)
+                .is_some_and(|other| attrs_equal(&mark.attrs, &other.attrs))
+        })
+}
+
+/// `collectMarkSpanTexts`: for each node, the whole text of the run of each mark it is in (a
+/// delimiter can depend on the run, not just the node).
+fn collect_mark_span_texts(nodes: &[Node]) -> Vec<BTreeMap<String, String>> {
+    struct Run {
+        mark_type: String,
+        indexes: Vec<usize>,
+        text: String,
+    }
+    let mut spans: Vec<BTreeMap<String, String>> = nodes.iter().map(|_| BTreeMap::new()).collect();
+    let mut open_runs: Vec<Run> = vec![];
+
+    fn flush(spans: &mut [BTreeMap<String, String>], run: &Run) {
+        for index in &run.indexes {
+            if let Some(span) = spans.get_mut(*index) {
+                span.insert(run.mark_type.clone(), run.text.clone());
+            }
+        }
+    }
+
+    for (index, node) in nodes.iter().enumerate() {
+        if node.kind != "text" {
+            for run in std::mem::take(&mut open_runs) {
+                flush(&mut spans, &run);
+            }
+            continue;
+        }
+        let mark_types: Vec<&str> = node.marks.iter().map(|m| m.kind.as_str()).collect();
+        let (keep, done): (Vec<Run>, Vec<Run>) = std::mem::take(&mut open_runs)
+            .into_iter()
+            .partition(|run| mark_types.contains(&run.mark_type.as_str()));
+        open_runs = keep;
+        for run in done {
+            flush(&mut spans, &run);
+        }
+        for mark_type in &mark_types {
+            let text = node.text.as_deref().unwrap_or("");
+            match open_runs.iter_mut().find(|r| r.mark_type == *mark_type) {
+                Some(run) => {
+                    // (A mark listed twice on one node adds its text twice, as JavaScript's set
+                    // of types is walked once but a run is only extended per type.)
+                    if run.indexes.last() != Some(&index) {
+                        run.indexes.push(index);
+                        run.text.push_str(text);
+                    }
+                }
+                None => open_runs.push(Run {
+                    mark_type: (*mark_type).to_owned(),
+                    indexes: vec![index],
+                    text: text.to_owned(),
+                }),
+            }
+        }
+    }
+    for run in open_runs {
+        flush(&mut spans, &run);
+    }
+    spans
+}
+
+/// The text of a mark's run at a node, if the node is in one (`markSpanTexts[i]?.get(type)`).
+fn span_text<'a>(
+    spans: &'a [BTreeMap<String, String>],
+    node_index: Option<usize>,
+    mark_type: &str,
+) -> Option<&'a str> {
+    spans
+        .get(node_index?)
+        .and_then(|span| span.get(mark_type))
+        .map(String::as_str)
+}
+
+/// `findMarksToClose` (`@tiptap/markdown` utils): the marks of this node the next one does not
+/// continue (same type and attributes).
+fn find_marks_to_close<'a>(
+    current: &OrderedMap<'a, &'a Mark>,
+    next: Option<&Node>,
+) -> Vec<&'a str> {
+    current
+        .entries
+        .iter()
+        .filter(|(kind, mark)| match next {
+            None => true,
+            Some(next) => !next
+                .marks
+                .iter()
+                .any(|m| m.kind == *kind && attrs_equal(&m.attrs, &mark.attrs)),
+        })
+        .map(|(kind, _)| *kind)
+        .collect()
+}
+
+/// `findMarksToOpen`: the marks of this node that are not open yet (or open with other attributes).
+fn find_marks_to_open<'a>(
+    active: &OrderedMap<'a, &'a Mark>,
+    current: &OrderedMap<'a, &'a Mark>,
+) -> Vec<(&'a str, &'a Mark)> {
+    current
+        .entries
+        .iter()
+        .filter(|(kind, mark)| {
+            active
+                .get(kind)
+                .is_none_or(|open| !attrs_equal(&open.attrs, &mark.attrs))
+        })
+        .map(|(kind, mark)| (*kind, *mark))
+        .collect()
+}
+
+/// `findMarksToCloseAtEnd`: the marks still open after this node that the next one does not
+/// continue, innermost first.
+fn find_marks_to_close_at_end<'a>(
+    active: &OrderedMap<'a, &'a Mark>,
+    current: &OrderedMap<'a, &'a Mark>,
+    next: Option<&Node>,
+) -> Vec<&'a str> {
+    let Some(next) = next else {
+        return active.keys().into_iter().rev().collect();
+    };
+    if next.marks.is_empty() {
+        return active.keys().into_iter().rev().collect();
+    }
+    let mut next_marks = OrderedMap::new();
+    for mark in &next.marks {
+        next_marks.set(mark.kind.as_str(), mark);
+    }
+    if mark_sets_equal(current, &next_marks) {
+        return vec![];
+    }
+    active
+        .entries
+        .iter()
+        .rev()
+        .filter(|(kind, open)| {
+            !next
+                .marks
+                .iter()
+                .any(|m| m.kind == *kind && attrs_equal(&m.attrs, &open.attrs))
+        })
+        .map(|(kind, _)| *kind)
+        .collect()
+}
+
+/// `closeMarksBeforeNode`: the closing of every open mark (innermost first), before a node that is
+/// not text; none is open after it.
+fn close_marks_before_node(
+    active: &mut OrderedMap<'_, &Mark>,
+    modes: &OrderedMap<'_, Mode>,
+    spans: &[BTreeMap<String, String>],
+    previous_index: Option<usize>,
+) -> String {
+    let mut before = String::new();
+    for (kind, mark) in active.entries.iter().rev() {
+        let close = get_mark_closing(
+            kind,
+            mark,
+            modes.get(kind).copied().unwrap_or(Mode::Markdown),
+            span_text(spans, previous_index, kind),
+        );
+        if !close.is_empty() {
+            before = close + &before;
+        }
+    }
+    active.clear();
+    before
+}
+
+/// `MarkdownManager.getMarksToOpenForSerialization`: the marks that open at this node, innermost
+/// first: those that end here inside those that go on, the ones registered first outermost.
+fn get_marks_to_open_for_serialization<'a>(
+    active: &OrderedMap<'a, &'a Mark>,
+    current: &OrderedMap<'a, &'a Mark>,
+    next: Option<&Node>,
+) -> Vec<(&'a str, &'a Mark)> {
+    let to_open = find_marks_to_open(active, current);
+    if to_open.len() <= 1 {
+        return to_open;
+    }
+    let continues = |kind: &str, mark: &Mark| {
+        next.is_some_and(|n| {
+            n.marks
+                .iter()
+                .any(|m| m.kind == kind && attrs_equal(&m.attrs, &mark.attrs))
+        })
+    };
+    let inner_first = |a: &(&str, &Mark), b: &(&str, &Mark)| -> Ordering {
+        mark_rank(b.0)
+            .cmp(&mark_rank(a.0))
+            .then_with(|| a.0.cmp(b.0))
+    };
+    let (mut continuing, mut ending): (Vec<_>, Vec<_>) = to_open
+        .into_iter()
+        .partition(|(kind, mark)| continues(kind, mark));
+    ending.sort_by(inner_first);
+    continuing.sort_by(inner_first);
+    ending.extend(continuing);
+    ending
+}
+
+/// `MarkdownManager.extensionRanks` for the schema's marks: the link (priority 1000) first, then
+/// StarterKit's order. Marks the schema doesn't have sort innermost.
+fn mark_rank(mark_type: &str) -> u64 {
+    match mark_type {
+        "link" => 0,
+        "bold" => 1,
+        "code" => 2,
+        "italic" => 3,
+        "strike" => 4,
+        _ => u64::MAX,
+    }
+}
+
+/// `MarkdownManager.renderNodesWithMarkBoundaries`: the nodes one after the other, each text
+/// with the delimiters of the marks that begin and end at it.
+fn render_nodes_with_mark_boundaries(
+    nodes: &[Node],
+    parent: Option<&Node>,
+    separator: &str,
+    level: usize,
+) -> String {
+    let mut result: Vec<String> = vec![];
+    let mut active: OrderedMap<'_, &Mark> = OrderedMap::new();
+    let mut reopen_with_html: Vec<&str> = vec![];
+    let mut modes: OrderedMap<'_, Mode> = OrderedMap::new();
+    let spans = collect_mark_span_texts(nodes);
+
+    for (i, node) in nodes.iter().enumerate() {
+        let next = nodes.get(i + 1);
+        if node.kind.is_empty() {
+            continue;
+        }
+        if node.kind == "text" {
+            let piece = render_text_with_marks(
+                node,
+                next,
+                parent,
+                i,
+                &spans,
+                &mut active,
+                &mut modes,
+                &mut reopen_with_html,
+            );
+            result.push(piece);
+        } else {
+            let piece =
+                render_node_between_marks(node, parent, i, level, &spans, &mut active, &mut modes);
+            result.push(piece);
+        }
+    }
+
+    if separator.is_empty() {
+        escape_exclamation_before_links(&mut result);
+    }
+    result.join(separator)
+}
+
+/// The end of `renderNodesWithMarkBoundaries`: a literal `!` directly before a link would be read
+/// as a picture, so it gets a backslash.
+fn escape_exclamation_before_links(result: &mut [String]) {
+    let mut previous: Option<usize> = None;
+    for i in 0..result.len() {
+        if result.get(i).is_none_or(String::is_empty) {
+            continue;
+        }
+        let starts_link = result.get(i).is_some_and(|p| p.starts_with('['));
+        if let Some(prev) = previous.filter(|_| starts_link)
+            && let Some(piece) = result.get_mut(prev)
+            && let Some(before) = piece.strip_suffix('!')
+        {
+            let backslashes = before.chars().rev().take_while(|c| *c == '\\').count();
+            if backslashes % 2 == 0 {
+                *piece = format!("{before}\\!");
+            }
+        }
+        previous = Some(i);
+    }
+}
+
+/// The non-text branch of `renderNodesWithMarkBoundaries`: the open marks are closed before the
+/// node, and the ones it carries itself are opened again after it (not after a hard break).
+fn render_node_between_marks<'a>(
+    node: &'a Node,
+    parent: Option<&Node>,
+    i: usize,
+    level: usize,
+    spans: &[BTreeMap<String, String>],
+    active: &mut OrderedMap<'a, &'a Mark>,
+    modes: &mut OrderedMap<'a, Mode>,
+) -> String {
+    let mut to_reopen: OrderedMap<'_, &Mark> = OrderedMap::new();
+    let mut reopen_modes: OrderedMap<'_, Mode> = OrderedMap::new();
+    for (kind, mark) in &active.entries {
+        if node.marks.iter().any(|m| m.kind == *kind) {
+            to_reopen.set(kind, mark);
+            reopen_modes.set(kind, modes.get(kind).copied().unwrap_or(Mode::Markdown));
+        }
+    }
+    let before = close_marks_before_node(active, modes, spans, i.checked_sub(1));
+    modes.clear();
+
+    let content = render_node_to_markdown(node, parent, i, level);
+
+    let mut after = String::new();
+    if node.kind != "hardBreak" {
+        // `reopenMarksAfterNode`
+        for (kind, mark) in &to_reopen.entries {
+            let mode = reopen_modes.get(kind).copied().unwrap_or(Mode::Markdown);
+            modes.set(kind, mode);
+            after.push_str(&get_mark_opening(
+                kind,
+                mark,
+                mode,
+                span_text(spans, Some(i + 1), kind),
+            ));
+            active.set(kind, mark);
+        }
+    }
+    format!("{before}{content}{after}")
+}
+
+/// The text branch of `renderNodesWithMarkBoundaries`: one text with its marks opened and closed
+/// around it, whitespace moved outside the delimiters.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the state of renderNodesWithMarkBoundaries, shared with the non-text branch"
+)]
+fn render_text_with_marks<'a>(
+    node: &'a Node,
+    next: Option<&Node>,
+    parent: Option<&Node>,
+    i: usize,
+    spans: &[BTreeMap<String, String>],
+    active: &mut OrderedMap<'a, &'a Mark>,
+    modes: &mut OrderedMap<'a, Mode>,
+    reopen_with_html: &mut Vec<&'a str>,
+) -> String {
+    let mut text = encode_text_for_markdown(node.text.as_deref().unwrap_or(""), node, parent);
+    let mut current = marks_map(node);
+
+    let mut to_open = get_marks_to_open_for_serialization(active, &current, next);
+    let mut to_close = find_marks_to_close(&current, next);
+
+    // Whitespace-only text has nothing to wrap; drop marks that open and close here.
+    let whitespace_only = !text.is_empty() && js_trim(&text).is_empty();
+    if whitespace_only && !current.is_empty() {
+        let transient: Vec<&str> = to_close
+            .iter()
+            .copied()
+            .filter(|t| !active.has(t))
+            .collect();
+        if !transient.is_empty() {
+            current
+                .entries
+                .retain(|(kind, _)| !transient.contains(kind));
+            to_open = get_marks_to_open_for_serialization(active, &current, next);
+            to_close = find_marks_to_close(&current, next);
+        }
+    }
+
+    // An open mark that ends here while another one opens: the old one closes after the new one.
+    let active_closing_here: Vec<&str> =
+        to_close.iter().copied().filter(|t| active.has(t)).collect();
+    let crossed = !active_closing_here.is_empty() && !to_open.is_empty();
+
+    let mut middle_trailing = String::new();
+    if !to_close.is_empty() && !crossed {
+        let (body, trailing) = split_trailing_whitespace(&text);
+        middle_trailing = trailing.to_owned();
+        text = body.to_owned();
+    }
+
+    if !crossed {
+        for kind in to_close.iter().rev() {
+            if !active.has(kind) {
+                continue;
+            }
+            if let Some(mark) = current.get(kind) {
+                let mode = modes.get(kind).copied().unwrap_or(Mode::Markdown);
+                text.push_str(&get_mark_closing(
+                    kind,
+                    mark,
+                    mode,
+                    span_text(spans, Some(i), kind),
+                ));
+            }
+            active.delete(kind);
+            modes.delete(kind);
+        }
+    }
+
+    let mut leading_whitespace = String::new();
+    if !to_open.is_empty() {
+        let (leading, rest) = split_leading_whitespace(&text);
+        leading_whitespace = leading.to_owned();
+        text = rest.to_owned();
+    }
+
+    for (kind, mark) in &to_open {
+        let mode = if reopen_with_html.contains(kind) {
+            Mode::Html
+        } else {
+            Mode::Markdown
+        };
+        let opening = get_mark_opening(kind, mark, mode, span_text(spans, Some(i), kind));
+        if !opening.is_empty() {
+            text = opening + &text;
+        }
+        modes.set(kind, mode);
+        reopen_with_html.retain(|t| t != kind);
+    }
+
+    if !crossed {
+        for (kind, mark) in to_open.iter().rev() {
+            active.set(kind, mark);
+        }
+    }
+
+    text = leading_whitespace + &text;
+
+    let to_close_at_end: Vec<&str> = if crossed {
+        let next_has = |kind: &str| next.is_some_and(|n| n.marks.iter().any(|m| m.kind == kind));
+        for (kind, _) in &to_open {
+            if next_has(kind) && html_reopen_tags(kind).is_some() {
+                reopen_with_html.push(kind);
+            }
+        }
+        // The mark opened last (innermost) closes first.
+        let active_keys = active.keys();
+        let position = |kind: &str| active_keys.iter().position(|k| *k == kind);
+        let mut closing_lifo = active_closing_here;
+        closing_lifo.sort_by_key(|a| std::cmp::Reverse(position(a)));
+        to_open
+            .iter()
+            .map(|(kind, _)| *kind)
+            .chain(closing_lifo)
+            .collect()
+    } else {
+        find_marks_to_close_at_end(active, &current, next)
+    };
+
+    let mut trailing_whitespace = String::new();
+    if !to_close_at_end.is_empty() {
+        let (body, trailing) = split_trailing_whitespace(&text);
+        trailing_whitespace = trailing.to_owned();
+        text = body.to_owned();
+    }
+
+    for kind in &to_close_at_end {
+        let mark = active.get(kind).or_else(|| current.get(kind)).copied();
+        if let Some(mark) = mark {
+            let mode = modes.get(kind).copied().unwrap_or(Mode::Markdown);
+            text.push_str(&get_mark_closing(
+                kind,
+                mark,
+                mode,
+                span_text(spans, Some(i), kind),
+            ));
+        }
+        active.delete(kind);
+        modes.delete(kind);
+    }
+
+    text.push_str(&trailing_whitespace);
+    text.push_str(&middle_trailing);
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A list numbered from the ends of the range, or as a huge numeral, is written without
+    /// overflowing or growing (only a document made by hand has one).
+    #[test]
+    fn numbers_lists_from_any_start() {
+        for (start, kind) in [
+            (i64::MAX, "1"),
+            (i64::MIN, "1"),
+            (i64::MAX, "i"),
+            (i64::MIN, "a"),
+        ] {
+            let item = Node::new("listItem").with_content(vec![
+                Node::new("paragraph").with_content(vec![Node::text("x", vec![])]),
+            ]);
+            let list = Node::new("orderedList")
+                .with_attr("start", json!(start))
+                .with_attr("type", json!(kind))
+                .with_content(vec![item.clone(), item]);
+            let out = serialize(&Node::new("doc").with_content(vec![list]));
+            assert!(out.len() < 200, "{out}");
+        }
+    }
+}

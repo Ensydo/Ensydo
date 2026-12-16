@@ -4,6 +4,7 @@
 //! the boundary encoding of `crates/docs/core-pattern.md`), the same face as `ensydo-core-wasm`.
 //! [`SqliteStore`] is the native storage shell (`ensydo-store-sqlite`): it carries out the core's
 //! storage requests on SQLite, so a native shell's driver loop hands them over as they came.
+//! [`markdown_parse`] and [`markdown_serialize`] are the native notes editor's Markdown.
 //! Driven by a Kotlin JVM test in `kotlin/`.
 
 use std::collections::BTreeMap;
@@ -14,7 +15,9 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
 use zeroize::Zeroizing;
 
+mod markdown;
 mod storage_key;
+pub use markdown::{MarkdownError, markdown_parse, markdown_serialize};
 pub use storage_key::{KeyError, new_storage_key};
 
 uniffi::setup_scaffolding!();

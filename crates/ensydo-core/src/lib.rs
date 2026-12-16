@@ -12,6 +12,8 @@ mod core;
 pub mod exec;
 pub mod feature;
 pub mod features;
+#[cfg(feature = "markdown")]
+pub mod markdown;
 #[cfg(feature = "screens")]
 pub mod screens;
 pub mod trace;
