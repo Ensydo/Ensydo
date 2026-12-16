@@ -1,6 +1,7 @@
 //! A task as a row shows it (`apps/web` `TaskRow.svelte`): the facts, not the words. Dates come
 //! as the date, the time and how many days from today, so the shell words them ("Tomorrow",
-//! "3 days left") and colours them in the user's language and look.
+//! "3 days left") in the user's language; which one the row shows, its tone and its icons are
+//! [`RowDate`].
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -8,10 +9,13 @@ use std::sync::Arc;
 
 use ensydo_kernel::dates::days_from_civil;
 use ensydo_kernel::js::truthy;
+use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{Obj, missed_deadline, unread_comments};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use super::members::auto_tag_color;
 
 /// A date of a task (`start` or `deadline`: `{ date, time }`), with its distance from today.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +27,89 @@ pub struct DateFact {
     pub time: Option<String>,
     /// Days from today: negative in the past, 0 today, 1 tomorrow.
     pub days: i64,
+    /// How its day is said (`dates.ts` `dayLabel`).
+    pub word: DayWord,
+}
+
+/// How a date's day is said (`dates.ts` `dayLabel`): the shell has the words and the locale's
+/// formats, the core picks which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DayWord {
+    /// "Today".
+    Today,
+    /// "Tomorrow".
+    Tomorrow,
+    /// "Yesterday".
+    Yesterday,
+    /// Its weekday ("Monday"): in the next six days.
+    Weekday,
+    /// Day and month ("26 Dec"): this year.
+    Date,
+    /// Day, month and year ("3 Jan 2027"): another year.
+    DateWithYear,
+}
+
+impl DayWord {
+    /// The word for `date`, `days` from `today` (both `YYYY-MM-DD`).
+    fn of(today: &str, date: &str, days: i64) -> Self {
+        match days {
+            0 => Self::Today,
+            1 => Self::Tomorrow,
+            -1 => Self::Yesterday,
+            2..=6 => Self::Weekday,
+            _ if date.get(..4) != today.get(..4) => Self::DateWithYear,
+            _ => Self::Date,
+        }
+    }
+}
+
+/// How a row's date stands out (`TaskRow.svelte`): a start on an earlier day or a deadline today
+/// or before, open, is `late` (red); a start today, open, is `today` (blue); else `plain`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tone {
+    /// Grey.
+    Plain,
+    /// Started today.
+    Today,
+    /// Started earlier, or the deadline is today or past.
+    Late,
+}
+
+/// What a row says of the shown date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Said {
+    /// The day (and the time): `dueLabel`; a deadline counts down in its last week (`deadlineLabel`).
+    Date,
+    /// Only the time: a start on the day the page is about.
+    Time,
+    /// Nothing but its icons: a start on that day with no time, that repeats or reminds.
+    Nothing,
+}
+
+/// The one date a row shows (`TaskRow.svelte` `meta`): the deadline once it's 3 days away or
+/// closer, else the start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDate {
+    /// It's the deadline (an hourglass before it), else the start.
+    pub deadline: bool,
+    /// The date.
+    pub date: DateFact,
+    /// What's said of it.
+    pub said: Said,
+    /// Its colour.
+    pub tone: Tone,
+    /// The start's icon: the repeat's (it repeats), else a calendar (when the day is said).
+    pub repeat: bool,
+    /// A calendar before it.
+    pub calendar: bool,
+    /// A bell: reminders (a deadline's only when the start isn't shown).
+    pub bell: bool,
+    /// A deadline in its last week counts down: the days left ("3 days left", `deadlineLabel`).
+    pub left: Option<i64>,
 }
 
 /// Done out of total, of subtasks and checklist lines (`actions.svelte.ts` `subtaskInfo`).
@@ -91,6 +178,11 @@ pub struct TaskRow {
     pub unread: u32,
     /// Attachments.
     pub attachments: u32,
+    /// The date the row shows, `None` for none.
+    pub when: Option<RowDate>,
+    /// The first tag's colour as stored (`autoTagColor` of it until tags' own colours reach the
+    /// core), `None` without tags.
+    pub tag_color: Option<String>,
 }
 
 /// Days from `today` to `date` (both `YYYY-MM-DD`); `None` when either isn't a date.
@@ -113,6 +205,7 @@ fn day_number(date: &str) -> Option<i64> {
 fn date_fact(t: &Obj, key: &str, today: &str) -> Option<DateFact> {
     let due = t.get(key)?.as_object()?;
     let date = due.get("date")?.as_str()?;
+    let days = days_between(today, date)?;
     Some(DateFact {
         date: date.to_owned(),
         time: due
@@ -120,7 +213,8 @@ fn date_fact(t: &Obj, key: &str, today: &str) -> Option<DateFact> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
-        days: days_between(today, date)?,
+        days,
+        word: DayWord::of(today, date, days),
     })
 }
 
@@ -168,13 +262,92 @@ fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
     (total > 0).then_some(Progress { done, total })
 }
 
+/// The date a row shows (`TaskRow.svelte` `meta`): `on` is the day the page or group is about
+/// (Today's, an Upcoming day's), where a start isn't said again.
+fn row_date(
+    t: &Obj,
+    start: Option<&DateFact>,
+    deadline: Option<&DateFact>,
+    done: bool,
+    on: Option<&str>,
+) -> Option<RowDate> {
+    let near = deadline.is_some_and(|d| d.days <= 3);
+    let show_start = start.is_some() && !(deadline.is_some() && near);
+    let repeats = truthy(t.get("repeat"));
+    let start_reminds = non_empty(t.get("reminders"));
+    let deadline_reminds = non_empty(t.get("deadlineReminders"));
+    if let (true, Some(s)) = (show_start, start) {
+        let same_day = on == Some(s.date.as_str());
+        if same_day && s.time.is_none() && !repeats && !start_reminds && !deadline_reminds {
+            return None;
+        }
+        let said = match (same_day, s.time.is_some()) {
+            (false, _) => Said::Date,
+            (true, true) => Said::Time,
+            (true, false) => Said::Nothing,
+        };
+        let tone = match (done, s.days) {
+            (false, d) if d < 0 => Tone::Late,
+            (false, 0) => Tone::Today,
+            _ => Tone::Plain,
+        };
+        return Some(RowDate {
+            deadline: false,
+            date: s.clone(),
+            said,
+            tone,
+            repeat: repeats,
+            calendar: !repeats && said != Said::Nothing,
+            bell: start_reminds || deadline_reminds,
+            left: None,
+        });
+    }
+    let d = deadline?;
+    Some(RowDate {
+        deadline: true,
+        date: d.clone(),
+        said: Said::Date,
+        tone: if !done && d.days <= 0 {
+            Tone::Late
+        } else {
+            Tone::Plain
+        },
+        repeat: false,
+        calendar: false,
+        bell: deadline_reminds,
+        left: (1..=7).contains(&d.days).then_some(d.days),
+    })
+}
+
 /// The row of task `t` (a task object of `view.tasks`) on `today`; `me` reads its unread comments.
 #[must_use]
 pub fn task_row(view: &ViewData, t: &Obj, today: &str, me: Option<&str>) -> TaskRow {
+    task_row_on(view, t, today, me, None)
+}
+
+/// [`task_row`] on a page or group about day `on` (Today's, an Upcoming day's): a start on it
+/// isn't said again (`TaskRow.svelte` `viewDate`).
+#[must_use]
+pub fn task_row_on(
+    view: &ViewData,
+    t: &Obj,
+    today: &str,
+    me: Option<&str>,
+    on: Option<&str>,
+) -> TaskRow {
     let id = text(t, "id").unwrap_or_default();
     let list_id = text(t, "listId").unwrap_or_default();
     let done = truthy(t.get("completedAt"));
     let start = date_fact(t, "start", today);
+    let deadline = date_fact(t, "deadline", today);
+    let when = row_date(t, start.as_ref(), deadline.as_ref(), done, on);
+    let tags: Vec<String> = t
+        .get("tags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
     let overdue =
         !done && (start.as_ref().is_some_and(|s| s.days < 0) || missed_deadline(t, today));
     TaskRow {
@@ -190,7 +363,7 @@ pub fn task_row(view: &ViewData, t: &Obj, today: &str, me: Option<&str>) -> Task
         priority: t.get("priority").and_then(Value::as_i64).unwrap_or(0),
         pinned: truthy(t.get("pinnedAt")),
         start,
-        deadline: date_fact(t, "deadline", today),
+        deadline,
         missed: missed_deadline(t, today),
         overdue,
         evening: truthy(t.get("evening")),
@@ -198,13 +371,11 @@ pub fn task_row(view: &ViewData, t: &Obj, today: &str, me: Option<&str>) -> Task
         repeats: truthy(t.get("repeat")),
         reminds: non_empty(t.get("reminders")) || non_empty(t.get("deadlineReminders")),
         progress: progress(view, t, &id),
-        tags: t
-            .get("tags")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect(),
+        tag_color: tags
+            .first()
+            .map(|tag| auto_tag_color(&tag_key(tag)).to_owned()),
+        tags,
+        when,
         assignee: text(t, "assignee"),
         section: text(t, "section"),
         parent: text(t, "parent"),
@@ -307,7 +478,118 @@ impl<'a> Rows<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::days_between;
+    use super::{DateFact, DayWord, RowDate, Said, Tone, days_between, row_date};
+    use ensydo_kernel::tasks::Obj;
+    use serde_json::json;
+
+    fn task(v: &serde_json::Value) -> Obj {
+        v.as_object().cloned().unwrap_or_default()
+    }
+
+    fn day(date: &str, time: Option<&str>, days: i64) -> DateFact {
+        DateFact {
+            date: date.into(),
+            time: time.map(str::to_owned),
+            days,
+            word: DayWord::of("2026-12-16", date, days),
+        }
+    }
+
+    #[test]
+    fn days_are_said_as_day_label_says() {
+        let t = "2026-12-16";
+        assert_eq!(DayWord::of(t, "2026-12-16", 0), DayWord::Today);
+        assert_eq!(DayWord::of(t, "2026-12-17", 1), DayWord::Tomorrow);
+        assert_eq!(DayWord::of(t, "2026-12-15", -1), DayWord::Yesterday);
+        assert_eq!(DayWord::of(t, "2026-12-22", 6), DayWord::Weekday);
+        assert_eq!(DayWord::of(t, "2026-12-23", 7), DayWord::Date);
+        assert_eq!(DayWord::of(t, "2026-12-10", -6), DayWord::Date);
+        assert_eq!(DayWord::of(t, "2027-01-03", 18), DayWord::DateWithYear);
+    }
+
+    #[test]
+    fn a_deadline_counts_down_in_its_last_week() {
+        let t = task(&json!({}));
+        let left = |d: i64| {
+            row_date(&t, None, Some(&day("2026-12-20", None, d)), false, None)
+                .unwrap()
+                .left
+        };
+        assert_eq!(left(0), None);
+        assert_eq!(left(1), Some(1));
+        assert_eq!(left(7), Some(7));
+        assert_eq!(left(8), None);
+    }
+
+    #[test]
+    fn a_tags_colour_is_the_webs_automatic_one_of_its_key() {
+        use super::{auto_tag_color, tag_key};
+        // apps/web/src/lib/colors.ts autoTagColor(tagKey(tag)) on the same tags.
+        assert_eq!(auto_tag_color(&tag_key("Travel")), "orange");
+        assert_eq!(auto_tag_color(&tag_key("family")), "purple");
+        assert_eq!(auto_tag_color(&tag_key("🏕️ camp")), "pink");
+        assert_eq!(
+            auto_tag_color(&tag_key("a-very-long-tag-name-that-overflows")),
+            "purple"
+        );
+    }
+
+    #[test]
+    fn the_deadline_shows_once_three_days_away_else_the_start() {
+        let t = task(&json!({}));
+        let start = day("2026-12-20", None, 4);
+        let far = day("2026-12-24", None, 8);
+        let near = day("2026-12-19", None, 3);
+        let shown =
+            |d: Option<&DateFact>| row_date(&t, Some(&start), d, false, None).map(|r| r.deadline);
+        assert_eq!(shown(Some(&far)), Some(false));
+        assert_eq!(shown(Some(&near)), Some(true));
+        let only = row_date(&t, None, Some(&far), false, None).unwrap();
+        assert_eq!((only.deadline, only.tone), (true, Tone::Plain));
+    }
+
+    #[test]
+    fn tones_late_today_and_done() {
+        let t = task(&json!({}));
+        let tone = |d: DateFact, done: bool| row_date(&t, Some(&d), None, done, None).unwrap().tone;
+        assert_eq!(tone(day("2026-12-15", None, -1), false), Tone::Late);
+        assert_eq!(tone(day("2026-12-16", None, 0), false), Tone::Today);
+        assert_eq!(tone(day("2026-12-17", None, 1), false), Tone::Plain);
+        assert_eq!(tone(day("2026-12-15", None, -1), true), Tone::Plain);
+        let due = |d: DateFact, done: bool| row_date(&t, None, Some(&d), done, None).unwrap().tone;
+        assert_eq!(due(day("2026-12-16", None, 0), false), Tone::Late);
+        assert_eq!(due(day("2026-12-16", None, 0), true), Tone::Plain);
+    }
+
+    #[test]
+    fn a_start_on_the_pages_day_says_only_its_time_or_icons() {
+        let plain = task(&json!({}));
+        let repeats = task(&json!({ "repeat": { "every": 1 } }));
+        let today = Some("2026-12-16");
+        let at_nine = day("2026-12-16", Some("09:00"), 0);
+        let all_day = day("2026-12-16", None, 0);
+        assert_eq!(row_date(&plain, Some(&all_day), None, false, today), None);
+        let r = row_date(&plain, Some(&at_nine), None, false, today).unwrap();
+        assert_eq!((r.said, r.calendar), (Said::Time, true));
+        let r = row_date(&repeats, Some(&all_day), None, false, today).unwrap();
+        assert_eq!((r.said, r.repeat, r.calendar), (Said::Nothing, true, false));
+    }
+
+    #[test]
+    fn bells_follow_their_own_reminders() {
+        let start_bell = task(&json!({ "reminders": [{ "at": "x" }] }));
+        let deadline_bell = task(&json!({ "deadlineReminders": [{ "at": "x" }] }));
+        let start = day("2026-12-20", None, 4);
+        let near = day("2026-12-18", None, 2);
+        // A start's reminder doesn't ring on the deadline shown in its place.
+        let r: RowDate = row_date(&start_bell, Some(&start), Some(&near), false, None).unwrap();
+        assert_eq!((r.deadline, r.bell), (true, false));
+        let r = row_date(&deadline_bell, Some(&start), Some(&near), false, None).unwrap();
+        assert_eq!((r.deadline, r.bell), (true, true));
+        // The start rings for both.
+        let r = row_date(&deadline_bell, Some(&start), None, false, None).unwrap();
+        assert!(r.bell);
+    }
 
     #[test]
     fn days_count_across_months_and_years() {

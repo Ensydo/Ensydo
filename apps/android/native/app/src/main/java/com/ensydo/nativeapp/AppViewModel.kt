@@ -44,10 +44,6 @@ import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import java.io.File
 
-/** A task as the open list shows it (the core's `ViewItem`). */
-@Immutable
-data class TaskRow(val id: String, val title: String, val done: Boolean, val listId: String? = null)
-
 enum class Phase { Starting, SignedOut, Ready }
 
 /**

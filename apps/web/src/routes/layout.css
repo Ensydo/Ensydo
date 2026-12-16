@@ -458,12 +458,16 @@ html[data-text='large'] {
 html[data-text='xlarge'] {
   font-size: 18px;
 }
-/* A row's details and description a step quieter than other secondary text, so titles lead. */
-.row-details {
-  --muted-foreground: oklch(0.55 0.008 286);
+/* A row's details and description a step quieter than other secondary text, so titles lead
+   (a token of its own, so the native app's rows read it too). */
+:root {
+  --row-details: oklch(0.55 0.008 286);
 }
-.dark .row-details {
-  --muted-foreground: oklch(0.7 0.01 286);
+.dark {
+  --row-details: oklch(0.7 0.01 286);
+}
+.row-details {
+  --muted-foreground: var(--row-details);
 }
 /* A row's details on a line of their own (lib/details-place.ts): the title, its description,
    then the details. Each as wide as its content, so the measuring sees their natural widths. */

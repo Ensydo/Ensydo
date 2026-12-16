@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 
 use super::Cx;
 use super::routines::{self, RoutineRow};
-use super::row::{TaskRow, list_name, task_row};
+use super::row::{TaskRow, list_name, task_row_on};
 
 /// Today's tasks of one list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,7 +286,7 @@ pub(super) fn build_from(
 
     let rows = |ts: &[&Obj]| -> Vec<TaskRow> {
         ts.iter()
-            .map(|t| task_row(view, t, today, cx.me.as_deref()))
+            .map(|t| task_row_on(view, t, today, cx.me.as_deref(), Some(today)))
             .collect()
     };
     // Grouped by list, in the lists' order (the sorted order already puts lists in it).

@@ -68,4 +68,8 @@
     <string name="link_text">Text</string>
     <string name="format_link_url">Link address</string>
     <string name="action_save">Save</string>
+    <plurals name="deadline_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
 </resources>
