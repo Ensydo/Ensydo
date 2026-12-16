@@ -56,14 +56,15 @@ export interface SettingsHost {
 }
 export type SettingsPageProps = { host: SettingsHost };
 
-export type SettingsGroupId = 'app' | 'data' | 'account' | 'admin' | 'more';
+export type SettingsGroupId = 'app' | 'data' | 'connections' | 'account' | 'admin' | 'help';
 /** The groups, in the order of the list */
 export const SETTINGS_GROUPS: { id: SettingsGroupId; label: () => string }[] = [
   { id: 'app', label: () => m.settings_group_app() },
+  { id: 'connections', label: () => m.settings_group_connections() },
   { id: 'data', label: () => m.settings_group_data() },
   { id: 'account', label: () => m.settings_group_account() },
   { id: 'admin', label: () => m.settings_group_admin() },
-  { id: 'more', label: () => m.settings_group_more() },
+  { id: 'help', label: () => m.settings_group_help() },
 ];
 
 export interface SettingsSectionDef {
@@ -100,30 +101,6 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     desc: () => m.profile_desc(),
   },
   {
-    id: 'general',
-    label: () => m.settings_general(),
-    icon: SlidersHorizontal,
-    group: 'app',
-    visible: () => true,
-    desc: () => m.settings_general_desc(),
-    // Following the system is the usual case and says nothing: only a chosen language shows.
-    value: () => {
-      const language = languageChoice();
-      return language === 'system'
-        ? ''
-        : (languages().find((l) => l.value === language)?.label ?? '');
-    },
-  },
-  {
-    // What only the desktop app does (xBNvsl1f): quick add from any app, the background.
-    id: 'desktop',
-    label: () => m.settings_desktop(),
-    icon: Monitor,
-    group: 'app',
-    visible: () => isDesktop,
-    desc: () => m.settings_desktop_desc(),
-  },
-  {
     id: 'appearance',
     label: () => m.settings_appearance(),
     icon: Palette,
@@ -151,6 +128,21 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
           : '',
   },
   {
+    id: 'general',
+    label: () => m.settings_general(),
+    icon: SlidersHorizontal,
+    group: 'app',
+    visible: () => true,
+    desc: () => m.settings_general_desc(),
+    // Following the system is the usual case and says nothing: only a chosen language shows.
+    value: () => {
+      const language = languageChoice();
+      return language === 'system'
+        ? ''
+        : (languages().find((l) => l.value === language)?.label ?? '');
+    },
+  },
+  {
     // Search by meaning (n232y15P), Ask's model and what it sent (cNWkU9Bm).
     id: 'ai',
     label: () => m.settings_ai(),
@@ -161,14 +153,33 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     desc: () => (askFlag.on() ? m.settings_ai_desc() : m.ai_meaning()),
   },
   {
+    // What only the desktop app does (xBNvsl1f): quick add from any app, the background.
+    id: 'desktop',
+    label: () => m.settings_desktop(),
+    icon: Monitor,
+    group: 'app',
+    visible: () => isDesktop,
+    desc: () => m.settings_desktop_desc(),
+  },
+  {
     // Local mode: calendars are fetched through the server (CORS): a page that leads into sync.
     id: 'calendars',
     label: () => m.settings_calendars(),
     icon: CalendarDays,
-    group: 'data',
+    group: 'connections',
     // Local mode too: it says why it needs an account and leads to Start syncing.
     visible: () => true,
     desc: () => m.calendars_desc(),
+  },
+  {
+    id: 'agents',
+    label: () => m.settings_agents(),
+    icon: Bot,
+    group: 'connections',
+    // Local mode too: it says why it needs an account and leads to Start syncing.
+    visible: () => true,
+    desc: () => m.settings_agents_desc(),
+    whileOpen: true,
   },
   {
     id: 'templates',
@@ -210,7 +221,9 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     // The account menu's Start syncing has the same.
     icon: RefreshCw,
     group: 'account',
-    visible: () => app.local,
+    // Not a row of the lists: the profile card on top has its button (a row that closed Settings
+    // read as a page). Its links (/settings/sync) still start it.
+    visible: () => false,
     desc: () => m.sync_start_desc(),
     // The sync flow (T0GEFYhj): its step 1 over the app, the one place that says what an account
     // gives, not a page of Settings.
@@ -249,16 +262,6 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     visible: () => true,
     desc: () => (app.local ? m.privacy_desc() : m.settings_privacy_security_desc()),
   },
-  {
-    id: 'agents',
-    label: () => m.settings_agents(),
-    icon: Bot,
-    group: 'account',
-    // Local mode too: it says why it needs an account and leads to Start syncing.
-    visible: () => true,
-    desc: () => m.settings_agents_desc(),
-    whileOpen: true,
-  },
   // Admins manage the instance: who may join, the accounts (docs/decisions.md).
   {
     id: 'invitations',
@@ -295,7 +298,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     id: 'yourfeedback',
     label: () => m.settings_feedback(),
     icon: MessageSquareText,
-    group: 'more',
+    group: 'help',
     visible: () => true,
     desc: () => m.feedback_page_desc(),
     dot: () => sendFeedback.unread > 0,
@@ -305,7 +308,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     id: 'help',
     label: () => m.help(),
     icon: CircleHelp,
-    group: 'more',
+    group: 'help',
     visible: () => true,
     desc: () => '',
   },
@@ -314,7 +317,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     id: 'support',
     label: () => m.support_row(),
     icon: HeartHandshake,
-    group: 'more',
+    group: 'help',
     visible: () => !!billing.donate && billing.sells && !app.local,
     // (The page's row says what it's for)
     desc: () => '',
@@ -324,7 +327,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     id: 'about',
     label: () => m.settings_about(),
     icon: Info,
-    group: 'more',
+    group: 'help',
     visible: () => true,
     desc: () => '',
   },
@@ -332,7 +335,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     id: 'dev',
     label: () => 'Developer',
     icon: FlaskConical,
-    group: 'more',
+    group: 'help',
     visible: () => prefs.devSettings.current,
     desc: () => 'Playgrounds for working on the app. They run on demo data and don’t touch yours.',
   },

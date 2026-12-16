@@ -183,7 +183,7 @@ test('an API key, an agent and an admin blocking someone ask first after a while
   // A new API key: asked before its name, then made.
   signedInLongAgo(email);
   await account(page, 'Settings');
-  await settingsTab(page, 'External access');
+  await settingsTab(page, 'API keys & agents');
   const keys = page.getByTestId('api-keys');
   await keys.getByRole('button', { name: 'New API key' }).click();
   await expect(ask).toBeVisible();

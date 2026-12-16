@@ -485,7 +485,7 @@ test('trash, another device, share target, settings', async ({ browser }) => {
   await account(a, 'Settings');
   // The lists' progress pies are off until switched on (synced like the counts; the quick
   // switcher below shows them).
-  await settingsTab(a, 'General');
+  await settingsTab(a, 'Appearance');
   await expect(a.getByLabel('Show list progress in the sidebar')).not.toBeChecked();
   await a.getByLabel('Show list progress in the sidebar').click();
   await settingsTab(a, 'Appearance');
@@ -514,7 +514,7 @@ test('phone: bottom navigation, drawer, settings sheet, quick switcher, new-task
   const detail = a.getByTestId('task-detail');
   // The quick switcher's progress pies are off until switched on.
   await account(a, 'Settings');
-  await settingsTab(a, 'General');
+  await settingsTab(a, 'Appearance');
   await a.getByLabel('Show list progress in the sidebar').click();
   await expect(a.getByLabel('Show list progress in the sidebar')).toBeChecked();
   await a.keyboard.press('Escape');
@@ -1344,7 +1344,7 @@ test('export: a list as JSON and CSV, everything from Settings', async ({ page }
   expect(csv.text.split('\r\n')[0]).toContain('Title');
 
   await openSettings(page);
-  await settingsTab(page, 'Your data');
+  await settingsTab(page, 'Backup & export');
   const download = page.waitForEvent('download');
   await page.getByTestId('export-all').click();
   const all = JSON.parse(

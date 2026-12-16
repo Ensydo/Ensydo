@@ -6,11 +6,12 @@
   import Code from '@lucide/svelte/icons/code';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Globe from '@lucide/svelte/icons/globe';
+  import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import Scale from '@lucide/svelte/icons/scale';
   import Star from '@lucide/svelte/icons/star';
   import { native } from '#lib/native/bridge.js';
   import { closeOnBack } from '#lib/back.svelte.js';
-  import { openSite, SITE, SITE_GUIDE, SOURCE } from '#lib/site-links.js';
+  import { openSite, SITE, SITE_DOWNLOADS, SITE_GUIDE, SOURCE } from '#lib/site-links.js';
   import OpenSource from '../OpenSource.svelte';
   import { SettingsGroup } from './index.js';
   import { appVersion } from './version.svelte.js';
@@ -101,6 +102,14 @@
     {#each links as l (l.id)}
       {@render row(l.icon, l.label(), l.desc, () => openSite(l.url), `about-${l.id}`)}
     {/each}
+    <!-- The apps are on the website's download page (moved here from General) -->
+    {@render row(
+      MonitorSmartphone,
+      m.settings_get_apps(),
+      m.settings_get_apps_desc(),
+      () => openSite(SITE_DOWNLOADS),
+      'settings-get-apps',
+    )}
     {#if playBuild}
       {@render row(
         Star,

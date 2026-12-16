@@ -21,6 +21,8 @@
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';
   import { themes } from './choices.js';
+  import { notesViewPref } from '#lib/nav.svelte.js';
+  import { SWIPE_ACTIONS, type SwipeAction } from '#lib/swipe.js';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -55,38 +57,53 @@
   let actionsOpen = $state(false);
 </script>
 
-{#snippet themePicker(labelledby: string)}
-  <!-- The same white thumb on a grey track as Profile › Show and View options (A15) -->
-  <div class="p-3">
-    <div
-      class="segmented segmented-lg grid grid-cols-3"
-      role="radiogroup"
-      {@attach segmentGlide}
-      aria-labelledby={labelledby}
-    >
-      {#each themeOptions as t (t.value)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={themeChoice.current === t.value}
-          class="segment"
-          onclick={() => chooseTheme(t.value)}
-        >
-          <t.icon class="size-4" />
-          {t.label}
-        </button>
-      {/each}
-    </div>
+{#snippet segments(
+  options: readonly { value: string; label: string; icon?: typeof Check }[],
+  current: string,
+  choose: (value: string) => void,
+  name: { labelledby?: string; label?: string; testid?: string },
+  lg = false,
+)}
+  <!-- The same white thumb on a grey track as Profile › Show and View options (A15): the theme,
+       and the layout's three-way choices -->
+  <div
+    class={cn('segmented grid grid-cols-3', lg && 'segmented-lg')}
+    role="radiogroup"
+    {@attach segmentGlide}
+    aria-labelledby={name.labelledby}
+    aria-label={name.label}
+    data-testid={name.testid}
+  >
+    {#each options as o (o.value)}
+      <button
+        type="button"
+        role="radio"
+        aria-checked={current === o.value}
+        class="segment"
+        onclick={() => choose(o.value)}
+      >
+        {#if o.icon}<o.icon class="size-4" />{/if}
+        {o.label}
+      </button>
+    {/each}
   </div>
 {/snippet}
 
 <SettingsGroup title={m.settings_theme()} id="theme-label">
-  {@render themePicker('theme-label')}
+  <div class="p-3">
+    {@render segments(
+      themeOptions,
+      themeChoice.current,
+      (v) => chooseTheme(v as typeof themeChoice.current),
+      { labelledby: 'theme-label' },
+      true,
+    )}
+  </div>
 </SettingsGroup>
 <SettingsGroup
   title={m.settings_background()}
   id="background-label"
-  note={m.settings_accent_desc()}
+  scope="all"
   testid="background"
 >
   {#each [{ theme: 'light', label: m.settings_background_light(), pref: app.synced.lightBackground }, { theme: 'dark', label: m.settings_background_dark(), pref: app.synced.darkBackground }] as const as row (row.theme)}
@@ -126,11 +143,7 @@
   {/each}
 </SettingsGroup>
 <!-- The accent picker: off for now, Ensydo's brand colour for everyone (ACCENT_PICKER) -->
-{#if ACCENT_PICKER}<SettingsGroup
-    title={m.settings_accent()}
-    id="accent-label"
-    note={m.settings_accent_desc()}
-  >
+{#if ACCENT_PICKER}<SettingsGroup title={m.settings_accent()} id="accent-label" scope="all">
     <SettingsRow class="py-3">
       <div class="flex flex-wrap gap-2.5" role="radiogroup" aria-labelledby="accent-label">
         {#each ACCENTS as a (a.name)}
@@ -153,14 +166,55 @@
       </div>
     </SettingsRow>
   </SettingsGroup>{/if}
-<SettingsGroup title={m.settings_section_layout()} note={m.settings_this_device()}>
-  {#each [{ id: 'density', label: m.settings_density(), options: densities, pref: prefs.density }, { id: 'text-size', label: m.settings_text_size(), options: textSizes, pref: prefs.textSize }, { id: 'animations', label: m.settings_animations(), options: animationChoices, pref: prefs.animations }] as row (row.id)}
-    <SettingsRow label={row.label} for={row.id}>
+<SettingsGroup title={m.settings_section_layout()} scope="device">
+  <!-- Density: three short choices, all of them in the row (no list to open) -->
+  <SettingsRow label={m.settings_density()}>
+    {@render segments(
+      densities,
+      prefs.density.current,
+      (v) => (prefs.density.current = v as Density),
+      { label: m.settings_density(), testid: 'density' },
+    )}
+  </SettingsRow>
+  <!-- Text size: five, too many for the row -->
+  <SettingsRow label={m.settings_text_size()} for="text-size">
+    <SettingsSelect
+      id="text-size"
+      value={prefs.textSize.current}
+      options={textSizes}
+      onchange={(v) => (prefs.textSize.current = v as TextSize)}
+    />
+  </SettingsRow>
+  <SettingsRow label={m.settings_animations()} for="animations">
+    <SettingsSelect
+      id="animations"
+      value={prefs.animations.current}
+      options={animationChoices}
+      onchange={(v) => (prefs.animations.current = v as typeof prefs.animations.current)}
+    />
+  </SettingsRow>
+</SettingsGroup>
+<SettingsGroup title={m.settings_section_sidebar()}>
+  <SettingsRow label={m.settings_counts()} for="show-counts">
+    <Switch id="show-counts" bind:checked={app.synced.showCounts.current} />
+  </SettingsRow>
+  <SettingsRow label={m.settings_progress()} for="show-progress">
+    <Switch id="show-progress" bind:checked={app.synced.showProgress.current} />
+  </SettingsRow>
+  <!-- (1Gbh2nbZ) The Notes view among the smart views, on this device -->
+  <SettingsRow label={m.settings_notes_view()} for="notes-view">
+    <Switch id="notes-view" bind:checked={notesViewPref.current} />
+  </SettingsRow>
+</SettingsGroup>
+<!-- Swipes. Synced, so a computer can set the phone's too. -->
+<SettingsGroup title={m.settings_gestures()} note={m.settings_swipe_desc()}>
+  {#each [{ id: 'swipe-right', label: m.settings_swipe_right(), pref: app.synced.swipeRight }, { id: 'swipe-left', label: m.settings_swipe_left(), pref: app.synced.swipeLeft }] as s (s.id)}
+    <SettingsRow label={s.label} for={s.id}>
       <SettingsSelect
-        id={row.id}
-        value={row.pref.current}
-        options={row.options}
-        onchange={(v) => ((row.pref as { current: string }).current = v)}
+        id={s.id}
+        value={s.pref.current}
+        options={SWIPE_ACTIONS.map((a) => ({ value: a.value, label: a.label() }))}
+        onchange={(v) => (s.pref.current = v as SwipeAction)}
       />
     </SettingsRow>
   {/each}

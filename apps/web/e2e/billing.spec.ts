@@ -162,7 +162,7 @@ test.describe('with billing', () => {
     // free trial, with its end and the price under it. Back leaves it all as it was.
     await account(page, 'Settings');
     // Start syncing opens step 1 over the app, not a page of Settings.
-    await settingsTab(page, 'Start syncing');
+    await page.getByTestId('settings-start-sync').click();
     const start = page.getByTestId('sync-start');
     await expect(start.getByTestId('flow-step')).toHaveText('Step 1 of 3');
     await expect(start.getByTestId('sync-start-perks')).toContainText('End-to-end encrypted');
@@ -181,7 +181,7 @@ test.describe('with billing', () => {
     await expect(tasks(page).filter({ hasText: 'Into the trial' })).toBeVisible();
     await account(page, 'Settings');
     // Start syncing opens step 1 over the app, not a page of Settings.
-    await settingsTab(page, 'Start syncing');
+    await page.getByTestId('settings-start-sync').click();
     await page.getByTestId('sync-start-go').click();
 
     // Step 2: the account (email and password, then the code mailed to the address).
@@ -284,7 +284,7 @@ test.describe('with billing', () => {
     // Step 1: the free days, no price, nothing to pay.
     await account(page, 'Settings');
     // Start syncing opens step 1 over the app, not a page of Settings.
-    await settingsTab(page, 'Start syncing');
+    await page.getByTestId('settings-start-sync').click();
     const start = page.getByTestId('sync-start');
     await expect(start.getByTestId('sync-start-price')).toContainText('Free until');
     await expect(start.getByTestId('sync-start-price')).toContainText(
@@ -366,7 +366,7 @@ test.describe('with billing', () => {
     await addTask(page, 'Waits for a plan');
     await account(page, 'Settings');
     // Start syncing opens step 1 over the app, not a page of Settings.
-    await settingsTab(page, 'Start syncing');
+    await page.getByTestId('settings-start-sync').click();
     await page.getByTestId('sync-start-go').click();
     await signUpWithCode(page, email, 'e2e-password-123');
 

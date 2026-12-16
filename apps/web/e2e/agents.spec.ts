@@ -57,13 +57,13 @@ test('an agent: added in Settings, paired with its code, added to a list like a 
   await expect(page.getByTestId('share-agents')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await account(page, 'Settings');
-  await settingsTab(page, 'External access');
-  await expect(page.getByRole('heading', { name: 'External access', exact: true })).toBeVisible();
+  await settingsTab(page, 'API keys & agents');
+  await expect(page.getByRole('heading', { name: 'API keys & agents', exact: true })).toBeVisible();
   // It and Assist (AI inside Ensydo) lead to each other (K3ehW9jX).
   await page.getByTestId('settings-see-also-ai').click();
   await expect(page.getByRole('tab', { name: 'Assist' })).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('settings-see-also-agents').click();
-  await expect(page.getByRole('heading', { name: 'External access', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'API keys & agents', exact: true })).toBeVisible();
 
   // Settings → Agents: add one; its code shows as the command to run.
   await expect(page.getByText('No agents yet.')).toBeVisible();
@@ -128,7 +128,7 @@ test('an agent: added in Settings, paired with its code, added to a list like a 
 
     // Removed in Settings: out of Work, and its session ends.
     await account(page, 'Settings');
-    await settingsTab(page, 'External access');
+    await settingsTab(page, 'API keys & agents');
     // Renamed first (only in the owner's data; it's still paired).
     await page.getByTestId('agent').getByRole('button', { name: 'Rename' }).click();
     await page.getByTestId('agent').getByLabel('Agent name').fill('Claude Code');
@@ -174,7 +174,7 @@ test("an editor adds their agent to someone else's list, and takes it out", asyn
 
     // Carol makes an agent and pairs it.
     await account(carol, 'Settings');
-    await settingsTab(carol, 'External access');
+    await settingsTab(carol, 'API keys & agents');
     await carol.getByRole('button', { name: 'Add an agent', exact: true }).click();
     await carol.getByLabel('Agent name').fill('Claude');
     await carol.getByLabel('Agent name').press('Enter');
@@ -223,7 +223,7 @@ test('an agent on two machines signs out on one; an API key logs in as you until
   await setUp(page, name, async (s) => s.open(await s.list('Private', { tasks: ['Only mine'] })));
   await syncNow(page);
   await account(page, 'Settings');
-  await settingsTab(page, 'External access');
+  await settingsTab(page, 'API keys & agents');
 
   const one = agentMachine();
   const two = agentMachine();
@@ -270,7 +270,7 @@ test('an agent on two machines signs out on one; an API key logs in as you until
 
     // Revoking signs the script out. (Another section and back loads the keys again.)
     await settingsTab(page, 'Privacy');
-    await settingsTab(page, 'External access');
+    await settingsTab(page, 'API keys & agents');
     await expect(page.getByTestId('api-key')).toContainText('last used');
     await page.getByTestId('api-key').getByRole('button', { name: 'Revoke' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();

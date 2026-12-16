@@ -721,7 +721,7 @@ test('time picker: wheels on a phone, Exact minutes, 12-hour format from Setting
   // 12-hour format, synced: times show with PM and the picker gets an AM/PM wheel.
   await a.setViewportSize({ width: 1280, height: 800 });
   await account(a, 'Settings');
-  await settingsTab(a, 'General');
+  await settingsTab(a, 'Language & region');
   await a.getByLabel('Time format').click();
   await a.getByRole('option', { name: '12-hour' }).click();
   await a.keyboard.press('Escape');

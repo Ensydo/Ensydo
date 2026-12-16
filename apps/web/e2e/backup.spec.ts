@@ -77,7 +77,7 @@ test('backup: download, restore into a new account (another device), and merge i
 
   // Settings → Backup → Download.
   await account(a, 'Settings');
-  await settingsTab(a, 'Your data');
+  await settingsTab(a, 'Backup & export');
   const [download] = await Promise.all([
     a.waitForEvent('download'),
     a.getByTestId('backup-download').click(),

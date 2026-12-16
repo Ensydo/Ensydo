@@ -89,7 +89,7 @@ test('local mode: get started without an account, no lock, delete', async ({ bro
   await page.getByRole('button', { name: 'Account' }).first().click();
   await expect(page.getByRole('menuitem', { name: /Delete everything/ })).toHaveCount(0);
   await page.getByTestId('open-settings').click();
-  await page.getByRole('tab', { name: 'Your data' }).click();
+  await page.getByRole('tab', { name: 'Backup & export' }).click();
   await page
     .getByTestId('local-delete')
     .getByRole('button', { name: 'Delete everything…' })
@@ -160,7 +160,7 @@ test('local mode: backups show the recovery key once, and restore on a new devic
 
   // Its recovery key is the backup's: backups made here open with it, no new one to note.
   await account(b, 'Settings');
-  await settingsTab(b, 'Your data');
+  await settingsTab(b, 'Backup & export');
   await expect(b.getByTestId('backup-download')).toBeVisible();
   await ctx.close();
   await ctx2.close();
@@ -172,7 +172,7 @@ test('local mode: backups show the recovery key once, and restore on a new devic
  */
 async function downloadFirstBackup(page: Page): Promise<{ key: string; path: string }> {
   await account(page, 'Settings');
-  await settingsTab(page, 'Your data');
+  await settingsTab(page, 'Backup & export');
   await expect(page.getByRole('button', { name: /turn on/i })).toHaveCount(0);
   await expect(page.getByTestId('local-recovery-new')).toHaveCount(0);
   await page.getByTestId('backup-download').click();
@@ -482,7 +482,7 @@ test('sync flow: Later on the recovery key leaves a row on top of Settings that 
   await getStarted(a);
   await addTask(a, 'Moves later');
   await account(a, 'Settings');
-  await settingsTab(a, 'Start syncing');
+  await a.getByTestId('settings-start-sync').click();
   await a.getByTestId('sync-start-go').click();
   await signUpForMove(a, `e2e-flow-later-${Date.now()}`);
   const shown = (await a.getByTestId('recovery-key').textContent())!.trim();
@@ -521,7 +521,7 @@ test("sync flow: a recovery key saved before (backups) stays the account's, noth
   await addTask(a, 'Backed up');
   const { key } = await downloadFirstBackup(a);
   const slot = await localSlot(a);
-  await settingsTab(a, 'Start syncing');
+  await a.getByTestId('settings-start-sync').click();
   await a.getByTestId('sync-start-go').click();
   await signUpForMove(a, `e2e-flow-known-${Date.now()}`);
   // No key to note down here, so the flow's end is the first thing after the move: its keys
@@ -553,7 +553,7 @@ test('start syncing: without the local keys here the recovery key opens the move
   const { key } = await downloadFirstBackup(a);
   const localId = await a.evaluate(() => JSON.parse(localStorage.getItem('ensydo:me')!).id);
   // Start syncing in Settings opens step 1 over the app.
-  await settingsTab(a, 'Start syncing');
+  await a.getByTestId('settings-start-sync').click();
   await a.getByTestId('sync-start-go').click();
   await expect(a.getByTestId('move-cancel')).toBeVisible();
   // The local profile's keys went (another tab started over, storage half cleared): only the
@@ -592,7 +592,7 @@ test('local mode: start syncing can be called off, back to the tasks on this dev
   await addTask(a, 'Stay here');
   await downloadFirstBackup(a);
   // Start syncing in Settings opens step 1 over the app.
-  await settingsTab(a, 'Start syncing');
+  await a.getByTestId('settings-start-sync').click();
   await a.getByTestId('sync-start-go').click();
   await expect(a.getByTestId('move-cancel')).toBeVisible();
   // Still moving after a reload (as after an abandoned sign-in).
@@ -613,7 +613,7 @@ test("sync flow: the browser's Back goes back one step, not past the page (YFhqm
   await getStarted(a);
   await addTask(a, 'Stay here');
   await downloadFirstBackup(a);
-  await settingsTab(a, 'Start syncing');
+  await a.getByTestId('settings-start-sync').click();
   await expect(a.getByTestId('sync-start')).toBeVisible();
   await a.goBack();
   await expect(a.getByTestId('sync-start')).toBeHidden();

@@ -112,11 +112,11 @@ test('swipe actions on touch: complete, select, delete, dates, menu, configurabl
       .filter({ hasText: 'Water plants' })
       .getByRole('checkbox', { name: 'Mark as not done' }),
   ).toBeChecked();
-  /** Settings › General: what a swipe that way does */
+  /** Settings › Appearance: what a swipe that way does */
   const setSwipe = async (side: 'right' | 'left', action: string) => {
     await a.setViewportSize({ width: 1280, height: 800 });
     await account(a, 'Settings');
-    await settingsTab(a, 'General');
+    await settingsTab(a, 'Appearance');
     await a.getByLabel(`Swipe ${side}`).click();
     await a.getByRole('option', { name: action }).click();
     await a.keyboard.press('Escape');
