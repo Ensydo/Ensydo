@@ -147,6 +147,23 @@ pub fn json_in(value: &JsValue) -> Result<serde_json::Value, JsValue> {
     serde_json::from_str(&text).map_err(plain)
 }
 
+/// `obj` of only these keys, at every depth (`JSON.stringify` with `keys`, an array of them): for
+/// a reading that needs a few of a task's fields, many times over (a pass over every task), where
+/// the whole task's JSON was most of the time (mTrFyq8z). `keys` must name every key the reading
+/// reads, nested ones too.
+pub fn obj_keys(value: &JsValue, keys: &JsValue) -> Result<Obj, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(Obj::new());
+    }
+    let text = js_sys::JSON::stringify_with_replacer(value, keys)?
+        .as_string()
+        .ok_or_else(|| plain("not a JSON value"))?;
+    Ok(match serde_json::from_str(&text).map_err(plain)? {
+        serde_json::Value::Object(m) => m,
+        _ => Obj::new(),
+    })
+}
+
 /// A JSON value as JS, through `JSON.parse` of what the kernel writes (JS's numbers, key order).
 pub fn json_out(value: &serde_json::Value) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&ensydo_kernel::js::stringify(value))
