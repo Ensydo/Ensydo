@@ -1,0 +1,251 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow as Task
+import kotlin.math.abs
+import kotlin.math.min
+import kotlinx.coroutines.launch
+
+/** The side a row is swiped to. */
+enum class SwipeSide { Left, Right }
+
+/**
+ * What one direction of a swipe does, as a value: the label and colour of the layer under the
+ * row, and what letting go past the trigger runs. A direction with none moves the row at 1/6
+ * (resistance) and does nothing. Settings will choose these per direction (settings.swipe-actions).
+ */
+@Immutable
+class SwipeAction(val label: String, val color: Color, val run: () -> Unit)
+
+@Immutable
+class SwipeActions(val right: SwipeAction? = null, val left: SwipeAction? = null) {
+    fun on(side: SwipeSide): SwipeAction? = if (side == SwipeSide.Right) right else left
+}
+
+/**
+ * The web's swipe rules (lib/swipe.ts) without any UI, so they can be tested alone: the axis
+ * lock, the resistance, the trigger and the armed crossings. Distances in px.
+ */
+internal class SwipeTracker(private val trigger: Float, private val slop: Float, private val enabled: (SwipeSide) -> Boolean) {
+    /** One move's outcome: [cancel] hands the touch back (a vertical scroll), [follow] moves the row, [tick] a click at the trigger. */
+    data class Move(val cancel: Boolean = false, val follow: Boolean = false, val tick: Boolean = false)
+
+    var horizontal = false
+        private set
+    var shown = 0f
+        private set
+    var armed = false
+        private set
+
+    fun move(dx: Float, dy: Float): Move {
+        if (!horizontal) {
+            if (abs(dy) > slop && abs(dy) > abs(dx)) return Move(cancel = true)
+            if (abs(dx) < slop || abs(dx) < abs(dy) * 1.5f) return Move()
+            horizontal = true
+        }
+        val side = if (dx > 0) SwipeSide.Right else SwipeSide.Left
+        val on = enabled(side)
+        // A little resistance where nothing happens.
+        shown = if (on) dx else dx / RESISTANCE
+        val nowArmed = abs(shown) >= trigger
+        val tick = nowArmed != armed && on
+        armed = nowArmed
+        return Move(follow = true, tick = tick)
+    }
+
+    /** The finger let go: the side to act on, only by distance (no velocity), or null. */
+    fun release(): SwipeSide? {
+        if (!horizontal) return null
+        val side = if (shown > 0) SwipeSide.Right else SwipeSide.Left
+        return if (abs(shown) >= trigger && enabled(side)) side else null
+    }
+
+    companion object {
+        const val RESISTANCE = 6f
+
+        /** How far a swipe must go to act: 110 dp, or 35 % of the row when that is less. */
+        fun trigger(rowWidth: Float, maxTrigger: Float) = min(maxTrigger, rowWidth * 0.35f)
+    }
+}
+
+/** The actions of a task row today: right marks done (the checkbox's own animation and write); left has none yet. */
+@Composable
+fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): SwipeActions {
+    val c = LocalColors.current
+    val label = stringResource(R.string.mark_done)
+    return remember(task, label, c) {
+        SwipeActions(
+            right = SwipeAction(label, c.success) {
+                // Done again: unticks, as the web's `ontoggle(!completedAt)`; else the row's own check-off.
+                if (task.done) onCheck(task, false) else ui.checkOff = task.id
+            },
+        )
+    }
+}
+
+/**
+ * Lets a task row follow a horizontal touch swipe (web: swipeable, TaskRow.svelte): the row
+ * moves over a full-row layer in the action's colour, 60 % until letting go would act, then 100 %.
+ * Vertical moves scroll as usual; a touch that starts on the checkbox, or while a card is open,
+ * isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
+ * [inset] is how far the row is indented, which moves the checkbox's zone with it.
+ */
+@Composable
+fun SwipeRow(
+    task: Task,
+    ui: Chrome,
+    onCheck: (Task, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    inset: Dp = 0.dp,
+    actions: SwipeActions = rowSwipeActions(task, ui, onCheck),
+    content: @Composable () -> Unit,
+) {
+    val c = LocalColors.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val latest = rememberUpdatedState(actions)
+    var dx by remember { mutableFloatStateOf(0f) }
+    var active by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    val settle = remember { Animatable(0f) }
+    // The offset is read only where it's drawn (graphicsLayer, the backing's draw): a move or a settle frame recomposes nothing.
+    val offset: () -> Float = { if (active) dx else settle.value }
+    val moved by remember { derivedStateOf { offset() != 0f } }
+    val toRight by remember { derivedStateOf { offset() > 0f } }
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .semantics {
+                customActions = listOfNotNull(
+                    actions.right?.let { a -> CustomAccessibilityAction(a.label) { a.run(); true } },
+                )
+            }
+            .pointerInput(inset) {
+                val maxTrigger = 110.dp.toPx()
+                val slop = 10.dp.toPx()
+                val checkZone = (inset + CHECK_ZONE).toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // Touch only; not on the checkbox; not while a card is open (the finger is for the card).
+                    if (down.type != PointerType.Touch || ui.card != null || down.position.x < checkZone) return@awaitEachGesture
+                    val tracker = SwipeTracker(SwipeTracker.trigger(size.width.toFloat(), maxTrigger), slop) { latest.value.on(it) != null }
+                    var followed = false
+                    var acted: SwipeSide? = null
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (ui.card != null) break
+                        val consumedBefore = change.isConsumed
+                        val d = change.position - down.position
+                        val m = tracker.move(d.x, d.y)
+                        if (m.cancel) break
+                        if (m.follow) {
+                            followed = true
+                            change.consume()
+                            dx = tracker.shown
+                            armed = tracker.armed
+                            active = true
+                            if (m.tick) haptics.tick()
+                        }
+                        if (!change.pressed) {
+                            // An up that is already consumed is a cancelled pointer: back, no action.
+                            acted = if (consumedBefore) null else tracker.release()
+                            break
+                        }
+                    }
+                    if (followed) {
+                        val from = dx
+                        acted?.let { latest.value.on(it)?.run?.invoke() }
+                        scope.launch {
+                            settle.snapTo(from)
+                            active = false
+                            armed = false
+                            settle.animateTo(0f, tween(EnsydoTokens.duration.move, easing = Ease.Out))
+                        }
+                    }
+                }
+            },
+    ) {
+        if (moved) {
+            val action = if (toRight) actions.right else actions.left
+            if (action != null) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .padding(horizontal = 8.dp)
+                        .graphicsLayer { alpha = if (armed) 1f else 0.6f }
+                        .background(action.color, RoundedCornerShape(EnsydoTokens.radius.row))
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
+                ) {
+                    Txt(action.label, Type.bodyMedium, Color.White)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .graphicsLayer { translationX = offset() }
+                .then(
+                    if (moved) {
+                        // The page's colour under the moved row, rounded like its highlight.
+                        Modifier.drawBehind {
+                            val side = 8.dp.toPx()
+                            drawRoundRect(
+                                c.background,
+                                topLeft = Offset(side, 0f),
+                                size = Size(size.width - 2 * side, size.height),
+                                cornerRadius = CornerRadius(EnsydoTokens.radius.row.toPx()),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) { CompositionLocalProvider(LocalRowShift provides offset) { content() } }
+    }
+}
+
+/** How far the row is moved now, for what measures it (the card's ride starts from the row's place, not where the swipe has it). */
+val LocalRowShift = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** The row's left edge to the checkbox's right: 8 dp (the page's) + 8 dp + the 30 dp box (TaskRow, ListScreen.kt). */
+private val CHECK_ZONE = 46.dp

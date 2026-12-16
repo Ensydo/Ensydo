@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="view_today">Heute</string>
+    <string name="mark_done">Als erledigt markieren</string>
     <string name="group_pinned">Angeheftet</string>
     <string name="overdue">Überfällig</string>
     <string name="this_evening">Heute Abend</string>

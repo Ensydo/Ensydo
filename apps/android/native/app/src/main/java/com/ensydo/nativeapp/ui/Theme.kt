@@ -130,6 +130,7 @@ class EnsydoColors(val dark: Boolean) {
     val chipQuiet = t.mutedForeground.copy(alpha = 0.12f)
     val onPrimary = t.primaryForeground
     val destructive = t.destructive
+    val success = t.success
     val info = t.info
 
     /** Bottom sheets' scrim. */
@@ -345,6 +346,7 @@ object Type {
     val rowMedium = s(TextSizes.textRow, LineHeights.textSm, FontWeights.fontMedium)
     val rowSemibold = s(TextSizes.textRow, LineHeights.textSm, FontWeights.fontSemibold)
     val body = s(TextSizes.textSm, LineHeights.textSm)
+    val bodyMedium = s(TextSizes.textSm, LineHeights.textSm, FontWeights.fontMedium)
     val meta = s(TextSizes.textMeta, LineHeights.textSm)
     val rowMeta = s(TextSizes.textRowMeta, LineHeights.textXs)
     val xs = s(TextSizes.textXs, LineHeights.textXs)

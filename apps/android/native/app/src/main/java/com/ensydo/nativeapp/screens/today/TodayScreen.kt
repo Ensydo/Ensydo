@@ -31,6 +31,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 
 /** Today, from its view model: the screen's state in, taps out. */
@@ -78,13 +79,14 @@ private fun LazyListScope.today(
     for (group in model.groups) {
         item(key = "head:" + group.key, contentType = "head") { SectionHead(group) }
         items(group.rows, key = { group.key + "/" + it.id }, contentType = { "task" }) { t ->
-            TaskRowView(
+            SwipeRow(
                 task = t,
                 ui = ui,
-                onOpen = { onOpenTask(t) },
                 onCheck = onCheck,
                 modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
-            )
+            ) {
+                TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
+            }
         }
     }
 }
