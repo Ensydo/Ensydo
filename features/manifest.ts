@@ -301,7 +301,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.date-picker-type', title: 'Type a date in words in the When picker', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.deadline', title: 'Set a deadline with optional time; list shows days left', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.delete', title: 'Delete a task to the trash with Undo', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.description', title: 'Write a Markdown description (headings, bold, lists, links, tables, tick boxes)', web: 'done', android: 'gap:AhwwSInz' },
+  { id: 'tasks.description', title: 'Write a Markdown description (headings, bold, lists, links, tables, tick boxes)', web: 'done', android: 'partial:AhwwSInz' },
   { id: 'tasks.description-diagrams', title: 'Draw Mermaid diagrams written in a description or comment', web: 'done', android: 'gap:AhwwSInz' },
   { id: 'tasks.detail-actions', title: 'Choose which action buttons the task details show; the rest sit in the more menu', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.draft-kept', title: 'A new task thrown away or interrupted is kept as a draft for the next one', web: 'done', android: 'gap:YAFjltcK' },

@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,7 +70,10 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.today.TodayScreen
 import com.ensydo.nativeapp.screens.today.TodayViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.screens.ScreenState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -315,6 +319,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
                 val cardList = req.task?.let { it.listId ?: state.tasksSpace ?: state.spaceId }
                     ?: if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else state.inboxId
+                val body = rememberCardBody(vm, req.task?.id)
                 TaskCardOverlay(
                     req = req,
                     listName = state.browse?.name(cardList) ?: "Inbox",
@@ -322,6 +327,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     rowRect = { id -> ui.rowBounds[id] },
                     onSave = { title -> vm.addTask(title) },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
+                    body = body,
+                    onBody = { task, md -> vm.setBody(task.id, md, task.listId) },
                     onDone = { flashId ->
                         ui.card = null
                         ui.cardTaskId = null
@@ -346,6 +353,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
     }
+}
+
+/**
+ * The notes of the task whose card is open, from the core's task screen (watched while the card
+ * is on screen: its own view model store, cleared with the card); null until the core has them.
+ */
+@Composable
+private fun rememberCardBody(vm: AppViewModel, taskId: String?): String? {
+    if (taskId == null) return null
+    val store = remember(taskId) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    val card = viewModel(owner) { CardViewModel(vm.screens, Route.Card(taskId)) }
+    val s by card.state.collectAsState()
+    return (s as? ScreenState.Ready)?.model?.body
 }
 
 /**
