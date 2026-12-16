@@ -26,7 +26,7 @@ sealed interface SyncNote {
     /** Records changed underneath. */
     data object Received : SyncNote
 
-    /** A write finished. */
+    /** A write or an add finished. */
     data object WriteDone : SyncNote
 
     data object PushSoon : SyncNote
@@ -218,7 +218,7 @@ class Driver(
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
             when {
                 error != null -> SyncNote.Failed(call, error)
-                call == "write" -> SyncNote.WriteDone
+                call == "write" || call == "add" -> SyncNote.WriteDone
                 else -> SyncNote.Other
             }
         }

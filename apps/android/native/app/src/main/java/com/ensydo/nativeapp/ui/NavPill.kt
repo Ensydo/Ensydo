@@ -241,8 +241,7 @@ fun BarLayer(
     barSink: Float,
     onSlot: (Int) -> Unit,
     onSearchAgain: () -> Unit,
-    /** Null: no + (adding isn't open in this build yet, AppViewModel.canAdd). */
-    onNewTask: (() -> Unit)?,
+    onNewTask: () -> Unit,
     onHoldPick: (String) -> Unit,
     browse: @Composable () -> Unit,
     search: @Composable () -> Unit,
@@ -364,7 +363,7 @@ fun BarLayer(
                 onSearchAgain = onSearchAgain,
             )
 
-            if (onNewTask != null) PlusButton(
+            PlusButton(
                 ui = ui,
                 hidden = cardOpen,
                 modifier = Modifier

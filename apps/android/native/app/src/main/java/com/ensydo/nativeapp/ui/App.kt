@@ -238,10 +238,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.barCard = null
                         ui.searchLifted = true
                     },
-                    onNewTask = if (state.canAdd) { { newTask() } } else null,
+                    onNewTask = { newTask() },
                     onHoldPick = { k ->
                         // One kind of item: every add makes a task.
-                        if (k.startsWith("add:") && state.canAdd) newTask()
+                        if (k.startsWith("add:")) newTask()
                     },
                     browse = {
                         BrowseCard(

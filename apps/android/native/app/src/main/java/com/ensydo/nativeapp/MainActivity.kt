@@ -23,12 +23,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             EnsydoTheme {
                 val vm = viewModel<AppViewModel>()
-                // A developer's switch (AppViewModel.DEV_WRITES); the view model keeps it, off the main thread.
-                LaunchedEffect(Unit) {
-                    if (intent.hasExtra(AppViewModel.DEV_WRITES)) {
-                        vm.setDevWrites(intent.getBooleanExtra(AppViewModel.DEV_WRITES, false))
-                    }
-                }
                 // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                 LaunchedEffect(Unit) {
                     if (reported) return@LaunchedEffect

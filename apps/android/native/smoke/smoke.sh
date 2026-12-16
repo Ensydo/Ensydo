@@ -202,8 +202,7 @@ finish() {
 trap finish EXIT
 
 # 1. Sign in. The first start has no session: the sign-in sheet.
-# Adding tasks is a developer switch until the core picks a new task's order (AppViewModel.canAdd).
-adb shell am start -W -n "$PKG/.MainActivity" --ez devWrites true > /dev/null
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 fill signin-server "$app_server"
 fill signin-email "$email"
 fill signin-password "$password" secret

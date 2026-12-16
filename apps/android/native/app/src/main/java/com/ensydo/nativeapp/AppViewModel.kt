@@ -19,7 +19,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
@@ -56,12 +56,6 @@ data class UiState(
     val syncError: String? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
-    /**
-     * Adding tasks is open (a developer switch, off by default): until the core picks a new
-     * task's id and order (quick add's commit, dsBezHc8), a task added here gets a placeholder
-     * order, which must not reach a real account. CI's smoke test turns it on.
-     */
-    val canAdd: Boolean = false,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
     /** The list [tasks] are from: while another opens, the rows on screen are still this one's. */
@@ -118,24 +112,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var http: Http? = null
     private var pushSoon: Job? = null
 
-    /** Set once the intent has decided it, so the stored value read at start doesn't undo it. */
-    private var devWritesSet = false
-
     init {
         viewModelScope.launch {
-            val (session, canAdd) = withContext(Dispatchers.IO) {
-                runCatching { keys.session() }.getOrNull() to prefs.getBoolean(DEV_WRITES, false)
-            }
-            if (!devWritesSet) state = state.copy(canAdd = canAdd)
+            val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut, loading = false) else start(session)
         }
-    }
-
-    /** The developer switch for adding tasks, from the launch intent: kept until the app's data is cleared. */
-    fun setDevWrites(on: Boolean) {
-        devWritesSet = true
-        state = state.copy(canAdd = on)
-        viewModelScope.launch(Dispatchers.IO) { prefs.edit().putBoolean(DEV_WRITES, on).apply() }
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
@@ -269,7 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Log.w(TAG, "unlock failed: $note")
                 closeDriver()
                 viewModelScope.launch(Dispatchers.IO) { runCatching { keys.forget() } }
-                state = UiState(phase = Phase.SignedOut, loading = false, canAdd = state.canAdd, signInError = "locked")
+                state = UiState(phase = Phase.SignedOut, loading = false, signInError = "locked")
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -318,7 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         // What's on screen goes back to what's stored.
-                        if (note.call == "write") reopen()
+                        if (note.call == "write" || note.call == "add") reopen()
                     }
                     SyncNote.Other -> Unit
                 }
@@ -375,13 +356,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("list", "open").put("spaceId", spaceId) }
     }
 
-    /** A new task in the open list, written through the sync engine (it stamps and queues it). */
+    /**
+     * Quick add's Enter: the core's add event, which reads the text as the web's quick add does
+     * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
+     * asks for a push. Added from the open list; the Inbox when none is open.
+     */
     fun addTask(title: String) {
-        val space = state.spaceId ?: return
-        if (title.isBlank() || !state.canAdd) return
-        val id = UUID.randomUUID().toString()
-        val trimmed = title.trim()
-        write(space, id) { JSONObject().put("title", trimmed).put("order", NEW_ORDER) }
+        if (title.isBlank() || unlockedAs == null) return
+        val space = state.tasksSpace ?: state.spaceId
+        val at = now()
+        driver?.send {
+            val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
+            val from = if (space == null) JSONObject().put("from", "other") else JSONObject().put("from", "list").put("id", space)
+            JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from).put("notebooks", JSONArray())
+        }
     }
 
     /** Ticks or unticks a task: `completedAt` set to now, or to null. */
@@ -440,17 +428,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Unlock failures that mean the session is gone (the server refused it), not that it failed for now. */
         private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")
 
-        /** The developer switch for adding tasks ([UiState.canAdd]): `am start --ez devWrites true`. */
-        const val DEV_WRITES = "devWrites"
         private const val PUSH_DELAY_MS = 800L
-
-
-        /**
-         * Where a new task goes. A placeholder until the core picks a new task's place (its order
-         * between its neighbours'): the view doesn't carry orders yet, so the shell can't, and
-         * shouldn't, work it out.
-         */
-        private const val NEW_ORDER = "a0"
 
         private val ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
