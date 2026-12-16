@@ -23,6 +23,8 @@ indexmap.workspace = true
 thiserror.workspace = true
 # The user's time zone (screens/zone.rs); its database only with `tzdb`.
 jiff = { workspace = true, optional = true }
+# Reads a note's Markdown (src/markdown/); only with `markdown`.
+pulldown-cmark = { workspace = true, optional = true }
 
 [features]
 # The screens' view models (src/screens/): the native binding's. Off for the web's build, which
@@ -31,6 +33,9 @@ screens = ["dep:jiff"]
 # Bundles the IANA time zone database, so a native host's dates don't depend on its own zone
 # data (the native binding turns it on; the web asks its host's Intl).
 tzdb = ["screens", "jiff/tzdb-bundle-always"]
+# The native notes editor's document (src/markdown/): Markdown read and written as the web's
+# editor (Tiptap) does. Off for the web's build, which edits notes with Tiptap itself.
+markdown = ["dep:pulldown-cmark"]
 
 [dev-dependencies]
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }

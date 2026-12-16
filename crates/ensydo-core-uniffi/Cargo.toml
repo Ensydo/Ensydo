@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # `tzdb`: a phone's dates and reminders come from the zone database the core carries.
-ensydo-core = { path = "../ensydo-core", features = ["tzdb"] }
+ensydo-core = { path = "../ensydo-core", features = ["tzdb", "markdown"] }
 # The storage key (`local_crypto::LocalKey`) the store is opened with.
 ensydo-kernel = { path = "../ensydo-kernel" }
 ensydo-types = { path = "../ensydo-types" }
