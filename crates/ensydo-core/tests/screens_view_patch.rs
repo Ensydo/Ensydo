@@ -46,6 +46,7 @@ fn start() -> Event {
             day_first: true,
         },
         week_starts_on: None,
+        email: None,
     })
 }
 

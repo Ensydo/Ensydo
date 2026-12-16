@@ -107,6 +107,7 @@ impl World {
                 now,
                 zone: language["zone"].as_str().unwrap().into(),
                 me: Some(me.into()),
+                email: None,
                 inbox_name: "Inbox".into(),
                 language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
                 week_starts_on: None,
