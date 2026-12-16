@@ -298,6 +298,14 @@ The fixtures are written by TS, never by hand:
   `smartTasks`, `viewDone` and `smartShown` as the workspace does them) for Anytime, Someday and
   saved filters; `tests/screens_views.rs` must lay them out the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-views` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/routines-page.fixture.json`: `apps/web/src/lib/rust-routines-page-fixtures.test.ts`
+  lays out the Routines page (`groupRoutines`, `cardLabel`, with `HabitUi`'s switches and solos,
+  Relevant today and `HabitsPage.svelte`'s `headed` and `allHidden`) for both groupings and many
+  switch sets, and each routine's card and details facts (`routineStats`, `habitStats`,
+  `progressText`, `dueIn`, `lastBy`, `turnFor`, `periodProgress`, the month and the year of
+  `routineDayState`), for several users and week starts; `tests/screens_routines_page.rs` must
+  give the same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run
+rust-routines-page` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

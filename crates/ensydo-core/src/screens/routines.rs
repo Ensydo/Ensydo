@@ -98,7 +98,7 @@ fn text<'a>(h: &'a Obj, k: &str) -> Option<&'a str> {
 }
 
 /// The routine's unit (`routine.amount.unit`), `times` when none.
-fn unit_of(h: &Obj) -> String {
+pub(super) fn unit_of(h: &Obj) -> String {
     h.get("routine")
         .and_then(|r| r.get("amount"))
         .and_then(|a| a.get("unit"))
@@ -108,7 +108,7 @@ fn unit_of(h: &Obj) -> String {
 }
 
 /// `doneOn`: the day's goal is reached (never for Avoid).
-fn done_on(t: &Track, date: &str) -> bool {
+pub(super) fn done_on(t: &Track, date: &str) -> bool {
     t.routine.kind != Kind::Avoid && day_progress(t, date).fraction >= 1.0
 }
 
@@ -142,7 +142,9 @@ fn mine(h: &Obj, t: &Track, today: &str, me: &str, members: Option<&[String]>) -
 }
 
 /// `byPerson` typed for `turnOf`.
-fn by_person_days(h: &Obj) -> indexmap::IndexMap<String, ensydo_kernel::habits::HabitDays> {
+pub(super) fn by_person_days(
+    h: &Obj,
+) -> indexmap::IndexMap<String, ensydo_kernel::habits::HabitDays> {
     h.get("byPerson")
         .and_then(Value::as_object)
         .into_iter()
@@ -152,7 +154,7 @@ fn by_person_days(h: &Obj) -> indexmap::IndexMap<String, ensydo_kernel::habits::
 }
 
 /// `progressText`, as numbers.
-fn progress(t: &Track, unit: &str, today: &str, week_start: i64) -> Option<Progress> {
+pub(super) fn progress(t: &Track, unit: &str, today: &str, week_start: i64) -> Option<Progress> {
     use ensydo_kernel::routines::Often;
     let amount = |amount: f64, need: f64| {
         if unit == "times" {

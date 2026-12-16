@@ -375,6 +375,19 @@ add's parser for nothing).
   on the web before its members are fetched. The week starts as the shell's `weekStartsOn`
   says (Monday when not given). Checked against `fixtures/routines.fixture.json`, which
   `apps/web/src/lib/rust-routines-fixtures.test.ts` writes.
+- The Routines page (`{"screen":"routines","look":{…}}`, `screens/routines_page.rs`) groups by
+  category or by list as the web's page (`routine-groups.ts`), after the sidebar's switches,
+  solos, kinds and Relevant today, which the shell keeps and passes in `look` with the lists the
+  user doesn't own (the core doesn't know the spaces' roles yet; they also place a list the user
+  doesn't own in Shared with you, last). Every group comes, empty or not; archived routines come
+  apart, as rows with their name only. Each card carries numbers: the day's ring and progress,
+  the streak, best, total, on-time share and rate, a chore's days until due, who did it last and
+  whose turn it is (the people of every list with a chore taking turns are asked while the page
+  is shown, whoever takes part), and its week's day states. A routine's details
+  (`{"screen":"routine","id":…}`, archived ones too) add this period's and this month's counts,
+  Skip today, and a year of day states (53 whole weeks; the shell shows those that fit). Checked
+  against `fixtures/routines-page.fixture.json`, which
+  `apps/web/src/lib/rust-routines-page-fixtures.test.ts` writes.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

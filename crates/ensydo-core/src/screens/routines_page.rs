@@ -1,0 +1,885 @@
+//! The Routines page and a routine's details (`apps/web` `HabitsPage.svelte`, `HabitCard.svelte`,
+//! `HabitDetail.svelte`, `HabitHistory.svelte`; `routine-groups.ts`; `workspace/habits.svelte.ts`
+//! `HabitUi`'s filters; `routine-view.ts`; `packages/core` `routines.ts` `routineStats` and
+//! `habits.ts` `habitStats`).
+//!
+//! Facts only, as Today's routines ([`super::routines`]): progress, streaks, due days, whose turn
+//! it is and who did it last are numbers, dates and user ids; the shell words them ("Due in 3
+//! days", "Sam's turn", "12 / 20 pages", "4 weeks").
+//!
+//! What this device or the account keeps about the page comes in the key ([`RoutinesLook`]): the
+//! grouping, the sidebar's switches and solos, Relevant today, and which lists the user doesn't
+//! own (the core doesn't know the spaces' roles yet). Not here: what a drag holds open (the shell
+//! keeps an empty group while its drag lasts), the people panel of the details (who did which
+//! day, by name), and the width-dependent number of weeks of a card's year grid: the details give
+//! a whole year ([`RoutineDetails::year`]), a card its week ([`RoutineCard::week`]).
+
+use std::collections::BTreeSet;
+
+use ensydo_kernel::habits::{habit_stats, shift_date, week_of};
+use ensydo_kernel::js::truthy;
+use ensydo_kernel::routines::{
+    Kind, Often, Period, Track, day_progress, due_in, is_due_on, last_by, period_progress,
+    routine_day_state, routine_stats, turn_of,
+};
+use ensydo_kernel::tasks::Obj;
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::Cx;
+use super::routines::{Progress, by_person_days, done_on, progress, unit_of};
+use super::row::list_name;
+
+/// Grouped by category: the routines without one (no heading).
+pub const NO_CATEGORY: &str = "";
+/// Grouped by category: routines others shared with the user, not filed in a category of theirs.
+pub const SHARED_WITH_ME: &str = "shared";
+/// Grouped by list: the user's own routines (Only me).
+pub const ONLY_ME: &str = "mine";
+/// Grouped by list: routines in lists made for a routine (Shared with people).
+pub const WITH_PEOPLE: &str = "people";
+
+/// How the page groups (`routine-groups.ts` `RoutinesGroupBy`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupBy {
+    /// By the user's own categories (the default).
+    #[default]
+    Category,
+    /// By list: Only me, each real list, Shared with people.
+    List,
+}
+
+impl GroupBy {
+    fn is_default(&self) -> bool {
+        *self == Self::Category
+    }
+}
+
+/// How the page is shown: kept by the shell (the web's `prefs` and the settings record's
+/// `habitsHidden`). Changing it is a new [`super::ScreenKey::Routines`]: hide the old one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoutinesLook {
+    /// The grouping (`prefs.routinesGroupBy`).
+    #[serde(skip_serializing_if = "GroupBy::is_default")]
+    pub by: GroupBy,
+    /// Rows switched off: `mine`, `list:<id>`, `people`, `cat:<id>`, `cat:`, `cat:shared`
+    /// (the settings record's `habitsHidden`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
+    /// Rows soloed: the same keys, and `kind:<kind>` (`prefs.habitsSolo`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub solo: Vec<String>,
+    /// Kinds switched off: `build`, `avoid`, `chore` (`prefs.habitKindsHidden`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kinds_hidden: Vec<String>,
+    /// Relevant today (`prefs.habitsTodayOnly`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub today_only: bool,
+    /// The lists the user doesn't own (the spaces where their role isn't `owner`): their
+    /// routines made by someone else are Shared with me. Empty: every list is the user's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_owned: Vec<String>,
+}
+
+impl RoutinesLook {
+    /// Nothing set: the defaults.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// When a chore is done last (`routines.ts` `lastBy`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastDone {
+    /// The day.
+    pub date: String,
+    /// Who it counts for (a user id; empty: the user's own routine, before ids).
+    pub member: String,
+    /// It was the user (`lastText`'s "Last: you").
+    pub you: bool,
+}
+
+/// A routine's numbers (`routines.ts` `RoutineStats`, and `habits.ts` `habitStats`' rate).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    /// Periods (or days kept, or times on time) in a row up to today; `None` for chores.
+    pub streak: Option<f64>,
+    /// The best run; `None` for chores.
+    pub best: Option<f64>,
+    /// What the streak counts: `day`, `week`, `month`, `interval`, `time`.
+    pub unit: Option<String>,
+    /// All check-ins, in the routine's unit.
+    pub total: f64,
+    /// Times done by their due date, of all times done (an every-N-after-done routine).
+    pub on_time: Option<OnTime>,
+    /// Do, times a day or a week: the share (0–1) of the last 30 days, or the last 12 weeks,
+    /// done; `None` for the others or when nothing counted yet.
+    pub rate: Option<f64>,
+}
+
+/// [`Stats::on_time`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnTime {
+    /// On time.
+    pub count: f64,
+    /// Of.
+    pub of: f64,
+}
+
+/// A day of a routine's history (`routineDayState`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryDay {
+    /// The date.
+    pub date: String,
+    /// `done`, `partial`, `missed`, `open`, `overdue`, `off` (not due), `skipped`, `kept`,
+    /// `slip`, `over`, `none` (before the start, or ahead).
+    pub state: String,
+}
+
+/// A card's small label (`routine-groups.ts` `cardLabel`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Label {
+    /// Grouped by category: the real list it's in.
+    List {
+        /// The list.
+        id: String,
+        /// Its name.
+        name: String,
+    },
+    /// Grouped by list: its category.
+    Category {
+        /// The category.
+        id: String,
+        /// Its name (empty: the shell says "Untitled").
+        name: String,
+    },
+}
+
+/// A routine on the page (`HabitCard.svelte`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineCard {
+    /// The habit's id.
+    pub id: String,
+    /// Its name (empty: "Untitled").
+    pub name: String,
+    /// Its icon, if one was picked.
+    pub icon: Option<String>,
+    /// Its colour, if one was picked.
+    pub color: Option<String>,
+    /// `build` (Do), `avoid` or `chore`.
+    pub kind: String,
+    /// The list it's in, `None` for the user's own.
+    pub list_id: Option<String>,
+    /// Someone else's routine the user only watches: shown, not checked.
+    pub watching: bool,
+    /// The user takes part (a check-in is theirs).
+    pub takes_part: bool,
+    /// Today's goal is reached.
+    pub done: bool,
+    /// Today: 0–1, for the ring.
+    pub fraction: f64,
+    /// Beside the name; `None`: nothing (once a day).
+    pub progress: Option<Progress>,
+    /// Its numbers.
+    pub stats: Stats,
+    /// A chore: days until it's due (0 today, negative overdue); `None` for the others or
+    /// without a due date.
+    pub due_in: Option<i64>,
+    /// A chore: who did it last.
+    pub last: Option<LastDone>,
+    /// A chore in a list: whose turn it is (a user id); `None`: anyone, or not known yet.
+    pub turn: Option<String>,
+    /// Together, in a list: the others who checked in today (user ids).
+    pub checked_by: Vec<String>,
+    /// The small label.
+    pub label: Option<Label>,
+    /// The 7 days ending today.
+    pub week: Vec<HistoryDay>,
+}
+
+/// What a group is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum GroupKind {
+    /// By category: the routines without one (no heading).
+    None,
+    /// One of the user's categories (it shows even when empty, to drag routines onto).
+    Category {
+        /// Its id.
+        id: String,
+        /// Its name (empty: "Untitled").
+        name: String,
+        /// Its icon, if one was picked.
+        icon: Option<String>,
+        /// Its colour, if one was picked.
+        color: Option<String>,
+    },
+    /// By category: Shared with me.
+    Shared,
+    /// By list: Only me.
+    Mine,
+    /// By list: a real list.
+    List {
+        /// Its id.
+        id: String,
+        /// Its name.
+        name: String,
+    },
+    /// By list: Shared with people.
+    People,
+}
+
+/// A group of the page, in order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Group {
+    /// Its key (`''`, a category id, `shared`; `mine`, `list:<id>`, `people`): what a fold
+    /// and a drag name.
+    pub key: String,
+    /// What it is.
+    pub kind: GroupKind,
+    /// Its routines.
+    pub routines: Vec<RoutineCard>,
+}
+
+/// A switch in the sidebar's show tree (`HabitShowTree`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Switch {
+    /// `mine`, `list:<id>`, `people`; `cat:<id>`, `cat:`, `cat:shared`; `kind:<kind>`.
+    pub key: String,
+    /// It's on.
+    pub shown: bool,
+    /// It's soloed.
+    pub soloed: bool,
+}
+
+/// An archived routine on the page: only what its row shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivedRow {
+    /// The habit's id.
+    pub id: String,
+    /// Its name (empty: "Untitled").
+    pub name: String,
+    /// Its icon, if one was picked.
+    pub icon: Option<String>,
+    /// Its colour, if one was picked.
+    pub color: Option<String>,
+}
+
+/// The Routines page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutinesPage {
+    /// The grouping.
+    pub by: GroupBy,
+    /// The groups in order, every one (the empty ones too): a category always shows, the
+    /// others once they have routines.
+    pub groups: Vec<Group>,
+    /// Headings for the groups other than categories (once any besides none or Only me shows).
+    pub headed: bool,
+    /// Every routine there is: the filters leave none (the page says so, not "No routines
+    /// yet"), or there are none at all (`false`, with no groups' routines).
+    pub all_hidden: bool,
+    /// Archived routines, newest first (folded at the bottom, not grouped; their facts are in
+    /// their details).
+    pub archived: Vec<ArchivedRow>,
+    /// The places with a routine: Only me first, Shared with people last.
+    pub places: Vec<Switch>,
+    /// The categories with a routine: in their order, then none, then Shared with me.
+    pub categories: Vec<Switch>,
+    /// The kinds there are (a switch each when there's more than one).
+    pub kinds: Vec<Switch>,
+    /// How many of those are off.
+    pub hidden_count: usize,
+    /// There are routines at all (archived ones aside).
+    pub any: bool,
+}
+
+/// This month so far (`HabitDetail.svelte` `month`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Month {
+    /// Days done.
+    pub done: u32,
+    /// Days due so far (today once done).
+    pub due: u32,
+    /// Avoid: the slips.
+    pub slips: f64,
+}
+
+/// A routine's details (`HabitDetail.svelte`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineDetails {
+    /// What its card shows.
+    pub card: RoutineCard,
+    /// Its description (Markdown).
+    pub description: String,
+    /// Its category, if any.
+    pub category: Option<String>,
+    /// It's archived.
+    pub archived: bool,
+    /// Do, times a week or a month: this period's times (`Progress::Times`).
+    pub period: Option<Progress>,
+    /// This month so far.
+    pub month: Month,
+    /// Today's amount and goal (`dayProgress`).
+    pub today_amount: f64,
+    /// Of.
+    pub today_need: f64,
+    /// Today was skipped.
+    pub skipped: bool,
+    /// Skip today is offered (Do, not done yet).
+    pub can_skip: bool,
+    /// The year: whole weeks from the week a year back up to this one (days after today
+    /// `none`), oldest first; the shell shows the weeks that fit.
+    pub year: Vec<HistoryDay>,
+}
+
+fn text<'a>(h: &'a Obj, k: &str) -> Option<&'a str> {
+    h.get(k).and_then(Value::as_str)
+}
+
+fn opt(h: &Obj, k: &str) -> Option<String> {
+    text(h, k).map(str::to_owned)
+}
+
+/// What grouping knows of the lists (`routine-groups.ts` `ListFacts`).
+struct Facts<'a> {
+    not_owned: BTreeSet<&'a str>,
+    marked: BTreeSet<&'a str>,
+    me: Option<&'a str>,
+}
+
+impl Facts<'_> {
+    /// `sharedWithMe`.
+    fn shared_with_me(&self, h: &Obj) -> bool {
+        let Some(list) = list_of(h) else { return false };
+        truthy(h.get("watching"))
+            || (self.not_owned.contains(list)
+                && (self.marked.contains(list)
+                    || text(h, "createdBy")
+                        .filter(|c| !c.is_empty())
+                        .is_none_or(|c| Some(c) != self.me)))
+    }
+
+    /// `categoryKey`.
+    fn category_key(&self, h: &Obj) -> String {
+        match text(h, "category") {
+            Some(c) => c.to_owned(),
+            None if self.shared_with_me(h) => SHARED_WITH_ME.to_owned(),
+            None => NO_CATEGORY.to_owned(),
+        }
+    }
+
+    /// `listKey`.
+    fn list_key(&self, h: &Obj) -> String {
+        match list_of(h) {
+            None => ONLY_ME.to_owned(),
+            Some(l) if truthy(h.get("watching")) || self.marked.contains(l) => {
+                WITH_PEOPLE.to_owned()
+            }
+            Some(l) => format!("list:{l}"),
+        }
+    }
+}
+
+fn list_of(h: &Obj) -> Option<&str> {
+    text(h, "listId").filter(|l| !l.is_empty())
+}
+
+fn kind_of(h: &Obj) -> &str {
+    h.get("routine")
+        .and_then(|r| r.get("kind"))
+        .and_then(Value::as_str)
+        .unwrap_or("build")
+}
+
+fn is_place(key: &str) -> bool {
+    !key.starts_with("cat:") && !key.starts_with("kind:")
+}
+
+/// `HabitUi`'s switches over the routines there are.
+struct Switches<'a> {
+    look: &'a RoutinesLook,
+    hidden: BTreeSet<&'a str>,
+    solo: BTreeSet<&'a str>,
+    place_solo: bool,
+    cat_solo: bool,
+    kind_solo: bool,
+    kinds: Vec<&'static str>,
+}
+
+impl<'a> Switches<'a> {
+    fn new(look: &'a RoutinesLook, places: &[String], cats: &[String], habits: &[&Obj]) -> Self {
+        let solo: BTreeSet<&str> = look.solo.iter().map(String::as_str).collect();
+        let kinds: Vec<&'static str> = ["build", "avoid", "chore"]
+            .into_iter()
+            .filter(|k| habits.iter().any(|h| kind_of(h) == *k))
+            .collect();
+        Self {
+            look,
+            hidden: look.hidden.iter().map(String::as_str).collect(),
+            place_solo: places.iter().any(|k| solo.contains(k.as_str())),
+            cat_solo: cats.iter().any(|k| solo.contains(k.as_str())),
+            kind_solo: kinds
+                .iter()
+                .any(|k| solo.contains(format!("kind:{k}").as_str())),
+            solo,
+            kinds,
+        }
+    }
+
+    /// `shown`.
+    fn shown(&self, key: &str) -> bool {
+        let soloing = if is_place(key) {
+            self.place_solo
+        } else {
+            self.cat_solo
+        };
+        if soloing {
+            self.solo.contains(key)
+        } else {
+            !self.hidden.contains(key)
+        }
+    }
+
+    /// `kindShown`.
+    fn kind_shown(&self, kind: &str) -> bool {
+        if self.kinds.len() <= 1 {
+            true
+        } else if self.kind_solo {
+            self.solo.contains(format!("kind:{kind}").as_str())
+        } else {
+            !self.look.kinds_hidden.iter().any(|k| k == kind)
+        }
+    }
+}
+
+/// A routine's card. `people`: its list's people for turns ([`super::routines::list_people`]).
+fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> RoutineCard {
+    let today = cx.today.as_str();
+    let ws = cx.week_start;
+    let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
+    let kind = kind_of(h).to_owned();
+    let list_id = list_of(h);
+    let stats = routine_stats(&t, today, ws).ok();
+    let rate = match &t.routine.often {
+        Often::Times { per, .. } if t.routine.kind == Kind::Build && *per != Period::Month => {
+            habit_stats(&t.data, today, ws)
+                .ok()
+                .and_then(|s| s.get("rate").and_then(Value::as_f64))
+        }
+        _ => None,
+    };
+    let chore = t.routine.kind == Kind::Chore;
+    let by_person = by_person_days(h);
+    let last = if chore {
+        last_by(&by_person, &t.routine).map(|c| LastDone {
+            you: Some(c.member.as_str()) == cx.me.as_deref()
+                || (list_id.is_none() && c.member.is_empty()),
+            date: c.date,
+            member: c.member,
+        })
+    } else {
+        None
+    };
+    let turn = if chore && list_id.is_some() {
+        turn_of(&by_person, &t.routine, people)
+    } else {
+        None
+    };
+    let together = list_id.is_some() && text(h, "mode") == Some("together");
+    let checked_by = if together {
+        h.get("byPerson")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter(|(by, days)| {
+                Some(by.as_str()) != cx.me.as_deref()
+                    && days
+                        .get(today)
+                        .and_then(|d| d.get("count"))
+                        .and_then(Value::as_f64)
+                        .is_some_and(|c| c > 0.0)
+            })
+            .map(|(by, _)| by.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    RoutineCard {
+        id: opt(h, "id").unwrap_or_default(),
+        name: opt(h, "name").unwrap_or_default(),
+        icon: opt(h, "icon"),
+        color: opt(h, "color"),
+        kind,
+        list_id: list_id.map(str::to_owned),
+        watching: truthy(h.get("watching")),
+        takes_part: truthy(h.get("takesPart")),
+        done: done_on(&t, today),
+        fraction: day_progress(&t, today).fraction,
+        progress: progress(&t, &unit_of(h), today, ws),
+        stats: Stats {
+            streak: stats.as_ref().and_then(|s| s.streak),
+            best: stats.as_ref().and_then(|s| s.best),
+            unit: stats.as_ref().and_then(|s| s.unit).map(str::to_owned),
+            total: stats.as_ref().map_or(0.0, |s| s.total),
+            on_time: stats
+                .as_ref()
+                .and_then(|s| s.on_time)
+                .map(|(count, of)| OnTime { count, of }),
+            rate,
+        },
+        due_in: if chore {
+            due_in(&t, today).ok().flatten()
+        } else {
+            None
+        },
+        last,
+        turn,
+        checked_by,
+        label,
+        week: (-6..=0)
+            .filter_map(|n| shift_date(today, n).ok())
+            .map(|d| day(&t, d, today, ws))
+            .collect(),
+    }
+}
+
+fn day(t: &Track, date: String, today: &str, ws: i64) -> HistoryDay {
+    let state = routine_day_state(t, &date, today, ws).unwrap_or("none");
+    HistoryDay {
+        date,
+        state: state.to_owned(),
+    }
+}
+
+fn category_name(view: &ViewData, id: &str) -> String {
+    view.habit_categories
+        .iter()
+        .find(|c| text(c, "id") == Some(id))
+        .and_then(|c| opt(c, "name"))
+        .unwrap_or_default()
+}
+
+/// The Routines page. `people`: a list's people for turns, `None` while not known.
+#[must_use]
+pub fn page(
+    view: &ViewData,
+    cx: &Cx,
+    look: &RoutinesLook,
+    people: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> RoutinesPage {
+    let today = cx.today.as_str();
+    let facts = Facts {
+        not_owned: look.not_owned.iter().map(String::as_str).collect(),
+        marked: view
+            .lists
+            .iter()
+            .filter(|id| {
+                view.all_lists
+                    .get(*id)
+                    .is_some_and(|l| truthy(l.fields.get("forRoutine")))
+            })
+            .map(String::as_str)
+            .collect(),
+        me: cx.me.as_deref(),
+    };
+    let habits: Vec<&Obj> = view.habits.iter().collect();
+    // `HabitUi.keys`: Only me first, Shared with people last, the rest as met.
+    let mut places: Vec<String> = Vec::new();
+    for h in &habits {
+        let k = facts.list_key(h);
+        if !places.contains(&k) {
+            places.push(k);
+        }
+    }
+    let rank = |k: &str| match k {
+        ONLY_ME => 0,
+        WITH_PEOPLE => 2,
+        _ => 1,
+    };
+    places.sort_by_key(|k| rank(k));
+    // `HabitUi.catKeys`.
+    let cat_there: BTreeSet<String> = habits
+        .iter()
+        .map(|h| format!("cat:{}", facts.category_key(h)))
+        .collect();
+    let cats: Vec<String> = view
+        .habit_categories
+        .iter()
+        .filter_map(|c| text(c, "id").map(|id| format!("cat:{id}")))
+        .chain(["cat:".to_owned(), "cat:shared".to_owned()])
+        .filter(|k| cat_there.contains(k))
+        .collect();
+    let sw = Switches::new(look, &places, &cats, &habits);
+    // The real lists in the sidebar's order, with their names there ("Garden › Beds").
+    let area_lists = super::browse::sidebar_lists(view, &|id| !facts.not_owned.contains(id));
+    let shown_name = |id: &str| {
+        area_lists
+            .iter()
+            .find(|(l, _)| l == id)
+            .map(|(_, n)| n.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| list_name(view, id))
+    };
+
+    let passes = |h: &Obj| {
+        let kind = kind_of(h);
+        sw.kind_shown(kind)
+            && (!look.today_only
+                || kind == "avoid"
+                || is_due_on(
+                    &Track::from_json(h.get("data").unwrap_or(&Value::Null)),
+                    today,
+                    cx.week_start,
+                )
+                .unwrap_or(false))
+    };
+    let placed: Vec<&Obj> = habits
+        .iter()
+        .copied()
+        .filter(|h| passes(h))
+        .filter(|h| {
+            sw.shown(&facts.list_key(h)) && sw.shown(&format!("cat:{}", facts.category_key(h)))
+        })
+        .collect();
+
+    let label_of = |h: &Obj| -> Option<Label> {
+        match look.by {
+            GroupBy::Category => {
+                let l = list_of(h)?;
+                (!truthy(h.get("watching")) && !facts.marked.contains(l)).then(|| Label::List {
+                    id: l.to_owned(),
+                    name: shown_name(l),
+                })
+            }
+            GroupBy::List => {
+                let id = text(h, "category")?;
+                Some(Label::Category {
+                    id: id.to_owned(),
+                    name: category_name(view, id),
+                })
+            }
+        }
+    };
+    let card_of = |h: &Obj| {
+        let ppl = list_of(h).and_then(people);
+        card(cx, h, label_of(h), ppl.as_deref())
+    };
+
+    let mut groups: Vec<Group> = match look.by {
+        GroupBy::Category => {
+            let mut g = vec![Group {
+                key: NO_CATEGORY.into(),
+                kind: GroupKind::None,
+                routines: Vec::new(),
+            }];
+            g.extend(
+                view.habit_categories
+                    .iter()
+                    .filter_map(|c| Some((c, text(c, "id")?)))
+                    .filter(|(_, id)| sw.shown(&format!("cat:{id}")))
+                    .map(|(c, id)| Group {
+                        key: id.to_owned(),
+                        kind: GroupKind::Category {
+                            id: id.to_owned(),
+                            name: opt(c, "name").unwrap_or_default(),
+                            icon: opt(c, "icon"),
+                            color: opt(c, "color"),
+                        },
+                        routines: Vec::new(),
+                    }),
+            );
+            g.push(Group {
+                key: SHARED_WITH_ME.into(),
+                kind: GroupKind::Shared,
+                routines: Vec::new(),
+            });
+            g
+        }
+        GroupBy::List => {
+            let mut g = vec![Group {
+                key: ONLY_ME.into(),
+                kind: GroupKind::Mine,
+                routines: Vec::new(),
+            }];
+            g.extend(
+                area_lists
+                    .iter()
+                    .filter(|(id, _)| sw.shown(&format!("list:{id}")))
+                    .map(|(id, _)| Group {
+                        key: format!("list:{id}"),
+                        kind: GroupKind::List {
+                            name: shown_name(id),
+                            id: id.clone(),
+                        },
+                        routines: Vec::new(),
+                    }),
+            );
+            g.push(Group {
+                key: WITH_PEOPLE.into(),
+                kind: GroupKind::People,
+                routines: Vec::new(),
+            });
+            g
+        }
+    };
+    for h in &placed {
+        let key = match look.by {
+            GroupBy::Category => facts.category_key(h),
+            GroupBy::List => facts.list_key(h),
+        };
+        if let Some(g) = groups.iter_mut().find(|g| g.key == key) {
+            g.routines.push(card_of(h));
+        }
+    }
+    let headed = groups.iter().any(|g| {
+        !matches!(g.kind, GroupKind::None | GroupKind::Mine)
+            && (matches!(g.kind, GroupKind::Category { .. }) || !g.routines.is_empty())
+    });
+    let all_hidden = !places.is_empty()
+        && (places.iter().all(|k| !sw.shown(k)) || (!habits.is_empty() && placed.is_empty()));
+    let switch = |key: String, shown: bool| Switch {
+        soloed: sw.solo.contains(key.as_str()),
+        key,
+        shown,
+    };
+    let places_sw: Vec<Switch> = places
+        .iter()
+        .map(|k| switch(k.clone(), sw.shown(k)))
+        .collect();
+    let cats_sw: Vec<Switch> = cats
+        .iter()
+        .map(|k| switch(k.clone(), sw.shown(k)))
+        .collect();
+    let kinds_sw: Vec<Switch> = sw
+        .kinds
+        .iter()
+        .map(|k| switch(format!("kind:{k}"), sw.kind_shown(k)))
+        .collect();
+    let hidden_count = places_sw
+        .iter()
+        .chain(&cats_sw)
+        .chain(&kinds_sw)
+        .filter(|s| !s.shown)
+        .count();
+    RoutinesPage {
+        by: look.by,
+        headed,
+        all_hidden,
+        archived: view
+            .archived_habits
+            .iter()
+            .map(|h| ArchivedRow {
+                id: opt(h, "id").unwrap_or_default(),
+                name: opt(h, "name").unwrap_or_default(),
+                icon: opt(h, "icon"),
+                color: opt(h, "color"),
+            })
+            .collect(),
+        groups,
+        places: places_sw,
+        categories: cats_sw,
+        kinds: kinds_sw,
+        hidden_count,
+        any: !habits.is_empty(),
+    }
+}
+
+/// A routine's details; `None` when it isn't there. `people`: its list's people for turns.
+#[must_use]
+pub fn details(
+    view: &ViewData,
+    cx: &Cx,
+    id: &str,
+    people: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> Option<RoutineDetails> {
+    let today = cx.today.as_str();
+    let ws = cx.week_start;
+    let (h, archived) = view
+        .habits
+        .iter()
+        .map(|h| (h, false))
+        .chain(view.archived_habits.iter().map(|h| (h, true)))
+        .find(|(h, _)| text(h, "id") == Some(id))?;
+    let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
+    let ppl = list_of(h).and_then(people);
+    // The details have no chip (`HabitDetail.svelte`).
+    let card = card(cx, h, None, ppl.as_deref());
+    let period = match &t.routine.often {
+        Often::Times { per, .. } if t.routine.kind == Kind::Build && *per != Period::Day => {
+            period_progress(&t, today, ws, None)
+                .ok()
+                .flatten()
+                .map(|p| Progress::Times {
+                    done: p.times,
+                    need: p.need,
+                })
+        }
+        _ => None,
+    };
+    let mut month = Month::default();
+    let mut d = format!("{}01", today.get(..8).unwrap_or(today));
+    while d.as_str() <= today {
+        let s = routine_day_state(&t, &d, today, ws).unwrap_or("none");
+        if s == "done" {
+            month.done += 1;
+        }
+        if matches!(s, "done" | "missed" | "overdue") || (s == "partial" && d != today) {
+            month.due += 1;
+        }
+        if t.routine.kind == Kind::Avoid {
+            month.slips += t.data.checkins.get(&d).map_or(0.0, |c| c.count);
+        }
+        let Ok(next) = shift_date(&d, 1) else { break };
+        d = next;
+    }
+    let dp = day_progress(&t, today);
+    let year = week_of(today, ws)
+        .ok()
+        .and_then(|w| shift_date(&w, -7 * 52).ok())
+        .map(|first| {
+            (0..53 * 7)
+                .filter_map(|n| shift_date(&first, n).ok())
+                .map(|date| day(&t, date, today, ws))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(RoutineDetails {
+        description: opt(h, "description").unwrap_or_default(),
+        category: opt(h, "category"),
+        archived,
+        period,
+        month,
+        today_amount: dp.amount,
+        today_need: dp.need,
+        skipped: t.data.checkins.get(today).is_some_and(|c| c.skipped),
+        can_skip: t.routine.kind == Kind::Build && dp.amount < dp.need,
+        year,
+        card,
+    })
+}

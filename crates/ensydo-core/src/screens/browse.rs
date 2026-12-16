@@ -138,6 +138,41 @@ fn truthy(o: &Obj, key: &str) -> bool {
     ensydo_kernel::js::truthy(o.get(key))
 }
 
+/// The lists the sidebar lists (`listedList`: not one made for a routine; the core doesn't know
+/// the watched ones), for `areaGroups`.
+fn listed_lists(view: &ViewData) -> Vec<AreaList> {
+    view.lists
+        .iter()
+        .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
+        .filter(|(_, f)| !truthy(f, "forRoutine"))
+        .map(|(id, f)| AreaList {
+            id: id.clone(),
+            name: text(f, "name"),
+            inbox: truthy(f, "inbox"),
+            order: text(f, "order"),
+            parent: Some(text(f, "parent")).filter(|p| !p.is_empty()),
+            is_area: f.get("kind").and_then(Value::as_str) == Some("area"),
+            archived: truthy(f, "archivedAt"),
+            deleted: truthy(f, "deletedAt"),
+        })
+        .collect()
+}
+
+/// The real lists in the sidebar's order, each with its name as shown in its area
+/// (`HabitsPage.svelte` `areaLists`: `sidebarAreas`' lists but the Inbox and the archived ones).
+/// `mine`: whether the user owns a list (one they don't, not filed in an area, is Shared with
+/// you, last).
+pub(crate) fn sidebar_lists(view: &ViewData, mine: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
+    let area_lists = listed_lists(view);
+    area_groups(&area_lists, &mut |id| mine(id), &mut |_| false)
+        .into_iter()
+        .flat_map(|g| g.lists)
+        .filter_map(|(i, name)| area_lists.get(i).map(|l| (l, name)))
+        .filter(|(l, _)| !l.inbox && !l.archived)
+        .map(|(l, name)| (l.id.clone(), name))
+        .collect()
+}
+
 /// Browse's model.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx) -> Browse {
@@ -182,26 +217,7 @@ pub fn build(view: &ViewData, cx: &Cx) -> Browse {
         });
     }
 
-    // `listedList`: not a list made for a routine (the core doesn't know the watched ones).
-    let listed: Vec<(&String, &Obj)> = view
-        .lists
-        .iter()
-        .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
-        .filter(|(_, f)| !truthy(f, "forRoutine"))
-        .collect();
-    let area_lists: Vec<AreaList> = listed
-        .iter()
-        .map(|(id, f)| AreaList {
-            id: (*id).clone(),
-            name: text(f, "name"),
-            inbox: truthy(f, "inbox"),
-            order: text(f, "order"),
-            parent: Some(text(f, "parent")).filter(|p| !p.is_empty()),
-            is_area: f.get("kind").and_then(Value::as_str) == Some("area"),
-            archived: truthy(f, "archivedAt"),
-            deleted: truthy(f, "deletedAt"),
-        })
-        .collect();
+    let area_lists = listed_lists(view);
     let groups = area_groups(&area_lists, &mut |_| true, &mut |_| false);
     let areas = groups
         .iter()
