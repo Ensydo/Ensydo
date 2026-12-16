@@ -184,7 +184,14 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       .../^ {2}gate:\n {4}needs:\n((?: {6}- [\w-]+\n)+)/m.exec(ci)![1]!.matchAll(/- ([\w-]+)/g),
     ].map((m) => m[1]!);
     // The nightly's own parts gate nothing (a red one is a task to file).
-    const nightly = ['perf', 'coverage-image', 'coverage', 'coverage-map', 'timings'];
+    const nightly = [
+      'perf',
+      'server-cache',
+      'coverage-image',
+      'coverage',
+      'coverage-map',
+      'timings',
+    ];
     expect(jobs).toEqual(expect.arrayContaining([...nightly, 'gate', 'e2e', 'check']));
     // desktop-mac is off until the maintainer turns it on.
     const notYet = ['desktop-mac'];
@@ -365,14 +372,22 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The build caches it writes are those the image's jobs read.
     for (const [scope, of] of [
       ['app', 'image-web'],
-      ['server', 'image-server'],
       ['site', 'image'],
     ] as const) {
       expect(job(of), of).toContain(`cache-from: type=gha,scope=${scope}\n`);
       expect(job('warm')).toContain(`cache-to: type=gha,scope=${scope},mode=max\n`);
     }
-    // The image's parts are its stages, put together as named contexts.
-    expect(job('image-server')).toMatch(/^ {10}target: server-out$/m);
+    // The server's Docker build is the release's (its shipping profile); CI builds it on the
+    // runner (.github/actions/server), whose dependency cache `warm` saves too.
+    for (const of of ['warm', 'server-cache'])
+      expect(job(of), of).toContain('cache-to: type=gha,scope=server,mode=max\n');
+    expect(read('release.yml')).toContain('type=gha,scope=server\n');
+    for (const of of ['image-server', 'warm'])
+      expect(job(of), of).toMatch(/^ {8}uses: \.\/\.github\/actions\/server$/m);
+    expect(job('warm')).toMatch(
+      /uses: \.\/\.github\/actions\/server\n {8}with:\n {10}save: 'true'$/m,
+    );
+    // The image's parts are put together as named contexts.
     expect(job('image-web')).toMatch(/^ {10}target: web-out$/m);
     expect(job('image')).toMatch(/server-out=.*\n.*web-out=/);
     for (const name of ['warm', 'warm-pnpm', 'warm-pnpm-site'])

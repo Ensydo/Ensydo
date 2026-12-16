@@ -147,14 +147,17 @@ jobs:
   # merge groups' caches stay under their own refs, which nothing reads again, so these must come
   # from main:
   # - the pnpm stores of `check` (the test jobs' too) and `site`, keyed by the lockfile (`warm-pnpm`, `warm-pnpm-site`);
-  # - the image's build caches (buildx): scopes app (`image-web`), server (`image-server`) and site
-  #   (`image`). The app's and the server's are keyed by the build's sources (dev/build-sources.sh,
-  #   its VERSION), the Dockerfile and crates/: a pull request that changes none of them takes both
-  #   builds from there. The site's build reads the history (its changelog), so only
+  # - the image's build caches (buildx): scopes app (`image-web`), site (`image`) and server (the
+  #   release's and image.yml's Docker build of it), and `image-server`'s compiled dependencies
+  #   (.github/actions/server, Swatinem/rust-cache). The app's and the server's are keyed by the
+  #   build's sources (dev/build-sources.sh, its VERSION), the Dockerfile and crates/: a pull
+  #   request that changes none of them takes the web app's build from there, and one that changes
+  #   crates/ compiles only the workspace's own crates. The site's build reads the history (its changelog), so only
   #   its install layer carries over: warmed when the site's dependencies change.
   # The e2e image's cache, the coverage map and the timings are the nightly's own. Best effort: a
   # failure here leaves the run green, and a marker that outlived its build cache (two pushes
-  # warming at once, a revert) heals at night: the nightly's image jobs write their scopes again.
+  # warming at once, a revert) heals at night: the nightly's image jobs and `server-cache` write
+  # their scopes again.
   warm:
     needs: reuse
     if: github.event_name == 'push' && needs.reuse.outputs.pr_run != ''
@@ -187,7 +190,7 @@ jobs:
           # The Rust stages' sources too: the build sources are the web app's (and the migrations
           # the server embeds), so a commit that changed only crates/ would leave main's cache
           # with the old server's layers, and every pull request after it would build it cold.
-          APP: ${{ hashFiles('Dockerfile', 'crates/**') }}
+          APP: ${{ hashFiles('Dockerfile', 'crates/**', '.github/actions/server/**') }}
           SITE: ${{ hashFiles('apps/site/Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'apps/site/package.json') }}
         run: |
           sources=$(dev/build-sources.sh)
@@ -215,7 +218,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # As `image` builds it, without loading it: only its cache is wanted.
-      # The two parts the image's jobs build, each into its scope (`image-web`, `image-server`).
+      # The web app as `image-web` builds it; the server as the release builds it (its scope) and
+      # as `image-server` does (its dependency cache).
       - name: Build the web app
         if: steps.missing.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -235,6 +239,13 @@ jobs:
           target: server-out
           cache-from: type=gha,scope=server
           cache-to: type=gha,scope=server,mode=max
+
+      # image-server's dependency cache (.github/actions/server), which only main saves.
+      - name: Build the server on the runner
+        if: steps.missing.outputs.app == 'true'
+        uses: ./.github/actions/server
+        with:
+          save: 'true'
 
       - name: The app's build is cached
         if: steps.missing.outputs.app == 'true'
@@ -874,10 +885,12 @@ jobs:
         run: pnpm --filter @ensydo/site test:layout
 
   # The app image is built in three jobs, so that its two slow parts get a runner each: a cold
-  # build of either takes all of a runner's cores (the Rust server 6-13 min on every change to
-  # crates/; the WASM and the web app ~5 min), and one after the other they were most of a merge
-  # group's run. `image-server` and `image-web` build the Dockerfile's `server-out` and `web-out`
-  # stages, `image` puts them together (as named build contexts, which skip the stages behind them)
+  # build of either takes all of a runner's cores (the Rust server 6-13 min in Docker on every
+  # change to crates/; the WASM and the web app ~5 min), and one after the other they were most of
+  # a merge group's run. `image-web` builds the Dockerfile's `web-out` stage; `image-server` builds
+  # the server on the runner with its dependencies cached and CI's cargo profile
+  # (.github/actions/server, docs/decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md) into `server-out`'s layout, the
+  # release the Dockerfile's stage with the shipping one. `image` puts them together (as named build contexts, which skip the stages behind them)
   # with the site image beside it. A failed part fails `image`'s download, and with it the run.
   # Build caches are written on main only (its pushes and the nightly; `warm` when the queue's run
   # was reused): a pull request's or a merge group's cache is scoped to its own ref, nothing else
@@ -891,21 +904,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
+      # On the runner, not in Docker (.github/actions/server): the dependencies come compiled from
+      # main's cache, with CI's cargo profile (docs/decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md).
       - name: Build the server
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: ./.github/actions/server
         with:
-          context: .
-          target: server-out
-          outputs: type=local,dest=out
-          cache-from: type=gha,scope=server
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=server,mode=max' || '' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       # A tarball: an artifact drops the files' modes (the binary's x bit).
       - name: Pack the server
-        run: tar -C out -cf server-out.tar .
+        run: tar -C server-out -cf server-out.tar .
 
       - name: Upload the server
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2064,6 +2072,29 @@ jobs:
           retention-days: 7
 
   # ── Nightly only ──────────────────────────────────────────────────────────────────────────────
+
+  # The server's Docker build cache (scope server), which the release and image.yml read: CI builds
+  # the server on the runner (`image-server`), so this writes it, as `warm` does when crates/ change,
+  # and heals it when it was evicted while warm's marker stayed.
+  server-cache:
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: server-out
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
 
   # The perf budgets: one test at a time on the image.
   perf:

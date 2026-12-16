@@ -1,0 +1,50 @@
+# CI's build of the image's Rust server (ci.yml: image-server, and warm on main), on the runner
+# rather than in Docker: Swatinem/rust-cache keeps the compiled dependencies between runs (main
+# writes them, keyed on Cargo.lock, the toolchain and the CARGO_ env below), so a pull request
+# compiles only the workspace's own crates. Static on musl, for distroless/static, like the
+# Dockerfile's `server` stage. With CI's profile, not the shipping one (decision:
+# docs/decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md): no LTO, 16 codegen units. Releases build the Dockerfile's
+# stage, with the shipping profile. Leaves the image's `server-out` parts in server-out/.
+# Same rules as the workflows (packages/release src/github-workflows.test.ts): actions pinned to a
+# commit, no expression in a run block (values go through env).
+name: Rust server
+description: Builds the image's server binary (musl, CI profile) into server-out/, with its dependencies cached.
+
+inputs:
+  save:
+    description: Whether to save the dependency cache (main only)
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # musl's gcc (ring's C) and target, and CI's profile with the Dockerfile's server settings (opt-level 3,
+    # panic=unwind) for the rest of the job: set before the cache, whose key includes CARGO_ env,
+    # so a change to the profile starts a cache of its own.
+    - name: Toolchain
+      shell: bash
+      working-directory: crates
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends musl-tools >/dev/null
+        rustup target add x86_64-unknown-linux-musl
+        {
+          echo CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+          echo CARGO_PROFILE_RELEASE_PANIC=unwind
+          echo CARGO_PROFILE_RELEASE_LTO=off
+          echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+        } >> "$GITHUB_ENV"
+
+    - name: Cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: crates
+        shared-key: image-server
+        save-if: ${{ inputs.save }}
+
+    - name: Build
+      shell: bash
+      working-directory: crates
+      run: |
+        cargo build --locked --release -p ensydo-server --target x86_64-unknown-linux-musl
+        mkdir -p ../server-out/owned/data/files
+        cp target/x86_64-unknown-linux-musl/release/ensydo-server ../server-out/
