@@ -124,6 +124,9 @@ class EnsydoColors(val dark: Boolean) {
     val selection = t.selection
     val primary = t.primary
     val primaryText = t.primaryText
+    // A link to a task, as a chip (the web's `.task-link`, layout.css): the accent 11 % over the page, the muted foreground 12 % when done or unknown.
+    val chip = primary.copy(alpha = 0.11f)
+    val chipQuiet = t.mutedForeground.copy(alpha = 0.12f)
     val onPrimary = t.primaryForeground
     val destructive = t.destructive
     val info = t.info

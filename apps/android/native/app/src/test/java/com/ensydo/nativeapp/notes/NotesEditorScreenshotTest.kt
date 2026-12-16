@@ -20,6 +20,14 @@ import org.robolectric.annotation.GraphicsMode
  * (src/test/resources/notes-sample.json: `markdown_open` of notes-sample.md), against the recorded
  * images in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
  */
+/** The tasks the sample note links to that the core's task card lists (the third, `Unkn0wn1`, isn't one: it shows its code). */
+val sampleLinks = NoteLinkContext(
+    mapOf(
+        "Tr1pPl4n" to LinkedTask("Tr1pPl4n", "t-1", "Plan the route", done = false),
+        "D0neT4sk" to LinkedTask("D0neT4sk", "t-2", "Book the hotel", done = true),
+    ),
+)
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NotesEditorScreenshotTest {
@@ -31,16 +39,16 @@ class NotesEditorScreenshotTest {
     private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.taskCard).padding(16.dp)) {
-                NotesEditorContent(model, { true }, { _, _, _ -> })
+                NotesEditorContent(model, { true }, { _, _, _ -> }, links = sampleLinks)
             }
         }
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    @Config(qualifiers = "w412dp-h430dp-xxhdpi")
     fun light() = capture("notes-editor-light")
 
     @Test
-    @Config(qualifiers = "w412dp-h520dp-night-xxhdpi")
+    @Config(qualifiers = "w412dp-h430dp-night-xxhdpi")
     fun dark() = capture("notes-editor-dark")
 }

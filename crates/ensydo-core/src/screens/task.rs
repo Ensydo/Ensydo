@@ -66,6 +66,20 @@ pub struct Reminder {
     pub at: Option<i64>,
 }
 
+/// A task the notes link to (`task-links.svelte.ts` `taskChip`), what a chip shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedTask {
+    /// The code in the link (`/t/<code>`).
+    pub code: String,
+    /// The task's id.
+    pub id: String,
+    /// Its title as it reads (links in it as their text); empty for an untitled task.
+    pub title: String,
+    /// It is done, or in the trash (the chip is struck through).
+    pub done: bool,
+}
+
 /// A task's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +88,9 @@ pub struct TaskCard {
     pub row: TaskRow,
     /// Its notes.
     pub body: String,
+    /// The tasks its notes link to that this device has, for the chips (a link to another task
+    /// is a chip with its title; one not listed here shows its code).
+    pub linked: Vec<LinkedTask>,
     /// Its checklist, in the view's order (open lines first).
     pub checklist: Vec<CheckItem>,
     /// The checklist shows as the task's body (`checklistMode`).
@@ -205,6 +222,37 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
             .and_then(Value::as_array)
             .is_some_and(|r| r.len() >= MAX_REMINDERS),
     }
+}
+
+/// The tasks the `body`'s links point to, which the view has (`task-links.svelte.ts` `find`).
+#[cfg(feature = "markdown")]
+fn linked_tasks(view: &ViewData, body: &str) -> Vec<LinkedTask> {
+    let codes = crate::markdown::task_codes(body);
+    if codes.is_empty() {
+        return Vec::new();
+    }
+    let mut index = ensydo_kernel::links::LinkIndex::new();
+    codes
+        .into_iter()
+        .filter_map(|code| {
+            let id = index.task(&code, view)?;
+            let t = view.tasks.get(&id)?;
+            Some(LinkedTask {
+                title: super::arrange::plain_title(&text(t, "title").unwrap_or_default())
+                    .trim()
+                    .to_owned(),
+                done: truthy(t.get("completedAt")) || truthy(t.get("deletedAt")),
+                code,
+                id,
+            })
+        })
+        .collect()
+}
+
+/// (Only the native notes editor draws chips: the Markdown is read with its feature.)
+#[cfg(not(feature = "markdown"))]
+fn linked_tasks(_view: &ViewData, _body: &str) -> Vec<LinkedTask> {
+    Vec::new()
 }
 
 /// `menu-model.ts` `day` and `tone`.
@@ -367,6 +415,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         _ => Vec::new(),
     };
     let parent = text(t, "parent");
+    let body = text(t, "body").unwrap_or_default();
     // The lists the app shows (`view.lists`): an archived or trashed list offers no sections.
     let sections: Vec<SectionOption> = text(t, "listId")
         .filter(|l| view.lists.iter().any(|x| x == l))
@@ -406,7 +455,8 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         section,
         sections,
         row: row(t),
-        body: text(t, "body").unwrap_or_default(),
+        linked: linked_tasks(view, &body),
+        body,
         checklist: objects(t, "checklist")
             .filter_map(|c| {
                 Some(CheckItem {

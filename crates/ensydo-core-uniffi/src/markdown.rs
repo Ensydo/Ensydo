@@ -3,7 +3,7 @@
 //! no lock: the shell calls them on a background dispatcher (a long note takes a few ms), never on
 //! the main thread, and draws the result when it's there.
 
-use ensydo_core::markdown::{self, Caret, Edit, Node};
+use ensydo_core::markdown::{self, Caret, Edit, Node, Origins};
 
 /// A refused Markdown call.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -59,39 +59,50 @@ pub fn markdown_apply(doc: &str, caret: &str, edit: &str) -> Result<String, Mark
 }
 
 /// A note's Markdown opened for the editor: `{"doc":…,"rows":[…]}`, the document (as
-/// [`markdown_parse`], with the trailing paragraph the editor always has) and its rows.
+/// [`markdown_parse`], with the trailing paragraph the editor always has) and its rows. `server`
+/// is the address of the server the user is signed in to: the rows' links to its tasks are
+/// found (`links`).
 #[uniffi::export]
 #[must_use]
-pub fn markdown_open(markdown: &str) -> String {
+pub fn markdown_open(markdown: &str, server: &str) -> String {
     let mut doc = markdown::parse(markdown);
     if doc.content.last().is_none_or(|n| n.kind != "paragraph") {
         doc.content.push(Node::new("paragraph"));
     }
-    serde_json::json!({ "doc": doc, "rows": markdown::rows(&doc) }).to_string()
+    serde_json::json!({ "doc": doc, "rows": markdown::rows_for(&doc, &Origins::of(server)) })
+        .to_string()
 }
 
-/// The editor's rows of a document (JSON, as [`markdown_parse`] gives it): one per textblock.
+/// The editor's rows of a document (JSON, as [`markdown_parse`] gives it): one per textblock;
+/// `server` as in [`markdown_open`].
 ///
 /// # Errors
 /// [`MarkdownError::Decode`] when `doc` isn't a document.
 #[uniffi::export]
-pub fn markdown_rows(doc: &str) -> Result<String, MarkdownError> {
+pub fn markdown_rows(doc: &str, server: &str) -> Result<String, MarkdownError> {
     let doc: Node = serde_json::from_str(doc).map_err(|e| MarkdownError::Decode {
         reason: e.to_string(),
     })?;
-    serde_json::to_string(&markdown::rows(&doc)).map_err(|e| MarkdownError::Decode {
-        reason: e.to_string(),
+    serde_json::to_string(&markdown::rows_for(&doc, &Origins::of(server))).map_err(|e| {
+        MarkdownError::Decode {
+            reason: e.to_string(),
+        }
     })
 }
 
 /// [`markdown_apply`] with everything the editor draws next: `{"doc":…,"caret":…,"rows":[…],
 /// "markdown":"…"}`, so one call per keystroke gives the shell the new rows and the Markdown to
-/// save.
+/// save. `server` as in [`markdown_open`].
 ///
 /// # Errors
 /// As [`markdown_apply`].
 #[uniffi::export]
-pub fn markdown_edit(doc: &str, caret: &str, edit: &str) -> Result<String, MarkdownError> {
+pub fn markdown_edit(
+    doc: &str,
+    caret: &str,
+    edit: &str,
+    server: &str,
+) -> Result<String, MarkdownError> {
     let failed = |e: &dyn std::fmt::Display| MarkdownError::Decode {
         reason: e.to_string(),
     };
@@ -99,7 +110,7 @@ pub fn markdown_edit(doc: &str, caret: &str, edit: &str) -> Result<String, Markd
     let caret: Caret = serde_json::from_str(caret).map_err(|e| failed(&e))?;
     let edit: Edit = serde_json::from_str(edit).map_err(|e| failed(&e))?;
     let (doc, caret) = markdown::apply(&doc, &caret, &edit).map_err(|e| failed(&e))?;
-    let rows = markdown::rows(&doc);
+    let rows = markdown::rows_for(&doc, &Origins::of(server));
     let markdown = markdown::serialize(&doc);
     serde_json::to_string(&serde_json::json!({
         "doc": doc, "caret": caret, "rows": rows, "markdown": markdown,
@@ -137,29 +148,63 @@ mod tests {
 
     #[test]
     fn opens_and_edits_with_rows() {
-        let open: serde_json::Value = serde_json::from_str(&markdown_open("- [ ] milk")).unwrap();
+        let open: serde_json::Value =
+            serde_json::from_str(&markdown_open("- [ ] milk", "")).unwrap();
         assert_eq!(open["rows"][0]["marker"]["type"], "check");
         let doc = open["doc"].to_string();
         let out = markdown_edit(
             &doc,
             r#"{"path":[0,0,0],"offset":4}"#,
             r#"{"op":"replace","from":4,"to":4,"text":"!"}"#,
+            "",
         )
         .unwrap();
         let out: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(out["rows"][0]["text"], "milk!");
         assert_eq!(out["markdown"], "- [ ] milk!\n\n");
         assert_eq!(
-            markdown_rows(&out["doc"].to_string()).unwrap(),
+            markdown_rows(&out["doc"].to_string(), "").unwrap(),
             out["rows"].to_string()
         );
-        assert!(markdown_rows("[]").is_err());
+        assert!(markdown_rows("[]", "").is_err());
+    }
+
+    #[test]
+    fn rows_know_the_links_to_the_servers_tasks() {
+        let md = "[a](https://app.ensydo.com/t/AbCd1234) https://example.com";
+        let rows = |server: &str| -> serde_json::Value {
+            serde_json::from_str::<serde_json::Value>(&markdown_open(md, server)).unwrap()["rows"]
+                [0]["links"]
+                .clone()
+        };
+        let linked = rows("https://app.ensydo.com");
+        assert_eq!(linked[0]["task"], "AbCd1234");
+        assert_eq!(linked[0]["url"], "https://app.ensydo.com/t/AbCd1234");
+        assert_eq!(linked[0]["bare"], false);
+        assert_eq!(linked[1]["task"], serde_json::Value::Null);
+        assert_eq!(linked[1]["url"], "https://example.com/");
+        // Not this server's: a link like any other.
+        assert_eq!(
+            rows("https://other.example")[0]["task"],
+            serde_json::Value::Null
+        );
+        // The edits' rows too.
+        let open: serde_json::Value = serde_json::from_str(&markdown_open(md, "")).unwrap();
+        let out = markdown_edit(
+            &open["doc"].to_string(),
+            r#"{"path":[0],"offset":0}"#,
+            r#"{"op":"replace","from":0,"to":0,"text":"x"}"#,
+            "https://app.ensydo.com",
+        )
+        .unwrap();
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["rows"][0]["links"][0]["task"], "AbCd1234");
     }
 
     #[test]
     fn opening_adds_the_trailing_paragraph() {
         let md = "# Title\n\n```\ncode\n```";
-        let open: serde_json::Value = serde_json::from_str(&markdown_open(md)).unwrap();
+        let open: serde_json::Value = serde_json::from_str(&markdown_open(md, "")).unwrap();
         assert_eq!(open["rows"].as_array().unwrap().len(), 3);
         // As the web's editor, which also ends the document with an empty paragraph.
         assert_eq!(

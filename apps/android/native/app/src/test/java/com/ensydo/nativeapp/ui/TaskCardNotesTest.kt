@@ -5,7 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.notes.NoteLinkContext
+import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -125,5 +131,53 @@ class TaskCardNotesTest : NotesComposeTest() {
         rule.waitForIdle()
         await { rule.mainClock.advanceTimeBy(100); written.last() == "t1" to "md20" }
         assertTrue(text("notes-row-0").contains("edit20"))
+    }
+
+    // A chip opens its task through the card's own close, so a title typed meanwhile is kept.
+    // @feature:tasks.task-links
+    @Test
+    fun aTapOnAChipKeepsTheChangedTitleAndThenOpensTheTask() {
+        val url = "https://app.ensydo.com/t/Tr1pPl4n"
+        val chipCore = object : NotesCore {
+            override fun open(markdown: String) = org.json.JSONObject()
+                .put("doc", org.json.JSONObject())
+                .put(
+                    "rows",
+                    org.json.JSONArray().put(
+                        org.json.JSONObject()
+                            .put("path", org.json.JSONArray(listOf(0))).put("kind", "paragraph").put("level", 0).put("depth", 0)
+                            .put("quote", 0).put("readOnly", false).put("marker", org.json.JSONObject().put("type", "none"))
+                            .put("text", url).put("spans", org.json.JSONArray())
+                            .put(
+                                "links",
+                                org.json.JSONArray().put(
+                                    org.json.JSONObject().put("from", 0).put("to", url.length).put("href", url).put("url", url).put("task", "Tr1pPl4n").put("bare", true),
+                                ),
+                            ),
+                    ),
+                ).toString()
+            override fun edit(doc: String, caret: String, edit: String) = error("no edit")
+        }
+        val renamed = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(task, CardOrigin.None),
+                    listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {},
+                    onRename = { _, t -> renamed += t },
+                    body = url, notesCore = chipCore,
+                    links = NoteLinkContext(mapOf("Tr1pPl4n" to LinkedTask("Tr1pPl4n", "task-1", "Plan the route", false))),
+                    onOpenTask = { opened += it },
+                    onDone = {}, onCheckOff = {}, onUncheck = {},
+                )
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("card-title").performTextInput("!")
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        await { rule.mainClock.advanceTimeBy(100); opened.isNotEmpty() }
+        assertEquals(listOf("!Write the report"), renamed)
+        assertEquals(listOf("task-1"), opened)
     }
 }

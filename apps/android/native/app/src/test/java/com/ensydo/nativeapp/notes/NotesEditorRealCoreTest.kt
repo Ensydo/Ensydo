@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -7,6 +8,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextRange
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -54,6 +57,32 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-check-1").performClick()
         settle(4)
         assertEquals("- [ ] milk!\n- [x] eggs\n\n", heard.last())
+    }
+
+    // The core finds the links to the signed-in server's tasks; a tap on one opens that task.
+    // @feature:tasks.task-links
+    @Test
+    fun aLinkToATaskOfTheServerIsAChipThatOpensTheTask() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        val opened = mutableListOf<String>()
+        val tasks = mapOf("Tr1pPl4n" to LinkedTask("Tr1pPl4n", "task-1", "Plan the route", false))
+        val md = "https://app.ensydo.com/t/Tr1pPl4n\n\n[a site](https://example.com/)"
+        rule.setContent {
+            EnsydoTheme {
+                NotesEditor(
+                    md, {}, core = UniffiNotesCore("https://app.ensydo.com"),
+                    links = NoteLinkContext(tasks, openTask = { opened += "task:$it" }, openUrl = { opened += "url:$it" }),
+                )
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        assertEquals(listOf("task:task-1"), opened)
+        // The site is a link like any other.
+        rule.onNodeWithTag("notes-row-1").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
     }
 
     @Test

@@ -49,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -65,6 +67,10 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.notes.NoteLinkContext
+import com.ensydo.nativeapp.notes.UniffiNotesCore
+import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.screens.StubScreen
@@ -319,7 +325,19 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
                 val cardList = req.task?.let { it.listId ?: state.tasksSpace ?: state.spaceId }
                     ?: if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else state.inboxId
-                val body = rememberCardBody(vm, req.task?.id)
+                val card = rememberCard(vm, req.task?.id)
+                val body = card?.body
+                val context = LocalContext.current
+                val untitled = stringResource(R.string.untitled)
+                val server = state.session?.server.orEmpty()
+                val notesCore = remember(server) { UniffiNotesCore(server) }
+                val links = remember(card?.linked, untitled) {
+                    NoteLinkContext(
+                        tasks = card?.linked.orEmpty().associateBy { it.code },
+                        untitled = untitled,
+                        openUrl = { openInBrowser(context, it) },
+                    )
+                }
                 TaskCardOverlay(
                     req = req,
                     listName = state.browse?.name(cardList) ?: "Inbox",
@@ -328,6 +346,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSave = { title -> vm.addTask(title) },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
+                    notesCore = notesCore,
+                    links = links,
+                    // The card has closed (its title kept): the task opens in the card itself when it's in the open list, else as its route.
+                    onOpenTask = { id ->
+                        val row = state.tasks.firstOrNull { it.id == id }
+                        if (row != null) openTask(row) else vm.nav.go(Route.Card(id))
+                    },
                     onBody = { task, md -> vm.setBody(task.id, md, task.listId) },
                     onDone = { flashId ->
                         ui.card = null
@@ -355,19 +380,32 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 }
 
+/** An address in the system's browser (a link in a task's notes). */
+private fun openInBrowser(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (_: android.content.ActivityNotFoundException) {
+        // No browser to open it: nothing happens.
+    }
+}
+
 /**
- * The notes of the task whose card is open, from the core's task screen (watched while the card
- * is on screen: its own view model store, cleared with the card); null until the core has them.
+ * The task whose card is open, from the core's task screen (watched while the card is on screen:
+ * its own view model store, cleared with the card): its notes and the tasks they link to; null
+ * until the core has them.
  */
 @Composable
-private fun rememberCardBody(vm: AppViewModel, taskId: String?): String? {
+private fun rememberCard(vm: AppViewModel, taskId: String?): CardModel? {
     if (taskId == null) return null
     val store = remember(taskId) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val card = viewModel(owner) { CardViewModel(vm.screens, Route.Card(taskId)) }
     val s by card.state.collectAsState()
-    return (s as? ScreenState.Ready)?.model?.body
+    return (s as? ScreenState.Ready)?.model
 }
 
 /**

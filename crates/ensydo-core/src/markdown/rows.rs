@@ -8,6 +8,7 @@
 use serde::Serialize;
 
 use super::Node;
+use super::links::{LinkRun, Origins, classify};
 
 /// What a row's textblock is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -97,25 +98,36 @@ pub struct Row {
     pub text: String,
     /// The marks on the text.
     pub spans: Vec<Span>,
+    /// Its links: where they open, and the tasks they point to (chips).
+    pub links: Vec<LinkRun>,
 }
 
 /// Where a walk is: the nesting around the node it visits.
 #[derive(Clone, Copy)]
-struct Around {
+struct Around<'a> {
+    origins: &'a Origins,
     depth: usize,
     quote: usize,
     table: Option<bool>,
 }
 
-/// The rows of a document: one per textblock, in document order.
+/// The rows of a document: one per textblock, in document order. No link points to a task of
+/// the server (nothing says which it is, [`rows_for`]).
 #[must_use]
 pub fn rows(doc: &Node) -> Vec<Row> {
+    rows_for(doc, &Origins::default())
+}
+
+/// The rows of a document, with the links to tasks of the server `origins` names found.
+#[must_use]
+pub fn rows_for(doc: &Node, origins: &Origins) -> Vec<Row> {
     let mut out = Vec::new();
     let mut path = Vec::new();
     children(
         doc,
         &mut path,
         Around {
+            origins,
             depth: 0,
             quote: 0,
             table: None,
@@ -145,7 +157,7 @@ fn item_marker(list: &Node, item: &Node, index: usize) -> Marker {
 }
 
 /// The rows of a node's children.
-fn children(node: &Node, path: &mut Vec<usize>, around: Around, out: &mut Vec<Row>) {
+fn children(node: &Node, path: &mut Vec<usize>, around: Around<'_>, out: &mut Vec<Row>) {
     for (i, child) in node.content.iter().enumerate() {
         path.push(i);
         visit(child, path, around, None, out);
@@ -157,7 +169,7 @@ fn children(node: &Node, path: &mut Vec<usize>, around: Around, out: &mut Vec<Ro
 fn visit(
     node: &Node,
     path: &mut Vec<usize>,
-    around: Around,
+    around: Around<'_>,
     marker: Option<Marker>,
     out: &mut Vec<Row>,
 ) {
@@ -212,8 +224,8 @@ fn visit(
 }
 
 /// A textblock as a row.
-fn row(block: &Node, path: &[usize], around: Around, marker: Marker) -> Row {
-    let (text, spans) = inline(block);
+fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row {
+    let (text, spans, links) = inline(block, around.origins);
     let code = block.kind == "codeBlock";
     let kind = match (block.kind.as_str(), around.table) {
         ("heading", _) => RowKind::Heading,
@@ -240,13 +252,17 @@ fn row(block: &Node, path: &[usize], around: Around, marker: Marker) -> Row {
         read_only: code || around.table.is_some(),
         text,
         spans: if code { Vec::new() } else { spans },
+        links: if code { Vec::new() } else { links },
     }
 }
 
-/// A textblock's text and the spans of its marked text.
-fn inline(block: &Node) -> (String, Vec<Span>) {
+/// A textblock's text, the spans of its marked text and its links.
+fn inline(block: &Node, origins: &Origins) -> (String, Vec<Span>, Vec<LinkRun>) {
     let mut text = String::new();
     let mut spans = Vec::new();
+    let mut links = Vec::new();
+    // The link being read: its address, where it starts and its text so far.
+    let mut run: Option<(String, usize, String)> = None;
     let mut at = 0usize;
     for node in &block.content {
         let piece = match (node.kind.as_str(), node.text.as_deref()) {
@@ -263,16 +279,24 @@ fn inline(block: &Node) -> (String, Vec<Span>) {
                 "italic" => Some(SpanMark::Italic),
                 "strike" => Some(SpanMark::Strike),
                 "code" => Some(SpanMark::Code),
-                "link" => Some(SpanMark::Link {
-                    href: m
-                        .attr("href")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                }),
+                "link" => Some(SpanMark::Link { href: href_of(m) }),
                 _ => None,
             })
             .collect();
+        // Text with the same address next to each other is one link (`task-link-marks.ts`).
+        let href = node
+            .text
+            .as_ref()
+            .and_then(|_| node.marks.iter().find(|m| m.kind == "link"))
+            .map(href_of)
+            .filter(|h| !h.is_empty());
+        match (&mut run, href) {
+            (Some((open, _, linked)), Some(h)) if *open == h => linked.push_str(piece),
+            (current, h) => {
+                finish(current.take(), at, origins, &mut links);
+                *current = h.map(|h| (h, at, piece.to_owned()));
+            }
+        }
         if !marks.is_empty() && len > 0 {
             spans.push(Span {
                 from: at,
@@ -283,13 +307,43 @@ fn inline(block: &Node) -> (String, Vec<Span>) {
         text.push_str(piece);
         at += len;
     }
-    (text, spans)
+    finish(run, at, origins, &mut links);
+    (text, spans, links)
+}
+
+/// A link mark's address (empty when it has none).
+fn href_of(mark: &super::Mark) -> String {
+    mark.attr("href")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Ends the link `run` at `to`.
+fn finish(
+    run: Option<(String, usize, String)>,
+    to: usize,
+    origins: &Origins,
+    links: &mut Vec<LinkRun>,
+) {
+    let Some((href, from, text)) = run else {
+        return;
+    };
+    let (url, task, bare) = classify(&href, &text, origins);
+    links.push(LinkRun {
+        from,
+        to,
+        href,
+        url,
+        task,
+        bare,
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::markdown::parse;
+    use crate::markdown::{parse, task_codes};
 
     fn of(md: &str) -> Vec<Row> {
         rows(&parse(md))
@@ -361,6 +415,77 @@ mod tests {
         );
         assert_eq!(row.spans[2].marks, vec![SpanMark::Italic]);
         assert_eq!(row.text.encode_utf16().count(), row.spans[2].to);
+    }
+
+    #[test]
+    fn links_say_where_they_open_and_which_task_they_are() {
+        let origins = Origins::of("https://app.ensydo.com");
+        let doc = parse(
+            "See [the plan](https://app.ensydo.com/t/M8mii9G2), https://app.ensydo.com/t/abcd1234 and \
+             [it](https://example.com/a) or [x](javascript:alert(1)) 😀 [t](https://app.ensydo.com/t/zzzz9999)",
+        );
+        let r = rows_for(&doc, &origins);
+        let links = &r[0].links;
+        assert_eq!(links.len(), 5);
+        assert_eq!(links[0].task.as_deref(), Some("M8mii9G2"));
+        assert!(!links[0].bare);
+        assert_eq!(r[0].text.get(4..12), Some("the plan"));
+        assert_eq!((links[0].from, links[0].to), (4, 12));
+        // A pasted address is a bare chip, the title comes in its place.
+        assert_eq!(links[1].task.as_deref(), Some("abcd1234"));
+        assert!(links[1].bare);
+        assert_eq!(links[2].task, None);
+        assert_eq!(links[2].url.as_deref(), Some("https://example.com/a"));
+        // An address the app doesn't open has no `url`.
+        assert_eq!(links[3].url, None);
+        assert_eq!(links[4].task.as_deref(), Some("zzzz9999"));
+        // The emoji is two units: the offsets are UTF-16 as the spans'.
+        let units: Vec<u16> = r[0].text.encode_utf16().collect();
+        assert_eq!(
+            String::from_utf16_lossy(&units[links[4].from..links[4].to]),
+            "t"
+        );
+        // Without the server, no task links, and the addresses open all the same.
+        let plain = rows(&doc);
+        assert!(plain[0].links.iter().all(|l| l.task.is_none()));
+        assert_eq!(
+            plain[0].links[0].url.as_deref(),
+            Some("https://app.ensydo.com/t/M8mii9G2")
+        );
+    }
+
+    #[test]
+    fn one_link_is_one_run_over_its_marks_and_two_are_two() {
+        let origins = Origins::of("https://app.ensydo.com");
+        let r = rows_for(
+            &parse("[a **b** c](https://app.ensydo.com/t/x1)[d](https://app.ensydo.com/t/y2)"),
+            &origins,
+        );
+        let links = &r[0].links;
+        assert_eq!(links.len(), 2);
+        assert_eq!(
+            (links[0].from, links[0].to, links[0].task.as_deref()),
+            (0, 5, Some("x1"))
+        );
+        assert_eq!(
+            (links[1].from, links[1].to, links[1].task.as_deref()),
+            (5, 6, Some("y2"))
+        );
+        // A hard break ends a link, as a node that isn't text does on the web.
+        let r = rows_for(&parse("[a  \nb](https://example.com)"), &origins);
+        assert!(r[0].links.len() <= 2);
+        assert!(r[0].links.iter().all(|l| l.href == "https://example.com"));
+    }
+
+    #[test]
+    fn the_codes_a_markdown_links_to_are_listed_once_whatever_the_server() {
+        assert_eq!(
+            task_codes(
+                "[a](https://x.example/t/AAAA1111) [b](https://app.ensydo.com/t/BBBB2222) [c](https://x.example/t/AAAA1111) [d](https://example.com/l/CCCC3333) /t/EEEE5555"
+            ),
+            vec!["AAAA1111", "BBBB2222"]
+        );
+        assert!(task_codes("nothing here").is_empty());
     }
 
     #[test]

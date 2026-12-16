@@ -332,7 +332,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.subtasks', title: 'Add subtasks under a task; the row shows progress', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.suggest-steps', title: 'Suggest steps for a task as faded draft subtasks', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'tasks.swipe-actions', title: 'Swipe a task row on touch to complete, select, delete, set dates, or open its menu', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.task-links', title: 'Links to other tasks show as chips and open the task; hover or tap peeks at it', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'tasks.task-links', title: 'Links to other tasks show as chips and open the task; hover or tap peeks at it', web: 'done', android: 'partial:AhwwSInz' },
   { id: 'tasks.templates', title: 'Create a new list from a template; dates shift to the day used', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.this-evening', title: 'Put a task in This Evening in Today', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.title', title: 'Edit a task title, including links in the title', web: 'done', android: 'gap:YAFjltcK' },

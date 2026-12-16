@@ -19,6 +19,7 @@
 //! (tests/markdown_edits.rs).
 
 mod edit;
+mod links;
 mod parse;
 mod rows;
 mod serialize;
@@ -27,8 +28,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use edit::{Caret, Edit, EditError, apply};
+pub use links::{LinkRun, Origins, task_codes};
 pub use parse::parse;
-pub use rows::{Marker, Row, RowKind, Span, SpanMark, rows};
+pub use rows::{Marker, Row, RowKind, Span, SpanMark, rows, rows_for};
 pub use serialize::serialize;
 
 /// A node of the document, as Tiptap's `JSONContent`.

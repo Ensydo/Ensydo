@@ -1,0 +1,224 @@
+package com.ensydo.nativeapp.notes
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+
+/**
+ * A task the notes link to, as the core's task card lists it (`linked`): what its chip shows. A
+ * link to a task the core doesn't list shows its code.
+ */
+@Immutable
+data class LinkedTask(val code: String, val id: String, val title: String, val done: Boolean)
+
+/**
+ * What the editor needs to draw and open links: the chips' tasks, and what opening one does
+ * ([openTask] with the task's id, [openUrl] with the address the core gave). [untitled] is the
+ * web's word for a task with no title.
+ */
+@Immutable
+class NoteLinkContext(
+    val tasks: Map<String, LinkedTask> = emptyMap(),
+    val untitled: String = "Untitled",
+    val openTask: (String) -> Unit = {},
+    val openUrl: (String) -> Unit = {},
+) {
+    /**
+     * A tap on [link]: a link to a task opens that task in the app when this device has it, and
+     * does nothing when it doesn't (the web opens it in the app too, and says it isn't shared);
+     * any other link opens its address, when the core says the app opens it.
+     */
+    fun open(link: NoteLink) {
+        val url = link.url
+        when {
+            link.task != null -> tasks[link.task]?.let { openTask(it.id) }
+            url != null -> openUrl(url)
+        }
+    }
+
+    /** The same with another [openTask] (the card closes before it opens one). */
+    fun withOpenTask(open: (String) -> Unit) = NoteLinkContext(tasks, untitled, open, openUrl)
+
+    companion object {
+        val None = NoteLinkContext()
+    }
+}
+
+/** How a chip looks (the web's `.task-link`, layout.css): open, done, or not on this device. */
+private fun chipStyle(task: LinkedTask?, c: EnsydoColors): SpanStyle = when {
+    task == null -> SpanStyle(color = c.mutedForeground, background = c.chipQuiet, fontWeight = FontWeights.fontNormal)
+    task.done -> SpanStyle(
+        color = c.mutedForeground,
+        background = c.chipQuiet,
+        fontWeight = FontWeights.fontMedium,
+        textDecoration = TextDecoration.LineThrough,
+    )
+    else -> SpanStyle(color = c.primaryText, background = c.chip, fontWeight = FontWeights.fontMedium)
+}
+
+/** The square before a chip's title: the web draws a rounded one, ticked when the task is done. */
+private fun chipMark(task: LinkedTask?) = if (task?.done == true) "☑" else "▢"
+
+/** What a chip says: its mark and the task's title, or the code of a task this device doesn't have. */
+internal fun chipLabel(link: NoteLink, ctx: NoteLinkContext): String {
+    val task = link.task?.let { ctx.tasks[it] }
+    val name = if (task != null) task.title.ifBlank { ctx.untitled } else link.task.orEmpty()
+    return " ${chipMark(task)} $name "
+}
+
+/** The links of a row that point to tasks, drawn as chips over the marks' looks. */
+internal fun AnnotatedString.Builder.chipStyles(links: List<NoteLink>, ctx: NoteLinkContext, c: EnsydoColors, length: Int) {
+    for (l in links) {
+        if (l.task == null || l.to > length || l.to <= l.from) continue
+        addStyle(chipStyle(ctx.tasks[l.task], c), l.from, l.to)
+    }
+}
+
+/** The links shifted as the spans are, while the core's rows are on their way. */
+internal fun shiftLinks(links: List<NoteLink>, edit: EditOp.Replace): List<NoteLink> = links.mapNotNull { l ->
+    TextDiff.shiftSpans(listOf(NoteSpan(l.from, l.to, emptyList())), edit).firstOrNull()?.let { l.copy(from = it.from, to = it.to) }
+}
+
+/** The links of a row in the field's text, which has the sentinel in front. */
+internal fun inField(links: List<NoteLink>) = links.map { it.copy(from = it.from + 1, to = it.to + 1) }
+
+/** A chip in the field: the text it stands for and what is shown in its place. */
+private class Chip(val from: Int, val to: Int, val shown: AnnotatedString) {
+    val delta get() = shown.length - (to - from)
+}
+
+/**
+ * The field's text with a pasted link to a task (its text is its address: [NoteLink.bare]) as its
+ * chip, the task's title in its place, until the selection touches it: then its address shows, to
+ * edit it, as the web's editor does (`task-link-marks.ts`). The text and the selection the field
+ * reports are always the note's own.
+ */
+internal class ChipTransformation(
+    links: List<NoteLink>,
+    private val ctx: NoteLinkContext,
+    private val c: EnsydoColors,
+    selection: TextRange?,
+) : VisualTransformation {
+    private val candidates = links.filter { l ->
+        l.bare && l.task != null && (selection == null || !(selection.min <= l.to && selection.max >= l.from))
+    }.sortedBy { it.from }
+
+    private var chips: List<Chip> = emptyList()
+
+    override fun filter(text: AnnotatedString): TransformedText {
+        var at = 0
+        val made = candidates.mapNotNull { l ->
+            if (l.from < at || l.to > text.length || l.to <= l.from) return@mapNotNull null
+            at = l.to
+            val label = chipLabel(l, ctx)
+            Chip(l.from, l.to, buildAnnotatedString { append(label); addStyle(chipStyle(ctx.tasks[l.task], c), 0, label.length) })
+        }
+        chips = made
+        val out = buildAnnotatedString {
+            var pos = 0
+            for (chip in made) {
+                append(text.subSequence(pos, chip.from))
+                append(chip.shown)
+                pos = chip.to
+            }
+            append(text.subSequence(pos, text.length))
+        }
+        return TransformedText(out, mapping(made, text.length, out.length))
+    }
+
+    /** The note's offset of the character the field shows at [index]: all of a chip is its link's start. */
+    fun originalChar(index: Int): Int {
+        var d = 0
+        for (chip in chips) {
+            val start = chip.from + d
+            when {
+                index >= start + chip.shown.length -> d += chip.delta
+                index >= start -> return chip.from
+                else -> break
+            }
+        }
+        return index - d
+    }
+
+    private fun mapping(chips: List<Chip>, originalLength: Int, shownLength: Int) = object : OffsetMapping {
+        override fun originalToTransformed(offset: Int): Int {
+            var d = 0
+            for (chip in chips) {
+                when {
+                    offset >= chip.to -> d += chip.delta
+                    // Inside a chip no caret is: its start or its end.
+                    offset > chip.from -> return chip.from + d + if (offset - chip.from < (chip.to - chip.from + 1) / 2) 0 else chip.shown.length
+                    else -> break
+                }
+            }
+            return (offset + d).coerceIn(0, shownLength)
+        }
+
+        override fun transformedToOriginal(offset: Int): Int {
+            var d = 0
+            for (chip in chips) {
+                val start = chip.from + d
+                val end = start + chip.shown.length
+                when {
+                    offset >= end -> d += chip.delta
+                    offset > start -> return if (offset - start < (chip.shown.length + 1) / 2) chip.from else chip.to
+                    else -> break
+                }
+            }
+            return (offset - d).coerceIn(0, originalLength)
+        }
+    }
+}
+
+/**
+ * Taps on the links of a field: a tap on a link (or its chip) is the link's, not the text's, so
+ * it doesn't put the caret there or raise the keyboard; the rest of the text is left to the field.
+ * Watched before the field sees it ([PointerEventPass.Initial]): only the tap's end is taken, and
+ * not a drag or a long press (which select). [at] finds the link under a point.
+ */
+internal fun Modifier.linkTaps(at: State<(Offset) -> NoteLink?>, onTap: (NoteLink) -> Unit): Modifier = this.pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (event.changes.size > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+            if (!change.changedToUp()) continue
+            if (change.isConsumed || change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+            val link = at.value(change.position) ?: return@awaitEachGesture
+            change.consume()
+            onTap(link)
+            return@awaitEachGesture
+        }
+    }
+}
+
+/** The link whose text is under [point] in [layout] (the field's, as shown), or null. [original] says which character of the note is shown at an index. */
+internal fun linkAt(layout: TextLayoutResult?, point: Offset, links: List<NoteLink>, original: (Int) -> Int): NoteLink? {
+    if (layout == null || links.isEmpty()) return null
+    val length = layout.layoutInput.text.length
+    val near = layout.getOffsetForPosition(point)
+    for (shown in intArrayOf(near, near - 1)) {
+        if (shown < 0 || shown >= length || !layout.getBoundingBox(shown).contains(point)) continue
+        val index = original(shown)
+        return links.firstOrNull { index >= it.from && index < it.to && (it.url != null || it.task != null) }
+    }
+    return null
+}

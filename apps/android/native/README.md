@@ -20,9 +20,18 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   nested checklists, quotes, inline marks; code blocks and tables read only) and sends what the
   user types, Enter, Backspace, Tab, a checkbox and a paste to the core, which does the edit as the
   web's editor does and answers with the new rows and the Markdown. `NotesEditorState` calls the
-  core on its own thread, in order, and shows only the answer that counts every edit sent. **Not
-  on a screen yet:** nothing opens it (the task card plugs it in later); it is reached by the unit
-  tests and the screenshots (`notes-editor-light.png`, `-dark.png`) only.
+  core on its own thread, in order, and shows only the answer that counts every edit sent. The task
+  card shows it under the title. **Links:** the core's rows say per link where it opens and whether
+  it points to a task of the signed-in server (`markdown_open`/`markdown_edit` take the server's
+  address; `links`: `url`, `task`, `bare`); a tap on a link opens it in the browser, a tap on a link
+  to a task closes the open card (so a changed title is kept) and opens that task: in the card
+  when it is in the open list, else in the read-only stub card route; a link to a task this device
+  doesn't have does nothing (never the browser). A pasted one is a chip with the task's title (the core's
+  task card lists the titles, `linked`; a task this device doesn't have shows its code), as the web
+  draws them until the caret touches one, when its address shows to edit it. The chip colours are
+  derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Not yet: the web's
+  menu on a tapped link (copy, edit, remove), a task's peek, links to lists, links in titles and
+  comments.
 - The navigation and look of the spike (`spike/rust-android`): Today, Upcoming, Browse and Search
   are there but empty until the core has their view models.
 

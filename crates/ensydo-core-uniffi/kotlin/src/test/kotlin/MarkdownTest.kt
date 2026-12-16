@@ -49,13 +49,13 @@ class MarkdownTest {
     // What the editor's one call per keystroke gives (rows.rs): the rows to draw and the Markdown to save.
     @Test
     fun opensANoteAsRowsAndEditsItWithRowsAndMarkdown() {
-        val opened = JSONObject(worker.submit<String> { markdownOpen("- [ ] milk") }.get())
+        val opened = JSONObject(worker.submit<String> { markdownOpen("- [ ] milk", "") }.get())
         val row = opened.getJSONArray("rows").getJSONObject(0)
         assertEquals("milk", row.getString("text"))
         assertEquals("check", row.getJSONObject("marker").getString("type"))
         val doc = opened.getJSONObject("doc").toString()
         val edit = """{"op":"replace","from":4,"to":4,"text":"!"}"""
-        val out = JSONObject(worker.submit<String> { markdownEdit(doc, """{"path":[0,0,0],"offset":4}""", edit) }.get())
+        val out = JSONObject(worker.submit<String> { markdownEdit(doc, """{"path":[0,0,0],"offset":4}""", edit, "") }.get())
         assertEquals("milk!", out.getJSONArray("rows").getJSONObject(0).getString("text"))
         assertEquals("- [ ] milk!\n\n", out.getString("markdown"))
         assertEquals(5, out.getJSONObject("caret").getInt("offset"))

@@ -18,10 +18,10 @@ interface NotesCore {
     fun edit(doc: String, caret: String, edit: String): String
 }
 
-/** The real core. */
-object UniffiNotesCore : NotesCore {
-    override fun open(markdown: String): String = markdownOpen(markdown)
-    override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit)
+/** The real core (equal for one server, so a state made for it is kept); [server] is the address of the server the user is signed in to (the core finds the links to its tasks). */
+data class UniffiNotesCore(private val server: String) : NotesCore {
+    override fun open(markdown: String): String = markdownOpen(markdown, server)
+    override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit, server)
 }
 
 /** The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for this row). */
