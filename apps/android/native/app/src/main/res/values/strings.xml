@@ -46,4 +46,9 @@
         <item quantity="one">in %d day</item>
         <item quantity="other">in %d days</item>
     </plurals>
+    <string name="diagram">Diagram</string>
+    <string name="diagram_edit">Edit</string>
+    <string name="diagram_edit_label">Edit diagram</string>
+    <string name="diagram_done">Done</string>
+    <string name="diagram_error">Can’t draw this diagram</string>
 </resources>

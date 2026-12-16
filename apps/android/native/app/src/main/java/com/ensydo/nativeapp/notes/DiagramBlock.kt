@@ -1,0 +1,203 @@
+package com.ensydo.nativeapp.notes
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.tokens.Spacing
+import kotlinx.coroutines.delay
+
+/** The app's diagrams. Null: the app's own ([appDiagrams]); a test or a preview provides a drawer with a fake renderer. */
+val LocalDiagrams = compositionLocalOf<DiagramDrawer?> { null }
+
+/** The one drawer of the app, its WebView made when the first diagram needs it. */
+private object AppDiagrams {
+    @Volatile private var drawer: DiagramDrawer? = null
+
+    fun get(context: android.content.Context, density: Float): DiagramDrawer =
+        drawer ?: synchronized(this) { drawer ?: DiagramDrawer(WebViewDiagramRenderer(context), density.coerceAtMost(3f)).also { drawer = it } }
+}
+
+/** What a diagram's block shows: the box while it draws, its picture, or the reason it can't be drawn. */
+internal sealed interface DiagramShown {
+    data object Drawing : DiagramShown
+    class Picture(val drawn: DiagramResult.Drawn) : DiagramShown
+    class Error(val message: String) : DiagramShown
+}
+
+/**
+ * A ```mermaid block's diagram, drawn once it is (nearly) in view and again a moment after its text
+ * stops changing, in the app's theme (the web's `DiagramView`). While a new version draws, the last one stays.
+ * Never on the main thread: [DiagramDrawer.draw] runs the renderer elsewhere, after the first frame.
+ */
+@Composable
+internal fun rememberDiagram(drawer: DiagramDrawer, source: String, theme: DiagramTheme, near: Boolean?): DiagramShown {
+    var shown by remember { mutableStateOf(drawer.peek(source, theme)) }
+    LaunchedEffect(drawer, source, theme, near) {
+        // Out of view: the block lets go of its bitmap (the drawer's cache has it while it fits) and takes it back from there.
+        if (near == false) { shown = null; return@LaunchedEffect }
+        drawer.peek(source, theme)?.let { shown = it; return@LaunchedEffect }
+        if (near == null) return@LaunchedEffect
+        // Typing: the picture follows when it stops (the first time at once).
+        if (shown != null) delay(TYPING_MS)
+        shown = drawer.draw(source, theme)
+    }
+    return when (val r = shown) {
+        null -> DiagramShown.Drawing
+        is DiagramResult.Drawn -> DiagramShown.Picture(r)
+        is DiagramResult.Failed -> DiagramShown.Error(r.message)
+    }
+}
+
+private const val TYPING_MS = 250L
+
+/**
+ * A ```mermaid code block as its diagram, with a small Edit button that shows its code (the [code] slot:
+ * the row's code block, which is the editing surface) with the diagram under it, and Done to go back. A diagram
+ * that can't be drawn shows a short note and the code (the web's `DiagramView` and `diagram-node-view`).
+ * An edit that moves the caret into the block ([opened], from a later [seq] than the block was first shown at:
+ * Backspace or Enter next to it, a paste) shows its code too, so the field there can take the focus.
+ */
+// @feature:tasks.description-diagrams
+@Composable
+internal fun DiagramBlock(
+    source: String,
+    index: Int,
+    path: List<Int>,
+    opened: Boolean = false,
+    seq: Int = 0,
+    code: @Composable () -> Unit,
+) {
+    val c = LocalColors.current
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val drawer = LocalDiagrams.current ?: remember(context) { AppDiagrams.get(context, density) }
+    val theme = remember(c) { DiagramTheme.of(c) }
+    // Keyed by the row's place in the note, not its index in the column.
+    var editing by remember(path) { mutableStateOf(false) }
+    val shownAt = remember(path) { seq }
+    LaunchedEffect(opened, seq) { if (opened && seq != shownAt) editing = true }
+    var near by remember(path) { mutableStateOf<Boolean?>(null) }
+    val view = LocalView.current
+    val margin = with(LocalDensity.current) { 200.dp.toPx() }
+    val shown = rememberDiagram(drawer, source, theme, near)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned {
+                val window = view.rootView.height
+                val b = it.boundsInWindow()
+                val now = window <= 0 || (b.bottom > -margin && b.top < window + margin)
+                if (near != now) near = now
+            }
+            .testTag("diagram-$index"),
+    ) {
+        if (editing) {
+            code()
+            Box(Modifier.padding(top = Spacing.spacing * 2)) { Picture(shown, source, drawer, index) }
+            Box(Modifier.fillMaxWidth().padding(top = Spacing.spacing * 2), contentAlignment = Alignment.CenterEnd) {
+                SmallButton(stringResource(R.string.diagram_done), "diagram-done-$index") { editing = false }
+            }
+        } else if (shown is DiagramShown.Error) {
+            BasicText(
+                stringResource(R.string.diagram_error),
+                Modifier.padding(bottom = Spacing.spacing).testTag("diagram-error-$index"),
+                style = Type.xs.copy(color = c.mutedForeground),
+            )
+            code()
+        } else {
+            Box(Modifier.fillMaxWidth()) {
+                Picture(shown, source, drawer, index)
+                Box(Modifier.align(Alignment.TopEnd).padding(Spacing.spacing * 2)) {
+                    SmallButton(stringResource(R.string.diagram_edit), "diagram-edit-$index", stringResource(R.string.diagram_edit_label)) { editing = true }
+                }
+            }
+        }
+    }
+}
+
+/** The diagram's picture, never larger than its own size; the box of its last (or guessed) size while it draws. */
+@Composable
+private fun Picture(shown: DiagramShown, source: String, drawer: DiagramDrawer, index: Int) {
+    val c = LocalColors.current
+    when (shown) {
+        is DiagramShown.Picture -> Image(
+            shown.drawn.image,
+            contentDescription = stringResource(R.string.diagram),
+            modifier = Modifier
+                .widthIn(max = shown.drawn.widthDp.dp)
+                .fillMaxWidth()
+                .aspectRatio(shown.drawn.widthDp / shown.drawn.heightDp)
+                .testTag("diagram-picture-$index"),
+            contentScale = ContentScale.Fit,
+        )
+        is DiagramShown.Error -> BasicText(
+            stringResource(R.string.diagram_error),
+            Modifier.testTag("diagram-error-$index"),
+            style = Type.xs.copy(color = c.mutedForeground),
+        )
+        DiagramShown.Drawing -> {
+            val known = drawer.knownSize(source)
+            // The place it will take, so nothing below it moves when it comes (the web's reserved height).
+            val height = known?.second?.dp ?: (60 + source.lines().size * 26).coerceAtMost(420).dp
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .background(c.muted.copy(alpha = 0.6f), RoundedCornerShape(Radii.radiusMd))
+                    .testTag("diagram-drawing-$index"),
+            )
+        }
+    }
+}
+
+/** A small bordered button in the diagram's corner (the web's `.diagram-edit`). */
+@Composable
+private fun SmallButton(text: String, tag: String, label: String = text, onClick: () -> Unit) {
+    val c = LocalColors.current
+    BasicText(
+        text,
+        Modifier
+            .background(c.background, RoundedCornerShape(Radii.radiusSm))
+            .border(1.dp, c.border, RoundedCornerShape(Radii.radiusSm))
+            .tap(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = Spacing.spacing * 2, vertical = Spacing.spacing * 1.5f)
+            .testTag(tag),
+        style = Type.xs.copy(color = c.mutedForeground),
+    )
+}

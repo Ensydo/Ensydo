@@ -65,6 +65,8 @@ data class NoteRow(
     val text: String,
     val spans: List<NoteSpan>,
     val links: List<NoteLink> = emptyList(),
+    /** A code block drawn as a diagram (a Mermaid one: the core says), its [text] being the diagram's source. */
+    val diagram: Boolean = false,
 )
 
 /** Where the caret is: a row's path and the offset in it, [anchor] the other end of a selection in the row (the core's `Caret`). */
@@ -177,6 +179,7 @@ data class NotesModel(
                 marker = parseMarker(o.getJSONObject("marker")),
                 quote = o.getInt("quote"),
                 cell = o.optJSONObject("cell")?.let(::parseCell),
+                diagram = o.optBoolean("diagram"),
                 text = o.getString("text"),
                 spans = List(spans.length()) { parseSpan(spans.getJSONObject(it)) },
                 links = o.optJSONArray("links")?.let { a -> List(a.length()) { parseLink(a.getJSONObject(it)) } } ?: emptyList(),

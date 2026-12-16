@@ -117,6 +117,9 @@ pub struct Row {
     pub marker: Marker,
     /// How many quotes enclose it.
     pub quote: usize,
+    /// Whether it is a code block a shell draws as a diagram (a Mermaid one: the language's
+    /// name in any case, as the web's `isDiagramLanguage`), its text being the diagram's source.
+    pub diagram: bool,
     /// Its text.
     pub text: String,
     /// The cell of a table it is in (none outside tables).
@@ -309,10 +312,17 @@ fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row 
         marker,
         quote: around.quote,
         cell: around.cell.cloned(),
+        diagram: code
+            && is_diagram_language(block.attr("language").and_then(serde_json::Value::as_str)),
         text,
         spans: if code { Vec::new() } else { spans },
         links: if code { Vec::new() } else { links },
     }
+}
+
+/// Whether a code block's language is a diagram the apps draw (`isDiagramLanguage`).
+fn is_diagram_language(language: Option<&str>) -> bool {
+    language.is_some_and(|l| l.eq_ignore_ascii_case("mermaid"))
 }
 
 /// A textblock's text, the spans of its marked text and its links.
@@ -649,6 +659,20 @@ mod tests {
             .map(|r| (r.path.clone(), r.text.as_str()))
             .collect();
         assert_eq!(cell, vec![(vec![0, 1, 0, 0], "1"), (vec![0, 1, 0, 1], "x")]);
+    }
+
+    #[test]
+    fn a_mermaid_code_block_is_a_diagram() {
+        let r = of(
+            "```mermaid\ngraph TD\n  A --> B\n```\n\n```Mermaid\nflowchart LR\n```\n\n```js\nlet x;\n```\n\n```\nplain\n```\n\ntext",
+        );
+        let flags: Vec<_> = r.iter().map(|r| r.diagram).collect();
+        assert_eq!(flags, vec![true, true, false, false, false]);
+        assert_eq!(r[0].text, "graph TD\n  A --> B");
+        assert_eq!(r[0].kind, RowKind::Code);
+        let json = serde_json::to_value(&r[0]).unwrap();
+        assert_eq!(json["diagram"], true);
+        assert_eq!(serde_json::to_value(&r[2]).unwrap()["diagram"], false);
     }
 
     #[test]

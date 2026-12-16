@@ -47,6 +47,13 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   often, the streak, days without or due day, today's ring, the year's days and the three numbers.
   Not yet: checking in, skipping and the other writes (they need the core's routine events), the
   month calendar, the View options and the shown-routines filter.
+- **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
+  a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
+  button that shows its code with the diagram under it, Done to go back. One hidden WebView with
+  the web's Mermaid (copied into the assets from `apps/web/node_modules` at build time: run
+  `pnpm install --frozen-lockfile --filter @ensydo/web` first; the release job instead downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs`) draws it offline and answers with a PNG;
+  `DiagramDrawer` keeps the pictures by text and theme and asks one at a time. Not yet: the full-size
+  viewer, diagrams in comments.
 - The navigation and look of the spike (`spike/rust-android`): Upcoming, Browse and Search
   are there but empty until the core has their view models.
 
@@ -88,6 +95,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 ## Build and run
 
 ```sh
+pnpm install --frozen-lockfile --filter @ensydo/web                     # Mermaid, which the build copies into the assets (diagrams)
 crates/dev/core-android.sh apps/android/native/build/rust-core x86_64   # the core, and its Kotlin bindings
 cd apps/android/native
 ./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk (debug-signed)
