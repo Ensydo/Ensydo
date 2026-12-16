@@ -691,10 +691,9 @@
       background-color: transparent;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    :global(.settings-flash) {
-      animation-duration: 2.4s;
-      animation-timing-function: steps(1, end);
-    }
+  /* Animations off (Settings › Appearance, or the system's reduced motion): a plain highlight */
+  :global(html[data-motion='reduced'] .settings-flash) {
+    animation-duration: 2.4s;
+    animation-timing-function: steps(1, end);
   }
 </style>
