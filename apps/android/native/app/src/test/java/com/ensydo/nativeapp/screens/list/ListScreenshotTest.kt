@@ -55,6 +55,11 @@ class ListScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("list-dark")
 
+    // @feature:views.completed-toggle
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun doneSection() = capture("list-done-section-light", model = sampleDoneList, folded = emptySet())
+
     // @feature:views.options
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

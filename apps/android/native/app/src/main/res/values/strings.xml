@@ -40,4 +40,8 @@
     <string name="view_group">Group</string>
     <string name="view_sort">Sort</string>
     <string name="filter_reset">Reset</string>
+    <plurals name="group_in_days">
+        <item quantity="one">in %d day</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
 </resources>

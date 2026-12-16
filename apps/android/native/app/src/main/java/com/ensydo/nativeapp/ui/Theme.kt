@@ -159,6 +159,10 @@ class EnsydoColors(val dark: Boolean) {
     val red500 = Ok.lch(0.637f, 0.237f, 25.331f)
     val blue500 = Ok.lch(0.623f, 0.214f, 259.815f)
 
+    // Pinned's own colour (group-look.ts: violet-600 / violet-400 for the name, violet-500 for the pin); data, as the web's eslint exception says.
+    val violet500 = Ok.lch(0.606f, 0.25f, 292.717f)
+    val pinnedName = if (dark) Ok.lch(0.702f, 0.183f, 293.541f) else Ok.lch(0.541f, 0.281f, 293.009f)
+
     /** layout.css `--shadow-float`. */
     val shadowFloat = (if (dark) DarkShadows.float else LightShadows.float).map { ShadowLayer(it.y, it.blur, it.color) }
 

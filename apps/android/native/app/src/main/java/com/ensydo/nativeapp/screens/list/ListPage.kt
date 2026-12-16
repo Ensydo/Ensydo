@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -202,6 +204,7 @@ private fun LazyListScope.list(
     }
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
                 Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
@@ -209,8 +212,7 @@ private fun LazyListScope.list(
                 }
             }
         }
-        if (isFolded) continue
-        items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { "task" }) { row ->
+        if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { "task" }) { row ->
             TaskRowView(
                 task = row.task,
                 ui = ui,
@@ -222,10 +224,15 @@ private fun LazyListScope.list(
                     .padding(start = INDENT * row.depth),
             )
         }
+        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.height(PINNED_GAP)) }
     }
 }
 
 private val INDENT = 24.dp
+
+/** The room above a heading (the web's mt-5) and below the Pinned block (mb-4). */
+private val SECTION_GAP = 20.dp
+private val PINNED_GAP = 16.dp
 
 /** The fold key of a part: the section's id, `<list>:pinned`; null where a part can't fold. */
 internal fun foldKey(model: ListModel, part: ListPart): String? = when (val h = part.head) {
@@ -237,29 +244,34 @@ internal fun foldKey(model: ListModel, part: ListPart): String? = when (val h = 
 internal fun isFolded(model: ListModel, part: ListPart, folded: Set<String>): Boolean =
     foldKey(model, part)?.let { it in folded } ?: false
 
+internal fun gapBefore(part: ListPart) = part.head != null
+
+internal fun gapAfter(part: ListPart) = part.head is PartHead.Pinned
+
 /** The list item index of each heading, in order (after the page's header and the filter bar). */
 internal fun headingIndices(model: ListModel, folded: Set<String>): List<Int> {
-    var i = ITEMS_ABOVE
     val out = ArrayList<Int>()
-    if (model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }) i++
-    for (part in model.parts) {
-        if (part.head != null) out.add(i++)
-        if (!isFolded(model, part, folded)) i += part.rows.size
-    }
+    walk(model, folded) { part, index -> if (part.head != null) out.add(index) }
     return out
 }
 
 private fun partAt(model: ListModel, folded: Set<String>, index: Int): ListPart? {
+    var found: ListPart? = null
+    walk(model, folded) { part, i -> if (part.head != null && i == index) found = part }
+    return found
+}
+
+/** Calls [on] with each part and the list index of its heading, as [list] lays the items out. */
+private fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> Unit) {
     var i = ITEMS_ABOVE
     if (model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }) i++
     for (part in model.parts) {
-        if (part.head != null) {
-            if (i == index) return part
-            i++
-        }
+        if (gapBefore(part)) i++
+        on(part, i)
+        if (part.head != null) i++
         if (!isFolded(model, part, folded)) i += part.rows.size
+        if (gapAfter(part)) i++
     }
-    return null
 }
 
 /**
@@ -285,6 +297,9 @@ private fun PartHeading(
         head is PartHead.Completed -> ({ onSetDone(DoneMode.Off) })
         else -> null
     }
+    val look = groupLook(head)
+    val name = headingText(head)
+    val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
     Row(
         modifier
             .fillMaxWidth()
@@ -294,7 +309,15 @@ private fun PartHeading(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt(headingText(head), Type.section, if (head is PartHead.Group && head.kind == "overdue") c.destructive else c.foreground)
+        if (look.icon != null) {
+            Ico(look.icon, look.iconColor ?: c.foreground, 16.dp, fillAlpha = look.fill)
+            Spacer(Modifier.width(6.dp))
+        }
+        Txt(name, Type.section, look.tone ?: c.foreground, if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier)
+        if (hint != null) {
+            Spacer(Modifier.width(6.dp))
+            Txt(hint, Type.xs, c.subtleForeground, Modifier.weight(1f, fill = false))
+        }
         Spacer(Modifier.width(8.dp))
         Txt(part.open.toString(), Type.xs, c.subtleForeground)
         if (isFolded) {
@@ -304,6 +327,43 @@ private fun PartHeading(
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).height(1.dp).background(c.border))
     }
+}
+
+/** A heading's icon and colours (group-look.ts `groupLook`). */
+private class GroupLook(val icon: List<String>? = null, val iconColor: Color? = null, val fill: Float = 0f, val tone: Color? = null)
+
+@Composable
+private fun groupLook(head: PartHead): GroupLook {
+    val c = LocalColors.current
+    return when {
+        head is PartHead.Pinned -> GroupLook(LucidePaths.Pin, c.violet500, 0.25f, c.pinnedName)
+        head !is PartHead.Group -> GroupLook()
+        head.kind == "overdue" -> GroupLook(LucidePaths.ClockAlert, c.destructive, tone = c.destructive)
+        head.kind == "priority" -> {
+            val p = c.priority(head.priority)
+            if (p != null) GroupLook(LucidePaths.Flag, p, 1f, p) else GroupLook(LucidePaths.Flag, c.mutedForeground)
+        }
+        // A tag's own colour isn't in the core's key: the icon stays quiet.
+        head.kind == "tag" -> GroupLook(LucidePaths.Tag, c.foreground.copy(alpha = 0.7f))
+        head.kind == "noTag" -> GroupLook(LucidePaths.Tag, c.mutedForeground)
+        else -> GroupLook()
+    }
+}
+
+/** A day's date and how far off it is ("Dec 18 · in 2 days"); not for today. */
+@Composable
+private fun dayHint(head: PartHead.Group): String? {
+    val date = head.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+    if (head.days <= 0L) return null
+    val context = LocalContext.current
+    val locale = Locale.getDefault()
+    val sameYear = date.minusDays(head.days).year == date.year
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, if (sameYear) "MMMd" else "yMMMd")
+    val day = date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+    // Tomorrow's heading already says so.
+    if (head.days <= 1L) return day
+    val n = head.days.toInt()
+    return day + " \u00B7 " + context.resources.getQuantityString(R.plurals.group_in_days, n, n)
 }
 
 @Composable
@@ -505,6 +565,21 @@ internal val sampleList = ListModel(
         ListPart("sec:s3", PartHead.Section("s3", "Someday"), emptyList(), 0),
     ),
     doneCount = 3,
+)
+
+/** [sampleList] with its completed tasks in a Completed section at the end (the chip's second stop). */
+internal val sampleDoneList = sampleList.copy(
+    options = sampleList.options.copy(doneMode = DoneMode.Section),
+    parts = sampleList.parts + ListPart(
+        "done",
+        PartHead.Completed,
+        listOf(
+            PartRow(t("d1", "Order the badges", true), 0),
+            PartRow(t("d2", "Call the printer", true), 0),
+            PartRow(t("d3", "Write the agenda", true), 0),
+        ),
+        3,
+    ),
 )
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)

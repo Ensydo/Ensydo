@@ -38,4 +38,8 @@
     <string name="view_group">Gruppieren</string>
     <string name="view_sort">Sortieren</string>
     <string name="filter_reset">Zurücksetzen</string>
+    <plurals name="group_in_days">
+        <item quantity="one">in %d Tag</item>
+        <item quantity="other">in %d Tagen</item>
+    </plurals>
 </resources>
