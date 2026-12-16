@@ -52,7 +52,7 @@ test('backs up into its folder once a day, keeps 7 daily and 4 weekly, and a bac
   await addTask(page, 'Water the ferns');
 
   // Local mode: the folder is there from the start; turning on is noting the recovery key.
-  await openSettings(page, 'Your data');
+  await openSettings(page, 'Backup & export');
   await expect(page.getByText(`into ${folder}`)).toBeVisible();
   await page.getByTestId('backup-turn-on').click();
   const key = (await page.getByTestId('recovery-key').textContent())!.trim();
