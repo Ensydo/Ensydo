@@ -236,6 +236,17 @@ shot 03-added-and-ticked
 cli_sees "Task from the phone"
 cli_sees "Task from the CLI" --done
 
+# Rename the phone's task on its card; the CLI sees the new title.
+id=$(task_id "Task from the phone") || true
+[ -n "$id" ] || { echo "no row for the phone's task" >&2; exit 1; }
+tap "task-$id"
+fill card-title "Renamed on the phone"
+tap new-task-save
+# The row itself, once the card has closed (its 420 ms ride; task_id reads from a row tag on).
+sleep 2
+task_id "Renamed on the phone" > /dev/null || { echo "no row renamed on the phone" >&2; exit 1; }
+cli_sees "Renamed on the phone"
+
 # 3. Another device's change reaches the app's next cold start; each start is timed from the
 # process's start to the last opened list painted (MainActivity's EnsydoStart line).
 "${cli[@]}" add "Second from the CLI"
