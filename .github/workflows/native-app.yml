@@ -79,6 +79,19 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
 
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # Mermaid, the build the web ships, goes into the APK's assets for the notes' diagrams (app/build.gradle `mermaidAsset`).
+      - name: Mermaid for the diagrams
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
+
       - name: Unit tests and the APK
         timeout-minutes: 20
         working-directory: apps/android/native
@@ -137,17 +150,10 @@ jobs:
           for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8080/api/health
 
-      - name: Set up Node
-        timeout-minutes: 5
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-
       # The second device: the CLI from this commit (without the embedded kernel: data-check only).
       - name: Build the CLI
         timeout-minutes: 10
         run: |
-          corepack enable
           pnpm install --frozen-lockfile --filter '@ensydo/cli...'
           pnpm --filter @ensydo/cli build
 

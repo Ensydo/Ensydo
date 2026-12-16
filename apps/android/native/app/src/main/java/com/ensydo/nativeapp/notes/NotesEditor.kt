@@ -283,7 +283,13 @@ internal fun NoteLine(
             Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, seq) })
         }
         Box(Modifier.weight(1f)) {
-            NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
+            if (row.kind == RowKind.Code && row.diagram) {
+                DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
+                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
+                }
+            } else {
+                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
+            }
         }
     }
 }

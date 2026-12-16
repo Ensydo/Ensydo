@@ -1,5 +1,5 @@
 // The native Android app (apps/android/native/README.md): Jetpack Compose over the Rust core.
-// Its own build, beside the Capacitor app's (../android), so it needs no web build or node_modules.
+// Its own build, beside the Capacitor app's (../android), so it needs no web build (only Mermaid from the web's node_modules, for the notes' diagrams: app/build.gradle).
 pluginManagement {
     repositories {
         google()

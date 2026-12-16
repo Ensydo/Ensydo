@@ -8,6 +8,27 @@ apply plugin: 'io.github.takahirom.roborazzi'
 // next to this file's project; another with -PensydoCore=<dir>.
 def ensydoCore = file(findProperty('ensydoCore') ?: "$rootDir/build/rust-core")
 
+// Mermaid for the notes' diagrams (AhwwSInz): the build of it the web ships (its pinned version in
+// apps/web/node_modules, so `pnpm install --frozen-lockfile --filter @ensydo/web` first), copied into the APK's assets
+// beside src/main/assets/diagram (the page the hidden WebView loads). Offline: nothing is fetched at runtime.
+abstract class MermaidAssets extends DefaultTask {
+    @Internal File bundle
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copyBundle() {
+        if (!bundle.isFile()) {
+            throw new GradleException("No Mermaid at $bundle: run `pnpm install --frozen-lockfile --filter @ensydo/web` in the repository first")
+        }
+        def dir = new File(outputDir.get().asFile, 'diagram')
+        dir.mkdirs()
+        java.nio.file.Files.copy(bundle.toPath(), new File(dir, 'mermaid.min.js').toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+// -PmermaidJs=<file>: another copy of it (the release job downloads the pinned one and checks its hash).
+def mermaidBundle = file(findProperty('mermaidJs') ?: "$rootDir/../../web/node_modules/mermaid/dist/mermaid.min.js")
+
 android {
     namespace 'com.ensydo.nativeapp'
     compileSdk rootProject.ext.compileSdkVersion
@@ -57,6 +78,17 @@ android {
 // lets the unit tests call the real core; without it those tests are skipped.
 tasks.withType(Test).configureEach {
     if (findProperty('rustLib')) systemProperty 'jna.library.path', findProperty('rustLib')
+}
+
+// The copy is a generated asset folder of every variant: whatever reads the assets waits for it.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def copy = tasks.register("mermaidAsset${variant.name.capitalize()}", MermaidAssets) {
+            bundle = mermaidBundle
+            inputs.files(files(mermaidBundle))
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(copy, MermaidAssets::getOutputDir)
+    }
 }
 
 kotlin {

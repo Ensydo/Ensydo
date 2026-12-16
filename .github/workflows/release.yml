@@ -654,12 +654,32 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" arm64-v8a x86_64
 
+      # Mermaid, the build the web ships, for the notes' diagrams (app/build.gradle `mermaidAsset`, -PmermaidJs).
+      # No package manager and nothing from the checkout runs here: the version and hash the web's lockfile
+      # pins are read as text, the tarball comes from the registry and is checked against that hash.
+      - name: Mermaid for the diagrams
+        timeout-minutes: 10
+        env:
+          MERMAID_DIR: ${{ runner.temp }}/mermaid
+        run: |
+          set -euo pipefail
+          version=$(awk '/^  apps\/web:/{f=1} f&&/^      mermaid:/{getline; getline; sub(/^ *version: */, ""); print; exit}' pnpm-lock.yaml)
+          hash=$(grep -A1 "^  mermaid@${version}:\$" pnpm-lock.yaml | sed -n 's/.*integrity: \(sha512-[^,} ]*\).*/\1/p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$hash" == sha512-* ]] || { echo "no pinned mermaid in pnpm-lock.yaml" >&2; exit 1; }
+          mkdir -p "$MERMAID_DIR/dl"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            -o "$MERMAID_DIR/dl/mermaid.tgz" "https://registry.npmjs.org/mermaid/-/mermaid-${version}.tgz"
+          actual="sha512-$(openssl dgst -sha512 -binary "$MERMAID_DIR/dl/mermaid.tgz" | base64 -w0)"
+          [[ "$actual" == "$hash" ]] || { echo "mermaid ${version}: the download does not match the lockfile's hash ($actual, wanted $hash)" >&2; exit 1; }
+          tar -xzf "$MERMAID_DIR/dl/mermaid.tgz" -C "$MERMAID_DIR/dl" package/dist/mermaid.min.js
+          mv "$MERMAID_DIR/dl/package/dist/mermaid.min.js" "$MERMAID_DIR/mermaid.min.js"
+
       - name: APK and AAB
         working-directory: apps/android/native
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="${TAG#v}"
-          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
+          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
           out="$GITHUB_WORKSPACE/native-files"
           stem="ensydo-native-${TAG#v}-${SHA::7}"
           mkdir -p "$out"

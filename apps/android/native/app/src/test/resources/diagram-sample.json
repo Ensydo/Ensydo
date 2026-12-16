@@ -1,0 +1,5 @@
+{
+  "source": "flowchart TD\n  A[Plan] --> B{Ready?}\n  B -->|yes| C[Ship]\n  B -->|no| D[Fix]",
+  "width": 360,
+  "height": 396
+}
