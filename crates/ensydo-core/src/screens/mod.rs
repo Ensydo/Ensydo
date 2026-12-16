@@ -18,6 +18,7 @@
 //! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
 
 pub mod browse;
+pub mod calendars;
 pub mod list;
 pub mod members;
 pub mod quick_add;
@@ -102,6 +103,12 @@ pub enum Event {
         /// Their ids.
         ids: Vec<String>,
     },
+    /// Fetch one external calendar (`id`), or every shown one (none), now: Refresh.
+    RefreshCalendars {
+        /// The calendar's id; `None`: all.
+        #[serde(default)]
+        id: Option<String>,
+    },
 }
 
 /// A screen the shell can show.
@@ -138,6 +145,8 @@ pub enum ScreenKey {
         /// The list.
         list: String,
     },
+    /// The external calendars and how their fetching goes (Settings).
+    Calendars,
 }
 
 /// A screen's model.
@@ -158,6 +167,8 @@ pub enum Screen {
     Search(Box<search::SearchResults>),
     /// [`ScreenKey::Members`].
     Members(Box<members::MembersScreen>),
+    /// [`ScreenKey::Calendars`].
+    Calendars(Box<calendars::CalendarsScreen>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -180,6 +191,12 @@ pub enum Waiting {
         /// Their ids, as asked.
         ids: Vec<String>,
     },
+    /// The calendar files kept on the device.
+    CalendarCache,
+    /// A calendar's file.
+    CalendarFetch(calendars::Fetching),
+    /// A calendar file written or removed.
+    CalendarWrite,
 }
 
 /// What the screens' models are worked out with.
@@ -288,6 +305,8 @@ pub struct Screens {
     asking: BTreeSet<String>,
     /// Members screens shown in this step: told once, by [`people`].
     unannounced: BTreeSet<ScreenKey>,
+    /// The external calendars: their kept files, occurrences and fetches.
+    calendars: calendars::Calendars,
 }
 
 /// What the screens know of a list's people ([`people`]).
@@ -403,7 +422,12 @@ impl Screens {
                     let data = self.people.get(list)?.data.as_ref()?;
                     routines::list_people(&data.members, cx.me.as_deref())
                 };
-                Screen::Today(Box::new(today::build(v, cx, &people)))
+                let mut t = today::build(v, cx, &people);
+                t.events = calendars::today(&self.calendars, v, cx);
+                Screen::Today(Box::new(t))
+            }
+            ScreenKey::Calendars => {
+                Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
             ScreenKey::List { id } => {
                 list::build(v, cx, id).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
@@ -474,6 +498,15 @@ impl Screens {
             }));
         }
         out
+    }
+
+    /// Keeps the calendars in step with the records and the clock (once every record was read);
+    /// whether what the screens show changed.
+    fn calendars_step(&mut self, fx: &mut Effects<'_>) -> bool {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return false;
+        };
+        calendars::step(&mut self.calendars, &self.view, cx, fx)
     }
 
     fn rebuild(&mut self) {
@@ -581,12 +614,25 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         }
         Event::Tick { now } => {
             let Some(cx) = s.cx.as_mut() else { return };
+            let now_ms = now;
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let now = now as f64;
             cx.now = now;
             let today = cx.tz.local_date(now);
-            if today != cx.today {
+            let new_day = today != cx.today;
+            if new_day {
                 cx.today = today;
+            }
+            // The shell's one timer has fired (perhaps a little early): the next due time is
+            // told again even when it's the same.
+            s.calendars.wake_at = None;
+            let changed = s.calendars_step(fx);
+            // Today's events turn past as the clock moves.
+            let event_ended = matches!(
+                s.shown.get(&ScreenKey::Today),
+                Some(Screen::Today(t)) if t.events.next_change_at.is_some_and(|at| at <= now_ms)
+            );
+            if new_day || changed || event_ended {
                 s.refresh(fx);
             }
         }
@@ -614,6 +660,12 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.shown.remove(&key);
         }
         Event::Changed { ids } => s.reread(ids, fx),
+        Event::RefreshCalendars { id } => {
+            calendars::refresh(&mut s.calendars, id.as_deref(), &s.view);
+            if s.calendars_step(fx) {
+                s.refresh(fx);
+            }
+        }
     }
 }
 
@@ -648,6 +700,7 @@ pub fn resolve(
             }
             s.loaded = true;
             s.rebuild();
+            s.calendars_step(fx);
             s.refresh(fx);
             let stale = std::mem::take(&mut s.stale);
             s.reread(stale.into_iter().collect(), fx);
@@ -664,8 +717,33 @@ pub fn resolve(
                 s.take(id, r);
             }
             s.rebuild();
+            s.calendars_step(fx);
             s.refresh(fx);
         }
+        (Waiting::CalendarCache, answer) => {
+            let cx = s.cx.as_ref().filter(|_| s.loaded);
+            match calendars::cache_read(&mut s.calendars, answer, &s.view, cx, fx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        (Waiting::CalendarFetch(w), answer) => {
+            let cx = s.cx.as_ref().filter(|_| s.loaded);
+            match calendars::fetched(&mut s.calendars, &w, answer, &s.view, cx, fx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        // A file that couldn't be kept is fetched again on the next start.
+        (Waiting::CalendarWrite, Answer::Done | Answer::Failed { .. }) => {}
         (
             Waiting::Load { generation } | Waiting::Reread { generation, .. },
             Answer::Failed { message },

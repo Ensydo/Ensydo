@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use ensydo_core::features::sync::random::Stream;
-use ensydo_core::{Answer, PutRow, RevOf, StorageOp};
+use ensydo_core::{Answer, CachedCalendar, PutRow, RevOf, StorageOp};
 use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, completion_day};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::storage::{
@@ -70,6 +70,10 @@ const SCHEMA: &str = "
     ct blob not null
   );
   create table if not exists meta (key text primary key, value text not null);
+  -- External calendars' files (local, never synced): what's known of each (`calendar` sealed
+  -- JSON) apart from the file itself (`body`, sealed), so finding it unchanged rewrites only
+  -- the first. Added within version 2: a file from before gets it on open.
+  create table if not exists calendars (id text primary key, calendar blob not null, body blob not null);
   create index if not exists records_space on records (space_id);
   -- A sync asks for these; without an index that read every record each time.
   create index if not exists records_dirty on records (d) where d = 1;
@@ -92,6 +96,40 @@ const SELECT: &str = "select id, space_id, key_id, seq, rev, dirty, d, p, c, pa,
 
 /// The meta table's name in a sealed value's place (`local-crypto.ts` `sealString`).
 const META: &str = "meta";
+/// A calendar's known facts and its file, in a sealed value's place: two names, so neither
+/// opens as the other.
+const CALENDAR: &str = "calendars";
+const CALENDAR_BODY: &str = "calendar-bodies";
+
+/// A kept calendar's facts besides its file, as sealed JSON.
+fn calendar_facts(c: &CachedCalendar) -> Value {
+    serde_json::json!({
+        "url": c.url,
+        "hash": c.hash,
+        "etag": c.etag,
+        "lastModified": c.last_modified,
+        "fetchedAt": c.fetched_at,
+        "checkedAt": c.checked_at,
+        "error": c.error,
+    })
+}
+
+/// A calendar from its id, facts and file.
+fn calendar_from(id: String, facts: &Value, body: Vec<u8>) -> CachedCalendar {
+    let text = |k: &str| facts.get(k).and_then(Value::as_str).map(str::to_owned);
+    let num = |k: &str| facts.get(k).and_then(Value::as_i64).unwrap_or(0);
+    CachedCalendar {
+        id,
+        url: text("url").unwrap_or_default(),
+        body,
+        hash: text("hash"),
+        etag: text("etag"),
+        last_modified: text("lastModified"),
+        fetched_at: num("fetchedAt"),
+        checked_at: num("checkedAt"),
+        error: text("error"),
+    }
+}
 
 /// The nonces: the core's random stream from a seed the shell hands each store.
 struct Nonces(Stream);
@@ -432,6 +470,40 @@ impl SqliteReader {
             .transpose()
     }
 
+    /// Every calendar file kept (`StorageOp::Calendars`), opened. One that doesn't open (sealed
+    /// with another key) is left out: it's fetched again.
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn calendars(&self) -> Result<Vec<CachedCalendar>> {
+        let mut stmt = self
+            .db
+            .prepare_cached("select id, calendar, body from calendars order by id")
+            .map_err(failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Vec<u8>>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                ))
+            })
+            .map_err(failed)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, facts, body) = row.map_err(failed)?;
+            let Ok(facts) = self.key.open_bytes(CALENDAR, &id, &facts) else {
+                continue;
+            };
+            let Ok(body) = self.key.open_bytes(CALENDAR_BODY, &id, &body) else {
+                continue;
+            };
+            let facts: Value = serde_json::from_slice(&facts).unwrap_or(Value::Null);
+            out.push(calendar_from(id, &facts, body.to_vec()));
+        }
+        Ok(out)
+    }
+
     /// The journal mode of this connection's file (`wal` for a file set up by the schema).
     ///
     /// # Errors
@@ -459,12 +531,18 @@ impl SqliteReader {
             StorageOp::Dirty => records(self.dirty()),
             StorageOp::Pending => records(self.pending()),
             StorageOp::GetMeta { key } => self.get_meta(&key).map(|value| Answer::Meta { value }),
+            StorageOp::Calendars => self
+                .calendars()
+                .map(|calendars| Answer::Calendars { calendars }),
             write @ (StorageOp::PutIfUnchanged { .. }
             | StorageOp::Remove { .. }
             | StorageOp::RemoveUnchanged { .. }
             | StorageOp::SetMeta { .. }
             | StorageOp::SetMetaIf { .. }
-            | StorageOp::Clear) => return Err(write),
+            | StorageOp::Clear
+            | StorageOp::PutCalendar { .. }
+            | StorageOp::TouchCalendar { .. }
+            | StorageOp::RemoveCalendars { .. }) => return Err(write),
         };
         Ok(answer.unwrap_or_else(|StorageError(message)| Answer::Failed { message }))
     }
@@ -756,14 +834,97 @@ impl SqliteStore {
         Ok(true)
     }
 
-    /// `clear`: every record and meta value, in one transaction.
+    /// Keeps a calendar's file, replacing the one kept under its id (`StorageOp::PutCalendar`).
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn put_calendar(&self, c: &CachedCalendar) -> Result<()> {
+        let facts = self.seal_bytes(CALENDAR, &c.id, calendar_facts(c).to_string().as_bytes())?;
+        let body = self.seal_bytes(CALENDAR_BODY, &c.id, &c.body)?;
+        self.db
+            .prepare_cached(
+                "insert into calendars (id, calendar, body) values (?, ?, ?)
+                 on conflict (id) do update set calendar = excluded.calendar, body = excluded.body",
+            )
+            .and_then(|mut s| s.execute(rusqlite::params![c.id, facts, body]))
+            .map_err(failed)?;
+        Ok(())
+    }
+
+    /// A kept calendar found unchanged (`StorageOp::TouchCalendar`): only its facts are written
+    /// again, with when it was checked and the validators; nothing when none is kept.
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn touch_calendar(
+        &self,
+        id: &str,
+        checked_at: i64,
+        etag: Option<&str>,
+        last_modified: Option<&str>,
+    ) -> Result<()> {
+        let tx = self.write()?;
+        let stored: Option<Vec<u8>> = self
+            .db
+            .prepare_cached("select calendar from calendars where id = ?")
+            .and_then(|mut s| s.query_row([id], |row| row.get(0)).optional())
+            .map_err(failed)?;
+        let Some(stored) = stored else {
+            return Ok(());
+        };
+        let facts = self
+            .reads
+            .key
+            .open_bytes(CALENDAR, id, &stored)
+            .map_err(failed)?;
+        let mut facts: Value = serde_json::from_slice(&facts).map_err(failed)?;
+        if let Some(o) = facts.as_object_mut() {
+            o.insert("checkedAt".into(), checked_at.into());
+            o.insert("etag".into(), etag.into());
+            o.insert("lastModified".into(), last_modified.into());
+        }
+        let sealed = self.seal_bytes(CALENDAR, id, facts.to_string().as_bytes())?;
+        self.db
+            .prepare_cached("update calendars set calendar = ? where id = ?")
+            .and_then(|mut s| s.execute(rusqlite::params![sealed, id]))
+            .map_err(failed)?;
+        tx.commit().map_err(failed)
+    }
+
+    /// Forgets the files of calendars that are gone (`StorageOp::RemoveCalendars`).
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn remove_calendars(&self, ids: &[String]) -> Result<()> {
+        let tx = self.write()?;
+        for id in ids {
+            self.db
+                .prepare_cached("delete from calendars where id = ?")
+                .and_then(|mut s| s.execute([id]))
+                .map_err(failed)?;
+        }
+        tx.commit().map_err(failed)
+    }
+
+    fn seal_bytes(&self, table: &str, id: &str, plain: &[u8]) -> Result<Vec<u8>> {
+        let mut nonces = self
+            .nonces
+            .try_borrow_mut()
+            .map_err(|_| failed("The store's nonces are in use"))?;
+        self.reads
+            .key
+            .seal_bytes(&mut *nonces, table, id, plain)
+            .map_err(failed)
+    }
+
+    /// `clear`: every record, meta value and calendar file, in one transaction.
     ///
     /// # Errors
     /// SQLite failed.
     pub fn clear(&self) -> Result<()> {
         let tx = self.write()?;
         self.db
-            .execute_batch("delete from records; delete from meta;")
+            .execute_batch("delete from records; delete from meta; delete from calendars;")
             .map_err(failed)?;
         tx.commit().map_err(failed)
     }
@@ -801,6 +962,19 @@ impl SqliteStore {
                     conflicts: if wrote { Vec::new() } else { vec![key] },
                 }),
             StorageOp::Clear => done(self.clear()),
+            StorageOp::PutCalendar { calendar } => done(self.put_calendar(&calendar)),
+            StorageOp::TouchCalendar {
+                id,
+                checked_at,
+                etag,
+                last_modified,
+            } => done(self.touch_calendar(
+                &id,
+                checked_at,
+                etag.as_deref(),
+                last_modified.as_deref(),
+            )),
+            StorageOp::RemoveCalendars { ids } => done(self.remove_calendars(&ids)),
             // `answer_read` answered these.
             StorageOp::BySpace { .. }
             | StorageOp::GetMany { .. }
@@ -809,7 +983,8 @@ impl SqliteStore {
             | StorageOp::ChildrenOf { .. }
             | StorageOp::Dirty
             | StorageOp::Pending
-            | StorageOp::GetMeta { .. } => Err(failed("A read reached the writes")),
+            | StorageOp::GetMeta { .. }
+            | StorageOp::Calendars => Err(failed("A read reached the writes")),
         };
         answer.unwrap_or_else(|StorageError(message)| Answer::Failed { message })
     }

@@ -45,6 +45,10 @@ pub enum Effect {
     /// it on the UI thread nor the core's own (`crates/docs/core-pattern.md`, "Heavy work off the
     /// core's thread"). The account flows ask.
     Compute(ComputeOp),
+    /// Fetch an external calendar, or when to send the next `tick` for it (`screens` feature;
+    /// [`crate::screens::calendars`]).
+    #[cfg(feature = "screens")]
+    Calendar(crate::screens::calendars::CalendarOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`]).
@@ -129,13 +133,69 @@ pub enum StorageOp {
         /// The value to write.
         value: String,
     },
-    /// Deletes every record and meta value (`clear`). Answer: [`Answer::Done`].
+    /// Deletes every record and meta value, and the calendars kept (`clear`). Answer:
+    /// [`Answer::Done`].
     Clear,
+    /// Every external calendar file kept on this device (local, never synced). Answer:
+    /// [`Answer::Calendars`].
+    Calendars,
+    /// Keeps a calendar file, replacing the one kept under its id. Answer: [`Answer::Done`].
+    PutCalendar {
+        /// The whole entry.
+        calendar: Box<CachedCalendar>,
+    },
+    /// The kept file was found unchanged: only when it was checked and its validators are
+    /// written, not the file again (nothing when none is kept under `id`). Answer:
+    /// [`Answer::Done`].
+    TouchCalendar {
+        /// The calendar's id.
+        id: String,
+        /// When it was found unchanged (ms).
+        checked_at: i64,
+        /// The answer's `ETag`.
+        etag: Option<String>,
+        /// The answer's `Last-Modified`.
+        last_modified: Option<String>,
+    },
+    /// Forgets the files of calendars that are gone. Answer: [`Answer::Done`].
+    RemoveCalendars {
+        /// Their ids.
+        ids: Vec<String>,
+    },
+}
+
+/// An external calendar's file as this device keeps it (`storage.ts` `CachedCalendar`, plus
+/// `checkedAt`, which the web keeps in `localStorage`): sealed with the storage key like the
+/// records, never synced.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedCalendar {
+    /// The calendar record's id.
+    pub id: String,
+    /// The link it was fetched from (the record's, as stored): a kept file for another link is
+    /// ignored.
+    pub url: String,
+    /// The ICS file as UTF-8; empty when none was ever fetched (only an error).
+    #[serde(with = "ensydo_types::parts::bytes")]
+    pub body: Vec<u8>,
+    /// `calendarContentHash` of the body.
+    pub hash: Option<String>,
+    /// The `ETag` it came with.
+    pub etag: Option<String>,
+    /// The `Last-Modified` it came with.
+    pub last_modified: Option<String>,
+    /// When it was last fetched (ms).
+    pub fetched_at: i64,
+    /// When it was last found unchanged (ms), 0 if never.
+    #[serde(default)]
+    pub checked_at: i64,
+    /// The last fetch's error code (`upstream:404`, `timeout`, `not_calendar`…), or none.
+    pub error: Option<String>,
 }
 
 impl StorageOp {
     /// Whether the op only reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`,
-    /// `Dirty`, `Pending`, `GetMeta`): a shell may answer it on a second connection.
+    /// `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second connection.
     #[must_use]
     pub const fn is_read(&self) -> bool {
         match self {
@@ -146,13 +206,17 @@ impl StorageOp {
             | Self::ChildrenOf { .. }
             | Self::Dirty
             | Self::Pending
-            | Self::GetMeta { .. } => true,
+            | Self::GetMeta { .. }
+            | Self::Calendars => true,
             Self::PutIfUnchanged { .. }
             | Self::Remove { .. }
             | Self::RemoveUnchanged { .. }
             | Self::SetMeta { .. }
             | Self::SetMetaIf { .. }
-            | Self::Clear => false,
+            | Self::Clear
+            | Self::PutCalendar { .. }
+            | Self::TouchCalendar { .. }
+            | Self::RemoveCalendars { .. } => false,
         }
     }
 }
@@ -402,6 +466,32 @@ pub enum Answer {
     },
     /// To [`ComputeOp`]: what it computed.
     Computed(Computed),
+    /// To [`StorageOp::Calendars`]: the calendar files kept.
+    Calendars {
+        /// One per calendar id.
+        calendars: Vec<CachedCalendar>,
+    },
+    /// To a calendar's fetch: the host answered 200 (the file) or 304 (unchanged since the
+    /// validators sent; the body is empty).
+    Fetched {
+        /// 200 or 304.
+        status: u16,
+        /// The answer's `ETag`.
+        etag: Option<String>,
+        /// The answer's `Last-Modified`.
+        last_modified: Option<String>,
+        /// The ICS file as UTF-8, decompressed.
+        #[serde(with = "ensydo_types::parts::bytes")]
+        body: Vec<u8>,
+    },
+    /// To a calendar's fetch: it failed, with `calendar-fetch.ts`' code (`invalid_url`,
+    /// `unreachable`, `timeout`, `too_large`, `too_many_redirects`, `upstream`).
+    FetchFailed {
+        /// The code.
+        error: String,
+        /// The host's status, with `upstream`.
+        upstream_status: Option<u16>,
+    },
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].
     Failed {

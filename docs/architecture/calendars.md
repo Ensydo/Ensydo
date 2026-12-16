@@ -55,6 +55,19 @@ logging or reading them, and only for calendars the user agreed to
   **Settings › Calendars** adds a link (checked by fetching it once; named after the calendar's
   own name unless one is typed), and per calendar: colour, Show, In Today and Upcoming, Refresh,
   Remove (Undo). The Android and desktop apps use the same code with their own fetch.
+- **Rust core** (`crates/ensydo-core/src/screens/calendars.rs`, the native app's, behind
+  `screens`): the same rules as the web's in the core. The shell only fetches: the core asks
+  `{"effect":"calendar","op":"fetch",…}` (the link with `webcal://` as `https://`, other schemes
+  failing as `invalid_url` without asking; the kept copy's ETag and Last-Modified unless forced)
+  and the shell answers `fetched`, `fetchFailed` or, offline, `failed` (tried again a minute later,
+  not kept as an error). The core decides when (as above) and tells `wakeAt` for the next due
+  one. Files are kept sealed in the native store's `calendars` table (`StorageOp::Calendars`,
+  `PutCalendar`, `TouchCalendar` for an unchanged one's time and validators, `RemoveCalendars`;
+  `Clear` empties it), read once the records name a calendar, and parsed with the kernel's
+  `parse_calendar` once per file, day and zone in the core's step, never on a screen read. Today's
+  model has `events` (chips and rows, with facts the shell words, and `nextChangeAt`); the
+  `calendars` screen has Settings' states; `refreshCalendars` is Refresh. Checked against the web
+  by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

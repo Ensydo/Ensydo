@@ -300,6 +300,11 @@ impl World {
                 self.meta.clear();
                 Answer::Done
             }
+            // The sync engine keeps no calendars.
+            StorageOp::Calendars => Answer::Calendars { calendars: vec![] },
+            StorageOp::PutCalendar { .. }
+            | StorageOp::TouchCalendar { .. }
+            | StorageOp::RemoveCalendars { .. } => Answer::Done,
         }
     }
 

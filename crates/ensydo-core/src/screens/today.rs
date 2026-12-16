@@ -51,6 +51,9 @@ pub struct Today {
     pub done: Vec<TaskRow>,
     /// The routines due today, those still to do first ([`routines::today_routines`]).
     pub routines: Vec<RoutineRow>,
+    /// The external calendars' events of the day (those with `inToday`).
+    #[serde(default)]
+    pub events: super::calendars::TodayEvents,
 }
 
 /// `{ date: today, time: null }`.
@@ -238,5 +241,7 @@ pub fn build(view: &ViewData, cx: &Cx, people: &dyn Fn(&str) -> Option<Vec<Strin
         evening: rows(&evening),
         done: rows(&finished),
         routines: routines::today_routines(view, cx, people),
+        // The screens add them: they're kept beside the view.
+        events: super::calendars::TodayEvents::default(),
     }
 }

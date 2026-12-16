@@ -1,0 +1,922 @@
+//! External calendars' events (`apps/web` `workspace/calendars.svelte.ts` and `calendars.ts`):
+//! when each calendar is fetched, what's kept of it on the device, its occurrences, and the
+//! events Today shows.
+//!
+//! - **The shell only fetches.** The core asks [`CalendarOp::Fetch`] with the link (`webcal://`
+//!   already `https://`; any other scheme fails as `invalid_url` without asking) and the kept
+//!   copy's validators; the shell carries it out as `calendar-fetch.ts` `fetchCalendarWith`
+//!   does (10 MB, 20 s, 5 redirects, the headers, `user:pass@` as Basic auth) and answers
+//!   [`Answer::Fetched`], [`Answer::FetchFailed`] or, offline, [`Answer::Failed`].
+//! - **The core decides when.** A shown calendar is due with nothing kept for its link, 1–2 h
+//!   after it was last fetched or found unchanged ([`refresh_after`]), or after a failure
+//!   [`retry_after`]. Offline isn't kept as an error: tried again a minute later. It tells
+//!   [`CalendarOp::WakeAt`] when the next one is due: the shell sends `tick` then.
+//! - **Kept on the device**, sealed, never synced ([`StorageOp::Calendars`] and the writes
+//!   after it): read once the records name a calendar, so an offline start shows its events.
+//!   An unchanged file (a 304, the same body or the same `calendarContentHash`) only has its
+//!   time and validators written ([`StorageOp::TouchCalendar`]).
+//! - **Parsed once per file, day and zone**, in the core's step, over local midnight 30 days
+//!   back to 400 ahead; screens read what's kept, never parse.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
+use ensydo_kernel::dates::add_days;
+use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::quickadd::Zone as JsZone;
+use ensydo_kernel::view::ViewData;
+use ensydo_kernel::zone::Zone as _;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::Cx;
+use super::zone::Tz;
+use crate::boundary::{Answer, CachedCalendar, Effect, StorageOp};
+use crate::feature::{Effects, WrongAnswer};
+
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+/// `REFRESH_MS`: a calendar is fetched again after an hour, plus up to an hour of jitter.
+const REFRESH_MS: i64 = HOUR;
+/// `RETRY_MS`: after a failure.
+const RETRY_MS: i64 = 15 * MINUTE;
+/// `BACKOFF_MS`: after the host refused (429, 403).
+const BACKOFF_MS: i64 = 6 * HOUR;
+/// Offline (no answer): tried again then (the web's next minute tick).
+const OFFLINE_MS: i64 = MINUTE;
+/// `PAST_DAYS`, `FUTURE_DAYS`: occurrences are kept from 30 days back to 400 ahead.
+const PAST_DAYS: f64 = 30.0;
+const FUTURE_DAYS: f64 = 400.0;
+/// `parseCalendar`'s default.
+const MAX_OCCURRENCES: i64 = 5000;
+
+/// What the calendars ask of the shell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CalendarOp {
+    /// Fetch a calendar's file (`fetchCalendarWith`). Answer: [`Answer::Fetched`],
+    /// [`Answer::FetchFailed`], or [`Answer::Failed`] when offline.
+    Fetch {
+        /// The calendar's id (for the shell's logs and locks).
+        id: String,
+        /// The link, `https://` or `http://`, maybe with `user:pass@`.
+        url: String,
+        /// Send as `If-None-Match`.
+        etag: Option<String>,
+        /// Send as `If-Modified-Since`.
+        last_modified: Option<String>,
+    },
+    /// A notification: send `tick` at `at` (ms), when the next calendar is due; `None`: none is.
+    WakeAt {
+        /// When.
+        at: Option<i64>,
+    },
+}
+
+/// `refreshAfter`: how long after `at` a calendar is due again, 1–2 h, the same for the same
+/// check (FNV-1a of `${id}:${at}`: per code point, its first UTF-16 unit, as `for (const ch of
+/// …) ch.charCodeAt(0)` reads it).
+#[must_use]
+pub fn refresh_after(id: &str, at: i64) -> i64 {
+    let mut h: u32 = 2_166_136_261;
+    for ch in format!("{id}:{at}").chars() {
+        let mut units = [0u16; 2];
+        let unit = ch
+            .encode_utf16(&mut units)
+            .first()
+            .copied()
+            .unwrap_or_default();
+        h = (h ^ u32::from(unit)).wrapping_mul(16_777_619);
+    }
+    REFRESH_MS + i64::from(h % 1000) * (HOUR / 1000)
+}
+
+/// `retryAfter`: how long after a failure (its code) a calendar is tried again.
+#[must_use]
+pub fn retry_after(error: &str) -> i64 {
+    if error == "upstream:429" || error == "upstream:403" {
+        BACKOFF_MS
+    } else {
+        RETRY_MS
+    }
+}
+
+/// `calendarLink` as far as the core goes: the link as the user pasted it, `webcal(s)://`
+/// meaning `https://`, and only `http(s)://` with a host. `None`: `invalid_url`. (The shell's
+/// URL parser reads the rest; a link it can't read fails there with the same code.)
+#[must_use]
+pub fn calendar_link(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    let scheme_end = t.find("://")?;
+    let scheme = t.get(..scheme_end)?.to_ascii_lowercase();
+    let rest = t.get(scheme_end + 3..)?;
+    let url = match scheme.as_str() {
+        "webcal" | "webcals" => format!("https://{rest}"),
+        "http" | "https" => t.to_owned(),
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    (!host.is_empty() && !host.contains(char::is_whitespace)).then_some(url)
+}
+
+/// A failed fetch as one code: `upstream:404` (`errorCode`).
+fn error_code(error: &str, upstream_status: Option<u16>) -> String {
+    match upstream_status {
+        Some(status) if error == "upstream" && status != 0 => format!("upstream:{status}"),
+        _ => error.to_owned(),
+    }
+}
+
+/// A calendar record as the view has it.
+#[derive(Debug, Clone, PartialEq)]
+struct Cal {
+    id: String,
+    name: String,
+    color: String,
+    url: String,
+    hidden: bool,
+    in_today: bool,
+}
+
+fn calendars_of(view: &ViewData) -> Vec<Cal> {
+    let text = |o: &serde_json::Map<String, Value>, k: &str| {
+        o.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    view.calendars
+        .iter()
+        .map(|o| Cal {
+            id: text(o, "id"),
+            name: text(o, "name"),
+            color: text(o, "color"),
+            url: o
+                .get("source")
+                .and_then(|s| s.get("url"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            hidden: truthy(o.get("hidden")),
+            in_today: truthy(o.get("inToday")),
+        })
+        .collect()
+}
+
+/// A kept file, in memory.
+#[derive(Debug, Clone, PartialEq)]
+struct Entry {
+    url: String,
+    body: Option<Arc<str>>,
+    hash: Option<String>,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    fetched_at: i64,
+    checked_at: i64,
+    error: Option<String>,
+}
+
+impl Entry {
+    /// Nothing kept yet for `url`.
+    fn empty(url: &str) -> Self {
+        Self {
+            url: url.to_owned(),
+            body: None,
+            hash: None,
+            etag: None,
+            last_modified: None,
+            fetched_at: 0,
+            checked_at: 0,
+            error: None,
+        }
+    }
+
+    fn from_cached(c: CachedCalendar) -> (String, Self) {
+        let body = (!c.body.is_empty()).then(|| Arc::from(String::from_utf8_lossy(&c.body)));
+        (
+            c.id,
+            Self {
+                url: c.url,
+                body,
+                hash: c.hash,
+                etag: c.etag,
+                last_modified: c.last_modified,
+                fetched_at: c.fetched_at,
+                checked_at: c.checked_at,
+                error: c.error,
+            },
+        )
+    }
+
+    fn to_cached(&self, id: &str) -> CachedCalendar {
+        CachedCalendar {
+            id: id.to_owned(),
+            url: self.url.clone(),
+            body: self
+                .body
+                .as_deref()
+                .map(|b| b.as_bytes().to_vec())
+                .unwrap_or_default(),
+            hash: self.hash.clone(),
+            etag: self.etag.clone(),
+            last_modified: self.last_modified.clone(),
+            fetched_at: self.fetched_at,
+            checked_at: self.checked_at,
+            error: self.error.clone(),
+        }
+    }
+
+    /// `lastChecked`: when it was last fetched or found unchanged.
+    fn seen(&self) -> i64 {
+        self.fetched_at.max(self.checked_at)
+    }
+}
+
+/// `unchanged`: the fetch found what's kept, a good copy with the same content. A forced fetch
+/// stores and reads it again all the same.
+fn unchanged(entry: &Entry, next: &Entry, force: bool) -> bool {
+    let Some(body) = entry.body.as_deref() else {
+        return false;
+    };
+    if force || entry.error.is_some() || next.error.is_some() {
+        return false;
+    }
+    next.body.as_deref() == Some(body) || (entry.hash.is_some() && next.hash == entry.hash)
+}
+
+/// A file's occurrences, for the day and zone they were worked out in.
+#[derive(Debug, Clone)]
+struct Parsed {
+    body: Arc<str>,
+    day: String,
+    zone: String,
+    name: Option<String>,
+    occurrences: Vec<CalendarOccurrence>,
+}
+
+/// Whether the kept files have been read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Cache {
+    #[default]
+    Unread,
+    Reading,
+    Read,
+}
+
+/// The calendars' state, in the screens' (`Calendars` on the web).
+#[derive(Debug, Default)]
+pub struct Calendars {
+    cache: Cache,
+    entries: BTreeMap<String, Entry>,
+    parsed: BTreeMap<String, Parsed>,
+    /// Fetching now.
+    running: BTreeSet<String>,
+    /// Offline: not tried again before.
+    held: BTreeMap<String, i64>,
+    /// To fetch now whether due or not (Refresh).
+    forced: BTreeSet<String>,
+    /// The last `WakeAt` told.
+    pub(super) wake_at: Option<i64>,
+}
+
+/// What a calendar's fetch waits for (in [`super::Waiting`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fetching {
+    /// The calendar's id.
+    pub id: String,
+    /// Its link when asked (the record's).
+    pub url: String,
+    /// Forced (Refresh): the whole file again.
+    pub force: bool,
+}
+
+/// The shell's zones for `parse_calendar`: the user's for local times, jiff's database for a
+/// feed's TZIDs.
+struct Host<'a>(&'a Tz);
+
+impl ZoneHost for Host<'_> {
+    fn named(&self, name: &str) -> Option<JsZone> {
+        Tz::get(name).map(JsZone::new)
+    }
+    fn local(&self) -> JsZone {
+        JsZone::new(self.0.clone())
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "ms, < 2^53; NaN reads as 0"
+)]
+const fn ms_i(ms: f64) -> i64 {
+    ms as i64
+}
+
+fn now_of(cx: &Cx) -> i64 {
+    ms_i(cx.now)
+}
+
+impl Calendars {
+    /// The file's occurrences for today's window; parsed again only when the file, the day or
+    /// the zone changed. Returns whether they changed, `Err` when it isn't a calendar.
+    fn parse(&mut self, id: &str, body: &Arc<str>, cx: &Cx) -> Result<bool, ()> {
+        if let Some(p) = self.parsed.get(id)
+            && Arc::ptr_eq(&p.body, body)
+            && p.day == cx.today
+            && p.zone == cx.tz.name()
+        {
+            return Ok(false);
+        }
+        let from = cx.tz.local_ms(&add_days(&cx.today, -PAST_DAYS), "00:00");
+        let to = cx.tz.local_ms(&add_days(&cx.today, FUTURE_DAYS), "00:00");
+        let parsed =
+            parse_calendar(body, from, to, MAX_OCCURRENCES, &Host(&cx.tz)).map_err(|_| ())?;
+        self.parsed.insert(
+            id.to_owned(),
+            Parsed {
+                body: Arc::clone(body),
+                day: cx.today.clone(),
+                zone: cx.tz.name().to_owned(),
+                name: parsed.name,
+                occurrences: parsed.occurrences,
+            },
+        );
+        Ok(true)
+    }
+
+    /// The kept file for `c`'s link.
+    fn entry(&self, c: &Cal) -> Option<&Entry> {
+        self.entries.get(&c.id).filter(|e| e.url == c.url)
+    }
+
+    /// When `c` is due (ms), `None` while it's fetched.
+    fn due_at(&self, c: &Cal) -> Option<i64> {
+        if self.running.contains(&c.id) {
+            return None;
+        }
+        if self.forced.contains(&c.id) {
+            return Some(i64::MIN);
+        }
+        let held = self.held.get(&c.id).copied().unwrap_or(i64::MIN);
+        let Some(entry) = self.entry(c) else {
+            return Some(held);
+        };
+        let seen = entry.seen();
+        let wait = entry
+            .error
+            .as_deref()
+            .map_or_else(|| refresh_after(&c.id, seen), retry_after);
+        // `now - seen > wait`: due the ms after
+        Some(held.max(seen.saturating_add(wait).saturating_add(1)))
+    }
+}
+
+/// Keeps the calendars in step with the records and the clock: reads the kept files once the
+/// records name a calendar, forgets those of calendars that are gone, works out the shown ones'
+/// occurrences and fetches what's due. Returns whether what the screens show changed.
+pub(super) fn step(s: &mut Calendars, view: &ViewData, cx: &Cx, fx: &mut Effects<'_>) -> bool {
+    let cals = calendars_of(view);
+    match s.cache {
+        Cache::Unread if cals.is_empty() => return false,
+        Cache::Unread => {
+            s.cache = Cache::Reading;
+            fx.ask(
+                Effect::Storage(StorageOp::Calendars),
+                crate::Waiting::Screens(super::Waiting::CalendarCache),
+            );
+            return false;
+        }
+        Cache::Reading => return false,
+        Cache::Read => {}
+    }
+    let mut changed = false;
+    let ids: BTreeSet<&str> = cals.iter().map(|c| c.id.as_str()).collect();
+    let gone: Vec<String> = s
+        .entries
+        .keys()
+        .chain(s.parsed.keys())
+        .filter(|id| !ids.contains(id.as_str()))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if !gone.is_empty() {
+        let kept: Vec<String> = gone
+            .iter()
+            .filter(|id| s.entries.contains_key(*id))
+            .cloned()
+            .collect();
+        for id in &gone {
+            s.entries.remove(id);
+            s.parsed.remove(id);
+            s.held.remove(id);
+        }
+        changed = true;
+        if !kept.is_empty() {
+            fx.ask(
+                Effect::Storage(StorageOp::RemoveCalendars { ids: kept }),
+                crate::Waiting::Screens(super::Waiting::CalendarWrite),
+            );
+        }
+    }
+    s.forced.retain(|id| ids.contains(id.as_str()));
+    let shown: Vec<&Cal> = cals.iter().filter(|c| !c.hidden).collect();
+    // What's kept shows at once (a cold start offline too); nothing from another link.
+    for c in &shown {
+        match s.entry(c).and_then(|e| e.body.clone()) {
+            Some(body) => changed |= s.parse(&c.id, &body, cx).unwrap_or(false),
+            None => changed |= s.parsed.remove(&c.id).is_some(),
+        }
+    }
+    let now = now_of(cx);
+    for c in &shown {
+        if s.due_at(c).is_some_and(|at| at <= now) {
+            let force = s.forced.remove(&c.id);
+            s.held.remove(&c.id);
+            fetch(s, c, force, cx, fx);
+            changed = true;
+        }
+    }
+    // Refresh asked for a hidden calendar: nothing to fetch.
+    s.forced.clear();
+    let next = shown.iter().filter_map(|c| s.due_at(c)).min();
+    if next != s.wake_at {
+        s.wake_at = next;
+        fx.tell(Effect::Calendar(CalendarOp::WakeAt { at: next }));
+    }
+    changed
+}
+
+/// Fetches `c` (or fails it at once when its link isn't one).
+fn fetch(s: &mut Calendars, c: &Cal, force: bool, cx: &Cx, fx: &mut Effects<'_>) {
+    let Some(url) = calendar_link(&c.url) else {
+        let failed = Answer::FetchFailed {
+            error: "invalid_url".into(),
+            upstream_status: None,
+        };
+        apply(s, &c.id, &c.url, force, failed, cx, fx);
+        return;
+    };
+    // Forced: the whole file again, not "unchanged since"
+    let validators = s
+        .entry(c)
+        .filter(|e| e.body.is_some() && !force)
+        .map(|e| (e.etag.clone(), e.last_modified.clone()));
+    let (etag, last_modified) = validators.unwrap_or_default();
+    s.running.insert(c.id.clone());
+    fx.ask(
+        Effect::Calendar(CalendarOp::Fetch {
+            id: c.id.clone(),
+            url,
+            etag,
+            last_modified,
+        }),
+        crate::Waiting::Screens(super::Waiting::CalendarFetch(Fetching {
+            id: c.id.clone(),
+            url: c.url.clone(),
+            force,
+        })),
+    );
+}
+
+/// `fetchDue` after the answer: keeps what came, or only the time when it's unchanged.
+fn apply(
+    s: &mut Calendars,
+    id: &str,
+    url: &str,
+    force: bool,
+    answer: Answer,
+    cx: &Cx,
+    fx: &mut Effects<'_>,
+) {
+    let now = now_of(cx);
+    let entry = s.entries.get(id).filter(|e| e.url == url).cloned();
+    let kept = entry.clone().filter(|e| e.body.is_some());
+    let mut next = match (answer, kept) {
+        (
+            Answer::FetchFailed {
+                error,
+                upstream_status,
+            },
+            _,
+        ) => Entry {
+            fetched_at: now,
+            error: Some(error_code(&error, upstream_status)),
+            ..entry.clone().unwrap_or_else(|| Entry::empty(url))
+        },
+        (Answer::Fetched { status: 304, .. }, Some(kept)) => Entry {
+            fetched_at: now,
+            error: None,
+            ..kept
+        },
+        (
+            Answer::Fetched {
+                etag,
+                last_modified,
+                body,
+                ..
+            },
+            _,
+        ) => {
+            let body = String::from_utf8_lossy(&body).into_owned();
+            Entry {
+                url: url.to_owned(),
+                hash: Some(content_hash(&body)),
+                body: Some(Arc::from(body)),
+                etag,
+                last_modified,
+                fetched_at: now,
+                checked_at: 0,
+                error: None,
+            }
+        }
+        _ => return,
+    };
+    // Unchanged (a 304, or the same content: Google and iCloud don't answer 304): not parsed or
+    // stored again; only the time and new validators are kept.
+    if let Some(mut entry) = entry
+        && unchanged(&entry, &next, force)
+    {
+        entry.checked_at = now;
+        entry.etag = next.etag;
+        entry.last_modified = next.last_modified;
+        fx.ask(
+            Effect::Storage(StorageOp::TouchCalendar {
+                id: id.to_owned(),
+                checked_at: now,
+                etag: entry.etag.clone(),
+                last_modified: entry.last_modified.clone(),
+            }),
+            crate::Waiting::Screens(super::Waiting::CalendarWrite),
+        );
+        s.entries.insert(id.to_owned(), entry);
+        return;
+    }
+    if next.error.is_none()
+        && let Some(body) = next.body.clone()
+        && s.parse(id, &body, cx).is_err()
+    {
+        next.body = s
+            .entries
+            .get(id)
+            .filter(|e| e.url == url)
+            .and_then(|e| e.body.clone());
+        next.error = Some("not_calendar".into());
+    }
+    fx.ask(
+        Effect::Storage(StorageOp::PutCalendar {
+            calendar: Box::new(next.to_cached(id)),
+        }),
+        crate::Waiting::Screens(super::Waiting::CalendarWrite),
+    );
+    s.entries.insert(id.to_owned(), next);
+}
+
+/// The kept files, read: shown at once, then what's due is fetched.
+pub(super) fn cache_read(
+    s: &mut Calendars,
+    answer: Answer,
+    view: &ViewData,
+    cx: Option<&Cx>,
+    fx: &mut Effects<'_>,
+) -> Result<bool, WrongAnswer> {
+    match answer {
+        Answer::Calendars { calendars } => {
+            s.entries = calendars.into_iter().map(Entry::from_cached).collect();
+        }
+        // Unreadable: fetched again.
+        Answer::Failed { .. } => s.entries.clear(),
+        _ => {
+            // Asked again at the next step rather than waiting for good.
+            s.cache = Cache::Unread;
+            return Err(WrongAnswer);
+        }
+    }
+    s.cache = Cache::Read;
+    Ok(cx.is_some_and(|cx| step(s, view, cx, fx)))
+}
+
+/// A fetch's answer. Kept when the calendar still has that link (it may be gone, or changed).
+pub(super) fn fetched(
+    s: &mut Calendars,
+    w: &Fetching,
+    answer: Answer,
+    view: &ViewData,
+    cx: Option<&Cx>,
+    fx: &mut Effects<'_>,
+) -> Result<bool, WrongAnswer> {
+    // No longer on its way, whatever came back: fetched again when due.
+    s.running.remove(&w.id);
+    if !matches!(
+        answer,
+        Answer::Fetched { .. } | Answer::FetchFailed { .. } | Answer::Failed { .. }
+    ) {
+        return Err(WrongAnswer);
+    }
+    let Some(cx) = cx else { return Ok(true) };
+    let still = calendars_of(view)
+        .into_iter()
+        .any(|c| c.id == w.id && c.url == w.url && !c.hidden);
+    if still {
+        if matches!(answer, Answer::Failed { .. }) {
+            // Offline or the shell couldn't: not kept as an error; tried again soon.
+            s.held
+                .insert(w.id.clone(), now_of(cx).saturating_add(OFFLINE_MS));
+        } else {
+            apply(s, &w.id, &w.url, w.force, answer, cx, fx);
+        }
+    }
+    step(s, view, cx, fx);
+    Ok(true)
+}
+
+/// Refresh: fetches one calendar (`reload`) or every shown one (`reloadAll`) now, not waiting
+/// for its time, and a file that looks unchanged is read again too.
+pub(super) fn refresh(s: &mut Calendars, id: Option<&str>, view: &ViewData) {
+    let cals = calendars_of(view);
+    for c in cals.iter().filter(|c| !c.hidden) {
+        if id.is_none_or(|id| id == c.id) && !s.running.contains(&c.id) {
+            s.forced.insert(c.id.clone());
+        }
+    }
+}
+
+// ---- What the screens show ----
+
+/// An event as Today shows it: facts, which the shell words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventRow {
+    /// `${calendar id}/${occurrence key}`: unique across calendars.
+    pub key: String,
+    /// The calendar's id.
+    pub calendar_id: String,
+    /// SUMMARY, '' if none (the shell shows "Untitled").
+    pub title: String,
+    /// The calendar's colour (a palette name).
+    pub color: String,
+    /// Marked free (TRANSP:TRANSPARENT): drawn lighter.
+    pub free: bool,
+    /// A video call's link.
+    pub join_url: Option<String>,
+    /// An all-day event.
+    pub all_day: bool,
+    /// When it starts (ms; an all-day one at local midnight).
+    pub start_ms: i64,
+    /// When it ends, exclusive (ms; an all-day one at local midnight).
+    pub end_ms: i64,
+    /// An all-day event's first and last date (`YYYY-MM-DD`).
+    pub start_date: Option<String>,
+    /// The last date it covers (the exclusive end's day before).
+    pub last_date: Option<String>,
+    /// It began before today.
+    pub began_before: bool,
+    /// It goes on after today.
+    pub ends_after: bool,
+    /// A timed event that has ended.
+    pub past: bool,
+}
+
+/// Today's events (`ScheduleBlock` with one day): those covering the whole day as chips on
+/// top (all-day, or started before today), then the day's rows, each by start, then title.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodayEvents {
+    /// All-day ones and those that began before today.
+    pub chips: Vec<EventRow>,
+    /// The rest.
+    pub rows: Vec<EventRow>,
+    /// When one of them ends (and shows as past): send a `tick` then. The model changes only
+    /// then; a "now" line between starts is the shell's to move.
+    pub next_change_at: Option<i64>,
+}
+
+/// `localeCompare` without a locale: case-insensitive first, lowercase before uppercase.
+fn collate(a: &str, b: &str) -> Ordering {
+    cmp_utf16(&a.to_lowercase(), &b.to_lowercase()).then_with(|| cmp_utf16(b, a))
+}
+
+fn ms_of(w: &When, tz: &Tz) -> f64 {
+    match w {
+        When::Ms(ms) => *ms,
+        When::Date(d) => tz.local_ms(d, "00:00"),
+    }
+}
+
+fn date_of(w: &When) -> &str {
+    match w {
+        When::Date(d) => d,
+        When::Ms(_) => "",
+    }
+}
+
+/// The occurrences of the shown calendars that overlap `day` (`between(day, day + 1)` with the
+/// filter `inToday`), not cancelled, by start, then title.
+fn day_events<'a>(
+    s: &'a Calendars,
+    cals: &'a [Cal],
+    day: &str,
+    tz: &Tz,
+) -> Vec<(&'a Cal, &'a CalendarOccurrence)> {
+    let next = add_days(day, 1.0);
+    let start = tz.local_ms(day, "00:00");
+    let end = tz.local_ms(&next, "00:00");
+    let mut out = Vec::new();
+    for c in cals.iter().filter(|c| !c.hidden && c.in_today) {
+        let Some(parsed) = s.parsed.get(&c.id) else {
+            continue;
+        };
+        for o in &parsed.occurrences {
+            if o.status == "cancelled" {
+                continue;
+            }
+            let overlaps = match (&o.start, &o.end) {
+                (When::Date(a), When::Date(b)) if o.all_day => {
+                    cmp_utf16(a, &next).is_lt() && cmp_utf16(b, day).is_gt()
+                }
+                (When::Ms(a), When::Ms(b)) if !o.all_day => *a < end && (*b > start || *a >= start),
+                _ => false,
+            };
+            if overlaps {
+                out.push((c, o));
+            }
+        }
+    }
+    out.sort_by(|(_, a), (_, b)| {
+        ms_of(&a.start, tz)
+            .partial_cmp(&ms_of(&b.start, tz))
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| collate(&a.title, &b.title))
+    });
+    out
+}
+
+/// Today's events, from what's parsed (never parses).
+pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
+    let cals = calendars_of(view);
+    let day = cx.today.as_str();
+    let tz = &cx.tz;
+    let now = cx.now;
+    let mut out = TodayEvents::default();
+    for (c, o) in day_events(s, &cals, day, tz) {
+        let start = ms_of(&o.start, tz);
+        let end = ms_of(&o.end, tz);
+        let (began_before, ends_after, start_date, last_date) = if o.all_day {
+            let last = add_days(date_of(&o.end), -1.0);
+            (
+                cmp_utf16(date_of(&o.start), day).is_lt(),
+                cmp_utf16(&last, day).is_gt(),
+                Some(date_of(&o.start).to_owned()),
+                Some(last),
+            )
+        } else {
+            (
+                cmp_utf16(&tz.local_date(start), day).is_lt(),
+                cmp_utf16(&tz.local_date(end - 1.0), day).is_gt(),
+                None,
+                None,
+            )
+        };
+        let past = !o.all_day && end <= now;
+        if !o.all_day && !past {
+            let at = ms_i(end);
+            out.next_change_at = Some(out.next_change_at.map_or(at, |n| n.min(at)));
+        }
+        let row = EventRow {
+            key: format!("{}/{}", c.id, o.key),
+            calendar_id: c.id.clone(),
+            title: o.title.clone(),
+            color: c.color.clone(),
+            free: o.free,
+            join_url: o.join_url.clone(),
+            all_day: o.all_day,
+            start_ms: ms_i(start),
+            end_ms: ms_i(end),
+            start_date,
+            last_date,
+            began_before,
+            ends_after,
+            past,
+        };
+        // `coversDay`: all-day, or a timed one that began before today
+        if o.all_day || began_before {
+            out.chips.push(row);
+        } else {
+            out.rows.push(row);
+        }
+    }
+    out
+}
+
+/// A calendar in Settings, with how its fetching goes (`CalendarState`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarStatus {
+    /// The record's id.
+    pub id: String,
+    /// The name the user gave it.
+    pub name: String,
+    /// Its colour (a palette name).
+    pub color: String,
+    /// Its link.
+    pub url: String,
+    /// Hidden: not fetched or shown.
+    pub hidden: bool,
+    /// Its events show on Today.
+    pub in_today: bool,
+    /// The feed's own name (X-WR-CALNAME), for a new calendar.
+    pub feed_name: Option<String>,
+    /// When it was last fetched or found unchanged (ms), `None` if never.
+    pub fetched_at: Option<i64>,
+    /// The last fetch's error code (`calendarError` words it), `None` if it worked.
+    pub error: Option<String>,
+    /// Fetching now.
+    pub loading: bool,
+}
+
+/// The calendars in Settings (`ScreenKey::Calendars`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarsScreen {
+    /// In the sidebar's order.
+    pub calendars: Vec<CalendarStatus>,
+    /// Some shown calendar is being fetched.
+    pub refreshing: bool,
+    /// When all shown calendars were last fetched (the oldest), `None` if one never was.
+    pub updated_at: Option<i64>,
+}
+
+/// The Settings screen.
+pub(super) fn screen(s: &Calendars, view: &ViewData) -> CalendarsScreen {
+    let calendars: Vec<CalendarStatus> = calendars_of(view)
+        .into_iter()
+        .map(|c| {
+            let entry = s.entry(&c);
+            CalendarStatus {
+                feed_name: s.parsed.get(&c.id).and_then(|p| p.name.clone()),
+                fetched_at: entry.map(Entry::seen).filter(|&at| at != 0),
+                error: entry.and_then(|e| e.error.clone()),
+                loading: s.running.contains(&c.id),
+                id: c.id,
+                name: c.name,
+                color: c.color,
+                url: c.url,
+                hidden: c.hidden,
+                in_today: c.in_today,
+            }
+        })
+        .collect();
+    let shown = || calendars.iter().filter(|c| !c.hidden);
+    let updated_at = shown()
+        .map(|c| c.fetched_at)
+        .try_fold(None, |oldest: Option<i64>, at| {
+            at.map(|at| Some(oldest.map_or(at, |o| o.min(at))))
+        })
+        .flatten();
+    CalendarsScreen {
+        refreshing: shown().any(|c| c.loading),
+        updated_at,
+        calendars,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_become_https_and_other_schemes_fail() {
+        assert_eq!(
+            calendar_link(" webcal://cal.example/a.ics ").as_deref(),
+            Some("https://cal.example/a.ics")
+        );
+        assert_eq!(
+            calendar_link("WEBCALS://u:p@cal.example/a.ics").as_deref(),
+            Some("https://u:p@cal.example/a.ics")
+        );
+        assert!(calendar_link("http://cal.example:8080/a").is_some());
+        assert_eq!(calendar_link("ftp://cal.example/a"), None);
+        assert_eq!(calendar_link("https:///a"), None);
+        assert_eq!(calendar_link("cal.example/a.ics"), None);
+    }
+
+    #[test]
+    fn retries_back_off_after_a_refusal() {
+        assert_eq!(retry_after("upstream:429"), BACKOFF_MS);
+        assert_eq!(retry_after("upstream:403"), BACKOFF_MS);
+        assert_eq!(retry_after("timeout"), RETRY_MS);
+        assert_eq!(error_code("upstream", Some(404)), "upstream:404");
+        assert_eq!(error_code("timeout", None), "timeout");
+    }
+
+    #[test]
+    fn collates_without_case_first() {
+        assert!(collate("apple", "Banana").is_lt());
+        assert!(collate("a", "A").is_lt());
+        assert!(collate("b", "a").is_gt());
+    }
+}

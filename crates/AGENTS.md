@@ -264,6 +264,12 @@ The fixtures are written by TS, never by hand:
   (`progressText`), for several users, week starts and known or unknown list people; Today's
   routines (`tests/screens_routines.rs`) must give the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-routines` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/calendars.fixture.json`: `apps/web/src/lib/rust-calendar-today-fixtures.test.ts`
+  keeps `refreshAfter` and `retryAfter` (`calendars.svelte.ts`), `calendarLink`'s verdicts
+  (`calendar-fetch.ts`) and Today's events (`Calendars.between` with `inToday`, split by
+  `coversDay`, with `eventTime`'s comparisons) in Berlin and New York; `tests/calendar_fixtures.rs`
+  runs the same calendars through the core. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar-today` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
