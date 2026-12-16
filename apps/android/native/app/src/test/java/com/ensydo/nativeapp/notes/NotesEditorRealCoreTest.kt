@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.notes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -93,5 +94,35 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInput("Title")
         settle(3)
         assertEquals("# Title\n\n", heard.last())
+    }
+
+    // Tab goes to the next cell with its text selected, and Tab in the last cell adds a row, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun tabMovesBetweenTheCellsOfATableAndAddsARow() {
+        show("| a | b |\n| --- | --- |\n| c | d |")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Tab) }
+        await { count("notes-row-1") > 0 }
+        // The next cell's text ("b") is selected.
+        await {
+            rule.onNodeWithTag("notes-row-1").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange] == TextRange(1, 2)
+        }
+        rule.onNodeWithTag("notes-row-1").assertIsFocused()
+        rule.onNodeWithTag("notes-row-3").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-3").performKeyInput { pressKey(Key.Tab) }
+        await { count("notes-row-5") > 0 }
+        assertEquals(6, listOf(0, 1, 2, 3, 4, 5).count { count("notes-row-$it") > 0 })
+    }
+
+    // Enter in a code block is a new line in it, not a new block.
+    // @feature:tasks.description
+    @Test
+    fun enterInACodeBlockMakesANewLine() {
+        show("```\nlet a = 1;\n```")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(11))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
+        settle(1)
+        assertEquals("```\nlet a = 1;\n\n```\n\n", heard.last())
     }
 }

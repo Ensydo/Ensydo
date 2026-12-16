@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -106,33 +108,95 @@ fun NotesEditorContent(
     modifier: Modifier = Modifier,
     links: NoteLinkContext = NoteLinkContext.None,
 ) {
-    val requesters = remember { HashMap<Int, FocusRequester>() }
-    var focused by remember { mutableIntStateOf(-1) }
+    // Fields and their focus requesters are known by their row's path, which stays the same when rows
+    // are added above or beside them (an index would hand a new row's request to another cell's field).
+    val requesters = remember { HashMap<List<Int>, FocusRequester>() }
+    var focused by remember { mutableStateOf<List<Int>?>(null) }
     // The caret moves into another row (Enter, Backspace, a paste, Tab): its field takes the focus.
-    // Code and tables are only shown, so a caret in one goes to the next row with a field, or nowhere.
-    val caretRow = model.caret?.let { c -> model.indexOf(c.path).let { i -> if (i < 0) -1 else (i until model.rows.size).firstOrNull { !model.rows[it].readOnly } ?: -1 } } ?: -1
+    val caretRow = model.caret?.let { model.indexOf(it.path) } ?: -1
     LaunchedEffect(model.seq, caretRow) {
-        if (caretRow >= 0 && caretRow != focused && isCurrent()) requesters[caretRow]?.requestFocus()
+        if (caretRow < 0 || !isCurrent()) return@LaunchedEffect
+        val path = model.rows[caretRow].path
+        // A table's cells are laid out (and so composed) a frame after the rows around it: ask again
+        // until the field is there and has the focus.
+        repeat(5) {
+            if (focused == path) return@LaunchedEffect
+            requesters[path]?.requestFocus()
+            withFrameNanos { }
+        }
+    }
+    @Composable
+    fun line(i: Int, prev: NoteRow?, gap: Dp) {
+        val row = model.rows[i]
+        NoteLine(
+            row = row,
+            prev = prev,
+            gap = gap,
+            index = i,
+            caret = model.caret?.takeIf { caretRow == i },
+            focused = focused == row.path,
+            seq = model.seq,
+            isCurrent = isCurrent,
+            focusRequester = requesters.getOrPut(row.path) { FocusRequester() },
+            links = links,
+            onFocus = { has -> if (has) focused = row.path else if (focused == row.path) focused = null },
+            onEdit = { op, basis -> onEdit(row.path, op, basis) },
+        )
     }
     Column(modifier.fillMaxWidth().testTag("notes-editor")) {
-        model.rows.forEachIndexed { i, row ->
-            key(i) {
-                val gap = NotesLook.gapAbove(model.rows.getOrNull(i - 1), row)
-                NoteLine(
-                    row = row,
-                    prev = model.rows.getOrNull(i - 1),
-                    gap = gap,
-                    index = i,
-                    caret = model.caret?.takeIf { caretRow == i },
-                    focused = focused == i,
-                    seq = model.seq,
-                    isCurrent = isCurrent,
-                    focusRequester = requesters.getOrPut(i) { FocusRequester() },
-                    links = links,
-                    onFocus = { has -> if (has) focused = i else if (focused == i) focused = -1 },
-                    onEdit = { op, basis -> onEdit(row.path, op, basis) },
-                )
+        model.blocks.forEach { block ->
+            when (block) {
+                is NoteBlock.Line -> key(model.rows[block.index].path) {
+                    val i = block.index
+                    line(i, model.rows.getOrNull(i - 1), NotesLook.gapAbove(model.rows.getOrNull(i - 1), model.rows[i]))
+                }
+                is NoteBlock.Table -> {
+                    val table = block.table
+                    val first = table.cells.firstOrNull()?.lines?.firstOrNull() ?: return@forEach
+                    key(table.path) {
+                        val above = model.rows.getOrNull(first - 1)
+                        val gap = if (above == null) 0.dp else NotesLook.blockGap
+                        val lead = (table.depth).coerceAtLeast(0)
+                        // The quote bars and the list's indent are drawn once, around the whole grid.
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = gap)
+                                .quoteBars(table.quote, above?.quote ?: 0, gap)
+                                .padding(start = NotesLook.quoteStep * table.quote + NotesLook.indent * lead),
+                        ) {
+                            NoteTableGrid(table) { cell ->
+                                Column {
+                                    cell.lines.forEachIndexed { n, i ->
+                                        key(model.rows[i].path) {
+                                            val prev = if (n == 0) null else model.rows[cell.lines[n - 1]]
+                                            line(i, prev, if (prev == null) 0.dp else NotesLook.gapAbove(prev, model.rows[i]))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+/** [quote] bars on the left (`.markdown-editor blockquote`), joined to the [barsAbove] of the block above across the [gap]. */
+@Composable
+internal fun Modifier.quoteBars(quote: Int, barsAbove: Int, gap: Dp): Modifier {
+    val c = LocalColors.current
+    return drawBehind {
+        for (q in 0 until quote) {
+            val x = NotesLook.quoteStep.toPx() * q
+            val top = if (q < barsAbove) -gap.toPx() else 0f
+            drawRoundRect(
+                c.border,
+                Offset(x, top),
+                Size(NotesLook.quoteBar.toPx(), size.height - top),
+                CornerRadius(NotesLook.quoteBar.toPx() / 2),
+            )
         }
     }
 }
@@ -151,6 +215,14 @@ internal object NotesLook {
     val check: Dp = Spacing.spacing * 4
     val quoteBar: Dp = Spacing.spacing * 3 / 4
     val quotePad: Dp = Spacing.spacing * 3
+
+    /** One quote level's width: the bar and its padding. */
+    val quoteStep: Dp = quoteBar + quotePad
+
+    /** A table cell's padding and least width (`th, td` in layout.css: .25em .625em, min-width 2.5em). */
+    val cellPadX: Dp get() = base * 0.625f
+    val cellPadY: Dp get() = base * 0.25f
+    val cellMin: Dp get() = base * 2.5f
 
     fun gapAbove(prev: NoteRow?, row: NoteRow): Dp = when {
         prev == null -> 0.dp
@@ -177,7 +249,7 @@ internal object NotesLook {
 
 /** One row: quote bars, its indent, its marker and its text. */
 @Composable
-private fun NoteLine(
+internal fun NoteLine(
     row: NoteRow,
     prev: NoteRow?,
     gap: Dp,
@@ -203,18 +275,7 @@ private fun NoteLine(
             .fillMaxWidth()
             .padding(top = gap)
             .height(IntrinsicSize.Min)
-            .drawBehind {
-                for (q in 0 until row.quote) {
-                    val x = barStep.toPx() * q
-                    val top = if (q < barsAbove) -gap.toPx() else 0f
-                    drawRoundRect(
-                        c.border,
-                        Offset(x, top),
-                        Size(NotesLook.quoteBar.toPx(), size.height - top),
-                        CornerRadius(NotesLook.quoteBar.toPx() / 2),
-                    )
-                }
-            }
+            .quoteBars(row.quote, barsAbove, gap)
             .padding(start = barStep * row.quote),
     ) {
         if (lead > 0) Box(Modifier.width(NotesLook.indent * lead))
@@ -222,36 +283,9 @@ private fun NoteLine(
             Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, seq) })
         }
         Box(Modifier.weight(1f)) {
-            when {
-                row.kind == RowKind.Code -> CodeText(row, index)
-                row.readOnly -> {
-                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                    val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, row.links) { it } }
-                    BasicText(
-                        styled(row.text, row.spans, c, ink, row.links, links),
-                        Modifier.fillMaxWidth().linkTaps(finder) { links.open(it) }.testTag("notes-row-$index"),
-                        style = NotesLook.style(row).copy(color = ink),
-                        onTextLayout = { layout = it },
-                    )
-                }
-                else -> NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
-            }
+            NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
         }
     }
-}
-
-@Composable
-private fun CodeText(row: NoteRow, index: Int) {
-    val c = LocalColors.current
-    BasicText(
-        row.text,
-        Modifier
-            .fillMaxWidth()
-            .background(c.muted, RoundedCornerShape(Radii.radiusSm))
-            .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
-            .testTag("notes-row-$index"),
-        style = NotesLook.style(row).copy(color = c.foreground, fontFamily = FontFamily.Monospace),
-    )
 }
 
 /** What stands left of a row's text: a bullet, a number or the checkbox. */
@@ -355,7 +389,7 @@ private fun NoteField(
         mutableStateOf(
             TextFieldValue(
                 styled(SENTINEL + row.text, shift(row.spans), c, ink, inField(row.links), links),
-                TextRange(caret?.let { it.offset + 1 } ?: 1),
+                caret?.let { selectionOf(it, SENTINEL + row.text) } ?: TextRange(1),
             ),
         )
     }
@@ -370,7 +404,7 @@ private fun NoteField(
         noteLinks = row.links
         val same = value.text == text
         val selection = when {
-            caret != null && !(same && focused) -> TextRange((caret.offset + 1).coerceIn(1, text.length))
+            caret != null && !(same && focused) -> selectionOf(caret, text)
             same -> value.selection
             else -> TextRange(value.selection.start.coerceIn(1, text.length), value.selection.end.coerceIn(1, text.length))
         }
@@ -380,9 +414,19 @@ private fun NoteField(
             if (same) value.composition else null,
         )
     }
-    val style = NotesLook.style(row).copy(
+    val code = row.kind == RowKind.Code
+    val look = NotesLook.style(row)
+    val style = look.copy(
         color = ink,
         textDecoration = if (done) TextDecoration.LineThrough else null,
+        textAlign = when (row.cell?.align) {
+            "center" -> TextAlign.Center
+            "right" -> TextAlign.End
+            else -> TextAlign.Start
+        },
+        // The web's `pre code`: monospace, .85em.
+        fontFamily = if (code) FontFamily.Monospace else look.fontFamily,
+        fontSize = if (code) (look.fontSize.value * 0.85f).sp else look.fontSize,
     )
     // A pasted link to a task is its chip while the caret is away from it. (The row's links shifted for the sentinel.)
     val fieldLinks = inField(noteLinks)
@@ -422,6 +466,15 @@ private fun NoteField(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (code) {
+                    Modifier
+                        .background(c.muted, RoundedCornerShape(Radii.radiusSm))
+                        .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
+                } else {
+                    Modifier
+                },
+            )
             .linkTaps(finder) { links.open(it.copy(from = it.from - 1, to = it.to - 1)) }
             .focusRequester(focusRequester)
             .onFocusChanged { onFocus(it.isFocused) }
@@ -439,6 +492,12 @@ private fun NoteField(
         textStyle = style,
         cursorBrush = SolidColor(c.foreground),
     )
+}
+
+/** The selection a core [caret] says, in the field's text (with the [SENTINEL] in front). */
+private fun selectionOf(caret: NoteCaret, text: String): TextRange {
+    val end = (caret.offset + 1).coerceIn(1, text.length)
+    return caret.anchor?.let { TextRange((it + 1).coerceIn(1, text.length), end) } ?: TextRange(end)
 }
 
 private fun shiftSpans(spans: List<NoteSpan>, edit: EditOp.Replace) = TextDiff.shiftSpans(spans, edit)

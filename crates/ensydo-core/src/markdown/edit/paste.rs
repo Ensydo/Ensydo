@@ -546,8 +546,13 @@ impl Ed {
             self.replace_selection_with(list);
             return;
         }
-        let blocks: Vec<Node> = if looks_like_markdown(text) {
-            parse(&text_lf).content
+        // (A table pasted into a table's cell is the web's cell paste, which is left out: its text
+        // comes in line by line.)
+        let parsed = looks_like_markdown(text)
+            .then(|| parse(&text_lf).content)
+            .filter(|b| self.cell_depth().is_none() || !b.iter().any(|b| contains(b, "table")));
+        let blocks: Vec<Node> = if let Some(parsed) = parsed {
+            parsed
         } else {
             let marks = inline::marks_at(self.content(), self.offset);
             lines(text)

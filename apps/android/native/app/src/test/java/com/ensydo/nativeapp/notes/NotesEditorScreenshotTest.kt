@@ -36,7 +36,7 @@ class NotesEditorScreenshotTest {
         javaClass.getResource("/notes-sample.md")!!.readText(),
     )
 
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: NotesModel = this.model) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.taskCard).padding(16.dp)) {
                 NotesEditorContent(model, { true }, { _, _, _ -> }, links = sampleLinks)
@@ -51,4 +51,20 @@ class NotesEditorScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h430dp-night-xxhdpi")
     fun dark() = capture("notes-editor-dark")
+
+    // Tables and code, from the core's rows for notes-tables-sample.md.
+    private val tables = NotesModel.parseOpen(
+        javaClass.getResource("/notes-tables-sample.json")!!.readText(),
+        javaClass.getResource("/notes-tables-sample.md")!!.readText(),
+    )
+
+    // @feature:tasks.description
+    @Test
+    @Config(qualifiers = "w412dp-h430dp-xxhdpi")
+    fun tablesLight() = capture("notes-editor-tables-light", tables)
+
+    // @feature:tasks.description
+    @Test
+    @Config(qualifiers = "w412dp-h430dp-night-xxhdpi")
+    fun tablesDark() = capture("notes-editor-tables-dark", tables)
 }

@@ -27,14 +27,16 @@ class FakeNotesCore(
     private val fail: (Int) -> Boolean = { false },
     /** The caret after edit n: its path and offset. */
     private val caretAfter: (Int) -> Pair<List<Int>, Int> = { listOf(0) to 1 },
-    /** The rows after edit n: path, text and whether it is only shown. */
+    /** The rows after edit n: path, text and whether it is code. */
+    /** The other end of the selection after edit n, if any (Tab into a table cell). */
+    private val anchorAfter: (Int) -> Int? = { null },
     private val rowsAfter: (Int) -> List<Triple<List<Int>, String, Boolean>> = { n -> listOf(Triple(listOf(0), "edit$n", false)) },
 ) : NotesCore {
     val calls = mutableListOf<Triple<String, String, String>>()
 
-    private fun row(text: String, check: Boolean = false, path: List<Int> = listOf(0), readOnly: Boolean = false) = JSONObject()
+    private fun row(text: String, check: Boolean = false, path: List<Int> = listOf(0), code: Boolean = false) = JSONObject()
         .put("path", JSONArray(path))
-        .put("kind", "paragraph").put("level", 0).put("depth", 0).put("quote", 0).put("readOnly", readOnly)
+        .put("kind", if (code) "code" else "paragraph").put("level", 0).put("depth", 0).put("quote", 0)
         .put("marker", JSONObject().put("type", if (check) "check" else "none").also { if (check) it.put("checked", false) })
         .put("text", text).put("spans", JSONArray())
 
@@ -47,8 +49,8 @@ class FakeNotesCore(
         if (fail(n)) error("refused")
         return JSONObject()
             .put("doc", JSONObject().put("n", n))
-            .put("caret", caretAfter(n).let { (path, offset) -> JSONObject().put("path", JSONArray(path)).put("offset", offset) })
-            .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, ro) -> a.put(row(text, path = path, readOnly = ro)) } })
+            .put("caret", caretAfter(n).let { (path, offset) -> JSONObject().put("path", JSONArray(path)).put("offset", offset).also { o -> anchorAfter(n)?.let { o.put("anchor", it) } } })
+            .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, code) -> a.put(row(text, path = path, code = code)) } })
             .put("markdown", "md$n")
             .toString()
     }

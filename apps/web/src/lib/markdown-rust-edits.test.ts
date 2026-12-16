@@ -92,6 +92,12 @@ function written(editor: Editor): string {
   return editor.markdown!.serialize(tr.doc.toJSON());
 }
 
+/** The selection's other end in the caret's textblock, null for a caret (or a selection across textblocks, which the native editor has no place for) */
+function anchor(editor: Editor): number | null {
+  const { $anchor, $head, empty } = editor.state.selection;
+  return !empty && $anchor.sameParent($head) ? $anchor.parentOffset : null;
+}
+
 /** The caret's place in its textblock, as the native editor counts it */
 function offset(editor: Editor): number {
   return editor.state.selection.$head.parentOffset;
@@ -200,22 +206,31 @@ function stepOf(plan: Plan, at: number): Step {
   return plan;
 }
 
-type Scenario = { md: string; steps: Step[]; at: string[]; out: string };
+type Scenario = {
+  md: string;
+  steps: Step[];
+  at: string[];
+  out: string;
+  /** Where the selection's other end is after each step, in the caret's textblock (null: none); only where a step selects (Tab in a table) */
+  anchors?: (number | null)[];
+};
 
 /** A scenario played on the web's editor: every step, and the description after it */
 function scenario(md: string, plans: Plan[]): Scenario {
   const editor = open(md);
   const steps: Step[] = [];
   const at: string[] = [];
+  const anchors: (number | null)[] = [];
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor));
     play(editor, step, 'html' in plan ? plan.html : '');
     steps.push(step);
     at.push(written(editor));
+    anchors.push(anchor(editor));
   }
   const out = at.at(-1) ?? written(editor);
   editor.destroy();
-  return { md, steps, at, out };
+  return { md, steps, at, out, ...(anchors.some((a) => a !== null) ? { anchors } : {}) };
 }
 
 const typed = (text: string): Plan => ({ type: text });
@@ -416,6 +431,119 @@ const scenarios: [string, Plan[]][] = [
   ['```\n‸x\n```', [back]],
   ['```\na‸\n```\n\nb', [typed('*b*')]],
   ['```\n‸\n```', [typed('**b**')]],
+  ['```\n‸x\n```', [tab]],
+  ['```\nx‸\n```', [shiftTab]],
+  ['```\n  x‸\n```', [shiftTab]],
+  ['a\n\n```\n‸\n```', [back]],
+  ['a\n\n```\n‸x\n```', [back]],
+  ['```\nx\n```\n\n‸', [back]],
+  ['```ts\nlet a;‸\n```', [enter, typed('b')]],
+  ['```ts\n‸\n```', [back]],
+  ['```\nab‸\n```', [{ select: [0, 2], text: '' }]],
+  ['```\na‸b\n```', [enter, enter]],
+  ['```\n‸\n```', [enter]],
+  ['```\n‸\n```', [enter, enter]],
+  ['```\n‸\n```', [enter, enter, enter, typed('t')]],
+  ['```\na‸\n```\n\nb', [enter, enter, enter, typed('t')]],
+  ['```\nlet a;‸\n```', [enter, enter, enter, enter, typed('t')]],
+  ['```\n‸x\n```', [shiftEnter, typed('t')]],
+  ['```\nx‸\n```', [shiftEnter, typed('t')]],
+  ['```mermaid\ngraph TD;‸\n```', [enter, typed('A-->B')]],
+  ['```\n‸\n```', [typed('a'), enter, typed('b'), enter, typed('c')]],
+  // Tables: typing in a cell
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [typed('x')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [del(1), typed('y')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('hello world')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('**b** x')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('[t](https://x.com) end')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('a | b')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('# a')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('> a')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('1. a')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('```'), typed(' '), typed('x')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('---')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('see https://example.com now')]],
+  ['| a | b |\n| --- | --- |\n| `c‸` | 2 |', [typed('d')]],
+  ['| a‸ | b |\n| :-- | --: |\n| 1 | 2 |', [typed('x')]],
+  ['| a | b |\n| :-- | --: |\n| 1 | 2‸ |', [typed('x')]],
+  // Tables: Enter, Shift-Enter and Backspace in a cell
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1‸2 | 2 |', [enter]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [enter, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [enter]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, enter]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, enter, enter]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [shiftEnter, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [shiftEnter, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1‸2 | 2 |', [shiftEnter]],
+  ['| a | b |\n| --- | --- |\n| ‸1 | 2 |', [back]],
+  ['| a | b |\n| --- | --- |\n| 1 | ‸2 |', [back]],
+  ['| ‸a | b |\n| --- | --- |\n| 1 | 2 |', [back]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [back]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, back]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\nx\n\n‸', [back]],
+  // Tables: Tab and Shift-Tab
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab, typed('x')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [tab]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab, tab]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab, tab, tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4‸ |', [tab, typed('x')]],
+  ['| a | b |\n| :-- | --: |\n| 1 | 2‸ |', [tab, typed('x')]],
+  ['| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3‸ |', [tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |\n\nx', [tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸x', [tab]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [tab, shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1 | ‸2 |', [shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [shiftTab, typed('x')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, tab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [typed('- x'), tab]],
+  // Tables: blocks in a cell (the rules work there; Tab, Enter and Backspace follow the list's)
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, typed('b')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, enter]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, enter, enter]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, typed('b'), tab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, typed('b'), tab, tab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, typed('b'), tab, shiftTab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), tab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), shiftTab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, back]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('# a'), enter, typed('b')]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('> a'), enter, enter]],
+  [
+    '| a | b |\n| --- | --- |\n| ‸ | 2 |',
+    [typed('```'), typed(' '), typed('x'), enter, typed('y')],
+  ],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('```'), typed(' '), typed('x'), tab]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- [ ] a'), enter, typed('b'), tab]],
+  ['| a‸ | b |\n| --- | --- |', [tab]],
+  ['| a | b‸ |\n| --- | --- |', [tab, typed('x'), tab, typed('y')]],
+  ['| a | b‸ |\n| --- | --- |', [tab, shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3‸ | 4 |', [tab, tab, shiftTab, shiftTab, shiftTab]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [tab, tab, tab, tab, typed('x')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, typed('x'), enter, enter, tab, shiftTab]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, typed('x'), enter, typed('y')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, typed('- a'), enter, enter]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, typed('> a'), enter, enter]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('- a'), enter, back]],
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [typed('> a'), enter, back]],
+  // Tables: paste in a cell
+  ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [paste('one line')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('x\ny')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('**b** and `c`')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('- a\n- b')]],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('https://example.com')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [paste('x\ny')]],
   // Paste
   ['‸', [paste('one line')]],
   ['Hello ‸world', [paste('big')]],

@@ -38,6 +38,20 @@ data class NoteSpan(val from: Int, val to: Int, val marks: List<NoteMark>)
 @Immutable
 data class NoteLink(val from: Int, val to: Int, val href: String, val url: String?, val task: String?, val bare: Boolean)
 
+/** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
+@Immutable
+data class NoteCellPlace(
+    val table: List<Int>,
+    val row: Int,
+    val col: Int,
+    val rows: Int,
+    val cols: Int,
+    val align: String?,
+    /** The block quotes and list levels around the table: drawn once around the grid. */
+    val quote: Int = 0,
+    val depth: Int = 0,
+)
+
 /** One textblock of the note, as the core's `rows` gives it. */
 @Immutable
 data class NoteRow(
@@ -47,15 +61,59 @@ data class NoteRow(
     val depth: Int,
     val marker: NoteMarker,
     val quote: Int,
-    val readOnly: Boolean,
+    val cell: NoteCellPlace? = null,
     val text: String,
     val spans: List<NoteSpan>,
     val links: List<NoteLink> = emptyList(),
 )
 
-/** Where the caret is: a row's path and the offset in it (the core's `Caret`). */
+/** Where the caret is: a row's path and the offset in it, [anchor] the other end of a selection in the row (the core's `Caret`). */
 @Immutable
-data class NoteCaret(val path: List<Int>, val offset: Int, val stored: String?)
+data class NoteCaret(val path: List<Int>, val offset: Int, val stored: String?, val anchor: Int? = null)
+
+/** A table cell: its place and the indexes of its rows (a cell can hold several blocks). */
+@Immutable
+data class NoteTableCell(val row: Int, val col: Int, val align: String?, val header: Boolean, val lines: List<Int>)
+
+/** A table: the cells in reading order. */
+@Immutable
+data class NoteTable(val path: List<Int>, val rows: Int, val cols: Int, val cells: List<NoteTableCell>, val quote: Int = 0, val depth: Int = 0)
+
+/** What the editor lays out one after the other: a row on its own, or a whole table. */
+@Immutable
+sealed interface NoteBlock {
+    data class Line(val index: Int) : NoteBlock
+    data class Table(val table: NoteTable) : NoteBlock
+}
+
+/** The rows grouped into blocks: the rows of one table become one [NoteBlock.Table]. */
+fun noteBlocks(rows: List<NoteRow>): List<NoteBlock> {
+    val out = ArrayList<NoteBlock>()
+    var i = 0
+    while (i < rows.size) {
+        val place = rows[i].cell
+        if (place == null) {
+            out += NoteBlock.Line(i)
+            i++
+            continue
+        }
+        var end = i
+        while (end < rows.size && rows[end].cell?.table == place.table) end++
+        val cells = ArrayList<NoteTableCell>()
+        for (j in i until end) {
+            val c = rows[j].cell ?: continue
+            val last = cells.lastOrNull()
+            if (last != null && last.row == c.row && last.col == c.col) {
+                cells[cells.lastIndex] = last.copy(lines = last.lines + j)
+            } else {
+                cells += NoteTableCell(c.row, c.col, c.align, rows[j].kind == RowKind.TableHeader, listOf(j))
+            }
+        }
+        out += NoteBlock.Table(NoteTable(place.table, place.rows, place.cols, cells, place.quote, place.depth))
+        i = end
+    }
+    return out
+}
 
 /**
  * The note as the editor draws it: the core's rows and caret, and the document and Markdown they
@@ -69,6 +127,9 @@ data class NotesModel(
     val markdown: String,
     val seq: Int,
 ) {
+    /** The rows grouped into lines and tables, worked out once with the model (off the main thread). */
+    val blocks: List<NoteBlock> = noteBlocks(rows)
+
     /** The index of the row at [path], or -1. */
     fun indexOf(path: List<Int>): Int = rows.indexOfFirst { it.path == path }
 
@@ -93,7 +154,7 @@ data class NotesModel(
 
         /** A caret from the core's JSON. */
         fun parseCaret(o: JSONObject): NoteCaret =
-            NoteCaret(ints(o.getJSONArray("path")), o.getInt("offset"), o.optJSONArray("stored")?.toString())
+            NoteCaret(ints(o.getJSONArray("path")), o.getInt("offset"), o.optJSONArray("stored")?.toString(), if (o.has("anchor")) o.getInt("anchor") else null)
 
         /** The rows of a `rows` array. */
         fun parseRows(a: JSONArray): List<NoteRow> = List(a.length()) { parseRow(a.getJSONObject(it)) }
@@ -115,12 +176,23 @@ data class NotesModel(
                 depth = o.getInt("depth"),
                 marker = parseMarker(o.getJSONObject("marker")),
                 quote = o.getInt("quote"),
-                readOnly = o.getBoolean("readOnly"),
+                cell = o.optJSONObject("cell")?.let(::parseCell),
                 text = o.getString("text"),
                 spans = List(spans.length()) { parseSpan(spans.getJSONObject(it)) },
                 links = o.optJSONArray("links")?.let { a -> List(a.length()) { parseLink(a.getJSONObject(it)) } } ?: emptyList(),
             )
         }
+
+        private fun parseCell(o: JSONObject) = NoteCellPlace(
+            ints(o.getJSONArray("table")),
+            o.getInt("row"),
+            o.getInt("col"),
+            o.getInt("rows"),
+            o.getInt("cols"),
+            if (o.isNull("align") || !o.has("align")) null else o.getString("align"),
+            o.optInt("quote"),
+            o.optInt("depth"),
+        )
 
         private fun parseMarker(o: JSONObject): NoteMarker = when (o.getString("type")) {
             "bullet" -> NoteMarker.Bullet
