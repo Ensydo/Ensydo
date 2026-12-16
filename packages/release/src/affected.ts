@@ -381,7 +381,10 @@ const EVERYTHING: [RegExp, string][] = [
     /^apps\/web\/src\/(service-worker|lib\/service-worker)/,
     'service-worker code (the map has pages only)',
   ],
-  [/^(Dockerfile|\.dockerignore)$|^dev\/(compose\.e2e\.yaml|e2e[.-]|gate\.sh)/, 'the e2e stack'],
+  [
+    /^(Dockerfile|\.dockerignore)$|^dev\/(compose\.e2e\.yaml|e2e[.-]|gate\.sh|test-image\.sh)/,
+    'the e2e stack',
+  ],
   [SHIPPED_CRATES, 'the Rust server or kernel in the image'],
   [
     /^apps\/server\/(dev|migrations)\/|^apps\/server\/src\/.*(?<!\.ts)$/,

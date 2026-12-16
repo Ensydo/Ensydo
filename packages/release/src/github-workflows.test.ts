@@ -413,6 +413,16 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'utf8',
     );
     expect(stack).not.toMatch(/build-push-action/);
+    // Its artifact leaves out Playwright's base, which every job that loads it pulls first.
+    expect(code).toMatch(/dev\/test-image\.sh slim test-image\.tar/);
+    expect(stack.indexOf('dev/test-image.sh pull')).toBeGreaterThan(-1);
+    expect(stack.indexOf('dev/test-image.sh pull')).toBeLessThan(
+      stack.indexOf('docker load -i test-image.tar'),
+    );
+    for (const j of jobsOf(code).filter((x) => x.includes('docker load -i test-image.tar')))
+      expect(j, j.trim().split(':')[0]).toMatch(
+        /dev\/test-image\.sh pull\n.*docker load -i test-image\.tar/,
+      );
   });
 });
 

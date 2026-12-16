@@ -70,7 +70,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   never taken from that run: the queue's rebase gives them a new committer, so `reuse` always runs
   `public-check --commits` on the group's (and main's push's) range, and a hit fails `gate`.
 - **The e2e test image** (`dev/e2e.Dockerfile`) is built once per run by the `test-image` job and
-  handed to the e2e, screenshots, motion, perf and coverage jobs as an artifact.
+  handed to the e2e, screenshots, motion, perf and coverage jobs as an artifact, without
+  Playwright's base image, which each of them pulls from its registry while the artifacts download
+  (`dev/test-image.sh`).
 - **Shards split by measured time.** Every full run (`full`, the nightly) writes `e2e-timings.json`
   from its e2e and motion logs (the `timings` job, `packages/release/src/shards.ts`); later runs
   find it in main's cache or main's newest run and `dev/gate.sh` gives each shard an equal share
