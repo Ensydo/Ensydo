@@ -43,11 +43,13 @@ impl ViewKind {
                 group: Grouping::List,
                 sort: Sorting::Manual,
                 dir: Dir::Asc,
+                done: None,
             },
             Self::Filter { .. } => ViewConfig {
                 group: Grouping::None,
                 sort: Sorting::Due,
                 dir: Dir::Asc,
+                done: None,
             },
         }
     }

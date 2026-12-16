@@ -25,6 +25,7 @@ pub const NOTES_CONFIG: ViewConfig = ViewConfig {
     group: Grouping::Changed,
     sort: Sorting::Changed,
     dir: Dir::Asc,
+    done: None,
 };
 
 /// `groupings('notes')`: dates are a task's.

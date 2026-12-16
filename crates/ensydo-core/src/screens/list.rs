@@ -151,12 +151,12 @@ pub struct ListScreen {
     pub progress: u32,
 }
 
-fn text(o: &Obj, key: &str) -> Option<String> {
+pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
     o.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// Rows split into blocks: a top-level row and the rows of its subtasks under it.
-fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
+pub(super) fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
     let mut out: Vec<Vec<ListRow>> = Vec::new();
     for r in rows {
         match out.last_mut() {
@@ -165,6 +165,22 @@ fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
         }
     }
     out
+}
+
+/// A list record's sections, in order.
+pub(super) fn sections_of(f: &Obj) -> Vec<Section> {
+    f.get("sections")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter_map(|s| {
+            Some(Section {
+                id: text(s, "id")?,
+                name: text(s, "name").unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 /// The screen of list `id` as `look` shows it, `None` when there's no such list.
@@ -193,19 +209,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
         (true, true) => DoneMode::Section,
         (true, false) => DoneMode::Inline,
     };
-    let sections: Vec<Section> = f
-        .get("sections")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_object)
-        .filter_map(|s| {
-            Some(Section {
-                id: text(s, "id")?,
-                name: text(s, "name").unwrap_or_default(),
-            })
-        })
-        .collect();
+    let sections = sections_of(f);
     let open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
     let done: Vec<&Obj> = list.done.iter().filter_map(|t| view.tasks.get(t)).collect();
     let parent_done = |t: &Obj| {
