@@ -1,5 +1,7 @@
 # The Rust core's guardrails are CI checks
 
+> **Superseded in part** by [The merge queue runs the Rust workspace's checks](2026-12-16-the-merge-queue-runs-the-rust-workspace-s-checks.md): rustfmt, clippy and the tests run in ci.yml under `gate`; rust.yml keeps the rest.
+
 A Rust core shared by the apps and the server grows in `crates/` (a Cargo workspace), inert for
 users until the switch. Its rules ([crates/AGENTS.md](../../crates/AGENTS.md)) are enforced by
 `.github/workflows/rust.yml`, not left as advice.

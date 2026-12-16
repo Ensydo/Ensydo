@@ -1,5 +1,8 @@
-# The Rust workspace's checks (crates/, crates/AGENTS.md): formatting, clippy, tests, cargo-deny,
-# the WASM build and its size budget, and the guardrails firing on a deliberate violation each.
+# The Rust workspace's checks (crates/, crates/AGENTS.md) that ci.yml doesn't run: the WASM build
+# and its size budget, the guardrails firing on a deliberate violation each, the CLI on
+# the kernel and the core's web and Kotlin shells. Formatting, clippy, the tests and cargo-deny are
+# ci.yml's (`rust-lint`, `rust-test`, `test-rust-server`), under `gate`, so the merge queue runs
+# them too.
 # Like Android unit, main's ruleset doesn't require it: a path-filtered workflow that doesn't run
 # would leave a required check waiting forever. A red one is read before the pull request merges.
 # The toolchain comes from crates/rust-toolchain.toml (rustup installs it on the first cargo).
@@ -56,87 +59,6 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  fmt:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: rustfmt
-        run: dev/fmt.sh --check
-
-  clippy:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-  test:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # The server's tests (ensydo-server/tests) run against a database of their own.
-    services:
-      postgres:
-        image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: ensydo
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: ensydo
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
-          --health-retries 30
-    env:
-      TEST_DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Tests
-        run: cargo test --locked --workspace
-
-  deny:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: cargo-deny
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install cargo-deny
-        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
-
-      - name: cargo-deny
-        run: cargo deny --locked check
-
   # Builds the size probe for wasm32 in release and checks it against crates/wasm-budget.txt.
   wasm:
     if: ${{ !github.event.pull_request.draft }}
