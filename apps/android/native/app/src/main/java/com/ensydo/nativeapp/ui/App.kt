@@ -28,6 +28,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -166,12 +169,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (k != null) cards.open(k) else cards.close()
     }
     cards.onClosed = { ui.barCard = null }
+    val autofill = LocalAutofillManager.current
     LaunchedEffect(signedOut) {
         if (signedOut) {
             ui.barCard = null
             ui.card = null
             ui.sheet = SheetKind.SignIn
         } else if (ui.sheet == SheetKind.SignIn) {
+            // Signed in: the password manager offers to save the email and password now.
+            autofill?.commit()
             ui.sheet = null
         }
     }
@@ -370,7 +376,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
-        EnsydoSheet(visible = ui.sheet == SheetKind.SignIn, onDismiss = { ui.sheet = null }) {
+        EnsydoSheet(
+            visible = ui.sheet == SheetKind.SignIn,
+            onDismiss = {
+                // Closed without signing in: nothing for the password manager to save.
+                autofill?.cancel()
+                ui.sheet = null
+            },
+        ) {
             if (state.twoStep) {
                 TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
             } else {
@@ -539,6 +552,8 @@ private fun SheetField(
     value: String,
     onChange: (String) -> Unit,
     tag: String,
+    /** What it holds, for the system's autofill (a password manager): it fills and saves it. */
+    kind: ContentType? = null,
     keyboard: KeyboardType = KeyboardType.Text,
     ime: ImeAction = ImeAction.Next,
     secret: Boolean = false,
@@ -557,6 +572,7 @@ private fun SheetField(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag)
+                .semantics { if (kind != null) contentType = kind }
                 .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         )
@@ -601,7 +617,7 @@ private fun SignInError(code: String?) {
 
 /** The second step: the code from the authenticator app, or a backup code. */
 @Composable
-private fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
+internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
     var code by remember { mutableStateOf("") }
     SheetTitle("Two-step sign-in")
     Txt(
@@ -611,7 +627,8 @@ private fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, 
         Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         maxLines = 3,
     )
-    SheetField("Code", code, { code = it.trim() }, "signin-code", KeyboardType.Ascii, ImeAction.Done)
+    // Not autofilled: the authenticator's code, not an SMS one (the web's autocomplete="off").
+    SheetField("Code", code, { code = it.trim() }, "signin-code", keyboard = KeyboardType.Ascii, ime = ImeAction.Done)
     SignInError(state.signInError)
     PrimaryButton(
         if (state.signingIn) "Signing in…" else "Continue",
@@ -627,15 +644,18 @@ private fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, 
     Spacer(Modifier.height(8.dp))
 }
 
+/** The sign-in's email: the login's username, which is an email address (the web's LoginScreen: autocomplete="username"). */
+internal val EmailKind = ContentType.Username + ContentType.EmailAddress
+
 @Composable
-private fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, String) -> Unit) {
+internal fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, String) -> Unit) {
     var server by remember { mutableStateOf("https://app.ensydo.com") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     SheetTitle("Sign in")
-    SheetField("Server", server, { server = it.trim() }, "signin-server", KeyboardType.Uri)
-    SheetField("Email", email, { email = it.trim() }, "signin-email", KeyboardType.Email)
-    SheetField("Password", password, { password = it }, "signin-password", KeyboardType.Password, ImeAction.Done, secret = true)
+    SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
+    SheetField("Email", email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
+    SheetField("Password", password, { password = it }, "signin-password", ContentType.Password, KeyboardType.Password, ImeAction.Done, secret = true)
     SignInError(state.signInError)
     PrimaryButton(
         if (state.signingIn) "Signing in…" else "Sign in",
