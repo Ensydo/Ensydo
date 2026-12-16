@@ -784,3 +784,127 @@ fn a_read_on_the_reader_returns_while_a_write_is_open() {
     assert!(memory().reader().is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn calendar(id: &str, body: &str) -> ensydo_core::CachedCalendar {
+    ensydo_core::CachedCalendar {
+        id: id.into(),
+        url: format!("https://cal.example/{id}.ics"),
+        body: body.as_bytes().to_vec(),
+        hash: Some("h1".into()),
+        etag: Some("\"v1\"".into()),
+        last_modified: None,
+        fetched_at: 1_000,
+        checked_at: 0,
+        error: None,
+    }
+}
+
+/// The calendars' files (`StorageOp::Calendars` and its writes): kept whole, found unchanged
+/// (only the time and validators written), removed, cleared; sealed in the file, so another
+/// key reads none of them.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn keeps_calendar_files_sealed_and_apart_from_the_records() {
+    let dir = std::env::temp_dir().join(format!("ensydo-calendars-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let path = path.to_str().unwrap();
+    let s = file(path);
+    assert_eq!(
+        s.answer(StorageOp::Calendars),
+        Answer::Calendars { calendars: vec![] }
+    );
+    let home = calendar(
+        "home",
+        "BEGIN:VCALENDAR\r\nSUMMARY:Secret lunch\r\nEND:VCALENDAR",
+    );
+    let work = calendar("work", "");
+    for c in [&home, &work] {
+        assert_eq!(
+            s.answer(StorageOp::PutCalendar {
+                calendar: Box::new(c.clone())
+            }),
+            Answer::Done
+        );
+    }
+    assert!(StorageOp::Calendars.is_read());
+    assert_eq!(
+        s.answer(StorageOp::Calendars),
+        Answer::Calendars {
+            calendars: vec![home.clone(), work.clone()]
+        }
+    );
+    // Found unchanged: the time and validators, the file as it was.
+    assert_eq!(
+        s.answer(StorageOp::TouchCalendar {
+            id: "home".into(),
+            checked_at: 5_000,
+            etag: Some("\"v2\"".into()),
+            last_modified: Some("Tue, 15 Dec 2026 10:00:00 GMT".into()),
+        }),
+        Answer::Done
+    );
+    // None kept: nothing.
+    assert_eq!(
+        s.answer(StorageOp::TouchCalendar {
+            id: "gone".into(),
+            checked_at: 5_000,
+            etag: None,
+            last_modified: None,
+        }),
+        Answer::Done
+    );
+    let touched = ensydo_core::CachedCalendar {
+        checked_at: 5_000,
+        etag: Some("\"v2\"".into()),
+        last_modified: Some("Tue, 15 Dec 2026 10:00:00 GMT".into()),
+        ..home.clone()
+    };
+    assert_eq!(
+        s.answer(StorageOp::Calendars),
+        Answer::Calendars {
+            calendars: vec![touched.clone(), work]
+        }
+    );
+    assert_eq!(
+        s.answer(StorageOp::RemoveCalendars {
+            ids: vec!["work".into()]
+        }),
+        Answer::Done
+    );
+    assert_eq!(
+        s.answer(StorageOp::Calendars),
+        Answer::Calendars {
+            calendars: vec![touched]
+        }
+    );
+    drop(s);
+    // Sealed: the file doesn't hold the event's title or the link.
+    let raw = std::fs::read(path).unwrap();
+    for plain in ["Secret lunch", "cal.example"] {
+        assert!(
+            !raw.windows(plain.len()).any(|w| w == plain.as_bytes()),
+            "{plain} in the file"
+        );
+    }
+    // Another key opens none of them.
+    let other = LocalKey::from_stored("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
+    let wrong = SqliteStore::open(path, other, &seed()).unwrap();
+    assert_eq!(
+        wrong.answer(StorageOp::Calendars),
+        Answer::Calendars { calendars: vec![] }
+    );
+    drop(wrong);
+    // Clear (signing out) takes them too.
+    let s = file(path);
+    assert_eq!(s.answer(StorageOp::Clear), Answer::Done);
+    assert_eq!(
+        s.answer(StorageOp::Calendars),
+        Answer::Calendars { calendars: vec![] }
+    );
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

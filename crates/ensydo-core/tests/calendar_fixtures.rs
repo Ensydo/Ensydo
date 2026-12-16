@@ -1,0 +1,146 @@
+//! The calendars against the web: `fixtures/calendars.fixture.json`, written by
+//! `apps/web/src/lib/rust-calendar-today-fixtures.test.ts` from the real `calendars.svelte.ts`
+//! (`refreshAfter`, `retryAfter`, `Calendars.between` split by `coversDay`) and
+//! `calendar-fetch.ts` (`calendarLink`). Today's cases run through the core: started in the
+//! case's zone, the calendar records loaded, their files answered as kept, Today shown.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use ensydo_core::screens::calendars::{calendar_link, refresh_after, retry_after};
+use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+
+fn fixture() -> Value {
+    let text = include_str!("../fixtures/calendars.fixture.json");
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
+fn calendars_are_due_again_as_on_the_web() {
+    let f = fixture();
+    for c in f["refreshAfter"].as_array().unwrap() {
+        let (id, at) = (c["id"].as_str().unwrap(), c["at"].as_i64().unwrap());
+        assert_eq!(refresh_after(id, at), c["ms"].as_i64().unwrap(), "{c}");
+    }
+    for c in f["retryAfter"].as_array().unwrap() {
+        let error = c["error"].as_str().unwrap();
+        assert_eq!(retry_after(error), c["ms"].as_i64().unwrap(), "{c}");
+    }
+}
+
+#[test]
+fn links_are_fetched_as_on_the_web() {
+    for c in fixture()["links"].as_array().unwrap() {
+        let got = calendar_link(c["raw"].as_str().unwrap());
+        let href = c["href"].as_str();
+        assert_eq!(got.is_some(), href.is_some(), "{c}");
+        if c["exact"].as_bool().unwrap() {
+            assert_eq!(got.as_deref(), href, "{c}");
+        }
+    }
+}
+
+fn record(c: &Value) -> LocalRecord {
+    let mut fields = c.clone();
+    let fields = fields.as_object_mut().unwrap();
+    for k in ["id", "body"] {
+        fields.remove(k);
+    }
+    LocalRecord {
+        id: c["id"].as_str().unwrap().into(),
+        space_id: "p1".into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": "calendar", "schema": 4, "t": "0000000070000dev1",
+                         "fields": fields })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn storage_ask(out: &[ensydo_core::Request]) -> (u32, StorageOp) {
+    let found: Vec<_> = out
+        .iter()
+        .filter_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .collect();
+    let [one] = &found[..] else { panic!("{out:?}") };
+    one.clone()
+}
+
+#[test]
+fn today_shows_the_events_the_web_shows() {
+    let f = fixture();
+    let calendars = f["calendars"].as_array().unwrap();
+    for case in f["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let now = case["now"].as_i64().unwrap();
+        let mut core = Core::new();
+        let out = core.update(Event::Screens(screens::Event::Start {
+            now,
+            zone: case["zone"].as_str().unwrap().into(),
+            me: Some("u1".into()),
+            inbox_name: "Inbox".into(),
+            language: Language {
+                language: "en".into(),
+                day_first: true,
+            },
+            week_starts_on: None,
+        }));
+        let (id, StorageOp::All) = storage_ask(&out) else {
+            panic!("{name}: {out:?}")
+        };
+        core.update(Event::Screens(screens::Event::Show {
+            key: ScreenKey::Today,
+        }));
+        let out = core
+            .resolve(
+                id,
+                Answer::Records {
+                    records: calendars.iter().map(record).collect(),
+                },
+            )
+            .unwrap();
+        let (id, StorageOp::Calendars) = storage_ask(&out) else {
+            panic!("{name}: {out:?}")
+        };
+        // Kept and fetched just now: shown, not fetched
+        let kept = calendars
+            .iter()
+            .map(|c| CachedCalendar {
+                id: c["id"].as_str().unwrap().into(),
+                url: c["source"]["url"].as_str().unwrap().into(),
+                body: c["body"].as_str().unwrap().as_bytes().to_vec(),
+                fetched_at: now,
+                ..CachedCalendar::default()
+            })
+            .collect();
+        let out = core
+            .resolve(id, Answer::Calendars { calendars: kept })
+            .unwrap();
+        assert!(
+            !out.iter()
+                .any(|r| matches!(r.effect, Effect::Calendar(_)) && r.id.is_some()),
+            "{name}: {out:?}"
+        );
+        let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+            panic!("{name}")
+        };
+        let got = serde_json::to_value(&today.events).unwrap();
+        for part in ["chips", "rows"] {
+            assert_eq!(got[part], case["events"][part], "{name}: {part}");
+        }
+    }
+}

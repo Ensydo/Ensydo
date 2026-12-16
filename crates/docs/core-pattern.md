@@ -329,8 +329,8 @@ add's parser for nothing).
   (a notification); the shell reads each with `Core::screen(key)` (the native binding's
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
-- `Tick { now }` moves the clock; the screens are worked out again when the date changed. Today's
-  model says when that is (`nextDayAt`).
+- `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
+  `nextDayAt`), a calendar changed or one of Today's events ended (`events.nextChangeAt`).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
   keystroke and needs nothing from storage.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
@@ -366,6 +366,12 @@ add's parser for nothing).
   on the web before its members are fetched. The week starts as the shell's `weekStartsOn`
   says (Monday when not given). Checked against `fixtures/routines.fixture.json`, which
   `apps/web/src/lib/rust-routines-fixtures.test.ts` writes.
+- External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
+  the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
+  `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next
+  due one, keeps the files sealed through its own storage ops (`Calendars`, `PutCalendar`,
+  `TouchCalendar`, `RemoveCalendars`), and parses each file once per day and zone in its step.
+  Today's model carries the day's `events`; `calendars` is Settings' screen.
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the
