@@ -51,16 +51,7 @@ const SHELL = [
  * `module#export`s that stay TS in the web app only (`shim({ app: true })`); the core's tests and
  * the CLI still run the kernel's.
  */
-const APP_SHELL = [
-  // The view the screens read: the kernel's ViewBuilder works the whole view out again from every
-  // record on each change (ensydo-kernel `view.rs`), where the TS patches what the change touched.
-  // On the main thread, a tick or an add took seconds at 20,000 tasks (mTrFyq8z). TS until the
-  // kernel's is incremental too.
-  /^view\.ts#ViewBuilder$/,
-  // The hot-path guard and the builders it's told of: the TS ViewBuilder's link codes (links.ts)
-  // run the TS `coldPath`, so the app's guard (lib/hot-path.ts) must be set on the TS one.
-  /^cold-path\.ts#(coldPath|guardColdPaths)$/,
-];
+const APP_SHELL: RegExp[] = [];
 
 /**
  * Test files marked by one empty file each in `dir` (ported/, not-kernel/; their README.md): the

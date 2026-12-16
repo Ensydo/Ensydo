@@ -26,15 +26,12 @@ describe('the shim', () => {
     expect(applyToEnvironment?.({ name: 'client' } as never)).toBe(true);
   });
 
-  it("keeps the TS ViewBuilder and its cold-path guard in the app only: the kernel's rebuilds the whole view per change (mTrFyq8z)", () => {
+  it("runs the kernel's ViewBuilder and cold-path guard in the app too: its view is patched per change (iwSTm6K1)", () => {
     const view = join(coreSrc, 'view.ts');
-    const app = standIn(view, 'browser.ts', true);
-    expect(app).toContain('const $shim$ViewBuilder = real["ViewBuilder"];');
-    expect(app).toContain('port("view.ts", "project", real["project"])');
-    const coldPath = standIn(join(coreSrc, 'cold-path.ts'), 'browser.ts', true);
-    expect(coldPath).toContain('const $shim$coldPath = real["coldPath"];');
-    expect(coldPath).toContain('const $shim$guardColdPaths = real["guardColdPaths"];');
-    expect(standIn(view, 'runtime.ts')).toContain(
+    const coldPath = join(coreSrc, 'cold-path.ts');
+    for (const file of [view, coldPath])
+      expect(standIn(file, 'browser.ts', true)).toBe(standIn(file, 'browser.ts'));
+    expect(standIn(view, 'browser.ts', true)).toContain(
       'const $shim$ViewBuilder = port("view.ts", "ViewBuilder", real["ViewBuilder"]);',
     );
   });

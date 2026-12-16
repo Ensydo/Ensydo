@@ -75,27 +75,27 @@ pub fn link_code(id: &str) -> String {
 pub(crate) enum Source {
     /// Given to `new LinkIndex`.
     Js(JsSource),
-    /// A `ViewBuilder`'s view, set anew by each view it works out.
-    View(std::rc::Rc<ensydo_kernel::view::ViewData>),
+    /// A `ViewBuilder`'s view, as the kernel's builder has it now.
+    View(std::rc::Rc<std::cell::RefCell<ensydo_kernel::view::ViewBuilder>>),
 }
 
 impl LinkSource for Source {
     fn tasks(&self) -> Vec<LinkTask> {
         match self {
             Self::Js(s) => s.tasks(),
-            Self::View(v) => v.tasks(),
+            Self::View(v) => v.borrow().view().tasks(),
         }
     }
     fn lists(&self) -> Vec<String> {
         match self {
             Self::Js(s) => s.lists(),
-            Self::View(v) => v.lists(),
+            Self::View(v) => v.borrow().view().lists(),
         }
     }
     fn filters(&self) -> Vec<String> {
         match self {
             Self::Js(s) => s.filters(),
-            Self::View(v) => v.filters(),
+            Self::View(v) => v.borrow().view().filters(),
         }
     }
 }

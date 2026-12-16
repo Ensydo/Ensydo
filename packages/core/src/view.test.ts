@@ -577,6 +577,14 @@ describe('ViewBuilder', () => {
     expect(two.lists[0]!.open[0]!.title).toBe('x2');
     expect(two.tasks.get(TASKS[1]!)).toBe(one.tasks.get(TASKS[1]!));
     expect(two.tasks).not.toBe(one.tasks);
+    // (`forEach` hands its callback the view's own `tasks`, `thisArg` as `this`.)
+    const seen: unknown[] = [];
+    const self = {};
+    two.tasks.forEach(function (this: unknown, v, k, m) {
+      seen.push([k, v === two.tasks.get(k), m === two.tasks, this === self]);
+    }, self);
+    expect(seen).toEqual([...two.tasks.keys()].map((k) => [k, true, true, true]));
+    expect(seen.length).toBe(two.tasks.size);
     expect(two.links.task(linkCode(TASKS[0]!))).toBe(TASKS[0]);
   });
 

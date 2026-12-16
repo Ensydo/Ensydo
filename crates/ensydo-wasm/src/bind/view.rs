@@ -4,9 +4,10 @@
 //! objects for `reminderRecords`.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use ensydo_kernel::view::{self as kernel, Record, ViewData, ViewOptions};
+use ensydo_kernel::view::{self as kernel, Record, ViewOptions};
 use indexmap::IndexMap;
 use js_sys::{Array, Function, Map, Object};
 use serde_json::Value;
@@ -97,26 +98,51 @@ fn record_of(r: &JsValue) -> Result<Record, JsValue> {
 #[derive(Default)]
 struct Objects {
     by_id: IndexMap<String, (Obj, JsValue)>,
+    /// What a pass over all of a part keeps (`of`); it takes `by_id`'s place at `settle`.
+    next: Option<IndexMap<String, (Obj, JsValue)>>,
+}
+
+/// The object for `value`, made from `before`'s if there was one: the same if it's the same.
+fn object_of(before: Option<&(Obj, JsValue)>, value: &Obj) -> Result<JsValue, JsValue> {
+    match before {
+        Some((v, js)) if v == value => Ok(js.clone()),
+        Some((v, js)) => changed(value, v, js),
+        None => json_out(&Value::Object(value.clone())),
+    }
 }
 
 impl Objects {
-    /// The object for `value`: the one before if that was made from the same value.
-    fn of(
-        &self,
-        id: &str,
-        value: &Obj,
-        next: &mut IndexMap<String, (Obj, JsValue)>,
-    ) -> Result<JsValue, JsValue> {
+    /// The object for `value`, kept in place (a part changed object by object).
+    fn keep(&mut self, id: &str, value: &Obj) -> Result<JsValue, JsValue> {
+        if let Some((v, js)) = self.by_id.get(id)
+            && v == value
+        {
+            return Ok(js.clone());
+        }
+        let js = object_of(self.by_id.get(id), value)?;
+        self.by_id
+            .insert(id.to_owned(), (value.clone(), js.clone()));
+        Ok(js)
+    }
+
+    /// The object for `value` in a pass over all of a part: the one before if that was made
+    /// from the same value. What the pass didn't meet goes at `settle`.
+    fn of(&mut self, id: &str, value: &Obj) -> Result<JsValue, JsValue> {
+        let Self { by_id, next } = self;
+        let next = next.get_or_insert_with(IndexMap::new);
         if let Some((_, js)) = next.get(id).filter(|(v, _)| v == value) {
             return Ok(js.clone());
         }
-        let js = match self.by_id.get(id) {
-            Some((v, js)) if v == value => js.clone(),
-            Some((v, js)) => changed(value, v, js)?,
-            None => json_out(&Value::Object(value.clone()))?,
-        };
+        let js = object_of(by_id.get(id), value)?;
         next.insert(id.to_owned(), (value.clone(), js.clone()));
         Ok(js)
+    }
+
+    /// The end of a pass (`of`): only what it met is kept.
+    fn settle(&mut self) {
+        if let Some(next) = self.next.take() {
+            self.by_id = next;
+        }
     }
 }
 
@@ -208,11 +234,14 @@ impl<V: PartialEq> KeptMap<V> {
 /// A list's JS object and what it was made of.
 struct ListJs {
     fields: Obj,
-    tasks: [Vec<JsValue>; 3],
+    /// The task IDs in `open`, `done` and `trashed`, as their arrays hold them
+    ids: [Vec<String>; 3],
     /// `open`, `done` and `trashed`
     arrays: Vec<JsValue>,
     /// `sections`: its objects, and the array
     sections: (Vec<JsValue>, JsValue),
+    /// Its sections' IDs (their objects are kept in `Shown::sections`)
+    section_ids: Vec<String>,
     js: JsValue,
 }
 
@@ -224,20 +253,142 @@ fn kept_array(before: Option<(&[JsValue], &JsValue)>, items: &[JsValue]) -> JsVa
     }
 }
 
+/// `u32` of an index into a JS array (which holds fewer than 2^32 items).
+fn at(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
+}
+
+/// A stretch spliced at most this long: past it, the array is made anew.
+const SPLICE_LIMIT: usize = 64;
+
+/// The array of the tasks `ids`, where `before` was the array of `had`: the same while no task in
+/// it changed; else, as `view.ts` `patchBuckets` does, a copy with only the stretch that changed
+/// spliced and the tasks of `fresh` (a new object, the same place) set anew. So a change costs
+/// a few calls into JS, not one for each task the list holds (iwSTm6K1).
+fn patched(
+    before: Option<(&[String], &JsValue)>,
+    ids: &[String],
+    fresh: &BTreeSet<String>,
+    object: &dyn Fn(&str) -> JsValue,
+) -> JsValue {
+    let anew = || array(&ids.iter().map(|id| object(id)).collect::<Vec<_>>());
+    let Some((had, js)) = before else {
+        return anew();
+    };
+    let start = had.iter().zip(ids).take_while(|(a, b)| a == b).count();
+    let (had_rest, ids_rest) = (
+        had.get(start..).unwrap_or(&[]),
+        ids.get(start..).unwrap_or(&[]),
+    );
+    let end = had_rest
+        .iter()
+        .rev()
+        .zip(ids_rest.iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let gone = had_rest.len() - end;
+    let came = ids_rest.get(..ids_rest.len() - end).unwrap_or(&[]);
+    if gone + came.len() > SPLICE_LIMIT {
+        return anew();
+    }
+    let kept: Vec<usize> = if fresh.is_empty() {
+        Vec::new()
+    } else {
+        (0..start)
+            .chain(start + came.len()..ids.len())
+            .filter(|i| ids.get(*i).is_some_and(|id| fresh.contains(id)))
+            .collect()
+    };
+    if gone == 0 && came.is_empty() && kept.is_empty() {
+        return js.clone();
+    }
+    let out = Array::from(js).slice(0, at(had.len()));
+    if gone > 0 || !came.is_empty() {
+        let items: Vec<JsValue> = came.iter().map(|id| object(id)).collect();
+        out.splice_many(at(start), at(gone), &items);
+    }
+    for i in kept {
+        if let Some(id) = ids.get(i) {
+            out.set(at(i), object(id));
+        }
+    }
+    out.into()
+}
+
+/// `view.ts` `MapWindow`: a new read-only object over the same JS `Map`, so a view that changed
+/// has a new `tasks` (or `subtasks`) while nothing is copied, and an older view reads the map as
+/// it is now, as the TS's does.
+fn window(map: &Map) -> Result<JsValue, JsValue> {
+    let w = Object::new();
+    let proto = Object::get_prototype_of(map.as_ref());
+    let method = |name: &str| -> Result<JsValue, JsValue> {
+        let f: Function = js_sys::Reflect::get(&proto, &name.into())?.dyn_into()?;
+        Ok(f.bind0(map.as_ref()).into())
+    };
+    for name in ["get", "has", "entries", "keys", "values"] {
+        let f = method(name)?;
+        js_sys::Reflect::set(&w, &name.into(), &f)?;
+    }
+    // (`forEach` hands its callback the window, as `MapWindow`'s does.)
+    let for_each: JsValue = FOR_EACH.with(|f| f.bind2(&JsValue::NULL, map.as_ref(), &w).into());
+    js_sys::Reflect::set(&w, &"forEach".into(), &for_each)?;
+    let entries = method("entries")?;
+    js_sys::Reflect::set(&w, &js_sys::Symbol::iterator(), &entries)?;
+    let size = js_sys::Reflect::get_own_property_descriptor(&proto, &"size".into())?;
+    let getter: Function = js_sys::Reflect::get(&size, &"get".into())?.dyn_into()?;
+    let descriptor = Object::new();
+    let getter: JsValue = getter.bind0(map.as_ref()).into();
+    js_sys::Reflect::set(&descriptor, &"get".into(), &getter)?;
+    Object::define_property(&w, &"size".into(), &descriptor);
+    Ok(w.into())
+}
+
+thread_local! {
+    /// `MapWindow#forEach(fn, thisArg)` once bound to a map and its window: one function for
+    /// every window (the app's CSP has no 'unsafe-eval' for a `new Function`).
+    static FOR_EACH: Function = Closure::<dyn Fn(Map, JsValue, JsValue, JsValue) -> Result<(), JsValue>>::new(
+        |map: Map, window: JsValue, f: JsValue, this: JsValue| {
+            let f: Function = f.dyn_into()?;
+            let mut thrown = None;
+            map.for_each(&mut |value, key| {
+                if thrown.is_none()
+                    && let Err(e) = f.call3(&this, &value, &key, &window)
+                {
+                    thrown = Some(e);
+                }
+            });
+            thrown.map_or(Ok(()), Err)
+        },
+    )
+    .into_js_value()
+    .unchecked_into();
+}
+
 /// What's kept from view to view.
 #[derive(Default)]
 struct Shown {
     tasks: Objects,
+    /// The tasks' objects by ID, changed in place: each view's `tasks` is a window on it.
+    task_map: Map,
     lists: IndexMap<String, ListJs>,
-    habits: Objects,
-    others: Objects,
+    sections: Objects,
+    inbox: Option<JsValue>,
     subtasks: IndexMap<String, (Vec<JsValue>, JsValue)>,
-    subtask_map: Option<JsValue>,
+    /// The subtasks by parent, changed in place: a new window when some parent's changed.
+    subtask_map: Map,
+    subtask_window: Option<JsValue>,
+    /// The objects of each part with IDs (habits, categories, calendars, filters, templates)
+    objects: IndexMap<&'static str, Objects>,
     arrays: IndexMap<&'static str, Kept>,
     maps: IndexMap<&'static str, KeptMap<Value>>,
     profiles: KeptMap<JsValue>,
     profile_objects: Objects,
-    sections: Objects,
+    /// The parts' JS values as of the last view, by name
+    parts: IndexMap<&'static str, JsValue>,
+    /// The task IDs in `trashedTasks`, as its array holds them
+    trash_ids: Vec<String>,
+    /// The saved filters' IDs, in order (`view.links` reads them again when they change)
+    filter_ids: Vec<String>,
 }
 
 /// The `ViewOptions` callbacks.
@@ -250,7 +401,8 @@ struct Options {
 /// `view.ts` `ViewBuilder`
 #[wasm_bindgen(js_name = "view__ViewBuilder")]
 pub struct ViewBuilder {
-    kernel: kernel::ViewBuilder,
+    /// The kernel's builder, which `view.links` reads too
+    kernel: Rc<RefCell<kernel::ViewBuilder>>,
     options: Options,
     /// The records' objects, by ID (a new object for one is a change)
     records: IndexMap<String, JsValue>,
@@ -262,6 +414,8 @@ pub struct ViewBuilder {
     links: Rc<RefCell<State>>,
     links_js: Option<JsValue>,
     shown: Shown,
+    /// A build failed partway: the next makes every object anew, as the first does.
+    broken: bool,
 }
 
 /// A callback of `options`, if it has one.
@@ -278,8 +432,8 @@ impl ViewBuilder {
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new(options: &JsValue) -> Self {
+        let kernel = Rc::new(RefCell::new(kernel::ViewBuilder::new()));
         Self {
-            kernel: kernel::ViewBuilder::new(),
             options: Options {
                 inbox_name: callback(options, "inboxName"),
                 me: callback(options, "me"),
@@ -292,10 +446,12 @@ impl ViewBuilder {
             view: None,
             links: Rc::new(RefCell::new(State {
                 inner: ensydo_kernel::links::LinkIndex::new(),
-                source: Source::View(Rc::new(ViewData::default())),
+                source: Source::View(Rc::clone(&kernel)),
             })),
+            kernel,
             links_js: None,
             shown: Shown::default(),
+            broken: false,
         }
     }
 
@@ -350,31 +506,36 @@ impl ViewBuilder {
     fn apply(&mut self, changed: Vec<JsValue>, removed: Vec<String>) -> Result<JsValue, JsValue> {
         // Nothing new (the records as they were: jwrTKxzX): the same view.
         let mut touched = false;
-        for id in removed {
-            if self.records.shift_remove(&id).is_none() {
-                continue;
+        {
+            let mut kernel = self.kernel.borrow_mut();
+            for id in removed {
+                // (Which record comes first doesn't count: `swap_remove` takes no walk.)
+                if self.records.swap_remove(&id).is_none() {
+                    continue;
+                }
+                touched = true;
+                kernel.remove(&id);
+                if self.reminders.shift_remove(&id).is_some() {
+                    self.reminders_changed = true;
+                }
             }
-            touched = true;
-            self.kernel.remove(&id);
-            if self.reminders.shift_remove(&id).is_some() {
-                self.reminders_changed = true;
-            }
-        }
-        for r in changed {
-            let record = record_of(&r)?;
-            let id = record.id.clone();
-            if self.records.get(&id).is_some_and(|old| same(old, &r)) {
-                continue;
-            }
-            touched = true;
-            let concerns = ensydo_kernel::reminders::concerns_reminders(record.payload.as_ref());
-            self.records.insert(id.clone(), r.clone());
-            self.kernel.add(record);
-            if concerns {
-                self.reminders.insert(id, r);
-                self.reminders_changed = true;
-            } else if self.reminders.shift_remove(&id).is_some() {
-                self.reminders_changed = true;
+            for r in changed {
+                let record = record_of(&r)?;
+                let id = record.id.clone();
+                if self.records.get(&id).is_some_and(|old| same(old, &r)) {
+                    continue;
+                }
+                touched = true;
+                let concerns =
+                    ensydo_kernel::reminders::concerns_reminders(record.payload.as_ref());
+                self.records.insert(id.clone(), r.clone());
+                kernel.add(record);
+                if concerns {
+                    self.reminders.insert(id, r);
+                    self.reminders_changed = true;
+                } else if self.reminders.shift_remove(&id).is_some() {
+                    self.reminders_changed = true;
+                }
             }
         }
         match &self.view {
@@ -383,17 +544,27 @@ impl ViewBuilder {
         }
     }
 
-    /// `ViewBuilder#build`: the view of the records there are, with the objects of what didn't
-    /// change.
-    #[expect(clippy::too_many_lines, reason = "the view's parts, one by one")]
+    /// `ViewBuilder#build`: the kernel patches its view with what changed (`update`), and this
+    /// makes new objects only for what its delta names; the rest keep theirs. So a change costs
+    /// what it touches, not what the account holds (iwSTm6K1).
     fn build(&mut self) -> Result<JsValue, JsValue> {
+        let built = self.patch();
+        // (The kernel's delta is spent: the next makes everything anew rather than leave an
+        // object of before.)
+        self.broken |= built.is_err();
+        built
+    }
+
+    /// [`ViewBuilder::build`], which may fail partway.
+    #[expect(clippy::too_many_lines, reason = "the view's parts, one by one")]
+    fn patch(&mut self) -> Result<JsValue, JsValue> {
         let inbox_name = match &self.options.inbox_name {
             Some(f) => f.call0(&JsValue::NULL)?.as_string().unwrap_or_default(),
             None => "Inbox".to_owned(),
         };
         let me = match &self.options.me {
             Some(f) => f.call0(&JsValue::NULL)?.as_string(),
-            None => self.kernel.personal_guess().map(str::to_owned),
+            None => self.kernel.borrow().personal_guess().map(str::to_owned),
         };
         let mut watched: IndexMap<String, Option<String>> = IndexMap::new();
         if let Some(f) = &self.options.watched {
@@ -404,53 +575,119 @@ impl ViewBuilder {
                 }
             }
         }
-        let data = Rc::new(self.kernel.build(&ViewOptions {
+        let delta = self.kernel.borrow_mut().update(&ViewOptions {
             inbox_name: &inbox_name,
             me: me.as_deref(),
             watched: &watched,
-        }));
+        });
+        let kernel = self.kernel.borrow();
+        let data = kernel.view();
+        if self.broken {
+            self.shown = Shown::default();
+            self.links.borrow_mut().inner = ensydo_kernel::links::LinkIndex::new();
+        }
+        let full = delta.full || std::mem::take(&mut self.broken);
         let shown = &mut self.shown;
 
-        // The tasks: the same object for one that's the same.
-        let mut next = IndexMap::new();
-        let mut tasks: IndexMap<&str, JsValue> = IndexMap::new();
-        for (id, t) in &data.tasks {
-            tasks.insert(id, shown.tasks.of(id, t, &mut next)?);
+        // The tasks that changed: a new object each (its fields that are the same keep theirs),
+        // and the lists, parents and trash they were or are in to look at again.
+        let mut places: Vec<(Option<String>, Option<String>)> = Vec::new();
+        // The tasks with a new object
+        let mut fresh: BTreeSet<String> = BTreeSet::new();
+        let mut lists: BTreeSet<&str> = delta.lists.iter().map(String::as_str).collect();
+        let mut parents: BTreeSet<&str> = delta.subtasks.iter().map(String::as_str).collect();
+        let mut trash = delta.trashed_tasks || full;
+        let text = |o: &Obj, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
+        if full {
+            for (id, t) in &data.tasks {
+                let js = shown.tasks.keep(id, t)?;
+                shown.task_map.set(&JsValue::from(id.as_str()), &js);
+            }
+            lists.extend(data.all_lists.keys().map(String::as_str));
+            parents.extend(data.subtasks.keys().map(String::as_str));
         }
-        shown.tasks.by_id = next;
-        let objects = |ids: &[String]| -> Vec<JsValue> {
-            ids.iter()
-                .filter_map(|id| tasks.get(id.as_str()).cloned())
-                .collect()
+        for c in delta.tasks.iter().filter(|_| !full) {
+            let key = JsValue::from(c.id.as_str());
+            if let Some((old, _)) = shown.tasks.by_id.get(&c.id) {
+                trash |= truthy(old.get("deletedAt"));
+                places.push((text(old, "listId"), text(old, "parent")));
+            }
+            match data.tasks.get(&c.id) {
+                Some(t) => {
+                    trash |= truthy(t.get("deletedAt"));
+                    places.push((text(t, "listId"), text(t, "parent")));
+                    if shown.tasks.by_id.get(&c.id).is_none_or(|(v, _)| v != t) {
+                        fresh.insert(c.id.clone());
+                    }
+                    let js = shown.tasks.keep(&c.id, t)?;
+                    shown.task_map.set(&key, &js);
+                }
+                None => {
+                    shown.tasks.by_id.swap_remove(&c.id);
+                    shown.task_map.delete(&key);
+                }
+            }
+        }
+        for (list, parent) in &places {
+            lists.extend(list.as_deref());
+            parents.extend(parent.as_deref());
+        }
+        let by_id = &shown.tasks.by_id;
+        let object = |id: &str| {
+            by_id
+                .get(id)
+                .map_or(JsValue::UNDEFINED, |(_, js)| js.clone())
         };
+        let objects =
+            |ids: &[String]| -> Vec<JsValue> { ids.iter().map(|id| object(id)).collect() };
 
         // The lists: the same object while its fields and tasks are.
-        let mut lists: IndexMap<String, ListJs> = IndexMap::new();
-        let mut sections_next = IndexMap::new();
-        for (id, l) in &data.all_lists {
-            let before = shown.lists.get(id);
-            let ts = [objects(&l.open), objects(&l.done), objects(&l.trashed)];
-            // Each bucket, and the sections, the same array while they hold the same objects.
-            let arrays: Vec<JsValue> = ts
+        let mut lists_came_or_went = full;
+        for id in &lists {
+            let before = shown.lists.get(*id);
+            let Some(l) = data.all_lists.get(*id) else {
+                if let Some(b) = shown.lists.swap_remove(*id) {
+                    for s in &b.section_ids {
+                        shown.sections.by_id.swap_remove(s);
+                    }
+                    lists_came_or_went = true;
+                }
+                continue;
+            };
+            lists_came_or_went |= before.is_none();
+            let ids = [l.open.clone(), l.done.clone(), l.trashed.clone()];
+            // Each bucket the same array while its tasks are; the sections while their objects are.
+            let arrays: Vec<JsValue> = ids
                 .iter()
                 .enumerate()
-                .map(|(i, items)| {
-                    let b =
-                        before.and_then(|b| Some((b.tasks.get(i)?.as_slice(), b.arrays.get(i)?)));
-                    kept_array(b, items)
+                .map(|(i, ids)| {
+                    let b = before.and_then(|b| Some((b.ids.get(i)?.as_slice(), b.arrays.get(i)?)));
+                    patched(b, ids, &fresh, &object)
                 })
                 .collect();
-            let section_objects = l
+            let section_fields: Vec<&Obj> = l
                 .fields
                 .get("sections")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_object)
-                .map(|o| {
-                    let sid = o.get("id").and_then(Value::as_str).unwrap_or("");
-                    shown.sections.of(sid, o, &mut sections_next)
-                })
+                .collect();
+            let section_ids: Vec<String> = section_fields
+                .iter()
+                .map(|o| o.get("id").and_then(Value::as_str).unwrap_or("").to_owned())
+                .collect();
+            for gone in before
+                .into_iter()
+                .flat_map(|b| &b.section_ids)
+                .filter(|s| !section_ids.contains(s))
+            {
+                shown.sections.by_id.swap_remove(gone);
+            }
+            let section_objects = section_fields
+                .iter()
+                .zip(&section_ids)
+                .map(|(o, sid)| shown.sections.keep(sid, o))
                 .collect::<Result<Vec<_>, JsValue>>()?;
             let sections = kept_array(
                 before.map(|b| (b.sections.0.as_slice(), &b.sections.1)),
@@ -475,131 +712,177 @@ impl ViewBuilder {
                     js
                 }
             };
-            lists.insert(
-                id.clone(),
+            shown.lists.insert(
+                (*id).to_owned(),
                 ListJs {
                     fields: l.fields.clone(),
-                    tasks: ts,
+                    ids,
                     arrays,
                     sections: (section_objects, sections),
+                    section_ids,
                     js,
                 },
             );
         }
-        shown.lists = lists;
-        shown.sections.by_id = sections_next;
-        let list_objects = |ids: &[String]| -> Vec<JsValue> {
+        let list_objects = |shown_lists: &IndexMap<String, ListJs>, ids: &[String]| {
             ids.iter()
-                .filter_map(|id| shown.lists.get(id).map(|l| l.js.clone()))
-                .collect()
+                .filter_map(|id| shown_lists.get(id).map(|l| l.js.clone()))
+                .collect::<Vec<_>>()
         };
-        let mut kept = |name: &'static str, items: Vec<JsValue>| -> JsValue {
-            shown.arrays.entry(name).or_default().of(items)
-        };
-        let lists_js = kept("lists", list_objects(&data.lists));
-        let archived_lists = kept("archivedLists", list_objects(&data.archived_lists));
-        let trashed_lists = kept("trashedLists", list_objects(&data.trashed_lists));
-        let trashed_tasks = kept("trashedTasks", objects(&data.trashed_tasks));
-        let inbox = data
-            .inbox
-            .as_ref()
-            .and_then(|id| shown.lists.get(id))
-            .map_or(JsValue::NULL, |l| l.js.clone());
-
-        // Subtasks: the same map until some parent's subtasks change.
-        // Each parent's subtasks the same array while they're the same objects.
-        let mut subtasks: IndexMap<String, (Vec<JsValue>, JsValue)> = IndexMap::new();
-        let mut all_kept = true;
-        for (parent, kids) in &data.subtasks {
-            let kids = objects(kids);
-            let before = shown.subtasks.get(parent);
-            let js = kept_array(before.map(|(b, js)| (b.as_slice(), js)), &kids);
-            all_kept &= before.is_some_and(|(_, b)| same(b, &js));
-            subtasks.insert(parent.clone(), (kids, js));
+        // The lists in order, when some list's object or the order changed.
+        if full || delta.list_order || !lists.is_empty() {
+            for (name, ids) in [
+                ("lists", &data.lists),
+                ("archivedLists", &data.archived_lists),
+                ("trashedLists", &data.trashed_lists),
+            ] {
+                let js = shown
+                    .arrays
+                    .entry(name)
+                    .or_default()
+                    .of(list_objects(&shown.lists, ids));
+                shown.parts.insert(name, js);
+            }
+            shown.inbox = data
+                .inbox
+                .as_ref()
+                .and_then(|id| shown.lists.get(id))
+                .map(|l| l.js.clone());
         }
-        let subtask_map = match &shown.subtask_map {
-            Some(js) if all_kept && shown.subtasks.len() == subtasks.len() => js.clone(),
-            _ => {
-                let js = js_map(subtasks.iter().map(|(k, (_, v))| (k.as_str(), v.clone())));
-                shown.subtask_map = Some(js.clone());
-                js
-            }
-        };
-        shown.subtasks = subtasks;
+        if trash {
+            let before = shown
+                .parts
+                .get("trashedTasks")
+                .map(|js| (shown.trash_ids.as_slice(), js));
+            let js = patched(before, &data.trashed_tasks, &fresh, &object);
+            shown.trash_ids.clone_from(&data.trashed_tasks);
+            shown.parts.insert("trashedTasks", js);
+        }
 
-        // Habits and the other parts with IDs: the same object for one that's the same.
-        let entities = |objects: &mut Objects,
-                        arrays: &mut IndexMap<&'static str, Kept>,
-                        parts: &[(&'static str, &Vec<Obj>)]|
-         -> Result<Vec<JsValue>, JsValue> {
-            let mut next = IndexMap::new();
-            let mut out = Vec::new();
-            for (name, items) in parts {
-                let mut js = Vec::new();
-                for o in *items {
-                    let id = o.get("id").and_then(Value::as_str).unwrap_or("");
-                    js.push(objects.of(id, o, &mut next)?);
+        // Subtasks: each parent's the same array while they're the same objects; a new window on
+        // the map when some parent's changed.
+        let mut subtasks_changed = shown.subtask_window.is_none();
+        for parent in &parents {
+            let key = JsValue::from(*parent);
+            let before = shown.subtasks.get(*parent);
+            match data.subtasks.get(*parent) {
+                Some(kids) => {
+                    let kids = objects(kids);
+                    let js = kept_array(before.map(|(b, js)| (b.as_slice(), js)), &kids);
+                    if before.is_some_and(|(_, b)| same(b, &js)) {
+                        continue;
+                    }
+                    shown.subtask_map.set(&key, &js);
+                    shown.subtasks.insert((*parent).to_owned(), (kids, js));
                 }
-                out.push(arrays.entry(name).or_default().of(js));
+                None => {
+                    if shown.subtasks.swap_remove(*parent).is_none() {
+                        continue;
+                    }
+                    shown.subtask_map.delete(&key);
+                }
             }
-            objects.by_id = next;
-            Ok(out)
-        };
-        let habits = entities(
-            &mut shown.habits,
-            &mut shown.arrays,
-            &[
-                ("habits", &data.habits),
-                ("archivedHabits", &data.archived_habits),
-            ],
-        )?;
-        let others = entities(
-            &mut shown.others,
-            &mut shown.arrays,
-            &[
-                ("habitCategories", &data.habit_categories),
-                ("calendars", &data.calendars),
-                ("filters", &data.filters),
-                ("templates", &data.templates),
-            ],
-        )?;
-        let part =
-            |parts: &[JsValue], i: usize| parts.get(i).cloned().unwrap_or(JsValue::UNDEFINED);
+            subtasks_changed = true;
+        }
+        if subtasks_changed {
+            shown.subtask_window = Some(window(&shown.subtask_map)?);
+        }
+
+        // Habits and the other parts with IDs, when theirs changed: the same object for one
+        // that's the same.
+        let parts: [(&'static str, bool, &Vec<Obj>); 6] = [
+            ("habits", delta.habits, &data.habits),
+            ("archivedHabits", delta.habits, &data.archived_habits),
+            ("habitCategories", delta.habits, &data.habit_categories),
+            ("calendars", delta.calendars, &data.calendars),
+            ("filters", delta.filters, &data.filters),
+            ("templates", delta.templates, &data.templates),
+        ];
+        for (name, changed, items) in parts {
+            if !full && !changed {
+                continue;
+            }
+            // (Habits and archived habits share their objects: a habit moves between them.)
+            let group = if name == "archivedHabits" {
+                "habits"
+            } else {
+                name
+            };
+            let objects = shown.objects.entry(group).or_default();
+            let mut js = Vec::new();
+            for o in items {
+                let id = o.get("id").and_then(Value::as_str).unwrap_or("");
+                js.push(objects.of(id, o)?);
+            }
+            let js = shown.arrays.entry(name).or_default().of(js);
+            shown.parts.insert(name, js);
+        }
+        for objects in shown.objects.values_mut() {
+            objects.settle();
+        }
 
         let value = |v: &Value| json_out(v);
-        let mut map = |name: &'static str, m: &IndexMap<String, Value>| {
-            shown.maps.entry(name).or_default().of(m.clone(), value)
-        };
-        let profile_spaces = map("profileSpaces", &data.profile_spaces)?;
-        let follows = map("follows", &data.follows)?;
-        let notify_levels = map("notifyLevels", &data.notify_levels)?;
-        let seen = map("seen", &data.seen)?;
-        let looked = map("looked", &data.looked)?;
-        let reminders_seen = map("remindersSeen", &data.reminders_seen)?;
-        let devices = map("devices", &data.devices)?;
-        // A profile that's the same keeps its object (the TS copies the map's entries).
-        let mut profile_next = IndexMap::new();
-        let mut profile_objects: IndexMap<String, JsValue> = IndexMap::new();
-        for (space, p) in &data.profiles {
-            let js = shown.profile_objects.of(space, p, &mut profile_next)?;
-            profile_objects.insert(space.clone(), js);
+        let maps: [(&'static str, bool, &IndexMap<String, Value>); 7] = [
+            ("profileSpaces", delta.profile_spaces, &data.profile_spaces),
+            ("follows", delta.follows, &data.follows),
+            ("notifyLevels", delta.notify_levels, &data.notify_levels),
+            ("seen", delta.seen, &data.seen),
+            ("looked", delta.looked, &data.looked),
+            ("remindersSeen", delta.reminders_seen, &data.reminders_seen),
+            ("devices", delta.devices, &data.devices),
+        ];
+        for (name, changed, m) in maps {
+            if full || changed {
+                let js = shown.maps.entry(name).or_default().of(m.clone(), value)?;
+                shown.parts.insert(name, js);
+            }
         }
-        shown.profile_objects.by_id = profile_next;
-        let profiles = shown.profiles.of(profile_objects, |js| Ok(js.clone()))?;
+        if full || delta.profiles {
+            // A profile that's the same keeps its object (the TS copies the map's entries).
+            let mut profile_objects: IndexMap<String, JsValue> = IndexMap::new();
+            for (space, p) in &data.profiles {
+                profile_objects.insert(space.clone(), shown.profile_objects.of(space, p)?);
+            }
+            shown.profile_objects.settle();
+            let js = shown.profiles.of(profile_objects, |js| Ok(js.clone()))?;
+            shown.parts.insert("profiles", js);
+        }
 
         if self.reminders_changed {
             self.reminder_array = array(&self.reminders.values().cloned().collect::<Vec<_>>());
             self.reminders_changed = false;
         }
-        // One index for every view, reading the newest: kept, and told what changed (not built
-        // anew, which a tap after any change would pay for: the hot-path guard).
+        // One index for every view, reading the kernel's view as it is: told of each task that
+        // came, went or moved, and of lists and saved filters that came or went (not built anew,
+        // which a tap after any change would pay for: the hot-path guard).
+        let filter_ids: Option<Vec<String>> = (full || delta.filters).then(|| {
+            data.filters
+                .iter()
+                .map(|f| f.get("id").and_then(Value::as_str).unwrap_or("").to_owned())
+                .collect()
+        });
         {
             let mut links = self.links.borrow_mut();
-            let links = &mut *links;
-            if let Source::View(before) = &links.source {
-                kernel::follow_links(&mut links.inner, before, &data);
+            let index = &mut links.inner;
+            if !full {
+                if lists_came_or_went {
+                    index.set_lists();
+                }
+                if filter_ids
+                    .as_ref()
+                    .is_some_and(|ids| *ids != shown.filter_ids)
+                {
+                    index.set_filters();
+                }
+                if index.tasks_read() {
+                    for c in delta.tasks.iter().filter(|c| c.before != c.after) {
+                        index.change_task(c.before.as_ref(), c.after.as_ref());
+                    }
+                }
             }
-            links.source = Source::View(Rc::clone(&data));
+        }
+        if let Some(ids) = filter_ids {
+            shown.filter_ids = ids;
         }
         let links = match &self.links_js {
             Some(js) => js.clone(),
@@ -610,33 +893,49 @@ impl ViewBuilder {
             }
         };
 
+        let part = |name: &str| shown.parts.get(name).cloned().unwrap_or(JsValue::UNDEFINED);
         let view = crate::convert::object(&[
-            ("calendars", part(&others, 1)),
-            ("filters", part(&others, 2)),
-            ("templates", part(&others, 3)),
-            ("habits", part(&habits, 0)),
-            ("archivedHabits", part(&habits, 1)),
-            ("habitCategories", part(&others, 0)),
-            ("profiles", profiles),
-            ("profileSpaces", profile_spaces),
-            ("inbox", inbox),
-            ("lists", lists_js),
-            ("archivedLists", archived_lists),
-            ("trashedLists", trashed_lists),
-            ("trashedTasks", trashed_tasks),
-            ("tasks", js_map(tasks.iter().map(|(k, v)| (*k, v.clone())))),
-            ("subtasks", subtask_map),
+            ("calendars", part("calendars")),
+            ("filters", part("filters")),
+            ("templates", part("templates")),
+            ("habits", part("habits")),
+            ("archivedHabits", part("archivedHabits")),
+            ("habitCategories", part("habitCategories")),
+            ("profiles", part("profiles")),
+            ("profileSpaces", part("profileSpaces")),
+            ("inbox", shown.inbox.clone().unwrap_or(JsValue::NULL)),
+            ("lists", part("lists")),
+            ("archivedLists", part("archivedLists")),
+            ("trashedLists", part("trashedLists")),
+            ("trashedTasks", part("trashedTasks")),
+            ("tasks", window(&shown.task_map)?),
+            (
+                "subtasks",
+                shown.subtask_window.clone().unwrap_or(JsValue::UNDEFINED),
+            ),
             ("links", links),
-            ("follows", follows),
-            ("notifyLevels", notify_levels),
-            ("seen", seen),
-            ("looked", looked),
-            ("remindersSeen", reminders_seen),
-            ("devices", devices),
+            ("follows", part("follows")),
+            ("notifyLevels", part("notifyLevels")),
+            ("seen", part("seen")),
+            ("looked", part("looked")),
+            ("remindersSeen", part("remindersSeen")),
+            ("devices", part("devices")),
             ("reminderRecords", self.reminder_array.clone()),
         ])?;
+        drop(kernel);
         self.view = Some(view.clone());
         Ok(view)
+    }
+}
+
+/// `!!v` for a JSON value, as the TS reads a field.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(_) => true,
     }
 }
 

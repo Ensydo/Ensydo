@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::file_types::type_by_name;
 use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_utf16, to_number, truthy};
-use crate::links::{LinkIndex, LinkSource, LinkTask};
+use crate::links::{LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
 use crate::schema::is_personal_only;
@@ -233,45 +233,6 @@ impl LinkSource for ViewData {
             .iter()
             .map(|f| str_of(f, "id").to_owned())
             .collect()
-    }
-}
-
-/// `ViewBuilder#build`'s upkeep of `view.links`: one index for every view, kept from `before`'s
-/// to `after`'s as the TS keeps it. Told of each task that came, went, moved to another list or
-/// has other former IDs (`changeTask`), and read again for lists or saved filters that came or
-/// went (`setLists`, `setFilters`), so the link codes aren't built anew after every change.
-/// Nothing to compare while the index hasn't read the tasks.
-pub fn follow_links(index: &mut LinkIndex, before: &ViewData, after: &ViewData) {
-    if !before.all_lists.keys().eq(after.all_lists.keys()) {
-        index.set_lists();
-    }
-    if !before
-        .filters
-        .iter()
-        .map(|f| str_of(f, "id"))
-        .eq(after.filters.iter().map(|f| str_of(f, "id")))
-    {
-        index.set_filters();
-    }
-    if !index.tasks_read() {
-        return;
-    }
-    let moved = |b: &Obj, a: &Obj| {
-        b.get("listId") != a.get("listId") || b.get("formerIds") != a.get("formerIds")
-    };
-    for (id, a) in &after.tasks {
-        match before.tasks.get(id) {
-            None => index.change_task(None, Some(&link_task(id, a))),
-            Some(b) if moved(b, a) => {
-                index.change_task(Some(&link_task(id, b)), Some(&link_task(id, a)));
-            }
-            Some(_) => {}
-        }
-    }
-    for (id, b) in &before.tasks {
-        if !after.tasks.contains_key(id) {
-            index.change_task(Some(&link_task(id, b)), None);
-        }
     }
 }
 

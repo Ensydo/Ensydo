@@ -744,11 +744,27 @@ thread_local! {
     static DUE_KEYS: JsValue = key_list(&["start", "deadline", "date"]);
 }
 
-/// `Objs::from_items` of what `recent_tasks` reads.
+/// `Objs::from_items` of what `recent_tasks` reads: its `touched`, read as itself when it's
+/// text or missing (each list's first few are read again whenever a list changes: a
+/// `JSON.stringify` of every one of them grew with the lists, iwSTm6K1).
 fn recent_objs(js: Vec<JsValue>) -> Result<Objs, JsValue> {
     let obj = RECENT_KEYS.with(|keys| {
         js.iter()
-            .map(|t| obj_keys(t, keys))
+            .map(|t| {
+                if !t.is_object() {
+                    return obj_keys(t, keys);
+                }
+                let touched = get(t, "touched")?;
+                if let Some(text) = touched.as_string() {
+                    let mut o = Obj::new();
+                    o.insert("touched".to_owned(), Value::String(text));
+                    Ok(o)
+                } else if touched.is_undefined() {
+                    Ok(Obj::new())
+                } else {
+                    obj_keys(t, keys)
+                }
+            })
             .collect::<Result<_, _>>()
     })?;
     Ok(Objs { js, obj })
