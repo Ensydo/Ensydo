@@ -428,3 +428,54 @@ fn card_reminder_without_its_date_has_no_time() {
     assert_eq!(c.reminders.len(), 1);
     assert_eq!(c.reminders[0].at, None);
 }
+
+#[cfg(feature = "markdown")]
+#[test]
+fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
+    use ensydo_kernel::links::link_code;
+    let id = "2f6c1b52-8a41-4d36-9a27-5e9d3c1b7a40";
+    let done = "9b1d4e07-3c52-4f18-8e6a-0a7b2d5c9e13";
+    let code = link_code(id);
+    let done_code = link_code(done);
+    let body = format!(
+        "See [that](https://app.ensydo.com/t/{code}) and https://other.example/t/{done_code}, \
+         [gone](https://app.ensydo.com/t/AbCd1234), [again](https://app.ensydo.com/t/{code}) \
+         [l](https://app.ensydo.com/l/{code})"
+    );
+    let v = card_view(
+        &json!({ "body": body }),
+        vec![
+            item(id, "l", &json!({ "title": "Buy [milk](https://x.y)" })),
+            item(
+                done,
+                "l",
+                &json!({ "title": "  ", "completedAt": "2026-12-14T10:00:00.000Z" }),
+            ),
+        ],
+    );
+    let linked = card(&v).linked;
+    // Each once, in order of appearance; the unknown code isn't there (it shows as its code).
+    assert_eq!(
+        linked,
+        vec![
+            task::LinkedTask {
+                code,
+                id: id.into(),
+                title: "Buy milk".into(),
+                done: false
+            },
+            task::LinkedTask {
+                code: done_code,
+                id: done.into(),
+                title: String::new(),
+                done: true
+            },
+        ]
+    );
+    // A card without links has none.
+    assert!(
+        card(&card_view(&json!({ "body": "plain" }), vec![]))
+            .linked
+            .is_empty()
+    );
+}

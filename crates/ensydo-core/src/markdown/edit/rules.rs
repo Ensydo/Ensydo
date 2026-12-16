@@ -747,7 +747,7 @@ fn clean_path(path: &str) -> String {
 /// `safeHref` (`apps/web/src/lib/links.ts`): the address as the URL standard writes it, for web
 /// and mail addresses only (an address without a scheme gets `https://`); `None` for anything
 /// else. (Hosts with non-ASCII letters are not accepted here.)
-pub(super) fn safe_href(url: &str) -> Option<String> {
+pub(in crate::markdown) fn safe_href(url: &str) -> Option<String> {
     let scheme_len = url.find(':').filter(|&i| {
         url.get(..i).is_some_and(|s| {
             s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())

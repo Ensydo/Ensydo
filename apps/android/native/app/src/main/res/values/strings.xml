@@ -8,4 +8,5 @@
     <string name="this_evening">This Evening</string>
     <string name="view_completed">Completed</string>
     <string name="empty_today">Nothing planned for today.</string>
+    <string name="untitled">Untitled</string>
 </resources>

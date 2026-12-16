@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,26 +75,28 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
  * column, each a text field, with the core doing every edit. The card around it scrolls, not the
  * editor. [onChange] hears the Markdown after an edit, never on opening.
  */
-// @feature:tasks.description
+// @feature:tasks.description @feature:tasks.task-links
 @Composable
 fun NotesEditor(
     markdown: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    core: NotesCore = UniffiNotesCore,
+    core: NotesCore = UniffiNotesCore(""),
+    links: NoteLinkContext = NoteLinkContext.None,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
     DisposableEffect(state) { onDispose { state.close() } }
     LaunchedEffect(markdown) { state.reload(markdown) }
     val model by state.model.collectAsState()
-    model?.let { NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier) }
+    model?.let { NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links) }
 }
 
 /**
  * The editor for a [model]: [isCurrent] says whether it still counts every edit sent (a field keeps
  * its own text until it does), [onEdit] sends an edit in the row at a path, typed in a field that
- * showed the model of the number it is given.
+ * showed the model of the number it is given. [links] says how the links in it look and what a tap
+ * on one does.
  */
 @Composable
 fun NotesEditorContent(
@@ -101,6 +104,7 @@ fun NotesEditorContent(
     isCurrent: () -> Boolean,
     onEdit: (List<Int>, EditOp, Int) -> Unit,
     modifier: Modifier = Modifier,
+    links: NoteLinkContext = NoteLinkContext.None,
 ) {
     val requesters = remember { HashMap<Int, FocusRequester>() }
     var focused by remember { mutableIntStateOf(-1) }
@@ -124,6 +128,7 @@ fun NotesEditorContent(
                     seq = model.seq,
                     isCurrent = isCurrent,
                     focusRequester = requesters.getOrPut(i) { FocusRequester() },
+                    links = links,
                     onFocus = { has -> if (has) focused = i else if (focused == i) focused = -1 },
                     onEdit = { op, basis -> onEdit(row.path, op, basis) },
                 )
@@ -182,6 +187,7 @@ private fun NoteLine(
     seq: Int,
     isCurrent: () -> Boolean,
     focusRequester: FocusRequester,
+    links: NoteLinkContext,
     onFocus: (Boolean) -> Unit,
     onEdit: (EditOp, Int) -> Unit,
 ) {
@@ -218,12 +224,17 @@ private fun NoteLine(
         Box(Modifier.weight(1f)) {
             when {
                 row.kind == RowKind.Code -> CodeText(row, index)
-                row.readOnly -> BasicText(
-                    styled(row.text, row.spans, c, ink),
-                    Modifier.fillMaxWidth().testTag("notes-row-$index"),
-                    style = NotesLook.style(row).copy(color = ink),
-                )
-                else -> NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, onFocus, onEdit, ink, done)
+                row.readOnly -> {
+                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, row.links) { it } }
+                    BasicText(
+                        styled(row.text, row.spans, c, ink, row.links, links),
+                        Modifier.fillMaxWidth().linkTaps(finder) { links.open(it) }.testTag("notes-row-$index"),
+                        style = NotesLook.style(row).copy(color = ink),
+                        onTextLayout = { layout = it },
+                    )
+                }
+                else -> NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
             }
         }
     }
@@ -328,6 +339,7 @@ private fun NoteField(
     seq: Int,
     isCurrent: () -> Boolean,
     focusRequester: FocusRequester,
+    links: NoteLinkContext,
     onFocus: (Boolean) -> Unit,
     onEdit: (EditOp, Int) -> Unit,
     ink: Color,
@@ -335,12 +347,14 @@ private fun NoteField(
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
+    // The row's links, in the row's own offsets; they move with the text as it's typed, like the spans.
+    var noteLinks by remember { mutableStateOf(row.links) }
     // The model this field last took its text from: the number an edit made here says it is based on.
     var basis by remember { mutableIntStateOf(seq) }
     var value by remember {
         mutableStateOf(
             TextFieldValue(
-                styled(SENTINEL + row.text, shift(row.spans), c, ink),
+                styled(SENTINEL + row.text, shift(row.spans), c, ink, inField(row.links), links),
                 TextRange(caret?.let { it.offset + 1 } ?: 1),
             ),
         )
@@ -353,6 +367,7 @@ private fun NoteField(
         basis = seq
         val text = SENTINEL + row.text
         spans = row.spans
+        noteLinks = row.links
         val same = value.text == text
         val selection = when {
             caret != null && !(same && focused) -> TextRange((caret.offset + 1).coerceIn(1, text.length))
@@ -360,7 +375,7 @@ private fun NoteField(
             else -> TextRange(value.selection.start.coerceIn(1, text.length), value.selection.end.coerceIn(1, text.length))
         }
         value = TextFieldValue(
-            styled(text, shift(row.spans), c, ink),
+            styled(text, shift(row.spans), c, ink, inField(row.links), links),
             selection,
             if (same) value.composition else null,
         )
@@ -369,8 +384,17 @@ private fun NoteField(
         color = ink,
         textDecoration = if (done) TextDecoration.LineThrough else null,
     )
+    // A pasted link to a task is its chip while the caret is away from it. (The row's links shifted for the sentinel.)
+    val fieldLinks = inField(noteLinks)
+    val chips = remember(fieldLinks, links, c, focused, value.selection) {
+        ChipTransformation(fieldLinks, links, c, value.selection.takeIf { focused })
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, fieldLinks, chips::originalChar) }
     BasicTextField(
         value = value,
+        visualTransformation = chips,
+        onTextLayout = { layout = it },
         onValueChange = { new ->
             val old = value
             if (new.text == old.text) {
@@ -385,8 +409,10 @@ private fun NoteField(
                 val lift = text.length - new.text.length
                 val next = shiftSpans(spans, only)
                 spans = next
+                val nextLinks = shiftLinks(noteLinks, only)
+                noteLinks = nextLinks
                 value = TextFieldValue(
-                    styled(text, shift(next), c, ink),
+                    styled(text, shift(next), c, ink, inField(nextLinks), links),
                     TextRange((new.selection.start + lift).coerceAtLeast(1), (new.selection.end + lift).coerceAtLeast(1)),
                     new.composition?.let { TextRange(it.start + lift, it.end + lift) },
                 )
@@ -396,6 +422,7 @@ private fun NoteField(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .linkTaps(finder) { links.open(it.copy(from = it.from - 1, to = it.to - 1)) }
             .focusRequester(focusRequester)
             .onFocusChanged { onFocus(it.isFocused) }
             .testTag("notes-row-$index")
@@ -423,15 +450,28 @@ private fun clampSelection(s: TextRange, text: String) =
     TextRange(s.start.coerceIn(1, text.length.coerceAtLeast(1)), s.end.coerceIn(1, text.length.coerceAtLeast(1)))
 
 /** [text] with its [spans]' marks as styles. */
-internal fun styled(text: String, spans: List<NoteSpan>, c: com.ensydo.nativeapp.ui.EnsydoColors, ink: Color): AnnotatedString =
+internal fun styled(
+    text: String,
+    spans: List<NoteSpan>,
+    c: com.ensydo.nativeapp.ui.EnsydoColors,
+    ink: Color,
+    links: List<NoteLink> = emptyList(),
+    ctx: NoteLinkContext = NoteLinkContext.None,
+): AnnotatedString =
     buildAnnotatedString {
         append(text)
+        val chips = links.filter { it.task != null }
         for (s in spans) {
             val from = s.from.coerceIn(0, text.length)
             val to = s.to.coerceIn(from, text.length)
             if (to == from) continue
-            for (m in s.marks) addStyle(markStyle(m, c), from, to)
+            for (m in s.marks) {
+                // A link to a task is a chip, not an underlined link.
+                if (m is NoteMark.Link && chips.any { from >= it.from && to <= it.to }) continue
+                addStyle(markStyle(m, c), from, to)
+            }
         }
+        chipStyles(chips, ctx, c, text.length)
     }
 
 /** A mark's look (the web's `.markdown-editor .tiptap` a, code, strong, em, s). */

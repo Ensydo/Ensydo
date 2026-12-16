@@ -32,6 +32,7 @@ mod tree;
 use serde::{Deserialize, Serialize};
 
 use super::{Mark, Node};
+pub(super) use rules::safe_href;
 
 /// Where the caret is: the path of child indices from the document to a textblock (a
 /// `paragraph`, a `heading` or a `codeBlock`), and the offset in it.

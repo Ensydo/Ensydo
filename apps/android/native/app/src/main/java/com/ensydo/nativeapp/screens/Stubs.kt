@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -49,13 +50,18 @@ fun StubScreen(route: Route, ui: Chrome) {
 
 /** What the card stub shows of the core's task card (crates/ensydo-core/src/screens/task.rs `TaskCard`). */
 @Immutable
-data class CardModel(val title: String, val body: String)
+data class CardModel(val title: String, val body: String, val linked: List<LinkedTask> = emptyList())
 
 /** The card route's view model: the core's `{"screen":"task","id":…}`. */
 class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<CardModel>(screens, route.coreKey) {
     override fun parse(json: JSONObject) = CardModel(
         json.getJSONObject("row").getString("title"),
         json.optString("body"),
+        json.optJSONArray("linked")?.let { a ->
+            List(a.length()) { i ->
+                a.getJSONObject(i).let { LinkedTask(it.getString("code"), it.getString("id"), it.getString("title"), it.getBoolean("done")) }
+            }
+        } ?: emptyList(),
     )
 }
 

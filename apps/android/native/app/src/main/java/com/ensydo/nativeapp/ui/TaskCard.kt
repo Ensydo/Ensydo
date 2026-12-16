@@ -40,6 +40,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
@@ -277,7 +279,11 @@ fun TaskCardOverlay(
     body: String? = null,
     /** The notes after an edit, as Markdown: written after a short pause and when the card closes. */
     onBody: (task: Task, markdown: String) -> Unit = { _, _ -> },
-    notesCore: NotesCore = UniffiNotesCore,
+    notesCore: NotesCore = UniffiNotesCore(""),
+    /** How the links in the notes look and what a tap on one does (the chips are the tasks the core's task card lists). */
+    links: NoteLinkContext = NoteLinkContext.None,
+    /** A tap on a chip: the card closes as it does for ✓ (a changed title is kept), then this opens the task. */
+    onOpenTask: (String) -> Unit = {},
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
@@ -368,6 +374,9 @@ fun TaskCardOverlay(
             then?.invoke()
         }
     }
+
+    val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
+    val cardLinks = remember(links) { links.withOpenTask { openThroughClose.value(it) } }
 
     fun flingOff(v: Float) {
         if (geo.phase == CardPhase.Closing) return
@@ -464,6 +473,7 @@ fun TaskCardOverlay(
                     body = if (isNew) null else shownBody[0],
                     onBody = { pendingBody = it },
                     notesCore = notesCore,
+                    links = cardLinks,
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     titleDx = titleDx,
@@ -567,6 +577,7 @@ private fun CardContent(
     body: String?,
     onBody: (String) -> Unit,
     notesCore: NotesCore,
+    links: NoteLinkContext,
     done: Boolean,
     rowRide: Boolean,
     titleDx: Float,
@@ -661,6 +672,7 @@ private fun CardContent(
                     markdown = body,
                     onChange = onBody,
                     core = notesCore,
+                    links = links,
                     modifier = bodyAlpha.padding(start = 32.dp + 10.dp, top = 4.dp),
                 )
             }

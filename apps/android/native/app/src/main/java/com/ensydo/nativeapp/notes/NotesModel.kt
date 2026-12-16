@@ -30,6 +30,14 @@ sealed interface NoteMark {
 @Immutable
 data class NoteSpan(val from: Int, val to: Int, val marks: List<NoteMark>)
 
+/**
+ * A link of a row as the core classifies it: [url] is where it opens (null: not an address the
+ * app opens), [task] the code of the task it points to (a chip), [bare] that its text is just its
+ * address or the code, so the chip shows the task's title instead.
+ */
+@Immutable
+data class NoteLink(val from: Int, val to: Int, val href: String, val url: String?, val task: String?, val bare: Boolean)
+
 /** One textblock of the note, as the core's `rows` gives it. */
 @Immutable
 data class NoteRow(
@@ -42,6 +50,7 @@ data class NoteRow(
     val readOnly: Boolean,
     val text: String,
     val spans: List<NoteSpan>,
+    val links: List<NoteLink> = emptyList(),
 )
 
 /** Where the caret is: a row's path and the offset in it (the core's `Caret`). */
@@ -109,6 +118,7 @@ data class NotesModel(
                 readOnly = o.getBoolean("readOnly"),
                 text = o.getString("text"),
                 spans = List(spans.length()) { parseSpan(spans.getJSONObject(it)) },
+                links = o.optJSONArray("links")?.let { a -> List(a.length()) { parseLink(a.getJSONObject(it)) } } ?: emptyList(),
             )
         }
 
@@ -118,6 +128,15 @@ data class NotesModel(
             "check" -> NoteMarker.Check(o.getBoolean("checked"))
             else -> NoteMarker.None
         }
+
+        private fun parseLink(o: JSONObject) = NoteLink(
+            o.getInt("from"),
+            o.getInt("to"),
+            o.optString("href"),
+            if (o.isNull("url")) null else o.getString("url"),
+            if (o.isNull("task")) null else o.getString("task"),
+            o.optBoolean("bare"),
+        )
 
         private fun parseSpan(o: JSONObject): NoteSpan {
             val marks = o.getJSONArray("marks")

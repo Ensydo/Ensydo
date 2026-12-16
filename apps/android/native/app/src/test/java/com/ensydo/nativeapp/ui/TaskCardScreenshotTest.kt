@@ -41,6 +41,7 @@ class TaskCardScreenshotTest {
                     onRename = { _, _ -> },
                     body = note,
                     notesCore = core,
+                    links = com.ensydo.nativeapp.notes.sampleLinks,
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
