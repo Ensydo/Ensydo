@@ -1,0 +1,61 @@
+//! The tasks selected for a bulk action (wACw0oRv): what the bulk bar shows for them. The web's
+//! `workspace/selection.svelte.ts` `picked`, `pickedTasks` and `SelectionBar.svelte`'s facts.
+//!
+//! The selection is the key ([`super::ScreenKey::Selection`]): selecting or unselecting a task is
+//! a new key (show it, hide the old one), as a list's look is. There is one selection at a time,
+//! for the screen it was made on; the shell drops it when that screen goes (the web clears
+//! `picked` on another view). A row is selected when its id is in [`Selection::ids`].
+
+use ensydo_kernel::js::truthy;
+use ensydo_kernel::tasks::Obj;
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// What the bulk bar shows for the selected tasks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    /// The selected tasks that are still there (not deleted, not in the trash), in the key's
+    /// order: a row draws as selected when its id is here.
+    pub ids: Vec<String>,
+    /// Their list when they are all in one (Move marks it), else `None`.
+    pub list_id: Option<String>,
+    /// How many of them are open: Done completes those.
+    pub open: u32,
+    /// Whether every one is pinned: Pin unpins them then (`BatchBar`'s `pinned`).
+    pub pinned: bool,
+}
+
+/// The selection of tasks `ids` as `view` has them.
+#[must_use]
+pub fn build(view: &ViewData, ids: &[String]) -> Selection {
+    let tasks: Vec<(&String, &Obj)> = ids
+        .iter()
+        .filter_map(|id| view.tasks.get(id).map(|t| (id, t)))
+        .filter(|(_, t)| !truthy(t.get("deletedAt")))
+        .collect();
+    let list = |t: &Obj| t.get("listId").and_then(Value::as_str).map(str::to_owned);
+    let list_id = tasks
+        .first()
+        .and_then(|(_, t)| list(t))
+        .filter(|first| tasks.iter().all(|(_, t)| list(t).as_ref() == Some(first)));
+    let open = tasks
+        .iter()
+        .filter(|(_, t)| !truthy(t.get("completedAt")))
+        .count();
+    Selection {
+        ids: tasks.iter().map(|(id, _)| (*id).clone()).collect(),
+        list_id,
+        open: u32::try_from(open).unwrap_or(u32::MAX),
+        pinned: !tasks.is_empty() && tasks.iter().all(|(_, t)| truthy(t.get("pinnedAt"))),
+    }
+}
+
+/// Whether task `t` (as it was or is now) is one of `ids`: only those change the selection.
+#[must_use]
+pub fn concerns(ids: &[String], t: &Obj) -> bool {
+    t.get("id")
+        .and_then(Value::as_str)
+        .is_some_and(|id| ids.iter().any(|s| s == id))
+}
