@@ -279,7 +279,7 @@ fn markdown_link(s: &str) -> Option<(&str, usize)> {
 /// without a locale's collation: letters without case and accents (`É` as `e`); everything else
 /// by code unit, so emoji, `ß`, `ø` and punctuation can sort apart from the web
 /// (`docs/decisions/native-title-sort-collation.md`). Equal is a tie, broken by the manual order.
-fn fold(s: &str) -> String {
+pub(super) fn fold(s: &str) -> String {
     s.nfd()
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)

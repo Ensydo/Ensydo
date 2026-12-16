@@ -313,6 +313,11 @@ rust-routines-page` in `apps/web`, then `pnpm format`.
   reminder chips and `full`) and `eveningReminders` for every hour; `tests/screens_reminders.rs`
   must give the same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run
 rust-reminders` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/settings.fixture.json`: `apps/web/src/lib/rust-settings-fixtures.test.ts`
+  resolves several settings records with the web's `SyncedSettings.load` (no device copies),
+  reads the accent and formats as `workspace/data.svelte.ts` does, and lists the Tags page's rows
+  (`allTags`, `tagColor`); `tests/screens_settings.rs` must give the same. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-settings` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
