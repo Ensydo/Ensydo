@@ -16,40 +16,53 @@ class ListModelTest {
     private fun row(id: String, section: String? = null, pinned: Boolean = false, depth: Int = 0, done: Boolean = false) =
         """{"section":${section?.let { "\"$it\"" }},"pinned":$pinned,"depth":$depth,"apart":null,"task":${task(id, done)}}"""
 
-    private fun screen(group: String, rows: String, groups: String = "[]", done: String = "[]", mode: String = "off", doneSubtasks: Int = 0) =
+    private fun part(key: String, head: String?, rows: List<String>, open: Int) =
+        """{"key":"$key","head":${head ?: "null"},"rows":[${rows.joinToString(",")}],"open":$open}"""
+
+    private fun section(id: String, name: String) = """{"kind":"section","id":"$id","name":"$name"}"""
+
+    /** A list as the core publishes it, with [parts] as it cut them. */
+    private fun screen(group: String, vararg parts: String, done: String = "[]", mode: String = "off", doneSubtasks: Int = 0) =
         JSONObject(
             """{"screen":"list","id":"l","name":"Work","description":"","inbox":false,"archived":false,"trashed":false,""" +
                 """"options":{"group":"$group","sort":"manual","dir":"asc","doneMode":"$mode","groupings":["section","none","due","priority","tag"],""" +
                 """"sortings":["manual","due","priority","title","changed"]},"sections":[{"id":"s1","name":"This week"},{"id":"s2","name":"Empty"}],""" +
-                """"rows":[$rows],"groups":$groups,"done":$done,"doneSubtasks":$doneSubtasks,"progress":0}""",
+                """"rows":[],"groups":[],"done":$done,"doneSubtasks":$doneSubtasks,"progress":0,"parts":[${parts.joinToString(",")}]}""",
         )
 
     @Test
-    fun cutsTheRowsIntoPinnedLooseAndEverySectionEmptyOnesToo() {
+    fun readsTheCoresPartsAsTheyAre() {
         val m = ListModel.parse(
-            screen("section", listOf(row("p", pinned = true), row("n"), row("a", "s1"), row("a2", "s1", depth = 1), row("b", "s1")).joinToString(",")),
+            screen(
+                "section",
+                part("pinned", """{"kind":"pinned"}""", listOf(row("p", pinned = true)), 1),
+                part("none", null, listOf(row("n")), 1),
+                part("sec:s1", section("s1", "This week"), listOf(row("a", "s1"), row("a2", "s1", depth = 1), row("b", "s1")), 2),
+                part("sec:s2", section("s2", "Empty"), emptyList(), 0),
+            ),
         )
         assertEquals(listOf("pinned", "none", "sec:s1", "sec:s2"), m.parts.map { it.key })
         assertEquals(listOf("a", "a2", "b"), m.parts[2].rows.map { it.task.id })
         assertEquals(listOf(0, 1, 0), m.parts[2].rows.map { it.depth })
-        // The count is the open top-level tasks; the empty section still has its heading.
-        assertEquals(2, m.parts[2].open)
+        assertEquals(listOf(1, 1, 2, 0), m.parts.map { it.open })
         assertEquals(PartHead.Section("s2", "Empty"), m.parts[3].head)
-        assertEquals(0, m.parts[3].open)
         assertNull(m.parts[1].head)
         assertEquals(PartHead.Pinned, m.parts[0].head)
+        assertTrue(!m.windowed)
     }
 
     @Test
-    fun aDoneSubtaskUnderItsParentGoesWithTheParent() {
-        val m = ListModel.parse(screen("section", listOf(row("a", "s1"), row("sub", depth = 1, done = true)).joinToString(",")))
-        assertEquals(listOf("a", "sub"), m.parts.single { it.key == "sec:s1" }.rows.map { it.task.id })
-    }
-
-    @Test
-    fun theCompletedSectionComesLastFromTheDoneList() {
-        val m = ListModel.parse(screen("section", row("a", "s1"), done = "[${task("d1", true)},${task("d2", true)}]", mode = "section", doneSubtasks = 1))
-        assertEquals("done", m.parts.last().key)
+    fun theCompletedSectionAndTheCompletedCount() {
+        val m = ListModel.parse(
+            screen(
+                "section",
+                part("sec:s1", section("s1", "This week"), listOf(row("a", "s1")), 1),
+                part("done", """{"kind":"completed"}""", listOf(row("d1", done = true), row("d2", done = true)), 2),
+                done = "[${task("d1", true)},${task("d2", true)}]",
+                mode = "section",
+                doneSubtasks = 1,
+            ),
+        )
         assertEquals(PartHead.Completed, m.parts.last().head)
         assertEquals(2, m.parts.last().rows.size)
         assertEquals(2, m.parts.last().open)
@@ -58,17 +71,17 @@ class ListModelTest {
     }
 
     @Test
-    fun noCompletedSectionOtherwise() {
-        val m = ListModel.parse(screen("section", row("a", "s1"), done = "[${task("d1", true)}]", mode = "inline"))
-        assertTrue(m.parts.none { it.key == "done" })
-        assertEquals(1, m.doneCount)
-    }
-
-    @Test
     fun otherGroupingsDrawTheCoresGroups() {
-        val groups = """[{"key":{"kind":"overdue"},"rows":[${row("o")}]},{"key":{"kind":"day","date":"2026-12-17","days":1},"rows":[${row("t")}]},""" +
-            """{"key":{"kind":"priority","priority":3},"rows":[]},{"key":{"kind":"all"},"rows":[${row("x")}]}]"""
-        val m = ListModel.parse(screen("due", "", groups))
+        fun group(key: String) = """{"kind":"group","key":$key}"""
+        val m = ListModel.parse(
+            screen(
+                "due",
+                part("grp:0", group("""{"kind":"overdue"}"""), listOf(row("o")), 1),
+                part("grp:1", group("""{"kind":"day","date":"2026-12-17","days":1}"""), listOf(row("t")), 1),
+                part("grp:2", group("""{"kind":"priority","priority":3}"""), emptyList(), 0),
+                part("grp:3", null, listOf(row("x")), 1),
+            ),
+        )
         assertEquals(listOf("grp:0", "grp:1", "grp:2", "grp:3"), m.parts.map { it.key })
         assertEquals(PartHead.Group("overdue", null, 0, 0, null, null), m.parts[0].head)
         assertEquals(1L, (m.parts[1].head as PartHead.Group).days)
@@ -78,22 +91,66 @@ class ListModelTest {
 
     @Test
     fun optionsKeepTheCoresOrder() {
-        val m = ListModel.parse(screen("section", ""))
+        val m = ListModel.parse(screen("section"))
         assertEquals(listOf("manual", "due", "priority", "title", "changed"), m.options.sortings)
         assertEquals(listOf("section", "none", "due", "priority", "tag"), m.options.groupings)
     }
 
     @Test
     fun aFoldedSectionHidesItsRowsAndMovesTheHeadingIndices() {
-        val m = ListModel.parse(screen("section", listOf(row("a", "s1"), row("b", "s1")).joinToString(",")))
+        val m = ListModel.parse(
+            screen(
+                "section",
+                part("sec:s1", section("s1", "This week"), listOf(row("a", "s1"), row("b", "s1")), 2),
+                part("sec:s2", section("s2", "Empty"), emptyList(), 0),
+            ),
+        )
         // The page's header and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
         assertEquals(listOf(3, 7), headingIndices(m, emptySet()))
         assertEquals(listOf(3, 5), headingIndices(m, setOf("s1")))
     }
 
+    /** A long list read by windows: 1 pinned row, 2 loose, This week's 3, Empty; items 3 to 7 read. */
+    private val windowed = JSONObject(
+        """{"screen":"list","id":"l","name":"Work","description":"","inbox":false,"archived":false,"trashed":false,""" +
+            """"options":{"group":"section","sort":"manual","dir":"asc","doneMode":"off","groupings":["section"],"sortings":["manual"]},""" +
+            """"sections":[{"id":"s1","name":"This week"},{"id":"s2","name":"Empty"}],"doneSubtasks":1,"progress":0,""" +
+            """"count":9,"doneCount":4,"from":3,"parts":[""" +
+            """{"key":"pinned","head":{"head":{"kind":"pinned"}},"at":1,"rows":1,"open":1},{"key":"none","head":null,"at":2,"rows":2,"open":2},""" +
+            """{"key":"sec:s1","head":{"head":${section("s1", "This week")}},"at":5,"rows":3,"open":2},""" +
+            """{"key":"sec:s2","head":{"head":${section("s2", "Empty")}},"at":9,"rows":0,"open":0}],""" +
+            """"items":[{"row":${row("n1")}},{"head":${section("s1", "This week")}},{"row":${row("a", "s1")}},{"row":${row("a2", "s1", depth = 1)}}]}""",
+    )
+
     @Test
-    fun noCompletedSectionWhenThereAreNoCompletedTasks() {
-        val m = ListModel.parse(screen("section", row("a", "s1"), mode = "section"))
-        assertTrue(m.parts.none { it.key == "done" })
+    fun aLongListReadByWindowsHasEveryPartAndTheWindowsRows() {
+        val m = ListModel.parse(windowed)
+        assertTrue(m.windowed)
+        assertEquals(9, m.count)
+        assertEquals(5, m.doneCount)
+        assertEquals(listOf("pinned", "none", "sec:s1", "sec:s2"), m.parts.map { it.key })
+        assertEquals(listOf(PartHead.Pinned, null, PartHead.Section("s1", "This week"), PartHead.Section("s2", "Empty")), m.parts.map { it.head })
+        assertEquals(listOf(1, 2, 5, 9), m.parts.map { it.at })
+        assertEquals(listOf(1, 2, 2, 0), m.parts.map { it.open })
+        fun ids(p: ListPart) = p.rows.map { if (it.placeholder) "-" else it.task.id + "/" + it.depth }
+        assertEquals(listOf("-"), ids(m.parts[0]))
+        assertEquals(listOf("-", "n1/0"), ids(m.parts[1]))
+        assertEquals(listOf("a/0", "a2/1", "-"), ids(m.parts[2]))
+        // Two reads of the same window are equal; another window isn't.
+        assertEquals(m, ListModel.parse(JSONObject(windowed.toString())))
+        val moved = JSONObject(windowed.toString()).put("from", 4).also { it.getJSONArray("items").remove(0) }
+        assertTrue(m != ListModel.parse(moved))
+    }
+
+    @Test
+    fun theRowsOnScreenAreTheCoresItems() {
+        val m = ListModel.parse(windowed)
+        // The page: header, filters, then Pinned (gap, heading, row, gap), the loose rows, This week (gap, heading, 3 rows), Empty.
+        assertEquals(1..3, coreRange(m, emptySet(), 0, 7))
+        assertEquals(5..6, coreRange(m, emptySet(), 9, 11))
+        // Folded, This week's rows aren't on the page.
+        assertNull(coreRange(m, setOf("s1"), 8, 14))
+        // Read whole: no items to read around.
+        assertNull(coreRange(ListModel.parse(screen("section", part("none", null, listOf(row("a")), 1))), emptySet(), 0, 10))
     }
 }

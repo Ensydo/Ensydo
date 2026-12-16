@@ -34,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -107,6 +109,7 @@ fun ListPageScreen(
         onReset = vm::reset,
         onToggleFold = vm::toggleFold,
         onView = vm::setView,
+        onWindow = vm::window,
     )
 }
 
@@ -126,6 +129,7 @@ fun ListContent(
     onReset: () -> Unit,
     onToggleFold: (String) -> Unit,
     onView: (ViewConfig) -> Unit,
+    onWindow: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val density = LocalDensity.current
@@ -156,6 +160,18 @@ fun ListContent(
     // Only which heading sticks is read here; where it sits is read in the layer, so a push doesn't recompose the page.
     val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
     val stuckPart = stuckIndex?.let { i -> model?.let { m -> partAt(m, folded, i) } }
+
+    // A long list is read by windows: which of the core's items the rows on screen are, for the
+    // view model to read around them (a walk over the parts, not the rows; on a scroll's frame).
+    val shownModel by rememberUpdatedState(model)
+    val shownFolded by rememberUpdatedState(folded)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val m = shownModel?.takeIf { it.windowed }
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (m == null || visible.isEmpty()) null else coreRange(m, shownFolded, visible.first().index, visible.last().index)
+        }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
+    }
 
     // The model went (another account, the core closing): the sheet over it goes too, so the bar comes back.
     LaunchedEffect(model == null) {
@@ -200,7 +216,7 @@ private fun LazyListScope.list(
     onToggleFold: (String) -> Unit,
     onSetDone: (DoneMode) -> Unit,
 ) {
-    if (model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }) {
+    if (isEmpty(model)) {
         item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
     }
     for (part in model.parts) {
@@ -213,7 +229,12 @@ private fun LazyListScope.list(
                 }
             }
         }
-        if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { "task" }) { row ->
+        if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
+            // A row of a long list not read yet: its room, until its window comes.
+            if (row.placeholder) {
+                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
+                return@items
+            }
             SwipeRow(
                 task = row.task,
                 ui = ui,
@@ -236,6 +257,9 @@ private fun LazyListScope.list(
 }
 
 private val INDENT = 24.dp
+
+/** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
+private val ROW_HEIGHT = 44.dp
 
 /** The room above a heading (the web's mt-5) and below the Pinned block (mb-4). */
 private val SECTION_GAP = 20.dp
@@ -268,10 +292,38 @@ private fun partAt(model: ListModel, folded: Set<String>, index: Int): ListPart?
     return found
 }
 
+private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }
+
+/**
+ * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as [list]
+ * lays them out; null when none is a row (headings only, or read whole).
+ */
+internal fun coreRange(model: ListModel, folded: Set<String>, first: Int, last: Int): IntRange? {
+    var lo = Int.MAX_VALUE
+    var hi = -1
+    var i = ITEMS_ABOVE
+    if (isEmpty(model)) i++
+    for (part in model.parts) {
+        if (gapBefore(part)) i++
+        if (part.head != null) i++
+        if (!isFolded(model, part, folded)) {
+            val a = maxOf(first, i)
+            val b = minOf(last, i + part.rows.size - 1)
+            if (a <= b && part.at >= 0) {
+                lo = minOf(lo, part.at + a - i)
+                hi = maxOf(hi, part.at + b - i)
+            }
+            i += part.rows.size
+        }
+        if (gapAfter(part)) i++
+    }
+    return if (hi < 0) null else lo..hi
+}
+
 /** Calls [on] with each part and the list index of its heading, as [list] lays the items out. */
 private fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> Unit) {
     var i = ITEMS_ABOVE
-    if (model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }) i++
+    if (isEmpty(model)) i++
     for (part in model.parts) {
         if (gapBefore(part)) i++
         on(part, i)

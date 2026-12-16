@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A list's page over the core's list screen. The look (View options, the Completed chip) is kept
@@ -23,6 +24,10 @@ import org.json.JSONObject
  * the main thread) and travels in the screen's key: a new look is a new key, so the old one is
  * hidden and the new one shown while [state] keeps the last model until the core's next arrives.
  * The core lays the list out; this only picks the look and parses the model.
+ *
+ * A list is read by windows (`screens/window.rs`): the core publishes its head, the parts and the
+ * rows of the window asked for, so a change to a list of thousands costs the same to copy and
+ * parse as to one of a hundred. [window] moves the window as the page scrolls.
  */
 class ListViewModel(
     private val screens: ScreenSource,
@@ -44,6 +49,12 @@ class ListViewModel(
     private val _state = MutableStateFlow<ScreenState<ListModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<ListModel>> = _state.asStateFlow()
 
+    /** The key shown now and the window asked of it (the core's items, from to before to). */
+    private class Asked(val key: String, val from: Int, val to: Int)
+
+    /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
+    private val asked = AtomicReference<Asked?>(null)
+
     init {
         viewModelScope.launch(io) {
             _folded.value = store.folded()
@@ -54,7 +65,14 @@ class ListViewModel(
                 val changes = MutableStateFlow(0L)
                 // A new key has no model yet: the last one stays until the core's arrives. After that, nothing is the core closing.
                 var published = false
-                val watch = screens.watch(listKey(listId, look)) { changes.update { it + 1 } }
+                val key = listKey(listId, look)
+                // Asked before it's shown, so the core's first model is a window already: around
+                // the rows of the last look (a new look keeps the page where it was scrolled).
+                val last = asked.get()
+                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST)
+                asked.set(first)
+                send(first)
+                val watch = screens.watch(key) { changes.update { it + 1 } }
                 try {
                     changes.collectLatest { published = read(look, published) || published }
                 } finally {
@@ -73,13 +91,38 @@ class ListViewModel(
                 null -> if (published) ScreenState.Loading else _state.value
                 "loading" -> _state.value
                 "missing" -> ScreenState.Missing
-                else -> ScreenState.Ready(ListModel.parse(requireNotNull(json)))
+                else -> ScreenState.Ready(ListModel.parse(requireNotNull(json))).also {
+                    // A whole model: the core didn't have the window (it opened anew, or the ask
+                    // went before it was there): ask again.
+                    val a = asked.get()
+                    if (!it.model.windowed && a != null && a.key == listKey(listId, look)) send(a)
+                }
             }
         } catch (e: JSONException) {
             Log.w("EnsydoScreen", "a list's model didn't parse: ${e::class.simpleName}")
             ScreenState.Failed
         }
         return kind != null && kind != "loading"
+    }
+
+    /**
+     * The page shows the core's items [lo] to before [hi]: when the window read doesn't hold
+     * them with [SLACK] to spare, asks for one [AROUND] them. On the main thread: it only sends.
+     */
+    fun window(lo: Int, hi: Int) {
+        val a = asked.get() ?: return
+        val count = ((_state.value as? ScreenState.Ready)?.model?.count ?: return).coerceAtLeast(0)
+        if (a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(count, hi + SLACK)) return
+        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND)
+        // A new look's key came meanwhile: this was the old one's (the new key reads around it).
+        if (asked.compareAndSet(a, next)) send(next)
+    }
+
+    private fun send(a: Asked) {
+        screens.send {
+            JSONObject().put("feature", "screens").put("event", "window")
+                .put("key", JSONObject(a.key)).put("from", a.from).put("to", a.to)
+        }
     }
 
     /** Sets the look and keeps it on the device. */
@@ -116,3 +159,10 @@ class ListViewModel(
         viewModelScope.launch(io) { store.saveFolded(next) }
     }
 }
+
+/** The first window: a phone's screens of rows, and some. */
+private const val FIRST = 60
+
+/** How far past the rows shown a window reads, and how close they may come to its edge. */
+private const val AROUND = 40
+private const val SLACK = 10
