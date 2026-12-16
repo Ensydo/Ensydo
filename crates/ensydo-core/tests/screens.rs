@@ -414,3 +414,99 @@ fn showing_a_shown_screen_again_tells_nothing() {
     let out = core.update(ev(screens::Event::Show { key: task_key("a") }));
     assert!(told(&out).is_empty());
 }
+
+fn task_on(id: &str, title: &str, date: &str, rev: u64) -> LocalRecord {
+    record(
+        id,
+        "l1",
+        json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "title": title, "order": "a0",
+                            "start": { "date": date, "time": null } } }),
+        rev,
+    )
+}
+
+/// The ids Today shows, in its order.
+fn in_today(core: &Core) -> Vec<String> {
+    let Some(Screen::Today(t)) = core.screen(&ScreenKey::Today) else {
+        panic!("no Today")
+    };
+    let groups = t.groups.iter().flat_map(|g| &g.rows);
+    t.pinned
+        .iter()
+        .chain(&t.overdue)
+        .chain(groups)
+        .chain(&t.evening)
+        .map(|r| r.id.clone())
+        .collect()
+}
+
+/// Today keeps each list's picks until its tasks change (iwSTm6K1): a task moved off today
+/// leaves, the next day's come with the day, and every record read again (as after a sync)
+/// applies what moved and drops what's gone.
+#[test]
+fn today_follows_changes_days_and_reloads() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    assert_eq!(in_today(&core), ["a"]);
+
+    let change = |core: &mut Core, record: LocalRecord| {
+        let out = core.update(ev(screens::Event::Changed {
+            ids: vec![record.id.clone()],
+        }));
+        let [(id, _)] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+        core.resolve(
+            id,
+            Answer::Many {
+                records: vec![Some(record)],
+            },
+        )
+        .unwrap();
+    };
+    // (A change Today is worked out again for: its picks are kept from here.)
+    change(&mut core, task_on("a", "Call Bo", "2026-12-15", 2));
+    assert_eq!(in_today(&core), ["a"]);
+    change(&mut core, task_on("a", "Call", "2026-12-16", 3));
+    assert!(in_today(&core).is_empty());
+    // The next day (the day after NOON, in Berlin), while Today isn't shown: shown again, it
+    // picks for the day it is.
+    core.update(ev(screens::Event::Hide {
+        key: ScreenKey::Today,
+    }));
+    core.update(ev(screens::Event::Tick {
+        now: NOON + 24 * HOUR,
+    }));
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    assert_eq!(in_today(&core), ["a"]);
+
+    let reload = |core: &mut Core, records: Vec<LocalRecord>| {
+        let out = core.update(start(NOON));
+        let [(id, StorageOp::All)] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+        core.resolve(id, Answer::Records { records }).unwrap();
+    };
+    reload(
+        &mut core,
+        vec![
+            list(),
+            task_on("a", "Call", "2026-12-15", 4),
+            task_on("b", "Mail", "2026-12-15", 1),
+        ],
+    );
+    let mut ids = in_today(&core);
+    ids.sort();
+    assert_eq!(ids, ["a", "b"]);
+    reload(
+        &mut core,
+        vec![list(), task_on("a", "Call", "2026-12-15", 4)],
+    );
+    assert_eq!(in_today(&core), ["a"]);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+}

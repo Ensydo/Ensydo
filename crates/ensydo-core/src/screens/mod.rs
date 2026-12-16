@@ -16,8 +16,10 @@
 //!   events, the Reminders tool, a task card's evening chips). Only a tick moves it: the shell
 //!   ticks before showing a screen that reads the clock after a while unseen.
 //!
-//! Records are read again whole, and the view built again whole (`ViewBuilder::build`): the
-//! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
+//! The kernel's builder patches its view with what changed (`ViewBuilder::update`), and after a
+//! sync only the records whose `rev` or `seq` moved, or that went, are handed to it: a change
+//! costs what it touches, not what the account holds (iwSTm6K1). Labels aren't here: rows carry
+//! dates and counts, the shell words them.
 
 pub mod arrange;
 pub mod board;
@@ -42,7 +44,7 @@ pub mod zone;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::habits::HabitRecord;
-use ensydo_kernel::quickadd::Reading;
+use ensydo_kernel::quickadd::{ListName, Reading};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::view::{Record, ViewBuilder, ViewData, ViewOptions};
 use ensydo_kernel::zone::Zone as _;
@@ -301,16 +303,16 @@ impl Cx {
     }
 }
 
-/// Quick add's preview in `cx`, or in UTC and English without one.
+/// Quick add's preview over these lists in `cx`, or in UTC and English without one.
 fn quick_preview(
-    view: &ViewData,
+    lists: &[ListName],
     cx: Option<&Cx>,
     input: &quick_add::QuickAddInput,
 ) -> quick_add::QuickAddPreview {
     if let Some(cx) = cx {
-        return quick_add::preview(view, cx, input);
+        return quick_add::preview_in(lists, cx, input);
     }
-    quick_add::preview(view, &fallback_cx(input.now), input)
+    quick_add::preview_in(lists, &fallback_cx(input.now), input)
 }
 
 /// The context before a start: UTC and English at `now` (ms).
@@ -336,7 +338,8 @@ fn fallback_cx(now: i64) -> Cx {
 /// on its own thread while the core works.
 #[derive(Debug, Clone)]
 pub struct QuickSource {
-    view: Arc<ViewData>,
+    /// The lists "~name" can name (shared, not copied)
+    lists: Arc<[ListName]>,
     cx: Option<Cx>,
 }
 
@@ -344,7 +347,7 @@ impl QuickSource {
     /// Quick add's preview, as [`Screens::quick_add`] would give it.
     #[must_use]
     pub fn preview(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
-        quick_preview(&self.view, self.cx.as_ref(), input)
+        quick_preview(&self.lists, self.cx.as_ref(), input)
     }
 }
 
@@ -362,7 +365,12 @@ pub struct Screens {
     /// Both, as the store's compare-and-set: a local write moves `rev`, a server version merged
     /// into a clean record moves only `seq`.
     revs: BTreeMap<String, (u64, u64)>,
-    view: Arc<ViewData>,
+    /// The lists quick add's "~name" can name, worked out again only when lists changed.
+    targets: Arc<[ListName]>,
+    /// Each list's tasks Today shows ([`today::picks_of`]), kept until its tasks change, and the
+    /// start and day they were picked for: Today doesn't walk every task on each change.
+    today_picks: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    today_picked: Option<(u32, String)>,
     /// Ids that changed while every record was being read: read again after.
     stale: BTreeSet<String>,
     /// The shown screens and their models.
@@ -434,6 +442,52 @@ fn changes_people<'a>(call: &'a sharing::Call, result: &sharing::Outcome) -> Opt
     }
 }
 
+/// The lists [`people`] keeps the people of, for these shown screens.
+fn wanted_people(
+    shown: &BTreeMap<ScreenKey, Screen>,
+    cx: Option<&Cx>,
+    view: &ViewData,
+) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Members { list } => Some(list.clone()),
+            _ => None,
+        })
+        .collect();
+    // Kept through a start (the view read again is the last one meanwhile), so a start
+    // doesn't ask again. Only the chores Today could show: the user's, taking turns.
+    let me = cx.and_then(|cx| cx.me.as_ref());
+    // The Routines page: every chore taking turns, whoever takes part (its card says whose
+    // turn it is); a routine's details: its own, archived or not.
+    let page = shown
+        .keys()
+        .any(|k| matches!(k, ScreenKey::Routines { .. }));
+    let details: BTreeSet<&str> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Routine { id } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let today = shown.contains_key(&ScreenKey::Today);
+    if me.is_some() && (page || today || !details.is_empty()) {
+        let all = view.habits.iter().chain(&view.archived_habits);
+        out.extend(all.filter_map(|h| {
+            let routine = h.get("routine")?;
+            let active = !ensydo_kernel::js::truthy(h.get("archivedAt"));
+            let asked = details.contains(text(h.get("id")).unwrap_or_default())
+                || (active && (page || (today && ensydo_kernel::js::truthy(h.get("takesPart")))));
+            let wanted = text(routine.get("kind")) == Some("chore")
+                && text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns")
+                && asked;
+            let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
+            wanted.then(|| list.to_owned())
+        }));
+    }
+    out
+}
+
 /// A JSON string, if it is one.
 fn text(v: Option<&serde_json::Value>) -> Option<&str> {
     v.and_then(serde_json::Value::as_str)
@@ -461,21 +515,22 @@ impl Screens {
     /// The view the screens are worked out of.
     #[must_use]
     pub fn view(&self) -> &ViewData {
-        &self.view
+        self.builder.view()
     }
 
     /// Quick add's preview, in the started context (UTC and English before a start).
     #[must_use]
     pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
-        quick_preview(&self.view, self.cx.as_ref(), input)
+        quick_preview(&self.targets, self.cx.as_ref(), input)
     }
 
-    /// What quick add reads, as a value another thread can keep: the view (shared, not copied)
-    /// and the context. A host previews keystrokes with it without waiting for the core.
+    /// What quick add reads, as a value another thread can keep: the lists it can name (shared,
+    /// not copied) and the context. A host previews keystrokes with it without waiting for the
+    /// core.
     #[must_use]
     pub fn quick_source(&self) -> QuickSource {
         QuickSource {
-            view: Arc::clone(&self.view),
+            lists: Arc::clone(&self.targets),
             cx: self.cx.clone(),
         }
     }
@@ -492,14 +547,32 @@ impl Screens {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return Screen::Loading;
         };
-        let v = &self.view;
+        let v = self.builder.view();
         let people = |list: &str| {
             let data = self.people.get(list)?.data.as_ref()?;
             routines::list_people(&data.members, cx.me.as_deref())
         };
         match key {
             ScreenKey::Today => {
-                let mut t = today::build(v, cx, &people);
+                // (Picked by `refresh_telling` beforehand; a list not picked is walked here, and
+                // every list when the picks are of another start or day: Today shown again.)
+                let current = self.today_picked.as_ref().is_some_and(|(generation, day)| {
+                    *generation == self.generation && *day == cx.today
+                });
+                let mut picks = today::TodayPicks::default();
+                for id in &v.lists {
+                    let fresh;
+                    let (open, done) = match self.today_picks.get(id).filter(|_| current) {
+                        Some(p) => p,
+                        None => {
+                            fresh = today::picks_of(v, cx, id);
+                            &fresh
+                        }
+                    };
+                    picks.open.extend(open.iter().cloned());
+                    picks.done.extend(done.iter().cloned());
+                }
+                let mut t = today::build_from(v, cx, &people, &picks);
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }
@@ -565,6 +638,9 @@ impl Screens {
 
     /// [`Screens::refresh`], telling `also` (shown keys) whether or not they changed.
     fn refresh_telling(&mut self, fx: &mut Effects<'_>, also: BTreeSet<ScreenKey>) {
+        if self.shown.contains_key(&ScreenKey::Today) {
+            self.pick_today();
+        }
         let keys: Vec<ScreenKey> = self.shown.keys().cloned().collect();
         let mut changed: Vec<ScreenKey> = also
             .into_iter()
@@ -584,50 +660,29 @@ impl Screens {
         }
     }
 
+    /// Brings [`Screens::today_picks`] up to the view: the lists not picked yet (all of them on a
+    /// new start or day).
+    fn pick_today(&mut self) {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return;
+        };
+        let stamp = (self.generation, cx.today.clone());
+        if self.today_picked.as_ref() != Some(&stamp) {
+            self.today_picks.clear();
+            self.today_picked = Some(stamp);
+        }
+        let view = self.builder.view();
+        for id in &view.lists {
+            if !self.today_picks.contains_key(id) {
+                self.today_picks
+                    .insert(id.clone(), today::picks_of(view, cx, id));
+            }
+        }
+    }
+
     /// The lists [`people`] keeps the people of.
     fn wanted_people(&self) -> BTreeSet<String> {
-        let mut out: BTreeSet<String> = self
-            .shown
-            .keys()
-            .filter_map(|k| match k {
-                ScreenKey::Members { list } => Some(list.clone()),
-                _ => None,
-            })
-            .collect();
-        // Kept through a start (the view read again is the last one meanwhile), so a start
-        // doesn't ask again. Only the chores Today could show: the user's, taking turns.
-        let me = self.cx.as_ref().and_then(|cx| cx.me.as_ref());
-        // The Routines page: every chore taking turns, whoever takes part (its card says whose
-        // turn it is); a routine's details: its own, archived or not.
-        let page = self
-            .shown
-            .keys()
-            .any(|k| matches!(k, ScreenKey::Routines { .. }));
-        let details: BTreeSet<&str> = self
-            .shown
-            .keys()
-            .filter_map(|k| match k {
-                ScreenKey::Routine { id } => Some(id.as_str()),
-                _ => None,
-            })
-            .collect();
-        let today = self.shown.contains_key(&ScreenKey::Today);
-        if me.is_some() && (page || today || !details.is_empty()) {
-            let all = self.view.habits.iter().chain(&self.view.archived_habits);
-            out.extend(all.filter_map(|h| {
-                let routine = h.get("routine")?;
-                let active = !ensydo_kernel::js::truthy(h.get("archivedAt"));
-                let asked = details.contains(text(h.get("id")).unwrap_or_default())
-                    || (active
-                        && (page || (today && ensydo_kernel::js::truthy(h.get("takesPart")))));
-                let wanted = text(routine.get("kind")) == Some("chore")
-                    && text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns")
-                    && asked;
-                let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
-                wanted.then(|| list.to_owned())
-            }));
-        }
-        out
+        wanted_people(&self.shown, self.cx.as_ref(), self.builder.view())
     }
 
     /// Keeps the calendars in step with the records and the clock (once every record was read);
@@ -636,18 +691,38 @@ impl Screens {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return false;
         };
-        calendars::step(&mut self.calendars, &self.view, cx, fx)
+        calendars::step(&mut self.calendars, self.builder.view(), cx, fx)
     }
 
+    /// Brings the view up to the records: the kernel patches it with what changed since.
     fn rebuild(&mut self) {
         let Some(cx) = &self.cx else { return };
         let watched = IndexMap::new();
         let guess = self.builder.personal_guess().map(str::to_owned);
-        self.view = Arc::new(self.builder.build(&ViewOptions {
+        let delta = self.builder.update(&ViewOptions {
             inbox_name: &cx.inbox_name,
             me: cx.me.as_deref().or(guess.as_deref()),
             watched: &watched,
-        }));
+        });
+        if delta.full {
+            self.today_picks.clear();
+        }
+        for list in delta.lists.iter().chain(
+            delta
+                .tasks
+                .iter()
+                .flat_map(|c| [&c.before, &c.after])
+                .flatten()
+                .map(|t| &t.list_id),
+        ) {
+            self.today_picks.remove(list);
+        }
+        if delta.full || delta.list_order || !delta.lists.is_empty() {
+            let targets = quick_add::targets(self.builder.view());
+            if *self.targets != *targets {
+                self.targets = targets.into();
+            }
+        }
     }
 
     /// Takes a record as read: added or replaced unless what's there is newer; removed when it's
@@ -825,7 +900,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         }
         Event::Changed { ids } => s.reread(ids, fx),
         Event::RefreshCalendars { id } => {
-            calendars::refresh(&mut s.calendars, id.as_deref(), &s.view);
+            calendars::refresh(&mut s.calendars, id.as_deref(), s.builder.view());
             if s.calendars_step(fx) {
                 s.refresh(fx);
             }
@@ -849,21 +924,26 @@ pub fn resolve(
             if generation != s.generation {
                 return Ok(());
             }
-            // A reload keeps what it knows newer than the read (a write read again meanwhile).
-            let old = std::mem::take(&mut s.builder);
-            let old_revs = std::mem::take(&mut s.revs);
-            s.reminder_ids.clear();
-            s.settings_ids.clear();
+            // Only what moved goes to the builder: a record at the `rev` and `seq` it has is as it
+            // was, one it knows newer is kept (a write read again meanwhile: `take`), one the
+            // read doesn't have went (a list left, a purge).
+            let mut read: BTreeSet<String> = BTreeSet::new();
             for r in records {
-                let id = r.id.clone();
-                match (old_revs.get(&id), old.get(&id)) {
-                    (Some(&(rev, seq)), Some(known)) if rev > r.rev || seq > r.seq => {
-                        s.revs.insert(id.clone(), (rev, seq));
-                        s.builder.add(known.clone());
-                        s.note(&id);
-                    }
-                    _ => s.take(&id, Some(r)),
+                read.insert(r.id.clone());
+                if s.revs.get(&r.id) == Some(&(r.rev, r.seq)) {
+                    continue;
                 }
+                let id = r.id.clone();
+                s.take(&id, Some(r));
+            }
+            let gone: Vec<String> = s
+                .revs
+                .keys()
+                .filter(|id| !read.contains(*id))
+                .cloned()
+                .collect();
+            for id in gone {
+                s.take(&id, None);
             }
             s.loaded = true;
             s.rebuild();
@@ -889,7 +969,7 @@ pub fn resolve(
         }
         (Waiting::CalendarCache, answer) => {
             let cx = s.cx.as_ref().filter(|_| s.loaded);
-            match calendars::cache_read(&mut s.calendars, answer, &s.view, cx, fx) {
+            match calendars::cache_read(&mut s.calendars, answer, s.builder.view(), cx, fx) {
                 Ok(true) => s.refresh(fx),
                 Ok(false) => {}
                 Err(e) => {
@@ -900,7 +980,7 @@ pub fn resolve(
         }
         (Waiting::CalendarFetch(w), answer) => {
             let cx = s.cx.as_ref().filter(|_| s.loaded);
-            match calendars::fetched(&mut s.calendars, &w, answer, &s.view, cx, fx) {
+            match calendars::fetched(&mut s.calendars, &w, answer, s.builder.view(), cx, fx) {
                 Ok(true) => s.refresh(fx),
                 Ok(false) => {}
                 Err(e) => {
@@ -1152,12 +1232,12 @@ mod tests {
     /// for every chore taking turns, Today only for the user's own.
     #[test]
     fn routines_screens_want_the_people_of_chores_taking_turns() {
-        use std::sync::Arc;
+        use std::collections::BTreeMap;
 
         use ensydo_kernel::view::ViewData;
         use serde_json::json;
 
-        use super::{ScreenKey, Screens, fallback_cx};
+        use super::{ScreenKey, fallback_cx, wanted_people};
 
         let chore = |id: &str, list: &str, more: serde_json::Value| {
             let mut h = json!({
@@ -1169,34 +1249,27 @@ mod tests {
                 .for_each(|o| o.extend(more.as_object().cloned().unwrap_or_default()));
             h.as_object().cloned().unwrap_or_default()
         };
-        let mut s = Screens::default();
         let mut cx = fallback_cx(0);
         cx.me = Some("me".into());
-        s.cx = Some(cx);
-        s.view = Arc::new(ViewData {
+        let view = ViewData {
             habits: vec![chore("a", "l1", json!({}))],
             archived_habits: vec![chore("b", "l2", json!({ "archivedAt": "2026-01-01" }))],
             ..ViewData::default()
-        });
-        let wanted = |s: &mut Screens, key: ScreenKey| {
-            s.shown.clear();
-            s.shown.insert(key, super::Screen::Loading);
-            s.wanted_people().into_iter().collect::<Vec<_>>()
         };
-        assert!(wanted(&mut s, ScreenKey::Today).is_empty());
+        let wanted = |key: ScreenKey| {
+            let shown = BTreeMap::from([(key, super::Screen::Loading)]);
+            wanted_people(&shown, Some(&cx), &view)
+                .into_iter()
+                .collect::<Vec<_>>()
+        };
+        assert!(wanted(ScreenKey::Today).is_empty());
         assert_eq!(
-            wanted(
-                &mut s,
-                ScreenKey::Routines {
-                    look: super::routines_page::RoutinesLook::default()
-                }
-            ),
+            wanted(ScreenKey::Routines {
+                look: super::routines_page::RoutinesLook::default()
+            }),
             ["l1"]
         );
-        assert_eq!(
-            wanted(&mut s, ScreenKey::Routine { id: "b".into() }),
-            ["l2"]
-        );
+        assert_eq!(wanted(ScreenKey::Routine { id: "b".into() }), ["l2"]);
     }
 
     /// A members screen whose ask failed (offline) asks again once a sync reached the server,

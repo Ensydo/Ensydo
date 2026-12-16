@@ -109,7 +109,11 @@ pub(crate) fn targets(view: &ViewData) -> Vec<ListName> {
 /// note (`kind` note or a "note:" prefix) only `parseNoteMarks`: its words stay, nothing marks.
 #[must_use]
 pub fn preview(view: &ViewData, cx: &Cx, input: &QuickAddInput) -> QuickAddPreview {
-    let lists = targets(view);
+    preview_in(&targets(view), cx, input)
+}
+
+/// [`preview`] over the lists "~name" can name ([`targets`]).
+pub(crate) fn preview_in(lists: &[ListName], cx: &Cx, input: &QuickAddInput) -> QuickAddPreview {
     #[expect(
         clippy::cast_precision_loss,
         reason = "ms of a date, far below 2^53; the kernel takes a JS number"
@@ -117,7 +121,7 @@ pub fn preview(view: &ViewData, cx: &Cx, input: &QuickAddInput) -> QuickAddPrevi
     let now = input.now as f64;
     let zone = quickadd::Zone::new(cx.tz.clone());
     if input.note || has_note_prefix(&input.text) {
-        let m = parse_note_marks(&input.text, &lists, &input.ignored, now, &zone);
+        let m = parse_note_marks(&input.text, lists, &input.ignored, now, &zone);
         return QuickAddPreview {
             title: m.rest.clone(),
             text: m.rest,
@@ -133,8 +137,8 @@ pub fn preview(view: &ViewData, cx: &Cx, input: &QuickAddInput) -> QuickAddPrevi
         };
     }
     let locale = cx.reading();
-    let q = parse_quick_add(&input.text, now, &zone, &locale, &lists, &input.ignored);
-    let spans = date_spans(&input.text, now, &zone, &locale, &lists, &input.ignored)
+    let q = parse_quick_add(&input.text, now, &zone, &locale, lists, &input.ignored);
+    let spans = date_spans(&input.text, now, &zone, &locale, lists, &input.ignored)
         .into_iter()
         .map(|s| PreviewSpan {
             start: s.start,

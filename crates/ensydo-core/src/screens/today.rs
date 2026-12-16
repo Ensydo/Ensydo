@@ -164,20 +164,53 @@ fn day_of(cx: &Cx, iso: &str) -> String {
 /// the routines due today. `people`: a list's people for turns ([`routines::list_people`]).
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, people: &dyn Fn(&str) -> Option<Vec<String>>) -> Today {
+    let mut picks = TodayPicks::default();
+    for id in &view.lists {
+        let (open, done) = picks_of(view, cx, id);
+        picks.open.extend(open);
+        picks.done.extend(done);
+    }
+    build_from(view, cx, people, &picks)
+}
+
+/// Some tasks Today shows: open ones in Today and ones done today, by id, in their lists' order.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct TodayPicks {
+    pub open: Vec<String>,
+    pub done: Vec<String>,
+}
+
+/// List `id`'s tasks Today shows (`todayTasks`, `todayDone`): its open tasks in Today and its
+/// tasks done today, by id. They change only with the list's tasks or the day (and the zone).
+pub(super) fn picks_of(view: &ViewData, cx: &Cx, id: &str) -> (Vec<String>, Vec<String>) {
+    let today = cx.today.as_str();
+    let Some(l) = view.all_lists.get(id) else {
+        return (Vec::new(), Vec::new());
+    };
+    let pick = |ids: &[String], keep: &dyn Fn(&Obj) -> bool| -> Vec<String> {
+        ids.iter()
+            .filter(|id| view.tasks.get(*id).is_some_and(keep))
+            .cloned()
+            .collect()
+    };
+    (
+        pick(&l.open, &|t| in_today(t, today)),
+        pick(&l.done, &|t| done_today(t, today, &|iso| day_of(cx, iso))),
+    )
+}
+
+/// [`build`] of the tasks [`picks_of`] picked from every shown list, in the lists' order.
+pub(super) fn build_from(
+    view: &ViewData,
+    cx: &Cx,
+    people: &dyn Fn(&str) -> Option<Vec<String>>,
+    picks: &TodayPicks,
+) -> Today {
     let today = cx.today.as_str();
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
-    // `todayTasks`: every shown list's open tasks that are in Today.
-    let mut open: Vec<&Obj> = Vec::new();
-    let mut finished: Vec<&Obj> = Vec::new();
-    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
-        open.extend(tasks_of(&l.open).into_iter().filter(|t| in_today(t, today)));
-        finished.extend(
-            tasks_of(&l.done)
-                .into_iter()
-                .filter(|t| done_today(t, today, &|iso| day_of(cx, iso))),
-        );
-    }
+    let open = tasks_of(&picks.open);
+    let mut finished = tasks_of(&picks.done);
     // `todayDone`: newest first.
     finished.sort_by(|a, b| newest_done(a, b));
 
