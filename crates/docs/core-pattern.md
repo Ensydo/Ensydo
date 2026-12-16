@@ -465,6 +465,13 @@ add's parser for nothing).
   bottom bar, sign-in, backups) stays with the shell. Checked against
   `fixtures/settings.fixture.json`, which `apps/web/src/lib/rust-settings-fixtures.test.ts`
   writes.
+- The selection (`{"screen":"selection","ids":[…]}`, `screens/selection.rs`) is what the bulk
+  bar shows for the tasks selected (the web's `SelectionBar` over `sel.pickedTasks`): those
+  still there, their one list if they share it, how many are open and whether all are pinned.
+  The selection is the key: selecting another task is a new key (hide the old one), and the
+  shell keeps one at a time, dropping it when the screen it was made on goes, as the web does.
+  A row draws as selected when its id is in `ids`; only a change to a selected task works it
+  out again.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

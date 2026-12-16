@@ -40,6 +40,7 @@ pub mod routines;
 pub mod routines_page;
 pub mod row;
 pub mod search;
+pub mod selection;
 pub mod settings;
 pub mod task;
 pub mod today;
@@ -228,6 +229,12 @@ pub enum ScreenKey {
     },
     /// Settings: the settings record's preferences, and the tags.
     Settings,
+    /// The tasks selected for a bulk action, in the order picked ([`selection`]). Selecting or
+    /// unselecting one is a new key: hide the old one.
+    Selection {
+        /// The selected tasks' ids.
+        ids: Vec<String>,
+    },
 }
 
 /// A screen that keeps what it picks from each list ([`views::ViewPicks`]).
@@ -362,6 +369,8 @@ pub enum Screen {
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
     Settings(Box<settings::SettingsScreen>),
+    /// [`ScreenKey::Selection`].
+    Selection(Box<selection::Selection>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -785,6 +794,7 @@ impl Screens {
                     .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
             }
             ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
+            ScreenKey::Selection { ids } => Screen::Selection(Box::new(selection::build(v, ids))),
             ScreenKey::Members { list } => {
                 let slot = self.people.get(list);
                 let asking = self.asking.contains(list);
@@ -813,6 +823,7 @@ impl Screens {
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
+            ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
             _ => true,
         }
     }
