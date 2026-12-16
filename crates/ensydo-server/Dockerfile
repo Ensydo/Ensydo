@@ -4,7 +4,7 @@
 # rust-toolchain.toml's compiler, on musl: a static binary for distroless/static. Bump it with that
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
 # file's clippy, rustfmt and wasm32 target.
-FROM rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
+FROM mirror.gcr.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
 ENV RUSTUP_TOOLCHAIN=1.100.1
 WORKDIR /src
 # build.rs embeds the migrations from apps/server/migrations.

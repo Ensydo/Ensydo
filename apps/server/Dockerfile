@@ -1,5 +1,5 @@
-# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -47,7 +47,7 @@ RUN mkdir /native && cd /native \
 # libgcc); argon2's prebuilt module needs no others. No pg_dump: dumps are the deployment's, taken
 # with the database's own tools. /lib is a link to /usr/lib in the final image (merged /usr), so
 # what Alpine has in /lib (the musl loader) goes to /usr/lib.
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
 RUN set -eu; mkdir -p /rootfs/usr/local/bin /rootfs/usr/lib /owned/data/files; \
     cp /usr/local/bin/node /rootfs/usr/local/bin/; \
     ldd /usr/local/bin/node \

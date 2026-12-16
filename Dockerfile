@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The app's image: the Rust server (crates/ensydo-server) serving the web app built on the Rust
 # kernel (ENSYDO_CORE=rust, the WASM shim), distroless, no Node (RTiwfx33). The TS server's image,
 # kept buildable for a rollback until the switch is done, is apps/server/Dockerfile.
@@ -7,7 +7,7 @@
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
 # file's clippy and rustfmt. The server builds on this alone, so it starts at once, in parallel with
 # the WASM's tools and build below.
-FROM rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS toolchain
+FROM mirror.gcr.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS toolchain
 ENV RUSTUP_TOOLCHAIN=1.100.1
 WORKDIR /src
 
@@ -48,7 +48,7 @@ RUN --mount=type=cache,id=ensydo-server-registry,target=/usr/local/cargo/registr
 # (packages/release src/build-sources.test.ts holds the two to each other), not the tests: a commit
 # that changed none of them, with the same VERSION and WASM, is this layer and the build's again,
 # which CI takes from the registry cache.
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
