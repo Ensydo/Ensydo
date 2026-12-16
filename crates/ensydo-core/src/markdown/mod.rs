@@ -10,6 +10,8 @@
 //! `strike`, `code`, `link`). Fixtures: `fixtures/markdown/corpus.json`, written by
 //! `apps/web/src/lib/markdown-rust-corpus.test.ts` (tests/markdown_corpus.rs).
 //!
+//! The editor's rows ([`rows`]): one per textblock, what a native shell draws.
+//!
 //! The editor's edits are [`apply`]: the document and a [`Caret`] in, the edited document and the
 //! caret out, as the web's editor does them (typing with its input rules, Enter, Backspace, Tab,
 //! a checkbox, a paste). Fixtures: `fixtures/markdown/edits.json`, written by
@@ -18,6 +20,7 @@
 
 mod edit;
 mod parse;
+mod rows;
 mod serialize;
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +28,7 @@ use serde_json::{Map, Value};
 
 pub use edit::{Caret, Edit, EditError, apply};
 pub use parse::parse;
+pub use rows::{Marker, Row, RowKind, Span, SpanMark, rows};
 pub use serialize::serialize;
 
 /// A node of the document, as Tiptap's `JSONContent`.

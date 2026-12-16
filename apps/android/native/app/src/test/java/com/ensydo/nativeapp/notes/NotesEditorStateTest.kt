@@ -1,0 +1,247 @@
+package com.ensydo.nativeapp.notes
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The state machine's order with a fake core and executors the test drives by hand. */
+@RunWith(RobolectricTestRunner::class)
+class NotesEditorStateTest {
+    private val core = FakeNotesCore()
+    private val worker = ManualExecutor()
+    private val mainQueue = ArrayDeque<Runnable>()
+    private val heard = mutableListOf<String>()
+
+    private fun state(markdown: String = "hello", core: NotesCore = this.core) =
+        NotesEditorState(core, markdown, { heard += it }, worker, { mainQueue.addLast(it) })
+
+    private fun settle() {
+        while (worker.queue.isNotEmpty() || mainQueue.isNotEmpty()) {
+            worker.runAll()
+            while (mainQueue.isNotEmpty()) mainQueue.removeFirst().run()
+        }
+    }
+
+    @Test
+    fun theCoreOpensTheNoteOffTheCallersThreadAndNothingIsSaved() {
+        val s = state()
+        assertNull(s.model.value)
+        assertEquals(1, worker.queue.size)
+        settle()
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test
+    fun anEditIsAnsweredAndHeardOnce() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "!"))
+        settle()
+        assertEquals("edit1", s.model.value?.rows?.single()?.text)
+        assertEquals(listOf("md1"), heard)
+    }
+
+    @Test
+    fun editsRunInOrderEachOnItsPredecessorsDocumentAndOnlyTheLastAnswerShows() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a"))
+        s.send(listOf(0), EditOp.Replace(6, 6, "b"))
+        s.send(listOf(0), EditOp.Enter(7))
+        settle()
+        assertEquals(listOf("""{"n":0}""", """{"n":1}""", """{"n":2}"""), core.calls.map { it.first })
+        assertEquals(
+            listOf("replace", "replace", "enter"),
+            core.calls.map { org.json.JSONObject(it.third).getString("op") },
+        )
+        assertEquals(4, s.model.value?.seq) // 1 opened it, 2 to 4 are the edits
+        assertEquals("edit3", s.model.value?.rows?.single()?.text)
+        // The stale answers never showed and never reached the owner.
+        assertEquals(listOf("md3"), heard)
+    }
+
+    @Test
+    fun anAnswerThatARacingEditOvertookIsDropped() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a"))
+        worker.runAll() // the core answered, the answer waits to reach the main thread
+        s.send(listOf(0), EditOp.Replace(6, 6, "b")) // typed meanwhile
+        while (mainQueue.isNotEmpty()) mainQueue.removeFirst().run()
+        // Still the opened note: the field keeps what was typed until the answer counting both.
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+        assertEquals(3, s.latest)
+        settle()
+        assertEquals("edit2", s.model.value?.rows?.single()?.text)
+        assertEquals(listOf("md2"), heard)
+    }
+
+    @Test
+    fun aKeystrokeTypedWhileEnterIsInFlightLandsInTheNewRow() {
+        // Enter (edit 1) moves the caret to row [1] at 0; the "x" was typed in row [0] before the answer.
+        val c = FakeNotesCore(caretAfter = { n -> if (n == 1) listOf(1) to 0 else listOf(1) to n }, rowsAfter = { listOf(Triple(listOf(0), "a", false), Triple(listOf(1), "b", false)) })
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Enter(5), basis = 1)
+        s.send(listOf(0), EditOp.Replace(5, 5, "x"), basis = 1)
+        s.send(listOf(0), EditOp.Replace(6, 6, "y"), basis = 1)
+        settle()
+        val carets = c.calls.map { org.json.JSONObject(it.second) }
+        val edits = c.calls.map { org.json.JSONObject(it.third) }
+        assertEquals(listOf(listOf(0), listOf(1), listOf(1)), carets.map { listOf(it.getJSONArray("path").getInt(0)) })
+        // "x" goes to the caret the Enter left (0 of the new row), "y" to where "x" left it.
+        assertEquals(0, edits[1].getInt("from"))
+        assertEquals("x", edits[1].getString("text"))
+        assertEquals(2, edits[2].getInt("from"))
+        assertEquals("y", edits[2].getString("text"))
+    }
+
+    @Test
+    fun anEditFromAnotherRowIsLeftWhereItWasWhenNothingWasInFlight() {
+        val c = FakeNotesCore(caretAfter = { listOf(1) to 0 })
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Replace(0, 0, "a"), basis = 1)
+        settle()
+        s.send(listOf(2), EditOp.Replace(3, 3, "b"), basis = 1) // the user tapped into another row
+        settle()
+        assertEquals(2, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+        assertEquals(3, org.json.JSONObject(c.calls.last().third).getInt("from"))
+    }
+
+    @Test
+    fun editsBeforeTheCaretIsKnownAreMadeAtTheCaretOfTheAnswer() {
+        assertEquals(EditOp.Replace(4, 4, "x"), EditOp.Replace(9, 9, "x").atCaret(4, "abcdef"))
+        assertEquals(EditOp.Replace(2, 4, ""), EditOp.Replace(7, 9, "").atCaret(4, "abcdef"))
+        assertEquals(EditOp.Replace(3, 4, ""), EditOp.Backspace.atCaret(4, "abcdef"))
+        assertEquals(EditOp.Backspace, EditOp.Backspace.atCaret(0, "abcdef"))
+        // Back over a surrogate pair whole: 😀 is two units.
+        assertEquals(EditOp.Replace(1, 3, ""), EditOp.Backspace.atCaret(3, "a\uD83D\uDE00"))
+        assertEquals(EditOp.Enter(4), EditOp.Enter(9).atCaret(4, "abcdef"))
+    }
+
+    @Test
+    fun theCaretOfTheStoredMarksGoesBackToTheCoreOnlyForItsRow() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(0, 0, "x"))
+        settle()
+        s.send(listOf(0), EditOp.Replace(1, 1, "y"))
+        settle()
+        val caret = org.json.JSONObject(core.calls.last().second)
+        assertEquals(1, caret.getInt("offset"))
+        assertEquals(0, caret.getJSONArray("path").getInt(0))
+    }
+
+    @Test
+    fun aRefusedEditShowsTheNoteAsItWasAndSavesNothing() {
+        val s = state(core = FakeNotesCore(fail = { true }))
+        settle()
+        s.send(listOf(0), EditOp.Backspace)
+        settle()
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+        assertEquals(2, s.model.value?.seq)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test
+    fun reloadingTheSameMarkdownDoesNothingButAnotherReopens() {
+        val s = state()
+        settle()
+        s.reload("hello")
+        assertEquals(0, worker.queue.size)
+        s.reload("other")
+        settle()
+        assertEquals("other", s.model.value?.rows?.single()?.text)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test
+    fun theMarkdownTheOwnerHasIsNotHeardAgain() {
+        val s = state("md1")
+        settle()
+        s.send(listOf(0), EditOp.Replace(0, 0, "x")) // the fake answers md1: what the owner has
+        settle()
+        assertNotNull(s.model.value)
+        assertEquals(emptyList<String>(), heard)
+        s.send(listOf(0), EditOp.Replace(0, 0, "x"))
+        settle()
+        assertEquals(listOf("md2"), heard)
+    }
+
+    // The user typed "x" in A, tapped C and typed "y", before the answer to "x": "y" is C's.
+    @Test
+    fun aKeystrokeInAnotherRowTheUserWentToIsNotRedirected() {
+        val c = FakeNotesCore(caretAfter = { listOf(1) to 4 })
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Replace(2, 2, "x"), basis = 1)
+        s.send(listOf(2), EditOp.Replace(5, 5, "y"), basis = 1)
+        settle()
+        assertEquals(2, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+        assertEquals(5, org.json.JSONObject(c.calls.last().third).getInt("from"))
+    }
+
+    @Test
+    fun aTickIsNeverRedirected() {
+        val c = FakeNotesCore(caretAfter = { listOf(1) to 0 })
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Enter(1), basis = 1)
+        s.send(listOf(0), EditOp.ToggleCheck, basis = 1)
+        settle()
+        assertEquals(0, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+    }
+
+    // The answer to Enter is published, but the field of the old row hasn't taken it (basis 1 of 2).
+    @Test
+    fun aKeystrokeInAFieldThatHasNotTakenTheNewestAnswerLandsInTheCaretsRow() {
+        val c = FakeNotesCore(caretAfter = { listOf(1) to 0 }, rowsAfter = { listOf(Triple(listOf(0), "a", false), Triple(listOf(1), "b", false)) })
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Enter(3), basis = 1)
+        settle()
+        s.send(listOf(0), EditOp.Replace(3, 3, "x"), basis = 1)
+        settle()
+        assertEquals(1, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+        assertEquals(0, org.json.JSONObject(c.calls.last().third).getInt("from"))
+        // The same field after it took the answer (basis 2) is where the user put the caret.
+        s.send(listOf(0), EditOp.Replace(3, 3, "y"), basis = s.model.value!!.seq)
+        settle()
+        assertEquals(0, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+    }
+
+    @Test
+    fun nothingIsRedirectedIntoARowThatIsOnlyShown() {
+        val c = FakeNotesCore(
+            caretAfter = { listOf(1) to 0 },
+            rowsAfter = { listOf(Triple(listOf(0), "p", false), Triple(listOf(1), "code", true)) },
+        )
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Backspace, basis = 1) // the core moved the caret into the code
+        settle()
+        s.send(listOf(0), EditOp.Replace(1, 1, "x"), basis = 1)
+        settle()
+        assertEquals(1, c.calls.size)
+        assertEquals(3, s.model.value?.seq) // answered, as refused: the fields drop the "x"
+        assertEquals(listOf("md1"), heard)
+    }
+
+    @Test
+    fun aLateReloadOfAnEarlierMarkdownIsIgnored() {
+        val s = state("md0")
+        settle()
+        s.send(listOf(0), EditOp.Replace(0, 0, "x"))
+        settle() // heard md1
+        s.reload("md0") // the owner's echo of the first value
+        s.reload("md1")
+        assertEquals(0, worker.queue.size)
+        s.reload("elsewhere")
+        assertEquals(1, worker.queue.size)
+    }
+}
