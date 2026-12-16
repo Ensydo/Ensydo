@@ -208,8 +208,17 @@ fill signin-email "$email"
 fill signin-password "$password" secret
 shot 01-sign-in
 tap signin-submit
-# Argon2id on the emulator's CPU, then the first sync.
-see "Task from the CLI" 180
+# Argon2id on the emulator's CPU, then the first sync. Right after boot the emulator's network
+# can still refuse the connection to the host ("unreachable", queue run 49711672863): the sheet
+# says so and stays open, so try again as a person would, a few times, and say so in the log.
+for try in 1 2 3 4 5; do
+  see "Task from the CLI" 180 && break
+  # Only when this try failed as unreachable (the app's warning, not the sheet's wording).
+  [ "$try" -lt 5 ] && [ "$(adb logcat -d -s Ensydo:W | grep -c 'sign-in failed: unreachable')" -ge "$try" ] || exit 1
+  echo "the sign-in couldn't reach the server (try $try), signing in again" >&2
+  sleep $((try * 3))
+  tap signin-submit
+done
 shot 02-list-synced
 
 # 2. Add a task in the app, and tick the CLI's.
