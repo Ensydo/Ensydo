@@ -24,6 +24,7 @@ pub mod list;
 pub mod members;
 pub mod quick_add;
 pub mod routines;
+pub mod routines_page;
 pub mod row;
 pub mod search;
 pub mod task;
@@ -162,6 +163,18 @@ pub enum ScreenKey {
     },
     /// The external calendars and how their fetching goes (Settings).
     Calendars,
+    /// The Routines page.
+    Routines {
+        /// How this device shows it (grouping, switches, Relevant today) and which lists the
+        /// user doesn't own. Changing it is a new key: hide the old one.
+        #[serde(default, skip_serializing_if = "routines_page::RoutinesLook::is_empty")]
+        look: routines_page::RoutinesLook,
+    },
+    /// A routine's details.
+    Routine {
+        /// The habit's id.
+        id: String,
+    },
 }
 
 /// A screen's model.
@@ -186,6 +199,10 @@ pub enum Screen {
     Members(Box<members::MembersScreen>),
     /// [`ScreenKey::Calendars`].
     Calendars(Box<calendars::CalendarsScreen>),
+    /// [`ScreenKey::Routines`].
+    Routines(Box<routines_page::RoutinesPage>),
+    /// [`ScreenKey::Routine`].
+    Routine(Box<routines_page::RoutineDetails>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -433,16 +450,21 @@ impl Screens {
             return Screen::Loading;
         };
         let v = &self.view;
+        let people = |list: &str| {
+            let data = self.people.get(list)?.data.as_ref()?;
+            routines::list_people(&data.members, cx.me.as_deref())
+        };
         match key {
             ScreenKey::Today => {
-                let people = |list: &str| {
-                    let data = self.people.get(list)?.data.as_ref()?;
-                    routines::list_people(&data.members, cx.me.as_deref())
-                };
                 let mut t = today::build(v, cx, &people);
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }
+            ScreenKey::Routines { look } => {
+                Screen::Routines(Box::new(routines_page::page(v, cx, look, &people)))
+            }
+            ScreenKey::Routine { id } => routines_page::details(v, cx, id, &people)
+                .map_or(Screen::Missing, |d| Screen::Routine(Box::new(d))),
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
@@ -506,12 +528,32 @@ impl Screens {
         // Kept through a start (the view read again is the last one meanwhile), so a start
         // doesn't ask again. Only the chores Today could show: the user's, taking turns.
         let me = self.cx.as_ref().and_then(|cx| cx.me.as_ref());
-        if me.is_some() && self.shown.contains_key(&ScreenKey::Today) {
-            out.extend(self.view.habits.iter().filter_map(|h| {
+        // The Routines page: every chore taking turns, whoever takes part (its card says whose
+        // turn it is); a routine's details: its own, archived or not.
+        let page = self
+            .shown
+            .keys()
+            .any(|k| matches!(k, ScreenKey::Routines { .. }));
+        let details: BTreeSet<&str> = self
+            .shown
+            .keys()
+            .filter_map(|k| match k {
+                ScreenKey::Routine { id } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        let today = self.shown.contains_key(&ScreenKey::Today);
+        if me.is_some() && (page || today || !details.is_empty()) {
+            let all = self.view.habits.iter().chain(&self.view.archived_habits);
+            out.extend(all.filter_map(|h| {
                 let routine = h.get("routine")?;
+                let active = !ensydo_kernel::js::truthy(h.get("archivedAt"));
+                let asked = details.contains(text(h.get("id")).unwrap_or_default())
+                    || (active
+                        && (page || (today && ensydo_kernel::js::truthy(h.get("takesPart")))));
                 let wanted = text(routine.get("kind")) == Some("chore")
                     && text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns")
-                    && ensydo_kernel::js::truthy(h.get("takesPart"));
+                    && asked;
                 let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
                 wanted.then(|| list.to_owned())
             }));
@@ -957,6 +999,57 @@ mod tests {
             (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
         );
         assert!(!changed_ids(&requests[..1]).1);
+    }
+
+    /// A routine's details ask for its own list's people (archived or not), the Routines page
+    /// for every chore taking turns, Today only for the user's own.
+    #[test]
+    fn routines_screens_want_the_people_of_chores_taking_turns() {
+        use std::sync::Arc;
+
+        use ensydo_kernel::view::ViewData;
+        use serde_json::json;
+
+        use super::{ScreenKey, Screens, fallback_cx};
+
+        let chore = |id: &str, list: &str, more: serde_json::Value| {
+            let mut h = json!({
+                "id": id, "listId": list, "takesPart": false,
+                "routine": { "kind": "chore", "who": { "mode": "turns", "members": [] } },
+            });
+            h.as_object_mut()
+                .into_iter()
+                .for_each(|o| o.extend(more.as_object().cloned().unwrap_or_default()));
+            h.as_object().cloned().unwrap_or_default()
+        };
+        let mut s = Screens::default();
+        let mut cx = fallback_cx(0);
+        cx.me = Some("me".into());
+        s.cx = Some(cx);
+        s.view = Arc::new(ViewData {
+            habits: vec![chore("a", "l1", json!({}))],
+            archived_habits: vec![chore("b", "l2", json!({ "archivedAt": "2026-01-01" }))],
+            ..ViewData::default()
+        });
+        let wanted = |s: &mut Screens, key: ScreenKey| {
+            s.shown.clear();
+            s.shown.insert(key, super::Screen::Loading);
+            s.wanted_people().into_iter().collect::<Vec<_>>()
+        };
+        assert!(wanted(&mut s, ScreenKey::Today).is_empty());
+        assert_eq!(
+            wanted(
+                &mut s,
+                ScreenKey::Routines {
+                    look: super::routines_page::RoutinesLook::default()
+                }
+            ),
+            ["l1"]
+        );
+        assert_eq!(
+            wanted(&mut s, ScreenKey::Routine { id: "b".into() }),
+            ["l2"]
+        );
     }
 
     /// A members screen whose ask failed (offline) asks again once a sync reached the server,
