@@ -79,4 +79,45 @@ class ShowcaseTest {
     @Test fun toolbar_dark() = shot("07-toolbar", true) { ToolbarScreen(false) }
     @Test fun toolbarFab_light() = shot("07b-toolbar-fab", false) { ToolbarScreen(true) }
     @Test fun toolbarFab_dark() = shot("07b-toolbar-fab", true) { ToolbarScreen(true) }
+
+    private fun sshot(name: String, dark: Boolean, act: () -> Unit = {}, content: @Composable () -> Unit) {
+        rule.setContent {
+            StyledTheme(dark) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        act()
+        rule.mainClock.advanceTimeBy(1000)
+        captureScreenRoboImage("$out/$name-styled-${if (dark) "dark" else "light"}.png")
+    }
+    @Test fun s01List_light() = sshot("01-list", false) { SListScreen() }
+    @Test fun s01List_dark() = sshot("01-list", true) { SListScreen() }
+    @Test fun s01bListCollapsed_light() = sshot("01b-list-collapsed", false, { collapse() }) { SListScreen() }
+    @Test fun s01bListCollapsed_dark() = sshot("01b-list-collapsed", true, { collapse() }) { SListScreen() }
+    @Test fun s02SwipeRight_light() = sshot("02-swipe-right", false, { drag(320f) }) { SListScreen(swipeRow = { SSwipeRow(it) }) }
+    @Test fun s02SwipeRight_dark() = sshot("02-swipe-right", true, { drag(320f) }) { SListScreen(swipeRow = { SSwipeRow(it) }) }
+    @Test fun s02bSwipeLeft_light() = sshot("02b-swipe-left", false, { drag(-320f) }) { SListScreen(swipeRow = { SSwipeRow(it) }) }
+    @Test fun s02bSwipeLeft_dark() = sshot("02b-swipe-left", true, { drag(-320f) }) { SListScreen(swipeRow = { SSwipeRow(it) }) }
+    @Test fun s04Nav_light() = sshot("04-nav", false) { SNavScreen() }
+    @Test fun s04Nav_dark() = sshot("04-nav", true) { SNavScreen() }
+    @Test fun s05Date_light() = sshot("05-date", false) { SDateScreen() }
+    @Test fun s05Date_dark() = sshot("05-date", true) { SDateScreen() }
+    @Test fun s05bTime_light() = sshot("05b-time", false) { STimeScreen() }
+    @Test fun s05bTime_dark() = sshot("05b-time", true) { STimeScreen() }
+    @Test fun s05cMenu_light() = sshot("05c-menu", false) { SMenuScreen() }
+    @Test fun s05cMenu_dark() = sshot("05c-menu", true) { SMenuScreen() }
+    @Test fun s05dListoptions_light() = sshot("05d-listoptions", false) { SListOptionsScreen() }
+    @Test fun s05dListoptions_dark() = sshot("05d-listoptions", true) { SListOptionsScreen() }
+    @Test fun s06Search_light() = sshot("06-search", false) { SSearchScreen() }
+    @Test fun s06Search_dark() = sshot("06-search", true) { SSearchScreen() }
+    @Test fun s06bSnackbar_light() = sshot("06b-snackbar", false) { SSnackbarScreen() }
+    @Test fun s06bSnackbar_dark() = sshot("06b-snackbar", true) { SSnackbarScreen() }
+    @Test fun s06cQuickadd_light() = sshot("06c-quickadd", false) { SQuickAddScreen() }
+    @Test fun s06cQuickadd_dark() = sshot("06c-quickadd", true) { SQuickAddScreen() }
+    @Test fun s06dFab_light() = sshot("06d-fab", false) { SFabScreen() }
+    @Test fun s06dFab_dark() = sshot("06d-fab", true) { SFabScreen() }
+    @Test fun s07Toolbar_light() = sshot("07-toolbar", false) { SToolbarScreen(false) }
+    @Test fun s07Toolbar_dark() = sshot("07-toolbar", true) { SToolbarScreen(false) }
+    @Test fun s07bToolbarFab_light() = sshot("07b-toolbar-fab", false) { SToolbarScreen(true) }
+    @Test fun s07bToolbarFab_dark() = sshot("07b-toolbar-fab", true) { SToolbarScreen(true) }
 }
