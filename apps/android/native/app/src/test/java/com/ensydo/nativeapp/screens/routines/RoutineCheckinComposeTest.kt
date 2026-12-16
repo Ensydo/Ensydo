@@ -1,9 +1,16 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -97,5 +104,63 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         assertEquals(listOf("2026-11"), months)
         // Read out as the web's label.
         rule.onAllNodesWithTag("routine-month-day")[14].assertContentDescriptionEquals("Read, Yesterday: done")
+    }
+
+    // @feature:habits.archive-delete
+    @Test
+    fun the_menu_archives_restores_and_deletes_and_a_watched_routine_has_none() {
+        val picked = mutableListOf<RoutineSet>()
+        var opened = 0
+        var archived by mutableStateOf(false)
+        var watching by mutableStateOf(false)
+        rule.setContent {
+            EnsydoTheme {
+                Column {
+                    // The menu first: the details are taller than the window.
+                    RoutineMenu("Read", archived) { picked += it }
+                    val d = sampleDetails.copy(routine = sampleDetails.routine.copy(watching = watching))
+                    RoutineDetails(ScreenState.Ready(d), onMenu = { opened++ })
+                }
+            }
+        }
+        rule.onNodeWithTag("routine-menu-open").performClick()
+        rule.onNodeWithTag("routine-menu-archive").performClick()
+        rule.onNodeWithTag("routine-menu-delete").performClick()
+        archived = true
+        rule.onNodeWithTag("routine-menu-archive").performClick()
+        assertEquals(1, opened)
+        assertEquals(listOf(RoutineSet.Archived(true), RoutineSet.Deleted(true), RoutineSet.Archived(false)), picked)
+        watching = true
+        rule.onNodeWithTag("routine-menu-open").assertDoesNotExist()
+    }
+
+    // @feature:habits.archive-delete
+    @Test
+    fun an_archived_routine_opens_its_details_and_is_taken_out_of_the_archive() {
+        val opened = mutableListOf<String>()
+        val restored = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme { Archived(sampleRoutines.archived, com.ensydo.nativeapp.ui.LocalColors.current, { opened += it }, { restored += it }) }
+        }
+        rule.onNodeWithTag("routine-archived").assertDoesNotExist()
+        rule.onNodeWithTag("routines-archived").performClick()
+        rule.onNodeWithTag("routine-archived").performClick()
+        rule.onNodeWithTag("routine-restore").performClick()
+        assertEquals(listOf("o"), opened)
+        assertEquals(listOf("o"), restored)
+    }
+
+    // @feature:habits.archive-delete
+    @Test
+    fun a_set_toasts_with_its_undo_and_a_refused_write_says_so_without_one() {
+        val undone = mutableListOf<CheckinEnd>()
+        var toast by mutableStateOf<CheckinEnd?>(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false)))
+        rule.setContent { EnsydoTheme { Box { CheckinToast(toast, 0.dp, { undone += it }, {}, {}) } } }
+        rule.onNodeWithText("\"Read\" deleted").assertExists()
+        rule.onNodeWithTag("routine-toast-undo").performClick()
+        assertEquals(listOf<CheckinEnd>(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false))), undone)
+        toast = CheckinEnd.Failed
+        rule.onNodeWithText("Your last change wasn't saved. Reload the app, then try again.").assertExists()
+        rule.onNodeWithTag("routine-toast-undo").assertDoesNotExist()
     }
 }

@@ -46,8 +46,9 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   opens its details in a sheet (the core's `routine` screen, watched while it shows): kind and how
   often, the streak, days without or due day, today's ring, the year's days, the three numbers and
   the month calendar (the core's `routineMonth` screen: ‹ and › show another month; a tap on a past
-  day cycles it or opens its Add sheet, as the core says). Not yet: the ⋯ menu, the editor and the
-  other writes beyond check-ins, the View options and the shown-routines filter.
+  day cycles it or opens its Add sheet, as the core says). Its ⋯ menu archives, restores and
+  deletes it (the core's `routine` `set` event), with an Undo toast. Not yet: the menu's Edit,
+  description and Move, the editor, the View options and the shown-routines filter.
 - **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
   a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
   button that shows its code with the diagram under it, Done to go back. One hidden WebView with

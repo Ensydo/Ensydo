@@ -84,12 +84,13 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf<DayAsk?>(null) }
-    var toast by remember { mutableStateOf<CheckinEnd.Toast?>(null) }
+    var toast by remember { mutableStateOf<CheckinEnd?>(null) }
+    var menu by remember(open) { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
-                is CheckinEnd.Toast -> toast = end
+                is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = end
             }
         }
     }
@@ -98,21 +99,36 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
         CheckinToast(
             toast,
             bottom,
-            onUndo = { t -> vm.checkin(t.id, t.date, Taps.undo(t.undo)); toast = null },
+            onUndo = { t ->
+                when (t) {
+                    is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
+                    is CheckinEnd.Set -> vm.set(t.id, t.undo)
+                    is CheckinEnd.Ask, CheckinEnd.Failed -> {}
+                }
+                toast = null
+            },
             onChange = { t -> ask = DayAsk(t.id, t.date, DaySheet.Change); toast = null },
             onGone = { toast = null },
         )
     }
     Box(Modifier.fillMaxSize()) {
-        RoutinesContent(state, ui, rememberLazyListState(), onOpen = { open = it }, onDay = { id, date -> vm.checkin(id, date, Taps.tableDay()) })
+        RoutinesContent(
+            state,
+            ui,
+            rememberLazyListState(),
+            onOpen = { open = it },
+            onDay = { id, date -> vm.checkin(id, date, Taps.tableDay()) },
+            onRestore = { vm.set(it, RoutineSet.Archived(false)) },
+        )
         if (open == null) toastHere(88.dp)
     }
     EnsydoSheet(visible = open != null, onDismiss = { open = null }) {
         val id = open ?: return@EnsydoSheet
+        val routine = rememberRoutine(id, details)
         Box {
             var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
             RoutineDetails(
-                rememberRoutine(id, details),
+                routine,
                 onTap = { date, tap -> vm.checkin(id, date, tap) },
                 onAdd = { date -> ask = DayAsk(id, date, DaySheet.Add) },
                 month = rememberMonth(id, month, vm),
@@ -123,8 +139,20 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
                         MonthTap.Cycle -> vm.checkin(id, date, Taps.day())
                     }
                 },
+                onMenu = { menu = true },
             )
             toastHere(16.dp)
+        }
+        // @feature:habits.archive-delete
+        val m = (routine as? ScreenState.Ready)?.model
+        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) {
+            if (m == null) return@EnsydoSheet
+            RoutineMenu(m.routine.name, m.archived) { set ->
+                menu = false
+                // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
+                if (set != RoutineSet.Archived(false)) open = null
+                vm.set(id, set)
+            }
         }
     }
     EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
@@ -133,17 +161,22 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
     }
 }
 
-/** "Done by you" (Undo, Change) or "Slip logged" (Undo), [bottom] above the box's bottom (the bar's or the sheet's), for the web's undo time. */
-// @feature:habits.check-in @feature:habits.slips
+/**
+ * "Done by you" (Undo, Change), "Slip logged" (Undo), the ⋯ menu's ""Read" archived" and
+ * ""Read" deleted" (Undo), or a write the core refused ("Your last change wasn't saved.", the web's
+ * `feedback.warn`), [bottom] above the box's bottom (the bar's or the sheet's), for the web's undo time.
+ */
+// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete
 @Composable
-private fun BoxScope.CheckinToast(
-    toast: CheckinEnd.Toast?,
+internal fun BoxScope.CheckinToast(
+    toast: CheckinEnd?,
     bottom: Dp,
-    onUndo: (CheckinEnd.Toast) -> Unit,
+    onUndo: (CheckinEnd) -> Unit,
     onChange: (CheckinEnd.Toast) -> Unit,
     onGone: () -> Unit,
 ) {
     val t = toast ?: return
+    if (t is CheckinEnd.Ask) return
     LaunchedEffect(t) {
         delay(UNDO_MS)
         onGone()
@@ -156,13 +189,27 @@ private fun BoxScope.CheckinToast(
             .testTag("routine-toast"),
         action = {
             Row {
-                if (!t.slip) TextButton({ onChange(t) }) { Text(stringResource(R.string.routine_card_change)) }
-                TextButton({ onUndo(t) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+                if (t is CheckinEnd.Toast && !t.slip) TextButton({ onChange(t) }) { Text(stringResource(R.string.routine_card_change)) }
+                if (t !is CheckinEnd.Failed) {
+                    TextButton({ onUndo(t) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+                }
             }
         },
     ) {
-        Text(stringResource(if (t.slip) R.string.routine_card_slip_logged else R.string.routine_card_done_by_you))
+        Text(toastText(t))
     }
+}
+
+/** What a toast says. */
+@Composable
+private fun toastText(t: CheckinEnd): String = when (t) {
+    is CheckinEnd.Toast -> stringResource(if (t.slip) R.string.routine_card_slip_logged else R.string.routine_card_done_by_you)
+    is CheckinEnd.Set -> {
+        val name = t.name.ifEmpty { stringResource(R.string.untitled) }
+        stringResource(if (t.set is RoutineSet.Deleted) R.string.toast_habit_deleted else R.string.toast_habit_archived, name)
+    }
+    CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
+    is CheckinEnd.Ask -> ""
 }
 
 /** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
@@ -208,6 +255,7 @@ fun RoutinesContent(
     ui: Chrome,
     listState: LazyListState,
     onDay: (id: String, date: String) -> Unit = { _, _ -> },
+    onRestore: (id: String) -> Unit = {},
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -223,7 +271,7 @@ fun RoutinesContent(
         }
         when (state) {
             ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> routines(state.model, c, onOpen, onDay)
+            is ScreenState.Ready -> routines(state.model, c, onOpen, onDay, onRestore)
         }
     }
 }
@@ -235,7 +283,13 @@ private val COLUMN = 32.dp
 /** The days that fit beside the names in [width]: 5 to 14. */
 internal fun daysThatFit(width: Dp): Int = ((width - NAME_ROOM) / COLUMN).toInt().coerceIn(5, 14)
 
-private fun LazyListScope.routines(model: RoutinesModel, c: EnsydoColors, onOpen: (String) -> Unit, onDay: (String, String) -> Unit) {
+private fun LazyListScope.routines(
+    model: RoutinesModel,
+    c: EnsydoColors,
+    onOpen: (String) -> Unit,
+    onDay: (String, String) -> Unit,
+    onRestore: (String) -> Unit,
+) {
     if (!model.any) {
         item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
         return
@@ -253,7 +307,7 @@ private fun LazyListScope.routines(model: RoutinesModel, c: EnsydoColors, onOpen
         }
     }
     if (model.archived.isNotEmpty()) {
-        item(key = "archived", contentType = "group") { Archived(model.archived, c) }
+        item(key = "archived", contentType = "group") { Archived(model.archived, c, onOpen, onRestore) }
     }
 }
 
@@ -361,9 +415,13 @@ internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifi
     }
 }
 
-/** The archived routines, folded at the bottom: a tap unfolds them. */
+/**
+ * The archived routines, folded at the bottom: a tap unfolds them. A row opens the routine's
+ * details; "Take out of the archive" restores it (`HabitsPage.svelte`'s archived rows).
+ */
+// @feature:habits.archive-delete
 @Composable
-private fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors) {
+internal fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors, onOpen: (String) -> Unit, onRestore: (String) -> Unit) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Row(
@@ -379,12 +437,24 @@ private fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors) {
         if (unfolded) {
             for (a in rows) {
                 Row(
-                    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    RoutineIcon(a.icon, c.routineInk(a.color).icon, 18.dp)
-                    Txt(a.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.mutedForeground)
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .tap { onOpen(a.id) }
+                            .padding(horizontal = 8.dp)
+                            .testTag("routine-archived"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RoutineIcon(a.icon, c.routineInk(a.color).icon, 18.dp)
+                        Txt(a.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.mutedForeground, Modifier.weight(1f, fill = false))
+                    }
+                    TextButton({ onRestore(a.id) }, Modifier.testTag("routine-restore")) { Text(stringResource(R.string.habit_unarchive)) }
                 }
             }
         }

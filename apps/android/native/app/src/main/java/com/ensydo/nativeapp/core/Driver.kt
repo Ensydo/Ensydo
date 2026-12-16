@@ -40,7 +40,7 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
-    /** A routine check-in ended (`{"call":"checkin",…}`, its outcome: a toast or an ask), as the core's JSON. */
+    /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), or the ⋯ menu's (`{"call":"routineSet",…}`, its toast), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
     /** A lists call ended without an error; [made] is the list a Create made. */
@@ -279,11 +279,14 @@ class Driver(
         "done" -> {
             val call = op.optJSONObject("call")?.optString("call").orEmpty()
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
+            val routine = call == "checkin" || call == "routineSet"
             when {
+                // A routine's write that failed: its screen says so (the web's `change_not_saved`).
+                error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
                 error != null -> SyncNote.Failed(call, error)
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
-                call == "checkin" -> SyncNote.Checkin(op.getJSONObject("call").toString())
+                routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
                 call == "lists" -> SyncNote.ListsDone(op.getJSONObject("call").optString("made").ifEmpty { null })
                 call.isNotEmpty() -> SyncNote.Ended(call)
                 else -> SyncNote.Other

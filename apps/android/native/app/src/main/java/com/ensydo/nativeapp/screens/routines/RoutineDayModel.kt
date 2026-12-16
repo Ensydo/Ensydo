@@ -27,10 +27,21 @@ sealed interface CheckinEnd {
     /** "Done by you" (with Change) or "Slip logged": [undo] is the day as it was, the core's JSON. */
     data class Toast(val id: String, val date: String, val slip: Boolean, val undo: String) : CheckinEnd
 
+    /** A routine's write failed: "Your last change wasn't saved." */
+    data object Failed : CheckinEnd
+
+    /** ""Read" archived" or ""Read" deleted" ([set]), its Undo sending [undo]. */
+    data class Set(val id: String, val name: String, val set: RoutineSet, val undo: RoutineSet) : CheckinEnd
+
     companion object {
-        /** The core's `{"call":"checkin","id","date","outcome":…}`; null when there's nothing to show. */
+        /**
+         * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`
+         * (with `"error"` when it failed: the shell adds the call's error); null when there's nothing to show.
+         */
         fun parse(call: String): CheckinEnd? = try {
             val c = JSONObject(call)
+            if (c.has("error")) return Failed
+            if (c.optString("call") == "routineSet") return set(c)
             val id = c.getString("id")
             val date = c.getString("date")
             val o = c.optJSONObject("outcome")
@@ -48,6 +59,15 @@ sealed interface CheckinEnd {
                 }
                 else -> null
             }
+        } catch (e: JSONException) {
+            null
+        }
+
+        /** A ⋯ menu's write: its toast when it has an Undo. */
+        private fun set(c: JSONObject): CheckinEnd? = try {
+            val set = RoutineSet.parse(c.getJSONObject("set"))
+            val undo = c.optJSONObject("undo")?.let(RoutineSet::parse)
+            if (set == null || undo == null) null else Set(c.getString("id"), c.optString("name"), set, undo)
         } catch (e: JSONException) {
             null
         }

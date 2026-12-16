@@ -19,6 +19,9 @@ class RoutinesViewModel(screens: ScreenSource) : ScreenViewModel<RoutinesModel>(
     /** A tap on routine [id]'s [date]: the core works out what it writes. */
     fun checkin(id: String, date: String, tap: Tap) = screens.checkin(id, date, tap)
 
+    /** The ⋯ menu's Archive, Restore and Delete, and their toasts' Undo. */
+    fun set(id: String, set: RoutineSet) = screens.setRoutine(id, set)
+
     /** The day a sheet shows, while it's open. */
     fun day(id: String, date: String) = RoutineDayViewModel(screens, id, date)
 

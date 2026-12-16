@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,9 +48,11 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Ban
 import com.ensydo.nativeapp.ui.lucide.BrushCleaning
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
  * A routine's details in its sheet (`HabitDetail.svelte` at phone width): its icon, name, kind and
@@ -66,6 +69,7 @@ fun RoutineDetails(
     month: ScreenState<RoutineMonthModel> = ScreenState.Loading,
     onMonth: (String) -> Unit = {},
     onMonthDay: (date: String, tap: MonthTap) -> Unit = { _, _ -> },
+    onMenu: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -86,7 +90,7 @@ fun RoutineDetails(
         val ink = c.routineInk(r.color)
         // Today: the last of the card's days, the core's.
         val today = r.recent.lastOrNull()?.date
-        Head(model, ink, c)
+        Head(model, ink, c, onMenu.takeUnless { r.watching })
         Lead(model, ink, c, today, onTap, onAdd)
         if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
         Year(model.year, today, r.kind, ink, c)
@@ -95,9 +99,9 @@ fun RoutineDetails(
     }
 }
 
-/** The icon in its tile, the name, and "Do · Every day". */
+/** The icon in its tile, the name, "Do · Every day" (and "· Archived"), and the ⋯ menu ([onMenu]; none for a routine the user only watches). */
 @Composable
-private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
+private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, onMenu: (() -> Unit)?) {
     val r = model.routine
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -112,6 +116,14 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
                 Spacer(Modifier.width(3.dp))
                 Txt(kindLabel(r.kind), RoutineType.xsMedium, kc)
                 Txt(" · " + oftenLabel(r.often), Type.xs, c.mutedForeground, Modifier.testTag("routine-often"))
+                if (model.archived) Txt(" · " + stringResource(R.string.habit_archived), Type.xs, c.mutedForeground)
+            }
+        }
+        if (onMenu != null) {
+            val label = stringResource(R.string.habit_menu)
+            // `icon-sm`, ghost, muted: finger-sized.
+            IconButton(onMenu, Modifier.size(ControlsTouch.controlSm).semantics { contentDescription = label }.testTag("routine-menu-open")) {
+                Ico(LucidePaths.Ellipsis, c.mutedForeground, ControlsTouch.controlIcon)
             }
         }
     }
