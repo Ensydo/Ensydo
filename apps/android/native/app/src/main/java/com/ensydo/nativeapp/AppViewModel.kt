@@ -489,6 +489,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
+    fun setTitle(id: String, title: String, listId: String? = null) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
+        state = state.copy(tasks = state.tasks.map { if (it.id == id) it.copy(title = clean) else it })
+        write(space, id) { JSONObject().put("title", clean) }
+    }
+
     /** Ticks or unticks a task; [listId] is its list's, else the open list's. */
     fun setDone(id: String, done: Boolean, listId: String? = null) {
         val space = listId ?: state.tasksSpace ?: state.spaceId ?: return

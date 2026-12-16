@@ -312,10 +312,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         ui.card?.let { req ->
             key(req.nonce) {
+                // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
+                val cardList = req.task?.let { it.listId ?: state.tasksSpace ?: state.spaceId }
+                    ?: if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else state.inboxId
                 TaskCardOverlay(
                     req = req,
+                    listName = state.browse?.name(cardList) ?: "Inbox",
+                    inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
                     onSave = { title -> vm.addTask(title) },
+                    onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     onDone = { flashId ->
                         ui.card = null
                         ui.cardTaskId = null

@@ -259,8 +259,12 @@ class CardGeo(private val scope: CoroutineScope) {
 @Composable
 fun TaskCardOverlay(
     req: CardRequest,
+    /** The list it's in (or goes to), as Browse names it, and whether that's the Inbox. */
+    listName: String,
+    inInbox: Boolean,
     rowRect: (String) -> Rect?,
     onSave: (title: String) -> Unit,
+    onRename: (task: Task, title: String) -> Unit,
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
@@ -285,9 +289,11 @@ fun TaskCardOverlay(
     val edge = (if (isNew) 12f else 6f) * px
     val barBottom = Bar.bottom()
 
-    // An existing task's card is read only for now: only a new task saves.
+    // A new task is added; an existing one keeps a changed title (an emptied one keeps its old).
     fun commit() {
-        if (isNew && title.isNotBlank()) onSave(title.trim())
+        val t = title.trim()
+        if (t.isEmpty()) return
+        if (task == null) onSave(t) else if (t != task.title) onRename(task, t)
     }
 
     fun close(then: (() -> Unit)? = null) {
@@ -415,6 +421,8 @@ fun TaskCardOverlay(
                 CardContent(
                     geo = geo,
                     isNew = isNew,
+                    listName = listName,
+                    inInbox = inInbox,
                     title = title,
                     onTitle = { title = it },
                     done = task?.done == true,
@@ -513,6 +521,8 @@ fun TaskCardOverlay(
 private fun CardContent(
     geo: CardGeo,
     isNew: Boolean,
+    listName: String,
+    inInbox: Boolean,
     title: String,
     onTitle: (String) -> Unit,
     done: Boolean,
@@ -586,25 +596,22 @@ private fun CardContent(
                             transformOrigin = TransformOrigin(0f, 0f)
                         }
                     }
-                if (isNew) {
-                    BasicTextField(
-                        value = title,
-                        onValueChange = { onTitle(it.replace("\n", " ")) },
-                        textStyle = Type.cardTitle.copy(color = c.foreground),
-                        cursorBrush = SolidColor(c.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { onSave() }),
-                        modifier = titleMod.focusRequester(focus).testTag("new-task-input"),
-                        decorationBox = { inner ->
-                            Box {
-                                if (title.isEmpty()) Txt("New task", Type.cardTitle, c.mutedForeground)
-                                inner()
-                            }
-                        },
-                    )
-                } else {
-                    Txt(title, Type.cardTitle, if (done) c.mutedForeground else c.foreground, titleMod.testTag("card-title"), maxLines = 12)
-                }
+                // A new task's title, or an existing one's to edit (kept when the card closes).
+                BasicTextField(
+                    value = title,
+                    onValueChange = { onTitle(it.replace("\n", " ")) },
+                    textStyle = Type.cardTitle.copy(color = if (done) c.mutedForeground else c.foreground),
+                    cursorBrush = SolidColor(c.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onSave() }),
+                    modifier = titleMod.focusRequester(focus).testTag(if (isNew) "new-task-input" else "card-title"),
+                    decorationBox = { inner ->
+                        Box {
+                            if (title.isEmpty()) Txt("New task", Type.cardTitle, c.mutedForeground)
+                            inner()
+                        }
+                    },
+                )
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -618,11 +625,10 @@ private fun CardContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
-                ListMark(inbox = true, color = null, size = 18.dp)
+                ListMark(inbox = inInbox, color = null, size = 18.dp)
             }
             Spacer(Modifier.width(10.dp))
-            // The only list in the native app so far.
-            Txt("Inbox", Type.row, c.foreground, Modifier.weight(1f, fill = false))
+            Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
             Spacer(Modifier.weight(1f))
             PressBox(
                 onClick = onSave,
