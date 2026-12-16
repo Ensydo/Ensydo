@@ -157,7 +157,7 @@ data class ListModel(
 
         private fun partRows(a: JSONArray): List<PartRow> = (0 until a.length()).map { partRow(a.getJSONObject(it)) }
 
-        private fun taskOf(t: JSONObject) = TaskRow(t.getString("id"), t.getString("title"), t.getBoolean("done"), t.getString("listId"))
+        private fun taskOf(t: JSONObject) = TaskRow.parse(t)
 
         private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
     }

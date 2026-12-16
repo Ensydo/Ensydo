@@ -1,0 +1,377 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow as Task
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * A task row (TaskRow.svelte at phone width): 8 dp sides and 7 dp top/bottom inside the scroller's
+ * 8 dp, a 19 dp box in a 30 dp line, 11 dp gap, the 16/22 title cut after [lines] lines and its
+ * details ([RowDetails]) after its last word or on a line of their own. Ticking it plays the wash,
+ * the box's pop and the tick and a confirm() buzz at 230 ms; the row stays, ticked (the core's
+ * view says where it goes). The details are the core's row's ([rowDetails]). [showList] adds the task's list (pages that mix lists). A subtask's row is in
+ * 24 dp per [depth] (SubtaskRows.svelte `ml-6`).
+ */
+@Composable
+fun TaskRow(
+    task: Task,
+    ui: Chrome,
+    onOpen: () -> Unit,
+    onCheck: (Task, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    showList: Boolean = false,
+    depth: Int = 0,
+    lines: Int = 2,
+) {
+    val c = LocalColors.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val wash = remember { Animatable(0f) }
+    val pop = remember { Animatable(1f) }
+    val tick = remember { Animatable(if (task.done) 1f else 0f) }
+    val flash = remember { Animatable(0f) }
+    var checking by remember { mutableStateOf(false) }
+    val hidden = ui.cardTaskId == task.id
+
+    suspend fun checkOff() {
+        if (checking) return
+        checking = true
+        tick.snapTo(0f)
+        coroutineScope {
+            launch { wash.animateTo(1f, tween(EnsydoTokens.duration.wash, easing = Ease.Wash)) }
+            launch {
+                pop.animateTo(1.3f, tween(EnsydoTokens.duration.popUp, easing = Ease.Pop))
+                pop.animateTo(1f, tween(EnsydoTokens.duration.settle, easing = Ease.Pop))
+            }
+            launch {
+                delay(EnsydoTokens.duration.tickDelay.toLong())
+                tick.animateTo(1f, tween(EnsydoTokens.duration.tick, easing = Ease.Out))
+            }
+            launch {
+                delay(EnsydoTokens.duration.haptic.toLong())
+                haptics.confirm()
+            }
+        }
+        onCheck(task, true)
+        wash.snapTo(0f)
+    }
+
+    // The task changed underneath (unticked, or ticked elsewhere): the box follows.
+    LaunchedEffect(task.done) {
+        if (!task.done) {
+            checking = false
+            wash.snapTo(0f)
+            tick.snapTo(0f)
+        } else if (!checking) {
+            tick.snapTo(1f)
+        }
+    }
+    LaunchedEffect(ui.checkOff) {
+        if (ui.checkOff == task.id) {
+            ui.checkOff = null
+            // In the row's own scope: clearing the key restarts this effect, which would cancel the animation.
+            scope.launch { checkOff() }
+        }
+    }
+    LaunchedEffect(ui.flash) {
+        val f = ui.flash
+        if (f != null && f.first == task.id) {
+            flash.snapTo(1f)
+            flash.animateTo(0f, tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
+        }
+    }
+
+    // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
+    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id) } }
+    val shift = LocalRowShift.current
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp + 24.dp * depth, end = 8.dp)
+            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
+            .graphicsLayer { alpha = if (hidden) 0f else 1f }
+            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .drawBehind {
+                if (wash.value > 0f) {
+                    drawCircle(
+                        color = Ok.mix(c.state, c.background, 0.16f),
+                        radius = wash.value * 1.5f * hypot(size.width, size.height) / 1.4142f,
+                        center = Offset(16.dp.toPx(), size.height / 2f),
+                    )
+                }
+                if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
+            }
+            .tap(onClick = onOpen)
+            .testTag("task-${task.id}")
+            .padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier
+                    .width(30.dp)
+                    .height(30.dp)
+                    .tap {
+                        if (task.done) {
+                            onCheck(task, false)
+                        } else {
+                            scope.launch { checkOff() }
+                        }
+                    }
+                    .testTag("check-${task.id}"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                TaskBox(
+                    filled = task.done || checking,
+                    // The priority colours the ring of an open task only.
+                    priority = if (task.done) 0 else task.priority,
+                    tick = tick.value,
+                    modifier = Modifier.offset(y = (-0.5).dp).graphicsLayer {
+                        scaleX = pop.value
+                        scaleY = pop.value
+                    },
+                )
+            }
+            RowBody(task, showList, lines, Modifier.weight(1f))
+        }
+    }
+}
+
+/** The title and the details, placed as `lib/details-place.ts` places them. */
+@Composable
+private fun RowBody(task: Task, showList: Boolean, lines: Int, modifier: Modifier) {
+    val c = LocalColors.current
+    val words = currentRowWords()
+    val items = remember(task, showList, words, c) { rowDetails(task, showList, words, c) }
+    val untitled = task.title.isBlank()
+    val title = if (untitled) stringResource(R.string.untitled) else task.title
+    val style = Type.rowTitle.copy(
+        color = if (task.done || untitled) c.mutedForeground else c.foreground,
+        fontStyle = if (untitled) FontStyle.Italic else null,
+        textDecoration = if (task.cancelled) TextDecoration.LineThrough else null,
+    )
+    // The title's lines, read in the measure pass (BasicText reports them as it's measured).
+    val text = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Layout(
+        modifier = modifier,
+        content = {
+            BasicText(
+                title,
+                style = style,
+                maxLines = if (lines <= 0) Int.MAX_VALUE else lines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { text[0] = it },
+            )
+            if (items.isNotEmpty()) RowDetails(items)
+        },
+    ) { measurables, constraints ->
+        val pad = 4.dp.roundToPx()
+        val w = constraints.maxWidth
+        val t = measurables[0].measure(Constraints(maxWidth = w))
+        val d = measurables.getOrNull(1)?.measure(Constraints(maxWidth = w))
+        val layout = text[0]
+        if (d == null || layout == null) {
+            return@Layout layout(w, t.height + 2 * pad) { t.place(0, pad) }
+        }
+        // Beside the title's last word, 8 dp after it, when there's room for it and 40 dp to
+        // spare and it has at most 3 parts; else on a line of its own, flush left.
+        val last = layout.lineCount - 1
+        val right = layout.getLineRight(last).roundToInt()
+        val beside = items.size <= 3 && right + 8.dp.roundToPx() + d.width + 40.dp.roundToPx() <= w
+        if (beside) {
+            val lineTop = layout.getLineTop(last).roundToInt()
+            val lineH = (layout.getLineBottom(last) - layout.getLineTop(last)).roundToInt()
+            layout(w, t.height + 2 * pad) {
+                t.place(0, pad)
+                d.place(right + 8.dp.roundToPx(), pad + lineTop + (lineH - d.height) / 2)
+            }
+        } else {
+            layout(w, t.height + d.height + 3 * pad) {
+                t.place(0, pad)
+                d.place(0, pad + t.height)
+            }
+        }
+    }
+}
+
+/** One part of a row's details. */
+private sealed interface Detail {
+    /** A date: its icons, its words, its colour and weight. */
+    data class When(val icons: List<List<String>>, val trailing: List<String>?, val text: String, val color: Color, val strong: Boolean) : Detail
+    data class Progress(val done: Int, val total: Int) : Detail
+    data class ListName(val name: String) : Detail
+    data class Tags(val first: String, val more: Int, val color: String?) : Detail
+    /** The marks at the end: icons only. */
+    data class Marks(val comments: Boolean, val unread: Boolean, val attachments: Boolean, val notes: Boolean) : Detail
+}
+
+/**
+ * What a row's details show, in the web's order (TaskRow.svelte `meta`), from the core's row:
+ * which date, its tone and icons are the core's `when`; Kotlin only words and colours them.
+ */
+private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors): List<Detail> {
+    val out = ArrayList<Detail>(5)
+    task.`when`?.let { w ->
+        val color = when (w.tone) {
+            "late" -> c.destructive
+            "today" -> c.info
+            else -> c.rowDetails
+        }
+        val text = when (w.said) {
+            "time" -> w.date.time?.let(words::time).orEmpty()
+            "nothing" -> ""
+            else -> if (w.deadline) words.deadline(w.date, w.left) else words.due(w.date)
+        }
+        val icons = buildList {
+            if (w.repeat) add(LucidePaths.RefreshCw) else if (w.calendar) add(LucidePaths.CalendarDays)
+            if (w.bell) add(LucidePaths.Bell)
+        }
+        out += Detail.When(icons, if (w.deadline) LucidePaths.Hourglass else null, text, color, w.tone != "plain")
+    }
+    task.progress?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
+    if (showList && !task.listName.isNullOrEmpty()) out += Detail.ListName(task.listName)
+    task.tags.firstOrNull()?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
+    val marks = Detail.Marks(task.comments > 0, task.unread > 0, task.attachments > 0, task.hasNotes)
+    if (marks.comments || marks.unread || marks.attachments || marks.notes) out += marks
+    return out
+}
+
+/** The details as one line: 10 dp apart, 12.5 sp, 12 dp icons at 70 %, tabular figures. */
+@Composable
+private fun RowDetails(items: List<Detail>) {
+    val c = LocalColors.current
+    val quiet = c.rowDetails
+    val meta = Type.rowMeta.copy(fontFeatureSettings = "tnum", lineHeight = Type.rowTitle.lineHeight)
+    Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        items.forEachIndexed { i, item ->
+            if (i > 0) Spacer(Modifier.width(10.dp))
+            when (item) {
+                is Detail.When -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    for (icon in item.icons) {
+                        Ico(icon, item.color.copy(alpha = item.color.alpha * 0.7f), 12.dp)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    item.trailing?.let {
+                        Ico(it, item.color, 12.dp)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (item.text.isNotEmpty()) {
+                        Txt(item.text, meta.copy(fontWeight = if (item.strong) FontWeight.Medium else meta.fontWeight), item.color)
+                    }
+                }
+                is Detail.Progress -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing(item.done, item.total, quiet, 12.dp)
+                    Spacer(Modifier.width(2.dp))
+                    Txt("${item.done}/${item.total}", meta, quiet)
+                }
+                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = 128.dp))
+                is Detail.Tags -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(6.dp)) { drawCircle(item.color?.let(c::tint) ?: quiet) }
+                    Spacer(Modifier.width(4.dp))
+                    Txt(item.first, meta, quiet, Modifier.widthIn(max = 128.dp))
+                    if (item.more > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Txt("+${item.more}", meta, quiet)
+                    }
+                }
+                is Detail.Marks -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    var first = true
+                    val gap = @Composable { if (!first) Spacer(Modifier.width(10.dp)); first = false }
+                    if (item.unread) {
+                        gap()
+                        Box(Modifier.size(12.dp)) {
+                            Ico(LucidePaths.MessageSquareDot, quiet.copy(alpha = 0.85f), 12.dp)
+                            // The dot filled in the state colour (its circle: centre 19,6, r 3 of 24).
+                            Canvas(Modifier.size(12.dp)) {
+                                val k = size.width / 24f
+                                drawCircle(c.state, radius = 4f * k, center = Offset(19f * k, 6f * k))
+                            }
+                        }
+                    } else if (item.comments) {
+                        gap()
+                        Ico(LucidePaths.MessageSquare, quiet.copy(alpha = 0.7f), 12.dp)
+                    }
+                    if (item.attachments) {
+                        gap()
+                        Ico(LucidePaths.File, quiet.copy(alpha = 0.7f), 12.dp)
+                    }
+                    if (item.notes) {
+                        gap()
+                        Ico(LucidePaths.TextAlignStart, quiet.copy(alpha = 0.7f), 12.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** How far a checklist or the subtasks are (ProgressRing.svelte): a ring filling clockwise from the top. */
+@Composable
+private fun ProgressRing(done: Int, total: Int, color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val k = this.size.width / 18f
+        val r = 7f * k
+        val w = 2.4f * k
+        drawCircle(color.copy(alpha = color.alpha * 0.25f), radius = r, style = Stroke(w))
+        if (done > 0 && total > 0) {
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * done.coerceAtMost(total) / total,
+                useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = androidx.compose.ui.geometry.Size(2 * r, 2 * r),
+                style = Stroke(w, cap = StrokeCap.Round),
+            )
+        }
+    }
+}

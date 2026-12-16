@@ -26,7 +26,7 @@ class TodayModelTest {
         assertEquals("2026-12-16", model.date)
         assertEquals(listOf("overdue", "list:i", "evening", "done"), model.groups.map { it.key })
         assertEquals("Inbox", model.groups[1].name)
-        assertEquals(listOf(TaskRow("a", "Task a", false, "i"), TaskRow("b", "Task b", false, "i")), model.groups[1].rows)
+        assertEquals(listOf(TaskRow("a", "Task a", false, "i", "L"), TaskRow("b", "Task b", false, "i", "L")), model.groups[1].rows)
         assertTrue(model.groups.last().rows.single().done)
         assertEquals(1L, model.nextDayAt)
     }

@@ -37,6 +37,56 @@ pub struct Place {
     pub name: String,
     /// Its number (`lateNow`: missed deadlines only).
     pub count: Count,
+    /// Its icon (`lists.ts` `listIcon`).
+    pub icon: ListIcon,
+    /// Its colour as stored (`blue`, `hue:200`, `hue:200:soft`), `None` for none.
+    pub color: Option<String>,
+}
+
+/// A list's icon (`lists.ts` `listIcon`): a Lucide icon by name, or an emoji.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ListIcon {
+    /// A Lucide icon (`house`); the shell draws `list` for one it doesn't carry.
+    Lucide {
+        /// Its name.
+        name: String,
+    },
+    /// An emoji.
+    Emoji {
+        /// The emoji.
+        emoji: String,
+    },
+}
+
+impl ListIcon {
+    /// The icon of a list whose stored icon is `stored` (`lucide:house`, `emoji:🏡`, or a bare
+    /// Lucide name from before 0.639.0): the tray for the Inbox, else `list` for none or junk.
+    #[must_use]
+    pub fn of(stored: Option<&str>, inbox: bool) -> Self {
+        let lucide = |name: &str| Self::Lucide {
+            name: name.to_owned(),
+        };
+        let is_name = |v: &str| {
+            !v.is_empty()
+                && v.bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+        };
+        if inbox {
+            return lucide("inbox");
+        }
+        let Some(icon) = stored else {
+            return lucide("list");
+        };
+        match icon.split_once(':') {
+            Some(("emoji", e)) if !e.is_empty() => Self::Emoji {
+                emoji: e.to_owned(),
+            },
+            Some(("lucide", n)) if is_name(n) => lucide(n),
+            _ if is_name(icon) => lucide(icon),
+            _ => lucide("list"),
+        }
+    }
 }
 
 /// A smart view the Places card shows.
@@ -199,10 +249,22 @@ pub fn build(view: &ViewData, cx: &Cx) -> Browse {
             .filter_map(|t| view.tasks.get(t))
             .collect()
     };
-    let place = |id: &str, name: String| Place {
-        id: id.to_owned(),
-        name,
-        count: late_now(open_of(id), today),
+    let place = |id: &str, name: String| {
+        let fields = view.all_lists.get(id).map(|l| &l.fields);
+        let stored = |key: &str| {
+            fields
+                .and_then(|f| f.get(key))
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        };
+        Place {
+            id: id.to_owned(),
+            name,
+            count: late_now(open_of(id), today),
+            icon: ListIcon::of(stored("icon").as_deref(), view.inbox.as_deref() == Some(id)),
+            color: stored("color"),
+        }
     };
 
     let all_open: Vec<&Obj> = view.lists.iter().flat_map(|id| open_of(id)).collect();

@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  * Browse, the card the pill grows into (MobileBrowse): opens at half height, a swipe up takes it
  * tall, then the lists scroll; a swipe down shrinks it back and closes it. Head: the account,
  * notifications, archive, settings; then Today, Upcoming, Inbox and the lists (areas as small
- * headings) with icon, colour and open count; the current place is filled.
+ * headings) with their icon and colour (ListMark) and open count; the current place is filled.
  */
 @Composable
 fun BrowseCard(
@@ -119,8 +119,18 @@ fun BrowseCard(
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
             // The calendar, as the web's phone has it among Browse's tools.
             // @feature:calendar.views
-            BrowseRow(ui, "tool:calendar", stringResource(R.string.tool_calendar), LucidePaths.CalendarDays, c.foreground, 0, calendar, onClick = onOpenCalendar)
-            BrowseRow(ui, "place:inbox", "Inbox", LucidePaths.Inbox, c.info, browse?.inbox?.late ?: 0, inboxOpen) { onOpenInbox() }
+            BrowseRow(
+                ui,
+                "tool:calendar",
+                stringResource(R.string.tool_calendar),
+                { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.CalendarDays), mono ?: c.foreground) },
+                0,
+                calendar,
+                onClick = onOpenCalendar,
+            )
+            BrowseRow(ui, "place:inbox", "Inbox", { mono -> ListMark(inbox = true, color = null, mono = mono) }, browse?.inbox?.late ?: 0, inboxOpen) {
+                onOpenInbox()
+            }
             for (area in browse?.areas.orEmpty()) {
                 if (area.lists.isEmpty()) continue
                 if (browse?.headings == true) {
@@ -130,7 +140,7 @@ fun BrowseCard(
                     Spacer(Modifier.height(8.dp))
                 }
                 for (list in area.lists) {
-                    BrowseRow(ui, "list:${list.id}", list.name, LucidePaths.List, c.foreground, list.late, open == list.id) {
+                    BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id) {
                         onOpenList(list.id)
                     }
                 }
@@ -164,8 +174,7 @@ private fun BrowseRow(
     ui: Chrome,
     key: String,
     name: String,
-    icon: List<String>,
-    tint: Color,
+    mark: @Composable (mono: Color?) -> Unit,
     count: Int,
     current: Boolean,
     quiet: Boolean = false,
@@ -188,7 +197,7 @@ private fun BrowseRow(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(icon, if (lit) c.background else tint, 20.dp)
+            mark(if (lit) c.background else null)
             Spacer(Modifier.width(12.dp))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
             if (count > 0) Txt(count.toString(), Type.body, ink.copy(alpha = 0.6f))

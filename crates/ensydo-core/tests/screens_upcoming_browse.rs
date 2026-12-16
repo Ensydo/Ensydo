@@ -3,7 +3,7 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
-use ensydo_core::screens::browse::{self, Browse, Count, SmartKind};
+use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, SmartKind};
 use ensydo_core::screens::row::TaskRow;
 use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
 use ensydo_core::screens::zone::Tz;
@@ -367,4 +367,45 @@ fn no_lists_at_all() {
     let b = browse_of(Vec::new());
     assert!(b.inbox.is_none() && b.areas.is_empty() && b.filters.is_empty());
     assert_eq!(b.smart.len(), 2);
+}
+
+#[test]
+fn places_carry_their_icon_as_list_icon_says_and_colour_as_stored() {
+    let mut r = base();
+    let fields = json!({ "name": "home", "order": "a2", "icon": "lucide:house", "color": "hue:200:soft", "deletedAt": null });
+    r.push(rec("home", "home", &payload("list", &fields)));
+    let fields =
+        json!({ "name": "trip", "order": "a3", "icon": "emoji:🏕", "color": "", "deletedAt": null });
+    r.push(rec("trip", "trip", &payload("list", &fields)));
+    let b = browse_of(r);
+    let inbox = b.inbox.unwrap();
+    let lucide = |n: &str| ListIcon::Lucide { name: n.into() };
+    assert_eq!((inbox.icon, inbox.color), (lucide("inbox"), None));
+    let looks: Vec<_> = b.areas[0]
+        .lists
+        .iter()
+        .map(|l| (l.name.as_str(), l.icon.clone(), l.color.as_deref()))
+        .collect();
+    assert_eq!(
+        looks,
+        [
+            ("work", lucide("list"), None),
+            ("home", lucide("house"), Some("hue:200:soft")),
+            (
+                "trip",
+                ListIcon::Emoji {
+                    emoji: "🏕".into()
+                },
+                None
+            ),
+        ]
+    );
+    // Stored forms from before, and junk.
+    assert_eq!(ListIcon::of(Some("house"), false), lucide("house"));
+    assert_eq!(ListIcon::of(Some("lucide:Bad Name"), false), lucide("list"));
+    assert_eq!(ListIcon::of(Some("emoji:"), false), lucide("list"));
+    assert_eq!(
+        serde_json::to_value(lucide("house")).unwrap(),
+        json!({ "kind": "lucide", "name": "house" })
+    );
 }

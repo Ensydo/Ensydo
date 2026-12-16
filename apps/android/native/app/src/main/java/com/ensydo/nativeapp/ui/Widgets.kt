@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,12 +32,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 
 /** A lucide icon as an ImageVector: stroke 2 (or [stroke]), round caps and joins, 24 viewport. */
 fun lucide(paths: List<String>, stroke: Float = 2f, fillAlpha: Float = 0f): ImageVector {
@@ -165,14 +168,50 @@ fun TaskBox(filled: Boolean, priority: Int, modifier: Modifier = Modifier, size:
     }
 }
 
-/** A list's mark: the inbox tray in the inbox colour, else lucide `list` in the list's colour. */
+/** A list's icon: Lucide path data, or an emoji. */
+@Immutable
+sealed interface ListGlyph {
+    data class Lucide(val paths: List<String>) : ListGlyph
+    data class Emoji(val emoji: String) : ListGlyph
+}
+
+/**
+ * The glyph of the core's list icon (`browse.rs` `ListIcon`: `{kind: lucide, name}` or
+ * `{kind: emoji, emoji}`): an emoji, or the Lucide icon by name; one the app doesn't carry
+ * ([ListIcons]) shows as `list`. Parse it off the main thread.
+ */
+fun listGlyph(icon: JSONObject): ListGlyph {
+    if (icon.optString("kind") == "emoji") return ListGlyph.Emoji(icon.optString("emoji"))
+    return when (val name = icon.optString("name")) {
+        "inbox" -> ListGlyph.Lucide(LucidePaths.Inbox)
+        else -> ListGlyph.Lucide(ListIcons.byName[name] ?: LucidePaths.List)
+    }
+}
+
+/**
+ * A list's mark (ListIcon.svelte): its icon in its colour (the Inbox's in the info colour, a list
+ * with none in the foreground), or its emoji. [mono] overrides the colour.
+ */
 @Composable
-fun ListMark(inbox: Boolean, color: String?, size: Dp = 20.dp, mono: Color? = null) {
+fun ListMark(inbox: Boolean, color: String?, glyph: ListGlyph? = null, size: Dp = 20.dp, mono: Color? = null) {
     val c = LocalColors.current
-    if (inbox) {
-        Ico(LucidePaths.Inbox, mono ?: c.info, size)
-    } else {
-        Ico(LucidePaths.List, mono ?: if (color == null) c.foreground else c.tint(color), size)
+    val tint = mono ?: when {
+        inbox -> c.info
+        color == null -> c.foreground
+        else -> c.tint(color)
+    }
+    GlyphMark(glyph ?: ListGlyph.Lucide(if (inbox) LucidePaths.Inbox else LucidePaths.List), tint, size)
+}
+
+/** Draws a [ListGlyph] in [size]: the icon in [tint], or the emoji at the size's text size. */
+@Composable
+fun GlyphMark(glyph: ListGlyph, tint: Color, size: Dp = 20.dp, modifier: Modifier = Modifier) {
+    when (glyph) {
+        is ListGlyph.Lucide -> Ico(glyph.paths, tint, size, modifier = modifier)
+        is ListGlyph.Emoji -> Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            val sp = with(LocalDensity.current) { (size * 0.875f).toSp() }
+            BasicText(glyph.emoji, style = TextStyle(fontSize = sp, lineHeight = sp, textAlign = TextAlign.Center))
+        }
     }
 }
 

@@ -135,6 +135,8 @@ class EnsydoColors(val dark: Boolean) {
     val destructive = t.destructive
     val success = t.success
     val info = t.info
+    /** A row's details, a step quieter than other secondary text (`.row-details`, layout.css). */
+    val rowDetails = t.rowDetails
 
     /** Bottom sheets' scrim. */
     val sheetScrim = t.scrim
@@ -418,7 +420,7 @@ fun DrawScope.drawShadowLayers(
 fun EnsydoTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = remember(dark) { EnsydoColors(dark) }
-    CompositionLocalProvider(LocalColors provides colors) { EnsydoMaterial(dark, content) }
+    CompositionLocalProvider(LocalColors provides colors) { EnsydoMaterial(dark) { ProvideRowWords(content) } }
 }
 
 fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t

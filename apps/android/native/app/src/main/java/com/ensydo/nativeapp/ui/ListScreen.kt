@@ -65,8 +65,19 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Title, mark and colour of the page a place shows. */
-data class PageHead(val title: String, val icon: List<String>, val color: Color)
+/** Title, mark and colour of the page a place shows; a list with an emoji for its icon has [emoji]. */
+data class PageHead(val title: String, val icon: List<String>, val color: Color, val emoji: String? = null)
+
+/** A list's page head: its name, and its icon in its colour as Browse and the web draw them (ListIcon). */
+@Composable
+fun listHead(name: String, glyph: ListGlyph?, color: String?): PageHead {
+    val c = LocalColors.current
+    val tint = if (color == null) c.foreground else c.tint(color)
+    return when (val g = glyph ?: ListGlyph.Lucide(LucidePaths.List)) {
+        is ListGlyph.Lucide -> PageHead(name, g.paths, tint)
+        is ListGlyph.Emoji -> PageHead(name, LucidePaths.List, tint, g.emoji)
+    }
+}
 
 @Composable
 fun pageHead(state: UiState, place: Place): PageHead {
@@ -77,7 +88,8 @@ fun pageHead(state: UiState, place: Place): PageHead {
         Place.Inbox -> if (state.spaceId == null || state.spaceId == state.inboxId || state.spaceId == state.session?.userId) {
             PageHead("Inbox", LucidePaths.Inbox, c.info)
         } else {
-            PageHead(state.browse?.name(state.spaceId) ?: "List", LucidePaths.List, c.foreground)
+            val list = state.browse?.place(state.spaceId)
+            listHead(list?.name ?: "List", list?.icon, list?.color)
         }
         Place.Today -> PageHead("Today", LucidePaths.CalendarCheck, c.amber500)
         Place.Upcoming -> PageHead("Upcoming", LucidePaths.CalendarRange, c.red500)
@@ -160,7 +172,7 @@ fun Page(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(32.dp), contentAlignment = Alignment.CenterStart) {
-                                Ico(head.icon, head.color, 24.dp)
+                                GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
                             }
                             Spacer(Modifier.width(8.dp))
                             Txt(head.title, Type.title, c.foreground, Modifier.testTag("list-title"))
@@ -268,136 +280,5 @@ fun EmptyState(heading: String, text: String) {
 fun NotYet() {
     Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
         Txt(NOT_YET, Type.body, LocalColors.current.mutedForeground, Modifier.testTag("not-yet"), maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/**
- * A task row: 8 dp sides and 7 dp top/bottom inside the scroller's 8 dp, a 19 dp box in a 30 dp
- * line, 11 dp gap, the 16/22 title. Ticking it plays the wash, the box's pop and the tick and a
- * confirm() buzz at 230 ms; the row stays, ticked (the core's view says where it goes).
- */
-@Composable
-fun TaskRow(
-    task: Task,
-    ui: Chrome,
-    onOpen: () -> Unit,
-    onCheck: (Task, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val c = LocalColors.current
-    val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
-    val wash = remember { Animatable(0f) }
-    val pop = remember { Animatable(1f) }
-    val tick = remember { Animatable(if (task.done) 1f else 0f) }
-    val flash = remember { Animatable(0f) }
-    var checking by remember { mutableStateOf(false) }
-    val hidden = ui.cardTaskId == task.id
-
-    suspend fun checkOff() {
-        if (checking) return
-        checking = true
-        tick.snapTo(0f)
-        coroutineScope {
-            launch { wash.animateTo(1f, tween(EnsydoTokens.duration.wash, easing = Ease.Wash)) }
-            launch {
-                pop.animateTo(1.3f, tween(EnsydoTokens.duration.popUp, easing = Ease.Pop))
-                pop.animateTo(1f, tween(EnsydoTokens.duration.settle, easing = Ease.Pop))
-            }
-            launch {
-                delay(EnsydoTokens.duration.tickDelay.toLong())
-                tick.animateTo(1f, tween(EnsydoTokens.duration.tick, easing = Ease.Out))
-            }
-            launch {
-                delay(EnsydoTokens.duration.haptic.toLong())
-                haptics.confirm()
-            }
-        }
-        onCheck(task, true)
-        wash.snapTo(0f)
-    }
-
-    // The task changed underneath (unticked, or ticked elsewhere): the box follows.
-    LaunchedEffect(task.done) {
-        if (!task.done) {
-            checking = false
-            wash.snapTo(0f)
-            tick.snapTo(0f)
-        } else if (!checking) {
-            tick.snapTo(1f)
-        }
-    }
-    LaunchedEffect(ui.checkOff) {
-        if (ui.checkOff == task.id) {
-            ui.checkOff = null
-            // In the row's own scope: clearing the key restarts this effect, which would cancel the animation.
-            scope.launch { checkOff() }
-        }
-    }
-    LaunchedEffect(ui.flash) {
-        val f = ui.flash
-        if (f != null && f.first == task.id) {
-            flash.snapTo(1f)
-            flash.animateTo(0f, tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
-        }
-    }
-
-    // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id) } }
-    val shift = LocalRowShift.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
-            .graphicsLayer { alpha = if (hidden) 0f else 1f }
-            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
-            .drawBehind {
-                if (wash.value > 0f) {
-                    drawCircle(
-                        color = Ok.mix(c.state, c.background, 0.16f),
-                        radius = wash.value * 1.5f * hypot(size.width, size.height) / 1.4142f,
-                        center = Offset(16.dp.toPx(), size.height / 2f),
-                    )
-                }
-                if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
-            }
-            .tap(onClick = onOpen)
-            .testTag("task-${task.id}")
-            .padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Box(
-                Modifier
-                    .width(30.dp)
-                    .height(30.dp)
-                    .tap {
-                        if (task.done) {
-                            onCheck(task, false)
-                        } else {
-                            scope.launch { checkOff() }
-                        }
-                    }
-                    .testTag("check-${task.id}"),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                TaskBox(
-                    filled = task.done || checking,
-                    priority = 0,
-                    tick = tick.value,
-                    modifier = Modifier.offset(y = (-0.5).dp).graphicsLayer {
-                        scaleX = pop.value
-                        scaleY = pop.value
-                    },
-                )
-            }
-            Txt(
-                task.title,
-                Type.rowTitle,
-                if (task.done) c.mutedForeground else c.foreground,
-                Modifier.weight(1f).heightIn(min = 30.dp).padding(vertical = 4.dp),
-                maxLines = 12,
-            )
-        }
     }
 }

@@ -11,7 +11,7 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
-use super::row::{TaskRow, days_between, task_row};
+use super::row::{TaskRow, days_between, task_row_on};
 use super::today::sort_by_date;
 use super::views::ViewPicks;
 
@@ -155,7 +155,8 @@ pub(super) fn build_from(view: &ViewData, cx: &Cx, picks: &[&ViewPicks]) -> Upco
         .collect();
     sort_by_date(view, &mut rest, today);
 
-    let row = |t: &Obj| task_row(view, t, today, cx.me.as_deref());
+    // A day group's rows don't say its day again (`groupDate`).
+    let row = |t: &Obj, on: Option<&str>| task_row_on(view, t, today, cx.me.as_deref(), on);
     // Groups in the order their first task came, then by their position (a stable sort).
     let mut groups: Vec<(String, DayGroup)> = Vec::new();
     for t in rest {
@@ -179,14 +180,17 @@ pub(super) fn build_from(view: &ViewData, cx: &Cx, picks: &[&ViewPicks]) -> Upco
             }
         };
         if let Some((_, g)) = groups.get_mut(at) {
-            g.rows.push(row(t));
+            let on = (g.kind == GroupKind::Day)
+                .then_some(g.date.as_deref())
+                .flatten();
+            g.rows.push(row(t, on));
         }
     }
     groups.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
     Upcoming {
         today: cx.today.clone(),
-        pinned: pinned.into_iter().map(row).collect(),
+        pinned: pinned.into_iter().map(|t| row(t, None)).collect(),
         groups: groups.into_iter().map(|(_, g)| g).collect(),
-        done: finished.into_iter().map(row).collect(),
+        done: finished.into_iter().map(|t| row(t, None)).collect(),
     }
 }

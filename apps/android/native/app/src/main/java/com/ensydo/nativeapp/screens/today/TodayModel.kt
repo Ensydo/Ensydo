@@ -52,10 +52,7 @@ data class TodayModel(
         /** The core's `TaskRow`s, as the app's rows. */
         private fun rows(rows: JSONArray?): List<TaskRow> {
             if (rows == null) return emptyList()
-            return (0 until rows.length()).map { i ->
-                val r = rows.getJSONObject(i)
-                TaskRow(r.getString("id"), r.getString("title"), r.getBoolean("done"), r.getString("listId"))
-            }
+            return (0 until rows.length()).map { i -> TaskRow.parse(rows.getJSONObject(i)) }
         }
     }
 }

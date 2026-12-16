@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.core
 
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.LucidePaths
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,15 +13,16 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class BrowseModelTest {
     private val json = JSONObject(
-        """{"inbox":{"id":"in","name":"Inbox","count":{"late":2,"today":1}},"smart":[],"filters":[],"headings":true,""" +
-            """"areas":[{"id":"w","name":"Work","shared":false,"lists":[{"id":"a","name":"Garden › Beds","count":{"late":0,"today":0}}]},""" +
+        """{"inbox":{"id":"in","name":"Inbox","count":{"late":2,"today":1},"icon":{"kind":"lucide","name":"inbox"}},"smart":[],"filters":[],"headings":true,""" +
+            """"areas":[{"id":"w","name":"Work","shared":false,"lists":[{"id":"a","name":"Garden › Beds","count":{"late":0,"today":0},"icon":{"kind":"emoji","emoji":"🌱"},"color":"green"}]},""" +
             """{"id":null,"name":null,"shared":true,"lists":[{"id":"s","name":"Groceries","count":{"late":1,"today":0}}]}]}""",
     )
 
     @Test
     fun readsTheInboxAndTheAreasLists() {
         val b = BrowseModel.parse(json)!!
-        assertEquals(BrowsePlace("in", "Inbox", 2, 1), b.inbox)
+        assertEquals(BrowsePlace("in", "Inbox", 2, 1, ListGlyph.Lucide(LucidePaths.Inbox)), b.inbox)
+        assertEquals(BrowsePlace("a", "Garden › Beds", 0, 0, ListGlyph.Emoji("🌱"), "green"), b.areas[0].lists.single())
         assertEquals(listOf("Work", null), b.areas.map { it.name })
         assertEquals(listOf(false, true), b.areas.map { it.shared })
         assertEquals(BrowsePlace("s", "Groceries", 1, 0), b.areas[1].lists.single())
