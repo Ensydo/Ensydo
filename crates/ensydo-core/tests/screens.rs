@@ -52,6 +52,20 @@ fn task(id: &str, title: &str, rev: u64) -> LocalRecord {
     )
 }
 
+/// `start` sent and the kept screens' read answered (nothing kept): the requests that follow, the
+/// read of every record among them.
+fn started(core: &mut Core, start: Event) -> Vec<Request> {
+    let out = core.update(start);
+    let id = out
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::GetMeta { .. }), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{out:?}"));
+    core.resolve(id, Answer::Meta { value: None }).unwrap()
+}
+
 fn start(now: i64) -> Event {
     Event::Screens(screens::Event::Start {
         now,
@@ -105,7 +119,7 @@ fn title(core: &Core, id: &str) -> Option<String> {
 /// A core started and loaded with a list and task `a`, showing `a`'s card.
 fn loaded() -> Core {
     let mut core = Core::new();
-    let out = core.update(start(NOON));
+    let out = started(&mut core, start(NOON));
     let [(id, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
@@ -125,7 +139,7 @@ fn loaded() -> Core {
 #[test]
 fn a_screen_shown_before_the_load_is_loading_then_filled() {
     let mut core = Core::new();
-    core.update(start(NOON));
+    started(&mut core, start(NOON));
     let out = core.update(ev(screens::Event::Show { key: task_key("a") }));
     assert_eq!(told(&out), vec![task_key("a")]);
     assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
@@ -227,8 +241,8 @@ fn an_older_read_never_replaces_a_newer_record_and_a_gone_one_goes() {
 #[test]
 fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
     let mut core = Core::new();
-    let first = asked(&core.update(start(NOON)))[0].0;
-    let second = asked(&core.update(start(NOON)))[0].0;
+    let first = asked(&started(&mut core, start(NOON)))[0].0;
+    let second = asked(&started(&mut core, start(NOON)))[0].0;
     let out = core.update(ev(screens::Event::Changed {
         ids: vec!["a".into()],
     }));
@@ -261,7 +275,7 @@ fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
 #[test]
 fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
     let mut core = Core::new();
-    let id = asked(&core.update(start(NOON)))[0].0;
+    let id = asked(&started(&mut core, start(NOON)))[0].0;
     core.resolve(
         id,
         Answer::Failed {
@@ -270,7 +284,7 @@ fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
     )
     .unwrap();
     assert!(core.view().error.is_some());
-    let id = asked(&core.update(start(NOON)))[0].0;
+    let id = asked(&started(&mut core, start(NOON)))[0].0;
     assert!(core.resolve(id, Answer::Done).is_err());
 }
 
@@ -486,7 +500,7 @@ fn today_follows_changes_days_and_reloads() {
     assert_eq!(in_today(&core), ["a"]);
 
     let reload = |core: &mut Core, records: Vec<LocalRecord>| {
-        let out = core.update(start(NOON));
+        let out = started(core, start(NOON));
         let [(id, StorageOp::All)] = asked(&out)[..] else {
             panic!("{out:?}")
         };
@@ -509,4 +523,142 @@ fn today_follows_changes_days_and_reloads() {
     );
     assert_eq!(in_today(&core), ["a"]);
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+}
+
+/// What `Keep` writes for a core loaded with `a` (its card shown, Today not).
+fn kept() -> String {
+    let mut core = loaded();
+    let out = core.update(ev(screens::Event::Keep));
+    let [(id, StorageOp::SetMeta { ref key, ref value })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(key, "keptScreens");
+    let value = value.clone();
+    core.resolve(id, Answer::Done).unwrap();
+    value
+}
+
+/// A start of a new core at `now` whose kept screens' read is answered with `value`, Today and
+/// `a`'s card shown before the answer: the requests that followed it.
+fn started_with(core: &mut Core, now: i64, value: Option<String>) -> Vec<Request> {
+    let out = core.update(start(now));
+    let [(id, StorageOp::GetMeta { ref key })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(key, "keptScreens");
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    core.resolve(id, Answer::Meta { value }).unwrap()
+}
+
+#[test]
+fn a_start_shows_the_kept_screens_until_every_record_is_read() {
+    let value = kept();
+    let mut core = Core::new();
+    let out = started_with(&mut core, NOON, Some(value));
+    // The card shown before the answer, and Today shown after it, show what was kept at once.
+    assert_eq!(told(&out), vec![task_key("a")]);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+    // The calendar files first (read ahead for Today's events), then every record.
+    let [(_, StorageOp::Calendars), (id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    assert_eq!(told(&out), vec![ScreenKey::Today]);
+    assert!(matches!(
+        core.screen(&ScreenKey::Today),
+        Some(Screen::Today(_))
+    ));
+    let today = core.screen(&ScreenKey::Today).cloned();
+    // Read as kept: nothing is told again. Changed since: what it changed is.
+    let out = core
+        .resolve(
+            id,
+            Answer::Records {
+                records: vec![list(), task("a", "Call", 1)],
+            },
+        )
+        .unwrap();
+    assert!(told(&out).is_empty(), "{out:?}");
+    assert_eq!(core.screen(&ScreenKey::Today).cloned(), today);
+
+    let mut core = Core::new();
+    let out = started_with(&mut core, NOON, Some(kept()));
+    // The calendar files first (read ahead for Today's events), then every record.
+    let [(_, StorageOp::Calendars), (id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core
+        .resolve(
+            id,
+            Answer::Records {
+                records: vec![list(), task("a", "Call Bo", 2)],
+            },
+        )
+        .unwrap();
+    assert_eq!(told(&out), vec![task_key("a")]);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Bo"));
+}
+
+#[test]
+fn kept_screens_of_another_day_or_none_are_not_shown() {
+    for (now, value) in [
+        (NOON + 24 * HOUR, Some(kept())),
+        (NOON, None),
+        (NOON, Some("not what was kept".to_owned())),
+    ] {
+        let mut core = Core::new();
+        let out = started_with(&mut core, now, value);
+        assert!(told(&out).is_empty(), "{out:?}");
+        assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
+        let [(_, StorageOp::All)] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+    }
+    // A failed read goes on to read every record.
+    let mut core = Core::new();
+    let id = asked(&core.update(start(NOON)))[0].0;
+    let out = core
+        .resolve(
+            id,
+            Answer::Failed {
+                message: "closed".into(),
+            },
+        )
+        .unwrap();
+    let [(_, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert!(core.view().error.is_none());
+}
+
+#[test]
+fn kept_screens_go_when_the_records_cannot_be_read() {
+    let mut core = Core::new();
+    let out = started_with(&mut core, NOON, Some(kept()));
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+    let [_, (id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core
+        .resolve(
+            id,
+            Answer::Failed {
+                message: "closed".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(told(&out), vec![task_key("a")]);
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
+    assert!(core.view().error.is_some());
+}
+
+#[test]
+fn nothing_is_kept_before_every_record_is_read() {
+    let mut core = Core::new();
+    assert!(asked(&core.update(ev(screens::Event::Keep))).is_empty());
+    core.update(start(NOON));
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    assert!(asked(&core.update(ev(screens::Event::Keep))).is_empty());
 }

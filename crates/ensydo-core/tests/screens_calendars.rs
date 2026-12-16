@@ -69,6 +69,20 @@ fn body() -> String {
     ])
 }
 
+/// `start` sent and the kept screens' read answered (nothing kept): the requests that follow, the
+/// read of every record among them.
+fn started(core: &mut Core, start: Event) -> Vec<Request> {
+    let out = core.update(start);
+    let id = out
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::GetMeta { .. }), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{out:?}"));
+    core.resolve(id, Answer::Meta { value: None }).unwrap()
+}
+
 fn start(now: i64) -> Event {
     Event::Screens(screens::Event::Start {
         now,
@@ -164,7 +178,7 @@ fn kept(id: &str, url: &str, body: &str, fetched_at: i64) -> CachedCalendar {
 /// requests that followed the load (the read of the kept files).
 fn loaded(now: i64, records: Vec<LocalRecord>) -> (Core, Vec<Request>) {
     let mut core = Core::new();
-    let out = core.update(start(now));
+    let out = started(&mut core, start(now));
     let [(id, StorageOp::All)] = storage(&out)[..] else {
         panic!("{out:?}")
     };
@@ -618,4 +632,51 @@ fn the_json_shapes_a_shell_switches_on() {
         serde_json::to_value(ScreenKey::Calendars).unwrap(),
         json!({ "screen": "calendars" })
     );
+}
+
+/// A start that shows kept screens reads the calendar files before every record, so its first
+/// Today has their events: the kept Today isn't replaced by one without them (iwSTm6K1).
+#[test]
+fn a_kept_today_keeps_its_events_through_the_start() {
+    let (mut core, _) = with_cache(
+        NOON,
+        vec![kept("home", HOME_URL, &body(), NOON - 10 * MINUTE)],
+    );
+    let out = core.update(ev(screens::Event::Keep));
+    let [(id, StorageOp::SetMeta { ref value, .. })] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let value = value.clone();
+    core.resolve(id, Answer::Done).unwrap();
+
+    let mut core = Core::new();
+    let out = core.update(start(NOON));
+    let [(id, StorageOp::GetMeta { .. })] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    let out = core
+        .resolve(id, Answer::Meta { value: Some(value) })
+        .unwrap();
+    assert_eq!(titles(&events(&core).rows), vec!["Breakfast", "Lunch"]);
+    let [(cache, StorageOp::Calendars), (all, StorageOp::All)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let calendars = vec![kept("home", HOME_URL, &body(), NOON - 10 * MINUTE)];
+    let out = core
+        .resolve(cache, Answer::Calendars { calendars })
+        .unwrap();
+    assert_eq!(told(&out), vec![]);
+    let out = core
+        .resolve(
+            all,
+            Answer::Records {
+                records: vec![home()],
+            },
+        )
+        .unwrap();
+    assert_eq!(titles(&events(&core).rows), vec!["Breakfast", "Lunch"]);
+    assert_eq!(told(&out), vec![], "the kept Today was today's");
 }

@@ -237,7 +237,12 @@ On native the shell doesn't carry them out itself: `ensydo-store-sqlite` does, o
 (`SqliteStore::answer`, each op one transaction), every row and meta value sealed with the
 device's storage key, and Kotlin hands it each storage request as it came
 (`SqliteStore.open(path, key, seed)`, then `SqliteStore.answer(json, bytes)` in
-`ensydo-core-uniffi`, reads on a second connection: [a big pull](#a-big-pull-without-stale-screens)). The web keeps Dexie, and the Android app its own storage: the store is in
+`ensydo-core-uniffi`, reads on a second connection: [a big pull](#a-big-pull-without-stale-screens)).
+The app's driver calls `SqliteStore.carryOut(json, bytes)` instead, on a thread of the store's,
+one request at a time in the order asked: the answer stays a Rust value (`Stored`) until
+`Core.resolveStored(id, answer)` hands it to the core on the core's thread, so a large account's
+every record (megabytes at start) neither goes through JSON and the JNI twice nor holds up the
+events while SQLite reads and opens it (rule 3). The web keeps Dexie, and the Android app its own storage: the store is in
 a developer build only, behind a dev flag (apps/android/README.md).
 
 ## Encoding
@@ -313,7 +318,16 @@ binding turns on (the web works its screens out in TS and would carry the view b
 add's parser for nothing).
 
 - `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
-  (`StorageOp::All`) and builds the view. Again with a new user or zone.
+  (`StorageOp::All`) and builds the view. Again with a new user or zone. Before that it reads the
+  models kept at the last `Keep` (the app went to the background: the shown screens' and
+  Today's, as JSON in the store's sealed meta, `keptScreens`), and a shown screen shows its kept
+  model until every record is read, when they're worked out again (one that comes out the same
+  isn't told). Kept models are taken only for the same day, zone, user, language and kept
+  shape (`SHAPE`, raised when a model's meaning changes); a model over 256 KB isn't kept, and
+  if every record can't be read the kept ones go back to loading (`screens/kept.rs`). With kept
+  models the calendar files are read before every record, so the first Today worked out has
+  their events. So a large account's cold start shows Today in milliseconds instead of after
+  seconds of reading and opening every record.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
   `browse`, `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the

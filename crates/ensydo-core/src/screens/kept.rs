@@ -1,0 +1,104 @@
+//! The screens kept on the device for the next cold start (iwSTm6K1): reading every record of a
+//! large account takes seconds on a phone, so a start shows the models the app last had at once,
+//! and works them out again once every record is read.
+//!
+//! [`super::Event::Keep`] (the app went to the background) writes the shown screens' models, and
+//! Today's even when it isn't shown, to the store's meta under [`KEY`] (sealed with the device's
+//! storage key, as every record). [`super::Event::Start`] reads them before every record: a shown
+//! screen with a kept model shows it until the records are read; then every shown screen is
+//! worked out from them, and one whose model is the same isn't told again.
+//!
+//! Kept models are only taken for the same context: the same day, zone, user, Inbox name,
+//! language and week, written in the same [`SHAPE`] (a model that no longer reads isn't taken
+//! either). Either way they're only shown until every record is read. A screen whose model is large (a list of thousands) isn't kept: it would
+//! cost more to write and read than it saves.
+
+use serde::{Deserialize, Serialize};
+
+use super::{Cx, Language, Screen, ScreenKey};
+
+/// The meta key the kept screens are written under.
+pub(super) const KEY: &str = "keptScreens";
+
+/// The kept models' shape: raise it when a model's meaning changes in a way that still reads
+/// (a field with a default, a value that now means something else), so the last run's aren't
+/// shown.
+const SHAPE: u32 = 1;
+
+/// A model over this many bytes of JSON isn't kept.
+const MAX_BYTES: usize = 256 * 1024;
+
+/// The context the models were worked out in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Context {
+    shape: u32,
+    today: String,
+    zone: String,
+    me: Option<String>,
+    inbox_name: String,
+    language: Language,
+    week_start: i64,
+}
+
+impl Context {
+    fn of(cx: &Cx, zone: &str) -> Self {
+        Self {
+            shape: SHAPE,
+            today: cx.today.clone(),
+            zone: zone.to_owned(),
+            me: cx.me.clone(),
+            inbox_name: cx.inbox_name.clone(),
+            language: cx.language.clone(),
+            week_start: cx.week_start,
+        }
+    }
+}
+
+/// What's written.
+#[derive(Debug, Serialize, Deserialize)]
+struct Kept {
+    context: Context,
+    screens: Vec<(ScreenKey, Screen)>,
+}
+
+/// Whether a screen's model is kept: not a loading or missing one, nor the members dialog (its
+/// people come from the server).
+const fn keeps(screen: &Screen) -> bool {
+    !matches!(
+        screen,
+        Screen::Loading | Screen::Missing | Screen::Members(_)
+    )
+}
+
+/// The value to write for `screens`, worked out in `cx` (the zone as the start named it); `None`
+/// when there's nothing to keep.
+pub(super) fn write<'a>(
+    cx: &Cx,
+    zone: &str,
+    screens: impl IntoIterator<Item = (&'a ScreenKey, &'a Screen)>,
+) -> Option<String> {
+    let screens: Vec<(ScreenKey, Screen)> = screens
+        .into_iter()
+        .filter(|(_, screen)| keeps(screen))
+        .filter(|(_, screen)| serde_json::to_string(screen).is_ok_and(|j| j.len() <= MAX_BYTES))
+        .map(|(key, screen)| (key.clone(), screen.clone()))
+        .collect();
+    if screens.is_empty() {
+        return None;
+    }
+    serde_json::to_string(&Kept {
+        context: Context::of(cx, zone),
+        screens,
+    })
+    .ok()
+}
+
+/// The kept models in `value`, when they were worked out in the context of `cx` (and `zone`);
+/// none otherwise, or when `value` doesn't read.
+pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Vec<(ScreenKey, Screen)> {
+    match serde_json::from_str::<Kept>(value) {
+        Ok(kept) if kept.context == Context::of(cx, zone) => kept.screens,
+        _ => Vec::new(),
+    }
+}

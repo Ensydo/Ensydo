@@ -7,6 +7,7 @@ import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -14,6 +15,7 @@ import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
 import uniffi.ensydo_core_uniffi.Message
 import uniffi.ensydo_core_uniffi.SqliteStore
+import uniffi.ensydo_core_uniffi.Stored
 import uniffi.ensydo_core_uniffi.compute
 
 /** The open list as the core's view shows it, parsed on the core's thread. */
@@ -92,11 +94,15 @@ interface DriverListener {
 
 /**
  * The shell's driver loop (crates/docs/core-pattern.md, "The driver contract"): sends events to
- * the core and carries out what it asks. Storage requests go to [store] as the core sent them
- * (the store answers on SQLite), the server's to [http], and their answers go back under their
- * ids; a computation (`compute`, the login keys' Argon2) runs on its own thread, one at a time. Every request with an id is answered exactly once, a failure as `failed`; notifications
- * (`Render`, `Sync`, `Account`) are never answered. All core and store calls run on one thread, so the core
- * is never entered twice at once; HTTP runs beside it.
+ * the core and carries out what it asks. Storage requests go to [store] as the core sent them,
+ * on the store's thread, in the order asked (the store carries them out on SQLite and keeps the
+ * answer in Rust: a large account's every record never goes through JSON), the server's to
+ * [http], and their answers go back under their ids; a computation (`compute`, the login keys'
+ * Argon2) runs on its own thread, one at a time. Every request with an id is answered exactly
+ * once, a failure as `failed`; notifications (`Render`, `Sync`, `Account`) are never answered.
+ * All core calls run on one thread, so the core is never entered twice at once; the store, HTTP
+ * and computations run beside it, so reading every record at start doesn't hold up the events
+ * (the contract's rule 3: answers come in any order, any time).
  *
  * No app logic here: what a task is, how a list is ordered and what a sync does are the core's.
  */
@@ -110,6 +116,8 @@ class Driver(
     private val trace = Log.isLoggable(TAG, Log.DEBUG)
 
     private val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-core") }
+    /** The store's requests, one at a time in the order asked (reads on its second connection: they don't wait for a write). */
+    private val storing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-store").apply { isDaemon = true } }
     private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
 
     /** One computation at a time: each takes the account's Argon2 memory (256 MiB by default). */
@@ -120,6 +128,7 @@ class Driver(
      * thread's work), so values that must be those of the tap (the time) are taken by the caller.
      */
     fun send(event: () -> JSONObject) {
+        if (closing) return
         try {
             thread.execute {
                 val json = event().toString()
@@ -148,23 +157,49 @@ class Driver(
         }
     }
 
-    /** Stops taking work; the core and the store close once what's queued ran. */
+    /**
+     * Stops taking events; the core and the store close once what's queued ran and every storage
+     * request asked so far was answered (a write's second step, `putIfUnchanged` after `getMany`,
+     * is asked from the first one's answer: it isn't cut off), for at most [STORE_CLOSE_MS].
+     */
     fun close() {
+        closing = true
         network.shutdownNow()
         computing.shutdownNow()
-        thread.execute {
-            OffMain.check("Driver.close")
-            // An answer that arrives after this finds the core gone and is dropped.
-            closed = true
-            store.close()
-            core.close()
+        try {
+            val until = System.nanoTime() + STORE_CLOSE_MS * 1_000_000
+            thread.execute { closeWhenStored(until) }
+        } catch (_: RejectedExecutionException) {
+            // Closed already.
         }
+    }
+
+    /** On the core's thread: closes once no storage request is open, else looks again after the answers queued meanwhile. */
+    private fun closeWhenStored(until: Long) {
+        OffMain.check("Driver.close")
+        if (open.get() > 0 && System.nanoTime() < until) {
+            Thread.sleep(CLOSE_POLL_MS)
+            thread.execute { closeWhenStored(until) }
+            return
+        }
+        // An answer that arrives after this finds the core gone and is dropped.
+        closed = true
+        storing.shutdown()
+        store.close()
+        core.close()
         thread.shutdown()
     }
 
+    /** Storage requests asked and not yet resolved. */
+    private val open = AtomicInteger()
+
+    /** Set by [close]: events sent after it are dropped. */
+    @Volatile
+    private var closing = false
+
     /**
-     * Runs one core call and every answer that follows synchronously (the store's), as a queue:
-     * an answer is resolved only after the call that asked returned (rule 4).
+     * Runs one core call and every answer that follows synchronously (the answers the driver has
+     * at once), as a queue: an answer is resolved only after the call that asked returned (rule 4).
      */
     private fun step(first: () -> Message) = step(Call(null, first))
 
@@ -215,7 +250,7 @@ class Driver(
                         browse(note)?.let(listener::onBrowse)
                     }
                     id == null -> Log.w(TAG, "unknown notification $kind")
-                    kind == "storage" -> queue.add(Call(id) { core.resolve(id, storageAnswer(effect, batch.bytes)) })
+                    kind == "storage" -> carryOut(id, effect, batch.bytes)
                     kind == "server" -> try {
                         fetch(id, JSONObject(effect), batch.bytes)
                     } catch (e: Exception) {
@@ -316,12 +351,53 @@ class Driver(
 
     private fun Core.resolve(id: UInt, answer: Message): Message = resolve(id, answer.json, answer.bytes)
 
-    /** The store's answer, `failed` when it refused the request. */
-    private fun storageAnswer(effect: String, bytes: ByteArray): Message = try {
-        store.answer(effect, bytes)
-    } catch (e: Exception) {
-        Log.w(TAG, "the store refused a request: ${e::class.simpleName}")
-        Message(failed("store: ${e::class.simpleName}"), ByteArray(0))
+    /**
+     * Carries out a storage request on the store's thread and resolves its answer on the core's;
+     * `failed` when the store refused it.
+     */
+    private fun carryOut(id: UInt, effect: String, bytes: ByteArray) {
+        open.incrementAndGet()
+        try {
+            storing.execute {
+                val started = System.nanoTime()
+                val answer: Stored? = try {
+                    store.carryOut(effect, bytes)
+                } catch (e: Exception) {
+                    Log.w(TAG, "the store refused a request: ${e::class.simpleName}")
+                    null
+                }
+                val ms = (System.nanoTime() - started) / 1_000_000
+                if (trace && ms >= SLOW_MS) Log.d(TAG, "store id=$id took $ms ms")
+                try {
+                    thread.execute {
+                        try {
+                            if (closed) {
+                                answer?.close()
+                            } else {
+                                step(Call(id) {
+                                    if (answer != null) {
+                                        // Freed at once: it held every record it read until resolved.
+                                        answer.use { core.resolveStored(id, it) }
+                                    } else {
+                                        core.resolve(id, failed("store"), ByteArray(0))
+                                    }
+                                })
+                            }
+                        } finally {
+                            // After the step: the requests its answer asked are counted already.
+                            open.decrementAndGet()
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    // Closed meanwhile: the core is gone, there's nothing left to answer.
+                    answer?.close()
+                    open.decrementAndGet()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Closed: the core and the store are gone.
+            open.decrementAndGet()
+        }
     }
 
     /** Sends a `ServerOp.Fetch` as it is; its answer, whatever the status, goes back on the core's thread. */
@@ -388,6 +464,10 @@ class Driver(
     companion object {
         private const val TAG = "EnsydoDriver"
         private const val SLOW_MS = 200L
+
+        /** How long closing waits for the storage requests still open, and how often it looks. */
+        private const val STORE_CLOSE_MS = 5_000L
+        private const val CLOSE_POLL_MS = 5L
         private const val ANSWER_DONE = """{"answer":"done"}"""
 
         /** Browse's screen key: the places, the Inbox among them. */
