@@ -472,6 +472,11 @@ add's parser for nothing).
   shell keeps one at a time, dropping it when the screen it was made on goes, as the web does.
   A row draws as selected when its id is in `ids`; only a change to a selected task works it
   out again.
+  The bulk bar's Done, Delete and Date go to the `batch` feature
+  (`{"feature":"batch","event":"complete"|"trash"|"date","now":…,"ids":[…]}`, `features/batch.rs`):
+  the kernel's `complete_item`, `trash_tree` and `update_items` on each, as the web's
+  `BatchActions` runs them. Its `Done` (`call: batch`) names the records written, which the
+  screens read again. Move isn't there yet.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

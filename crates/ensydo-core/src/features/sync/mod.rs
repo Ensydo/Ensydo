@@ -103,6 +103,12 @@ pub enum Call {
         /// The new task's id; none when nothing was added.
         id: Option<String>,
     },
+    /// [`crate::features::batch::Event`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    Batch {
+        /// The records it wrote, also when it failed after some.
+        ids: Vec<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the
