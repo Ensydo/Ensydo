@@ -17,6 +17,7 @@ use ensydo_core::{
     SyncOp, Waiting, replay_with, run_with,
 };
 use ensydo_kernel::hlc::Hlc;
+use ensydo_kernel::keys;
 use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::record_crypto::{RecordAddress, encrypt_json};
@@ -1193,25 +1194,28 @@ fn the_json_shape_of_a_server_request_and_its_answer() {
     );
 }
 
-/// A write without a `keyId` keeps the key the record is stored under, and a new record takes its
-/// list's current key, as the web's `keyIdFor` picks it: a shell never picks keys (YAFjltcK: the
-/// Android app wrote the Inbox's tasks under the personal key, and none of them were pushed). A
-/// new record in a list this device has a key for is the Android smoke's, against a real server.
+/// A write without a `keyId` takes its list's current key (a rotated key takes over on the next
+/// edit), else the key the record is stored under, as the web's `keyIdFor` and `updateFieldsMany`
+/// pick it: a shell never picks keys (YAFjltcK: the Android app wrote the Inbox's tasks under the
+/// personal key, and none of them were pushed).
 #[test]
-fn a_write_without_a_key_takes_the_stored_or_the_lists_key() {
+fn a_write_without_a_key_takes_the_lists_key_else_the_stored_one() {
     let mut w = World::new(SEED);
     let keyless = |id: &str, space: &str| RecordRef {
         space_id: space.into(),
         id: id.into(),
         key_id: String::new(),
     };
+    let task = |title: &str, order: &str| obj(json!({ "title": title, "order": order }));
+
+    // The personal space has no list key: an edit keeps the stored key.
     w.event(SyncEvent::Write {
         now: T0,
         record: RecordRef {
             key_id: "k1".into(),
             ..at("a")
         },
-        fields: obj(json!({ "title": "A", "order": "a0" })),
+        fields: task("A", "a0"),
     });
     w.settle();
     w.event(SyncEvent::Write {
@@ -1226,14 +1230,47 @@ fn a_write_without_a_key_takes_the_stored_or_the_lists_key() {
     // A list this device holds no key for: the write fails, as `keyIdFor` throws.
     w.event(SyncEvent::Write {
         now: T0,
-        record: keyless("c", "list-without-a-key"),
-        fields: obj(json!({ "title": "C", "order": "a2" })),
+        record: keyless("b", "list-1"),
+        fields: task("B", "a1"),
     });
     w.settle();
     let last = w.done().last().cloned().unwrap();
-    assert_eq!(last.0, Call::Write { id: "c".into() });
+    assert_eq!(last.0, Call::Write { id: "b".into() });
     assert!(last.1.is_some_and(|e| e.contains("No key for list")));
-    assert!(!w.records.contains_key("c"));
+    assert!(!w.records.contains_key("b"));
+
+    // With the list's key (version 2, the newest), a new task and an edit both take it.
+    let id_key = keys::derive_id_key(&MASTER).unwrap();
+    for version in [1, 2] {
+        let id = keys::record_ids::key(id_key.as_slice(), "list-1", version).unwrap();
+        let key = LocalRecord {
+            id: id.clone(),
+            space_id: USER.into(),
+            key_id: "master".into(),
+            payload: Some(obj(json!({ "type": "key", "fields": {} }))),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        w.records.insert(id, key);
+    }
+    let mut old = w.records["a"].clone();
+    old.id = "c".into();
+    old.space_id = "list-1".into();
+    old.key_id = "list-1:1".into();
+    w.records.insert("c".into(), old);
+    for (id, fields) in [("b", task("B", "a1")), ("c", obj(json!({ "title": "C" })))] {
+        w.event(SyncEvent::Write {
+            now: T0,
+            record: keyless(id, "list-1"),
+            fields,
+        });
+        w.settle();
+        assert_eq!(w.done().last(), Some(&write_ok(id)));
+        assert_eq!(w.records[id].key_id, "list-1:2", "{id}");
+    }
 
     // Left out of the JSON, as a shell sends it.
     let event: SyncEvent = serde_json::from_value(json!({
