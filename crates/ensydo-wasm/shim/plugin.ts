@@ -48,6 +48,21 @@ const SHELL = [
 ];
 
 /**
+ * `module#export`s that stay TS in the web app only (`shim({ app: true })`); the core's tests and
+ * the CLI still run the kernel's.
+ */
+const APP_SHELL = [
+  // The view the screens read: the kernel's ViewBuilder works the whole view out again from every
+  // record on each change (ensydo-kernel `view.rs`), where the TS patches what the change touched.
+  // On the main thread, a tick or an add took seconds at 20,000 tasks (mTrFyq8z). TS until the
+  // kernel's is incremental too.
+  /^view\.ts#ViewBuilder$/,
+  // The hot-path guard and the builders it's told of: the TS ViewBuilder's link codes (links.ts)
+  // run the TS `coldPath`, so the app's guard (lib/hot-path.ts) must be set on the TS one.
+  /^cold-path\.ts#(coldPath|guardColdPaths)$/,
+];
+
+/**
  * Test files marked by one empty file each in `dir` (ported/, not-kernel/; their README.md): the
  * path under packages/core/src with `/` as `__` and `.<dir>` added, so pull requests that add
  * different files don't touch the same lines.
@@ -71,8 +86,9 @@ export const isCore = (file: string) =>
   file.startsWith(`${coreSrc}/`) && file.endsWith('.ts') && !file.endsWith('.d.ts');
 export const isTest = (file: string) =>
   file.endsWith('.test.ts') || HELPERS.some((re) => re.test(rel(file)));
-export const isShell = (module: string, name?: string) =>
-  SHELL.some((re) => re.test(module) || (name !== undefined && re.test(`${module}#${name}`)));
+export const isShell = (module: string, name?: string, app = false) =>
+  SHELL.some((re) => re.test(module) || (name !== undefined && re.test(`${module}#${name}`))) ||
+  (app && name !== undefined && APP_SHELL.some((re) => re.test(`${module}#${name}`)));
 
 export { portName } from './names.ts';
 
@@ -143,7 +159,7 @@ export function exportsOf(file: string): Exports {
 }
 
 /** The stand-in for a core module: each export from the WASM, the real TS, or a stub. */
-export function standIn(file: string, runtime: string): string {
+export function standIn(file: string, runtime: string, app = false): string {
   const module = rel(file);
   const { own, from } = exportsOf(file);
   const lines = [
@@ -152,7 +168,7 @@ export function standIn(file: string, runtime: string): string {
     ...from,
   ];
   for (const name of own) {
-    const value = isShell(module, name)
+    const value = isShell(module, name, app)
       ? `real[${JSON.stringify(name)}]`
       : `port(${JSON.stringify(module)}, ${JSON.stringify(name)}, real[${JSON.stringify(name)}])`;
     lines.push(
@@ -207,7 +223,7 @@ export function shim({
       return importer.startsWith(STUB) || swapsFor(from) ? STUB + file : resolved;
     },
     load(id) {
-      return id.startsWith(STUB) ? standIn(id.slice(STUB.length), runtime) : null;
+      return id.startsWith(STUB) ? standIn(id.slice(STUB.length), runtime, app) : null;
     },
   };
 }

@@ -2,7 +2,7 @@
  * The shim for esbuild (plugin.ts does it for Vite): the CLI's build (apps/cli/dev/build.ts) swaps
  * every core module imported from outside packages/core/src for its stand-in, whose exports come
  * from the Rust kernel where ported and the real TS where not (`runtime`: apps/cli/src/rust-core.ts).
- * The same rules as `shim({ app: true })`.
+ * The same rules as `shim({ app: true })`, but for plugin.ts APP_SHELL: the CLI runs those on the kernel.
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
