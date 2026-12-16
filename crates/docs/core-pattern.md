@@ -404,6 +404,17 @@ add's parser for nothing).
   trashed list offers no sections (the web's `view.lists`). Checked against
   `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
   writes.
+- Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
+  says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
+  value, else its fallback) with `held`, the ones the record has, whatever their value (the
+  shell's device copies, which hold before unlocking and are carried into the record once, stand
+  in only for the others); the
+  accent (`null`: the neutral one picked), the raw time, date and week-start formats (`auto` is
+  the shell's to resolve with its locale); and the Tags page, every tag by name with its open
+  tasks and its colour, picked or automatic. What lives on the device (theme, language, the
+  bottom bar, sign-in, backups) stays with the shell. Checked against
+  `fixtures/settings.fixture.json`, which `apps/web/src/lib/rust-settings-fixtures.test.ts`
+  writes.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

@@ -30,6 +30,7 @@ pub mod routines;
 pub mod routines_page;
 pub mod row;
 pub mod search;
+pub mod settings;
 pub mod task;
 pub mod today;
 pub mod upcoming;
@@ -183,6 +184,8 @@ pub enum ScreenKey {
     },
     /// The Reminders tool: missed and coming up.
     Reminders,
+    /// Settings: the settings record's preferences, and the tags.
+    Settings,
 }
 
 /// A screen's model.
@@ -213,6 +216,8 @@ pub enum Screen {
     Routine(Box<routines_page::RoutineDetails>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
+    /// [`ScreenKey::Settings`].
+    Settings(Box<settings::SettingsScreen>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -354,6 +359,10 @@ pub struct Screens {
     /// The records in `builder` that have a part in reminders (`concerns_reminders`), kept as
     /// records come and go so the Reminders tool doesn't walk them all.
     reminder_ids: BTreeSet<String>,
+    /// The settings records in `builder` (one: its id comes from the user's key; two only after
+    /// a backup of another account was restored): the first by id is read, where the web keeps
+    /// the first it read.
+    settings_ids: BTreeSet<String>,
 }
 
 /// What the screens know of a list's people ([`people`]).
@@ -490,6 +499,16 @@ impl Screens {
                     })
                     .collect();
                 Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
+            }
+            ScreenKey::Settings => {
+                let fields = self
+                    .settings_ids
+                    .iter()
+                    .find_map(|id| self.builder.get(id))
+                    .and_then(|r| r.payload.as_ref())
+                    .and_then(|p| p.get("fields"))
+                    .and_then(serde_json::Value::as_object);
+                Screen::Settings(Box::new(settings::build(v, fields)))
             }
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
@@ -632,19 +651,26 @@ impl Screens {
                 self.builder.remove(id);
             }
         }
-        self.note_reminders(id);
+        self.note(id);
     }
 
-    /// Keeps [`Screens::reminder_ids`] up to date for `id`, as `builder` holds it now.
-    fn note_reminders(&mut self, id: &str) {
-        let concerns = self
-            .builder
-            .get(id)
-            .is_some_and(|r| ensydo_kernel::reminders::concerns_reminders(r.payload.as_ref()));
-        if concerns {
-            self.reminder_ids.insert(id.to_owned());
-        } else {
-            self.reminder_ids.remove(id);
+    /// Keeps [`Screens::reminder_ids`] and [`Screens::settings_ids`] up to date for `id`, as
+    /// `builder` holds it now.
+    fn note(&mut self, id: &str) {
+        let payload = self.builder.get(id).and_then(|r| r.payload.as_ref());
+        let concerns = ensydo_kernel::reminders::concerns_reminders(payload);
+        let settings = payload
+            .and_then(|p| p.get("type"))
+            .is_some_and(|t| t == "settings");
+        for (set, on) in [
+            (&mut self.reminder_ids, concerns),
+            (&mut self.settings_ids, settings),
+        ] {
+            if on {
+                set.insert(id.to_owned());
+            } else {
+                set.remove(id);
+            }
         }
     }
 
@@ -799,13 +825,14 @@ pub fn resolve(
             let old = std::mem::take(&mut s.builder);
             let old_revs = std::mem::take(&mut s.revs);
             s.reminder_ids.clear();
+            s.settings_ids.clear();
             for r in records {
                 let id = r.id.clone();
                 match (old_revs.get(&id), old.get(&id)) {
                     (Some(&(rev, seq)), Some(known)) if rev > r.rev || seq > r.seq => {
                         s.revs.insert(id.clone(), (rev, seq));
                         s.builder.add(known.clone());
-                        s.note_reminders(&id);
+                        s.note(&id);
                     }
                     _ => s.take(&id, Some(r)),
                 }
@@ -1050,6 +1077,47 @@ mod tests {
             (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
         );
         assert!(!changed_ids(&requests[..1]).1);
+    }
+
+    /// The records with a part in reminders and the settings record are kept as sets as records
+    /// come, change and go, so the Reminders tool and Settings don't walk every record.
+    #[test]
+    fn reminder_and_settings_records_are_kept_as_they_change() {
+        use ensydo_kernel::view::Record;
+        use serde_json::json;
+
+        use super::Screens;
+
+        let mut s = Screens::default();
+        let put = |s: &mut Screens, id: &str, payload: serde_json::Value| {
+            s.builder.add(Record {
+                id: id.into(),
+                space_id: "me".into(),
+                payload: payload.as_object().cloned(),
+            });
+            s.note(id);
+        };
+        // An open task with a start counts (`concernsReminders`); a done one doesn't.
+        let task = |done: bool| {
+            json!({ "type": "item", "fields": { "kind": "task", "title": "t", "order": "a",
+                "start": { "date": "2026-12-15", "time": "09:00" }, "reminders": [0],
+                "completedAt": done.then_some("2026-12-15T10:00:00.000Z") } })
+        };
+        put(&mut s, "t", task(false));
+        put(&mut s, "done", task(true));
+        put(
+            &mut s,
+            "note",
+            json!({ "type": "item", "fields": { "kind": "note", "order": "a" } }),
+        );
+        put(&mut s, "set", json!({ "type": "settings", "fields": {} }));
+        assert_eq!(s.reminder_ids.iter().collect::<Vec<_>>(), ["set", "t"]);
+        assert_eq!(s.settings_ids.iter().collect::<Vec<_>>(), ["set"]);
+        put(&mut s, "t", task(true));
+        s.builder.remove("set");
+        s.note("set");
+        assert!(s.reminder_ids.is_empty());
+        assert!(s.settings_ids.is_empty());
     }
 
     /// A routine's details ask for its own list's people (archived or not), the Routines page

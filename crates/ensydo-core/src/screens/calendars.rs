@@ -696,7 +696,7 @@ pub struct TodayEvents {
 }
 
 /// `localeCompare` without a locale: case-insensitive first, lowercase before uppercase.
-fn collate(a: &str, b: &str) -> Ordering {
+pub(super) fn collate(a: &str, b: &str) -> Ordering {
     cmp_utf16(&a.to_lowercase(), &b.to_lowercase()).then_with(|| cmp_utf16(b, a))
 }
 

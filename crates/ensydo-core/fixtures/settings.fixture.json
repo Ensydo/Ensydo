@@ -1,0 +1,1016 @@
+{
+  "me": "u1",
+  "records": [
+    {
+      "id": "u1",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xlkyo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "",
+          "inbox": true,
+          "order": "a",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "l",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xmv9c000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Home",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "old",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xo5k0000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Old",
+          "order": "a1",
+          "deletedAt": null,
+          "archivedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "a",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xpfuo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "a",
+          "order": "a3",
+          "tags": ["Work", "home"]
+        }
+      }
+    },
+    {
+      "id": "b",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xqq5c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "b",
+          "order": "a4",
+          "tags": ["work", "Zebra", "äpfel"]
+        }
+      }
+    },
+    {
+      "id": "c",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xs0g0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "c",
+          "order": "a5",
+          "tags": ["errands"],
+          "completedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "d",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xtaqo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "d",
+          "order": "a6",
+          "tags": ["WORK", "apple", "work/meetings"]
+        }
+      }
+    },
+    {
+      "id": "e",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xul1c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "e",
+          "order": "a7",
+          "tags": ["archived"]
+        }
+      }
+    },
+    {
+      "id": "g",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xvvc0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "g",
+          "order": "a8",
+          "tags": [
+            "cafe",
+            "Café",
+            "work_x",
+            "work2",
+            "a-b",
+            "ab",
+            "2do",
+            "x~y",
+            "x@y",
+            "x.y",
+            "x$y"
+          ]
+        }
+      }
+    },
+    {
+      "id": "f",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xx5mo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "f",
+          "order": "a9",
+          "tags": ["Home"],
+          "deletedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "fields": null,
+      "prefs": {
+        "showCounts": true,
+        "showProgress": false,
+        "swipeRight": "complete",
+        "swipeLeft": "select",
+        "notifyAssigned": true,
+        "notifyComments": true,
+        "notifyCompleted": true,
+        "notifyAll": false,
+        "notifyOwnDevices": true,
+        "linkTitles": false,
+        "defaultReminder": 0,
+        "overdueNudge": "daily",
+        "overdueNudgeTime": "09:00",
+        "streakReminder": "on",
+        "streakReminderTime": "18:00",
+        "detailActions": ["due", "checklist"],
+        "tips": true,
+        "tipsSeen": {},
+        "showcases": {},
+        "started": {
+          "done": {},
+          "skipped": {},
+          "hidden": null
+        },
+        "calendarHidden": [],
+        "planHours": [
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          }
+        ],
+        "habitsHidden": [],
+        "supportPrompts": true,
+        "askReports": true,
+        "alwaysReports": false,
+        "lightBackground": "white",
+        "darkBackground": "ash"
+      },
+      "held": [],
+      "accent": "ensydo",
+      "timeFormat": "auto",
+      "dateFormat": "auto",
+      "weekStart": "auto",
+      "tags": [
+        {
+          "tag": "2do",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "a-b",
+          "open": 1,
+          "color": "green",
+          "picked": false
+        },
+        {
+          "tag": "ab",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "äpfel",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "apple",
+          "open": 1,
+          "color": "pink",
+          "picked": false
+        },
+        {
+          "tag": "cafe",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "Café",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "errands",
+          "open": 0,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "home",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "WORK",
+          "open": 3,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work_x",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work/meetings",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "work2",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "x.y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x@y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x~y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "x$y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "Zebra",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        }
+      ]
+    },
+    {
+      "fields": {},
+      "prefs": {
+        "showCounts": true,
+        "showProgress": false,
+        "swipeRight": "complete",
+        "swipeLeft": "select",
+        "notifyAssigned": true,
+        "notifyComments": true,
+        "notifyCompleted": true,
+        "notifyAll": false,
+        "notifyOwnDevices": true,
+        "linkTitles": false,
+        "defaultReminder": 0,
+        "overdueNudge": "daily",
+        "overdueNudgeTime": "09:00",
+        "streakReminder": "on",
+        "streakReminderTime": "18:00",
+        "detailActions": ["due", "checklist"],
+        "tips": true,
+        "tipsSeen": {},
+        "showcases": {},
+        "started": {
+          "done": {},
+          "skipped": {},
+          "hidden": null
+        },
+        "calendarHidden": [],
+        "planHours": [
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          }
+        ],
+        "habitsHidden": [],
+        "supportPrompts": true,
+        "askReports": true,
+        "alwaysReports": false,
+        "lightBackground": "white",
+        "darkBackground": "ash"
+      },
+      "held": [],
+      "accent": "ensydo",
+      "timeFormat": "auto",
+      "dateFormat": "auto",
+      "weekStart": "auto",
+      "tags": [
+        {
+          "tag": "2do",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "a-b",
+          "open": 1,
+          "color": "green",
+          "picked": false
+        },
+        {
+          "tag": "ab",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "äpfel",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "apple",
+          "open": 1,
+          "color": "pink",
+          "picked": false
+        },
+        {
+          "tag": "cafe",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "Café",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "errands",
+          "open": 0,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "home",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "WORK",
+          "open": 3,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work_x",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work/meetings",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "work2",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "x.y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x@y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x~y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "x$y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "Zebra",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        }
+      ]
+    },
+    {
+      "fields": {
+        "accent": null,
+        "tagColors": {
+          "work": "teal",
+          "zebra": "pink"
+        },
+        "timeFormat": "24",
+        "dateFormat": "dmy",
+        "weekStart": "sun",
+        "showCounts": false,
+        "showProgress": true,
+        "swipeRight": "select",
+        "swipeLeft": "delete",
+        "notifyAssigned": false,
+        "notifyComments": false,
+        "notifyCompleted": false,
+        "notifyAll": true,
+        "notifyOwnDevices": false,
+        "linkTitles": true,
+        "defaultReminder": null,
+        "overdueNudge": "weekdays",
+        "overdueNudgeTime": "08:30",
+        "streakReminder": "off",
+        "streakReminderTime": "20:00",
+        "detailActions": ["due", "tags", "priority"],
+        "tips": false,
+        "tipsSeen": {
+          "swipe": "2026-12-01T00:00:00.000Z"
+        },
+        "showcases": {
+          "p1": {
+            "filter": null
+          }
+        },
+        "started": {
+          "done": {
+            "add": "2026-12-01T00:00:00.000Z"
+          },
+          "skipped": {},
+          "hidden": null
+        },
+        "calendarHidden": ["deadlines", "list:l"],
+        "planHours": [
+          {
+            "from": "00:00",
+            "to": "20:00"
+          },
+          {
+            "from": "01:00",
+            "to": "20:00"
+          },
+          {
+            "from": "02:00",
+            "to": "20:00"
+          },
+          {
+            "from": "03:00",
+            "to": "20:00"
+          },
+          {
+            "from": "04:00",
+            "to": "20:00"
+          },
+          {
+            "from": "05:00",
+            "to": "20:00"
+          },
+          {
+            "from": "06:00",
+            "to": "20:00"
+          }
+        ],
+        "habitsHidden": ["mine"],
+        "supportPrompts": false,
+        "askReports": false,
+        "alwaysReports": true,
+        "lightBackground": "paper",
+        "darkBackground": "night"
+      },
+      "prefs": {
+        "showCounts": false,
+        "showProgress": true,
+        "swipeRight": "select",
+        "swipeLeft": "delete",
+        "notifyAssigned": false,
+        "notifyComments": false,
+        "notifyCompleted": false,
+        "notifyAll": true,
+        "notifyOwnDevices": false,
+        "linkTitles": true,
+        "defaultReminder": null,
+        "overdueNudge": "weekdays",
+        "overdueNudgeTime": "08:30",
+        "streakReminder": "off",
+        "streakReminderTime": "20:00",
+        "detailActions": ["due", "tags", "priority"],
+        "tips": false,
+        "tipsSeen": {
+          "swipe": "2026-12-01T00:00:00.000Z"
+        },
+        "showcases": {
+          "p1": {
+            "filter": null
+          }
+        },
+        "started": {
+          "done": {
+            "add": "2026-12-01T00:00:00.000Z"
+          },
+          "skipped": {},
+          "hidden": null
+        },
+        "calendarHidden": ["deadlines", "list:l"],
+        "planHours": [
+          {
+            "from": "00:00",
+            "to": "20:00"
+          },
+          {
+            "from": "01:00",
+            "to": "20:00"
+          },
+          {
+            "from": "02:00",
+            "to": "20:00"
+          },
+          {
+            "from": "03:00",
+            "to": "20:00"
+          },
+          {
+            "from": "04:00",
+            "to": "20:00"
+          },
+          {
+            "from": "05:00",
+            "to": "20:00"
+          },
+          {
+            "from": "06:00",
+            "to": "20:00"
+          }
+        ],
+        "habitsHidden": ["mine"],
+        "supportPrompts": false,
+        "askReports": false,
+        "alwaysReports": true,
+        "lightBackground": "paper",
+        "darkBackground": "night"
+      },
+      "held": [
+        "showCounts",
+        "showProgress",
+        "swipeRight",
+        "swipeLeft",
+        "notifyAssigned",
+        "notifyComments",
+        "notifyCompleted",
+        "notifyAll",
+        "notifyOwnDevices",
+        "linkTitles",
+        "defaultReminder",
+        "overdueNudge",
+        "overdueNudgeTime",
+        "streakReminder",
+        "streakReminderTime",
+        "detailActions",
+        "tips",
+        "tipsSeen",
+        "showcases",
+        "started",
+        "calendarHidden",
+        "planHours",
+        "habitsHidden",
+        "supportPrompts",
+        "askReports",
+        "alwaysReports",
+        "lightBackground",
+        "darkBackground"
+      ],
+      "accent": null,
+      "timeFormat": "24",
+      "dateFormat": "dmy",
+      "weekStart": "sun",
+      "tags": [
+        {
+          "tag": "2do",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "a-b",
+          "open": 1,
+          "color": "green",
+          "picked": false
+        },
+        {
+          "tag": "ab",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "äpfel",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "apple",
+          "open": 1,
+          "color": "pink",
+          "picked": false
+        },
+        {
+          "tag": "cafe",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "Café",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "errands",
+          "open": 0,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "home",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "WORK",
+          "open": 3,
+          "color": "teal",
+          "picked": true
+        },
+        {
+          "tag": "work_x",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work/meetings",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "work2",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "x.y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x@y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x~y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "x$y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "Zebra",
+          "open": 1,
+          "color": "pink",
+          "picked": true
+        }
+      ]
+    },
+    {
+      "fields": {
+        "accent": "rose",
+        "defaultReminder": -30,
+        "tagColors": {
+          "apple": "red"
+        },
+        "weekStart": "mon"
+      },
+      "prefs": {
+        "showCounts": true,
+        "showProgress": false,
+        "swipeRight": "complete",
+        "swipeLeft": "select",
+        "notifyAssigned": true,
+        "notifyComments": true,
+        "notifyCompleted": true,
+        "notifyAll": false,
+        "notifyOwnDevices": true,
+        "linkTitles": false,
+        "defaultReminder": -30,
+        "overdueNudge": "daily",
+        "overdueNudgeTime": "09:00",
+        "streakReminder": "on",
+        "streakReminderTime": "18:00",
+        "detailActions": ["due", "checklist"],
+        "tips": true,
+        "tipsSeen": {},
+        "showcases": {},
+        "started": {
+          "done": {},
+          "skipped": {},
+          "hidden": null
+        },
+        "calendarHidden": [],
+        "planHours": [
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          },
+          {
+            "from": "08:00",
+            "to": "21:00"
+          }
+        ],
+        "habitsHidden": [],
+        "supportPrompts": true,
+        "askReports": true,
+        "alwaysReports": false,
+        "lightBackground": "white",
+        "darkBackground": "ash"
+      },
+      "held": ["defaultReminder"],
+      "accent": "rose",
+      "timeFormat": "auto",
+      "dateFormat": "auto",
+      "weekStart": "mon",
+      "tags": [
+        {
+          "tag": "2do",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "a-b",
+          "open": 1,
+          "color": "green",
+          "picked": false
+        },
+        {
+          "tag": "ab",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "äpfel",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "apple",
+          "open": 1,
+          "color": "red",
+          "picked": true
+        },
+        {
+          "tag": "cafe",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "Café",
+          "open": 1,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "errands",
+          "open": 0,
+          "color": "indigo",
+          "picked": false
+        },
+        {
+          "tag": "home",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "WORK",
+          "open": 3,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work_x",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        },
+        {
+          "tag": "work/meetings",
+          "open": 1,
+          "color": "blue",
+          "picked": false
+        },
+        {
+          "tag": "work2",
+          "open": 1,
+          "color": "red",
+          "picked": false
+        },
+        {
+          "tag": "x.y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x@y",
+          "open": 1,
+          "color": "amber",
+          "picked": false
+        },
+        {
+          "tag": "x~y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "x$y",
+          "open": 1,
+          "color": "purple",
+          "picked": false
+        },
+        {
+          "tag": "Zebra",
+          "open": 1,
+          "color": "orange",
+          "picked": false
+        }
+      ]
+    }
+  ]
+}

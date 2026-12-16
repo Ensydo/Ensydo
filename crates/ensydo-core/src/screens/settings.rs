@@ -1,0 +1,313 @@
+//! Settings (`apps/web` `components/app/settings/*`): what the user's settings record says, each
+//! preference resolved as the web resolves it (`app/synced-settings.svelte.ts` `SyncedSettings`,
+//! `workspace/data.svelte.ts`'s accent, tag colours and formats), and the Tags page
+//! (`TagSettings.svelte`: every tag with its open tasks and its colour).
+//!
+//! Facts only. What lives on the device (theme, density, language, the bottom bar, sign-in,
+//! backups) and the device's copies of the preferences (kept so they hold before unlocking, and
+//! carried into the record once) are the shell's: `held` says which the record has.
+
+use std::cmp::Ordering;
+
+use ensydo_kernel::tags::tag_key;
+use ensydo_kernel::tasks::{Obj, all_tags};
+use ensydo_kernel::view::ViewData;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::arrange::fold;
+use super::calendars::collate;
+use super::members::auto_tag_color;
+
+/// `appearance.ts` `DEFAULT_ACCENT`.
+pub const DEFAULT_ACCENT: &str = "ensydo";
+
+/// The synced preferences (`PREFS`), each the record's value or its fallback.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prefs {
+    /// Counts next to the lists.
+    pub show_counts: bool,
+    /// Progress pies next to the lists.
+    pub show_progress: bool,
+    /// A row swiped right: `complete`, `select`, `delete`, ...
+    pub swipe_right: String,
+    /// Swiped left.
+    pub swipe_left: String,
+    /// Notified when assigned something.
+    pub notify_assigned: bool,
+    /// Of comments.
+    pub notify_comments: bool,
+    /// Of tasks completed.
+    pub notify_completed: bool,
+    /// Of every change.
+    pub notify_all: bool,
+    /// A card when the user just changed something on another device.
+    pub notify_own_devices: bool,
+    /// Links get their page's title through the server.
+    pub link_titles: bool,
+    /// Minutes relative to a task's time; `None`: no reminder (picked).
+    pub default_reminder: Option<f64>,
+    /// The overdue nudge's days: `daily`, `weekdays`, `off`.
+    pub overdue_nudge: String,
+    /// Its time, `HH:mm`.
+    pub overdue_nudge_time: String,
+    /// The streak reminder: `on` or `off`.
+    pub streak_reminder: String,
+    /// Its time, `HH:mm`.
+    pub streak_reminder_time: String,
+    /// Which actions show as icons in a task's details.
+    pub detail_actions: Vec<String>,
+    /// One-time tips show.
+    pub tips: bool,
+    /// The tips shown or no longer needed, by name: when (ISO).
+    pub tips_seen: Value,
+    /// The showcase projects added, by the project's ID, with their filter.
+    pub showcases: Value,
+    /// The Get started checklist: steps done and skipped (when), and when it was hidden.
+    pub started: Value,
+    /// What the calendar hides: `list:<id>`, `habit:<id>`, `deadlines`.
+    pub calendar_hidden: Vec<String>,
+    /// Plan mode's hours per weekday, Sunday first: `{from, to}`.
+    pub plan_hours: Value,
+    /// What the Routines page hides: `mine`, `list:<id>`.
+    pub habits_hidden: Vec<String>,
+    /// The donate prompt of servers without billing.
+    pub support_prompts: bool,
+    /// Ask for a report when something goes wrong with diagnostics off.
+    pub ask_reports: bool,
+    /// Send crash reports without asking.
+    pub always_reports: bool,
+    /// The page colour in light.
+    pub light_background: String,
+    /// In dark.
+    pub dark_background: String,
+}
+
+/// A tag on the Tags page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRow {
+    /// Its first spelling found.
+    pub tag: String,
+    /// The open tasks carrying it.
+    pub open: f64,
+    /// Its colour (a palette name): the one picked, or its automatic one.
+    pub color: String,
+    /// The colour was picked.
+    pub picked: bool,
+}
+
+/// The Settings screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsScreen {
+    /// The preferences.
+    pub prefs: Prefs,
+    /// The preferences the record holds (the others are their fallbacks, which a device's own
+    /// earlier choice may stand in for), in `PREFS`' order.
+    pub held: Vec<String>,
+    /// The accent; `None`: the neutral one, picked on purpose.
+    pub accent: Option<String>,
+    /// `auto`, `12`, `24`.
+    pub time_format: String,
+    /// `auto` or a picked order.
+    pub date_format: String,
+    /// `auto`, `mon`, `sun`.
+    pub week_start: String,
+    /// Every tag, by name (`allTags`).
+    pub tags: Vec<TagRow>,
+}
+
+/// `PREFS`: each preference's name and fallback, in order.
+fn fallbacks() -> [(&'static str, Value); 28] {
+    let day = json!({ "from": "08:00", "to": "21:00" });
+    [
+        ("showCounts", json!(true)),
+        ("showProgress", json!(false)),
+        ("swipeRight", json!("complete")),
+        ("swipeLeft", json!("select")),
+        ("notifyAssigned", json!(true)),
+        ("notifyComments", json!(true)),
+        ("notifyCompleted", json!(true)),
+        ("notifyAll", json!(false)),
+        ("notifyOwnDevices", json!(true)),
+        ("linkTitles", json!(false)),
+        (
+            "defaultReminder",
+            json!(ensydo_kernel::repo::settings::DEFAULT_REMINDER),
+        ),
+        ("overdueNudge", json!("daily")),
+        ("overdueNudgeTime", json!("09:00")),
+        ("streakReminder", json!("on")),
+        (
+            "streakReminderTime",
+            json!(ensydo_kernel::streak_reminder::DEFAULT_TIME),
+        ),
+        ("detailActions", json!(["due", "checklist"])),
+        ("tips", json!(true)),
+        ("tipsSeen", json!({})),
+        ("showcases", json!({})),
+        (
+            "started",
+            json!({ "done": {}, "skipped": {}, "hidden": null }),
+        ),
+        ("calendarHidden", json!([])),
+        ("planHours", Value::Array(vec![day; 7])),
+        ("habitsHidden", json!([])),
+        ("supportPrompts", json!(true)),
+        ("askReports", json!(true)),
+        ("alwaysReports", json!(false)),
+        ("lightBackground", json!("white")),
+        ("darkBackground", json!("ash")),
+    ]
+}
+
+/// The preferences from the record's `fields` (`SyncedSettings.load`): what it has, else the
+/// fallback. Held is what the record has, as the web counts it (anything but missing), so the
+/// shell never carries a device copy over it; a value of a shape this version can't show (a newer
+/// app's) shows as the fallback, where the web would pass it on as it is.
+#[must_use]
+pub fn prefs(fields: Option<&Obj>) -> (Prefs, Vec<String>) {
+    let fallbacks = fallbacks();
+    let mut held = Vec::new();
+    let mut values = serde_json::Map::new();
+    for (name, fallback) in fallbacks {
+        let present = fields.and_then(|f| f.get(name));
+        if present.is_some() {
+            held.push(name.to_owned());
+        }
+        let had = present.filter(|v| fits(v, &fallback, name));
+        values.insert(name.to_owned(), had.cloned().unwrap_or(fallback));
+    }
+    let get = |name: &str| values.get(name).cloned().unwrap_or(Value::Null);
+    let flag = |name: &str| get(name).as_bool().unwrap_or_default();
+    let word = |name: &str| get(name).as_str().unwrap_or_default().to_owned();
+    let words = |name: &str| typed::<Vec<String>>(get(name)).unwrap_or_default();
+    let prefs = Prefs {
+        show_counts: flag("showCounts"),
+        show_progress: flag("showProgress"),
+        swipe_right: word("swipeRight"),
+        swipe_left: word("swipeLeft"),
+        notify_assigned: flag("notifyAssigned"),
+        notify_comments: flag("notifyComments"),
+        notify_completed: flag("notifyCompleted"),
+        notify_all: flag("notifyAll"),
+        notify_own_devices: flag("notifyOwnDevices"),
+        link_titles: flag("linkTitles"),
+        default_reminder: get("defaultReminder").as_f64(),
+        overdue_nudge: word("overdueNudge"),
+        overdue_nudge_time: word("overdueNudgeTime"),
+        streak_reminder: word("streakReminder"),
+        streak_reminder_time: word("streakReminderTime"),
+        detail_actions: words("detailActions"),
+        tips: flag("tips"),
+        tips_seen: get("tipsSeen"),
+        showcases: get("showcases"),
+        started: get("started"),
+        calendar_hidden: words("calendarHidden"),
+        plan_hours: get("planHours"),
+        habits_hidden: words("habitsHidden"),
+        support_prompts: flag("supportPrompts"),
+        ask_reports: flag("askReports"),
+        always_reports: flag("alwaysReports"),
+        light_background: word("lightBackground"),
+        dark_background: word("darkBackground"),
+    };
+    (prefs, held)
+}
+
+fn typed<T: DeserializeOwned>(v: Value) -> Option<T> {
+    serde_json::from_value(v).ok()
+}
+
+/// Whether `v` has the fallback's shape (`defaultReminder` may be `null`).
+fn fits(v: &Value, fallback: &Value, name: &str) -> bool {
+    match fallback {
+        Value::Bool(_) => v.is_boolean(),
+        Value::String(_) => v.is_string(),
+        Value::Number(_) => v.is_number() || (name == "defaultReminder" && v.is_null()),
+        Value::Array(_) => v
+            .as_array()
+            .is_some_and(|a| name == "planHours" || a.iter().all(Value::is_string)),
+        Value::Object(_) => v.is_object(),
+        Value::Null => true,
+    }
+}
+
+/// Tags by name as `localeCompare` puts them, as near as this gets without a locale's collation
+/// (`docs/decisions/native-title-sort-collation.md`): without accents and case first (`äpfel`
+/// before `errands`), punctuation before digits before letters (`work_x` before `work2`), then
+/// as [`collate`] (`cafe` before `Café`).
+fn by_name(a: &str, b: &str) -> Ordering {
+    // As ICU's root order: punctuation and symbols (ASCII ones in its order) before digits
+    // before letters.
+    const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+    let key = |s: &str| -> Vec<(u8, usize, char)> {
+        fold(s)
+            .chars()
+            .map(|c| {
+                if c.is_alphabetic() {
+                    (2, 0, c)
+                } else if c.is_numeric() {
+                    (1, 0, c)
+                } else {
+                    (0, PUNCTUATION.find(c).unwrap_or(PUNCTUATION.len()), c)
+                }
+            })
+            .collect()
+    };
+    key(a).cmp(&key(b)).then_with(|| collate(a, b))
+}
+
+/// The Settings screen from the settings record's `fields` (`None`: no record yet).
+#[must_use]
+pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
+    let (prefs, held) = prefs(fields);
+    let text = |k: &str| {
+        fields
+            .and_then(|f| f.get(k))
+            .and_then(Value::as_str)
+            .unwrap_or("auto")
+            .to_owned()
+    };
+    // No choice made yet: the default accent; `null` is the neutral one.
+    let accent = match fields.and_then(|f| f.get("accent")) {
+        None => Some(DEFAULT_ACCENT.to_owned()),
+        Some(v) => v.as_str().map(str::to_owned),
+    };
+    let picked = fields
+        .and_then(|f| f.get("tagColors"))
+        .and_then(Value::as_object);
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
+    let mut parts: Vec<Vec<&Obj>> = Vec::new();
+    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
+        parts.push(tasks_of(&l.open));
+        parts.push(tasks_of(&l.done));
+    }
+    let slices: Vec<&[&Obj]> = parts.iter().map(Vec::as_slice).collect();
+    let tags: Vec<TagRow> = all_tags(&slices, &by_name)
+        .into_iter()
+        .map(|(tag, open)| {
+            let key = tag_key(&tag);
+            let chosen = picked.and_then(|p| p.get(&key)).and_then(Value::as_str);
+            TagRow {
+                color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
+                picked: chosen.is_some(),
+                tag,
+                open,
+            }
+        })
+        .collect();
+    SettingsScreen {
+        prefs,
+        held,
+        accent,
+        time_format: text("timeFormat"),
+        date_format: text("dateFormat"),
+        week_start: text("weekStart"),
+        tags,
+    }
+}
