@@ -344,9 +344,20 @@ pub enum StoreError {
 
 /// The native storage shell as a Kotlin class: local records in a SQLite file, sealed with the
 /// device's storage key (`ensydo-store-sqlite`). Not wired into the Android app yet: only a
-/// developer build reaches it. One call at a time (a lock); each is one transaction.
+/// developer build reaches it. Each call is one transaction.
+///
+/// Two connections to the file, each behind a lock of its own (`crates/docs/core-pattern.md`,
+/// "A big pull without stale screens"): reads go to the reader, writes to the store. So a read
+/// (the screens reading what a sync part changed) answered on one thread doesn't wait for a
+/// write (the next part of a big pull) running on another; it sees what was committed when it
+/// began. Writes take turns, as before. A file that can't run in WAL gets no reader (the store
+/// says so), and the reads are answered on the store's connection, as before.
 #[derive(uniffi::Object)]
-pub struct SqliteStore(Mutex<ensydo_store_sqlite::SqliteStore>);
+pub struct SqliteStore {
+    store: Mutex<ensydo_store_sqlite::SqliteStore>,
+    /// `None` when the store has no second connection (see above).
+    reader: Option<Mutex<ensydo_store_sqlite::SqliteReader>>,
+}
 
 #[uniffi::export]
 impl SqliteStore {
@@ -368,12 +379,19 @@ impl SqliteStore {
         );
         let store =
             ensydo_store_sqlite::SqliteStore::open(path, key, &seed).map_err(|e| open(e.0))?;
-        Ok(Self(Mutex::new(store)))
+        // No reader (not WAL, say): the reads wait for writes, but they work.
+        let reader = store.reader().ok().map(Mutex::new);
+        Ok(Self {
+            store: Mutex::new(store),
+            reader,
+        })
     }
 
     /// Carries out a storage request of the core's: its effect as the core sent it (JSON and
     /// bytes, `{"effect":"storage","op":…}`), its answer out, ready for `Core.resolve` under the
-    /// request's id. A failure of the store is the answer `failed`, not an exception.
+    /// request's id. A failure of the store is the answer `failed`, not an exception. Reads
+    /// and writes may be carried out on different threads at once: a read never waits for a
+    /// write (with a reader; see the type).
     ///
     /// # Errors
     /// When the input isn't a storage request (another effect is refused, so a server's or the
@@ -384,7 +402,23 @@ impl SqliteStore {
     )]
     pub fn answer(&self, json: &str, bytes: Vec<u8>) -> Result<Message, StoreError> {
         let op = storage_op(json, &bytes)?;
-        let answer = self.0.lock().map_err(|_| StoreError::Poisoned)?.answer(op);
+        // Only the lock the op needs is taken: a write never waits for a read, nor fails on a
+        // reader that panicked earlier.
+        let read = match &self.reader {
+            Some(reader) if op.is_read() => reader
+                .lock()
+                .map_err(|_| StoreError::Poisoned)?
+                .answer_read(op),
+            _ => Err(op),
+        };
+        let answer = match read {
+            Ok(answer) => answer,
+            Err(op) => self
+                .store
+                .lock()
+                .map_err(|_| StoreError::Poisoned)?
+                .answer(op),
+        };
         Ok(to_parts(&answer)
             .map_err(|e| StoreError::Encode {
                 reason: e.to_string(),
@@ -483,6 +517,95 @@ mod tests {
 
         release.send(()).unwrap();
         busy.join().unwrap().unwrap();
+    }
+
+    /// A read is answered on the reader while a write holds the store's lock: it doesn't wait for
+    /// it. This only covers the binding's two locks; that SQLite lets a read through a write
+    /// transaction is the store's test (`a_read_on_the_reader_returns_while_a_write_is_open`),
+    /// and the next test runs both at once on a file.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's file, in a directory of its own"
+    )]
+    fn a_read_is_answered_while_a_write_holds_the_store() {
+        let dir = std::env::temp_dir().join(format!("ensydo-uniffi-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("store.db");
+        let store = std::sync::Arc::new(
+            super::SqliteStore::open(
+                path.to_str().unwrap(),
+                "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+                vec![7; 32],
+            )
+            .unwrap(),
+        );
+        let writing = store.store.lock().unwrap();
+        let (read, reads) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let store = std::sync::Arc::clone(&store);
+            move || {
+                let get = r#"{"effect":"storage","op":"getMany","ids":["a"]}"#;
+                let _sent = read.send(store.answer(get, Vec::new()).map(|m| m.json));
+            }
+        });
+        let answer = reads
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the read waited for the write")
+            .unwrap();
+        assert_eq!(answer, r#"{"answer":"many","records":[null]}"#);
+        drop(writing);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Real writes on one thread and reads on another at once, on a file: every read is answered
+    /// (none fails on a busy file), and every write lands.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's file, in a directory of its own"
+    )]
+    fn reads_and_writes_run_at_once_on_a_file() {
+        let dir = std::env::temp_dir().join(format!("ensydo-uniffi-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("store.db");
+        let store = std::sync::Arc::new(
+            super::SqliteStore::open(
+                path.to_str().unwrap(),
+                "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+                vec![7; 32],
+            )
+            .unwrap(),
+        );
+        assert!(store.reader.is_some(), "a file store has a reader");
+        let writes = std::thread::spawn({
+            let store = std::sync::Arc::clone(&store);
+            move || {
+                for n in 0..100 {
+                    let put = format!(
+                        r#"{{"effect":"storage","op":"putIfUnchanged","rows":[{{"baseRev":0,
+                        "baseSeq":0,"record":{{"id":"a{n}","spaceId":"s","keyId":"k","payload":null,
+                        "seq":0,"dirty":false,"rev":1,"synced":null,"pending":{{"space_id":"s",
+                        "id":"a{n}","key_id":"k","seq":2,"ciphertext":{{"$bytes":[1,2]}}}}}}}}]}}"#
+                    );
+                    let m = store.answer(&put, vec![9, 7, 8]).unwrap();
+                    assert!(!m.json.contains("failed"), "{}", m.json);
+                }
+            }
+        });
+        while !writes.is_finished() {
+            let get = r#"{"effect":"storage","op":"getMany","ids":["a0","a50"]}"#;
+            let m = store.answer(get, Vec::new()).unwrap();
+            assert!(m.json.starts_with(r#"{"answer":"many""#), "{}", m.json);
+        }
+        writes.join().unwrap();
+        let get = r#"{"effect":"storage","op":"getMany","ids":["a99"]}"#;
+        let m = store.answer(get, Vec::new()).unwrap();
+        assert!(m.json.contains(r#""id":"a99""#), "{}", m.json);
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

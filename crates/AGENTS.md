@@ -36,7 +36,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of
   `local-crypto.ts`; `docs/decisions/the-device-s-storage-is-encrypted-with-a-storage-key.md`).
   Kotlin reaches it as `ensydo-core-uniffi`'s `SqliteStore`, opened with the key and a fresh seed
-  for the nonces. The Android app takes it only into a developer build (`dev/core-android.sh`,
+  for the nonces; it answers reads on a second connection (`SqliteReader`), so they don't wait
+  for a write ([why](docs/core-pattern.md#a-big-pull-without-stale-screens)). The Android app takes it only into a developer build (`dev/core-android.sh`,
   `-PensydoNative`; apps/android/README.md), never a release.
 - `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
   policy, sign-up, login and `/api/me`, and the web app from `STATIC_DIR` on the API's origin

@@ -1,0 +1,444 @@
+//! A big pull doesn't leave the screens stale (`crates/docs/core-pattern.md`, "A big pull
+//! without stale screens"): the sync engine merges a page of 1,000 records in parts of
+//! `MODIFY_PART`, tells `Received` once per part, and between the parts the shell's other events
+//! and the screens' reads come in, so Today grows part by part before the sync is done.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use ensydo_core::features::sync::host::MODIFY_PART;
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+use ensydo_core::{
+    Answer, Core, Effect, Event, Request, RequestId, Secrets, ServerOp, StorageOp, SyncOp, Waiting,
+};
+use ensydo_kernel::hlc::Hlc;
+use ensydo_kernel::merge::{Obj, set_fields};
+use ensydo_kernel::random::Random;
+use ensydo_kernel::record_crypto::{RecordAddress, encrypt_json};
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{PullResponse, ServerRecord};
+use ensydo_types::wire::encode_wire;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const USER: &str = "u";
+/// The master key: drawn for each run, as a real one is.
+static MASTER: LazyLock<[u8; 32]> = LazyLock::new(|| {
+    let mut key = [0; 32];
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test is the shell, where randomness comes from"
+    )]
+    getrandom::fill(&mut key).unwrap();
+    key
+});
+/// 2026-12-15 12:00 in Berlin.
+const T0: i64 = 1_797_332_400_000;
+/// Records in the pulled page.
+const PAGE: usize = 1_000;
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => Obj::new(),
+    }
+}
+
+/// A task for today another device wrote, as the server hands it over: encrypted with the master
+/// key, in the personal space.
+fn incoming(n: usize, stamp: &str) -> ServerRecord {
+    struct Counter(u8);
+    impl Random for Counter {
+        fn fill(&mut self, dest: &mut [u8]) {
+            for b in dest {
+                self.0 = self.0.wrapping_add(1);
+                *b = self.0;
+            }
+        }
+    }
+    let id = format!("r{n:04}");
+    let base = obj(json!({"type": "item", "schema": 4, "t": stamp, "fields": {}}));
+    let fields = [
+        ("title".into(), Some(json!(format!("Task {n}")))),
+        ("order".into(), Some(json!(format!("a{n:04}")))),
+        (
+            "start".into(),
+            Some(json!({ "date": "2026-12-15", "time": null })),
+        ),
+    ];
+    let payload = set_fields(&base, &fields, &mut |_| stamp.to_owned()).unwrap();
+    let address = RecordAddress {
+        space_id: USER,
+        id: &id,
+        key_id: "master",
+    };
+    ServerRecord {
+        space_id: USER.into(),
+        id: id.clone(),
+        key_id: "master".into(),
+        seq: u64::try_from(n).unwrap() + 1,
+        ciphertext: encrypt_json(&mut Counter(0), &address, &*MASTER, &Value::Object(payload))
+            .unwrap(),
+        trashed: None,
+    }
+}
+
+/// The Inbox: the personal space's list, which Today groups the tasks under.
+fn inbox() -> LocalRecord {
+    LocalRecord {
+        id: USER.into(),
+        space_id: USER.into(),
+        key_id: "master".into(),
+        payload: Some(obj(json!({
+            "type": "list", "schema": 4, "t": "0000000070000dev1",
+            "fields": { "name": "Inbox", "inbox": true, "order": "a0" },
+        }))),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn today() -> ScreenKey {
+    ScreenKey::Today
+}
+
+/// The tasks Today shows.
+fn today_rows(core: &Core) -> Option<usize> {
+    match core.screen(&today())? {
+        Screen::Today(t) => Some(t.groups.iter().map(|g| g.rows.len()).sum()),
+        _ => None,
+    }
+}
+
+/// The shell: a store (each op one transaction), a server with one page to hand over, the open
+/// requests, and what it was told.
+struct Shell {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    incoming: Vec<ServerRecord>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    /// Each `Screens` notification that named Today: its tasks then, and whether the sync was
+    /// done.
+    today_told: Vec<(usize, bool)>,
+}
+
+impl Shell {
+    fn new() -> Self {
+        let mut s = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new([0xa5; 32]),
+                master_key: Some(Zeroizing::new(*MASTER)),
+            }),
+            records: BTreeMap::new(),
+            // Moved to keyed ids already: no rekey of the personal space.
+            meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
+            incoming: Vec::new(),
+            open: Vec::new(),
+            notes: Vec::new(),
+            today_told: Vec::new(),
+        };
+        s.update(Event::Sync(SyncEvent::Open {
+            now: T0,
+            user_id: USER.into(),
+            before_merge: false,
+        }));
+        s.settle();
+        // Stored before (an engine opening on a store without its schema starts it over).
+        s.records.insert(USER.into(), inbox());
+        s.update(Event::Screens(screens::Event::Start {
+            now: T0,
+            zone: "Europe/Berlin".into(),
+            me: Some(USER.into()),
+            inbox_name: "Inbox".into(),
+            language: Language {
+                language: "en".into(),
+                day_first: true,
+            },
+        }));
+        s.update(Event::Screens(screens::Event::Show { key: today() }));
+        s.settle();
+        assert!(s.synced(&Call::Open));
+        assert_eq!(s.rows(), 0);
+        s.notes.clear();
+        s.today_told.clear();
+        s
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, Effect::Screens { changed }) if changed.contains(&today()) => {
+                    let done = self.synced(&Call::Sync);
+                    let rows = today_rows(&self.core).unwrap_or(0);
+                    self.today_told.push((rows, done));
+                }
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn update(&mut self, event: Event) {
+        let out = self.core.update(event);
+        self.take(out);
+    }
+
+    /// Answers open request `id` the way the store and server would now.
+    fn answer(&mut self, id: RequestId) {
+        let at = self.open.iter().position(|r| r.id == Some(id)).unwrap();
+        let request = self.open.remove(at);
+        let answer = match &request.effect {
+            Effect::Storage(op) => self.store(op),
+            Effect::Server(op) => self.serve(op),
+            other => panic!("not a request: {other:?}"),
+        };
+        let out = self.core.resolve(id, answer).unwrap();
+        self.take(out);
+    }
+
+    /// Whether request `id` is the screens' (not the sync engine's).
+    fn is_screens(&self, id: RequestId) -> bool {
+        matches!(self.core.waiting().get(&id), Some(Waiting::Screens(_)))
+    }
+
+    /// The screens' open requests.
+    fn screens_open(&self) -> Vec<RequestId> {
+        self.open
+            .iter()
+            .filter_map(|r| r.id)
+            .filter(|id| self.is_screens(*id))
+            .collect()
+    }
+
+    /// Answers everything, oldest first, until nothing is open.
+    fn settle(&mut self) {
+        while let Some(id) = self.open.first().and_then(|r| r.id) {
+            self.answer(id);
+        }
+    }
+
+    fn synced(&self, call: &Call) -> bool {
+        self.notes
+            .iter()
+            .any(|n| matches!(n, SyncOp::Done { call: c, error: None } if c == call))
+    }
+
+    fn rows(&self) -> usize {
+        today_rows(&self.core).unwrap()
+    }
+
+    fn received(&self) -> Vec<&Vec<String>> {
+        self.notes
+            .iter()
+            .filter_map(|n| match n {
+                SyncOp::Received { ids } => Some(ids),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All => records(&|_| true),
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records.get(&row.record.id).map_or((0, 0, None), |s| {
+                            (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
+                        }) != (row.base_rev, row.base_seq, row.base_pending_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// The server: one pull brings `incoming`; nothing is dirty, so nothing is pushed.
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch { path, .. } = op;
+        assert_eq!(path, "/sync/pull");
+        let records = std::mem::take(&mut self.incoming);
+        let seq = u64::try_from(records.len()).unwrap();
+        let page = PullResponse {
+            spaces: vec![
+                serde_json::from_value(
+                    json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
+                )
+                .unwrap(),
+            ],
+            records,
+            purged: vec![],
+            cursors: Record(vec![(USER.into(), seq)]),
+            more: false,
+            epoch: Some("e1".into()),
+            restart: None,
+            shares: None,
+            identity: None,
+            trash: None,
+        };
+        Answer::Response {
+            status: 200,
+            body: encode_wire(&page).unwrap(),
+        }
+    }
+}
+
+/// The engine's open read of a merge's part: a `GetMany` of more than one record that the sync
+/// engine waits for.
+fn part_read(s: &Shell) -> Option<RequestId> {
+    s.open.iter().find_map(|r| match (&r.id, &r.effect) {
+        (Some(id), Effect::Storage(StorageOp::GetMany { ids }))
+            if ids.len() > 1 && !s.is_screens(*id) =>
+        {
+            Some(*id)
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn a_big_pull_updates_the_screens_part_by_part_while_it_is_applied() {
+    let mut s = Shell::new();
+    let stamp = Hlc::new("remote0001")
+        .unwrap()
+        .now(u64::try_from(T0).unwrap());
+    s.incoming = (0..PAGE).map(|n| incoming(n, &stamp)).collect();
+    s.update(Event::Sync(SyncEvent::Sync { now: T0 }));
+
+    // Up to the first part's read: the pull, its records opened in the core, the queues read.
+    while part_read(&s).is_none() {
+        let id = s.open.first().and_then(|r| r.id).unwrap();
+        s.answer(id);
+    }
+    let parts = PAGE / MODIFY_PART;
+    let mut between = 0;
+    for part in 1..=parts {
+        // The engine waits for this part's read: the core's step ended, and the shell's own
+        // events and the screens' reads go first.
+        let read = part_read(&s).unwrap();
+        assert_eq!(s.records.len(), 1 + (part - 1) * MODIFY_PART, "part {part}");
+        if part > 1 {
+            assert!(!s.synced(&Call::Sync), "the sync goes on");
+            // The screens read again what the part before wrote, and show it already.
+            let rereads = s.screens_open();
+            assert_eq!(rereads.len(), 1, "one reread per part: {:?}", s.open);
+            for id in rereads {
+                s.answer(id);
+            }
+            assert_eq!(s.rows(), (part - 1) * MODIFY_PART, "part {part}");
+            // Another event of the shell's, in between: it's handled at once.
+            let task = ScreenKey::Task {
+                id: format!("r{:04}", (part - 1) * MODIFY_PART - 1),
+            };
+            s.update(Event::Screens(screens::Event::Show { key: task.clone() }));
+            assert!(
+                matches!(s.core.screen(&task), Some(Screen::Task(_))),
+                "the task the last part wrote is there"
+            );
+            s.update(Event::Screens(screens::Event::Hide { key: task }));
+            between += 1;
+        }
+        // The part: its read, its compare-and-set.
+        s.answer(read);
+        let put = s
+            .open
+            .iter()
+            .find(|r| matches!(r.effect, Effect::Storage(StorageOp::PutIfUnchanged { .. })))
+            .and_then(|r| r.id)
+            .unwrap();
+        s.answer(put);
+    }
+    s.settle();
+    assert!(s.synced(&Call::Sync), "{:?}", s.notes);
+    assert_eq!(between, parts - 1);
+    assert_eq!(s.records.len(), 1 + PAGE);
+    assert_eq!(s.rows(), PAGE);
+
+    // One `Received` per part, with that part's records, and nothing told twice.
+    let received = s.received();
+    assert_eq!(received.len(), parts, "{received:?}");
+    for (n, ids) in received.iter().enumerate() {
+        assert_eq!(ids.len(), MODIFY_PART);
+        assert_eq!(ids[0], format!("r{:04}", n * MODIFY_PART));
+    }
+    // One `Screens` per part for Today, each with that part's tasks more, every one before the
+    // sync was done (the sync's end reads everything again, which changes nothing more).
+    let expected: Vec<(usize, bool)> = (1..=parts).map(|p| (p * MODIFY_PART, false)).collect();
+    assert_eq!(s.today_told, expected);
+}
+
+/// A small pull (not in steps) is told once, by the engine's `onReceived`, as before, and read
+/// again once.
+#[test]
+fn a_small_pull_is_told_once() {
+    let mut s = Shell::new();
+    let stamp = Hlc::new("remote0001")
+        .unwrap()
+        .now(u64::try_from(T0).unwrap());
+    s.incoming = (0..3).map(|n| incoming(n, &stamp)).collect();
+    s.update(Event::Sync(SyncEvent::Sync { now: T0 }));
+    s.settle();
+    assert!(s.synced(&Call::Sync));
+    assert_eq!(
+        s.received(),
+        [&vec!["r0000".to_owned(), "r0001".into(), "r0002".into()]]
+    );
+    assert_eq!(s.today_told, [(3, false)]);
+}

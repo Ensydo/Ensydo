@@ -233,7 +233,7 @@ On native the shell doesn't carry them out itself: `ensydo-store-sqlite` does, o
 (`SqliteStore::answer`, each op one transaction), every row and meta value sealed with the
 device's storage key, and Kotlin hands it each storage request as it came
 (`SqliteStore.open(path, key, seed)`, then `SqliteStore.answer(json, bytes)` in
-`ensydo-core-uniffi`). The web keeps Dexie, and the Android app its own storage: the store is in
+`ensydo-core-uniffi`, reads on a second connection: [a big pull](#a-big-pull-without-stale-screens)). The web keeps Dexie, and the Android app its own storage: the store is in
 a developer build only, behind a dev flag (apps/android/README.md).
 
 ## Encoding
@@ -338,8 +338,9 @@ add's parser for nothing).
   snapshots, and `screen(json)` and `quickAdd(json)` read those on the caller's thread. So a long
   step, such as a big sync page being applied, never holds up a frame (a test holds the core's
   thread and reads). `update` and `resolve` wait for their step: call them off the main thread.
-  Changes are told once per step, not per record: a sync page arrives as one `received` and is
-  read again as one batch.
+  Changes are told per batch, not per record: a sync page arrives as one `received` per part
+  of its merge and is read again part by part
+  ([a big pull](#a-big-pull-without-stale-screens)).
 - A shared list's people (`members`, the share dialog's rows) come from the server: each time
   the screen is shown, as the dialog's `load()`, the core sends the sharing feature's `Members`
   itself and takes its answer; again after a flow changed the people (an invite, a role, a
@@ -347,10 +348,11 @@ add's parser for nothing).
   keeps its rows (`fetch`: `loading`, `ready`, `refreshing`, `failed`); one ask is on its way per
   list at a time, also when the screen is hidden and shown again. A failed ask (offline, or no
   open engine) has no rows and isn't repeated until the screen is shown again. The screen is
-  told once per step, after the ask. The rows carry what the dialog decides (the role, "you", an agent, the name or the
-  address, the avatar's colour and letters, the security code, whether Remove, Withdraw or
-  Make owner is offered); names, letters and colours are checked against
-  `fixtures/people.fixture.json`, which `apps/web/src/lib/rust-people-fixtures.test.ts` writes.
+  told once per step, after the ask. The rows carry what the dialog decides (the role, "you",
+  an agent, the name or the address, the avatar's colour and letters, the security code,
+  whether Remove, Withdraw or Make owner is offered); names, letters and colours are checked
+  against `fixtures/people.fixture.json`, which `apps/web/src/lib/rust-people-fixtures.test.ts`
+  writes.
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the
@@ -556,6 +558,57 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   show them and nothing answers them, so there `Invite` finds only people already in a list
   with the user), the profile exchange of `#sync` and
   `receiveChangedShares`' skipping (`ReceiveShares` always asks).
+
+### A big pull without stale screens
+
+A pulled page holds up to 2,000 records (`PULL_PAGE_SIZE`). The binding already publishes the
+screens off the core's thread, so drawing never waits; this keeps their _refresh_ from waiting
+until the whole page is written.
+
+**A read connection.** The native store (`ensydo-store-sqlite`) opens a second SQLite connection
+to its file, `SqliteReader` (`SqliteStore::reader`), and the binding's `SqliteStore.answer`
+carries out the reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`, `Dirty`,
+`Pending`, `GetMeta`) on it, under a lock of its own, and the writes on the write connection.
+With WAL a reader sees the last commit when its read begins, never a transaction still open,
+and doesn't wait for one: the screens' rereads go on while a part of the page is being written,
+on whichever thread the shell answers them. The reader opens rows with the same storage key
+through the same code as the store (`local_crypto`), and is `query_only`. `reader()` checks
+that the file really is in WAL (`pragma journal_mode`; the schema asks for it, but a filesystem
+may refuse) and fails with a clear error if not; the binding then has no reader and answers the
+reads on the store's connection, as before (they wait for a write, but work). It takes only the
+lock its op needs (`StorageOp::is_read`), so a write never waits for a read. Ordering holds: the
+core asks a read after the answer to the write it depends on, and that write has committed by
+then; a compare-and-set still runs in the write transaction.
+
+**Applied in parts, told per part.** The engine already writes a big merge in parts
+(`modifyInSteps`, as TS's `mergeStored`), each its own read and compare-and-set, so the core's
+step ends at every part (it waits for the part's storage answers) and other events and answers
+come in between; `pauseForPage` stays a turn for the engine's other tasks (`yield_now`). What
+was missing: TS tells `onReceived` once per merge, after the last part (the web's view doesn't
+need it: Dexie's live queries see each part's transaction). The core's screens follow
+`Received`, so the host tells it per part: `HostStorage::modify_in_steps` tells
+`Received { ids }` for the records each part's write changed (a payload there that differs from
+the stored one), right after that part's compare-and-set, and the engine's `onReceived` at the
+end tells only those not told yet (none, usually). So the screens read each part again once and
+tell `Screens` once per part whose records a shown screen holds. A part is `MODIFY_PART` = 200
+records, against the web's 100: there the bound is a frame of the page's main thread (sealing
+and IndexedDB's copying); here the write runs off the main thread, and each part costs a reread
+and a rebuild of the whole view (`ViewBuilder::build`), so 200 keeps a full page at 10 rebuilds
+while its first records show after a tenth of it. The merge itself doesn't change (per field by
+HLC, the `base_seq`/`rev` compare-and-set per part, the parts before a failure stay written, as
+TS's); a shell that keeps `Received` sees the same ids, in parts.
+
+**Tested** by `ensydo-core/tests/sync_screens.rs` (a pull of 1,000 records: between parts a
+screens event and the screens' reads are answered, Today grows part by part before the sync is
+done, one `Received` and one `Screens` per part), `ensydo-store-sqlite`'s
+`a_read_on_the_reader_returns_while_a_write_is_open` (a read on the reader while a write
+transaction holds the write connection sees only what was committed) and the binding's
+`a_read_is_answered_while_a_write_holds_the_store`.
+
+**Not yet:** opening a page's records (`decryptAll`, in batches of `OPEN_BATCH` = 500) is still
+one step of the core's before the first part is written, and the screens' answers queue behind
+it on the core's thread; ending the step between batches needs a request the shell answers, as
+`beforeMerge` is.
 
 ## What isn't decided here
 

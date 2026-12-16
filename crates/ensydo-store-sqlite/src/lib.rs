@@ -102,13 +102,66 @@ impl Random for Nonces {
     }
 }
 
-/// Local storage in one SQLite file, sealed with a storage key. Each call is one transaction.
-/// Not `Sync`: a shell that shares it across threads puts it behind a lock
-/// (`ensydo-core-uniffi` does).
-pub struct SqliteStore {
+/// The reads of a store, over one connection: the store's own (a [`SqliteStore`] reads through
+/// its [`SqliteReader`], `Deref`), or a second connection to the same file
+/// ([`SqliteStore::reader`]) that reads while the store writes (`crates/docs/core-pattern.md`,
+/// "A big pull without stale screens"). With WAL, a read sees what was committed when it
+/// began, never a write transaction still open, and doesn't wait for one. Rows are opened with
+/// the storage key exactly as the store's own reads open them: it's the same code.
+/// Not `Sync`: a shell that reads from several threads puts it behind a lock.
+pub struct SqliteReader {
     db: Connection,
     key: LocalKey,
+}
+
+/// A read transaction left open on its own connection ([`SqliteStore::open_snapshot`]), for
+/// tests of what a read in progress does to a commit.
+#[doc(hidden)]
+pub struct ReadSnapshot {
+    db: Connection,
+}
+
+impl ReadSnapshot {
+    /// How many records the snapshot sees: the count when it was taken, whatever commits after.
+    ///
+    /// # Errors
+    /// SQLite can't count.
+    pub fn count(&self) -> Result<i64> {
+        self.db
+            .query_row("select count(*) from records", [], |row| row.get(0))
+            .map_err(failed)
+    }
+}
+
+/// Local storage in one SQLite file, sealed with a storage key. Each call is one transaction.
+/// Not `Sync`: a shell that shares it across threads puts it behind a lock
+/// (`ensydo-core-uniffi` does). Its reads are [`SqliteReader`]'s, on its own connection.
+pub struct SqliteStore {
+    reads: SqliteReader,
     nonces: RefCell<Nonces>,
+    /// The file, for [`SqliteStore::reader`]; `None` in memory.
+    path: Option<String>,
+}
+
+impl std::ops::Deref for SqliteStore {
+    type Target = SqliteReader;
+    fn deref(&self) -> &SqliteReader {
+        &self.reads
+    }
+}
+
+/// The journal mode `db` runs in (`pragma journal_mode`, lowercase): `wal` for a file the schema
+/// set up, `memory` for a store in memory.
+fn journal_mode(db: &Connection) -> Result<String> {
+    db.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
+        .map(|mode| mode.to_lowercase())
+        .map_err(failed)
+}
+
+/// The schema's version of the file `db` has open (`pragma user_version`).
+fn version(db: &Connection) -> Result<i64> {
+    db.query_row("pragma user_version", [], |row| row.get(0))
+        .map_err(failed)
 }
 
 /// A row as stored, before it's opened.
@@ -152,54 +205,7 @@ fn is_type(r: &LocalRecord, kind: &str) -> bool {
         == Some(kind)
 }
 
-impl SqliteStore {
-    /// Opens (or makes) the store in the file at `path`, sealed with `key` (the device's
-    /// storage key, which the shell keeps: the Keystore on Android). `seed` starts the stream
-    /// the nonces come from: fresh random bytes from the OS at every open, never stored or
-    /// reused (a seed used twice repeats nonces).
-    ///
-    /// # Errors
-    /// SQLite can't open or set up the file.
-    pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
-        Self::init(Connection::open(path).map_err(failed)?, key, seed)
-    }
-
-    /// A store in memory, gone when dropped (tests).
-    ///
-    /// # Errors
-    /// SQLite can't set it up.
-    pub fn open_in_memory(key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
-        Self::init(Connection::open_in_memory().map_err(failed)?, key, seed)
-    }
-
-    fn init(db: Connection, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
-        // The schema's version, so a later change can migrate a file instead of failing on it.
-        // A new file has 0; a file of another version (an unsealed one from before, or one a
-        // newer app wrote) is refused rather than read wrong.
-        let version: i64 = db
-            .query_row("pragma user_version", [], |row| row.get(0))
-            .map_err(failed)?;
-        if version != 0 && version != VERSION {
-            return Err(failed(format!(
-                "The store's file has version {version}; this app reads {VERSION}"
-            )));
-        }
-        db.execute_batch(SCHEMA).map_err(failed)?;
-        db.pragma_update(None, "user_version", VERSION)
-            .map_err(failed)?;
-        Ok(Self {
-            db,
-            key,
-            nonces: RefCell::new(Nonces(Stream::new(seed))),
-        })
-    }
-
-    /// One transaction that writes: `immediate`, so a second connection to the file waits
-    /// instead of failing halfway. Dropped without `commit`, it rolls back.
-    fn write(&self) -> Result<Transaction<'_>> {
-        Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(failed)
-    }
-
+impl SqliteReader {
     /// One transaction that only reads, for reads of several statements: another connection to
     /// the file can't write between them.
     fn read(&self) -> Result<Transaction<'_>> {
@@ -236,7 +242,7 @@ impl SqliteStore {
     /// `getMany`: in the order asked, `None` where missing.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>> {
         let _tx = self.read()?;
         ids.iter().map(|id| self.get(id)).collect()
@@ -245,7 +251,7 @@ impl SqliteStore {
     /// `all`
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn all(&self) -> Result<Vec<LocalRecord>> {
         self.records(SELECT, [])
     }
@@ -255,7 +261,7 @@ impl SqliteStore {
     /// one of them. The cutoff's own day is opened to tell.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn hot(&self, cutoff: &str) -> Result<Vec<LocalRecord>> {
         let _tx = self.read()?;
         let day = completion_day(cutoff);
@@ -268,7 +274,7 @@ impl SqliteStore {
     /// that day's opened to tell.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn cold(&self, cutoff: &str, space_id: Option<&str>) -> Result<Vec<LocalRecord>> {
         let day = completion_day(cutoff);
         let rows = match space_id {
@@ -285,7 +291,7 @@ impl SqliteStore {
     /// day by the index alone, that day's opened to tell.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn cold_count(&self, cutoff: &str, space_id: Option<&str>) -> Result<u64> {
         let day = completion_day(cutoff);
         let _tx = self.read()?;
@@ -320,7 +326,7 @@ impl SqliteStore {
     /// parents' tags.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn cold_children(&self, cutoff: &str, parents: &[String]) -> Result<Vec<LocalRecord>> {
         let sql = format!("{SELECT} where pa = ? and c <= ?");
         let day = completion_day(cutoff);
@@ -342,7 +348,7 @@ impl SqliteStore {
     /// record's own parent.)
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>> {
         let sql = format!("{SELECT} where pa = ?");
         let _tx = self.read()?;
@@ -361,7 +367,7 @@ impl SqliteStore {
     /// `bySpace`
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn by_space(&self, space_id: &str) -> Result<Vec<LocalRecord>> {
         self.records(&format!("{SELECT} where space_id = ?"), [space_id])
     }
@@ -369,7 +375,7 @@ impl SqliteStore {
     /// `listRecords`: every list's own record (a list's id is its space's).
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn list_records(&self) -> Result<Vec<LocalRecord>> {
         Ok(self
             .records(&format!("{SELECT} where id = space_id"), [])?
@@ -383,7 +389,7 @@ impl SqliteStore {
     /// opening them.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn hot_of(&self, space_id: &str, cutoff: &str) -> Result<Vec<LocalRecord>> {
         Ok(self
             .records(
@@ -398,7 +404,7 @@ impl SqliteStore {
     /// `dirty`: records with local changes and a payload.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn dirty(&self) -> Result<Vec<LocalRecord>> {
         self.records(&format!("{SELECT} where d = 1"), [])
     }
@@ -406,9 +412,163 @@ impl SqliteStore {
     /// `pending`: records with a server version waiting.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn pending(&self) -> Result<Vec<LocalRecord>> {
         self.records(&format!("{SELECT} where p = 1"), [])
+    }
+
+    /// `getMeta`
+    ///
+    /// # Errors
+    /// SQLite failed, or the value doesn't open (another key, or changed).
+    pub fn get_meta(&self, key: &str) -> Result<Option<String>> {
+        let stored: Option<String> = self
+            .db
+            .prepare_cached("select value from meta where key = ?")
+            .and_then(|mut s| s.query_row([key], |row| row.get(0)).optional())
+            .map_err(failed)?;
+        stored
+            .map(|v| self.key.open_string(META, key, &v).map_err(failed))
+            .transpose()
+    }
+
+    /// The journal mode of this connection's file (`wal` for a file set up by the schema).
+    ///
+    /// # Errors
+    /// SQLite can't answer.
+    pub fn journal_mode(&self) -> Result<String> {
+        journal_mode(&self.db)
+    }
+
+    /// Carries out one of the core's storage requests if it only reads (`GetMany`, `All`,
+    /// `BySpace`, `ListRecords`, `ChildrenOf`, `Dirty`, `Pending`, `GetMeta`), as
+    /// [`SqliteStore::answer`] would; a write is handed back, for the store's connection.
+    ///
+    /// # Errors
+    /// The op, when it writes.
+    pub fn answer_read(&self, op: StorageOp) -> std::result::Result<Answer, StorageOp> {
+        let records = |r: Result<Vec<LocalRecord>>| r.map(|records| Answer::Records { records });
+        let answer = match op {
+            StorageOp::BySpace { space_id } => records(self.by_space(&space_id)),
+            StorageOp::GetMany { ids } => {
+                self.get_many(&ids).map(|records| Answer::Many { records })
+            }
+            StorageOp::All => records(self.all()),
+            StorageOp::ListRecords => records(self.list_records()),
+            StorageOp::ChildrenOf { parents } => records(self.children_of(&parents)),
+            StorageOp::Dirty => records(self.dirty()),
+            StorageOp::Pending => records(self.pending()),
+            StorageOp::GetMeta { key } => self.get_meta(&key).map(|value| Answer::Meta { value }),
+            write @ (StorageOp::PutIfUnchanged { .. }
+            | StorageOp::Remove { .. }
+            | StorageOp::RemoveUnchanged { .. }
+            | StorageOp::SetMeta { .. }
+            | StorageOp::SetMetaIf { .. }
+            | StorageOp::Clear) => return Err(write),
+        };
+        Ok(answer.unwrap_or_else(|StorageError(message)| Answer::Failed { message }))
+    }
+}
+
+impl SqliteStore {
+    /// Opens (or makes) the store in the file at `path`, sealed with `key` (the device's
+    /// storage key, which the shell keeps: the Keystore on Android). `seed` starts the stream
+    /// the nonces come from: fresh random bytes from the OS at every open, never stored or
+    /// reused (a seed used twice repeats nonces).
+    ///
+    /// # Errors
+    /// SQLite can't open or set up the file.
+    pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        let mut store = Self::init(Connection::open(path).map_err(failed)?, key, seed)?;
+        store.path = Some(path.to_owned());
+        Ok(store)
+    }
+
+    /// A store in memory, gone when dropped (tests).
+    ///
+    /// # Errors
+    /// SQLite can't set it up.
+    pub fn open_in_memory(key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        Self::init(Connection::open_in_memory().map_err(failed)?, key, seed)
+    }
+
+    fn init(db: Connection, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        // The schema's version, so a later change can migrate a file instead of failing on it.
+        // A new file has 0; a file of another version (an unsealed one from before, or one a
+        // newer app wrote) is refused rather than read wrong.
+        let version = version(&db)?;
+        if version != 0 && version != VERSION {
+            return Err(failed(format!(
+                "The store's file has version {version}; this app reads {VERSION}"
+            )));
+        }
+        db.execute_batch(SCHEMA).map_err(failed)?;
+        db.pragma_update(None, "user_version", VERSION)
+            .map_err(failed)?;
+        Ok(Self {
+            reads: SqliteReader { db, key },
+            nonces: RefCell::new(Nonces(Stream::new(seed))),
+            path: None,
+        })
+    }
+
+    /// A second connection to the store's file, for reads only (`query_only`), with a copy of
+    /// its storage key: a shell answers the core's reads on it ([`SqliteReader::answer_read`])
+    /// while a write transaction holds this one, on another thread. Open it after the store,
+    /// which sets the file up (WAL, the schema).
+    ///
+    /// # Errors
+    /// The store is in memory (no file to share), or SQLite can't open the file, or the file
+    /// isn't of this schema's version.
+    pub fn reader(&self) -> Result<SqliteReader> {
+        let path = self
+            .path
+            .as_deref()
+            .ok_or_else(|| failed("A store in memory has no second connection"))?;
+        let db = Connection::open(path).map_err(failed)?;
+        db.pragma_update(None, "query_only", true).map_err(failed)?;
+        let found = version(&db)?;
+        if found != VERSION {
+            return Err(failed(format!(
+                "The store's file has version {found}; this app reads {VERSION}"
+            )));
+        }
+        // Without WAL a read blocks the store's commits (and a commit, the read), which is what
+        // a second connection is for avoiding: the file may sit where WAL can't be set (a
+        // filesystem without shared memory), and then the shell reads on the store instead.
+        let mode = journal_mode(&db)?;
+        if mode != "wal" {
+            return Err(failed(format!(
+                "The store's file isn't in WAL mode (it is in {mode}): no second connection"
+            )));
+        }
+        Ok(SqliteReader {
+            db,
+            key: self.key.clone(),
+        })
+    }
+
+    /// A new connection to the file with a read transaction open and its snapshot taken, held
+    /// until dropped (tests: a read in progress while a write commits).
+    ///
+    /// # Errors
+    /// The store is in memory, or SQLite can't open the file or begin the transaction.
+    #[doc(hidden)]
+    pub fn open_snapshot(&self) -> Result<ReadSnapshot> {
+        let path = self
+            .path
+            .as_deref()
+            .ok_or_else(|| failed("A store in memory has no second connection"))?;
+        let db = Connection::open(path).map_err(failed)?;
+        db.execute_batch("begin; select count(*) from records;")
+            .map_err(failed)?;
+        Ok(ReadSnapshot { db })
+    }
+
+    /// One transaction that writes: `immediate`, so a second connection to the file waits
+    /// instead of failing halfway. Dropped without `commit`, it rolls back.
+    fn write(&self) -> Result<Transaction<'_>> {
+        Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(failed)
     }
 
     /// Seals `r` and writes it under its id (in the caller's transaction).
@@ -469,7 +629,7 @@ impl SqliteStore {
     pub fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<()> {
         let tx = self.write()?;
         for id in ids {
-            match f(self.get(id)?, id) {
+            match f(self.reads.get(id)?, id) {
                 Ok(Some(next)) => self.put(&next)?,
                 Ok(None) => {}
                 Err(Abort) => return Err(StorageError::aborted()),
@@ -488,7 +648,7 @@ impl SqliteStore {
         let tx = self.write()?;
         let mut conflicts = Vec::new();
         for row in rows {
-            let stored = self.get(&row.record.id)?.map_or((0, 0, None), |s| {
+            let stored = self.reads.get(&row.record.id)?.map_or((0, 0, None), |s| {
                 (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
             });
             if stored != (row.base_rev, row.base_seq, row.base_pending_seq) {
@@ -524,7 +684,7 @@ impl SqliteStore {
     /// returns the ids of those that had changed (and stay). Missing ones count as deleted.
     ///
     /// # Errors
-    /// As [`SqliteStore::get`].
+    /// As [`SqliteReader::get`].
     pub fn remove_unchanged(&self, revs: &[(String, u64)]) -> Result<Vec<String>> {
         let tx = self.write()?;
         let mut changed = Vec::new();
@@ -546,21 +706,6 @@ impl SqliteStore {
         }
         tx.commit().map_err(failed)?;
         Ok(changed)
-    }
-
-    /// `getMeta`
-    ///
-    /// # Errors
-    /// SQLite failed, or the value doesn't open (another key, or changed).
-    pub fn get_meta(&self, key: &str) -> Result<Option<String>> {
-        let stored: Option<String> = self
-            .db
-            .prepare_cached("select value from meta where key = ?")
-            .and_then(|mut s| s.query_row([key], |row| row.get(0)).optional())
-            .map_err(failed)?;
-        stored
-            .map(|v| self.key.open_string(META, key, &v).map_err(failed))
-            .transpose()
     }
 
     /// `setMeta`
@@ -590,7 +735,7 @@ impl SqliteStore {
         f: &mut dyn FnMut(Option<String>) -> Option<String>,
     ) -> Result<()> {
         let tx = self.write()?;
-        if let Some(next) = f(self.get_meta(key)?) {
+        if let Some(next) = f(self.reads.get_meta(key)?) {
             self.set_meta(key, &next)?;
         }
         tx.commit().map_err(failed)
@@ -603,7 +748,7 @@ impl SqliteStore {
     /// SQLite failed.
     pub fn set_meta_if(&self, key: &str, expected: Option<&str>, value: &str) -> Result<bool> {
         let tx = self.write()?;
-        if self.get_meta(key)?.as_deref() != expected {
+        if self.reads.get_meta(key)?.as_deref() != expected {
             return Ok(false);
         }
         self.set_meta(key, value)?;
@@ -628,21 +773,15 @@ impl SqliteStore {
     /// storage's message. Each op is one transaction.
     #[must_use]
     pub fn answer(&self, op: StorageOp) -> Answer {
-        let records = |r: Result<Vec<LocalRecord>>| r.map(|records| Answer::Records { records });
+        let op = match self.reads.answer_read(op) {
+            Ok(answer) => return answer,
+            Err(op) => op,
+        };
         let done = |r: Result<()>| r.map(|()| Answer::Done);
         let answer = match op {
-            StorageOp::BySpace { space_id } => records(self.by_space(&space_id)),
-            StorageOp::GetMany { ids } => {
-                self.get_many(&ids).map(|records| Answer::Many { records })
-            }
             StorageOp::PutIfUnchanged { rows } => self
                 .put_if_unchanged(&rows)
                 .map(|conflicts| Answer::Put { conflicts }),
-            StorageOp::All => records(self.all()),
-            StorageOp::ListRecords => records(self.list_records()),
-            StorageOp::ChildrenOf { parents } => records(self.children_of(&parents)),
-            StorageOp::Dirty => records(self.dirty()),
-            StorageOp::Pending => records(self.pending()),
             StorageOp::Remove { ids } => done(self.remove(&ids)),
             StorageOp::RemoveUnchanged { revs } => {
                 let revs: Vec<(String, u64)> = revs
@@ -651,7 +790,6 @@ impl SqliteStore {
                     .collect();
                 self.remove_unchanged(&revs).map(|ids| Answer::Ids { ids })
             }
-            StorageOp::GetMeta { key } => self.get_meta(&key).map(|value| Answer::Meta { value }),
             StorageOp::SetMeta { key, value } => done(self.set_meta(&key, &value)),
             StorageOp::SetMetaIf {
                 key,
@@ -663,6 +801,15 @@ impl SqliteStore {
                     conflicts: if wrote { Vec::new() } else { vec![key] },
                 }),
             StorageOp::Clear => done(self.clear()),
+            // `answer_read` answered these.
+            StorageOp::BySpace { .. }
+            | StorageOp::GetMany { .. }
+            | StorageOp::All
+            | StorageOp::ListRecords
+            | StorageOp::ChildrenOf { .. }
+            | StorageOp::Dirty
+            | StorageOp::Pending
+            | StorageOp::GetMeta { .. } => Err(failed("A read reached the writes")),
         };
         answer.unwrap_or_else(|StorageError(message)| Answer::Failed { message })
     }
@@ -672,28 +819,28 @@ impl SqliteStore {
 /// is synchronous underneath; `modifyInSteps` isn't offered (the engine calls `modify`).
 impl StorageAdapter for SqliteStore {
     async fn get(&self, id: &str) -> Result<Option<LocalRecord>> {
-        Self::get(self, id)
+        SqliteReader::get(self, id)
     }
     async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>> {
-        Self::get_many(self, ids)
+        SqliteReader::get_many(self, ids)
     }
     async fn all(&self) -> Result<Vec<LocalRecord>> {
-        Self::all(self)
+        SqliteReader::all(self)
     }
     async fn by_space(&self, space_id: &str) -> Result<Vec<LocalRecord>> {
-        Self::by_space(self, space_id)
+        SqliteReader::by_space(self, space_id)
     }
     async fn list_records(&self) -> Result<Vec<LocalRecord>> {
-        Self::list_records(self)
+        SqliteReader::list_records(self)
     }
     async fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>> {
-        Self::children_of(self, parents)
+        SqliteReader::children_of(self, parents)
     }
     async fn dirty(&self) -> Result<Vec<LocalRecord>> {
-        Self::dirty(self)
+        SqliteReader::dirty(self)
     }
     async fn pending(&self) -> Result<Vec<LocalRecord>> {
-        Self::pending(self)
+        SqliteReader::pending(self)
     }
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<()> {
         Self::modify(self, ids, f)
@@ -713,7 +860,7 @@ impl StorageAdapter for SqliteStore {
         Self::remove_unchanged(self, revs)
     }
     async fn get_meta(&self, key: &str) -> Result<Option<String>> {
-        Self::get_meta(self, key)
+        SqliteReader::get_meta(self, key)
     }
     async fn set_meta(&self, key: &str, value: &str) -> Result<()> {
         Self::set_meta(self, key, value)

@@ -649,8 +649,8 @@ fn incoming(id: &str, title: &str, stamp: &str, seq: u64) -> ServerRecord {
     }
 }
 
-/// Check 4: `modify_in_steps` keeps its steps. A pull of 150 records merges in two parts (100,
-/// then 50), each read and compare-and-set on its own, the second asked only after the first is
+/// Check 4: `modify_in_steps` keeps its steps. A pull of 300 records merges in two parts (200,
+/// then 100: `MODIFY_PART`), each read and compare-and-set on its own, the second asked only after the first is
 /// written; a write goes on between them. A conflict in the second part redoes that part only.
 #[test]
 fn modify_in_steps_keeps_its_steps() {
@@ -658,42 +658,42 @@ fn modify_in_steps_keeps_its_steps() {
     let stamp = Hlc::new("remote0001")
         .unwrap()
         .now(u64::try_from(T0).unwrap());
-    w.incoming = (0..150)
+    w.incoming = (0..300)
         .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
         .collect();
     w.event(SyncEvent::Sync { now: T0 });
     // Up to the first part's read.
     let is_part =
-        |r: &Request| matches!(op_of(r), Some(StorageOp::GetMany { ids }) if ids.len() >= 50);
+        |r: &Request| matches!(op_of(r), Some(StorageOp::GetMany { ids }) if ids.len() >= 100);
     w.answer_while(|_, r| !is_part(r));
     let first = w.open.iter().find(|r| is_part(r)).unwrap().clone();
     let Some(StorageOp::GetMany { ids }) = op_of(&first) else {
         panic!("not a read")
     };
-    assert_eq!(ids.len(), 100);
+    assert_eq!(ids.len(), 200);
     assert_eq!(w.open.len(), 1, "one part at a time");
     w.answer(first.id.unwrap());
     let put = w.open[0].clone();
     let Some(StorageOp::PutIfUnchanged { rows }) = op_of(&put) else {
         panic!("{put:?}")
     };
-    assert_eq!(rows.len(), 100);
+    assert_eq!(rows.len(), 200);
     // While a write slips in: it has a turn between the parts.
     w.write("mine", "M");
     w.answer(put.id.unwrap());
-    assert_eq!(w.records.len(), 100);
+    assert_eq!(w.records.len(), 200);
     w.answer_while(|_, r| !is_part(r));
     assert_eq!(w.done(), [write_ok("mine")]);
     let second = w.open.iter().find(|r| is_part(r)).unwrap().clone();
     let Some(StorageOp::GetMany { ids }) = op_of(&second) else {
         panic!("not a read")
     };
-    assert_eq!(ids.len(), 50);
-    assert_eq!(ids[0], "r100");
+    assert_eq!(ids.len(), 100);
+    assert_eq!(ids[0], "r200");
     w.answer(second.id.unwrap());
     // Something else writes one of the second part's records before its put lands.
-    let r120 = LocalRecord {
-        id: "r120".into(),
+    let r220 = LocalRecord {
+        id: "r220".into(),
         space_id: USER.into(),
         key_id: "master".into(),
         payload: Some(obj(
@@ -705,7 +705,7 @@ fn modify_in_steps_keeps_its_steps() {
         synced: None,
         pending: None,
     };
-    w.records.insert("r120".into(), r120);
+    w.records.insert("r220".into(), r220);
     let put = w
         .open
         .iter()
@@ -713,22 +713,22 @@ fn modify_in_steps_keeps_its_steps() {
         .unwrap()
         .clone();
     w.answer(put.id.unwrap());
-    // Refused: the first part stays written, the second is read again (50 ids) and redone.
-    assert_eq!(w.records.len(), 102, "100 + mine + r120");
+    // Refused: the first part stays written, the second is read again (100 ids) and redone.
+    assert_eq!(w.records.len(), 202, "200 + mine + r220");
     let again = w.open.iter().find(|r| is_part(r)).unwrap();
     let Some(StorageOp::GetMany { ids }) = op_of(again) else {
         panic!("not a read")
     };
-    assert_eq!(ids.len(), 50);
+    assert_eq!(ids.len(), 100);
     w.settle();
     assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
-    assert_eq!(w.records.len(), 151);
-    let r120 = &w.records["r120"];
+    assert_eq!(w.records.len(), 301);
+    let r220 = &w.records["r220"];
     assert!(
-        r120.seq > 0 && r120.synced.is_some(),
-        "merged over the local write: {r120:?}"
+        r220.seq > 0 && r220.synced.is_some(),
+        "merged over the local write: {r220:?}"
     );
-    assert_eq!(w.title("r149"), Some("R149"));
+    assert_eq!(w.title("r299"), Some("R299"));
 }
 
 /// Check 5, the time: every answer carries it, and the engine's clock is the last one's. A
@@ -974,10 +974,10 @@ fn the_merge_waits_for_before_merge_and_keeps_an_edit_made_meanwhile() {
 fn before_merge_between_steps_is_told_how_long_the_merge_waited() {
     let mut w = World::with_before_merge();
     let stamp = stamp();
-    w.incoming = (0..150)
+    w.incoming = (0..300)
         .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
         .collect();
-    w.seq = 150;
+    w.seq = 300;
     w.event(SyncEvent::Sync { now: T0 });
     w.answer_while(|_, r| !is_before_merge(r));
     assert_eq!(holds(&w), [0]);
@@ -985,14 +985,14 @@ fn before_merge_between_steps_is_told_how_long_the_merge_waited() {
     w.now = T0 + 200;
     w.answer(first);
     w.answer_while(|_, r| !is_before_merge(r));
-    assert_eq!(w.records.len(), 100, "the first step is written");
+    assert_eq!(w.records.len(), 200, "the first step is written");
     assert_eq!(holds(&w), [200]);
     let second = w.open[0].id.unwrap();
     w.now = T0 + 250;
     w.answer(second);
     w.settle();
     assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
-    assert_eq!(w.records.len(), 150);
+    assert_eq!(w.records.len(), 300);
 }
 
 /// A `beforeMerge` that fails fails the sync with its message, as TS's throwing hook does, and
@@ -1034,10 +1034,10 @@ fn a_failing_before_merge_fails_the_sync_and_merges_nothing() {
 fn a_failing_before_merge_between_steps_keeps_the_steps_before() {
     let mut w = World::with_before_merge();
     let stamp = stamp();
-    w.incoming = (0..150)
+    w.incoming = (0..300)
         .map(|n| incoming(&format!("r{n:03}"), &format!("R{n}"), &stamp, n + 1))
         .collect();
-    w.seq = 150;
+    w.seq = 300;
     w.event(SyncEvent::Sync { now: T0 });
     w.answer_while(|_, r| !is_before_merge(r));
     let first = w.open[0].id.unwrap();
@@ -1053,7 +1053,7 @@ fn a_failing_before_merge_between_steps_keeps_the_steps_before() {
     });
     w.settle();
     assert_eq!(w.done(), [(Call::Sync, Some("busy".into()))]);
-    assert_eq!(w.records.len(), 100);
+    assert_eq!(w.records.len(), 200);
 }
 
 /// The pull path's trace, `beforeMerge` included, replays exactly.
