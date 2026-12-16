@@ -40,7 +40,7 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
-    /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), or the ⋯ menu's (`{"call":"routineSet",…}`, its toast), as the core's JSON. */
+    /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast) or the editor's (`{"call":"routineSaved",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
     /** A lists Create ended without an error; [made] is the list it made. */
@@ -183,6 +183,23 @@ class Driver(
     }
 
     /**
+     * The routine editor for [input] (`ensydo_core::screens::routine_editor`), worked out on the
+     * core's thread; null for a routine that isn't there. Never on the main thread.
+     */
+    fun routineEditor(input: String): String? {
+        OffMain.check("core.routineEditor")
+        if (closed) return null
+        return try {
+            core.routineEditor(input)
+        } catch (e: CoreException) {
+            Log.w(TAG, "the routine editor couldn't be read: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
      * Stops taking events; the core and the store close once what's queued ran and every storage
      * request asked so far was answered (a write's second step, `putIfUnchanged` after `getMany`,
      * is asked from the first one's answer: it isn't cut off), for at most [STORE_CLOSE_MS].
@@ -300,7 +317,7 @@ class Driver(
         "done" -> {
             val call = op.optJSONObject("call")?.optString("call").orEmpty()
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
-            val routine = call == "checkin" || call == "routineSet"
+            val routine = call == "checkin" || call == "routineSet" || call == "routineSaved"
             when {
                 // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                 error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())

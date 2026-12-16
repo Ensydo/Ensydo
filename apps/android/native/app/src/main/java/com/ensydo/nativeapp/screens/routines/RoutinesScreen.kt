@@ -147,7 +147,14 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
         val m = (routine as? ScreenState.Ready)?.model
         EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) {
             if (m == null) return@EnsydoSheet
-            RoutineMenu(m.routine.name, m.archived) { set ->
+            RoutineMenu(
+                m.routine.name,
+                m.archived,
+                onEdit = {
+                    menu = false
+                    ui.openRoutineEditor(RoutineEditing.Edit(id))
+                },
+            ) { set ->
                 menu = false
                 // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
                 if (set != RoutineSet.Archived(false)) open = null

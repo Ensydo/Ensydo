@@ -94,6 +94,8 @@ import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.today.TodayScreen
 import com.ensydo.nativeapp.screens.today.TodayViewModel
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutinesScreen
 import com.ensydo.nativeapp.screens.routines.RoutineViewModel
 import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
@@ -140,6 +142,8 @@ class Chrome {
 
     /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
     var listShown by mutableStateOf<ListModel?>(null)
+    /** Opens the routine editor's sheet: a new routine, or one to edit. */
+    var openRoutineEditor: (RoutineEditing) -> Unit = {}
     var listDragging by mutableStateOf(false)
 
     /** Each row's bounds in the root, written as rows are placed. */
@@ -281,6 +285,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui.card = CardRequest(null, CardOrigin.Plus(plusCenter))
         }
 
+        ui.openRoutineEditor = vm.routineEditor::open
         ui.onPick = { k ->
             when {
                 k == "place:inbox" -> openPlace(Place.Inbox)
@@ -405,10 +410,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.barCard = null
                         ui.searchLifted = true
                     },
-                    onNewTask = { newTask() },
+                    // On Routines the + makes a routine (`Nav.svelte`: habits.create).
+                    onNewTask = { if (place == Place.Routines) vm.routineEditor.open(RoutineEditing.New) else newTask() },
                     onHoldPick = { k ->
-                        // One kind of item: every add makes a task.
-                        if (k.startsWith("add:")) newTask()
+                        when {
+                            k == "add:routine" -> vm.routineEditor.open(RoutineEditing.New)
+                            // The other kinds of item are tasks for now.
+                            k.startsWith("add:") -> newTask()
+                        }
                     },
                     browse = {
                         BrowseCard(
@@ -566,6 +575,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+
+        RoutineEditorSheet(vm.routineEditor)
 
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,

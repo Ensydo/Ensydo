@@ -247,7 +247,7 @@ private fun progress(p: JSONObject) = when (p.getString("type")) {
     else -> Progress(p.getDouble("done"), p.getDouble("need"), null)
 }
 
-private fun often(o: JSONObject?): OftenSays {
+internal fun often(o: JSONObject?): OftenSays {
     fun n(k: String) = o!!.getDouble(k).toInt()
     return when (o?.optString("say")) {
         "weekdays" -> OftenSays.Weekdays

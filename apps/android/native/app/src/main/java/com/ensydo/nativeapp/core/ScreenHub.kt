@@ -28,8 +28,14 @@ interface ScreenSource {
     /** Sends an event to the core; [event] is built on the core's thread (take the tap's time before). */
     fun send(event: () -> JSONObject)
 
-    /** How routine writes ended (the core's `{"call":"checkin",…}` and `{"call":"routineSet",…}`): what to ask or toast next. */
+    /** How routine writes ended (the core's `{"call":"checkin",…}`, `{"call":"routineSet",…}` and `{"call":"routineSaved",…}`): what to ask or toast next. */
     val checkins: Flow<String> get() = emptyFlow()
+
+    /**
+     * The routine editor for [input] (`{"op":"start",…}` or `{"op":"change",…}`), as the core's
+     * JSON; null for a routine that isn't there, or without a core. Never on the main thread.
+     */
+    fun routineEditor(input: String): String? = null
 }
 
 /**
@@ -78,6 +84,8 @@ class ScreenHub : ScreenSource {
     }
 
     override fun read(key: String): String? = driver?.screen(key)
+
+    override fun routineEditor(input: String): String? = driver?.routineEditor(input)
 
     override fun send(event: () -> JSONObject) {
         driver?.send(event)
