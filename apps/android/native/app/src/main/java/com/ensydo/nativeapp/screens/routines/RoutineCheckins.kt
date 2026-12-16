@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenViewModel
 import org.json.JSONObject
@@ -83,4 +84,35 @@ class RoutineDayViewModel(screens: ScreenSource, id: String, date: String) : Scr
     companion object {
         fun key(id: String, date: String): String = JSONObject().put("screen", "routineDay").put("id", id).put("date", date).toString()
     }
+}
+
+/** What the details' ⋯ menu changes (the core's `routine::Set`), and its toast's Undo. */
+@Immutable
+sealed interface RoutineSet {
+    /** Archive (true), Restore and the Undo (false). */
+    data class Archived(val archived: Boolean) : RoutineSet
+
+    /** Delete (true), and the Undo (false). */
+    data class Deleted(val deleted: Boolean) : RoutineSet
+
+    companion object {
+        /** The core's JSON (`{"set":"archived","archived":true}`). */
+        fun json(set: RoutineSet): JSONObject = when (set) {
+            is Archived -> JSONObject().put("set", "archived").put("archived", set.archived)
+            is Deleted -> JSONObject().put("set", "deleted").put("deleted", set.deleted)
+        }
+
+        /** Parsed from the core's JSON; null for one it doesn't know. */
+        fun parse(o: JSONObject): RoutineSet? = when (o.optString("set")) {
+            "archived" -> Archived(o.getBoolean("archived"))
+            "deleted" -> Deleted(o.getBoolean("deleted"))
+            else -> null
+        }
+    }
+}
+
+/** Sends routine [id]'s [set] to the core, timed now: it's written after the check-ins before it. */
+fun ScreenSource.setRoutine(id: String, set: RoutineSet) {
+    val now = System.currentTimeMillis()
+    send { JSONObject().put("feature", "routine").put("event", "set").put("id", id).put("now", now).put("set", RoutineSet.json(set)) }
 }

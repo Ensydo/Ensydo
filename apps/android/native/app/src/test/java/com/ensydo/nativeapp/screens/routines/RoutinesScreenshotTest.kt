@@ -46,7 +46,7 @@ class RoutinesScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-                    RoutineDetails(ScreenState.Ready(sampleDetails))
+                    RoutineDetails(ScreenState.Ready(sampleDetails), onMenu = {})
                 }
             }
         }
@@ -110,4 +110,25 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun monthDark() = month("routine-month-dark")
+
+    /** The ⋯ menu's sheet, as [details]. */
+    private fun menu(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                    RoutineMenu(sampleDetails.routine.name, archived = false) {}
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun menuLight() = menu("routine-menu-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun menuDark() = menu("routine-menu-dark")
 }

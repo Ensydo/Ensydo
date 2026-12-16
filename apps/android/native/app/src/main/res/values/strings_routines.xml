@@ -165,4 +165,12 @@
     <string name="routine_card_over">over the limit</string>
     <string name="routine_card_overdue_state">overdue</string>
     <string name="habit_state_off">not due</string>
+    <string name="habit_menu">Routine menu</string>
+    <string name="habit_archive">Archive</string>
+    <string name="habit_unarchive">Take out of the archive</string>
+    <string name="habit_delete">Delete routine</string>
+    <string name="toast_habit_archived">\"%1$s\" archived</string>
+    <string name="toast_habit_deleted">\"%1$s\" deleted</string>
+    <string name="change_not_saved">Your last change wasn\'t saved.</string>
+    <string name="change_not_saved_retry">Reload the app, then try again.</string>
 </resources>
