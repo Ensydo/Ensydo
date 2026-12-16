@@ -107,14 +107,22 @@ type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
 # field before it), empties it and types, then reads it back and types again when keys were lost.
 # A secret field shows a dot for each character, so only its length is compared.
 fill() {
-  local tag=$1 want=$2 secret=${3:-} got
+  local tag=$1 want=$2 secret=${3:-} got focused
   for _ in $(seq 1 3); do
     tap "$tag"
+    focused=
     for _ in $(seq 1 10); do
       dump > "$OUT/ui.xml"
-      [ "$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" focused)" = true ] && break
+      [ "$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" focused)" = true ] && focused=1 && break
       sleep 1
     done
+    # Without the focus the keys would land in the field before it: tap it again.
+    if [ -z "$focused" ]; then
+      echo "$tag: didn't take the focus, tapping it again" >&2
+      continue
+    fi
+    # The keyboard can still be bound to the field before it for a moment after the focus moved.
+    sleep 1
     adb shell input keyevent KEYCODE_MOVE_END
     got=$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" text)
     # shellcheck disable=SC2046 # one keycode per word
@@ -205,9 +213,22 @@ trap finish EXIT
 
 # 1. Sign in. The first start has no session: the sign-in sheet.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-fill signin-server "$app_server"
-fill signin-email "$email"
-fill signin-password "$password" secret
+# Keys meant for one field can still land in the one before it (the server read
+# "…example.test", run 49883993977), so read every field back and fill again what's wrong.
+filled=
+for _ in 1 2 3; do
+  fill signin-server "$app_server"
+  fill signin-email "$email"
+  fill signin-password "$password" secret
+  dump > "$OUT/ui.xml"
+  [ "$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" signin-server text)" = "$app_server" ] &&
+    [ "$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" signin-email text)" = "$email" ] && filled=1 && break
+  echo "the sign-in fields changed after they were filled, filling them again" >&2
+done
+if [ -z "$filled" ]; then
+  echo "the sign-in fields kept changing after they were filled" >&2
+  exit 1
+fi
 shot 01-sign-in
 tap signin-submit
 # Argon2id on the emulator's CPU, then the first sync. Right after boot the emulator's network
