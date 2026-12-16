@@ -293,6 +293,11 @@ The fixtures are written by TS, never by hand:
   of the Completed chip; the list screen's (`tests/screens_list_options.rs`) must lay it out the
   same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-arrange` in
   `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/views.fixture.json`: `apps/web/src/lib/rust-views-fixtures.test.ts` runs
+  the web's `anytimeTasks`, `somedayTasks`, `filterTasks`, `doneTasks` and `arrange` (with
+  `smartTasks`, `viewDone` and `smartShown` as the workspace does them) for Anytime, Someday and
+  saved filters; `tests/screens_views.rs` must lay them out the same. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-views` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

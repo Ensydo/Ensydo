@@ -29,6 +29,7 @@ pub mod search;
 pub mod task;
 pub mod today;
 pub mod upcoming;
+pub mod views;
 pub mod zone;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -145,6 +146,15 @@ pub enum ScreenKey {
         /// The query.
         query: String,
     },
+    /// A view of tasks from every list: Anytime, Someday, a saved filter.
+    View {
+        /// Which.
+        view: views::ViewKind,
+        /// This device's View options and Completed chip for it (the web's
+        /// `ensydo:view-config` by kind and `ensydo:view-done`), as a list's.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// A shared list's people: the core asks the server for them while it's shown.
     Members {
         /// The list.
@@ -170,6 +180,8 @@ pub enum Screen {
     Browse(Box<browse::Browse>),
     /// [`ScreenKey::Search`].
     Search(Box<search::SearchResults>),
+    /// [`ScreenKey::View`].
+    View(Box<views::ViewScreen>),
     /// [`ScreenKey::Members`].
     Members(Box<members::MembersScreen>),
     /// [`ScreenKey::Calendars`].
@@ -442,6 +454,8 @@ impl Screens {
             }
             ScreenKey::Upcoming => Screen::Upcoming(Box::new(upcoming::build(v, cx))),
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::View { view, look } => views::build(v, cx, view, look)
+                .map_or(Screen::Missing, |s| Screen::View(Box::new(s))),
             ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
             ScreenKey::Members { list } => {
                 let slot = self.people.get(list);
