@@ -718,6 +718,20 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   file the shell couldn't write (`Answer::FileFailed`) fails `file_io`.
 - **Temporaries never stay:** on any failure or cancel the flow discards its temporary files
   before it ends.
+- **The sealed copy is kept:** a file that went up, or came down and opened, goes into the
+  shell's cache of sealed copies (`TransferOp::Keep`, as `"<id>.kept"`; the web's `files`
+  table, filled by `cachingUploads` and `getFile`). It's a cache: the shell drops a copy when it
+  has no room and evicts the least recently used ones when it needs the space. A cancel or a
+  failed record after the upload drops the copy again.
+- **`RestoreFiles { transfer }`** (`restoreFiles`, which the web runs after each sync and so
+  should the shell) uploads again what the server may have lost: after a restart every file it
+  has no record of (`missingFiles`, `POST /files/missing` in batches of 500), after a push of
+  records that waited the files of those (`filesToCheck`). The kernel's round
+  (`restore_files_with`) decides; each file goes up streamed from its kept copy with the
+  upload's tries, and a copy the shell no longer has (`Answer::FileFailed`) is skipped, as the
+  web's `read` finding nothing is. A 5xx keeps the file for the next round, a 402 stops this
+  one, no answer ends it `unreachable` with the mark and the list kept. It ends with
+  `Outcome::FilesRestored { uploaded, failed }`, and is cancelled like a transfer.
 - **`Cancel { transfer }`** ends at once with `Outcome::Cancelled` (idempotent; an unknown
   transfer is fine). The transfer's own flow checks a flag, kept in `files::State` while the
   flow runs, before every request and after every answer; it discards its temporaries and ends
@@ -748,10 +762,8 @@ The engine's `HostTransport` has file storage now (`HostFiles`): `get`, `delete`
   `no_access` (403), `unreachable` (no answer, a 5xx, 408 or 429 that outlasted its retries);
   any other status is the body's `error` or `http_<status>`, with the status.
 
-Left out: `restoreFiles` (uploading again what the server lost needs the device's copies of the
-encrypted files, which the shell's file cache holds: it comes with a storage request for them),
-the sweep that asks the server which files it has (`missingFiles`, which only `restoreFiles`
-uses), and `rejoinMoved`.
+Left out: opening from the kept copy instead of downloading (the web's `getFile` reads its
+cache first), and `rejoinMoved`.
 
 ## What isn't decided here
 

@@ -48,7 +48,8 @@ use ensydo_kernel::file_types::type_by_name;
 use ensydo_kernel::files::{FILE_CHUNK, FileError, FileOpener, FileSealer};
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::repo::attachments::{
-    delete_removed_files, record_attachment, set_attachment_deleted,
+    AttachmentRef, delete_removed_files, record_attachment, restore_files_with,
+    set_attachment_deleted,
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::move_item;
@@ -106,9 +107,10 @@ impl std::fmt::Debug for FileSource {
 pub enum Event {
     /// Attaches a file to a task or comment (`addAttachment`), streamed: reads `source` in
     /// pieces ([`TransferOp::Read`]), seals them into `"<transfer>.sealed"`, uploads that file
-    /// (tries again after a transient failure, without reading `source` again), discards it and
-    /// records the attachment on `item` with the size it counted. On any failure or cancel the
-    /// temporary file is discarded first.
+    /// (tries again after a transient failure, without reading `source` again), hands it to the
+    /// shell's cache as this device's sealed copy ([`TransferOp::Keep`]) and records the
+    /// attachment on `item` with the size it counted. On any failure or cancel the temporary
+    /// file (or the kept copy) is discarded first.
     Attach {
         /// The time.
         now: i64,
@@ -198,6 +200,20 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// Uploads again the attachments the server may have lost (`restoreFiles`, which the web
+    /// runs after each sync): after a restart (a restored database), every file the server has
+    /// no record of; after a push of records that waited, their files. Each goes up streamed from
+    /// this device's sealed copy (`"<id>.kept"`, [`TransferOp::Keep`]); one the shell no longer
+    /// keeps is skipped. A 5xx keeps the file for the next round, a 402 stops this one, no
+    /// answer fails `unreachable` with everything kept for the next round. Cancellable as a
+    /// transfer ([`Event::Cancel`]); ends with [`Outcome::FilesRestored`] (zeros when there was
+    /// nothing to do).
+    RestoreFiles {
+        /// The time.
+        now: i64,
+        /// This round's name, as for [`Event::Attach`] (it holds no temporaries).
+        transfer: String,
+    },
 }
 
 impl Event {
@@ -209,7 +225,8 @@ impl Event {
             | Self::Remove { now, .. }
             | Self::Restore { now, .. }
             | Self::MoveItem { now, .. }
-            | Self::Tidy { now } => *now,
+            | Self::Tidy { now }
+            | Self::RestoreFiles { now, .. } => *now,
         }
     }
 
@@ -239,6 +256,9 @@ impl Event {
             },
             Self::MoveItem { item, .. } => Call::MoveItem { item: item.clone() },
             Self::Tidy { .. } => Call::Tidy,
+            Self::RestoreFiles { transfer, .. } => Call::RestoreFiles {
+                transfer: transfer.clone(),
+            },
         }
     }
 }
@@ -293,6 +313,11 @@ pub enum Call {
     },
     /// [`Event::Tidy`]
     Tidy,
+    /// [`Event::RestoreFiles`]
+    RestoreFiles {
+        /// The round's transfer name.
+        transfer: String,
+    },
 }
 
 /// How a files flow ended.
@@ -335,6 +360,13 @@ pub enum Outcome {
     Tidied {
         /// How many files it deleted.
         deleted: u32,
+    },
+    /// [`Event::RestoreFiles`] ran (`restoreFiles`' counts).
+    FilesRestored {
+        /// Uploaded again.
+        uploaded: u32,
+        /// Refused (no longer allowed, over the quota) or failed.
+        failed: u32,
     },
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
@@ -472,6 +504,19 @@ impl Io {
         self.ask(op, Expects::Done).await.map(drop)
     }
 
+    /// Hands a sealed temporary to the shell's cache as `"<id>.kept"` (the shell may keep
+    /// nothing); one it couldn't move is discarded, so no temporary stays.
+    async fn keep(&self, file: &str, id: &str) {
+        let op = TransferOp::Keep {
+            file: file.to_owned(),
+            id: id.to_owned(),
+        };
+        let answer = self.bridge.ask(Effect::Transfer(op), Expects::Done).await;
+        if answer != Answer::Done {
+            self.discard(file).await;
+        }
+    }
+
     /// Deletes a temporary file, whatever happened (also after a cancel); its answer doesn't
     /// matter.
     async fn discard(&self, file: &str) {
@@ -550,6 +595,9 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
         } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
             open(engine, io, item, id)
         }),
+        Event::RestoreFiles { transfer, .. } => {
+            spawn_transfer(host, state, &transfer, call, fx, restore_files_kept);
+        }
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -645,7 +693,10 @@ pub fn failure_of(err: &EngineError) -> Failure {
 async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
     let shown = |e: EngineError| failure_of(&e);
     match event {
-        Event::Attach { .. } | Event::Open { .. } | Event::Cancel { .. } => {
+        Event::Attach { .. }
+        | Event::Open { .. }
+        | Event::Cancel { .. }
+        | Event::RestoreFiles { .. } => {
             // Their own flows ([`spawn_transfer`]).
             Err(Failure::code("failed"))
         }
@@ -676,6 +727,49 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
                 .map_err(shown)?;
             Ok(Outcome::Tidied { deleted })
         }
+    }
+}
+
+/// `restoreFiles` (`attachments.ts`) with this device's sealed copies streamed up
+/// ([`restore_files_with`]): each missing file goes up from `"<id>.kept"` with the upload's
+/// tries; a copy the shell no longer keeps ([`Answer::FileFailed`]) is skipped, as `read`
+/// finding nothing is. Unlike the web, whose `read` throwing ends the round and keeps the mark,
+/// a kept copy that can't be read is skipped too: the next round couldn't read it either. No
+/// answer from the network ends the round (`unreachable`), the engine's mark and list kept for
+/// the next.
+async fn restore_files_kept(engine: Rc<Engine>, io: Io) -> Result<Outcome, Failure> {
+    let stop = || EngineError::Transport(TransportError::Other("cancelled".to_owned()));
+    let files = engine.files().map_err(|e| failure_of(&e))?;
+    let restored = restore_files_with(&engine, async |r: &AttachmentRef| {
+        if io.live().is_err() {
+            return Err(stop());
+        }
+        let kept = format!("{}.kept", r.id);
+        let request = put_request(&r.space, &r.id, &r.item, Vec::new());
+        let went_out = Cell::new(false);
+        let file_failed = RefCell::new(None);
+        let sent = files
+            .tries(|| io.upload_try(&kept, &request, &went_out, &file_failed))
+            .await;
+        if io.live().is_err() {
+            return Err(stop());
+        }
+        if file_failed.borrow().is_some() {
+            return Ok(None);
+        }
+        Ok(Some(sent))
+    })
+    .await;
+    match restored {
+        Ok(restored) => {
+            let restored = restored.unwrap_or_default();
+            Ok(Outcome::FilesRestored {
+                uploaded: restored.uploaded,
+                failed: restored.failed,
+            })
+        }
+        Err(_) if io.live().is_err() => Err(cancelled()),
+        Err(e) => Err(failure_of(&e)),
     }
 }
 
@@ -717,16 +811,25 @@ struct Upload {
 async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Outcome, Failure> {
     let sealed = format!("{}.sealed", io.live.transfer);
     let stored = seal_and_upload(&engine, &io, &file, &sealed).await;
-    io.discard(&sealed).await;
-    let (id, space, key, counted) = stored?;
+    let (id, space, key, counted) = match stored {
+        Ok(stored) => stored,
+        Err(failure) => {
+            io.discard(&sealed).await;
+            return Err(failure);
+        }
+    };
+    // Stored: this device's sealed copy, for `RestoreFiles` (the web's `cachingUploads`).
+    io.keep(&sealed, &id).await;
+    let kept = format!("{id}.kept");
     // Stored, then cancelled: take the file back off the server, as far as that works.
     if io.live().is_err() {
+        io.discard(&kept).await;
         if let Ok(files) = engine.files() {
             let _ = files.delete(&space, &id).await;
         }
         return Err(cancelled());
     }
-    record_attachment(
+    let recorded = record_attachment(
         &engine,
         &file.item,
         &id,
@@ -737,8 +840,11 @@ async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Ou
         file.added_at,
         millis(now),
     )
-    .await
-    .map_err(|e| failure_of(&e))?;
+    .await;
+    if let Err(e) = recorded {
+        io.discard(&kept).await;
+        return Err(failure_of(&e));
+    }
     Ok(Outcome::Attached { id })
 }
 
@@ -920,7 +1026,13 @@ async fn open(engine: Rc<Engine>, io: Io, item: String, id: String) -> Result<Ou
     // Appends create the plain file: one left under the same name must not end up in front.
     io.discard(&plain).await;
     let result = download_and_open(&io, &request, key, size, &sealed, &plain).await;
-    io.discard(&sealed).await;
+    // A file that opened is kept as this device's sealed copy (the web's `getFile` caches what
+    // it downloads); anything else goes.
+    if result.is_ok() {
+        io.keep(&sealed, &id).await;
+    } else {
+        io.discard(&sealed).await;
+    }
     match result {
         Ok(size) => Ok(Outcome::Opened {
             file: plain,

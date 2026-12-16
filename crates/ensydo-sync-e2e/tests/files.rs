@@ -772,3 +772,68 @@ fn short_reads_in_the_middle_of_a_file_are_not_its_end() {
     let outcome = ana.open_file(&server, TASK, &id);
     assert_eq!(opened(&mut ana, outcome).2, b"tiny file");
 }
+
+#[test]
+fn files_the_server_lost_go_up_again_from_the_phones_kept_copies() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut ana = signed_up(&server, &clock, "ana", false);
+    let kept = random_bytes(300_000);
+    let a = attached(ana.attach(&server, TASK, "kept.bin", &kept));
+    let b = attached(ana.attach(&server, TASK, "evicted.txt", b"gone from the cache"));
+    ana.sync_ok(&server);
+    assert!(ana.disk.contains_key(&format!("{a}.kept")));
+    // The server lost both (a restored dump), and the phone's cache dropped one copy since.
+    server.exec("delete from files");
+    ana.disk.remove(&format!("{b}.kept"));
+    ana.store.set_meta("filesAfterRestart", "1").unwrap();
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::RestoreFiles {
+            now,
+            transfer: format!("r{now}"),
+        },
+    );
+    assert_eq!(
+        outcome,
+        Outcome::FilesRestored {
+            uploaded: 1,
+            failed: 0
+        }
+    );
+    assert_eq!(server.count("select count(*) from files"), 1);
+    assert_eq!(
+        ana.store.get_meta("filesAfterRestart").unwrap().as_deref(),
+        Some("")
+    );
+    // Another phone opens what went up again.
+    let mut laptop = Phone::new(&clock, "laptop");
+    let signed = laptop.sign_in(&server, &email("ana"), &PW);
+    assert!(matches!(signed, AccountOutcome::SignedIn { .. }));
+    assert_eq!(laptop.open(&server), None);
+    assert_eq!(laptop.sync(&server), None);
+    let outcome = laptop.open_file(&server, TASK, &a);
+    let (_, _, data) = opened(&mut laptop, outcome);
+    assert!(data == kept, "the file came back changed");
+    // Nothing left to do: a second round asks nothing.
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::RestoreFiles {
+            now,
+            transfer: format!("r{now}"),
+        },
+    );
+    assert_eq!(
+        outcome,
+        Outcome::FilesRestored {
+            uploaded: 0,
+            failed: 0
+        }
+    );
+    ana.assert_no_warnings();
+    laptop.assert_no_warnings();
+}

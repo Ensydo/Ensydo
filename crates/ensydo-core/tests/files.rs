@@ -170,7 +170,8 @@ impl World {
                 Effect::Transfer(
                     TransferOp::Read { .. }
                     | TransferOp::Append { .. }
-                    | TransferOp::Discard { .. },
+                    | TransferOp::Discard { .. }
+                    | TransferOp::Keep { .. },
                 ) => auto,
                 _ => false,
             }) else {
@@ -226,6 +227,12 @@ impl World {
             TransferOp::Discard { file } => {
                 self.seen.push(Seen::Discard(file.clone()));
                 self.disk.remove(file);
+                Answer::Done
+            }
+            TransferOp::Keep { file, id } => {
+                if let Some(data) = self.disk.remove(file) {
+                    self.disk.insert(format!("{id}.kept"), data);
+                }
                 Answer::Done
             }
             other => panic!("not the disk's: {other:?}"),
@@ -313,6 +320,39 @@ impl World {
                 body: body.to_vec(),
             },
         );
+    }
+
+    /// The open request, which must be the server's `files/missing`; answers that `missing` (of
+    /// this user's space) are.
+    fn expect_missing(&mut self, missing: &[&str]) {
+        let r = self.next();
+        let Effect::Server(ServerOp::Fetch { method, path, .. }) = &r.effect else {
+            panic!("not files/missing: {:?}", r.effect)
+        };
+        assert_eq!(*method, Method::Post);
+        assert_eq!(path, "/files/missing");
+        let missing: Vec<Value> = missing
+            .iter()
+            .map(|id| json!({ "space": USER, "id": id }))
+            .collect();
+        self.answer(
+            r.id.unwrap(),
+            Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(&json!({ "missing": missing })).unwrap(),
+            },
+        );
+    }
+
+    fn restore_files(&mut self) {
+        self.files_event(FilesEvent::RestoreFiles {
+            now: self.now,
+            transfer: T1.into(),
+        });
+    }
+
+    fn after_restart(&self) -> bool {
+        self.meta.get("filesAfterRestart").map(String::as_str) == Some("1")
     }
 
     /// The open request, which must be a download; answers it with `status` (a 2xx writes what
@@ -974,14 +1014,17 @@ fn cancelling_after_the_upload_deletes_the_stored_file_and_records_nothing() {
     w.attach(b"x");
     w.auto_disk = false;
     w.upload(200, b"");
-    // The core asks to discard the sealed file; the cancel comes before the answer.
+    // The core asks to keep the sealed copy; the cancel comes before the answer.
     w.cancel(T1);
+    w.step();
+    // The copy goes again, then the server's.
     w.step();
     w.expect_delete();
     assert_eq!(failed(w.flow_outcome()), &Failure::code("cancelled"));
     let attachments = &w.records[TASK].payload.as_ref().unwrap()["fields"]["attachments"];
     assert!(attachments.is_null());
     assert!(w.temps().is_empty());
+    assert!(!w.disk.keys().any(|k| k.ends_with(".kept")));
 }
 
 #[test]
@@ -1417,4 +1460,238 @@ fn the_picked_file_s_handle_is_not_in_a_transfer_s_debug() {
         len: 1,
     };
     assert!(!format!("{op:?}").contains("secret"), "{op:?}");
+}
+
+fn restored(outcome: &Outcome) -> (u32, u32) {
+    match outcome {
+        Outcome::FilesRestored { uploaded, failed } => (*uploaded, *failed),
+        other => panic!("not restored: {other:?}"),
+    }
+}
+
+/// A stored file the server has lost since, with the engine's mark of a restart.
+fn lost(w: &mut World, data: &[u8]) -> String {
+    let id = stored(w, data);
+    w.server.clear();
+    w.uploads.clear();
+    w.meta.insert("filesAfterRestart".into(), "1".into());
+    id
+}
+
+#[test]
+fn an_attached_file_and_an_opened_one_keep_their_sealed_copy() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    let path = w.server.keys().next().unwrap().clone();
+    assert_eq!(w.disk[&format!("{id}.kept")], w.server[&path]);
+    assert!(w.temps().is_empty());
+    // Evicted, then opened: the download is kept again.
+    w.disk.remove(&format!("{id}.kept"));
+    w.open_file(&id, "t2");
+    w.download(200, b"", None);
+    let (file, ..) = opened(&w);
+    assert_eq!(w.disk[&file], b"abc");
+    assert_eq!(w.disk[&format!("{id}.kept")], w.server[&path]);
+    assert!(!w.disk.contains_key("t2.sealed"));
+}
+
+#[test]
+fn a_failed_open_keeps_nothing() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, &bytes(200_000));
+    w.disk.remove(&format!("{id}.kept"));
+    let path = w.server.keys().next().unwrap().clone();
+    let cut = w.server[&path][..70_000].to_vec();
+    w.open_file(&id, "t2");
+    w.download(200, b"", Some(cut));
+    assert_eq!(failed(w.flow_outcome()).code, "incomplete");
+    assert!(!w.disk.contains_key(&format!("{id}.kept")));
+}
+
+#[test]
+fn restoring_files_with_nothing_to_do_asks_nothing() {
+    let mut w = World::with_task();
+    stored(&mut w, b"abc");
+    w.restore_files();
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+}
+
+#[test]
+fn after_a_restart_the_lost_files_go_up_again_from_their_kept_copies() {
+    let mut w = World::with_task();
+    let id = lost(&mut w, &bytes(200_000));
+    let kept = w.disk[&format!("{id}.kept")].clone();
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    w.upload(204, b"");
+    assert_eq!(restored(w.flow_outcome()), (1, 0));
+    assert_eq!(w.uploads, vec![kept.clone()]);
+    assert_eq!(w.server.values().next(), Some(&kept));
+    assert!(!w.after_restart(), "the mark is cleared");
+    assert!(w.temps().is_empty());
+    // And it opens again.
+    w.files.clear();
+    w.open_file(&id, "t2");
+    w.download(200, b"", None);
+    let (file, ..) = opened(&w);
+    assert_eq!(w.disk[&file], bytes(200_000));
+}
+
+#[test]
+fn a_file_the_server_has_or_the_shell_no_longer_keeps_is_skipped() {
+    let mut w = World::with_task();
+    let id = lost(&mut w, b"abc");
+    w.disk.remove(&format!("{id}.kept"));
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    let r = w.next();
+    let Effect::Transfer(TransferOp::Upload { file, .. }) = &r.effect else {
+        panic!("not an upload: {:?}", r.effect)
+    };
+    assert_eq!(*file, format!("{id}.kept"));
+    w.answer(
+        r.id.unwrap(),
+        Answer::FileFailed {
+            message: "not kept".into(),
+        },
+    );
+    // No tries: skipped, as `read` finding nothing is, and the mark goes.
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+    assert!(!w.after_restart());
+    // The server has it: nothing goes up.
+    w.files.clear();
+    w.meta.insert("filesAfterRestart".into(), "1".into());
+    w.restore_files();
+    w.expect_missing(&[]);
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+    assert!(w.open.is_empty(), "{:?}", w.open);
+}
+
+#[test]
+fn a_5xx_counts_as_failed_and_keeps_the_mark() {
+    let mut w = World::with_task();
+    let id = lost(&mut w, b"abc");
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    // The upload's own tries, then it counts as failed and the mark stays.
+    for ms in [1_000, 4_000, 15_000] {
+        w.upload(503, b"");
+        w.wait(ms);
+    }
+    w.upload(503, b"");
+    assert_eq!(restored(w.flow_outcome()), (0, 1));
+    assert!(w.after_restart());
+}
+
+#[test]
+fn a_402_stops_the_round_and_keeps_the_mark() {
+    let mut w = World::with_task();
+    let a = lost(&mut w, b"one");
+    let b = stored(&mut w, b"two");
+    w.server.clear();
+    w.restore_files();
+    w.expect_missing(&[&a, &b]);
+    w.upload(402, br#"{"error":"sync_paused"}"#);
+    // Nothing more goes up this round.
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+    assert!(w.after_restart());
+}
+
+#[test]
+fn no_answer_ends_the_round_and_keeps_the_mark() {
+    let mut w = World::with_task();
+    let id = lost(&mut w, b"abc");
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    for ms in [1_000, 4_000, 15_000] {
+        let r = w.next();
+        w.answer(
+            r.id.unwrap(),
+            Answer::Failed {
+                message: "offline".into(),
+            },
+        );
+        w.wait(ms);
+    }
+    let r = w.next();
+    w.answer(
+        r.id.unwrap(),
+        Answer::Failed {
+            message: "offline".into(),
+        },
+    );
+    assert_eq!(failed(w.flow_outcome()), &Failure::code("unreachable"));
+    assert!(w.after_restart());
+}
+
+#[test]
+fn a_restore_round_can_be_cancelled_and_keeps_the_mark() {
+    let mut w = World::with_task();
+    let a = lost(&mut w, b"one");
+    let b = stored(&mut w, b"two");
+    w.server.clear();
+    w.restore_files();
+    w.expect_missing(&[&a, &b]);
+    w.cancel(T1);
+    w.upload(204, b"");
+    // The second file doesn't go up.
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(failed(w.flow_outcome()), &Failure::code("cancelled"));
+    assert!(w.after_restart());
+}
+
+#[test]
+fn a_copy_the_shell_cannot_keep_is_discarded() {
+    let mut w = World::with_task();
+    w.attach(b"x");
+    w.auto_disk = false;
+    w.upload(200, b"");
+    let r = w.next();
+    assert!(matches!(
+        r.effect,
+        Effect::Transfer(TransferOp::Keep { .. })
+    ));
+    w.answer(
+        r.id.unwrap(),
+        Answer::Failed {
+            message: "cross-device move".into(),
+        },
+    );
+    w.step();
+    w.auto_disk = true;
+    w.settle();
+    let id = attached(&w);
+    assert!(w.temps().is_empty(), "{:?}", w.temps());
+    assert!(!w.disk.contains_key(&format!("{id}.kept")));
+}
+
+#[test]
+fn a_409_counts_as_neither_and_clears_the_mark() {
+    let mut w = World::with_task();
+    let id = lost(&mut w, b"abc");
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    // Another device was first.
+    w.upload(409, br#"{"error":"exists"}"#);
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+    assert!(!w.after_restart());
+}
+
+#[test]
+fn the_files_of_records_that_waited_are_looked_for_and_taken_off_the_list() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    w.server.clear();
+    w.uploads.clear();
+    let queue = json!([{ "space": USER, "id": id, "item": TASK }]);
+    w.meta.insert("filesToCheck".into(), queue.to_string());
+    w.restore_files();
+    w.expect_missing(&[&id]);
+    w.upload(204, b"");
+    assert_eq!(restored(w.flow_outcome()), (1, 0));
+    assert_eq!(w.server.len(), 1);
+    let left: Vec<Value> = serde_json::from_str(&w.meta["filesToCheck"]).unwrap();
+    assert!(left.is_empty(), "{left:?}");
 }

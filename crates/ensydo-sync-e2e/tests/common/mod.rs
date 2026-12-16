@@ -1153,6 +1153,13 @@ impl Phone {
                 self.disk.remove(&file);
                 Answer::Done
             }
+            // The phone's cache of sealed copies: room for everything (a test evicts by hand).
+            TransferOp::Keep { file, id } => {
+                if let Some(data) = self.disk.remove(&file) {
+                    self.disk.insert(format!("{id}.kept"), data);
+                }
+                Answer::Done
+            }
             TransferOp::Upload {
                 file,
                 method,
@@ -1164,8 +1171,9 @@ impl Phone {
                         message: "offline".into(),
                     };
                 }
+                // The file is read before anything goes out: a file error is the disk's.
                 let Some(body) = self.disk.get(&file).cloned() else {
-                    return Answer::Failed {
+                    return Answer::FileFailed {
                         message: "no such file".into(),
                     };
                 };
