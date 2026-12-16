@@ -26,6 +26,22 @@ pub const AMOUNT_UNITS: [&str; 6] = ["times", "pages", "min", "km", "glasses", "
 /// The longest own word for a unit (the field's `maxlength`).
 pub const OWN_UNIT_MAX: usize = 20;
 
+/// The most reminders a routine has (`schema.ts` `MAX_HABIT_REMINDERS`).
+pub const MAX_REMINDERS: usize = 24;
+
+/// `isoTime`: "HH:MM", 00:00–23:59.
+fn is_hh_mm(t: &str) -> bool {
+    let two = |s: Option<&str>, max: u8| {
+        s.is_some_and(|s| {
+            s.len() == 2
+                && s.bytes().all(|b| b.is_ascii_digit())
+                && s.parse::<u8>().is_ok_and(|n| n < max)
+        })
+    };
+    let mut parts = t.split(':');
+    two(parts.next(), 24) && two(parts.next(), 60) && parts.next().is_none()
+}
+
 /// Every's most (`RoutineOftenPanel.svelte`'s field).
 pub const MAX_EVERY: i64 = 999;
 
@@ -506,6 +522,45 @@ pub enum Change {
         /// The unit.
         unit: String,
     },
+    /// A Lucide icon picked, by its name (`lucide:<name>`).
+    Lucide {
+        /// Its name, as Lucide's (`dumbbell`).
+        name: String,
+    },
+    /// An emoji picked (`emoji:<emoji>`).
+    Emoji {
+        /// The emoji.
+        emoji: String,
+    },
+    /// The icon back to the default (the target).
+    NoIcon,
+    /// A swatch: a colour of the palette, or none.
+    Color {
+        /// Its name; none for No colour.
+        color: Option<String>,
+    },
+    /// The Custom swatch: the colour's hue (else 200), as a custom colour.
+    CustomColor,
+    /// The custom colour's hue (the slider).
+    Hue {
+        /// 0–359; snapped to steps of 5.
+        hue: i64,
+    },
+    /// The custom colour's strength: Soft, else Vivid.
+    Soft {
+        /// Soft.
+        soft: bool,
+    },
+    /// A reminder at `time` ("08:00", the device's local time).
+    AddReminder {
+        /// HH:MM.
+        time: String,
+    },
+    /// The reminder at `time` taken out.
+    RemoveReminder {
+        /// HH:MM.
+        time: String,
+    },
     /// How much a tap adds (a number typed).
     Step {
         /// As typed.
@@ -575,6 +630,38 @@ pub struct CustomPanel {
     pub days: Vec<DayPick>,
 }
 
+/// A colour swatch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Swatch {
+    /// Its name, as stored.
+    pub color: String,
+    /// Picked.
+    pub on: bool,
+}
+
+/// A custom colour: its hue and strength.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomHue {
+    /// 0–355, in steps of 5.
+    pub hue: i64,
+    /// Soft, else vivid.
+    pub soft: bool,
+}
+
+/// The colour's swatches: No colour, the palette, Custom (with its hue and strength when picked).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorPanel {
+    /// No colour is picked.
+    pub none: bool,
+    /// The palette's swatches.
+    pub swatches: Vec<Swatch>,
+    /// The custom colour, when it's picked.
+    pub custom: Option<CustomHue>,
+}
+
 /// The editor: the draft and what each row and panel shows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -599,6 +686,10 @@ pub struct Editor {
     pub once: bool,
     /// How much's panel.
     pub amount: AmountPanel,
+    /// The colour's swatches.
+    pub colors: ColorPanel,
+    /// Another reminder can be added (fewer than [`MAX_REMINDERS`]).
+    pub can_add_reminder: bool,
     /// The longest description.
     pub description_max: usize,
 }
@@ -704,6 +795,35 @@ const PALETTE: [(&str, i64, bool); 21] = [
     ("slate", 235, true),
     ("mauve", 320, true),
 ];
+
+/// The swatches in the picker's order (`colors.ts` `PALETTE`, gray last).
+pub const SWATCHES: [&str; 22] = [
+    "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
+    "indigo", "violet", "purple", "magenta", "pink", "rose", "sand", "sage", "slate", "mauve",
+    "gray",
+];
+
+/// `customColor`: a hue (snapped to steps of 5, within a turn) as stored.
+fn custom_color(hue: i64, soft: bool) -> String {
+    let h = (((hue + 2).div_euclid(5)) * 5).rem_euclid(360);
+    if soft {
+        format!("hue:{h}:soft")
+    } else {
+        format!("hue:{h}")
+    }
+}
+
+/// A stored custom colour (`hue:…`): its hue and strength.
+fn custom_of(color: Option<&str>) -> Option<CustomHue> {
+    let c = color?;
+    if !c.starts_with("hue:") {
+        return None;
+    }
+    Some(CustomHue {
+        hue: hue_of(c)?,
+        soft: c.ends_with(":soft"),
+    })
+}
 
 /// `parseColor`'s hue of a stored colour (none for gray, none or one this version doesn't know).
 fn hue_of(color: &str) -> Option<i64> {
@@ -907,6 +1027,61 @@ fn changed(mut d: Draft, change: Change) -> Draft {
             }
             .fit(&d.often);
         }
+        Change::Lucide { name } => {
+            let ok = !name.is_empty()
+                && name.len() <= 64
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            if ok {
+                d.icon = Some(format!("lucide:{name}"));
+            }
+        }
+        Change::Emoji { emoji } => {
+            let e = emoji.trim();
+            // One emoji (with its joiners and skin tone), never words: no ASCII letters, spaces or
+            // controls, and something beyond ASCII (a keycap is a digit and its marks, 1️⃣).
+            let ok = !e.is_empty()
+                && e.len() <= 64
+                && !e.is_ascii()
+                && !e
+                    .chars()
+                    .any(|c| c.is_ascii_alphabetic() || c.is_whitespace() || c.is_control());
+            if ok {
+                d.icon = Some(format!("emoji:{e}"));
+            }
+        }
+        Change::NoIcon => d.icon = None,
+        Change::AddReminder { time } => {
+            if is_hh_mm(&time) && !d.reminders.contains(&time) && d.reminders.len() < MAX_REMINDERS
+            {
+                d.reminders.push(time);
+                d.reminders.sort();
+            }
+        }
+        Change::RemoveReminder { time } => d.reminders.retain(|t| *t != time),
+        Change::Color { color } => match color {
+            None => d.color = None,
+            Some(c) if SWATCHES.contains(&c.as_str()) => d.color = Some(c),
+            Some(_) => {}
+        },
+        Change::CustomColor => {
+            if custom_of(d.color.as_deref()).is_none() {
+                let hue = match d.color.as_deref() {
+                    Some("gray") => 285,
+                    c => c.and_then(hue_of).unwrap_or(200),
+                };
+                d.color = Some(custom_color(hue, false));
+            }
+        }
+        Change::Hue { hue } => {
+            let soft = custom_of(d.color.as_deref()).is_some_and(|c| c.soft);
+            d.color = Some(custom_color(hue, soft));
+        }
+        Change::Soft { soft } => {
+            let hue = custom_of(d.color.as_deref()).map_or(200, |c| c.hue);
+            d.color = Some(custom_color(hue, soft));
+        }
     }
     d
 }
@@ -974,6 +1149,18 @@ fn shown(d: Draft, ws: i64) -> Editor {
             own: !AMOUNT_UNITS.contains(&d.amount.unit.as_str()),
             own_max: OWN_UNIT_MAX,
             max_step: MAX_DAY,
+        },
+        can_add_reminder: d.reminders.len() < MAX_REMINDERS,
+        colors: ColorPanel {
+            none: d.color.is_none(),
+            swatches: SWATCHES
+                .iter()
+                .map(|&c| Swatch {
+                    color: c.to_owned(),
+                    on: d.color.as_deref() == Some(c),
+                })
+                .collect(),
+            custom: custom_of(d.color.as_deref()),
         },
         description_max: DESCRIPTION_MAX,
         draft: d,
