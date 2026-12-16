@@ -145,13 +145,14 @@ jobs:
   # merge groups' caches stay under their own refs, which nothing reads again, so these must come
   # from main:
   # - the pnpm stores of `check` (the test jobs' too) and `site`, keyed by the lockfile (`warm-pnpm`, `warm-pnpm-site`);
-  # - `image`'s build caches (buildx, scopes app and site). The app's build layers are keyed by the
-  #   build's sources (dev/build-sources.sh, its VERSION): a pull request that changes none of them
-  #   takes the whole build from there. The site's build reads the history (its changelog), so only
+  # - the image's build caches (buildx): scopes app (`image-web`), server (`image-server`) and site
+  #   (`image`). The app's and the server's are keyed by the build's sources (dev/build-sources.sh,
+  #   its VERSION), the Dockerfile and crates/: a pull request that changes none of them takes both
+  #   builds from there. The site's build reads the history (its changelog), so only
   #   its install layer carries over: warmed when the site's dependencies change.
   # The e2e image's cache, the coverage map and the timings are the nightly's own. Best effort: a
   # failure here leaves the run green, and a marker that outlived its build cache (two pushes
-  # warming at once, a revert) heals at night: the nightly's `image` writes both scopes again.
+  # warming at once, a revert) heals at night: the nightly's image jobs write their scopes again.
   warm:
     needs: reuse
     if: github.event_name == 'push' && needs.reuse.outputs.pr_run != ''
@@ -181,7 +182,10 @@ jobs:
         id: keys
         env:
           LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
-          APP: ${{ hashFiles('Dockerfile') }}
+          # The Rust stages' sources too: the build sources are the web app's (and the migrations
+          # the server embeds), so a commit that changed only crates/ would leave main's cache
+          # with the old server's layers, and every pull request after it would build it cold.
+          APP: ${{ hashFiles('Dockerfile', 'crates/**') }}
           SITE: ${{ hashFiles('apps/site/Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'apps/site/package.json') }}
         run: |
           sources=$(dev/build-sources.sh)
@@ -209,15 +213,26 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # As `image` builds it, without loading it: only its cache is wanted.
-      - name: Build the app image
+      # The two parts the image's jobs build, each into its scope (`image-web`, `image-server`).
+      - name: Build the web app
         if: steps.missing.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          target: web-out
           cache-from: type=gha,scope=app
           cache-to: type=gha,scope=app,mode=max
           build-args: |
             VERSION=${{ steps.keys.outputs.sources }}
+
+      - name: Build the server
+        if: steps.missing.outputs.app == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: server-out
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
 
       - name: The app's build is cached
         if: steps.missing.outputs.app == 'true'
@@ -840,16 +855,98 @@ jobs:
       - name: Layout checks
         run: pnpm --filter @ensydo/site test:layout
 
-  # The app and site images, built once: the app image goes to the jobs that test it as an
-  # artifact (ensydo:ci), the site image is checked here.
-  image:
+  # The app image is built in three jobs, so that its two slow parts get a runner each: a cold
+  # build of either takes all of a runner's cores (the Rust server 6-13 min on every change to
+  # crates/; the WASM and the web app ~5 min), and one after the other they were most of a merge
+  # group's run. `image-server` and `image-web` build the Dockerfile's `server-out` and `web-out`
+  # stages, `image` puts them together (as named build contexts, which skip the stages behind them)
+  # with the site image beside it. A failed part fails `image`'s download, and with it the run.
+  # Build caches are written on main only (its pushes and the nightly; `warm` when the queue's run
+  # was reused): a pull request's or a merge group's cache is scoped to its own ref, nothing else
+  # reads it, and the copies push main's caches and the coverage map out of the repo's 10 GB.
+  image-server:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # The whole history: the image knows its commit count (BUILD, /api/health) and the newest
-      # commit that changed the app's sources (dev/build-sources.sh).
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: server-out
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=server
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=server,mode=max' || '' }}
+
+      # A tarball: an artifact drops the files' modes (the binary's x bit).
+      - name: Pack the server
+        run: tar -C out -cf server-out.tar .
+
+      - name: Upload the server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-out
+          path: server-out.tar
+          retention-days: 1
+          compression-level: 0
+
+  image-web:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The whole history: the newest commit that changed the app's sources (dev/build-sources.sh)
+      # is the web app's VERSION.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sources
+        id: vars
+        run: echo "sources=$(dev/build-sources.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the web app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: web-out
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=app
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=app,mode=max' || '' }}
+          build-args: |
+            VERSION=${{ steps.vars.outputs.sources }}
+
+      - name: Pack the web app
+        run: tar -C out -cf web-out.tar .
+
+      - name: Upload the web app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-out
+          path: web-out.tar
+          retention-days: 1
+          compression-level: 0
+
+  image:
+    needs: [reuse, image-server, image-web]
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The whole history: the image knows its commit count (BUILD, /api/health); the site's
+      # changelog reads it too.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -864,17 +961,35 @@ jobs:
           echo "build=$(dev/build-number)" >> "$GITHUB_OUTPUT"
           echo "sources=$(dev/build-sources.sh)" >> "$GITHUB_OUTPUT"
 
-      # Build caches are written on main only (its pushes and the nightly): a pull request's or a
-      # merge group's cache is scoped to its own ref, nothing else reads it, and the copies push
-      # main's caches and the coverage map out of the repo's 10 GB.
+      - name: Download the server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-out
+          path: parts
+
+      - name: Download the web app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-out
+          path: parts
+
+      # Outside the build's context (.dockerignore doesn't know them).
+      - name: Unpack them
+        run: |
+          mkdir -p "$RUNNER_TEMP/server-out" "$RUNNER_TEMP/web-out"
+          tar -C "$RUNNER_TEMP/server-out" -xf parts/server-out.tar
+          tar -C "$RUNNER_TEMP/web-out" -xf parts/web-out.tar
+          rm -r parts
+
       - name: Build the app image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-contexts: |
+            server-out=${{ runner.temp }}/server-out
+            web-out=${{ runner.temp }}/web-out
           load: true
           tags: ensydo:ci
-          cache-from: type=gha,scope=app
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=app,mode=max' || '' }}
           build-args: |
             VERSION=${{ steps.vars.outputs.sources }}
             COMMIT=${{ github.sha }}
@@ -1875,6 +1990,8 @@ jobs:
       - test-rest
       - test-coverage
       - site
+      - image-server
+      - image-web
       - image
       - selfhost
       - test-image
@@ -1965,7 +2082,9 @@ jobs:
           context: .
           load: true
           tags: ensydo:coverage
-          cache-from: type=gha,scope=app
+          cache-from: |
+            type=gha,scope=app
+            type=gha,scope=server
           build-args: |
             VERSION=${{ github.sha }}
             BUILD=0

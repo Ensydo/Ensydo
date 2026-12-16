@@ -1,6 +1,6 @@
 name: Image
 
-# The app image of any branch, by hand and nothing else: built as ci.yml's `image` job builds it
+# The app image of any branch, by hand and nothing else: built from the same Dockerfile as ci.yml's image jobs (in one build here)
 # and uploaded the same way (artifact `images`: ensydo:ci, gzipped), for running a branch's server
 # outside CI (a preview with its own backend, a bug reproduced on that exact build). CI builds it
 # only for pull requests, merge groups and main; this one takes a branch without a pull request.
@@ -46,7 +46,9 @@ jobs:
           context: .
           load: true
           tags: ensydo:ci
-          cache-from: type=gha,scope=app
+          cache-from: |
+            type=gha,scope=app
+            type=gha,scope=server
           build-args: |
             VERSION=${{ steps.vars.outputs.sources }}
             COMMIT=${{ github.sha }}
