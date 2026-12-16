@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -67,12 +68,16 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.UniffiNotesCore
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Where a card comes from: a row's box, the + (a new task), or nowhere (a search result). */
@@ -83,6 +88,9 @@ sealed interface CardOrigin {
 }
 
 data class CardRequest(val task: Task?, val origin: CardOrigin, val nonce: Long = System.nanoTime())
+
+/** How long typing in the notes pauses before they're written (the web's editor: 300 ms). */
+private const val NOTES_SAVE_DELAY_MS = 300L
 
 enum class CardPhase { Opening, Rest, Drag, Full, Closing }
 
@@ -265,6 +273,11 @@ fun TaskCardOverlay(
     rowRect: (String) -> Rect?,
     onSave: (title: String) -> Unit,
     onRename: (task: Task, title: String) -> Unit,
+    /** The task's notes (Markdown) from the core's task card; null until it has them. A new task has none. */
+    body: String? = null,
+    /** The notes after an edit, as Markdown: written after a short pause and when the card closes. */
+    onBody: (task: Task, markdown: String) -> Unit = { _, _ -> },
+    notesCore: NotesCore = UniffiNotesCore,
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
@@ -289,8 +302,31 @@ fun TaskCardOverlay(
     val edge = (if (isNew) 12f else 6f) * px
     val barBottom = Bar.bottom()
 
+    // The notes are written once typing pauses (the web's editor waits 300 ms) and when the card
+    // closes or leaves the screen, so the last change is never lost and a keystroke isn't a record.
+    var pendingBody by remember { mutableStateOf<String?>(null) }
+    // What this card has written: the core's task screen echoes each of them back, however late,
+    // and an echo must not reopen the note over what was typed since. Only another change reaches the editor.
+    val savedBodies = remember { HashSet<String>() }
+    val shownBody = remember { arrayOfNulls<String>(1) }
+    if (body != null && body !in savedBodies) shownBody[0] = body
+    fun flushBody() {
+        val b = pendingBody ?: return
+        pendingBody = null
+        savedBodies.add(b)
+        if (task != null) onBody(task, b)
+    }
+    LaunchedEffect(pendingBody) {
+        if (pendingBody != null) {
+            delay(NOTES_SAVE_DELAY_MS)
+            flushBody()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { flushBody() } }
+
     // A new task is added; an existing one keeps a changed title (an emptied one keeps its old).
     fun commit() {
+        flushBody()
         val t = title.trim()
         if (t.isEmpty()) return
         if (task == null) onSave(t) else if (t != task.title) onRename(task, t)
@@ -425,6 +461,9 @@ fun TaskCardOverlay(
                     inInbox = inInbox,
                     title = title,
                     onTitle = { title = it },
+                    body = if (isNew) null else shownBody[0],
+                    onBody = { pendingBody = it },
+                    notesCore = notesCore,
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     titleDx = titleDx,
@@ -525,6 +564,9 @@ private fun CardContent(
     inInbox: Boolean,
     title: String,
     onTitle: (String) -> Unit,
+    body: String?,
+    onBody: (String) -> Unit,
+    notesCore: NotesCore,
     done: Boolean,
     rowRide: Boolean,
     titleDx: Float,
@@ -611,6 +653,15 @@ private fun CardContent(
                             inner()
                         }
                     },
+                )
+            }
+            // The notes, under the title: not on a new task's card (it has no record yet).
+            if (body != null) {
+                NotesEditor(
+                    markdown = body,
+                    onChange = onBody,
+                    core = notesCore,
+                    modifier = bodyAlpha.padding(start = 32.dp + 10.dp, top = 4.dp),
                 )
             }
             Spacer(Modifier.height(14.dp))

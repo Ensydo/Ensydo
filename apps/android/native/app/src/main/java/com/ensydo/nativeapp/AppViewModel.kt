@@ -532,6 +532,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         write(space, id) { JSONObject().put("title", clean) }
     }
 
+    /**
+     * Writes a task's notes (its card's editor; Markdown, as the web's editor stores them);
+     * [listId] is its list's, else the open list's. The card reads them back from the core's task
+     * screen, so there is no copy to update here.
+     */
+    fun setBody(id: String, body: String, listId: String? = null) {
+        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
+        write(space, id) { JSONObject().put("body", body) }
+    }
+
     /** Ticks or unticks a task; [listId] is its list's, else the open list's. */
     fun setDone(id: String, done: Boolean, listId: String? = null) {
         val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
