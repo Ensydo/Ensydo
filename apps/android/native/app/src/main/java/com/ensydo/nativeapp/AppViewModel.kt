@@ -13,7 +13,6 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.Http
-import com.ensydo.nativeapp.core.ListView
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
@@ -49,17 +48,16 @@ data class TaskRow(val id: String, val title: String, val done: Boolean, val lis
 
 enum class Phase { Starting, SignedOut, Ready }
 
-/** What the screens draw, as an immutable snapshot. Everything in it comes from the core's view or the driver's notifications. */
+/**
+ * The app's own state, as an immutable snapshot: the session, the open list's id, sync and
+ * sign-in. What a screen lists comes from the core's screen for it (`screens/`), never from here.
+ */
 @Immutable
 data class UiState(
     val phase: Phase = Phase.Starting,
     val session: Session? = null,
-    /** The open list (a space), its tasks in the core's order, and whether they're being read. */
+    /** The open list (a space): where quick add adds, and the card's list when a task names none. */
     val spaceId: String? = null,
-    val tasks: List<TaskRow> = emptyList(),
-    val loading: Boolean = true,
-    /** The view's error code (`notStored`, `keptChanging`, `shell`), for a toast. */
-    val error: String? = null,
     /** The sync engine's status: `idle`, `syncing` or `error`. */
     val syncStatus: String = "idle",
     val syncError: String? = null,
@@ -67,8 +65,6 @@ data class UiState(
     val signInError: String? = null,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
-    /** The list [tasks] are from: while another opens, the rows on screen are still this one's. */
-    val tasksSpace: String? = null,
     /** The sign-in asks for its second step's code. */
     val twoStep: Boolean = false,
     /** The core's Browse: the Inbox and the lists, with their names. */
@@ -81,25 +77,8 @@ data class UiState(
 }
 
 /**
- * The core's view of a list, taken in. The open list stays the one last asked for: a view of
- * another one is a render from before that opening reached the core, and is dropped. Taken as the
- * open list, it sent the next reopen (a sync's `received`) back to that list, after sign-in the
- * account's own space instead of the Inbox, so the Inbox's tasks never showed.
- */
-internal fun UiState.withView(view: ListView): UiState {
-    if (view.spaceId != null && spaceId != null && view.spaceId != spaceId) return this
-    return copy(
-        spaceId = view.spaceId ?: spaceId,
-        tasks = view.tasks,
-        tasksSpace = view.spaceId ?: tasksSpace,
-        loading = view.loading,
-        error = view.error,
-    )
-}
-
-/**
  * The app's state over the Rust core (ensydo-core through ensydo-core-uniffi). It turns taps into
- * the core's events and the core's view into [UiState]; it holds no task logic of its own.
+ * the core's events and the driver's notifications into [UiState]; it holds no task logic of its own.
  *
  * A cold start opens the last list from local storage before anything touches the network: the
  * storage key and the session come out of the Keystore, the store opens, the list is read and
@@ -155,7 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
-            if (session == null) state = state.copy(phase = Phase.SignedOut, loading = false) else start(session)
+            if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
         }
     }
 
@@ -180,7 +159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             d
         }, {
             Log.e(TAG, "the core didn't start: ${it::class.simpleName}")
-            state = state.copy(phase = Phase.SignedOut, loading = false, signingIn = false, signInError = "start")
+            state = state.copy(phase = Phase.SignedOut, signingIn = false, signInError = "start")
             null
         })
     }
@@ -196,11 +175,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(inboxId = inbox)
         val d = openCore(session.server, session.token) ?: return
         flow = Flow.Unlock(session)
-        state = state.copy(phase = Phase.Ready, session = session, spaceId = space, loading = true)
-        // The screens first: their kept models are read before the open list's records, and every
-        // record after them.
+        state = state.copy(phase = Phase.Ready, session = session, spaceId = space)
+        // The screens first: their kept models are read before every record.
         startScreens(session.userId)
-        d.send { event("list", "open").put("spaceId", space) }
         val at = now()
         d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
     }
@@ -345,8 +322,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, loading = true, signingIn = false)
-            driver?.send { event("list", "open").put("spaceId", session.userId) }
+            state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
             startScreens(session.userId)
             startSync(session.userId)
         }
@@ -364,7 +340,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Log.w(TAG, "unlock failed: $note")
                 closeDriver()
                 viewModelScope.launch(Dispatchers.IO) { runCatching { keys.forget() } }
-                state = UiState(phase = Phase.SignedOut, loading = false, signInError = "locked")
+                state = UiState(phase = Phase.SignedOut, signInError = "locked")
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -398,16 +374,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val listener = object : DriverListener {
-        override fun onView(view: ListView) {
-            viewModelScope.launch { state = state.withView(view) }
-        }
-
         override fun onSync(note: SyncNote) {
             viewModelScope.launch {
                 when (note) {
                     is SyncNote.Status -> state = state.copy(syncStatus = note.status, syncError = note.error)
-                    // Records changed underneath: read the open list again.
-                    SyncNote.Received, SyncNote.WriteDone -> reopen()
+                    // Records changed underneath: the core's screens follow them.
+                    SyncNote.Received, SyncNote.WriteDone -> Unit
                     SyncNote.PushSoon -> {
                         pushSoon?.cancel()
                         pushSoon = viewModelScope.launch {
@@ -418,8 +390,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
-                        // What's on screen goes back to what's stored.
-                        if (note.call == "write" || note.call == "add") reopen()
                         if (note.call == "sync") syncDone(false)
                     }
                     SyncNote.Synced -> syncDone(true)
@@ -448,10 +418,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         override fun onAccount(note: AccountNote) {
             viewModelScope.launch { accountDone(note) }
         }
-    }
-
-    private fun reopen() {
-        state.spaceId?.let { id -> driver?.send { event("list", "open").put("spaceId", id) } }
     }
 
     /**
@@ -507,8 +473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens a list (a space) and remembers it for the next cold start. */
     fun open(spaceId: String) {
         viewModelScope.launch(Dispatchers.IO) { prefs.edit().putString(LAST_SPACE, spaceId).apply() }
-        state = state.copy(spaceId = spaceId, loading = true)
-        driver?.send { event("list", "open").put("spaceId", spaceId) }
+        state = state.copy(spaceId = spaceId)
     }
 
     /**
@@ -521,7 +486,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
         // starting today), Upcoming (the Inbox, from tomorrow), else the Inbox.
         val route = nav.current
-        val space = if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else null
+        val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         val at = now()
         driver?.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
@@ -539,8 +504,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setTitle(id: String, title: String, listId: String? = null) {
         val clean = title.trim()
         if (clean.isEmpty()) return
-        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
-        state = state.copy(tasks = state.tasks.map { if (it.id == id) it.copy(title = clean) else it })
+        val space = listId ?: state.spaceId ?: return
         write(space, id) { JSONObject().put("title", clean) }
     }
 
@@ -550,14 +514,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * screen, so there is no copy to update here.
      */
     fun setBody(id: String, body: String, listId: String? = null) {
-        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
+        val space = listId ?: state.spaceId ?: return
         write(space, id) { JSONObject().put("body", body) }
     }
 
     /** Ticks or unticks a task; [listId] is its list's, else the open list's. */
     fun setDone(id: String, done: Boolean, listId: String? = null) {
-        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
-        state = state.copy(tasks = state.tasks.map { if (it.id == id) it.copy(done = done) else it })
+        val space = listId ?: state.spaceId ?: return
         val at = if (done) iso() else null
         write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
     }

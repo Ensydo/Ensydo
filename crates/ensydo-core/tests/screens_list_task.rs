@@ -448,7 +448,7 @@ fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
             item(id, "l", &json!({ "title": "Buy [milk](https://x.y)" })),
             item(
                 done,
-                "l",
+                "l2",
                 &json!({ "title": "  ", "completedAt": "2026-12-14T10:00:00.000Z" }),
             ),
         ],
@@ -462,13 +462,15 @@ fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
                 code,
                 id: id.into(),
                 title: "Buy milk".into(),
-                done: false
+                done: false,
+                list_id: "l".into()
             },
             task::LinkedTask {
                 code: done_code,
                 id: done.into(),
                 title: String::new(),
-                done: true
+                done: true,
+                list_id: "l2".into()
             },
         ]
     );

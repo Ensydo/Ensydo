@@ -59,7 +59,9 @@ class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<
         json.optString("body"),
         json.optJSONArray("linked")?.let { a ->
             List(a.length()) { i ->
-                a.getJSONObject(i).let { LinkedTask(it.getString("code"), it.getString("id"), it.getString("title"), it.getBoolean("done")) }
+                a.getJSONObject(i).let {
+                    LinkedTask(it.getString("code"), it.getString("id"), it.getString("title"), it.getBoolean("done"), it.optString("listId").ifEmpty { null })
+                }
             }
         } ?: emptyList(),
     )

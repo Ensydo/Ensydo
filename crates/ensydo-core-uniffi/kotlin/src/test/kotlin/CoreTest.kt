@@ -180,8 +180,6 @@ class CoreTest {
             .put("space_id", "s1").put("id", "a").put("key_id", "s1:1").put("seq", 4).put("ciphertext", ciphertext))
         val store = Store(listOf(item("b", "Second", "a1"), a))
         assertEquals(listOf("storage:bySpace", "render", "render"), store.run(core, open))
-        val titles = JSONObject(core.view()).getJSONArray("items").map { (it as JSONObject).getString("title") }
-        assertEquals(listOf("First", "Second"), titles)
 
         assertEquals(listOf("storage:getMany", "storage:putIfUnchanged", "sync:pushSoon", "render"), store.run(core, complete("a")))
         val stored = store.rows.getValue("a")
@@ -189,7 +187,6 @@ class CoreTest {
         assertTrue(stored.getBoolean("dirty"))
         assertEquals("2026-12-13T10:00:00.000Z", stored.getJSONObject("payload").getJSONObject("fields").getString("completedAt"))
         assertContentEquals(ciphertext, stored.getJSONObject("pending").get("ciphertext") as ByteArray)
-        assertTrue(JSONObject(core.view()).getJSONArray("items").getJSONObject(0).getBoolean("done"))
     }
 
     @Test
@@ -228,7 +225,6 @@ class CoreTest {
         assertTrue(err.reason.contains("outside a buffer of 4"), err.reason)
         // A decode error leaves the request open: answered again with `failed`, the flow ends.
         core.resolve(1u, """{"answer":"failed","message":"bad answer"}""", ByteArray(0))
-        assertEquals("bad answer", JSONObject(core.view()).getJSONObject("error").getString("message"))
         assertFailsWith<CoreException.UnknownRequest> { core.resolve(1u, """{"answer":"failed","message":"again"}""", ByteArray(0)) }
     }
 }
