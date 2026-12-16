@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
@@ -300,6 +301,8 @@ fun TaskCardOverlay(
     links: NoteLinkContext = NoteLinkContext.None,
     /** A tap on a chip: the card closes as it does for ✓ (a changed title is kept), then this opens the task. */
     onOpenTask: (String) -> Unit = {},
+    /** What's set on the task, from the core's task card: its chips over the band. */
+    facts: CardFacts = CardFacts(),
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
@@ -499,6 +502,7 @@ fun TaskCardOverlay(
                     onBody = { pendingBody = it },
                     notesCore = notesCore,
                     links = cardLinks,
+                    facts = if (isNew) CardFacts() else facts,
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     titleDx = titleDx,
@@ -608,6 +612,7 @@ private fun CardContent(
     onBody: (String) -> Unit,
     notesCore: NotesCore,
     links: NoteLinkContext,
+    facts: CardFacts,
     done: Boolean,
     rowRide: Boolean,
     titleDx: Float,
@@ -663,7 +668,7 @@ private fun CardContent(
                 ) {
                     TaskBox(
                         filled = done,
-                        priority = 0,
+                        priority = facts.priority,
                         size = 20.dp,
                         modifier = Modifier.graphicsLayer {
                             if (rowRide) {
@@ -717,7 +722,12 @@ private fun CardContent(
                     modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            // (The web's chips sit 11.5 under the note.)
+            Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
+        }
+        // The chips: in the footer over the band, so they stay on it when the card grows.
+        if (!facts.isEmpty) {
+            CardChips(facts, bodyAlpha.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp))
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
         // place chip and ✓ 11 from the right; full screen, its shade goes under the navigation bar.

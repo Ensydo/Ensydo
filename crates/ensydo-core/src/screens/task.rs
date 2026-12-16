@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 use super::Cx;
-use super::row::{TaskRow, task_row};
+use super::row::{DateFact, TaskRow, date_fact, fact_on, task_row};
 
 /// A line of a task's checklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +224,90 @@ pub struct When {
     /// `late` (open, started before today or its deadline today or past), `now` (open, starts
     /// today), or `None`.
     pub tone: Option<String>,
+    /// What the chip says (`DueEditor.svelte`'s trigger), `None` without a start, Someday or a
+    /// deadline, and for a note.
+    pub chip: Option<WhenChip>,
+}
+
+/// What the When chip says: the facts, which the shell words (`dates.ts` `dueLabel`,
+/// `deadlineLabel`, `dueByLabel`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhenChip {
+    /// The start, with a calendar; `None`: Someday or the deadline alone.
+    pub start: Option<DateFact>,
+    /// A timed start with a length: when it ends (`HH:MM`, "4:30 PM–5:30 PM").
+    pub ends: Option<String>,
+    /// An all-day start over several days: its last day ("10 Nov – 12 Nov").
+    pub last_day: Option<DateFact>,
+    /// Someday with no start: a sofa and "Someday".
+    pub someday: bool,
+    /// The deadline, with an hourglass: after a "→" when there's a start or Someday.
+    pub deadline: Option<DateFact>,
+    /// The deadline in its last week counts down: the days left ("3 days left").
+    pub left: Option<i64>,
+    /// The deadline alone, more than a week off: "Due by …".
+    pub due_by: bool,
+    /// The repeat's icon after it.
+    pub repeat: bool,
+    /// A bell after it: reminders on the start or the deadline.
+    pub bell: bool,
+}
+
+const DAY_MIN: u64 = 24 * 60;
+
+/// [`WhenChip`] of `t` on `today`.
+fn when_chip(t: &Obj, today: &str) -> Option<WhenChip> {
+    if t.get("kind").and_then(Value::as_str) == Some("note") {
+        return None;
+    }
+    let start = date_fact(t, "start", today);
+    let deadline = date_fact(t, "deadline", today);
+    let someday = start.is_none() && truthy(t.get("someday"));
+    if start.is_none() && deadline.is_none() && !someday {
+        return None;
+    }
+    let duration = whole(t.get("duration")).filter(|d| *d > 0);
+    let ends = match (start.as_ref().and_then(|s| s.time.as_deref()), duration) {
+        (Some(time), Some(d)) => time.split_once(':').and_then(|(h, m)| {
+            let at = h.parse::<u64>().ok()? * 60 + m.parse::<u64>().ok()?;
+            let end = (at + d % DAY_MIN) % DAY_MIN;
+            Some(format!("{:02}:{:02}", end / 60, end % 60))
+        }),
+        _ => None,
+    };
+    let last_day = match (&start, duration) {
+        (Some(s), Some(d)) if s.time.is_none() && d > DAY_MIN => {
+            let span = i64::try_from(d.div_ceil(DAY_MIN)).unwrap_or(i64::MAX) - 1;
+            ensydo_kernel::habits::shift_date(&s.date, span)
+                .ok()
+                .and_then(|last| fact_on(&last, None, today))
+        }
+        _ => None,
+    };
+    let left = deadline
+        .as_ref()
+        .map(|d| d.days)
+        .filter(|d| (1..=7).contains(d));
+    let due_by = start.is_none() && !someday && deadline.as_ref().is_some_and(|d| d.days > 7);
+    let reminds = |k: &str| {
+        t.get(k)
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+    };
+    Some(WhenChip {
+        ends,
+        last_day,
+        someday,
+        left,
+        due_by,
+        repeat: truthy(t.get("repeat")),
+        // A start's reminders need the start, a deadline's the deadline (`anyReminder`).
+        bell: (start.is_some() && reminds("reminders"))
+            || (deadline.is_some() && reminds("deadlineReminders")),
+        start,
+        deadline,
+    })
 }
 
 /// A section of a list.
@@ -362,6 +446,7 @@ fn when(t: &Obj, today: &str) -> When {
     When {
         day: day.map(str::to_owned),
         tone: tone.map(str::to_owned),
+        chip: when_chip(t, today),
     }
 }
 

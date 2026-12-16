@@ -114,9 +114,9 @@ data class TaskRow(
             attachments = r.optInt("attachments"),
         )
 
-        private fun date(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
+        internal fun date(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
 
-        private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
+        internal fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
 
         private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
     }

@@ -1,0 +1,91 @@
+package com.ensydo.nativeapp
+
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.TaskRow.Companion.date
+import com.ensydo.nativeapp.TaskRow.Companion.text
+import org.json.JSONObject
+
+/**
+ * What the When chip says (crates/ensydo-core/src/screens/task.rs `WhenChip`): the facts, which
+ * [com.ensydo.nativeapp.ui.RowWords] words.
+ */
+@Immutable
+data class WhenChip(
+    /** The start, with a calendar; null: Someday or the deadline alone. */
+    val start: DateFact? = null,
+    /** A timed start with a length: when it ends ("HH:MM"). */
+    val ends: String? = null,
+    /** An all-day start over several days: its last day. */
+    val lastDay: DateFact? = null,
+    /** Someday with no start: a sofa and "Someday". */
+    val someday: Boolean = false,
+    /** The deadline, with an hourglass: after a "→" when there's a start or Someday. */
+    val deadline: DateFact? = null,
+    /** The deadline in its last week: the days left. */
+    val left: Int? = null,
+    /** The deadline alone, more than a week off: "Due by …". */
+    val dueBy: Boolean = false,
+    val repeat: Boolean = false,
+    val bell: Boolean = false,
+) {
+    companion object {
+        fun parse(j: JSONObject) = WhenChip(
+            start = j.optJSONObject("start")?.let(::date),
+            ends = j.text("ends"),
+            lastDay = j.optJSONObject("lastDay")?.let(::date),
+            someday = j.optBoolean("someday"),
+            deadline = j.optJSONObject("deadline")?.let(::date),
+            left = if (j.isNull("left")) null else j.optInt("left"),
+            dueBy = j.optBoolean("dueBy"),
+            repeat = j.optBoolean("repeat"),
+            bell = j.optBoolean("bell"),
+        )
+    }
+}
+
+/**
+ * What's set on a task, as its card's chips show it (`TaskDetailFooter.svelte` `chips`), from the
+ * core's task card.
+ */
+@Immutable
+data class CardFacts(
+    /** The When chip; null when nothing's set (or a note). */
+    val whenChip: WhenChip? = null,
+    /** "late" (red), "now" (blue) or null (grey). */
+    val tone: String? = null,
+    val pinned: Boolean = false,
+    /** 0 to 3. */
+    val priority: Int = 0,
+    val tags: List<String> = emptyList(),
+    val comments: Int = 0,
+    /** Some comments are new: the chip is tinted. */
+    val unread: Boolean = false,
+) {
+    val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0
+
+    companion object {
+        /** What the row already knows, until the core's card arrives (its When chip comes with it). */
+        fun of(row: TaskRow) = CardFacts(
+            pinned = row.pinned,
+            priority = row.priority,
+            tags = row.tags,
+            comments = row.comments,
+            unread = row.unread > 0,
+        )
+
+        /** The core's task card (camelCase JSON). Call it off the main thread. */
+        fun parse(card: JSONObject): CardFacts {
+            val row = TaskRow.parse(card.getJSONObject("row"))
+            val w = card.optJSONObject("when")
+            return CardFacts(
+                whenChip = w?.optJSONObject("chip")?.let(WhenChip::parse),
+                tone = w?.text("tone"),
+                pinned = row.pinned,
+                priority = row.priority,
+                tags = row.tags,
+                comments = row.comments,
+                unread = row.unread > 0,
+            )
+        }
+    }
+}

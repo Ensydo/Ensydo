@@ -702,3 +702,87 @@ fn parts_of_another_grouping_are_its_groups() {
     assert_eq!(json["head"]["kind"], "group");
     assert_eq!(json["head"]["key"]["kind"], "priority");
 }
+
+/// The When chip's facts, which the shell words (`DueEditor.svelte`, `dates.ts`); today is
+/// 2026-12-15.
+fn chip(fields: &Value) -> Option<task::WhenChip> {
+    card(&card_view(fields, vec![])).when.chip
+}
+
+#[test]
+fn when_chip_says_the_start_then_the_deadline() {
+    let c = chip(&json!({
+        "start": { "date": "2026-12-16", "time": "16:30" },
+        "duration": 60,
+        "deadline": { "date": "2026-12-18", "time": null },
+        "repeat": { "freq": "daily", "interval": 1 },
+        "deadlineReminders": [540],
+    }))
+    .unwrap();
+    let s = c.start.unwrap();
+    assert_eq!((s.date.as_str(), s.days), ("2026-12-16", 1));
+    // 16:30 for an hour ends at 17:30 ("4:30 PM–5:30 PM").
+    assert_eq!(c.ends.as_deref(), Some("17:30"));
+    assert!(c.last_day.is_none());
+    // Three days to go: "3 days left"; not "Due by" after a start.
+    assert_eq!(c.left, Some(3));
+    assert!(!c.due_by && !c.someday);
+    assert!(c.repeat && c.bell);
+}
+
+#[test]
+fn when_chip_spans_an_all_day_start_over_its_days() {
+    // Two and a half days from 16 Dec: through 18 Dec. A timed start ends past midnight.
+    let c = chip(&json!({ "start": { "date": "2026-12-16", "time": null }, "duration": 3600 }))
+        .unwrap();
+    assert_eq!(c.last_day.unwrap().date, "2026-12-18");
+    assert!(c.ends.is_none());
+    let late = chip(&json!({ "start": { "date": "2026-12-16", "time": "23:30" }, "duration": 90 }))
+        .unwrap();
+    assert_eq!(late.ends.as_deref(), Some("01:00"));
+    assert!(late.last_day.is_none());
+}
+
+#[test]
+fn when_chip_says_a_lone_deadline_as_due_by_past_its_last_week() {
+    let far = chip(&json!({ "deadline": { "date": "2026-12-31", "time": null } })).unwrap();
+    assert!(far.start.is_none() && far.due_by && far.left.is_none());
+    let week = chip(&json!({ "deadline": { "date": "2026-12-22", "time": null } })).unwrap();
+    assert!(!week.due_by);
+    assert_eq!(week.left, Some(7));
+    // Today and missed read as a date.
+    let today = chip(&json!({ "deadline": { "date": "2026-12-15", "time": null } })).unwrap();
+    assert!(!today.due_by && today.left.is_none());
+}
+
+#[test]
+fn when_chip_is_someday_without_a_start_and_none_without_anything_or_for_a_note() {
+    let s = chip(&json!({ "someday": true, "deadline": { "date": "2027-02-01", "time": null } }))
+        .unwrap();
+    assert!(s.someday && s.start.is_none());
+    // After Someday the deadline is said as itself, not "Due by".
+    assert!(!s.due_by);
+    assert!(chip(&json!({})).is_none());
+    assert!(
+        chip(&json!({ "kind": "note", "start": { "date": "2026-12-16", "time": null } })).is_none()
+    );
+}
+
+#[test]
+fn when_chip_rings_only_for_the_date_its_reminders_are_on() {
+    // Reminders on a start it doesn't have (Someday), or on a deadline it doesn't have: no bell.
+    let s = chip(&json!({ "someday": true, "reminders": [540] })).unwrap();
+    assert!(!s.bell);
+    let d = chip(
+        &json!({ "start": { "date": "2026-12-16", "time": null }, "deadlineReminders": [540] }),
+    )
+    .unwrap();
+    assert!(!d.bell);
+    let both =
+        chip(&json!({ "start": { "date": "2026-12-16", "time": null }, "reminders": [540] }))
+            .unwrap();
+    assert!(both.bell);
+    // A length too long for any day still ends somewhere.
+    let huge = chip(&json!({ "start": { "date": "2026-12-16", "time": "10:00" }, "duration": 18_446_744_073_709_551_615_u64 })).unwrap();
+    assert!(huge.ends.is_some());
+}

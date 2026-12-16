@@ -52,6 +52,16 @@ class RowWords(
     /** The day, and ", 09:00" when it has a time. */
     fun due(d: DateFact): String = if (d.time == null) day(d) else "${day(d)}, ${time(d.time)}"
 
+    /**
+     * A start with its length (`dueLabel`): to its last day ("10 Nov – 12 Nov") or to when it ends
+     * ("Today, 16:30–17:30"), as the core works them out; else [due].
+     */
+    fun span(d: DateFact, ends: String?, lastDay: DateFact?): String = when {
+        lastDay != null -> "${day(d)} – ${day(lastDay)}"
+        d.time != null && ends != null -> "${day(d)}, ${time(d.time)}–${time(ends)}"
+        else -> due(d)
+    }
+
     /** A deadline: "3 days left" when the core counts it down ([left]), and the time; else like a date. */
     fun deadline(d: DateFact, left: Int?): String = when {
         left == null -> due(d)

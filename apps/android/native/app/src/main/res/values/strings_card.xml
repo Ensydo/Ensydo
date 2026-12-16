@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The task card's fact chips; the web's messages of the same name. -->
+<resources>
+    <string name="view_someday">Someday</string>
+    <string name="due_by">Due by %s</string>
+</resources>

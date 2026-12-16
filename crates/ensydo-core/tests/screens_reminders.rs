@@ -175,7 +175,8 @@ fn task_details_are_the_webs() {
             let c = task::build(&v, &cx, id).unwrap();
             let got = json!({
                 "id": id,
-                "when": c.when,
+                // (The chip's words have their own tests: `screens_list_task.rs`.)
+                "when": { "day": c.when.day, "tone": c.when.tone },
                 "section": c.section.as_ref().map(|s| s.id.clone()),
                 "sections": c.sections.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
                 "following": c.following,

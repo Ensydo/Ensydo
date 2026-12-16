@@ -202,17 +202,22 @@ fn day_number(date: &str) -> Option<i64> {
 }
 
 /// `t[key]` as a date fact, when it's a `{ date, time }` with a readable date.
-fn date_fact(t: &Obj, key: &str, today: &str) -> Option<DateFact> {
+pub(crate) fn date_fact(t: &Obj, key: &str, today: &str) -> Option<DateFact> {
     let due = t.get(key)?.as_object()?;
-    let date = due.get("date")?.as_str()?;
+    let time = due
+        .get("time")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    fact_on(due.get("date")?.as_str()?, time, today)
+}
+
+/// `date` (and `time`) as a date fact from `today`, when the date is readable.
+pub(crate) fn fact_on(date: &str, time: Option<String>, today: &str) -> Option<DateFact> {
     let days = days_between(today, date)?;
     Some(DateFact {
         date: date.to_owned(),
-        time: due
-            .get("time")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned),
+        time,
         days,
         word: DayWord::of(today, date, days),
     })
