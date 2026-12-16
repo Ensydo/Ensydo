@@ -15,6 +15,7 @@ main's pushes. Main's ruleset requires one check, `gate`, which is red when any 
 is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from the diff alone
 (`pr-gates.ts`, which writes its reasons into the run's summary):
 
+- **A draft pull request runs nothing** (stacked pull requests open as drafts until their base lands): CI, rust.yml, api.yml, android-unit.yml and the start spike skip their jobs on a draft, and `gate` is red ("draft: mark ready to run CI"). Marking it ready (`ready_for_review`) starts the run. A newer push to a pull request stops its older run; main's runs finish.
 - **Always:** the commit messages, the public-tree guard (`dev/public-check`), `pnpm check`, the
   unit and server tests with coverage, `pnpm audit`, the Rust server's tests, clippy and
   `cargo deny` (`test-rust-server`), the site, the images, the self-hosting check

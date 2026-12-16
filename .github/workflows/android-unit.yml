@@ -11,9 +11,10 @@ name: Android unit
 permissions:
   contents: read
 
+# Only a pull request's newer push stops its older run; main's runs finish (and save the caches).
 concurrency:
   group: android-unit-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   push:
@@ -23,6 +24,7 @@ on:
       - 'apps/android/**'
       - '.github/workflows/android-unit.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
     paths:
@@ -98,7 +100,7 @@ jobs:
 
   test:
     needs: reuse
-    if: needs.reuse.outputs.pr_run == ''
+    if: needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
