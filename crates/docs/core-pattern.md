@@ -347,12 +347,21 @@ add's parser for nothing).
   removal), and again after an answer that was on its way during such a change. Meanwhile it
   keeps its rows (`fetch`: `loading`, `ready`, `refreshing`, `failed`); one ask is on its way per
   list at a time, also when the screen is hidden and shown again. A failed ask (offline, or no
-  open engine) has no rows and isn't repeated until the screen is shown again. The screen is
+  open engine) has no rows and isn't repeated until the screen is shown again or a sync reached the server. The screen is
   told once per step, after the ask. The rows carry what the dialog decides (the role, "you",
   an agent, the name or the address, the avatar's colour and letters, the security code,
   whether Remove, Withdraw or Make owner is offered); names, letters and colours are checked
   against `fixtures/people.fixture.json`, which `apps/web/src/lib/rust-people-fixtures.test.ts`
   writes.
+- Today's routines (`routines`) are the web's Routines strip: those the user takes part in that
+  are due today (`todayRoutines`), skipped ones left out, the ones still to do first, with the
+  day's ring and the progress beside the name as numbers. A chore that takes turns in a shared
+  list shows only on its turn's taker's Today, among the list's people now: while Today is
+  shown, the core asks for those lists' people as for a members screen (once per showing, kept
+  while either needs them and through a new start); until they're known, the routine's own order of people decides, as
+  on the web before its members are fetched. The week starts as the shell's `weekStartsOn`
+  says (Monday when not given). Checked against `fixtures/routines.fixture.json`, which
+  `apps/web/src/lib/rust-routines-fixtures.test.ts` writes.
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the

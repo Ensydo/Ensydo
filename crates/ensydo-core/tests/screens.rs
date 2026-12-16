@@ -62,6 +62,7 @@ fn start(now: i64) -> Event {
             language: "en".into(),
             day_first: true,
         },
+        week_starts_on: None,
     })
 }
 

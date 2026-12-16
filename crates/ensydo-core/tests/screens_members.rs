@@ -100,7 +100,12 @@ impl Shell {
 
     /// Signed in and started: the engine open, the screens' records read.
     fn started() -> Self {
-        let mut s = Self::new();
+        Self::new().start()
+    }
+
+    /// Opens the engine and starts the screens over the records it has.
+    fn start(mut self) -> Self {
+        let s = &mut self;
         s.event(Event::Sync(SyncEvent::Open {
             now: T0,
             user_id: ME.into(),
@@ -115,8 +120,9 @@ impl Shell {
                 language: "en".into(),
                 day_first: true,
             },
+            week_starts_on: None,
         }));
-        s
+        self
     }
 
     fn take(&mut self, requests: Vec<Request>) {
@@ -516,6 +522,7 @@ fn before_the_engine_is_open_the_screen_fails_without_a_loop() {
             language: "en".into(),
             day_first: true,
         },
+        week_starts_on: None,
     }));
     s.show();
     assert_eq!(s.screen().fetch, Fetch::Failed);
@@ -546,4 +553,111 @@ fn names_letters_and_colours_match_the_web() {
             "autoPersonColor {c}"
         );
     }
+}
+
+/// The list `l1` and a chore in it that takes turns between `u3` (gone from the list since)
+/// and the user: `u3`'s turn by the routine alone, the user's among the list's people now.
+fn chore_records() -> Vec<LocalRecord> {
+    vec![
+        record(
+            "l1",
+            "l1",
+            &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "name": "Home", "order": "a" } }),
+        ),
+        record(
+            "h1",
+            "l1",
+            &json!({ "type": "habit", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "name": "Bins", "kind": "chore", "order": "a",
+                                "goal": { "per": "day", "count": 1 },
+                                "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+                                "who": { "mode": "turns", "members": ["u3", ME] } } }),
+        ),
+    ]
+}
+
+fn today_routines(s: &Shell) -> Vec<String> {
+    match s.core.screen(&ScreenKey::Today) {
+        Some(Screen::Today(t)) => t.routines.iter().map(|r| r.id.clone()).collect(),
+        other => panic!("not Today: {other:?}"),
+    }
+}
+
+fn today(s: &mut Shell, show: bool) {
+    let key = ScreenKey::Today;
+    s.event(Event::Screens(if show {
+        screens::Event::Show { key }
+    } else {
+        screens::Event::Hide { key }
+    }));
+}
+
+#[test]
+fn today_asks_the_people_of_a_list_whose_chore_takes_turns() {
+    let mut s = Shell::new();
+    s.records.extend(chore_records());
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    today(&mut s, true);
+    assert_eq!(s.asked, 1, "the list's people are asked once");
+    assert_eq!(
+        today_routines(&s),
+        ["h1"],
+        "the user's turn among the list's people"
+    );
+    // Hidden, they're let go; shown again, asked again.
+    today(&mut s, false);
+    today(&mut s, true);
+    assert_eq!(s.asked, 2);
+}
+
+#[test]
+fn without_the_people_the_turn_is_the_routines() {
+    let mut s = Shell::new();
+    s.records.extend(chore_records());
+    let mut s = s.start();
+    s.members = (503, json!({}));
+    today(&mut s, true);
+    assert_eq!(s.asked, 1);
+    assert!(
+        today_routines(&s).is_empty(),
+        "u3's turn while the list's people aren't known"
+    );
+}
+
+#[test]
+fn hiding_the_members_screen_keeps_the_people_today_needs() {
+    let mut s = Shell::new();
+    s.records.extend(chore_records());
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    today(&mut s, true);
+    s.show();
+    assert_eq!(s.asked, 2, "the members screen asks each time it's shown");
+    s.event(Event::Screens(screens::Event::Hide { key: key() }));
+    assert_eq!(today_routines(&s), ["h1"]);
+    // Today keeps them: shown again, the members screen asks once more, Today doesn't.
+    s.show();
+    assert_eq!(s.asked, 3);
+}
+
+#[test]
+fn a_new_start_keeps_the_people_today_has() {
+    let mut s = Shell::new();
+    s.records.extend(chore_records());
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    today(&mut s, true);
+    assert_eq!(s.asked, 1);
+    s.event(Event::Screens(screens::Event::Start {
+        now: T0,
+        zone: "Europe/Berlin".into(),
+        me: Some(ME.into()),
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_starts_on: Some(0),
+    }));
+    assert_eq!(s.asked, 1, "not asked again");
+    assert_eq!(today_routines(&s), ["h1"]);
 }

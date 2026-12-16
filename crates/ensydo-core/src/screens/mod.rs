@@ -21,6 +21,7 @@ pub mod browse;
 pub mod list;
 pub mod members;
 pub mod quick_add;
+pub mod routines;
 pub mod row;
 pub mod search;
 pub mod task;
@@ -76,6 +77,10 @@ pub enum Event {
         inbox_name: String,
         /// How dates are read.
         language: Language,
+        /// The first day of the week, as the shell's settings and region say: 1 Monday (when
+        /// not given), 0 Sunday.
+        #[serde(default)]
+        week_starts_on: Option<u8>,
     },
     /// The time now: on resume, and at the time [`today::Today::next_day_at`] names.
     Tick {
@@ -136,7 +141,7 @@ pub enum ScreenKey {
 }
 
 /// A screen's model.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "screen", rename_all = "camelCase")]
 pub enum Screen {
     /// [`ScreenKey::Today`].
@@ -192,6 +197,8 @@ pub struct Cx {
     pub inbox_name: String,
     /// How dates are read.
     pub language: Language,
+    /// The first day of the week: 1 Monday, 0 Sunday (`format.svelte.ts` `weekStartsOn`).
+    pub week_start: i64,
 }
 
 impl Cx {
@@ -234,6 +241,7 @@ fn fallback_cx(now: i64) -> Cx {
             language: "en".into(),
             day_first: false,
         },
+        week_start: 1,
     }
 }
 
@@ -272,7 +280,8 @@ pub struct Screens {
     stale: BTreeSet<String>,
     /// The shown screens and their models.
     shown: BTreeMap<ScreenKey, Screen>,
-    /// The people of the lists whose [`ScreenKey::Members`] is shown.
+    /// The people of the lists whose [`ScreenKey::Members`] is shown, and with Today shown, of
+    /// the lists whose chores take turns ([`Screens::wanted_people`]).
     people: BTreeMap<String, PeopleSlot>,
     /// The lists whose people are asked and not answered yet (kept when the screen is hidden,
     /// so showing it again doesn't ask twice).
@@ -327,6 +336,11 @@ fn changes_people<'a>(call: &'a sharing::Call, result: &sharing::Outcome) -> Opt
         ) => Some(list),
         _ => None,
     }
+}
+
+/// A JSON string, if it is one.
+fn text(v: Option<&serde_json::Value>) -> Option<&str> {
+    v.and_then(serde_json::Value::as_str)
 }
 
 impl Screens {
@@ -384,7 +398,13 @@ impl Screens {
         };
         let v = &self.view;
         match key {
-            ScreenKey::Today => Screen::Today(Box::new(today::build(v, cx))),
+            ScreenKey::Today => {
+                let people = |list: &str| {
+                    let data = self.people.get(list)?.data.as_ref()?;
+                    routines::list_people(&data.members, cx.me.as_deref())
+                };
+                Screen::Today(Box::new(today::build(v, cx, &people)))
+            }
             ScreenKey::List { id } => {
                 list::build(v, cx, id).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
             }
@@ -428,6 +448,32 @@ impl Screens {
         if !changed.is_empty() {
             fx.tell(Effect::Screens { changed });
         }
+    }
+
+    /// The lists [`people`] keeps the people of.
+    fn wanted_people(&self) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = self
+            .shown
+            .keys()
+            .filter_map(|k| match k {
+                ScreenKey::Members { list } => Some(list.clone()),
+                _ => None,
+            })
+            .collect();
+        // Kept through a start (the view read again is the last one meanwhile), so a start
+        // doesn't ask again. Only the chores Today could show: the user's, taking turns.
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_ref());
+        if me.is_some() && self.shown.contains_key(&ScreenKey::Today) {
+            out.extend(self.view.habits.iter().filter_map(|h| {
+                let routine = h.get("routine")?;
+                let wanted = text(routine.get("kind")) == Some("chore")
+                    && text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns")
+                    && ensydo_kernel::js::truthy(h.get("takesPart"));
+                let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
+                wanted.then(|| list.to_owned())
+            }));
+        }
+        out
     }
 
     fn rebuild(&mut self) {
@@ -508,6 +554,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             me,
             inbox_name,
             language,
+            week_starts_on,
         } => {
             let tz = Tz::named(&zone);
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
@@ -519,6 +566,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 me,
                 inbox_name,
                 language,
+                week_start: i64::from(week_starts_on.unwrap_or(1).min(1)),
             });
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
@@ -562,10 +610,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
         }
         Event::Hide { key } => {
+            // The people it needed are let go by [`people`], unless Today still needs them.
             s.shown.remove(&key);
-            if let ScreenKey::Members { list } = key {
-                s.people.remove(&list);
-            }
         }
         Event::Changed { ids } => s.reread(ids, fx),
     }
@@ -686,9 +732,38 @@ pub(crate) fn people(
 ) {
     let mut seen = 0;
     let mut changed = false;
+    // The lists whose people are needed: those of the shown members screens, and with Today
+    // shown, the shared lists whose chores take turns (whose turn it is). Others are let go.
+    let wanted = s.wanted_people();
+    s.people.retain(|list, _| wanted.contains(list));
+    for list in wanted {
+        if !s.people.contains_key(&list) {
+            let stale = !s.asking.contains(&list);
+            s.people.insert(
+                list,
+                PeopleSlot {
+                    stale,
+                    ..PeopleSlot::default()
+                },
+            );
+        }
+    }
     loop {
         let requests = fx.requests();
         for r in requests.get(seen..).unwrap_or_default() {
+            // A sync that reached the server: a failed ask is worth another (offline at start).
+            if let Effect::Sync(SyncOp::Done {
+                call: Call::Sync,
+                error: None,
+            }) = &r.effect
+            {
+                for slot in s.people.values_mut().filter(|p| p.failed) {
+                    slot.failed = false;
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
             let Effect::Sharing(sharing::SharingOp::Done { call, result }) = &r.effect else {
                 continue;
             };
@@ -785,5 +860,40 @@ mod tests {
             (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
         );
         assert!(!changed_ids(&requests[..1]).1);
+    }
+
+    /// A members screen whose ask failed (offline) asks again once a sync reached the server,
+    /// not after a sync that failed.
+    #[test]
+    fn a_failed_ask_is_tried_again_after_a_sync() {
+        use std::collections::BTreeMap;
+
+        use super::{PeopleSlot, ScreenKey, Screens, people};
+        use crate::feature::Effects;
+
+        let mut s = Screens::default();
+        let key = ScreenKey::Members { list: "l1".into() };
+        s.shown.insert(key.clone(), super::Screen::Loading);
+        s.people.insert(
+            "l1".into(),
+            PeopleSlot {
+                failed: true,
+                ..PeopleSlot::default()
+            },
+        );
+        let open = BTreeMap::new();
+        let mut asked = Vec::new();
+        let mut step = |s: &mut Screens, error: Option<&str>| {
+            let mut fx = Effects::new(&open, 1);
+            fx.tell(Effect::Sync(SyncOp::Done {
+                call: Call::Sync,
+                error: error.map(str::to_owned),
+            }));
+            people(s, &mut fx, |list, _| asked.push(list));
+        };
+        step(&mut s, Some("offline"));
+        step(&mut s, None);
+        assert_eq!(asked, ["l1"]);
+        assert!(s.asking.contains("l1"));
     }
 }

@@ -78,6 +78,7 @@ fn cx() -> Cx {
         me: Some("u1".into()),
         inbox_name: "Inbox".into(),
         language: Language::default(),
+        week_start: 1,
     }
 }
 

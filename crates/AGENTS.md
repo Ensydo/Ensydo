@@ -259,6 +259,11 @@ The fixtures are written by TS, never by hand:
   `displayName`, `initials` (people.ts) and `autoPersonColor` (colors.ts) of addresses and names;
   the members screen's (`tests/screens_members.rs`) must give the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-people` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/routines.fixture.json`: `apps/web/src/lib/rust-routines-fixtures.test.ts`
+  keeps which routines Today shows and in what order (`todayRoutines`), with their progress
+  (`progressText`), for several users, week starts and known or unknown list people; Today's
+  routines (`tests/screens_routines.rs`) must give the same. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-routines` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

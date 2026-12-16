@@ -60,6 +60,7 @@ fn search(records: Vec<Record>, query: &str) -> SearchResults {
         me: Some("u1".into()),
         inbox_name: "Inbox".into(),
         language: ensydo_core::screens::Language::default(),
+        week_start: 1,
     };
     build(&view, &cx, query)
 }
