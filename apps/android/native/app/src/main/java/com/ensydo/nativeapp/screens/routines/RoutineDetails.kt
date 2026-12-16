@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,12 +20,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -38,12 +47,17 @@ import com.ensydo.nativeapp.ui.Type
 
 /**
  * A routine's details in its sheet (`HabitDetail.svelte` at phone width): its icon, name, kind and
- * how often; the streak (Do), days without (Avoid) or when it's due (Chore) beside today's ring;
- * the year's days; the three numbers. Nothing while the core builds them.
+ * how often; the streak (Do), days without (Avoid) or when it's due (Chore) beside today's ring
+ * (a tap checks today in, a hold opens its Add sheet: [onTap], [onAdd]) and its minus; + Add and
+ * Skip today; the year's days; the three numbers. Nothing while the core builds them.
  */
 // @feature:habits.details
 @Composable
-fun RoutineDetails(state: ScreenState<RoutineDetailsModel>) {
+fun RoutineDetails(
+    state: ScreenState<RoutineDetailsModel>,
+    onTap: (date: String, tap: Tap) -> Unit = { _, _ -> },
+    onAdd: (date: String) -> Unit = {},
+) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
     Column(
@@ -61,10 +75,12 @@ fun RoutineDetails(state: ScreenState<RoutineDetailsModel>) {
         }
         val r = model.routine
         val ink = c.routineInk(r.color)
+        // Today: the last of the card's days, the core's.
+        val today = r.recent.lastOrNull()?.date
         Head(model, ink, c)
-        Lead(model, ink, c)
-        // (Today: the last of the card's days, the core's.)
-        Year(model.year, r.recent.lastOrNull()?.date, r.kind, ink, c)
+        Lead(model, ink, c, today, onTap, onAdd)
+        if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
+        Year(model.year, today, r.kind, ink, c)
         Stats(model, c)
     }
 }
@@ -95,8 +111,16 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
 }
 
 /** The streak, days without or due day, and today's ring. */
+// @feature:habits.check-in
 @Composable
-private fun Lead(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
+private fun Lead(
+    model: RoutineDetailsModel,
+    ink: RoutineInk,
+    c: EnsydoColors,
+    today: String?,
+    onTap: (String, Tap) -> Unit,
+    onAdd: (String) -> Unit,
+) {
     val r = model.routine
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val streak = r.streak?.toInt() ?: 0
@@ -130,17 +154,53 @@ private fun Lead(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
                 }
             }
         }
-        if (!r.watching) TodayRing(model, ink, c)
+        if (model.less && today != null) {
+            val less = stringResource(R.string.habit_remove_one)
+            OutlinedIconButton(
+                { onTap(today, Taps.less()) },
+                Modifier.semantics { contentDescription = less }.testTag("routine-less"),
+                enabled = model.lessOn,
+            ) { Ico(LucidePaths.Minus, c.foreground, 18.dp) }
+        }
+        if (!r.watching) {
+            TodayRing(model, ink, c, Modifier.then(if (today == null) Modifier else Modifier.hold({ onTap(today, Taps.ring()) }, { onAdd(today) })))
+        }
     }
 }
 
+/** + Add (the day's Add sheet) and Skip today, under the ring (`HabitDetail.svelte`). */
+// @feature:habits.check-in @feature:habits.skip
+@Composable
+private fun Actions(model: RoutineDetailsModel, c: EnsydoColors, onTap: (Tap) -> Unit, onAdd: () -> Unit) {
+    if (!model.add && !model.canSkip) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+        if (model.add) {
+            TextButton(onAdd, Modifier.testTag("routine-add-open")) {
+                Ico(LucidePaths.Plus, c.mutedForeground, 16.dp)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.routine_card_add), color = c.mutedForeground)
+            }
+        }
+        if (model.canSkip) {
+            TextButton({ onTap(Taps.skip()) }, Modifier.testTag("routine-skip")) {
+                Text(stringResource(if (model.skipped) R.string.habit_unskip_today else R.string.habit_skip_today), color = c.mutedForeground)
+            }
+        }
+    }
+}
+
+/** A tap and a hold (`HabitCheck`'s onhold), as a button. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.hold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
+    this.clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick)
+
 /** Today's check, large (`HabitCheck` lg): filled with a tick once done, else how far today got. */
 @Composable
-private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors) {
+private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, modifier: Modifier = Modifier) {
     val r = model.routine
     val done = r.done
     Box(
-        Modifier
+        modifier
             .size(56.dp)
             .then(if (done) Modifier.background(ink.mark, CircleShape) else Modifier.border(2.5.dp, ink.mark, CircleShape))
             .testTag("routine-today"),
@@ -245,6 +305,9 @@ internal val sampleDetails: RoutineDetailsModel = run {
         todayAmount = 0.0,
         todayNeed = 20.0,
         skipped = false,
+        canSkip = true,
+        less = true,
+        add = true,
         year = year,
         daysDone = 100,
         per = "day",

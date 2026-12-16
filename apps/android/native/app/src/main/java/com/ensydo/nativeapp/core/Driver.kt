@@ -40,6 +40,10 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
+    /** A routine check-in ended (`{"call":"checkin",…}`, its outcome: a toast or an ask), as the core's JSON. */
+    @Immutable
+    data class Checkin(val call: String) : SyncNote
+
     data object Other : SyncNote
 }
 
@@ -273,6 +277,7 @@ class Driver(
                 error != null -> SyncNote.Failed(call, error)
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
+                call == "checkin" -> SyncNote.Checkin(op.getJSONObject("call").toString())
                 else -> SyncNote.Other
             }
         }

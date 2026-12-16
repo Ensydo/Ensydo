@@ -398,6 +398,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (note.call == "sync") syncDone(false)
                     }
                     SyncNote.Synced -> syncDone(true)
+                    is SyncNote.Checkin -> screens.checkin(note.call)
                     SyncNote.Other -> Unit
                 }
             }

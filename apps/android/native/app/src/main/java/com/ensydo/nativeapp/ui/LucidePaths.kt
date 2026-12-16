@@ -55,4 +55,5 @@ object LucidePaths {
     val Minus = listOf("M5 12h14")
     val Ban = listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M4.929 4.929L19.07 19.071")
     val BrushCleaning = listOf("m16 22l-1 -4", "M19 14a1 1 0 0 0 1 -1v-1a2 2 0 0 0 -2 -2h-3a1 1 0 0 1 -1 -1V4a2 2 0 0 0 -4 0v5a1 1 0 0 1 -1 1H6a2 2 0 0 0 -2 2v1a1 1 0 0 0 1 1", "M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973 -1.233z", "m8 22l1 -4")
+    val User = listOf("M19 21v-2a4 4 0 0 0 -4 -4H9a4 4 0 0 0 -4 4v2", "M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0")
 }

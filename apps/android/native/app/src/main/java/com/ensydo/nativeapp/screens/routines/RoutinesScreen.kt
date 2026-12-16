@@ -4,12 +4,15 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,8 +22,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,12 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,24 +64,106 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
+import kotlinx.coroutines.delay
 import java.time.format.TextStyle as JTextStyle
 
 /**
  * The Routines page (`HabitsPage.svelte` at phone width, its Table: `HabitTable.svelte`): the
  * groups in the core's order, each routine a row of its name and its last days, as many as fit
- * beside the names (`routines-days.ts` `tableDays`). A tap on a row opens its details in a sheet
- * (`HabitLayer.svelte`). Checking in comes with the core's routine writes.
+ * beside the names (`routines-days.ts` `tableDays`). A tap on a row's name opens its details in a
+ * sheet (`HabitLayer.svelte`); a tap on a day checks it in through the core, which may ask first
+ * (a sheet over the day: [RoutineDaySheet]) or toast with an Undo once it's written.
  */
 // @feature:habits.page
 @Composable
 fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewModel, ui: Chrome) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    RoutinesContent(state, ui, rememberLazyListState(), onOpen = { open = it })
+    var ask by remember { mutableStateOf<DayAsk?>(null) }
+    var toast by remember { mutableStateOf<CheckinEnd.Toast?>(null) }
+    LaunchedEffect(vm) {
+        vm.checkins.collect { end ->
+            when (end) {
+                is CheckinEnd.Ask -> ask = end.ask
+                is CheckinEnd.Toast -> toast = end
+            }
+        }
+    }
+    // The toast shows over what's on top: a sheet is a window of its own, which would cover it.
+    val toastHere: @Composable BoxScope.(bottom: Dp) -> Unit = { bottom ->
+        CheckinToast(
+            toast,
+            bottom,
+            onUndo = { t -> vm.checkin(t.id, t.date, Taps.undo(t.undo)); toast = null },
+            onChange = { t -> ask = DayAsk(t.id, t.date, DaySheet.Change); toast = null },
+            onGone = { toast = null },
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        RoutinesContent(state, ui, rememberLazyListState(), onOpen = { open = it }, onDay = { id, date -> vm.checkin(id, date, Taps.tableDay()) })
+        if (open == null) toastHere(88.dp)
+    }
     EnsydoSheet(visible = open != null, onDismiss = { open = null }) {
         val id = open ?: return@EnsydoSheet
-        RoutineDetails(rememberRoutine(id, details))
+        Box {
+            RoutineDetails(
+                rememberRoutine(id, details),
+                onTap = { date, tap -> vm.checkin(id, date, tap) },
+                onAdd = { date -> ask = DayAsk(id, date, DaySheet.Add) },
+            )
+            toastHere(16.dp)
+        }
     }
+    EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
+        val a = ask ?: return@EnsydoSheet
+        RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
+    }
+}
+
+/** "Done by you" (Undo, Change) or "Slip logged" (Undo), [bottom] above the box's bottom (the bar's or the sheet's), for the web's undo time. */
+// @feature:habits.check-in @feature:habits.slips
+@Composable
+private fun BoxScope.CheckinToast(
+    toast: CheckinEnd.Toast?,
+    bottom: Dp,
+    onUndo: (CheckinEnd.Toast) -> Unit,
+    onChange: (CheckinEnd.Toast) -> Unit,
+    onGone: () -> Unit,
+) {
+    val t = toast ?: return
+    LaunchedEffect(t) {
+        delay(UNDO_MS)
+        onGone()
+    }
+    Snackbar(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom)
+            .testTag("routine-toast"),
+        action = {
+            Row {
+                if (!t.slip) TextButton({ onChange(t) }) { Text(stringResource(R.string.routine_card_change)) }
+                TextButton({ onUndo(t) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+            }
+        },
+    ) {
+        Text(stringResource(if (t.slip) R.string.routine_card_slip_logged else R.string.routine_card_done_by_you))
+    }
+}
+
+/** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
+private const val UNDO_MS = 6000L
+
+/** A day's sheet: its view model while it's open, cleared with it (so the core stops building the day). */
+@Composable
+private fun rememberDay(a: DayAsk, vm: RoutinesViewModel): ScreenState<RoutineDayModel> {
+    val store = remember(a.id, a.date) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    val day = viewModel(owner) { vm.day(a.id, a.date) }
+    val s by day.state.collectAsState()
+    return s
 }
 
 /** A routine's details while its sheet shows: its own view model store, cleared with the sheet (so the core stops building it). */
@@ -94,6 +183,7 @@ fun RoutinesContent(
     state: ScreenState<RoutinesModel>,
     ui: Chrome,
     listState: LazyListState,
+    onDay: (id: String, date: String) -> Unit = { _, _ -> },
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -109,7 +199,7 @@ fun RoutinesContent(
         }
         when (state) {
             ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> routines(state.model, c, onOpen)
+            is ScreenState.Ready -> routines(state.model, c, onOpen, onDay)
         }
     }
 }
@@ -121,7 +211,7 @@ private val COLUMN = 32.dp
 /** The days that fit beside the names in [width]: 5 to 14. */
 internal fun daysThatFit(width: Dp): Int = ((width - NAME_ROOM) / COLUMN).toInt().coerceIn(5, 14)
 
-private fun LazyListScope.routines(model: RoutinesModel, c: EnsydoColors, onOpen: (String) -> Unit) {
+private fun LazyListScope.routines(model: RoutinesModel, c: EnsydoColors, onOpen: (String) -> Unit, onDay: (String, String) -> Unit) {
     if (!model.any) {
         item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
         return
@@ -135,7 +225,7 @@ private fun LazyListScope.routines(model: RoutinesModel, c: EnsydoColors, onOpen
         val heading = heading(g.head, model.headed)
         if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c) }
         items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-            RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) { onOpen(r.id) }
+            RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), onDay = { onDay(r.id, it) }) { onOpen(r.id) }
         }
     }
     if (model.archived.isNotEmpty()) {
@@ -198,9 +288,10 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors) {
     }
 }
 
-/** A routine's row: its icon, name and streak (a tap opens its details), then its days. */
+/** A routine's row: its icon, name and streak (a tap opens its details), then its days (a tap checks one in; not a routine the user only watches). */
+// @feature:habits.past-days
 @Composable
-internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, onDay: (date: String) -> Unit = {}, onOpen: () -> Unit) {
     val ink = c.routineInk(r.color)
     // Light pages wash the row with the routine's colour (kit.css); dark ones leave it plain.
     val wash = if (c.dark) Color.Transparent else ink.ink.copy(alpha = 0.05f)
@@ -238,7 +329,8 @@ internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifi
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEachIndexed { i, d ->
-                    DayMark(d, i == shown.lastIndex, r.kind, ink, c, 28.dp, DayShape, Modifier.testTag("routine-day"))
+                    val tap = if (r.watching) Modifier else Modifier.tap { onDay(d.date) }
+                    DayMark(d, i == shown.lastIndex, r.kind, ink, c, 28.dp, DayShape, tap.testTag("routine-day"))
                 }
             }
         }

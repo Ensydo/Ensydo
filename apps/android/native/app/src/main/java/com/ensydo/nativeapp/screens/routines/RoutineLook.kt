@@ -247,8 +247,19 @@ fun amountText(n: Double, unit: String): String {
         val m = all % 60
         return if (m == 0) stringResource(R.string.amount_hours, h) else stringResource(R.string.amount_hours_minutes, h, m.toString())
     }
+    return stringResource(R.string.amount_value, num(n), unitWord(unit, n))
+}
+
+/** A day's amount of its goal (`ofText`): "12 / 20 pages", "45 min / 1 h 30". */
+@Composable
+fun ofText(n: Double, need: Double, unit: String): String =
+    (if (unit == "min" && need >= 60) amountText(n, unit) else num(n)) + " / " + amountText(need, unit)
+
+/** The unit's word for [n] (`unitWord`): "pages", "min", a unit of the user's own as typed. */
+@Composable
+fun unitWord(unit: String, n: Double): String {
     val count = n.roundToInt()
-    val word = when (unit) {
+    return when (unit) {
         "times" -> pluralStringResource(R.plurals.amount_unit_times, count)
         "pages" -> pluralStringResource(R.plurals.amount_unit_pages, count)
         "glasses" -> pluralStringResource(R.plurals.amount_unit_glasses, count)
@@ -257,7 +268,6 @@ fun amountText(n: Double, unit: String): String {
         "ml" -> stringResource(R.string.amount_unit_ml)
         else -> unit
     }
-    return stringResource(R.string.amount_value, num(n), word)
 }
 
 fun percent(rate: Double): String = NumberFormat.getPercentInstance().format(rate)

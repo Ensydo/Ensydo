@@ -177,6 +177,14 @@ data class RoutineDetailsModel(
     val todayAmount: Double,
     val todayNeed: Double,
     val skipped: Boolean,
+    /** Skip today is offered (Do, not done yet). */
+    val canSkip: Boolean = false,
+    /** "One less" beside today's ring. */
+    val less: Boolean = false,
+    /** That minus is on: there's something today to take back. */
+    val lessOn: Boolean = false,
+    /** "+ Add" opens today's Add sheet. */
+    val add: Boolean = false,
     /** Whole weeks, oldest first, a week's days in a row: the screen shows the last weeks that fit. */
     val year: List<RoutineDay>,
     /** How many days it was done (a chore's Total when nothing can be late). */
@@ -198,6 +206,10 @@ data class RoutineDetailsModel(
                 todayAmount = json.optDouble("todayAmount", 0.0),
                 todayNeed = json.optDouble("todayNeed", 1.0),
                 skipped = json.optBoolean("skipped"),
+                canSkip = json.optBoolean("canSkip"),
+                less = json.optBoolean("less"),
+                lessOn = json.optBoolean("lessOn"),
+                add = json.optBoolean("add"),
                 year = days(json.optJSONArray("year")),
                 daysDone = json.optInt("daysDone"),
                 per = json.str("per"),

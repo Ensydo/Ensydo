@@ -1,0 +1,143 @@
+package com.ensydo.nativeapp.screens.routines
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/*
+ * What checking a routine in shows (RoutineCheckins.kt sends the taps): how a check-in ended
+ * (the core's `{"call":"checkin",…}`) and the day its sheets show (`{"screen":"routineDay",…}`),
+ * parsed off the main thread.
+ */
+
+/** Which sheet a day of a routine shows. */
+enum class DaySheet { Add, Slip, Who, Change }
+
+/** A routine's day with a sheet open. */
+@Immutable
+data class DayAsk(val id: String, val date: String, val sheet: DaySheet)
+
+/** How a check-in ended, for the screen: a sheet to open, or a toast. */
+@Immutable
+sealed interface CheckinEnd {
+    /** Open [ask]. */
+    data class Ask(val ask: DayAsk) : CheckinEnd
+
+    /** "Done by you" (with Change) or "Slip logged": [undo] is the day as it was, the core's JSON. */
+    data class Toast(val id: String, val date: String, val slip: Boolean, val undo: String) : CheckinEnd
+
+    companion object {
+        /** The core's `{"call":"checkin","id","date","outcome":…}`; null when there's nothing to show. */
+        fun parse(call: String): CheckinEnd? = try {
+            val c = JSONObject(call)
+            val id = c.getString("id")
+            val date = c.getString("date")
+            val o = c.optJSONObject("outcome")
+            when (o?.optString("outcome")) {
+                "asked" -> {
+                    val sheet = when (o.getJSONObject("ask").getString("ask")) {
+                        "slip" -> DaySheet.Slip
+                        "who" -> DaySheet.Who
+                        else -> DaySheet.Add
+                    }
+                    Ask(DayAsk(id, date, sheet))
+                }
+                "written" -> o.optJSONObject("toast")?.let {
+                    Toast(id, date, it.getString("kind") == "slipLogged", it.getJSONObject("undo").toString())
+                }
+                else -> null
+            }
+        } catch (e: JSONException) {
+            null
+        }
+    }
+}
+
+/** Someone of a routine's list (the core's `routine_day::Person`). */
+@Immutable
+data class DayPerson(val id: String, val name: String, val you: Boolean, val avatar: PersonAvatar)
+
+/** The circle next to a person: their picture (a `data:` URL), else up to two letters on their colour. */
+@Immutable
+data class PersonAvatar(val picture: String?, val color: String, val letters: String)
+
+/** A routine's day (the core's `RoutineDay`): what its sheets show. */
+@Immutable
+data class RoutineDayModel(
+    val id: String,
+    val name: String,
+    val date: String,
+    /** Days from today (0 today, -1 yesterday). */
+    val days: Long,
+    val thisYear: Boolean,
+    val kind: String,
+    val unit: String,
+    val amount: Double,
+    val need: Double,
+    val step: Double,
+    /** The +n buttons (an amount's). */
+    val steps: List<Double>,
+    /** The amount can be typed in. */
+    val field: Boolean,
+    /** "Skip this day" is offered. */
+    val canSkipDay: Boolean,
+    /** "All" is offered. */
+    val canAll: Boolean,
+    val less: Boolean,
+    val more: Boolean,
+    val all: Boolean,
+    val skipped: Boolean,
+    val watching: Boolean,
+    /** The run a slip ends; null: none. */
+    val slipEnds: Double?,
+    /** Whose turn it is, and who's next once it's ticked off for them. */
+    val turn: DayPerson?,
+    val next: DayPerson?,
+    val people: List<DayPerson>,
+    val credited: String,
+) {
+    companion object {
+        fun parse(json: JSONObject): RoutineDayModel {
+            val who = json.optJSONObject("who")
+            return RoutineDayModel(
+                id = json.getString("id"),
+                name = json.getString("name"),
+                date = json.getString("date"),
+                days = json.getLong("days"),
+                thisYear = json.optBoolean("thisYear", true),
+                kind = json.getString("kind"),
+                unit = json.getString("unit"),
+                amount = json.getDouble("amount"),
+                need = json.getDouble("need"),
+                step = json.getDouble("step"),
+                steps = json.optJSONArray("steps").doubles(),
+                field = json.optBoolean("field"),
+                canSkipDay = json.optBoolean("canSkipDay"),
+                canAll = json.optBoolean("canAll"),
+                less = json.optBoolean("less"),
+                more = json.optBoolean("more"),
+                all = json.optBoolean("all"),
+                skipped = json.optBoolean("skipped"),
+                watching = json.optBoolean("watching"),
+                slipEnds = if (json.isNull("slipEnds")) null else json.getDouble("slipEnds"),
+                turn = who?.getJSONObject("turn")?.let(::person),
+                next = who?.optJSONObject("next")?.let(::person),
+                people = (json.optJSONArray("people") ?: JSONArray()).let { a -> List(a.length()) { person(a.getJSONObject(it)) } },
+                credited = json.optString("credited"),
+            )
+        }
+
+        private fun person(p: JSONObject): DayPerson {
+            val a = p.getJSONObject("avatar")
+            return DayPerson(
+                id = p.getString("id"),
+                name = p.getString("name"),
+                you = p.optBoolean("you"),
+                avatar = PersonAvatar(if (a.isNull("picture")) null else a.getString("picture"), a.getString("color"), a.optString("letters")),
+            )
+        }
+
+        private fun JSONArray?.doubles(): List<Double> = if (this == null) emptyList() else List(length()) { getDouble(it) }
+    }
+}

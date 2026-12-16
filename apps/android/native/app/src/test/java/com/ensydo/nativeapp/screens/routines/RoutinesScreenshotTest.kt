@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Routines page and a routine's details at the phone's 412 dp, light and dark, against the
+ * The Routines page, a routine's details and a day's sheets at the phone's 412 dp, light and dark, against the
  * recorded images in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -51,6 +51,31 @@ class RoutinesScreenshotTest {
             }
         }
     }
+
+    /** A day's sheet, as [details]. */
+    private fun day(name: String, sheet: DaySheet, model: RoutineDayModel) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                    RoutineDaySheet(sheet, ScreenState.Ready(model), {}, {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun addLight() = day("routine-add-light", DaySheet.Add, sampleDay)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun addDark() = day("routine-add-dark", DaySheet.Add, sampleDay)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun whoLight() = day("routine-who-light", DaySheet.Who, sampleWho)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

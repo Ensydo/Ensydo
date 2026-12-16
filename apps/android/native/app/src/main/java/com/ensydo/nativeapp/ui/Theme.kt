@@ -256,6 +256,8 @@ object EnsydoTokens {
         val row = Radii.radiusMd
         val tile = Radii.radiusLg
         val control = Radii.radiusControl
+        /** A bordered choice in a sheet (rounded-surface). */
+        val surface = Radii.radiusSurface
         val item = Radii.radiusXl
         val card = Radii.radius2xl
         val popover = Radii.radius3xl
