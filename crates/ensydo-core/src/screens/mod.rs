@@ -39,6 +39,7 @@ pub mod notes;
 pub mod quick_add;
 pub mod reminders;
 pub mod routine_day;
+pub mod routine_month;
 pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
@@ -235,6 +236,14 @@ pub enum ScreenKey {
         /// The habit's id.
         id: String,
     },
+    /// A routine's month calendar ([`routine_month`]).
+    RoutineMonth {
+        /// The habit's id.
+        id: String,
+        /// The month (`YYYY-MM`); `None`: today's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        month: Option<String>,
+    },
     /// A routine's day: its Add sheet and what a tap asks ([`routine_day`]).
     RoutineDay {
         /// The habit's id.
@@ -398,6 +407,8 @@ pub enum Screen {
     Routine(Box<routines_page::RoutineDetails>),
     /// [`ScreenKey::RoutineDay`].
     RoutineDay(Box<routine_day::RoutineDay>),
+    /// [`ScreenKey::RoutineMonth`].
+    RoutineMonth(Box<routine_month::RoutineMonth>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
     /// [`ScreenKey::Alarms`].
@@ -680,7 +691,9 @@ fn wanted_people(
     let details: BTreeSet<&str> = shown
         .keys()
         .filter_map(|k| match k {
-            ScreenKey::Routine { id } | ScreenKey::RoutineDay { id, .. } => Some(id.as_str()),
+            ScreenKey::Routine { id }
+            | ScreenKey::RoutineDay { id, .. }
+            | ScreenKey::RoutineMonth { id, .. } => Some(id.as_str()),
             _ => None,
         })
         .collect();
@@ -824,6 +837,11 @@ impl Screens {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
                 routine_day::build(v, cx, id, date, &people, &members)
                     .map_or(Screen::Missing, |d| Screen::RoutineDay(Box::new(d)))
+            }
+            ScreenKey::RoutineMonth { id, month } => {
+                let members = |list: &str| self.people.get(list)?.data.as_ref();
+                routine_month::build(v, cx, id, month.as_deref(), &members)
+                    .map_or(Screen::Missing, |m| Screen::RoutineMonth(Box::new(m)))
             }
             ScreenKey::Reminders | ScreenKey::Alarms => {
                 let records: Vec<HabitRecord<'_>> = self

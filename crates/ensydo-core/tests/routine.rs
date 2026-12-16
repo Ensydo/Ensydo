@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
@@ -354,6 +355,79 @@ fn a_tables_plain_day_cycles_done_skipped_nothing() {
 }
 
 #[test]
+fn a_month_day_cycles_a_plain_day_and_opens_a_counts_add_sheet() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    let day = "2026-10-27";
+    assert_eq!(w.tap("h", day, Tap::Day), [written()]);
+    assert_eq!(
+        w.logged("h", day).unwrap(),
+        json!({ "count": 1, "skipped": false })
+    );
+    w.tap("h", day, Tap::Day);
+    assert_eq!(
+        w.logged("h", day).unwrap(),
+        json!({ "count": 0, "skipped": true })
+    );
+    assert_eq!(
+        w.tap("p", day, Tap::Day),
+        [Outcome::Asked { ask: Ask::Add }]
+    );
+    assert_eq!(w.logged("p", day), None);
+}
+
+#[test]
+fn the_month_shows_each_day_and_what_its_tap_does() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    w.tap("h", "2026-10-27", Tap::Day);
+    w.tap("p", "2026-10-28", Tap::By { by: 10.0 });
+    let key = |id: &str, month: Option<&str>| ScreenKey::RoutineMonth {
+        id: id.into(),
+        month: month.map(Into::into),
+    };
+    for k in [key("h", None), key("p", None), key("h", Some("2026-09"))] {
+        w.event(Event::Screens(ScreensEvent::Show { key: k }));
+    }
+    w.settle();
+    let Some(Screen::RoutineMonth(m)) = w.core.screen(&key("h", None)) else {
+        panic!("no month");
+    };
+    assert_eq!(m.month, "2026-10");
+    assert!(m.this_year && m.nav);
+    assert_eq!((m.prev.as_str(), m.next.as_deref()), ("2026-09", None));
+    // Weeks start on Monday; October 2026 starts on a Thursday.
+    assert_eq!(m.weekdays, [1, 2, 3, 4, 5, 6, 0]);
+    assert_eq!(m.pad, 3);
+    assert_eq!(m.days.len(), 31);
+    let d = |n: usize| &m.days[n - 1];
+    assert_eq!((d(27).state.as_str(), d(27).on_fill), ("done", true));
+    assert_eq!(d(27).tap, Some(MonthTap::Cycle));
+    assert!(d(29).today && !d(29).ahead);
+    assert_eq!((d(29).days, d(28).days, d(30).days), (0, -1, 1));
+    assert!(d(30).ahead && d(30).tap.is_none());
+    assert_eq!(m.hint, Some(Hint::Plain));
+    let Some(Screen::RoutineMonth(p)) = w.core.screen(&key("p", None)) else {
+        panic!("no month");
+    };
+    assert_eq!(p.days[0].tap, Some(MonthTap::Edit));
+    assert_eq!(p.days[0].of, None);
+    let half = &p.days[27];
+    assert_eq!((half.state.as_str(), half.pie), ("partial", Some(180)));
+    assert_eq!(
+        half.of,
+        Some(Of {
+            amount: 10.0,
+            need: 20.0
+        })
+    );
+    assert_eq!(p.hint, Some(Hint::Count));
+    let Some(Screen::RoutineMonth(sep)) = w.core.screen(&key("h", Some("2026-09"))) else {
+        panic!("no month");
+    };
+    assert_eq!(sep.next.as_deref(), Some("2026-10"));
+    assert_eq!((sep.days.len(), sep.pad), (30, 1));
+}
+
+#[test]
 fn a_credit_changes_only_whom_its_for() {
     let mut w = World::new(&[("h", plain())]);
     w.tap("h", TODAY, Tap::Ring);
@@ -488,6 +562,46 @@ fn the_native_apps_sample_is_the_cores_day() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../apps/android/native/app/src/test/resources/routine-day.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+/// The native app's sample of the month (`src/test/resources/routine-month.json`): a plain
+/// routine's (cycled, skipped) and a count's (part done), as the core sends them.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_month_is_the_cores() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    w.tap("h", "2026-10-27", Tap::Day);
+    w.tap("h", "2026-10-26", Tap::Day);
+    w.tap("h", "2026-10-26", Tap::Day);
+    w.tap("p", "2026-10-28", Tap::By { by: 5.0 });
+    let month = |id: &str| ScreenKey::RoutineMonth {
+        id: id.into(),
+        month: None,
+    };
+    for id in ["h", "p"] {
+        w.event(Event::Screens(ScreensEvent::Show { key: month(id) }));
+    }
+    w.settle();
+    let sample = json!({
+        "plain": w.core.screen(&month("h")).unwrap(),
+        "pages": w.core.screen(&month("p")).unwrap(),
+    });
+    let json = serde_json::to_string_pretty(&sample).unwrap() + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-month.json"
     );
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &json).unwrap();

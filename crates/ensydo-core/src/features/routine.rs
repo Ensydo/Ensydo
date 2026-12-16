@@ -63,6 +63,9 @@ pub enum Tap {
     /// A day of the Routines page's table (`HabitTable`): Avoid opens the Add sheet, a chore's
     /// today is the ring, a count or an amount adds a step, a plain day cycles.
     TableDay,
+    /// A day of the details' month calendar (`HabitHistory` `dayTap`): a plain once-a-day day
+    /// cycles (done, skipped, nothing); a count, an amount or Avoid opens the Add sheet.
+    Day,
     /// The Add sheet's minus and plus, and its +n: the day's amount moved by `by`.
     By {
         /// How much, in the unit (negative: less).
@@ -349,6 +352,10 @@ async fn checkin(engine: Rc<Engine>, i: &Inputs) -> Result<(Outcome, Vec<String>
         Tap::TableDay if kind == "avoid" => Err(Ask::Add),
         Tap::TableDay if kind == "chore" && date == i.today => ring(&h),
         Tap::TableDay => Ok((routine_taps::table_change(&h, date), None)),
+        Tap::Day => match routine_taps::day_tap(&h, date) {
+            routine_taps::DayTap::Edit => Err(Ask::Add),
+            routine_taps::DayTap::Write { change } => Ok((change, None)),
+        },
         Tap::Slip => Ok((
             routine_taps::tap_change(&h, date),
             Some(Toast {

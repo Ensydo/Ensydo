@@ -443,6 +443,14 @@ add's parser for nothing).
   the list's people for "Who did it?" and whom the user's check-in is credited to. While it's
   shown, the people of its list are asked for any chore (whether the list is shared decides what a
   tap asks), as they are for the page's and the details' chores.
+- A routine's month (`{"screen":"routineMonth","id":…,"month":"YYYY-MM"}`, no `month` for
+  today's; `screens/routine_month.rs`) is the details' month calendar (`HabitHistory.svelte`
+  `mode="month"`): the weekdays from the week's first day, the blanks before the 1st, each day's
+  state, pie, whether it's today or ahead and whether its number goes on the fill, what a tap on
+  it does (`dayTap`: it cycles, sent as the check-in's `day` tap, or it opens the day's Add sheet;
+  none ahead or where the user doesn't take part), on a chore in a list whom each done day is
+  credited to (`credits`, with the avatar), the months before and after (none after today's) and
+  the hint under it. The shell words the month and the weekdays.
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
