@@ -49,6 +49,18 @@ jobs:
           key: native-app-gradle-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: native-app-gradle-
 
+      # Robolectric downloads its android-all jars to ~/.m2 itself, outside Gradle and its cache, and
+      # Maven Central refuses or drops that download under load. A cache of their own, so a change
+      # here leaves the Gradle cache's key and paths alone. Saved on main only, like the others.
+      - name: Robolectric jars cache
+        id: robolectric-cache
+        timeout-minutes: 5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: native-app-robolectric-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle') }}
+          restore-keys: native-app-robolectric-
+
       # The toolchain is crates/rust-toolchain.toml's; the generator must be the uniffi version
       # in Cargo.lock.
       - name: Rust tools
@@ -84,6 +96,14 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Save the Robolectric jars cache
+        timeout-minutes: 5
+        if: github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload the APK
         timeout-minutes: 5
