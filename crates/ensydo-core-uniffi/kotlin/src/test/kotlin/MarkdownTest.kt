@@ -4,6 +4,7 @@
 
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.MarkdownException
+import uniffi.ensydo_core_uniffi.markdownApply
 import uniffi.ensydo_core_uniffi.markdownParse
 import uniffi.ensydo_core_uniffi.markdownSerialize
 import java.util.concurrent.Executors
@@ -23,6 +24,24 @@ class MarkdownTest {
         assertEquals("taskList", list.getString("type"))
         assertEquals(true, list.getJSONArray("content").getJSONObject(1).getJSONObject("attrs").getBoolean("checked"))
         assertEquals(note, worker.submit<String> { markdownSerialize(doc) }.get())
+    }
+
+    // Enter at the end of a checklist item makes the next, unchecked one, as the web's editor does
+    // (the parity is tested in Rust: crates/ensydo-core/tests/markdown_edits.rs).
+    @Test
+    fun enterInAChecklistMakesTheNextItem() {
+        val doc = worker.submit<String> { markdownParse("- [x] milk") }.get()
+        val caret = """{"path":[0,0,0],"offset":4}"""
+        val result = worker.submit<String> { markdownApply(doc, caret, """{"op":"enter"}""") }.get()
+        val out = JSONObject(result)
+        val path = out.getJSONObject("caret").getJSONArray("path")
+        assertEquals(listOf(0, 1, 0), (0 until path.length()).map { path.getInt(it) })
+        assertEquals(0, out.getJSONObject("caret").getInt("offset"))
+        val items = out.getJSONObject("doc").getJSONArray("content").getJSONObject(0).getJSONArray("content")
+        assertEquals(2, items.length())
+        assertEquals(false, items.getJSONObject(1).getJSONObject("attrs").getBoolean("checked"))
+        val written = worker.submit<String> { markdownSerialize(out.getJSONObject("doc").toString()) }.get()
+        assertEquals("- [x] milk\n- [ ] \n\n", written)
     }
 
     @Test

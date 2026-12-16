@@ -41,7 +41,7 @@ fn is_empty_output(markdown: &str) -> bool {
 // JavaScript's strings and values
 
 /// JavaScript's `\s` (and what `String.prototype.trim` cuts).
-fn is_js_space(c: char) -> bool {
+pub(super) fn is_js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'

@@ -1,0 +1,573 @@
+// @vitest-environment happy-dom
+/**
+ * The parity scenarios of the native notes editor's edits (AhwwSInz): each starts from a description
+ * with the caret marked `‸`, plays steps (typing, keys, a paste) on the web's real Tiptap editor (the
+ * editable extensions of MarkdownEditor.svelte, headless) and records what the description is
+ * after each step, the caret marked again. crates/ensydo-core (`markdown::apply`) must give the same
+ * for the same steps (tests/markdown_edits.rs), so an edit on Android writes a description as the
+ * same edit on the web would.
+ * After changing the scenarios, the schema or Tiptap:
+ * `UPDATE_RUST_FIXTURES=1 pnpm vitest run markdown-rust-edits` (in apps/web).
+ *
+ * The editor runs in happy-dom (`@vitest-environment`) with a real element, so ProseMirror's view is
+ * there and a paste is a real `paste` event, with the text and, for some scenarios, the HTML twin
+ * most apps copy beside it (`pasteTwin`). Keys and typing are handed to the plugins' props as the
+ * view would (`press`, `typeInto`): what happy-dom has no keyboard or input events for.
+ * Left out of the editor: the placeholder, the task-link chips, the empty line at the end that's
+ * drawn only when the cursor is in it and the links' page titles (they only draw, or need the
+ * network).
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cwd, env } from 'node:process';
+import { Editor } from '@tiptap/core';
+import { Markdown } from '@tiptap/markdown';
+import { TextSelection } from '@tiptap/pm/state';
+import { describe, expect, it } from 'vitest';
+import { MarkdownPaste, markdownSchema } from './markdown-schema.js';
+import { SafeCodeBlock } from './safe-markdown.js';
+
+const file = `${cwd()}/../../crates/ensydo-core/fixtures/markdown/edits.json`;
+/** Marks the caret in a description */
+const CARET = '‸';
+
+/** One step, as the Rust side takes it (`Edit`, serde `{"op":"replace",…}`) */
+type Step =
+  | { op: 'replace'; from: number; to: number; text: string }
+  | { op: 'enter' | 'shiftEnter' | 'backspace' | 'tab' | 'shiftTab' | 'toggleCheck' }
+  | { op: 'paste'; text: string };
+
+/** What a scenario says: typing and deleting at the caret are written short, and made into `replace`s */
+type Plan =
+  | Step
+  | { type: string }
+  | { del: number }
+  | { fwd: number }
+  | { select: [number, number]; text: string }
+  | { op: 'paste'; text: string; html: string };
+
+function makeEditor(md: string): Editor {
+  const element = document.createElement('div');
+  document.body.append(element);
+  return new Editor({
+    element,
+    extensions: [...markdownSchema({ readonly: false }), SafeCodeBlock, Markdown, MarkdownPaste],
+    content: md,
+    contentType: 'markdown',
+  });
+}
+
+/** What `view.someProp` does: the first plugin whose prop answers true */
+function someProp(editor: Editor, name: string, f: (prop: never) => unknown): unknown {
+  for (const plugin of editor.state.plugins) {
+    const prop = (plugin.props as Record<string, unknown>)[name];
+    if (!prop) continue;
+    const result = f(prop as never);
+    if (result) return result;
+  }
+  return undefined;
+}
+
+/** The editor holding a description with its caret (`‸`) taken out and the selection put there */
+function open(md: string): Editor {
+  const editor = makeEditor(md);
+  let at = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (at >= 0 || !node.isText) return;
+    const i = node.text!.indexOf(CARET);
+    if (i >= 0) at = pos + i;
+  });
+  if (at < 0) throw new Error(`no caret in ${JSON.stringify(md)}`);
+  const tr = editor.state.tr.delete(at, at + CARET.length);
+  tr.setSelection(TextSelection.create(tr.doc, at));
+  // (As the click that puts the caret there: the empty line below a list, quote or code that the
+  // editor keeps comes with the first change.)
+  editor.view.dispatch(tr);
+  return editor;
+}
+
+/** The description, the caret marked where it is (typed in as text would be) */
+function written(editor: Editor): string {
+  const { state } = editor;
+  const tr = state.tr.insertText(CARET, state.selection.head);
+  return editor.markdown!.serialize(tr.doc.toJSON());
+}
+
+/** The caret's place in its textblock, as the native editor counts it */
+function offset(editor: Editor): number {
+  return editor.state.selection.$head.parentOffset;
+}
+
+/** A key, as the keymaps of the extensions take it */
+function press(editor: Editor, key: string, shiftKey = false): boolean {
+  const event = { key, shiftKey, altKey: false, ctrlKey: false, metaKey: false, keyCode: 0 };
+  return !!someProp(editor, 'handleKeyDown', (f: (v: unknown, e: unknown) => boolean) =>
+    f(editor.view, event),
+  );
+}
+
+/** Text typed over `from`..`to`: the input rules first, else the plain insert (ProseMirror's input) */
+function typeInto(editor: Editor, from: number, to: number, text: string) {
+  const start = editor.state.selection.$head.start();
+  const [f, t] = [start + from, start + to];
+  const { selection } = editor.state;
+  if (!selection.empty || selection.head !== t)
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, t)));
+  if (!text) {
+    editor.view.dispatch(editor.state.tr.delete(f, t));
+    return;
+  }
+  const handled = someProp(
+    editor,
+    'handleTextInput',
+    (g: (v: unknown, a: number, b: number, c: string, d: () => unknown) => boolean) =>
+      g(editor.view, f, t, text, () => editor.state.tr.insertText(text, f, t)),
+  );
+  if (!handled) editor.view.dispatch(editor.state.tr.insertText(text, f, t));
+}
+
+/**
+ * Text pasted as the browser pastes it: a real `paste` event on the editor's element, with a
+ * clipboard holding the text (and its HTML twin, `html`), that prosemirror-view's own handler,
+ * the clipboard parsers and `handlePaste` props of the extensions read.
+ */
+function pasteInto(editor: Editor, text: string, html = '') {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  const data: Record<string, string> = { 'text/plain': text, 'text/html': html };
+  Object.defineProperty(event, 'clipboardData', {
+    value: { getData: (type: string) => data[type] ?? '', files: [], items: [], types: [] },
+  });
+  editor.view.dom.dispatchEvent(event);
+}
+
+/** What a step does in the web's editor */
+function play(editor: Editor, step: Step, html = '') {
+  switch (step.op) {
+    case 'replace':
+      typeInto(editor, step.from, step.to, step.text);
+      return;
+    case 'enter':
+      press(editor, 'Enter');
+      return;
+    case 'shiftEnter':
+      press(editor, 'Enter', true);
+      return;
+    case 'tab':
+      press(editor, 'Tab');
+      return;
+    case 'shiftTab':
+      press(editor, 'Tab', true);
+      return;
+    case 'backspace': {
+      // (Inside a text the Compose text field deletes, by grapheme, and sends a `replace`.)
+      if (offset(editor) > 0) throw new Error('backspace inside a text is a replace');
+      press(editor, 'Backspace');
+      return;
+    }
+    case 'toggleCheck': {
+      const { $head } = editor.state.selection;
+      for (let d = $head.depth; d > 0; d--) {
+        const node = $head.node(d);
+        if (node.type.name !== 'taskItem') continue;
+        editor.view.dispatch(
+          editor.state.tr.setNodeMarkup($head.before(d), undefined, {
+            ...node.attrs,
+            checked: !node.attrs.checked,
+          }),
+        );
+        return;
+      }
+      return;
+    }
+    case 'paste':
+      pasteInto(editor, step.text, html);
+      return;
+  }
+}
+
+/** The plans a plan is made of: typing is a character a time, as the keyboard does it */
+function units(plan: Plan): Plan[] {
+  return 'type' in plan ? [...plan.type].map((c) => ({ type: c })) : [plan];
+}
+
+/** The step a plan comes to, with the caret where it is */
+function stepOf(plan: Plan, at: number): Step {
+  if ('type' in plan) return { op: 'replace', from: at, to: at, text: plan.type };
+  if ('del' in plan) return { op: 'replace', from: at - plan.del, to: at, text: '' };
+  if ('fwd' in plan) return { op: 'replace', from: at, to: at + plan.fwd, text: '' };
+  if ('select' in plan)
+    return { op: 'replace', from: plan.select[0], to: plan.select[1], text: plan.text };
+  if ('html' in plan) return { op: 'paste', text: plan.text };
+  return plan;
+}
+
+type Scenario = { md: string; steps: Step[]; at: string[]; out: string };
+
+/** A scenario played on the web's editor: every step, and the description after it */
+function scenario(md: string, plans: Plan[]): Scenario {
+  const editor = open(md);
+  const steps: Step[] = [];
+  const at: string[] = [];
+  for (const plan of plans.flatMap(units)) {
+    const step = stepOf(plan, offset(editor));
+    play(editor, step, 'html' in plan ? plan.html : '');
+    steps.push(step);
+    at.push(written(editor));
+  }
+  const out = at.at(-1) ?? written(editor);
+  editor.destroy();
+  return { md, steps, at, out };
+}
+
+const typed = (text: string): Plan => ({ type: text });
+const enter: Plan = { op: 'enter' };
+const shiftEnter: Plan = { op: 'shiftEnter' };
+const back: Plan = { op: 'backspace' };
+const tab: Plan = { op: 'tab' };
+const shiftTab: Plan = { op: 'shiftTab' };
+const toggle: Plan = { op: 'toggleCheck' };
+const del = (n: number): Plan => ({ del: n });
+const paste = (text: string): Plan => ({ op: 'paste', text });
+/** A paste with the HTML twin most apps copy beside the text */
+const pasteTwin = (text: string, html: string): Plan => ({ op: 'paste', text, html });
+
+/** Scenarios: `[start, steps]`, written by hand: what people do in a description. */
+const scenarios: [string, Plan[]][] = [
+  // Typing and deleting
+  ['Hello‸', [typed(' world')]],
+  ['Hello world‸', [del(6)]],
+  ['Hel‸lo', [typed('p, ')]],
+  ['Hello ‸world', [{ select: [0, 5], text: '' }]],
+  ['Größe 😀‸', [del(2), typed('x')]],
+  ['teh‸ is', [{ select: [0, 3], text: 'the' }]],
+  ['‸', [typed('Zażółć 😀 x')]],
+  ['abc‸', [{ del: 1 }]],
+  ['a😀‸', [{ del: 2 }]],
+  ['one‸ two', [{ fwd: 4 }]],
+  // Marks continue as typed text gets them
+  ['**bo‸ld**', [typed('X')]],
+  ['**bold‸** end', [typed('x')]],
+  ['**bold**‸ end', [typed('x')]],
+  ['a *it‸* b', [del(2), typed('!')]],
+  ['[link‸](https://x.com) end', [typed('x')]],
+  ['`co‸de`', [typed('d')]],
+  // Enter splits
+  ['Hello ‸world', [enter]],
+  ['Hello‸', [enter, typed('x')]],
+  ['‸Hello', [enter]],
+  ['a‸\n\nb', [enter]],
+  ['a\n\n‸', [enter, typed('z')]],
+  ['**bold‸**', [enter, typed('x')]],
+  ['**bo‸ld**', [enter]],
+  ['# Tit‸le', [enter]],
+  ['# Title‸', [enter, typed('x')]],
+  ['# ‸Title', [enter]],
+  ['a‸b', [shiftEnter, typed('c')]],
+  ['**a‸**', [shiftEnter, typed('b')]],
+  ['> quote‸', [enter, typed('more')]],
+  ['> a\n>\n> ‸', [enter]],
+  ['> ‸\n>\n> b', [enter]],
+  ['> a‸b', [enter]],
+  // Lists: Enter
+  ['- a‸', [enter, typed('b')]],
+  ['- a‸\n- b', [enter]],
+  ['- a‸b', [enter]],
+  ['- ‸a', [enter]],
+  ['- ‸', [enter]],
+  ['- a\n- ‸', [enter]],
+  ['- a\n- ‸\n- c', [enter]],
+  ['1. a‸', [enter, typed('b')]],
+  ['1. a\n2. ‸', [enter, typed('x')]],
+  ['3. a‸\n4. b', [enter]],
+  ['- [ ] a‸', [enter, typed('b')]],
+  ['- [x] a‸', [enter]],
+  ['- [x] ‸a', [enter]],
+  ['- [x] a‸b', [enter]],
+  ['- [ ] ‸', [enter]],
+  ['- [ ] a\n- [ ] ‸', [enter]],
+  ['- a\n  - b‸', [enter, typed('c')]],
+  ['- a\n  - ‸', [enter]],
+  ['- a\n  - b‸\n- c', [enter]],
+  ['- [ ] a\n  - [x] b‸', [enter]],
+  ['- a\n  - b\n  - ‸', [enter, enter]],
+  ['- a‸\n  - b', [enter]],
+  ['- **a‸**', [enter, typed('b')]],
+  // Backspace
+  ['- a\n- ‸b', [back]],
+  ['- a\n- ‸', [back]],
+  ['- ‸a', [back]],
+  ['- a\n\n‸b', [back]],
+  ['a\n\n‸b', [back]],
+  ['a\n\n\n\n‸b', [back]],
+  ['a\n\n# ‸T', [back]],
+  ['# ‸', [back]],
+  ['a\n\n# ‸', [back]],
+  ['> ‸a', [back]],
+  ['x\n\n> ‸a\n> b', [back]],
+  ['> a\n\n‸b', [back]],
+  ['> a\n> ‸b', [{ del: 1 }]],
+  ['1. a\n2. ‸b', [back]],
+  ['- [ ] a\n- [ ] ‸b', [back]],
+  ['- [x] ‸a', [back]],
+  ['- a\n  - ‸b', [back]],
+  ['- a\n  - ‸b\n  - c', [back]],
+  ['- a\n- b\n  - c\n- ‸d', [back]],
+  ['```\n‸\n```', [back]],
+  ['```\nx\n```\n\n‸b', [back]],
+  ['---\n\n‸b', [back]],
+  // Tab and Shift-Tab
+  ['- a\n- ‸b', [tab]],
+  ['- ‸a', [tab]],
+  ['- a\n  - ‸b', [shiftTab]],
+  ['- a\n  - ‸b\n  - c', [shiftTab]],
+  ['- a\n  - b\n- ‸c', [tab]],
+  ['- a\n- b‸\n- c', [tab, shiftTab]],
+  ['- [ ] a\n- [x] ‸b', [tab]],
+  ['- [ ] a\n  - [x] ‸b', [shiftTab]],
+  ['1. a\n2. ‸b', [tab]],
+  ['- a‸', [shiftTab]],
+  ['text‸', [tab]],
+  ['- a\n\n‸b', [tab]],
+  // Checkboxes
+  ['- [ ] a‸', [toggle]],
+  ['- [x] a‸b', [toggle]],
+  ['- [ ] a\n  - [ ] b‸', [toggle]],
+  ['- a‸', [toggle]],
+  ['- [ ] a‸\n- [ ] b', [toggle, enter, typed('c')]],
+  // Input rules: blocks
+  ['‸', [typed('- '), typed('a')]],
+  ['‸', [typed('* a')]],
+  ['‸', [typed('+ a')]],
+  ['‸', [typed('1. a')]],
+  ['‸', [typed('7. a'), enter, typed('b')]],
+  ['‸', [typed('# T')]],
+  ['‸', [typed('### T')]],
+  ['‸', [typed('####### T')]],
+  ['‸', [typed('> q')]],
+  ['‸', [typed('- [ ] t')]],
+  ['‸', [typed('- [x] t')]],
+  ['‸', [typed('[ ] t')]],
+  ['‸', [typed('[x] t')]],
+  ['‸', [typed('- '), typed('[ ] '), typed('t')]],
+  ['‸', [typed('```'), typed(' '), typed('let a;')]],
+  ['‸', [typed('```ts '), typed('let a;')]],
+  ['‸', [typed('~~~ x')]],
+  ['‸', [typed('---')]],
+  ['‸', [typed('--'), typed('-'), typed('t')]],
+  ['‸', [typed('*** t')]],
+  ['‸', [typed('## '), enter, typed('t')]],
+  ['‸', [typed('##'), enter]],
+  ['‸', [typed('-'), enter]],
+  ['‸', [typed('```'), enter, typed('c')]],
+  ['a\n\n‸', [typed('- x')]],
+  ['- a\n\n‸', [typed('- b')]],
+  ['- a\n\n‸', [typed('2. b')]],
+  ['1. a\n\n‸', [typed('2. b')]],
+  ['> a\n\n‸', [typed('> b')]],
+  ['- a\n- ‸', [typed('# t')]],
+  ['- a\n- ‸', [typed('- b')]],
+  ['> ‸', [typed('# t')]],
+  ['> ‸', [typed('- t')]],
+  ['> ‸', [typed('> t')]],
+  ['x ‸', [typed('# t')]],
+  ['# H‸', [typed('# t')]],
+  ['‸text', [typed('# ')]],
+  ['```\nx‸\n```', [typed('# ')]],
+  // Input rules: marks, links and pictures
+  ['‸', [typed('**bold** x')]],
+  ['‸', [typed('a **bold** b')]],
+  ['‸', [typed('__bold__ x')]],
+  ['‸', [typed('*it* x')]],
+  ['‸', [typed('_it_ x')]],
+  ['‸', [typed('~~s~~ x')]],
+  ['‸', [typed('`c` x')]],
+  ['‸', [typed('x `c`y')]],
+  ['‸', [typed('**a *b* c**')]],
+  ['‸', [typed('a*b*')]],
+  ['‸', [typed('snake_case_name')]],
+  ['‸', [typed('2 * 3 * 4')]],
+  ['‸', [typed('[t](https://x.com) end')]],
+  ['‸', [typed('see [t](https://x.com/a_b) now')]],
+  ['‸', [typed('[t](javascript:alert) x')]],
+  ['‸', [typed('[t](www.x.com)')]],
+  ['‸', [typed('![alt](https://x.com/a.png) x')]],
+  ['‸', [typed('![a b](https://x.com/a.png)')]],
+  ['**b** ‸', [typed('[t](https://x.com)')]],
+  ['‸', [typed('see https://example.com/a?b=1 now')]],
+  ['‸', [typed('see www.example.com now')]],
+  ['‸', [typed('see https://example.com'), enter]],
+  ['‸', [typed('a https://x.com, b')]],
+  ['‸', [typed('(https://x.com) b')]],
+  ['‸', [typed('`https://x.com` b')]],
+  ['‸', [typed('https://x.com'), typed('/path ')]],
+  // Code blocks
+  ['```\nlet a;‸\n```', [enter, typed('b')]],
+  ['```\nlet a;‸\n```', [enter, enter, enter]],
+  ['```\nlet a;\n‸\n```', [enter]],
+  ['```\nab‸\n```', [shiftEnter, typed('c')]],
+  ['```\n‸\n```', [back, typed('x')]],
+  ['```\n‸x\n```', [back]],
+  ['```\na‸\n```\n\nb', [typed('*b*')]],
+  ['```\n‸\n```', [typed('**b**')]],
+  // Paste
+  ['‸', [paste('one line')]],
+  ['Hello ‸world', [paste('big')]],
+  ['Hello ‸world', [paste('big\nbad')]],
+  ['Hello ‸world', [paste('a\n\nb\nc')]],
+  ['‸', [paste('one\ntwo\nthree')]],
+  ['# Head‸', [paste('x\ny')]],
+  ['# He‸ad', [paste('x\ny')]],
+  ['- a‸', [paste('x\ny')]],
+  ['> q‸', [paste('x\ny')]],
+  ['‸', [paste('- a\n- b')]],
+  ['‸', [paste('- [ ] a\n- [x] b')]],
+  ['‸', [paste('1. a\n2. b')]],
+  ['‸', [paste('# Title\n\nbody')]],
+  ['Hello ‸world', [paste('- a\n- b')]],
+  ['Hello‸', [paste('- a\n- b')]],
+  ['‸Hello', [paste('- a\n- b')]],
+  ['a\n\n‸', [paste('- a\n- b')]],
+  ['- x‸', [paste('- a\n- b')]],
+  ['- x‸\n- y', [paste('- a\n- b')]],
+  ['- ‸', [paste('- a\n- b')]],
+  ['> q‸', [paste('- a\n- b')]],
+  ['‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['x‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['‸', [paste('see [t](https://x.com) and **b**')]],
+  ['Hi ‸', [paste('**bold** and `code`')]],
+  ['**b‸**', [paste('plain\nlines')]],
+  ['‸', [paste('> quote\n> more')]],
+  ['‸', [paste('```\ncode\n```')]],
+  ['```\n‸\n```', [paste('- not\n- a list')]],
+  ['```\nab‸\n```', [paste('x\ny')]],
+  ['‸', [paste('plain with *stars* only')]],
+  ['‸', [paste('line one\r\nline two')]],
+  ['a‸', [paste('')]],
+  ['‸', [paste('https://example.com')]],
+  ['say ‸', [paste('https://example.com now')]],
+  ['‸Hello', [paste('# H\n\nbody')]],
+  ['a‸b', [paste('# H\n\nbody')]],
+  ['a‸b', [paste('> q\n\nz')]],
+  ['‸b', [paste('> q')]],
+  ['a‸', [paste('> q')]],
+  ['a‸b', [paste('```\ncode\n```')]],
+  ['> a‸b', [paste('- a\n- b')]],
+  ['# T‸', [paste('# H\n\nbody')]],
+  ['‸', [paste('a\n\n\n\nb')]],
+  ['- x‸', [paste('- a\n  - b')]],
+  ['- [ ] x‸', [paste('- a\n- b')]],
+  ['- [ ] x‸', [paste('p\nq')]],
+  ['**a‸b**', [paste('p\nq')]],
+  ['a‸', [paste('p\n\n- l')]],
+  ['a‸b', [paste('p\n\n- l')]],
+  ['a‸b', [paste('- l\n\np')]],
+  ['- a\n- ‸', [paste('- x\n- y')]],
+  ['‸', [paste('[t](https://x.com)')]],
+  ['- x‸', [paste('```\ncode\n```')]],
+  ['‸', [paste('- a\n\n  para\n- b')]],
+  ['a🇩🇪‸', [{ del: 4 }]],
+  ['`see ‸`', [typed('[a](https://x.com)')]],
+  ['‸`code`', [typed('# ')]],
+  ['`1.‸`', [typed(' ')]],
+  ['- ‸', [paste('- [ ] a\n- [ ] b')]],
+  ['1. x\n2. ‸', [paste('1. a\n2. b')]],
+  ['‸', [paste('**a\rb**')]],
+  ['‸', [paste('**a b**\r\nc')]],
+  ['‸', [typed('me@example.com ')]],
+  ['‸', [typed('see http://localhost:3000 now')]],
+  ['‸', [typed('http://203.0.113.5/x ')]],
+  ['‸', [typed('http://x.zzzz ')]],
+  ['‸', [typed('example.com ')]],
+  ['‸', [typed('www.x ')]],
+  ['**x** ‸', [{ select: [2, 2], text: ' '.repeat(599) }, typed('-'), typed(' ')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸', [back]],
+  // A numbered list pasted as plain text is the list extension's own paste (replaceSelectionWith).
+  ['‸', [paste('1. a\n2. b')]],
+  ['x‸', [paste('1. a\n2. b')]],
+  ['‸x', [paste('1. a\n2. b')]],
+  ['a‸b', [paste('1. a\n2. b')]],
+  ['> ‸', [paste('3. a\n4. b')]],
+  ['> q‸', [paste('1) a\n2) b')]],
+  ['- a\n- ‸', [paste('1. a\n2. b')]],
+  ['- ‸', [paste('1. a\n2. b')]],
+  ['- a‸', [paste('1. a\n2. b')]],
+  ['- ‸a', [paste('1. a\n2. b')]],
+  ['- a\n- ‸b\n- c', [paste('1. a\n2. b')]],
+  ['- a\n\n  ‸', [paste('1. a\n2. b')]],
+  ['# ‸', [paste('1. a\n2. b')]],
+  ['# h‸', [paste('1. a\n2. b')]],
+  ['- [ ] ‸', [paste('1. a\n2. b')]],
+  ['‸', [paste('1. a\n3. b')]],
+  ['‸', [paste('1. **a**\n2. b')]],
+  ['‸', [paste('2. a\n3. b')]],
+  ['‸', [paste('1. a\n\n2. b\n')]],
+  ['‸', [paste('1. a')]],
+  ['- ‸', [paste('# h\n\ntext')]],
+  ['- a\n- ‸', [paste('# h\n\ntext')]],
+  ['‸x', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['a‸b', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['- ‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['‸', [paste('---')]],
+  ['x‸', [paste('---')]],
+  ['a‸b', [paste('---')]],
+  ['- ‸', [paste('---')]],
+  ['> ‸', [paste('> q')]],
+  ['> a\n> ‸', [paste('> q\n\n> r')]],
+  ['‸', [pasteTwin('- [x] a\n- [ ] b', '<meta charset="utf-8"><span>- [x] a\n- [ ] b</span>')]],
+  ['x‸', [pasteTwin('**a** b', '<meta charset="utf-8"><span>**a** b</span>')]],
+  ['‸', [pasteTwin('1. a\n2. b', '<meta charset="utf-8"><span>1. a\n2. b</span>')]],
+  ['- ‸', [pasteTwin('# h\n\ntext', '<meta charset="utf-8"><span># h</span>')]],
+  ['‸', [pasteTwin('just words', '<meta charset="utf-8"><span>just words</span>')]],
+  ['‸', [paste('1. a\n- b')]],
+  ['- a\n- ‸', [paste('- [ ] a\n- [ ] b')]],
+  ['- ‸\n- c', [paste('- [ ] a\n- [ ] b')]],
+  ['- [ ] ‸', [paste('- a\n- b')]],
+  ['- a\n  - ‸', [paste('- [ ] a\n- [ ] b')]],
+  ['> - ‸', [paste('- [ ] a\n- [ ] b')]],
+  ['1. ‸', [paste('- a\n- b')]],
+  ['1. ‸', [paste('- [ ] a')]],
+  ['- ‸', [paste('1. a\n2. b')]],
+  ['- a\n- ‸', [paste('1. a\n2. b')]],
+  ['‸', [typed('localhost ')]],
+  ['‸', [typed('localhost:3000 ')]],
+  ['‸', [typed('localhost/x ')]],
+  ['‸', [typed('user@localhost ')]],
+  ['‸', [typed('x.dev/a ')]],
+  ['‸', [typed('foo.zz ')]],
+  ['‸', [typed('a@x.zz ')]],
+  ['‸', [typed('HTTP://X.COM ')]],
+  ['‸', [typed('(example.org) ')]],
+  ['‸', [typed('www.foo.com/a-b_c ')]],
+  ['‸', [typed('http://localhost:3000/x?y=1 ')]],
+  ['> ‸', [paste('# h\n\ntext')]],
+  ['- ‸', [paste('> q\n\nr')]],
+  ['1. ‸', [paste('# h')]],
+  ['> - ‸', [paste('- [ ] a')]],
+  ['- [ ] ‸', [paste('- a\n- b')]],
+  ['1. ‸', [paste('```\ncode\n```')]],
+  ['- ‸', [paste('```\ncode\n```')]],
+  ['- ‸\n- c', [paste('# h\n\ntext')]],
+  ['‸', [paste('> q\n\ntext')]],
+  ['> a\n>\n> ‸', [paste('- x\n- y')]],
+  ['- a\n\n  ‸', [paste('- x\n- y')]],
+  ['- a\n\n  ‸', [paste('# h\n\ntext')]],
+  ['1. ‸', [paste('- [ ] a\n- [x] b')]],
+  ['- ‸', [paste('**bold** and `code`')]],
+  ['> ‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
+  ['- ‸', [paste('---')]],
+  ['- a\n- ‸', [paste('---')]],
+];
+
+const corpus = scenarios.map(([md, plans]) => scenario(md, plans));
+
+describe('the native editor’s edits', () => {
+  // One scenario a line, so a change reads as a diff of the ones it touched.
+  const content = `[\n${corpus.map((s) => JSON.stringify(s)).join(',\n')}\n]\n`;
+  if (env.UPDATE_RUST_FIXTURES) writeFileSync(file, content);
+
+  it('is what Tiptap does', () => {
+    expect(existsSync(file), 'UPDATE_RUST_FIXTURES=1 pnpm vitest run markdown-rust-edits').toBe(
+      true,
+    );
+    expect(readFileSync(file, 'utf8')).toBe(content);
+  });
+});
