@@ -240,9 +240,11 @@ dependencies = [
 name = "ensydo-core"
 version = "0.0.0"
 dependencies = [
+ "base64ct",
  "chacha20",
  "ensydo-kernel",
  "ensydo-types",
+ "indexmap",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
