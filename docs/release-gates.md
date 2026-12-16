@@ -28,7 +28,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
   (`ANDROID_SEES`); **the core's tests on the Rust kernel** (`shim`, every one must pass:
   [crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) when `packages/core` or `crates/` (but
-  the Rust server) changed (`SHIM_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
+  the Rust server) changed (`SHIM_SEES`); **the native Android app's** emulator smoke
+  (`native-app.yml`, called by ci.yml's `native`) when the app, its shared Kotlin, the crates or the
+  CLI changed (`NATIVE_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
 - **The web e2e suite on the Rust kernel** (`rust-web`, `e2e-rust`, `e2e-rust-start`,
   `e2e-rust-report`) when the kernel, its WASM shim, the web's build config or CI itself changed,

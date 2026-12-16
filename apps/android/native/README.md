@@ -62,8 +62,9 @@ emulator, `arm64-v8a` for phones) and `uniffi-bindgen` at the version in `crates
 
 ## CI
 
-`.github/workflows/native-app.yml` (pull requests and main that touch this app, `:shared`, the
-crates or the CLI): the unit tests, the APK, and `smoke/smoke.sh` on an emulator against the Rust
+`.github/workflows/native-app.yml`, part of the gate: CI's plan calls it on pull requests and in
+the merge queue when they touch this app, `:shared`, the crates or the CLI, and in full runs
+(`NATIVE_SEES` in `packages/release/src/pr-gates.ts`); Run workflow starts it on its own. It runs the unit tests, the APK, and `smoke/smoke.sh` on an emulator against the Rust
 server (`smoke/compose.yaml`), with the CLI as the account's second device: sign in, the CLI's task
 shown, a task added and one ticked in the app and seen by the CLI, the CLI's next task shown after a
 cold start. It times five cold starts to the last opened list painted (`reportFullyDrawn`, the log

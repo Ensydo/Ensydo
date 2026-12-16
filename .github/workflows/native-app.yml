@@ -4,41 +4,16 @@
 # sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
 # to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
 # not judged: a shared runner's emulator is too noisy for a limit).
-# Like Rust and Android unit, main's ruleset doesn't require it: a path-filtered workflow that
-# doesn't run would leave a required check waiting forever. A red one is read before the pull
-# request merges.
+# A gate (YAFjltcK): CI (ci.yml `native`) calls it when its plan finds a change it sees
+# (packages/release src/pr-gates.ts NATIVE_SEES), on pull requests, in the merge queue and in full
+# runs, and `gate` is red when it is. Run workflow starts it on its own.
 name: Native app
 
 permissions:
   contents: read
 
-concurrency:
-  group: native-app-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'apps/android/native/**'
-      - 'apps/android/android/shared/**'
-      - 'apps/android/android/variables.gradle'
-      - 'crates/**'
-      # The second device in the smoke run.
-      - 'apps/cli/**'
-      - '.github/workflows/native-app.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'apps/android/native/**'
-      - 'apps/android/android/shared/**'
-      - 'apps/android/android/variables.gradle'
-      - 'crates/**'
-      # The second device in the smoke run.
-      - 'apps/cli/**'
-      - '.github/workflows/native-app.yml'
+  workflow_call:
   workflow_dispatch:
 
 jobs:

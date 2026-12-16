@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `shim`, `rust_e2e`, `full_rust_e2e`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust_e2e`, `full_rust_e2e`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -63,6 +63,22 @@ export const SHIM_SEES = [
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
 ];
 
+/**
+ * What the native Android app's smoke run sees (native-app.yml, YAFjltcK): the app, the Capacitor
+ * app's shared Kotlin it builds on, the crates (the core it binds, the Rust server it signs in to),
+ * the CLI (its second device) with the packages it builds from and the dependencies, and the
+ * workflow itself. (`@ensydo/server` is only the client's types: not seen.)
+ */
+export const NATIVE_SEES = [
+  /^apps\/android\/native\//,
+  /^apps\/android\/android\/(shared\/|variables\.gradle$)/,
+  /^crates\/(?!docs\/|AGENTS\.md$)/,
+  /^apps\/cli\//,
+  /^packages\/(core|client)\//,
+  /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+  /^\.github\/workflows\/native-app\.yml$/,
+];
+
 export interface Plan {
   /** none: no spec can break; some: `e2eSpecs`; all: the whole suite */
   e2e: 'none' | 'some' | 'all';
@@ -73,6 +89,8 @@ export interface Plan {
   screenshots: boolean;
   motion: { run: boolean; scope: string; surfaces: string; specs: string };
   android: boolean;
+  /** The native Android app's smoke run on an emulator (native-app.yml), a gate like `android` */
+  native: boolean;
   /** The core's tests on the Rust kernel (the WASM shim), every one of which must pass */
   shim: boolean;
   /**
@@ -179,6 +197,14 @@ export function plan(
       : 'android: nothing the emulator sees changed',
   );
 
+  const forNative = changed.filter((f) => NATIVE_SEES.some((re) => re.test(f)));
+  const native = full || own.length > 0 || forNative.length > 0;
+  why.push(
+    native
+      ? `native app: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forNative.slice(0, 3).join(', ')}`}`
+      : 'native app: nothing its smoke run sees changed',
+  );
+
   const forShim = changed.filter((f) => SHIM_SEES.some((re) => re.test(f)));
   const shim = full || own.length > 0 || forShim.length > 0;
   why.push(
@@ -210,6 +236,7 @@ export function plan(
     screenshots,
     motion,
     android,
+    native,
     shim,
     rustE2e,
     fullRustE2e,
@@ -231,10 +258,11 @@ function pushPlan(): Plan {
     screenshots: false,
     motion: { run: false, scope: 'all', surfaces: '', specs: '' },
     android: false,
+    native: false,
     shim: false,
     rustE2e: false,
     fullRustE2e: false,
-    why: [`e2e, screenshots, motion, android, shim, e2e on Rust: skipped (${why})`],
+    why: [`e2e, screenshots, motion, android, native app, shim, e2e on Rust: skipped (${why})`],
   };
 }
 
@@ -321,6 +349,7 @@ export function outputs(p: Plan): Record<string, string> {
     motion_surfaces: p.motion.surfaces,
     motion_specs: p.motion.specs,
     android: String(p.android),
+    native: String(p.native),
     shim: String(p.shim),
     rust_e2e: String(p.rustE2e),
     full_rust_e2e: String(p.fullRustE2e),

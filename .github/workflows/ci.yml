@@ -12,7 +12,8 @@
 # - The screenshots (every main screen, clippedEdges, axe-core) when something they see changed;
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed;
-#   the core's tests on the Rust kernel (`shim`) when the core or the crates it builds changed.
+#   the core's tests on the Rust kernel (`shim`) when the core or the crates it builds changed;
+#   the native Android app's emulator smoke (`native`, native-app.yml) when what it sees changed.
 # - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
 #   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
 #   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
@@ -342,6 +343,7 @@ jobs:
       motion_surfaces: ${{ steps.p.outputs.motion_surfaces }}
       motion_specs: ${{ steps.p.outputs.motion_specs }}
       android: ${{ steps.p.outputs.android }}
+      native: ${{ steps.p.outputs.native }}
       shim: ${{ steps.p.outputs.shim }}
       rust_e2e: ${{ steps.p.outputs.rust_e2e }}
       full_rust_e2e: ${{ steps.p.outputs.full_rust_e2e }}
@@ -1733,6 +1735,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The native Android app (YAFjltcK): its unit tests, the APK and the emulator's smoke run against
+  # the Rust server (native-app.yml, whose jobs carry their own timeouts), when the plan finds a
+  # change it sees.
+  native:
+    needs: plan
+    if: needs.plan.outputs.native == 'true' && inputs.only != 'android'
+    uses: ./.github/workflows/native-app.yml
+
   # packages/core's tests on the Rust kernel through the WASM shim (crates/AGENTS.md, "The WASM
   # shim"): every test the core passes as TS must pass on Rust too, unless its file is in
   # not-kernel/, so the kernel can't fall behind the core before the switch. The pass share goes
@@ -1900,6 +1910,7 @@ jobs:
       - screenshots
       - motion
       - android
+      - native
       - shim
       - rust-web
       - e2e-rust
