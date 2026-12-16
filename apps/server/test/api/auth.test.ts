@@ -23,7 +23,14 @@ describe('the server', () => {
   it('answers its health check', async () => {
     const res = await new Client().request('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, db: true });
+    // Public and on any host: nothing about the running code (that's /api/version).
+    expect(await res.json()).toEqual({ ok: true, db: true });
+  });
+
+  it('names its version to signed-in callers only', async () => {
+    expect((await new Client().request('/api/version')).status).toBe(401);
+    const version = await (await loggedIn('version')).get('/api/version');
+    expect(version).toMatchObject({ version: expect.any(String), build: expect.any(Number) });
   });
 
   it('describes itself to the apps', async () => {

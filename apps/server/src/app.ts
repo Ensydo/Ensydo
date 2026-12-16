@@ -115,7 +115,7 @@ export function createApp({
     providers,
   });
 
-  /** The web app build the server serves, for /api/health */
+  /** The web app build the server serves, for /api/version */
   const web = webBuild(config.staticDir);
   /** The API's routes, for the body limit (it reads them at the first request) */
   let routes: readonly RouterRoute[] = [];
@@ -152,9 +152,8 @@ export function createApp({
     .use(defaultBodyLimit(() => routes))
     // Cookie-authenticated writes only from the app's own pages (origin.ts).
     .use(sameOriginWrites([config.appUrl.origin, APP_ORIGIN, ...extraOrigins]))
-    // `build`: the commit count on main of the running code (0: unknown, e.g. in development).
-    // `web`: the web app build it serves (static.ts webBuild), for the release a page reports.
-    // 503 when the database doesn't answer (Docker's health check).
+    // 503 when the database doesn't answer (Docker's health check). Public and on any host, so
+    // it says nothing about the running code: that's /api/version, for signed-in callers.
     .get('/health', async (c) => {
       const db = await Promise.race([
         sql`select 1`.then(
@@ -163,17 +162,18 @@ export function createApp({
         ),
         sleep(healthDbTimeoutMs, undefined, { ref: false }).then(() => false),
       ]);
-      return c.json(
-        {
-          ok: db,
-          version: appSetting('VERSION') ?? 'dev',
-          build: Number(appSetting('BUILD')) || 0,
-          web,
-          db,
-        },
-        db ? 200 : 503,
-      );
+      return c.json({ ok: db, db }, db ? 200 : 503);
     })
+    // The running code, for Settings and the release a page reports. `build`: the commit count
+    // on main (0: unknown, e.g. in development). `web`: the web app build it serves (static.ts
+    // webBuild).
+    .get('/version', ctx.requireUser, (c) =>
+      c.json({
+        version: appSetting('VERSION') ?? 'dev',
+        build: Number(appSetting('BUILD')) || 0,
+        web,
+      }),
+    )
     .route('/', clientRoutes(ctx))
     .route('/', usageRoutes(ctx))
     .route('/', authRoutes(ctx))

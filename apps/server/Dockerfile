@@ -65,9 +65,9 @@ COPY --from=runtime /rootfs /
 COPY --from=runtime --chown=65532:65532 /owned /
 WORKDIR /app
 ARG VERSION=dev
-# The image's commit, shown by /api/health (CI's; VERSION when not given).
+# The image's commit, shown by /api/version (CI's; VERSION when not given).
 ARG COMMIT=
-# The commit count on main (/api/health; /api/app/latest offers no APK newer than this).
+# The commit count on main (/api/version; /api/app/latest offers no APK newer than this).
 ARG BUILD=0
 # LIBC: argon2's loader (node-gyp-build) takes a system without /etc/alpine-release for glibc and
 # would load a glibc build into our musl Node (a segfault; only musl builds are left anyway).

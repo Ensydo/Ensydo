@@ -51,7 +51,7 @@ a service, you have to offer its users the source of your version.
 
    ```sh
    docker compose -f compose.example.yaml up -d --build
-   curl http://localhost:8080/api/health   # {"ok":true,…,"db":true}
+   curl http://localhost:8080/api/health   # {"ok":true,"db":true}
    ```
 
 4. **Point your reverse proxy at port 8080.** See [Reverse proxy](/docs/self-hosting/reverse-proxy/).

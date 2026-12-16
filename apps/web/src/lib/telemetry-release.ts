@@ -1,5 +1,5 @@
-/** How long a page waits for /api/health before it sends its spans without a release */
-const HEALTH_WAIT_MS = 10_000;
+/** How long a page waits for /api/version before it sends its spans without a release */
+const VERSION_WAIT_MS = 10_000;
 
 /** Calls `then` once the page is hidden or going away (its spans go out then, with keepalive) */
 function whenHidden(then: () => void): () => void {
@@ -21,8 +21,9 @@ function whenHidden(then: () => void): () => void {
  * updates, the desktop apps) don't ask.
  *
  * An image is built once per commit and released by re-tagging it, so the release comes from the
- * server (/api/health), but only when the server's web build (`web`) is this page's `build`: the
- * service worker may still run an older one after a deploy.
+ * server (/api/version, signed in only: a signed-out page has none), but only when the server's
+ * web build (`web`) is this page's `build`: the service worker may still run an older one after a
+ * deploy.
  *
  * Telemetry waits for this before its first export (an async resource attribute): never longer
  * than `waitMs`, and not once the page is hidden or closing (the export on hiding must go out in
@@ -30,8 +31,8 @@ function whenHidden(then: () => void): () => void {
  */
 export async function buildRelease(
   build: string,
-  health: () => Promise<Response> = () => fetch('/api/health', { cache: 'no-store' }),
-  waitMs = HEALTH_WAIT_MS,
+  served: () => Promise<Response> = () => fetch('/api/version', { cache: 'no-store' }),
+  waitMs = VERSION_WAIT_MS,
   hidden: (then: () => void) => () => void = whenHidden,
 ): Promise<string | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,7 +41,7 @@ export async function buildRelease(
     timer = setTimeout(() => resolve(undefined), waitMs);
     stop = hidden(() => resolve(undefined));
   });
-  const asked = health()
+  const asked = served()
     .then((r) => r.json() as Promise<{ version?: unknown; web?: unknown }>)
     .then((h) =>
       h.web === build && typeof h.version === 'string' && /^\d+\.\d+\.\d+$/.test(h.version)

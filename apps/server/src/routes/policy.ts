@@ -43,7 +43,8 @@ const RELEASES = 'the app downloads: public files';
 
 /** Keyed `METHOD path` as Hono registers them (with the /api base path). */
 export const ROUTE_POLICIES: Record<string, RoutePolicy> = {
-  'GET /api/health': pub('the platform health check; says nothing per person'),
+  'GET /api/health': pub('the platform health check; says nothing per person or about the code'),
+  'GET /api/version': signedIn(),
   'POST /api/client-errors': pub(
     'error reports from pages that may not be signed in; rate-limited',
   ),
