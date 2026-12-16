@@ -1,0 +1,1127 @@
+//! The routine editor (`apps/web` `HabitEditor.svelte` with its `RoutineOftenPanel`,
+//! `RoutineAmountPanel` and `RoutineKindSwitch`, over `routine-editor.ts`): a draft and what its
+//! rows and panels show. The shell keeps the draft while the editor is open and sends it back with
+//! each change ([`EditorInput::Change`]); the core applies the change by the web's rules (a switch of
+//! kind keeps how often where it can, how much stays within what a check-in holds) and words every
+//! row. [`crate::features::routine::Event::Save`] writes it.
+
+use ensydo_kernel::js::truthy;
+use ensydo_kernel::routines::{Kind as KernelKind, Often, Period, default_step, routine_of};
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use super::Cx;
+use super::routine_taps::MAX_DAY_AMOUNT;
+use super::routines_page::OftenSays;
+
+type Obj = Map<String, Value>;
+
+/// The longest description the editor takes (`routine-description.ts` `DESCRIPTION_MAX`).
+pub const DESCRIPTION_MAX: usize = 500;
+
+/// The units How much offers (`routines.ts` `AMOUNT_UNITS`), in the panel's order.
+pub const AMOUNT_UNITS: [&str; 6] = ["times", "pages", "min", "km", "glasses", "ml"];
+
+/// The longest own word for a unit (the field's `maxlength`).
+pub const OWN_UNIT_MAX: usize = 20;
+
+/// Every's most (`RoutineOftenPanel.svelte`'s field).
+pub const MAX_EVERY: i64 = 999;
+
+/// Do, Avoid or Chore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    /// Do.
+    Build,
+    /// Avoid.
+    Avoid,
+    /// Chore.
+    Chore,
+}
+
+impl Kind {
+    fn kernel(self) -> KernelKind {
+        match self {
+            Self::Build => KernelKind::Build,
+            Self::Avoid => KernelKind::Avoid,
+            Self::Chore => KernelKind::Chore,
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Avoid => "avoid",
+            Self::Chore => "chore",
+        }
+    }
+
+    fn of(name: Option<&str>) -> Self {
+        match name {
+            Some("avoid") => Self::Avoid,
+            Some("chore") => Self::Chore,
+            _ => Self::Build,
+        }
+    }
+}
+
+/// A day, week or month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Per {
+    /// A day.
+    Day,
+    /// A week.
+    Week,
+    /// A month.
+    Month,
+}
+
+impl Per {
+    const fn of(p: Period) -> Self {
+        match p {
+            Period::Day => Self::Day,
+            Period::Week => Self::Week,
+            Period::Month => Self::Month,
+        }
+    }
+}
+
+/// Counted from: on schedule, or from when it was last done (`from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Anchor {
+    /// On schedule.
+    Schedule,
+    /// After it's done.
+    Done,
+}
+
+/// How often, as stored (`routines.ts` `HabitOften`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum DraftOften {
+    /// `count` times a `per` (on `days` only, 0 = Sunday); Avoid: at most.
+    Times {
+        /// A day, week or month.
+        per: Per,
+        /// How many.
+        count: i64,
+        /// The weekdays, when only some.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        days: Option<Vec<i64>>,
+    },
+    /// Every `n` `unit`s.
+    Every {
+        /// How many units.
+        n: i64,
+        /// Days, weeks or months.
+        unit: Per,
+        /// On schedule or after it's done.
+        from: Anchor,
+    },
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "counts and weekdays are small whole numbers"
+)]
+fn whole(n: f64) -> i64 {
+    if n.is_finite() { n.round() as i64 } else { 0 }
+}
+
+impl DraftOften {
+    const fn times(per: Per, count: i64) -> Self {
+        Self::Times {
+            per,
+            count,
+            days: None,
+        }
+    }
+
+    const fn every(n: i64, unit: Per) -> Self {
+        Self::Every {
+            n,
+            unit,
+            from: Anchor::Done,
+        }
+    }
+
+    /// As the routine functions read it.
+    fn of_json(v: Option<&Value>) -> Self {
+        match Often::from_json(v) {
+            Often::Times { per, count, days } => Self::Times {
+                per: Per::of(per),
+                count: whole(count),
+                days: days.map(|d| d.into_iter().map(whole).collect()),
+            },
+            Often::Every { n, unit, from_done } => Self::Every {
+                n: whole(n),
+                unit: Per::of(unit),
+                from: if from_done {
+                    Anchor::Done
+                } else {
+                    Anchor::Schedule
+                },
+            },
+        }
+    }
+
+    fn json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+
+    /// `sameOften`: weekdays in any order; all seven are every day.
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Every { .. }, Self::Every { .. }) => self == other,
+            (
+                Self::Times {
+                    per: a_per,
+                    count: a_count,
+                    ..
+                },
+                Self::Times {
+                    per: b_per,
+                    count: b_count,
+                    ..
+                },
+            ) => a_per == b_per && a_count == b_count && self.some_days() == other.some_days(),
+            _ => false,
+        }
+    }
+
+    /// A day's weekdays when only some, sorted (none listed is every day, as `sameOften` reads it).
+    fn some_days(&self) -> Option<Vec<i64>> {
+        match self {
+            Self::Times {
+                per: Per::Day,
+                days: Some(d),
+                ..
+            } if !d.is_empty() && d.len() < 7 => {
+                let mut d = d.clone();
+                d.sort_unstable();
+                Some(d)
+            }
+            _ => None,
+        }
+    }
+
+    /// How often as `kind` can have it (Avoid counts times): `routineOf`'s rules.
+    fn for_kind(&self, kind: Kind) -> Self {
+        let mut f = Obj::new();
+        f.insert("goal".into(), json!({ "per": "day", "count": 1 }));
+        f.insert("kind".into(), kind.name().into());
+        f.insert("often".into(), self.json());
+        Self::of_json(routine_of(&f, None).get("often"))
+    }
+
+    fn says(&self, kind: Kind, ws: i64) -> OftenSays {
+        let often = Often::from_json(Some(&self.json()));
+        // The editor words a limit in times, whatever the unit (`routine-editor.ts` `oftenLabel`).
+        OftenSays::of(kind.kernel(), &often, "times", 1.0, ws)
+    }
+}
+
+/// One of How often's presets (`OFTEN_PRESETS`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OftenPreset {
+    id: &'static str,
+    often: DraftOften,
+}
+
+/// A kind's presets, as the task Repeat menu's (then Custom…).
+fn presets(kind: Kind) -> Vec<OftenPreset> {
+    let p = |id, often| OftenPreset { id, often };
+    match kind {
+        Kind::Build => vec![
+            p("daily", DraftOften::times(Per::Day, 1)),
+            p(
+                "weekdays",
+                DraftOften::Times {
+                    per: Per::Day,
+                    count: 1,
+                    days: Some(vec![1, 2, 3, 4, 5]),
+                },
+            ),
+            p("week-3", DraftOften::times(Per::Week, 3)),
+            p("twice", DraftOften::times(Per::Day, 2)),
+            p("few-days", DraftOften::every(3, Per::Day)),
+        ],
+        Kind::Avoid => vec![
+            p("never", DraftOften::times(Per::Day, 0)),
+            p("day-1", DraftOften::times(Per::Day, 1)),
+            p("week-3", DraftOften::times(Per::Week, 3)),
+        ],
+        Kind::Chore => vec![
+            p("week", DraftOften::every(1, Per::Week)),
+            p("weeks-2", DraftOften::every(2, Per::Week)),
+            p("month", DraftOften::every(1, Per::Month)),
+        ],
+    }
+}
+
+/// `presetOf`: the preset a how often is, if any.
+fn preset_of(kind: Kind, often: &DraftOften) -> Option<&'static str> {
+    presets(kind)
+        .into_iter()
+        .find(|p| p.often.same(often))
+        .map(|p| p.id)
+}
+
+fn first_preset(kind: Kind) -> DraftOften {
+    presets(kind)
+        .into_iter()
+        .next()
+        .map_or_else(|| DraftOften::times(Per::Day, 1), |p| p.often)
+}
+
+/// `switchedOften`: how often after a switch of kind: kept where the new kind can have it as it
+/// is, else (and from the old kind's default) the new kind's first preset.
+fn switched_often(from: Kind, to: Kind, often: &DraftOften) -> DraftOften {
+    let first = first_preset(to);
+    if often.same(&first_preset(from)) {
+        return first;
+    }
+    if often.for_kind(to).same(often) {
+        often.clone()
+    } else {
+        first
+    }
+}
+
+/// How much, as stored (`HabitAmount`): a target in a unit, and how much a tap adds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftAmount {
+    /// A day's target.
+    pub target: i64,
+    /// One of [`AMOUNT_UNITS`] or the user's own word.
+    pub unit: String,
+    /// How much a tap adds.
+    pub step: i64,
+}
+
+impl DraftAmount {
+    /// `ONCE`: a plain routine's.
+    fn once() -> Self {
+        Self {
+            target: 1,
+            unit: "times".into(),
+            step: 1,
+        }
+    }
+
+    /// `isOnce`.
+    fn is_once(&self) -> bool {
+        *self == Self::once()
+    }
+
+    fn of_json(v: Option<&Value>) -> Self {
+        let num = |k: &str, or: i64| {
+            v.and_then(|a| a.get(k))
+                .and_then(Value::as_f64)
+                .map_or(or, whole)
+        };
+        match v {
+            Some(Value::Object(_)) => Self {
+                target: num("target", 1),
+                unit: v
+                    .and_then(|a| a.get("unit"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("times")
+                    .to_owned(),
+                step: num("step", 1),
+            },
+            _ => Self::once(),
+        }
+    }
+
+    /// `fitAmount`: the target and step kept within what `often` allows.
+    fn fit(&self, often: &DraftOften) -> Self {
+        let unit = self.unit.trim();
+        Self {
+            target: self.target.max(1).min(max_target(often)),
+            unit: if unit.is_empty() { "times" } else { unit }.to_owned(),
+            step: self.step.clamp(1, MAX_DAY),
+        }
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "99 999")]
+const MAX_DAY: i64 = MAX_DAY_AMOUNT as i64;
+
+/// `targetsADay`: "Twice a day" two; any longer period one.
+fn targets_a_day(often: &DraftOften) -> i64 {
+    match often {
+        DraftOften::Times {
+            per: Per::Day,
+            count,
+            ..
+        } => (*count).max(1),
+        _ => 1,
+    }
+}
+
+/// `maxTarget`: a day's target × its count stays within a check-in.
+fn max_target(often: &DraftOften) -> i64 {
+    MAX_DAY / targets_a_day(often)
+}
+
+/// `maxDayCount`: the most a day can count with this target.
+fn max_day_count(amount: &DraftAmount) -> i64 {
+    (MAX_DAY / amount.target.max(1)).max(1)
+}
+
+/// Custom…'s shapes: N times a period, every N, or on some weekdays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Shape {
+    /// N times a day, week or month.
+    Times,
+    /// Every N days, weeks or months.
+    Every,
+    /// On some weekdays.
+    Days,
+}
+
+/// The routine being made or edited, as the shell keeps it while the editor is open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    /// The routine's id; none for a new one.
+    pub id: Option<String>,
+    /// Its name, as typed.
+    pub name: String,
+    /// One line of Markdown, as typed.
+    pub description: String,
+    /// Its icon.
+    pub icon: Option<String>,
+    /// Its colour.
+    pub color: Option<String>,
+    /// Do, Avoid or Chore.
+    pub kind: Kind,
+    /// How often (a limit for Avoid).
+    pub often: DraftOften,
+    /// How much.
+    pub amount: DraftAmount,
+    /// Who does a chore, as stored (kept as it is).
+    pub who: Value,
+    /// Reminder times ("08:00").
+    pub reminders: Vec<String>,
+    /// Its category.
+    pub category: Option<String>,
+    /// How often's Custom… is open.
+    pub custom: bool,
+    /// The shape picked in Custom… (else the value's).
+    pub shape: Option<Shape>,
+}
+
+/// What the shell asks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum EditorInput {
+    /// Opens the editor on routine `id`, or on a new one.
+    Start {
+        /// The routine; none for a new one.
+        id: Option<String>,
+        /// The time (ms): picks a new routine's colour among the fewest used.
+        now: i64,
+    },
+    /// Applies `change` to `draft`.
+    Change {
+        /// The draft as it is.
+        draft: Box<Draft>,
+        /// What the user did.
+        change: Change,
+    },
+}
+
+/// What the user did in the editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "change",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Change {
+    /// Do · Avoid · Chore.
+    Kind {
+        /// The kind.
+        kind: Kind,
+    },
+    /// A preset of How often, or `custom` for Custom….
+    Preset {
+        /// Its id.
+        id: String,
+    },
+    /// A shape of Custom….
+    Shape {
+        /// The shape.
+        shape: Shape,
+    },
+    /// How many times (a number typed).
+    Count {
+        /// As typed.
+        count: i64,
+    },
+    /// A day, week or month for the times.
+    Per {
+        /// The period.
+        per: Per,
+    },
+    /// Every how many (a number typed).
+    Every {
+        /// As typed.
+        n: i64,
+    },
+    /// Every N days, weeks or months.
+    Unit {
+        /// The unit.
+        unit: Per,
+    },
+    /// On schedule or after it's done.
+    From {
+        /// Which.
+        from: Anchor,
+    },
+    /// A weekday on or off.
+    Day {
+        /// 0 = Sunday.
+        day: i64,
+    },
+    /// How much's target (a number typed).
+    Target {
+        /// As typed.
+        target: i64,
+    },
+    /// How much's unit: one of [`AMOUNT_UNITS`] or the user's own word, as typed.
+    AmountUnit {
+        /// The unit.
+        unit: String,
+    },
+    /// How much a tap adds (a number typed).
+    Step {
+        /// As typed.
+        step: i64,
+    },
+}
+
+/// A preset as the menu shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetRow {
+    /// Its id (`custom` for Custom…, which has no words here).
+    pub id: String,
+    /// Its words; none for Custom….
+    pub says: Option<OftenSays>,
+    /// Picked.
+    pub on: bool,
+}
+
+/// A weekday's button in On days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayPick {
+    /// 0 = Sunday.
+    pub day: i64,
+    /// Picked.
+    pub on: bool,
+}
+
+/// How much's panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AmountPanel {
+    /// The highest target.
+    pub max: i64,
+    /// The units to pick, in order.
+    pub units: Vec<String>,
+    /// The unit is the user's own word.
+    pub own: bool,
+    /// The longest own word.
+    pub own_max: usize,
+    /// The most a tap adds.
+    pub max_step: i64,
+}
+
+/// Custom…'s panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomPanel {
+    /// The shapes offered (none for Avoid).
+    pub shapes: Vec<Shape>,
+    /// The shape shown.
+    pub shape: Shape,
+    /// "At most" before the count (Avoid).
+    pub at_most: bool,
+    /// The count's least.
+    pub min_count: i64,
+    /// The count's most.
+    pub max_count: i64,
+    /// Every's least.
+    pub min_every: i64,
+    /// Every's most.
+    pub max_every: i64,
+    /// On schedule · After it's done offered.
+    pub from: bool,
+    /// The week's days, in the week's order (On days).
+    pub days: Vec<DayPick>,
+}
+
+/// The editor: the draft and what each row and panel shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Editor {
+    /// The draft, changed.
+    pub draft: Draft,
+    /// A new routine (New routine, Create) or an edit (Edit routine, Save).
+    pub creating: bool,
+    /// How often's row is Limit (Avoid).
+    pub limit: bool,
+    /// How often in words, for its row.
+    pub often: OftenSays,
+    /// How often's presets, then Custom….
+    pub presets: Vec<PresetRow>,
+    /// Custom… is shown.
+    pub custom: bool,
+    /// Custom…'s panel.
+    pub panel: CustomPanel,
+    /// How much's row shows (a chore's only once Custom… is open, or it has one).
+    pub show_amount: bool,
+    /// How much is once ("Once"), else its target in its unit.
+    pub once: bool,
+    /// How much's panel.
+    pub amount: AmountPanel,
+    /// The longest description.
+    pub description_max: usize,
+}
+
+/// The editor for `input` in `cx`, over `view`; none for a routine that isn't there, or one the
+/// user only watches.
+#[must_use]
+pub fn editor(view: &ViewData, cx: &Cx, input: EditorInput) -> Option<Editor> {
+    let draft = match input {
+        EditorInput::Start { id: Some(id), .. } => start(view, &id)?,
+        EditorInput::Start { id: None, now } => new_draft(view, now),
+        EditorInput::Change { draft, change } => changed(*draft, change),
+    };
+    Some(shown(draft, cx.week_start))
+}
+
+/// A routine's draft as it is.
+fn start(view: &ViewData, id: &str) -> Option<Draft> {
+    let h = view
+        .habits
+        .iter()
+        .chain(&view.archived_habits)
+        .find(|h| h.get("id").and_then(Value::as_str) == Some(id))?;
+    if truthy(h.get("watching")) {
+        return None;
+    }
+    let text = |k: &str| h.get(k).and_then(Value::as_str).map(str::to_owned);
+    let r = h.get("routine");
+    let kind = Kind::of(r.and_then(|r| r.get("kind")).and_then(Value::as_str));
+    Some(Draft {
+        id: Some(id.to_owned()),
+        name: text("name").unwrap_or_default(),
+        description: text("description").unwrap_or_default(),
+        icon: text("icon"),
+        color: text("color"),
+        kind,
+        often: DraftOften::of_json(r.and_then(|r| r.get("often"))),
+        amount: DraftAmount::of_json(r.and_then(|r| r.get("amount"))),
+        who: r.and_then(|r| r.get("who")).cloned().unwrap_or(Value::Null),
+        reminders: h
+            .get("reminders")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        category: text("category"),
+        custom: false,
+        shape: None,
+    })
+}
+
+/// A new routine's draft: every day, once, in a colour the fewest lists and routines have.
+fn new_draft(view: &ViewData, now: i64) -> Draft {
+    // `usedColors`: the open lists' and the routines'.
+    let lists = view
+        .lists
+        .iter()
+        .filter_map(|id| view.all_lists.get(id))
+        .map(|l| &l.fields);
+    let used = lists
+        .chain(&view.habits)
+        .filter_map(|x| x.get("color").and_then(Value::as_str));
+    Draft {
+        id: None,
+        name: String::new(),
+        description: String::new(),
+        icon: None,
+        color: Some(fresh_color(used, now).to_owned()),
+        kind: Kind::Build,
+        often: DraftOften::times(Per::Day, 1),
+        amount: DraftAmount::once(),
+        who: Value::Null,
+        reminders: Vec::new(),
+        category: None,
+        custom: false,
+        shape: None,
+    }
+}
+
+/// `colors.ts` `PALETTE`: name, hue, soft (gray left out: it reads as no colour).
+const PALETTE: [(&str, i64, bool); 21] = [
+    ("red", 25, false),
+    ("orange", 50, false),
+    ("amber", 75, false),
+    ("yellow", 100, false),
+    ("lime", 125, false),
+    ("green", 145, false),
+    ("emerald", 165, false),
+    ("teal", 185, false),
+    ("cyan", 210, false),
+    ("sky", 235, false),
+    ("blue", 255, false),
+    ("indigo", 275, false),
+    ("violet", 290, false),
+    ("purple", 305, false),
+    ("magenta", 330, false),
+    ("pink", 350, false),
+    ("rose", 5, false),
+    ("sand", 75, true),
+    ("sage", 145, true),
+    ("slate", 235, true),
+    ("mauve", 320, true),
+];
+
+/// `parseColor`'s hue of a stored colour (none for gray, none or one this version doesn't know).
+fn hue_of(color: &str) -> Option<i64> {
+    if let Some(&(_, hue, _)) = PALETTE.iter().find(|c| c.0 == color) {
+        return Some(hue);
+    }
+    let rest = color.strip_prefix("hue:")?;
+    let digits = rest.strip_suffix(":soft").unwrap_or(rest);
+    if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let h: i64 = digits.parse().ok()?;
+    // `snap`: steps of 5, within a turn.
+    Some((((h + 2) / 5) * 5).rem_euclid(360))
+}
+
+/// `freshColor`: one of the palette's, preferring a hue none of `used` has, else one used the
+/// fewest times; `now` picks among those (the web's `Math.random`).
+fn fresh_color<'a>(used: impl Iterator<Item = &'a str>, now: i64) -> &'static str {
+    let mut by_hue = std::collections::BTreeMap::<i64, usize>::new();
+    for c in used {
+        if let Some(h) = hue_of(c) {
+            *by_hue.entry(h).or_default() += 1;
+        }
+    }
+    let uses = |hue: i64| by_hue.get(&hue).copied().unwrap_or(0);
+    let fewest = PALETTE.iter().map(|c| uses(c.1)).min().unwrap_or(0);
+    let pick: Vec<&str> = PALETTE
+        .iter()
+        .filter(|c| uses(c.1) == fewest)
+        .map(|c| c.0)
+        .collect();
+    let n = u64::try_from(pick.len().max(1)).unwrap_or(1);
+    let i = usize::try_from(now.unsigned_abs() % n).unwrap_or(0);
+    pick.get(i).copied().unwrap_or("blue")
+}
+
+/// The shape Custom… shows: the one picked, else the value's.
+fn shape_of(d: &Draft) -> Shape {
+    d.shape.unwrap_or(match &d.often {
+        DraftOften::Every { .. } => Shape::Every,
+        DraftOften::Times { .. } if d.often.some_days().is_some() => Shape::Days,
+        DraftOften::Times { .. } => Shape::Times,
+    })
+}
+
+/// `setOften`: how often, and how much fitted to it.
+fn set_often(d: &mut Draft, often: DraftOften) {
+    d.amount = d.amount.fit(&often);
+    d.often = often;
+}
+
+/// The count's least and most: Avoid from 0 (never); a day's count × target within a check-in.
+fn count_range(d: &Draft) -> (i64, i64) {
+    let min = i64::from(d.kind != Kind::Avoid);
+    let max = match d.often {
+        DraftOften::Times { per: Per::Day, .. } => max_day_count(&d.amount).min(99),
+        _ => 99,
+    };
+    (min, max)
+}
+
+/// `draft` with `change` applied, as the editor's panels apply it.
+fn changed(mut d: Draft, change: Change) -> Draft {
+    match change {
+        Change::Kind { kind } if kind != d.kind => {
+            let often = switched_often(d.kind, kind, &d.often);
+            set_often(&mut d, often);
+            d.kind = kind;
+            d.custom = false;
+            d.shape = None;
+        }
+        Change::Kind { .. } => {}
+        Change::Preset { id } => {
+            d.custom = id == "custom";
+            d.shape = None;
+            if let Some(p) = presets(d.kind).into_iter().find(|p| p.id == id) {
+                set_often(&mut d, p.often);
+            }
+        }
+        Change::Shape { shape } if shape != shape_of(&d) && d.kind != Kind::Avoid => {
+            d.shape = Some(shape);
+            let often = match shape {
+                Shape::Every => DraftOften::Every {
+                    n: 2,
+                    unit: Per::Day,
+                    from: if d.kind == Kind::Chore {
+                        Anchor::Done
+                    } else {
+                        Anchor::Schedule
+                    },
+                },
+                Shape::Days => DraftOften::Times {
+                    per: Per::Day,
+                    count: 1,
+                    days: Some(vec![1, 3, 5]),
+                },
+                Shape::Times => DraftOften::times(Per::Week, 3),
+            };
+            set_often(&mut d, often);
+        }
+        Change::Shape { .. } => {}
+        Change::Count { count } => {
+            let (min, max) = count_range(&d);
+            if let DraftOften::Times { per, days, .. } = &d.often {
+                let often = DraftOften::Times {
+                    per: *per,
+                    count: count.clamp(min, max),
+                    days: days.clone(),
+                };
+                set_often(&mut d, often);
+            }
+        }
+        Change::Per { per } => {
+            if let DraftOften::Times { count, .. } = d.often {
+                let count = if per == Per::Day {
+                    count.min(max_day_count(&d.amount))
+                } else {
+                    count
+                };
+                set_often(&mut d, DraftOften::times(per, count));
+            }
+        }
+        Change::Every { n } => {
+            if let DraftOften::Every { unit, from, .. } = d.often {
+                let often = DraftOften::Every {
+                    n: n.clamp(1, MAX_EVERY),
+                    unit,
+                    from,
+                };
+                set_often(&mut d, often);
+            }
+        }
+        Change::Unit { unit } => {
+            if let DraftOften::Every { n, from, .. } = d.often {
+                set_often(&mut d, DraftOften::Every { n, unit, from });
+            }
+        }
+        Change::From { from } => {
+            if let DraftOften::Every { n, unit, .. } = d.often
+                && d.kind != Kind::Avoid
+            {
+                set_often(&mut d, DraftOften::Every { n, unit, from });
+            }
+        }
+        Change::Day { day } => {
+            if let DraftOften::Times { days, .. } = &d.often
+                && (0..7).contains(&day)
+            {
+                let mut next = days.clone().unwrap_or_default();
+                if let Some(i) = next.iter().position(|&x| x == day) {
+                    next.remove(i);
+                } else {
+                    next.push(day);
+                    next.sort_unstable();
+                }
+                // At least one day; all seven are every day.
+                if !next.is_empty() {
+                    let often = DraftOften::Times {
+                        per: Per::Day,
+                        count: 1,
+                        days: Some(next),
+                    };
+                    set_often(&mut d, often);
+                }
+            }
+        }
+        Change::Target { target } => {
+            d.amount = DraftAmount {
+                target,
+                ..d.amount.clone()
+            }
+            .fit(&d.often);
+        }
+        Change::AmountUnit { unit } => {
+            let unit: String = unit.trim().chars().take(OWN_UNIT_MAX).collect();
+            let unit = if unit.is_empty() {
+                "times".to_owned()
+            } else {
+                unit
+            };
+            if unit != d.amount.unit {
+                // A sensible step for a unit picked (5 pages, 250 ml); an own word keeps its step.
+                let step = if AMOUNT_UNITS.contains(&unit.as_str()) {
+                    i64::from(default_step(&unit))
+                } else {
+                    d.amount.step
+                };
+                d.amount = DraftAmount {
+                    target: d.amount.target,
+                    unit,
+                    step,
+                }
+                .fit(&d.often);
+            }
+        }
+        Change::Step { step } => {
+            d.amount = DraftAmount {
+                step,
+                ..d.amount.clone()
+            }
+            .fit(&d.often);
+        }
+    }
+    d
+}
+
+/// What the editor shows for `d`.
+fn shown(d: Draft, ws: i64) -> Editor {
+    let preset = preset_of(d.kind, &d.often);
+    let custom = d.custom || preset.is_none();
+    let presets = presets(d.kind)
+        .into_iter()
+        .map(|p| PresetRow {
+            id: p.id.to_owned(),
+            says: Some(p.often.says(d.kind, ws)),
+            on: !custom && preset == Some(p.id),
+        })
+        .chain(std::iter::once(PresetRow {
+            id: "custom".into(),
+            says: None,
+            on: custom,
+        }))
+        .collect();
+    let (min_count, max_count) = count_range(&d);
+    let picked = match &d.often {
+        DraftOften::Times {
+            days: Some(days), ..
+        } => days.clone(),
+        _ => Vec::new(),
+    };
+    let panel = CustomPanel {
+        shapes: if d.kind == Kind::Avoid {
+            Vec::new()
+        } else {
+            vec![Shape::Times, Shape::Every, Shape::Days]
+        },
+        shape: shape_of(&d),
+        at_most: d.kind == Kind::Avoid,
+        min_count,
+        max_count,
+        min_every: 1,
+        max_every: MAX_EVERY,
+        from: d.kind != Kind::Avoid,
+        days: (0..7)
+            .map(|i| {
+                let day = (ws + i).rem_euclid(7);
+                DayPick {
+                    day,
+                    on: picked.contains(&day),
+                }
+            })
+            .collect(),
+    };
+    let once = d.amount.is_once();
+    Editor {
+        creating: d.id.is_none(),
+        limit: d.kind == Kind::Avoid,
+        often: d.often.says(d.kind, ws),
+        presets,
+        custom,
+        panel,
+        show_amount: d.kind != Kind::Chore || custom || !once,
+        once,
+        amount: AmountPanel {
+            max: max_target(&d.often),
+            units: AMOUNT_UNITS.iter().map(|&u| u.to_owned()).collect(),
+            own: !AMOUNT_UNITS.contains(&d.amount.unit.as_str()),
+            own_max: OWN_UNIT_MAX,
+            max_step: MAX_DAY,
+        },
+        description_max: DESCRIPTION_MAX,
+        draft: d,
+    }
+}
+
+/// `oneLine`: line breaks and tabs become spaces, other control characters go; trimmed.
+fn one_line(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' || c == '\n' {
+            // `\s*[\r\n]+\s*` → one space.
+            while out.ends_with(char::is_whitespace) {
+                out.pop();
+            }
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+            out.push(' ');
+        } else if c == '\t' {
+            out.push(' ');
+        } else if !c.is_control() || u32::from(c) > 0x7f {
+            out.push(c);
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// What saving `d` writes (`HabitEditor.svelte` `save`): the record's changes; none without a
+/// name. `categories`: the user's categories' ids.
+#[must_use]
+pub fn changes(d: &Draft, categories: &[&str]) -> Option<Obj> {
+    let name = d.name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let mut reminders = d.reminders.clone();
+    reminders.sort();
+    reminders.dedup();
+    let amount = d.amount.fit(&d.often);
+    let mut c = Obj::new();
+    c.insert("name".into(), name.into());
+    c.insert(
+        "description".into(),
+        one_line(&d.description)
+            .chars()
+            .take(DESCRIPTION_MAX)
+            .collect::<String>()
+            .into(),
+    );
+    c.insert("icon".into(), d.icon.clone().into());
+    c.insert("color".into(), d.color.clone().into());
+    c.insert("kind".into(), d.kind.name().into());
+    c.insert("often".into(), d.often.json());
+    c.insert(
+        "amount".into(),
+        if amount.is_once() {
+            Value::Null
+        } else {
+            serde_json::to_value(&amount).unwrap_or(Value::Null)
+        },
+    );
+    // A routine edited where there's no Who to show keeps its own; a new one, or one that isn't
+    // a chore, has none.
+    if d.id.is_none() || d.kind != Kind::Chore {
+        c.insert("who".into(), Value::Null);
+    }
+    c.insert("reminders".into(), reminders.into());
+    c.insert(
+        "category".into(),
+        d.category
+            .as_deref()
+            .filter(|cat| categories.contains(cat))
+            .map_or(Value::Null, Value::from),
+    );
+    Some(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Anchor, DraftAmount, DraftOften, Kind, Per, fresh_color, hue_of, one_line, switched_often,
+    };
+
+    #[test]
+    fn a_switch_of_kind_keeps_how_often_where_it_can() {
+        let week3 = DraftOften::times(Per::Week, 3);
+        assert_eq!(switched_often(Kind::Build, Kind::Avoid, &week3), week3);
+        // From the old kind's default: the new kind's first preset.
+        let daily = DraftOften::times(Per::Day, 1);
+        assert_eq!(
+            switched_often(Kind::Build, Kind::Avoid, &daily),
+            DraftOften::times(Per::Day, 0)
+        );
+        assert_eq!(
+            switched_often(Kind::Build, Kind::Chore, &daily),
+            DraftOften::every(1, Per::Week)
+        );
+        // Avoid can't have every N days: Never.
+        let every = DraftOften::Every {
+            n: 4,
+            unit: Per::Day,
+            from: Anchor::Schedule,
+        };
+        assert_eq!(
+            switched_often(Kind::Build, Kind::Avoid, &every),
+            DraftOften::times(Per::Day, 0)
+        );
+        assert_eq!(switched_often(Kind::Build, Kind::Chore, &every), every);
+    }
+
+    #[test]
+    fn how_much_stays_within_a_check_in() {
+        let twice = DraftOften::times(Per::Day, 2);
+        let a = DraftAmount {
+            target: 90_000,
+            unit: " pages ".into(),
+            step: 0,
+        };
+        assert_eq!(
+            a.fit(&twice),
+            DraftAmount {
+                target: 49_999,
+                unit: "pages".into(),
+                step: 1
+            }
+        );
+        assert!(DraftAmount::once().is_once());
+    }
+
+    #[test]
+    fn one_line_is_the_webs() {
+        assert_eq!(one_line("  a \r\n\n  b\tc\u{7}d  "), "a b cd");
+        assert_eq!(one_line("x\n"), "x");
+    }
+
+    #[test]
+    fn a_fresh_colour_is_one_no_list_or_routine_has_yet() {
+        let used: Vec<&str> = vec![
+            "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky",
+            "blue", "indigo", "violet", "purple", "hue:330", "pink",
+        ];
+        // Rose (5) and mauve (320) are the hues left; the soft ones share their vivid twins'.
+        assert_eq!(fresh_color(used.iter().copied(), 0), "rose");
+        assert_eq!(fresh_color(used.iter().copied(), 1), "mauve");
+        assert_eq!(hue_of("hue:202:soft"), Some(200));
+        assert_eq!(hue_of("hue:x"), None);
+        assert_eq!(hue_of("gray"), None);
+    }
+}

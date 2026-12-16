@@ -1,0 +1,630 @@
+{
+  "inputs": [
+    {
+      "op": "start",
+      "id": "p",
+      "now": 1793275200000
+    },
+    {
+      "op": "change",
+      "draft": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "change": {
+        "change": "kind",
+        "kind": "chore"
+      }
+    },
+    {
+      "op": "change",
+      "draft": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "change": {
+        "change": "preset",
+        "id": "custom"
+      }
+    }
+  ],
+  "editors": [
+    {
+      "draft": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": false,
+      "limit": false,
+      "often": {
+        "say": "daily"
+      },
+      "presets": [
+        {
+          "id": "daily",
+          "says": {
+            "say": "daily"
+          },
+          "on": true
+        },
+        {
+          "id": "weekdays",
+          "says": {
+            "say": "weekdays"
+          },
+          "on": false
+        },
+        {
+          "id": "week-3",
+          "says": {
+            "say": "timesWeek",
+            "count": 3.0
+          },
+          "on": false
+        },
+        {
+          "id": "twice",
+          "says": {
+            "say": "twiceADay"
+          },
+          "on": false
+        },
+        {
+          "id": "few-days",
+          "says": {
+            "say": "fewDays"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "times",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": false,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "descriptionMax": 500
+    },
+    {
+      "draft": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": false,
+      "limit": false,
+      "often": {
+        "say": "everyWeek"
+      },
+      "presets": [
+        {
+          "id": "week",
+          "says": {
+            "say": "everyWeek"
+          },
+          "on": true
+        },
+        {
+          "id": "weeks-2",
+          "says": {
+            "say": "every",
+            "n": 2.0,
+            "unit": "week",
+            "afterDone": false,
+            "onSchedule": false
+          },
+          "on": false
+        },
+        {
+          "id": "month",
+          "says": {
+            "say": "everyMonth"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "every",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": false,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "descriptionMax": 500
+    },
+    {
+      "draft": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": true,
+        "shape": null
+      },
+      "creating": false,
+      "limit": false,
+      "often": {
+        "say": "everyWeek"
+      },
+      "presets": [
+        {
+          "id": "week",
+          "says": {
+            "say": "everyWeek"
+          },
+          "on": false
+        },
+        {
+          "id": "weeks-2",
+          "says": {
+            "say": "every",
+            "n": 2.0,
+            "unit": "week",
+            "afterDone": false,
+            "onSchedule": false
+          },
+          "on": false
+        },
+        {
+          "id": "month",
+          "says": {
+            "say": "everyMonth"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": true
+        }
+      ],
+      "custom": true,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "every",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": false,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "descriptionMax": 500
+    },
+    {
+      "draft": {
+        "id": null,
+        "name": "",
+        "description": "",
+        "icon": null,
+        "color": "sage",
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null
+      },
+      "creating": true,
+      "limit": false,
+      "often": {
+        "say": "daily"
+      },
+      "presets": [
+        {
+          "id": "daily",
+          "says": {
+            "say": "daily"
+          },
+          "on": true
+        },
+        {
+          "id": "weekdays",
+          "says": {
+            "say": "weekdays"
+          },
+          "on": false
+        },
+        {
+          "id": "week-3",
+          "says": {
+            "say": "timesWeek",
+            "count": 3.0
+          },
+          "on": false
+        },
+        {
+          "id": "twice",
+          "says": {
+            "say": "twiceADay"
+          },
+          "on": false
+        },
+        {
+          "id": "few-days",
+          "says": {
+            "say": "fewDays"
+          },
+          "on": false
+        },
+        {
+          "id": "custom",
+          "says": null,
+          "on": false
+        }
+      ],
+      "custom": false,
+      "panel": {
+        "shapes": [
+          "times",
+          "every",
+          "days"
+        ],
+        "shape": "times",
+        "atMost": false,
+        "minCount": 1,
+        "maxCount": 99,
+        "minEvery": 1,
+        "maxEvery": 999,
+        "from": true,
+        "days": [
+          {
+            "day": 1,
+            "on": false
+          },
+          {
+            "day": 2,
+            "on": false
+          },
+          {
+            "day": 3,
+            "on": false
+          },
+          {
+            "day": 4,
+            "on": false
+          },
+          {
+            "day": 5,
+            "on": false
+          },
+          {
+            "day": 6,
+            "on": false
+          },
+          {
+            "day": 0,
+            "on": false
+          }
+        ]
+      },
+      "showAmount": true,
+      "once": true,
+      "amount": {
+        "max": 99999,
+        "units": [
+          "times",
+          "pages",
+          "min",
+          "km",
+          "glasses",
+          "ml"
+        ],
+        "own": false,
+        "ownMax": 20,
+        "maxStep": 99999
+      },
+      "descriptionMax": 500
+    }
+  ],
+  "save": {
+    "feature": "routine",
+    "event": "save",
+    "draft": {
+      "id": "p",
+      "name": "Pages",
+      "description": "",
+      "icon": null,
+      "color": null,
+      "kind": "chore",
+      "often": {
+        "type": "every",
+        "n": 1,
+        "unit": "week",
+        "from": "done"
+      },
+      "amount": {
+        "target": 20,
+        "unit": "pages",
+        "step": 5
+      },
+      "who": null,
+      "reminders": [],
+      "category": null,
+      "custom": true,
+      "shape": null
+    },
+    "now": 1793275200000
+  },
+  "call": {
+    "call": "routineSaved",
+    "id": "p",
+    "created": false,
+    "written": [
+      "p",
+      "941d98de-376c-84ed-c74b-4daeb5aef9ca"
+    ]
+  }
+}

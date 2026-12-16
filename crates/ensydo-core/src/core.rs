@@ -325,6 +325,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// The routine editor for `input` (`screens::routine_editor`): a routine's draft, or a draft
+    /// changed, and what its rows show.
+    #[must_use]
+    pub fn routine_editor(
+        &self,
+        input: screens::routine_editor::EditorInput,
+    ) -> Option<screens::routine_editor::Editor> {
+        self.screens.routine_editor(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The screens' state: the context and the view their models are worked out of.
     #[must_use]
     pub fn screens(&self) -> &Screens {
