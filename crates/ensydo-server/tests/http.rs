@@ -127,6 +127,8 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     let app = Api::new(state)
         .route("GET /api/health", routes::health)
         .unwrap()
+        .route("GET /api/version", routes::version)
+        .unwrap()
         .route("GET /api/reminders", whoami)
         .unwrap()
         .route("GET /api/agents", whoami)
@@ -244,8 +246,25 @@ with_db!(health_answers_with_the_database, async |url: String| {
         .body(Body::empty());
     let (status, headers, body) = w.send(req.unwrap()).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, r#"{"ok":true,"version":"test","build":7,"db":true}"#);
+    // Nothing about the running code: that's /api/version, signed in only.
+    assert_eq!(body, r#"{"ok":true,"db":true}"#);
     assert_eq!(headers["cache-control"], "no-store");
+});
+
+with_db!(version_needs_a_session, async |url: String| {
+    let w = world(&url, &[]).await;
+    assert_eq!(
+        w.get("/api/version", None).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":"unauthenticated"}"#.into()
+        )
+    );
+    let (_, token) = w.session(Who::default()).await;
+    assert_eq!(
+        w.get("/api/version", Some(&token)).await,
+        (StatusCode::OK, r#"{"version":"test","build":7}"#.into())
+    );
 });
 
 with_db!(signed_in_routes_need_a_session, async |url: String| {

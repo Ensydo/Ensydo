@@ -52,13 +52,13 @@ pub struct AppState {
     pub policies: Policies,
     /// The app is served over https: cookies are `__Host-` and `Secure`.
     pub secure: bool,
-    /// The running code's version (`ENSYDO_VERSION`, `dev` when unset), for `/api/health`.
+    /// The running code's version (`ENSYDO_VERSION`, `dev` when unset), for `/api/version`.
     pub version: String,
     /// The commit count on main of the running code (`ENSYDO_BUILD`, 0 when unknown).
     pub build: u64,
     /// How long `/api/health` waits for the database.
     pub health_db_timeout: Duration,
-    /// The web build served (`_app/version.json`), for `/api/health`: static.ts `webBuild`.
+    /// The web build served (`_app/version.json`), for `/api/version`: static.ts `webBuild`.
     pub web: Option<String>,
     /// The data key, shared with the rate limits' counter.
     pub data_key: Arc<DataKey>,

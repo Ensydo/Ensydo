@@ -8,7 +8,7 @@ import type { Config } from './config';
 
 /**
  * The web app build in `dir`: SvelteKit's version (its build time, `$app/env`'s `version`) from
- * _app/version.json; undefined without one. /api/health reports it, so a page can tell whether
+ * _app/version.json; undefined without one. /api/version reports it, so a page can tell whether
  * the release the server reports is the one it runs: the service worker may still run an older
  * build (telemetry's `ensydo.release`).
  */

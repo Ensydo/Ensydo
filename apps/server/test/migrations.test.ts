@@ -16,7 +16,7 @@ import {
   unappliedMigrations,
 } from '../src/db';
 import { TEST_DATABASE_URL, testConfig, TEST_DATA_KEY } from './env';
-import { setupApp } from './helpers';
+import { Client, setupApp } from './helpers';
 
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -143,7 +143,7 @@ describe('/api/health', () => {
     expect(await res.json()).toMatchObject({ ok: true, db: true });
   });
 
-  it('names the web app build it serves', async () => {
+  it('says nothing about the running code; /api/version does, signed in', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ensydo-health-'));
     mkdirSync(join(dir, '_app'));
     writeFileSync(join(dir, '_app/version.json'), '{"version":"1764500000000"}');
@@ -153,7 +153,16 @@ describe('/api/health', () => {
         sql,
         healthDbTimeoutMs: 15_000,
       });
-      expect(await (await app.request('/api/health')).json()).toMatchObject({
+      expect(await (await app.request('/api/health')).json()).toEqual({ ok: true, db: true });
+      // The version, the build and the web build it serves are /api/version's, signed in only.
+      expect((await app.request('/api/version')).status).toBe(401);
+      const c = new Client(app);
+      await c.login('version');
+      const res = await c.request('/api/version');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        version: expect.any(String),
+        build: expect.any(Number),
         web: '1764500000000',
       });
     } finally {

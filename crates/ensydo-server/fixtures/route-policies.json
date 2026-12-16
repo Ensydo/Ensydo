@@ -1,7 +1,10 @@
 {
   "GET /api/health": {
     "access": "public",
-    "why": "the platform health check; says nothing per person"
+    "why": "the platform health check; says nothing per person or about the code"
+  },
+  "GET /api/version": {
+    "access": "signedIn"
   },
   "POST /api/client-errors": {
     "access": "public",
