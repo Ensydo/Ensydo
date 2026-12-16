@@ -4,7 +4,9 @@
 //!
 //! The flow, in the core's pattern (`crates/docs/core-pattern.md`):
 //! - [`Event::Start`] gives the context (the time, the zone, the user) and reads every record
-//!   once ([`StorageOp::All`]) into the kernel's [`ViewBuilder`].
+//!   once ([`StorageOp::All`]) into the kernel's [`ViewBuilder`]. Before that, the models kept at
+//!   the last [`Event::Keep`] (the app went to the background) are read and shown, so a large
+//!   account's start shows its screens before every record is read ([`kept`]).
 //! - [`Event::Show`] and [`Event::Hide`] say which screens the shell draws ([`ScreenKey`]).
 //! - When records change, the core reads just those again ([`StorageOp::GetMany`]): after a
 //!   write or a sync of its own engine (its `Received` and `Done` notifications) by itself, and
@@ -27,6 +29,7 @@ pub mod arrange;
 pub mod board;
 pub mod browse;
 pub mod calendars;
+mod kept;
 pub mod list;
 pub mod members;
 pub mod notes;
@@ -126,6 +129,9 @@ pub enum Event {
         #[serde(default)]
         id: Option<String>,
     },
+    /// The app went to the background: keep the shown screens' models (and Today's) on the
+    /// device, for the next start to show at once ([`kept`]).
+    Keep,
 }
 
 /// A screen the shell can show.
@@ -370,6 +376,13 @@ pub enum Waiting {
     CalendarFetch(calendars::Fetching),
     /// A calendar file written or removed.
     CalendarWrite,
+    /// The kept screens ([`kept`]), read before every record.
+    Kept {
+        /// Which start it's for.
+        generation: u32,
+    },
+    /// The shown screens kept ([`Event::Keep`]).
+    Keep,
 }
 
 /// What the screens' models are worked out with.
@@ -457,6 +470,10 @@ impl QuickSource {
 #[derive(Debug, Default)]
 pub struct Screens {
     cx: Option<Cx>,
+    /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).
+    zone: String,
+    /// The models kept from the last run ([`kept`]), shown until every record is read.
+    kept: BTreeMap<ScreenKey, Screen>,
     /// Counts the starts, so a read for an earlier one is dropped.
     generation: u32,
     /// Every record was read for the current start.
@@ -651,7 +668,7 @@ impl Screens {
 
     fn compute(&self, key: &ScreenKey) -> Screen {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
-            return Screen::Loading;
+            return self.kept.get(key).cloned().unwrap_or(Screen::Loading);
         };
         let v = self.builder.view();
         let people = |list: &str| {
@@ -1073,6 +1090,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             week_starts_on,
         } => {
             let tz = Tz::named(&zone);
+            s.zone = zone;
+            s.kept.clear();
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let now = now as f64;
             s.cx = Some(Cx {
@@ -1087,9 +1106,12 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
             s.stale.clear();
+            // The kept screens first, then every record.
             fx.ask(
-                Effect::Storage(StorageOp::All),
-                crate::Waiting::Screens(Waiting::Load {
+                Effect::Storage(StorageOp::GetMeta {
+                    key: kept::KEY.to_owned(),
+                }),
+                crate::Waiting::Screens(Waiting::Kept {
                     generation: s.generation,
                 }),
             );
@@ -1156,6 +1178,27 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.shown.remove(&key);
         }
         Event::Changed { ids } => s.reread(ids, fx),
+        Event::Keep => {
+            let Some(cx) = s.cx.as_ref().filter(|_| s.loaded) else {
+                return;
+            };
+            // Today too when it isn't shown: the screen a start most wants at once.
+            let today =
+                (!s.shown.contains_key(&ScreenKey::Today)).then(|| s.compute(&ScreenKey::Today));
+            let shown = s
+                .shown
+                .iter()
+                .chain(today.as_ref().map(|t| (&ScreenKey::Today, t)));
+            if let Some(value) = kept::write(cx, &s.zone, shown) {
+                fx.ask(
+                    Effect::Storage(StorageOp::SetMeta {
+                        key: kept::KEY.to_owned(),
+                        value,
+                    }),
+                    crate::Waiting::Screens(Waiting::Keep),
+                );
+            }
+        }
         Event::RefreshCalendars { id } => {
             calendars::refresh(&mut s.calendars, id.as_deref(), s.builder.view());
             if s.calendars_step(fx) {
@@ -1202,6 +1245,8 @@ pub fn resolve(
             // concerns them; the first read after a start works every screen out.)
             let again = s.loaded;
             s.loaded = true;
+            // Every shown screen is worked out now; one whose model is the kept one isn't told.
+            s.kept.clear();
             s.apply(moved, again, fx);
             let stale = std::mem::take(&mut s.stale);
             s.reread(stale.into_iter().collect(), fx);
@@ -1240,6 +1285,35 @@ pub fn resolve(
         }
         // A file that couldn't be kept is fetched again on the next start.
         (Waiting::CalendarWrite, Answer::Done | Answer::Failed { .. }) => {}
+        // Screens that couldn't be kept are worked out at the next start, as before.
+        (Waiting::Keep, Answer::Done | Answer::Failed { .. }) => {}
+        (Waiting::Kept { generation }, answer @ (Answer::Meta { .. } | Answer::Failed { .. })) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if let (Answer::Meta { value: Some(value) }, Some(cx)) = (answer, s.cx.as_ref()) {
+                s.kept = kept::read(&value, cx, &s.zone).into_iter().collect();
+            }
+            // The shown screens still loading show what was kept.
+            let mut changed = Vec::new();
+            for (key, model) in &mut s.shown {
+                if let (Screen::Loading, Some(kept)) = (&*model, s.kept.get(key)) {
+                    *model = kept.clone();
+                    changed.push(key.clone());
+                }
+            }
+            if !changed.is_empty() {
+                fx.tell(Effect::Screens { changed });
+            }
+            // Asked before every record, so they're read first (a store answers in order).
+            if !s.kept.is_empty() {
+                calendars::read_ahead(&mut s.calendars, fx);
+            }
+            fx.ask(
+                Effect::Storage(StorageOp::All),
+                crate::Waiting::Screens(Waiting::Load { generation }),
+            );
+        }
         (
             Waiting::Load { generation } | Waiting::Reread { generation, .. },
             Answer::Failed { message },
@@ -1247,6 +1321,11 @@ pub fn resolve(
             if generation == s.generation {
                 model.error = Some(ViewError::Shell { message });
                 fx.render();
+                // The records couldn't be read: the kept models aren't shown as if they were.
+                if !s.loaded && !s.kept.is_empty() {
+                    s.kept.clear();
+                    s.refresh(fx);
+                }
             }
         }
         _ => {

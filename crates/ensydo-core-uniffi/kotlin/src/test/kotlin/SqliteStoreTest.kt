@@ -40,6 +40,27 @@ private fun SqliteStore.run(core: Core, event: JSONObject): List<String> {
     return log
 }
 
+/**
+ * The driver loop as the app runs it: each storage request carried out by the store
+ * (`carryOut`, on its own thread in the app) and resolved without JSON (`resolveStored`).
+ */
+private fun SqliteStore.runStored(core: Core, event: JSONObject): List<String> {
+    val log = mutableListOf<String>()
+    var queue = toParts(event).let { (j, b) -> requests(core.update(j, b)) }
+    while (queue.isNotEmpty()) {
+        val next = mutableListOf<JSONObject>()
+        for (req in queue) {
+            val effect = req.getJSONObject("effect")
+            log += listOfNotNull(effect.getString("effect"), effect.optString("op").ifEmpty { null }).joinToString(":")
+            if (req.isNull("id")) continue
+            val (j, b) = toParts(effect)
+            next += requests(carryOut(j, b).use { core.resolveStored(req.getInt("id").toUInt(), it) })
+        }
+        queue = next
+    }
+    return log
+}
+
 private val bytes = byteArrayOf(0, 1, 2, -2, -1)
 
 private fun task(id: String, title: String, order: String) = JSONObject()
@@ -99,6 +120,47 @@ class SqliteStoreTest {
         }
         store.close()
         again.close()
+    }
+
+    @Test
+    fun aStartShowsTheScreensKeptByTheLastRunBeforeEveryRecordIsRead() {
+        val path = file()
+        val store = open(path)
+        val list = task("s1", "", "").put("payload", JSONObject().put("type", "list").put("schema", 4)
+            .put("t", "0000000070000dev1").put("fields", JSONObject().put("name", "Work").put("order", "a0")))
+        val a = task("a", "Today's", "a0")
+        a.getJSONObject("payload").getJSONObject("fields").put("start", JSONObject().put("date", "2026-12-15").put("time", JSONObject.NULL))
+        val rows = JSONArray(listOf(list, a).map { JSONObject().put("baseRev", 0).put("baseSeq", 0).put("record", it) })
+        assertEquals(0, store.carry(storage("putIfUnchanged").put("rows", rows)).getJSONArray("conflicts").length())
+        val start = JSONObject().put("feature", "screens").put("event", "start")
+            .put("now", 1797395400000L).put("zone", "America/New_York").put("me", "u1").put("inboxName", "Inbox")
+            .put("language", JSONObject().put("language", "en").put("dayFirst", false))
+        val today = JSONObject().put("screen", "today")
+        val show = JSONObject().put("feature", "screens").put("event", "show").put("key", today)
+        val keep = JSONObject().put("feature", "screens").put("event", "keep")
+        Core().use { core ->
+            assertEquals(listOf("storage:getMeta", "storage:all"), store.runStored(core, start))
+            // Today isn't shown: it's kept all the same.
+            assertEquals(listOf("storage:setMeta"), store.runStored(core, keep))
+        }
+
+        // The next run: Today shows what was kept as soon as that's read, before every record is.
+        Core().use { core ->
+            val (j, b) = toParts(start)
+            val read = requests(core.update(j, b)).single { it.getJSONObject("effect").getString("effect") == "storage" }
+            assertEquals("getMeta", read.getJSONObject("effect").getString("op"))
+            store.runStored(core, show)
+            assertEquals("loading", JSONObject(core.screen(today.toString())!!).getString("screen"))
+            val (rj, rb) = toParts(read.getJSONObject("effect"))
+            val next = store.carryOut(rj, rb).use { core.resolveStored(read.getInt("id").toUInt(), it) }
+            // Today is told; the calendar files are asked for next (Today's events), then every record.
+            assertEquals(listOf("calendars", "all"), requests(next).filter { !it.isNull("id") }.map { it.getJSONObject("effect").getString("op") })
+            val model = JSONObject(core.screen(today.toString())!!)
+            assertEquals("today", model.getString("screen"))
+            val ids = model.getJSONArray("groups").flatMap { g -> (g as JSONObject).getJSONArray("rows").map { (it as JSONObject).getString("id") } }
+            assertEquals(listOf("a"), ids)
+        }
+        store.close()
     }
 
     @Test

@@ -197,8 +197,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = openCore(session.server, session.token) ?: return
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, spaceId = space, loading = true)
-        d.send { event("list", "open").put("spaceId", space) }
+        // The screens first: their kept models are read before the open list's records, and every
+        // record after them.
         startScreens(session.userId)
+        d.send { event("list", "open").put("spaceId", space) }
         val at = now()
         d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
     }
@@ -256,6 +258,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (on) {
             val at = now()
             driver?.send { event("screens", "tick").put("now", at) }
+        } else {
+            // What's shown (and Today) is kept for the next cold start to show at once.
+            driver?.send { event("screens", "keep") }
         }
     }
 

@@ -111,6 +111,20 @@ fn records(tasks: &[(usize, Map<String, Value>, u64)]) -> Vec<LocalRecord> {
     out
 }
 
+/// `start` sent and the kept screens' read answered (nothing kept): the requests that follow, the
+/// read of every record among them.
+fn started(core: &mut Core, start: Event) -> Vec<Request> {
+    let out = core.update(start);
+    let id = out
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::GetMeta { .. }), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    core.resolve(id, Answer::Meta { value: None }).unwrap()
+}
+
 fn start() -> Event {
     Event::Screens(screens::Event::Start {
         now: NOON,
@@ -192,7 +206,7 @@ fn shown() -> Vec<ScreenKey> {
 /// A core showing every screen of [`shown`], with `records` read.
 fn loaded(records: Vec<LocalRecord>) -> Core {
     let mut core = Core::new();
-    let (id, _) = asked(&core.update(start()));
+    let (id, _) = asked(&started(&mut core, start()));
     for key in shown() {
         core.update(Event::Screens(screens::Event::Show { key }));
     }

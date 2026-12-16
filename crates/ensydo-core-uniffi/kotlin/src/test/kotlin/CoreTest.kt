@@ -78,6 +78,8 @@ private class Store(records: List<JSONObject>) {
         "bySpace" -> JSONObject().put("answer", "records")
             .put("records", JSONArray(rows.values.filter { it.getString("spaceId") == op.getString("spaceId") }))
         "all" -> JSONObject().put("answer", "records").put("records", JSONArray(rows.values))
+        // Nothing kept (the screens' models of the last run).
+        "getMeta" -> JSONObject().put("answer", "meta").put("value", JSONObject.NULL)
         "getMany" -> JSONObject().put("answer", "many")
             .put("records", JSONArray(op.getJSONArray("ids").map { rows[it as String] ?: JSONObject.NULL }))
         "putIfUnchanged" -> {
@@ -155,7 +157,7 @@ class CoreTest {
     fun showsTodayInTheZoneItWasGivenAndReadsQuickAdd() {
         val core = Core()
         val store = Store(listOf(listRecord, dated("a", "Today's", "2026-12-15"), dated("b", "Tomorrow's", "2026-12-16")))
-        assertEquals(listOf("storage:all"), store.run(core, startScreens))
+        assertEquals(listOf("storage:getMeta", "storage:all"), store.run(core, startScreens))
         val today = JSONObject().put("screen", "today")
         assertEquals(null, core.screen(today.toString()))
         assertEquals(listOf("screens"), store.run(core, JSONObject().put("feature", "screens").put("event", "show").put("key", today)))

@@ -600,6 +600,19 @@ pub(super) fn cache_read(
     Ok(cx.is_some_and(|cx| step(s, view, cx, fx)))
 }
 
+/// Reads the calendar files kept on the device ahead of the records, when they weren't read
+/// yet: a cold start that shows kept screens then works its first Today out with their events,
+/// rather than replacing the kept one with one without them until the files are read.
+pub(super) fn read_ahead(s: &mut Calendars, fx: &mut Effects<'_>) {
+    if matches!(s.cache, Cache::Unread) {
+        s.cache = Cache::Reading;
+        fx.ask(
+            Effect::Storage(StorageOp::Calendars),
+            crate::Waiting::Screens(super::Waiting::CalendarCache),
+        );
+    }
+}
+
 /// A fetch's answer. Kept when the calendar still has that link (it may be gone, or changed).
 pub(super) fn fetched(
     s: &mut Calendars,

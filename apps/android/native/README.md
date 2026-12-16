@@ -56,9 +56,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   (building or parsing), file, SharedPreferences or network I/O. A tap takes plain values (the
   time, an id) and hands the rest on; `AppViewModel` holds an immutable `UiState` in a `StateFlow`
   that the screens collect.
-- **Core thread (`ensydo-core`):** the one thread that enters the core and the store. `Driver.send`
+- **Core thread (`ensydo-core`):** the one thread that enters the core. `Driver.send`
   takes a lambda that builds the event's JSON there; the view and the sync notifications are
   parsed there too and reach the view model as immutable values (`ListView`, `SyncNote`).
+- **Store thread (`ensydo-store`):** the core's storage requests, one at a time in the order asked
+  (`SqliteStore.carryOut`); the answer stays in Rust and goes back to the core thread
+  (`Core.resolveStored`), so reading a large account's every record at start neither goes through
+  JSON nor holds up the events meanwhile. Closing the driver waits (at most 5 s) until every
+  storage request asked was answered, so a write's second step isn't cut off.
 - **HTTP pool (`ensydo-http`):** the core's server requests; the answer goes back to the core thread.
 - **Compute thread (`ensydo-compute`):** the core's `compute` requests (the login keys' Argon2, 256 MiB each by default), one at a time, passed to the binding's `compute` as they came; the answer goes back to the core thread. Neither is read or logged: they hold the password and the keys.
 - **`Dispatchers.IO`:** keys, sign-in (Argon2), opening the store, SharedPreferences.

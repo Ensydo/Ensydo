@@ -276,6 +276,33 @@ impl Core {
         Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
     }
 
+    /// Answers request `id` with what the store carried out ([`SqliteStore::carry_out`]),
+    /// without the answer going through JSON: a read of every record of a large account is
+    /// megabytes. The requests that follow.
+    ///
+    /// # Errors
+    /// As [`Core::resolve`]; `Decode` when `answer` was resolved already (the request stays
+    /// open: answer it again with `failed`).
+    pub fn resolve_stored(&self, id: u32, answer: &Stored) -> Result<Message, CoreError> {
+        let answer = answer
+            .0
+            .lock()
+            .map_err(|_| CoreError::Poisoned)?
+            .take()
+            .ok_or_else(|| CoreError::Decode {
+                reason: "this answer was resolved already".to_owned(),
+            })?;
+        let published = Arc::clone(&self.published);
+        let requests = self.call(move |core| {
+            let requests = core.resolve(id, answer);
+            if let Ok(requests) = &requests {
+                publish(core, requests, &published);
+            }
+            requests
+        })??;
+        Ok(to_parts(&requests).map_err(|e| encode(&e))?.into())
+    }
+
     /// The view as JSON (a view carries no bytes).
     ///
     /// # Errors
@@ -427,7 +454,39 @@ impl SqliteStore {
         reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
     )]
     pub fn answer(&self, json: &str, bytes: Vec<u8>) -> Result<Message, StoreError> {
-        let op = storage_op(json, &bytes)?;
+        let answer = self.carry(storage_op(json, &bytes)?)?;
+        Ok(to_parts(&answer)
+            .map_err(|e| StoreError::Encode {
+                reason: e.to_string(),
+            })?
+            .into())
+    }
+
+    /// Carries out a storage request as [`SqliteStore::answer`] does, its answer kept as it is
+    /// for [`Core::resolve_stored`]: no JSON, however many records it holds. The shell calls it
+    /// on a thread of the store's, so the core's thread doesn't wait for SQLite and the opening
+    /// of every record (crates/docs/core-pattern.md, "The driver contract", rule 3).
+    ///
+    /// # Errors
+    /// As [`SqliteStore::answer`].
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
+    )]
+    pub fn carry_out(&self, json: &str, bytes: Vec<u8>) -> Result<Arc<Stored>, StoreError> {
+        let answer = self.carry(storage_op(json, &bytes)?)?;
+        Ok(Arc::new(Stored(Mutex::new(Some(answer)))))
+    }
+}
+
+/// A storage request's answer, kept in Rust between [`SqliteStore::carry_out`] and
+/// [`Core::resolve_stored`] (once).
+#[derive(uniffi::Object)]
+pub struct Stored(Mutex<Option<ensydo_core::Answer>>);
+
+impl SqliteStore {
+    /// Carries out `op`: a read on the reader, a write on the store (see the type).
+    fn carry(&self, op: ensydo_core::StorageOp) -> Result<ensydo_core::Answer, StoreError> {
         // Only the lock the op needs is taken: a write never waits for a read, nor fails on a
         // reader that panicked earlier.
         let read = match &self.reader {
@@ -437,19 +496,14 @@ impl SqliteStore {
                 .answer_read(op),
             _ => Err(op),
         };
-        let answer = match read {
+        Ok(match read {
             Ok(answer) => answer,
             Err(op) => self
                 .store
                 .lock()
                 .map_err(|_| StoreError::Poisoned)?
                 .answer(op),
-        };
-        Ok(to_parts(&answer)
-            .map_err(|e| StoreError::Encode {
-                reason: e.to_string(),
-            })?
-            .into())
+        })
     }
 }
 
@@ -496,6 +550,19 @@ mod tests {
             "language":{"language":"en","dayFirst":false}}"#;
         let asked: serde_json::Value =
             serde_json::from_str(&core.update(start, Vec::new()).unwrap().json).unwrap();
+        // The kept screens (none), then every record (none).
+        let id = asked[0]["id"].as_u64().unwrap();
+        let asked: serde_json::Value = serde_json::from_str(
+            &core
+                .resolve(
+                    u32::try_from(id).unwrap(),
+                    r#"{"answer":"meta","value":null}"#,
+                    Vec::new(),
+                )
+                .unwrap()
+                .json,
+        )
+        .unwrap();
         let id = asked[0]["id"].as_u64().unwrap();
         core.resolve(
             u32::try_from(id).unwrap(),
@@ -543,6 +610,58 @@ mod tests {
 
         release.send(()).unwrap();
         busy.join().unwrap().unwrap();
+    }
+
+    /// A storage request carried out by the store and resolved without JSON: the core goes on
+    /// as with the answer in JSON, and an answer resolved twice is refused (`decode`: the
+    /// request stays open).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the store's file, in a directory of its own"
+    )]
+    fn a_stored_answer_is_resolved_once() {
+        let dir = std::env::temp_dir().join(format!("ensydo-uniffi-stored-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("store.db");
+        let store = super::SqliteStore::open(
+            path.to_str().unwrap(),
+            "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+            vec![7; 32],
+        )
+        .unwrap();
+        let core = Core::new();
+        let start = r#"{"feature":"screens","event":"start","now":1797395400000,
+            "zone":"America/New_York","me":"u1","inboxName":"Inbox",
+            "language":{"language":"en","dayFirst":false}}"#;
+        let asked = |m: super::Message| -> (u32, String) {
+            let v: serde_json::Value = serde_json::from_str(&m.json).unwrap();
+            let r = v
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["effect"]["effect"] == "storage")
+                .unwrap();
+            (
+                u32::try_from(r["id"].as_u64().unwrap()).unwrap(),
+                r["effect"].to_string(),
+            )
+        };
+        let (id, effect) = asked(core.update(start, Vec::new()).unwrap());
+        assert!(effect.contains("getMeta"), "{effect}");
+        let kept = store.carry_out(&effect, Vec::new()).unwrap();
+        let (id_all, effect) = asked(core.resolve_stored(id, &kept).unwrap());
+        assert!(effect.contains(r#""op":"all""#), "{effect}");
+        assert!(matches!(
+            core.resolve_stored(id_all, &kept),
+            Err(super::CoreError::Decode { .. })
+        ));
+        let all = store.carry_out(&effect, Vec::new()).unwrap();
+        core.resolve_stored(id_all, &all).unwrap();
+        let today = core.screen(r#"{"screen":"today"}"#).unwrap();
+        assert!(today.is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A read is answered on the reader while a write holds the store's lock: it doesn't wait for

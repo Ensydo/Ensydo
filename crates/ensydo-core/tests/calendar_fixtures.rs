@@ -21,6 +21,20 @@ fn fixture() -> Value {
     serde_json::from_str(text).unwrap()
 }
 
+/// `start` sent and the kept screens' read answered (nothing kept): the requests that follow, the
+/// read of every record among them.
+fn started(core: &mut Core, start: Event) -> Vec<ensydo_core::Request> {
+    let out = core.update(start);
+    let id = out
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::GetMeta { .. }), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{out:?}"));
+    core.resolve(id, Answer::Meta { value: None }).unwrap()
+}
+
 #[test]
 fn calendars_are_due_again_as_on_the_web() {
     let f = fixture();
@@ -88,17 +102,20 @@ fn today_shows_the_events_the_web_shows() {
         let name = case["name"].as_str().unwrap();
         let now = case["now"].as_i64().unwrap();
         let mut core = Core::new();
-        let out = core.update(Event::Screens(screens::Event::Start {
-            now,
-            zone: case["zone"].as_str().unwrap().into(),
-            me: Some("u1".into()),
-            inbox_name: "Inbox".into(),
-            language: Language {
-                language: "en".into(),
-                day_first: true,
-            },
-            week_starts_on: None,
-        }));
+        let out = started(
+            &mut core,
+            Event::Screens(screens::Event::Start {
+                now,
+                zone: case["zone"].as_str().unwrap().into(),
+                me: Some("u1".into()),
+                inbox_name: "Inbox".into(),
+                language: Language {
+                    language: "en".into(),
+                    day_first: true,
+                },
+                week_starts_on: None,
+            }),
+        );
         let (id, StorageOp::All) = storage_ask(&out) else {
             panic!("{name}: {out:?}")
         };
