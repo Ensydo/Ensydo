@@ -116,6 +116,8 @@ jobs:
       - name: Set up Docker Buildx
         timeout-minutes: 5
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       # From the cache api.yml's `rust` job writes on main.
       - name: Build the Rust server's image

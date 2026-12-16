@@ -1,8 +1,8 @@
-# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The website (apps/site) as a small static server: Astro builds it, Caddy serves it on 8080.
 # Built from the repo root (it needs the workspace and the lockfile): CI's `image` job pushes it
 # as ensydo-site:sha-<commit> and a release as ensydo-site:<version>.
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 # zstd for the precompressed files (below).
 RUN corepack enable && apk add --no-cache zstd
@@ -37,7 +37,7 @@ RUN cd apps/site/dist && \
   while read -r f; do zstd -q -19 -k "$f" && gzip -9 -c "$f" > "$f.gz" || exit 1; done && \
   echo "precompressed $(find . -name '*.zst' | wc -l) files"
 
-FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
+FROM mirror.gcr.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
 # The binary may bind low ports (a file capability), so it won't start with every capability
 # dropped (compose.yaml); it serves on 8080 and needs none. And an empty /tmp for the final image.
 RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap && \

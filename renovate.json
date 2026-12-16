@@ -37,6 +37,11 @@
         "ensydo-android-emu"
       ],
       "enabled": false
+    },
+    {
+      "description": "CI pulls Docker Hub images through Google's Docker Hub mirror (mirror.gcr.io), as Docker Hub answers shared runners with 429; updates are looked up on Docker Hub, and the mirror serves the same digests",
+      "matchPackageNames": ["mirror.gcr.io/**"],
+      "overridePackageName": "{{{replace 'mirror.gcr.io/' '' packageName}}}"
     }
   ]
 }

@@ -15,7 +15,7 @@
 name: ensydo-e2e
 services:
   db:
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: mirror.gcr.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     cpus: ${APP_CPUS:-0}
     environment:
       POSTGRES_USER: ensydo
@@ -34,7 +34,7 @@ services:
 
   # Catches the server's emails; the tests read them through its API (mailTo in e2e/helpers.ts).
   mailpit:
-    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    image: ghcr.io/axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
 
   # Not "app": the whole .app TLD is HSTS-preloaded, so Chromium would force HTTPS.
   ensydo:

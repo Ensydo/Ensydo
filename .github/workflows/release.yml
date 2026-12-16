@@ -93,7 +93,7 @@ jobs:
       contents: read
       actions: read
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     outputs:
       release: ${{ steps.v.outputs.release }}
       sha: ${{ steps.v.outputs.sha }}
@@ -136,6 +136,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Sources
         id: vars
@@ -186,6 +188,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Build the test image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -350,6 +354,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Pictures
         env:
@@ -421,7 +427,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       # The tags and the commits since the last release (the notes).
       - name: Checkout code
@@ -490,7 +496,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+      image: mirror.gcr.io/library/eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
     env:
       SHA: ${{ needs.version.outputs.sha }}
       TAG: ${{ needs.version.outputs.tag }}
@@ -691,7 +697,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+      image: mirror.gcr.io/library/eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
     env:
       ANDROID_HOME: /opt/android-sdk
     steps:
@@ -752,7 +758,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
+      image: mirror.gcr.io/library/eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
     env:
       ANDROID_HOME: /opt/android-sdk
     steps:
@@ -883,7 +889,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       # The tags: the extension's version is the release it's built from (git describe).
       - name: Checkout code
@@ -945,7 +951,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -1070,7 +1076,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
+      image: mirror.gcr.io/electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
     env:
       TAG: ${{ needs.version.outputs.tag }}
       # GitHub's HOME in a job container (/github/home) belongs to the runner's user, not the
@@ -1123,7 +1129,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     env:
       SHA: ${{ needs.version.outputs.sha }}
       TAG: ${{ needs.version.outputs.tag }}
@@ -1231,7 +1237,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1351,7 +1357,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1377,7 +1383,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1415,7 +1421,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1447,7 +1453,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+      image: mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
