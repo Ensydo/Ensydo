@@ -20,6 +20,7 @@
 //! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
 
 pub mod arrange;
+pub mod board;
 pub mod browse;
 pub mod calendars;
 pub mod list;
@@ -141,6 +142,15 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
         look: list::ListLook,
     },
+    /// A list as a board: its columns and Completed column. Takes the same look as
+    /// [`ScreenKey::List`]; a list shows as one or the other.
+    Board {
+        /// Its id.
+        id: String,
+        /// How this device shows it (View options, the Completed chip).
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// A task's card.
     Task {
         /// Its id.
@@ -203,6 +213,8 @@ pub enum Screen {
     Today(Box<today::Today>),
     /// [`ScreenKey::List`].
     List(Box<list::ListScreen>),
+    /// [`ScreenKey::Board`].
+    Board(Box<board::BoardScreen>),
     /// [`ScreenKey::Task`].
     Task(Box<task::TaskCard>),
     /// [`ScreenKey::Upcoming`].
@@ -526,6 +538,8 @@ impl Screens {
             ScreenKey::List { id, look } => {
                 list::build(v, cx, id, look).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
             }
+            ScreenKey::Board { id, look } => board::build(v, cx, id, look)
+                .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Task { id } => {
                 task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
             }

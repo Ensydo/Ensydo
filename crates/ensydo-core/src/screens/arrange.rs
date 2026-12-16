@@ -65,6 +65,16 @@ pub enum Dir {
     Desc,
 }
 
+/// Where a board shows its completed tasks (`ListView['done']`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DoneColumn {
+    /// In a Completed column at the board's end (the default).
+    Column,
+    /// Not, unless the Completed chip is on.
+    Hidden,
+}
+
 /// A view's grouping and sorting (`arrange.ts` `ViewConfig`; what a list record's `view` keeps).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,6 +85,23 @@ pub struct ViewConfig {
     pub sort: Sorting,
     /// Its direction.
     pub dir: Dir,
+    /// Where a board shows its completed tasks; a Completed column when unset (or one this
+    /// version doesn't know).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub done: Option<DoneColumn>,
+}
+
+/// A value of a shape this version doesn't know reads as unset.
+fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
 }
 
 impl ViewConfig {
@@ -83,6 +110,7 @@ impl ViewConfig {
         group: Grouping::Section,
         sort: Sorting::Manual,
         dir: Dir::Asc,
+        done: None,
     };
 
     /// A record's `view` field, `None` when it isn't one (absent, or from a newer app).
@@ -99,6 +127,7 @@ impl ViewConfig {
             group: pick(o, "group").filter(|g| *g != Grouping::Changed)?,
             sort: pick(o, "sort")?,
             dir: pick(o, "dir")?,
+            done: pick(o, "done"),
         })
     }
 }
@@ -107,6 +136,14 @@ impl ViewConfig {
 pub const LIST_GROUPINGS: [Grouping; 5] = [
     Grouping::Section,
     Grouping::None,
+    Grouping::Due,
+    Grouping::Priority,
+    Grouping::Tag,
+];
+
+/// `BOARD_GROUPINGS`: what a list's board offers, in the menu's order (no `none`).
+pub const BOARD_GROUPINGS: [Grouping; 4] = [
+    Grouping::Section,
     Grouping::Due,
     Grouping::Priority,
     Grouping::Tag,
@@ -462,8 +499,9 @@ pub fn arrange<'a>(
     out
 }
 
-/// `arrangeUnpinned`.
-fn arrange_unpinned<'a>(
+/// `arrangeUnpinned` (`arrange(…, { unpinned: true })`, a board's): sorted and grouped, pinned
+/// tasks among the others.
+pub(super) fn arrange_unpinned<'a>(
     view: &ViewData,
     mut tasks: Vec<&'a Obj>,
     config: ViewConfig,
@@ -523,7 +561,8 @@ mod tests {
             Some(ViewConfig {
                 group: Grouping::Tag,
                 sort: Sorting::Title,
-                dir: Dir::Desc
+                dir: Dir::Desc,
+                done: None,
             })
         );
     }

@@ -323,6 +323,12 @@ rust-reminders` in `apps/web`, then `pnpm format`.
   it offers, and runs `notePreview` on Markdown that tries each of its rules;
   `tests/screens_notes.rs` must give the same. After changing either: `UPDATE_RUST_FIXTURES=1
 pnpm vitest run rust-notes` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/board.fixture.json`: `apps/web/src/lib/rust-board-fixtures.test.ts` lays
+  out a list as a board with the web's `sectionGroups`, `arrange` (with `unpinned`) and
+  `sortTasks` (with `boardGroups`, `orderedBoardGroups` and the Completed column as the workspace
+  does them) for every grouping and sorting; `tests/screens_board.rs` must give the same. After
+  changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-board` in `apps/web`, then
+  `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

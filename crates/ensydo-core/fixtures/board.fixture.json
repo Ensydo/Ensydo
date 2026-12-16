@@ -1,0 +1,5573 @@
+{
+  "today": "2026-12-15",
+  "records": [
+    {
+      "id": "l",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn81kyo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "L",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "m",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn82v9c000dev1",
+        "type": "list",
+        "fields": {
+          "name": "M",
+          "order": "a1",
+          "deletedAt": null,
+          "view": {
+            "group": "priority",
+            "sort": "title",
+            "dir": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "s1",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn845k0000dev1",
+        "type": "section",
+        "fields": {
+          "name": "One",
+          "order": "a0"
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn85fuo000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Two",
+          "order": "a1"
+        }
+      }
+    },
+    {
+      "id": "a",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn86q5c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Écrire",
+          "order": "a0",
+          "priority": 2,
+          "tags": ["Work"],
+          "start": {
+            "date": "2026-12-15",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "b",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn880g0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "banana",
+          "order": "a1",
+          "priority": 0,
+          "deadline": {
+            "date": "2026-12-13",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "c",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn89aqo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Apple",
+          "order": "a2",
+          "priority": 3,
+          "tags": ["work", "home"],
+          "start": {
+            "date": "2026-12-18",
+            "time": "09:00"
+          }
+        }
+      }
+    },
+    {
+      "id": "d",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8al1c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "[zebra](https://zebra.example) z",
+          "order": "a3",
+          "start": {
+            "date": "2027-01-14",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "e",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8bvc0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "cherry",
+          "order": "a4",
+          "priority": 1,
+          "tags": ["home"],
+          "pinnedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "f",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8d5mo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "date",
+          "order": "a5",
+          "section": "s1",
+          "start": {
+            "date": "2026-12-11",
+            "time": null
+          },
+          "deadline": {
+            "date": "2026-12-16",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "g",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8efxc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Elder",
+          "order": "a6",
+          "section": "s1",
+          "priority": 2,
+          "deadline": {
+            "date": "2026-12-21",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "h",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8fq80000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "fig",
+          "order": "a7",
+          "section": "s2",
+          "tags": ["Home"],
+          "start": {
+            "date": "2026-12-22",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "i",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8h0io000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "grape",
+          "order": "a8",
+          "section": "gone",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "j",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8iatc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "honeydew",
+          "order": "a9",
+          "pinnedAt": "2026-12-09T00:00:00.000Z",
+          "section": "s2"
+        }
+      }
+    },
+    {
+      "id": "k",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8jl40000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "kiwi",
+          "order": "b0",
+          "parent": "c"
+        }
+      }
+    },
+    {
+      "id": "n",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8kveo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "nut",
+          "order": "b1",
+          "parent": "c",
+          "completedAt": "2026-12-14T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "o",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8m5pc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "olive",
+          "order": "b2",
+          "parent": "f",
+          "section": "s2"
+        }
+      }
+    },
+    {
+      "id": "p",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8ng00000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "plum",
+          "order": "a35",
+          "completedAt": "2026-12-13T10:00:00.000Z",
+          "priority": 3
+        }
+      }
+    },
+    {
+      "id": "q",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8oqao000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "quince",
+          "order": "a55",
+          "section": "s1",
+          "completedAt": "2026-12-14T09:00:00.000Z",
+          "tags": ["Work"],
+          "deadline": {
+            "date": "2026-12-14",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "r",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8q0lc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Raisin",
+          "order": "a65",
+          "completedAt": "2026-12-12T10:00:00.000Z",
+          "start": {
+            "date": "2026-12-17",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "s",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8raw0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "sloe",
+          "order": "b3",
+          "parent": "r",
+          "completedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "w",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8sl6o000dev1",
+        "type": "list",
+        "fields": {
+          "name": "W",
+          "order": "a2",
+          "deletedAt": null,
+          "view": {
+            "group": "section",
+            "sort": "manual",
+            "dir": "asc",
+            "done": "hidden"
+          }
+        }
+      }
+    },
+    {
+      "id": "w1",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8tvhc000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Doing",
+          "order": "a0"
+        }
+      }
+    },
+    {
+      "id": "w2",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8v5s0000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Empty",
+          "order": "a1"
+        }
+      }
+    },
+    {
+      "id": "w3",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8wg2o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Wren",
+          "order": "a2",
+          "section": "w1"
+        }
+      }
+    },
+    {
+      "id": "w4",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8xqdc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "wasp",
+          "order": "a1",
+          "section": "w1",
+          "pinnedAt": "2026-12-11T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "w5",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8z0o0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Walnut",
+          "order": "a0",
+          "section": "w1",
+          "priority": 3
+        }
+      }
+    },
+    {
+      "id": "w6",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn90ayo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "whey",
+          "order": "a3",
+          "section": "w1",
+          "completedAt": "2026-12-14T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "w7",
+      "spaceId": "w",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn91l9c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "wick",
+          "order": "a4",
+          "parent": "w6"
+        }
+      }
+    },
+    {
+      "id": "x",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn92vk0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "xigua",
+          "order": "b4",
+          "parent": "r",
+          "section": "s1"
+        }
+      }
+    },
+    {
+      "id": "y",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn945uo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "yuzu",
+          "order": "b5",
+          "parent": "f",
+          "section": "s2",
+          "pinnedAt": "2026-12-08T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "t",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn95g5c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "tangerine",
+          "order": "a0",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "u",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn96qg0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Ugli",
+          "order": "a1",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "v",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn980qo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "vanilla",
+          "order": "a2",
+          "priority": 2
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "a", "c", "d", "e", "i"],
+            "rows": [
+              ["b", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "a", "c", "d", "e", "i"],
+            "rows": [
+              ["b", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "c", "a", "b", "e", "i"],
+            "rows": [
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["a", 0],
+              ["b", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "c", "a", "b", "e", "i"],
+            "rows": [
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0],
+              ["b", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "a", "e", "i", "b", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0],
+              ["e", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "a", "e", "i", "b", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0],
+              ["e", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "d", "e", "i", "a", "c"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "d", "e", "i", "a", "c"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "b", "e", "a", "i", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["b", 0],
+              ["e", 0],
+              ["a", 0],
+              ["i", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "b", "e", "a", "i", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["b", 0],
+              ["e", 0],
+              ["a", 0],
+              ["i", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "i", "a", "e", "b", "c"],
+            "rows": [
+              ["d", 0],
+              ["i", 0],
+              ["a", 0],
+              ["e", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "i", "a", "e", "b", "c"],
+            "rows": [
+              ["d", 0],
+              ["i", 0],
+              ["a", 0],
+              ["e", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["i", "e", "d", "c", "b", "a"],
+            "rows": [
+              ["i", 0],
+              ["e", 0],
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["b", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["i", "e", "d", "c", "b", "a"],
+            "rows": [
+              ["i", 0],
+              ["e", 0],
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["b", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "a", "c", "d", "e", "i"],
+            "rows": [
+              ["b", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "a", "c", "d", "e", "i"],
+            "rows": [
+              ["b", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "c", "a", "b", "e", "i"],
+            "rows": [
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["a", 0],
+              ["b", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "c", "a", "b", "e", "i"],
+            "rows": [
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0],
+              ["b", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "a", "e", "i", "b", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0],
+              ["e", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "a", "e", "i", "b", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0],
+              ["e", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "d", "e", "i", "a", "c"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["b", "d", "e", "i", "a", "c"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0],
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "b", "e", "a", "i", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["b", 0],
+              ["e", 0],
+              ["a", 0],
+              ["i", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["c", "b", "e", "a", "i", "d"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["b", 0],
+              ["e", 0],
+              ["a", 0],
+              ["i", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "i", "a", "e", "b", "c"],
+            "rows": [
+              ["d", 0],
+              ["i", 0],
+              ["a", 0],
+              ["e", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["d", "i", "a", "e", "b", "c"],
+            "rows": [
+              ["d", 0],
+              ["i", 0],
+              ["a", 0],
+              ["e", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["i", "e", "d", "c", "b", "a"],
+            "rows": [
+              ["i", 0],
+              ["e", 0],
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["b", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["i", "e", "d", "c", "b", "a"],
+            "rows": [
+              ["i", 0],
+              ["e", 0],
+              ["d", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["b", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["g", "f"],
+            "rows": [
+              ["g", 0],
+              ["f", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["y", "o", "j", "h"],
+            "rows": [
+              ["y", 0],
+              ["o", 0],
+              ["j", 0],
+              ["h", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": null,
+            "ids": ["a", "b", "c", "d", "e", "i"],
+            "rows": [
+              ["a", 0],
+              ["b", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["d", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "s1",
+            "ids": ["f", "g"],
+            "rows": [
+              ["f", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "s2",
+            "ids": ["h", "j", "o", "y"],
+            "rows": [
+              ["h", 0],
+              ["j", 0],
+              ["o", 0],
+              ["y", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "e", "i"],
+            "rows": [
+              ["j", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "e", "i"],
+            "rows": [
+              ["j", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "e", "i"],
+            "rows": [
+              ["j", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "e", "i"],
+            "rows": [
+              ["j", 0],
+              ["e", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"],
+            "rows": [
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"],
+            "rows": [
+              ["h", 0],
+              ["d", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["j", "i", "e"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["e", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "overdue",
+            "ids": ["b"],
+            "rows": [["b", 0]]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"],
+            "rows": [
+              ["a", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1]
+            ]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"],
+            "rows": [["g", 0]]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"],
+            "rows": [
+              ["d", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "none",
+            "ids": ["e", "i", "j"],
+            "rows": [
+              ["e", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["j", "h", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["j", "h", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d", "j"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["d", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d", "j"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["d", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b", "j"],
+            "rows": [
+              ["d", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b", "j"],
+            "rows": [
+              ["d", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "j", "d"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0],
+              ["d", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "j", "d"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0],
+              ["d", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "j", "h", "f", "b"],
+            "rows": [
+              ["d", 0],
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "j", "h", "f", "b"],
+            "rows": [
+              ["d", 0],
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["j", "h", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"],
+            "rows": [
+              ["g", 0],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["i", "e"],
+            "rows": [
+              ["i", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["j", "h", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["h", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "p3",
+            "ids": ["c"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"],
+            "rows": [
+              ["a", 0],
+              ["g", 0]
+            ]
+          },
+          {
+            "key": "p1",
+            "ids": ["e", "i"],
+            "rows": [
+              ["e", 0],
+              ["i", 0]
+            ]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["h", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["j", "i", "g", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["j", "i", "g", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "d", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["d", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "d", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["d", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "g", "f", "b", "j", "i"],
+            "rows": [
+              ["d", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0],
+              ["j", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "g", "f", "b", "j", "i"],
+            "rows": [
+              ["d", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0],
+              ["j", 0],
+              ["i", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["g", "i", "b", "d", "f", "j"],
+            "rows": [
+              ["g", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["g", "i", "b", "d", "f", "j"],
+            "rows": [
+              ["g", 0],
+              ["i", 0],
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "j", "i", "g"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["j", 0],
+              ["i", 0],
+              ["g", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "j", "i", "g"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["j", 0],
+              ["i", 0],
+              ["g", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "i", "j", "d"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0],
+              ["d", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "i", "j", "d"],
+            "rows": [
+              ["b", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0],
+              ["d", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "j", "i", "g", "f", "b"],
+            "rows": [
+              ["d", 0],
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "j", "i", "g", "f", "b"],
+            "rows": [
+              ["d", 0],
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["j", "i", "g", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["h", "e"],
+            "rows": [
+              ["h", 0],
+              ["e", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"],
+            "rows": [
+              ["c", 0],
+              ["k", 1],
+              ["n", 1],
+              ["a", 0]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["j", "i", "g", "f", "d", "b"],
+            "rows": [
+              ["j", 0],
+              ["i", 0],
+              ["g", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["d", 0],
+              ["b", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": false,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "showDone": true,
+      "board": {
+        "columns": [
+          {
+            "key": "#home",
+            "ids": ["e", "h"],
+            "rows": [
+              ["e", 0],
+              ["h", 0]
+            ]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"],
+            "rows": [
+              ["a", 0],
+              ["c", 0],
+              ["k", 1],
+              ["n", 1]
+            ]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i", "j"],
+            "rows": [
+              ["b", 0],
+              ["d", 0],
+              ["f", 0],
+              ["o", 1],
+              ["y", 1],
+              ["g", 0],
+              ["i", 0],
+              ["j", 0]
+            ]
+          }
+        ],
+        "done": ["q", "p", "r", "s"],
+        "doneColumn": true
+      }
+    }
+  ],
+  "recorded": [
+    {
+      "id": "m",
+      "board": {
+        "columns": [
+          {
+            "key": "p2",
+            "ids": ["v"],
+            "rows": [["v", 0]]
+          },
+          {
+            "key": "p1",
+            "ids": ["u", "t"],
+            "rows": [
+              ["u", 0],
+              ["t", 0]
+            ]
+          }
+        ],
+        "done": [],
+        "doneColumn": true
+      }
+    },
+    {
+      "id": "w",
+      "board": {
+        "columns": [
+          {
+            "key": "w1",
+            "ids": ["w5", "w4", "w3"],
+            "rows": [
+              ["w5", 0],
+              ["w4", 0],
+              ["w3", 0]
+            ]
+          },
+          {
+            "key": "w2",
+            "ids": [],
+            "rows": []
+          }
+        ],
+        "done": ["w6"],
+        "doneColumn": false
+      }
+    }
+  ]
+}

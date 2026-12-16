@@ -1,0 +1,245 @@
+//! A list as a board, checked against the web (`fixtures/board.fixture.json`, written by
+//! `apps/web/src/lib/rust-board-fixtures.test.ts` from the web's real `sectionGroups`, `arrange`
+//! with `unpinned` and `sortTasks`).
+#![cfg(feature = "screens")]
+#![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
+
+use ensydo_core::screens::ScreenKey;
+use ensydo_core::screens::arrange::{GroupKey, Grouping, ViewConfig};
+use ensydo_core::screens::board::{self, BoardScreen, ColumnKey};
+use ensydo_core::screens::list::{DoneMode, ListLook};
+use ensydo_core::screens::zone::Tz;
+use ensydo_core::screens::{Cx, Language};
+use ensydo_kernel::tags::tag_key;
+use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+fn fixture() -> Value {
+    serde_json::from_str(include_str!("../fixtures/board.fixture.json")).unwrap()
+}
+
+fn view(f: &Value) -> ViewData {
+    let records: Vec<Record> = f["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| Record {
+            id: r["id"].as_str().unwrap().into(),
+            space_id: r["spaceId"].as_str().unwrap().into(),
+            payload: r["payload"].as_object().cloned(),
+        })
+        .collect();
+    let watched = IndexMap::new();
+    project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    )
+}
+
+fn cx(today: &str) -> Cx {
+    Cx {
+        now: 1_781_000_000_000.0,
+        today: today.into(),
+        tz: Tz::named("Europe/Berlin"),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_start: 1,
+    }
+}
+
+/// The web's group key (`arrange.ts`).
+fn web_key(k: &GroupKey) -> String {
+    match k {
+        GroupKey::Pinned => "pinned".into(),
+        GroupKey::All => "all".into(),
+        GroupKey::Overdue => "overdue".into(),
+        GroupKey::Day { date, .. } => date.clone(),
+        GroupKey::Later => "later".into(),
+        GroupKey::NoDate => "none".into(),
+        GroupKey::Priority { priority } => format!("p{priority}"),
+        GroupKey::Tag { tag } => format!("#{}", tag_key(tag)),
+        GroupKey::NoTag => "no-tag".into(),
+        GroupKey::List { id } => id.clone(),
+        GroupKey::Week => "week".into(),
+        GroupKey::Earlier => "earlier".into(),
+    }
+}
+
+/// What the fixture holds for a board: each column's cards, the Completed column.
+fn laid(s: &BoardScreen) -> Value {
+    let columns: Vec<Value> = s
+        .columns
+        .iter()
+        .map(|c| {
+            let ids: Vec<&str> = c
+                .rows
+                .iter()
+                .filter(|r| r.depth == 0)
+                .map(|r| r.task.id.as_str())
+                .collect();
+            assert_eq!(c.count as usize, ids.len());
+            let rows: Vec<Value> = c.rows.iter().map(|r| json!([r.task.id, r.depth])).collect();
+            let key = match &c.key {
+                ColumnKey::NoSection => Value::Null,
+                ColumnKey::Section { id } => json!(id),
+                ColumnKey::Group { group } => json!(web_key(group)),
+            };
+            json!({ "key": key, "ids": ids, "rows": rows })
+        })
+        .collect();
+    let done: Vec<&str> = s.done.iter().map(|r| r.id.as_str()).collect();
+    json!({ "columns": columns, "done": done, "doneColumn": s.done_column })
+}
+
+// @feature:board.columns
+#[test]
+fn every_view_option_lays_the_board_out_as_the_web() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let cases = f["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 100);
+    for c in cases {
+        let config: ViewConfig = serde_json::from_value(c["config"].clone()).unwrap();
+        let show_done = c["showDone"].as_bool().unwrap();
+        let look = ListLook {
+            view: Some(config),
+            show_done: Some(show_done),
+            ..Default::default()
+        };
+        let s = board::build(&v, &cx, "l", &look).unwrap();
+        let want = if config.group == Grouping::None {
+            Grouping::Section
+        } else {
+            config.group
+        };
+        assert_eq!(s.options.group, want);
+        assert_eq!(
+            laid(&s),
+            c["board"],
+            "{config:?} completed {show_done}: {}",
+            serde_json::to_string(&laid(&s)).unwrap()
+        );
+    }
+}
+
+// @feature:board.columns
+#[test]
+fn a_board_without_a_look_takes_its_record_view() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    for r in f["recorded"].as_array().unwrap() {
+        let id = r["id"].as_str().unwrap();
+        let s = board::build(&v, &cx, id, &ListLook::default()).unwrap();
+        assert_eq!(laid(&s), r["board"], "{id}");
+    }
+}
+
+#[test]
+fn cards_keep_their_subtasks_and_completed_ones_show_with_the_chip() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let rows = |show: bool, group: &str| {
+        let look = ListLook {
+            view: serde_json::from_value(json!({ "group": group, "sort": "manual", "dir": "asc" }))
+                .ok(),
+            show_done: Some(show),
+            ..Default::default()
+        };
+        let s = board::build(&v, &cx, "l", &look).unwrap();
+        assert_eq!(
+            s.options.done_mode,
+            if show {
+                DoneMode::Section
+            } else {
+                DoneMode::Off
+            }
+        );
+        s.columns
+            .iter()
+            .flat_map(|c| c.rows.iter().map(|r| (r.task.id.clone(), r.depth)))
+            .collect::<Vec<_>>()
+    };
+    for group in ["section", "priority"] {
+        let hidden = rows(false, group);
+        let at = hidden.iter().position(|(id, _)| id == "c").unwrap();
+        assert_eq!(hidden[at + 1], ("k".into(), 1), "{group}");
+        assert!(!hidden.iter().any(|(id, _)| id == "n"), "{group}");
+        let shown = rows(true, group);
+        let at = shown.iter().position(|(id, _)| id == "c").unwrap();
+        assert_eq!(
+            shown[at + 1..at + 3],
+            [("k".into(), 1), ("n".into(), 1)],
+            "{group}"
+        );
+        // Completed tasks are the Completed column's, never a card.
+        assert!(
+            !shown
+                .iter()
+                .any(|(id, d)| *d == 0 && ["p", "q", "r"].contains(&id.as_str()))
+        );
+    }
+}
+
+#[test]
+fn a_pinned_card_stays_in_its_section_column() {
+    let f = fixture();
+    let v = view(&f);
+    let s = board::build(
+        &v,
+        &cx(f["today"].as_str().unwrap()),
+        "l",
+        &ListLook::default(),
+    )
+    .unwrap();
+    let s2 = s
+        .columns
+        .iter()
+        .find(|c| c.key == ColumnKey::Section { id: "s2".into() })
+        .unwrap();
+    let j = s2.rows.iter().find(|r| r.task.id == "j").unwrap();
+    assert!(j.pinned);
+    assert_eq!(j.section.as_deref(), Some("s2"));
+    assert!(
+        !s.columns
+            .iter()
+            .any(|c| matches!(&c.key, ColumnKey::Group { group } if *group == GroupKey::Pinned))
+    );
+}
+
+#[test]
+fn the_board_key_round_trips() {
+    let key: ScreenKey = serde_json::from_value(json!({
+        "screen": "board", "id": "l",
+        "look": { "view": { "group": "tag", "sort": "title", "dir": "asc", "done": "hidden" } }
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&key).unwrap(),
+        json!({
+            "screen": "board", "id": "l",
+            "look": { "view": { "group": "tag", "sort": "title", "dir": "asc", "done": "hidden" } }
+        })
+    );
+}
+
+#[test]
+fn a_view_with_a_done_this_version_doesnt_know_reads_as_a_completed_column() {
+    let key: ScreenKey = serde_json::from_value(json!({
+        "screen": "board", "id": "l",
+        "look": { "view": { "group": "section", "sort": "manual", "dir": "asc", "done": "folded" } }
+    }))
+    .unwrap();
+    let ScreenKey::Board { look, .. } = &key else {
+        panic!("{key:?}")
+    };
+    assert_eq!(look.view.unwrap().done, None);
+}

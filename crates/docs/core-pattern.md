@@ -411,6 +411,16 @@ add's parser for nothing).
   group them otherwise (list, tag, none). Each row carries its note's first three lines as plain
   text (`notePreview`). `nextChangeAt` is when the oldest of This week turns a week old. The
   note being edited in place keeps its slot on the web while open: that's the editor's to hold.
+- A list's board (`{"screen":"board","id":…,"look":{…}}`, `screens/board.rs`, the same look as
+  the list's) is the web's columns: by section, No section (only while it has cards or the list
+  has no sections) and then every section, empty ones too, each in the dragged order or sorted on
+  its own, pinned cards staying in their column; by a date, priority or tag (`BOARD_GROUPINGS`;
+  `none` falls back to sections), the groups with cards and no pinned one (`arrange` with
+  `unpinned`). A subtask is a card only apart from its open parent (`sectionGroups`). Each card
+  carries its subtasks' rows. Completed tasks are only the Completed column's (`done`; the
+  column shows unless the view's `done` is `hidden`, and with the chip on anyway); the shell
+  keeps the column width, the cards' look, the habits column and the completed tasks not read
+  yet. Smart views' and areas' boards aren't here yet.
 - Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
   says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
   value, else its fallback) with `held`, the ones the record has, whatever their value (the
