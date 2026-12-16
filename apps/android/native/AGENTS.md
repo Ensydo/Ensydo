@@ -19,6 +19,8 @@ how the app is put together, and how to add a screen without inventing a pattern
 - **Looks come from the tokens.** Colours, type, corners, motion: `LocalColors.current`, `Type`,
   `EnsydoTokens` (generated from the web's CSS, `pnpm tokens:android`; docs/style.md). No literal
   colour or duration; a missing token goes into the web's CSS first.
+- **Stock Material 3 or our own:** [docs/components.md](docs/components.md) says which; stock
+  components are styled from the tokens in `ui/Material.kt`, never one by one with literals.
 - **Words come from the web's messages:** `res/values/strings.xml` (and `values-de`) take the
   message of the same name from `apps/web/messages/en.json` (`de.json`), read with `stringResource`.
 - **Every screen's root and every control a test taps has a `testTag`** (they're resource ids for
