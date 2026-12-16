@@ -1278,3 +1278,23 @@ fn a_write_without_a_key_takes_the_lists_key_else_the_stored_one() {
     .unwrap();
     assert!(matches!(event, SyncEvent::Write { record, .. } if record.key_id.is_empty()));
 }
+
+/// A write asks for a push soon, as `add` and `complete` do, so a change made on a phone goes out
+/// without waiting for the next sync (YAFjltcK: the Android app's tasks never left it). A failed
+/// one doesn't.
+#[test]
+fn a_write_asks_for_a_push_soon() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a")]);
+    assert!(w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+    w.notes.clear();
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: at("b"),
+        fields: obj(json!({ "title": "no order" })),
+    });
+    w.settle();
+    assert!(!w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+}
