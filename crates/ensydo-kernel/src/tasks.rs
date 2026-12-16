@@ -976,9 +976,18 @@ pub fn list_rows(sections: &[&str], tasks: &[&Obj]) -> Vec<ListRow> {
         .filter(|&i| parent_of(i).is_none() || apart(i))
         .collect();
     let mut out = Vec::new();
+    // Each task's subtasks shown under it, in the tasks' order (one walk, not one per row).
+    let mut kids_of: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for x in 0..tasks.len() {
+        if let Some(p) = parent_of(x)
+            && !apart(x)
+        {
+            kids_of.entry(p).or_default().push(x);
+        }
+    }
     struct Ctx<'a> {
         tasks: &'a [&'a Obj],
-        parent_of: &'a dyn Fn(usize) -> Option<&'a str>,
+        kids_of: &'a BTreeMap<&'a str, Vec<usize>>,
         apart: &'a dyn Fn(usize) -> bool,
         by_order: &'a dyn Fn(&usize, &usize) -> Ordering,
     }
@@ -1002,10 +1011,11 @@ pub fn list_rows(sections: &[&str], tasks: &[&Obj]) -> Vec<ListRow> {
                     .to_owned()
             }),
         });
-        let id = t.and_then(|t| text(t, "id"));
-        let mut kids: Vec<usize> = (0..cx.tasks.len())
-            .filter(|&x| id.is_some() && (cx.parent_of)(x) == id && !(cx.apart)(x))
-            .collect();
+        let mut kids: Vec<usize> = t
+            .and_then(|t| text(t, "id"))
+            .and_then(|id| cx.kids_of.get(id))
+            .cloned()
+            .unwrap_or_default();
         kids.sort_by(cx.by_order);
         for k in kids {
             emit(cx, out, k, section, pinned, depth + 1);
@@ -1013,7 +1023,7 @@ pub fn list_rows(sections: &[&str], tasks: &[&Obj]) -> Vec<ListRow> {
     }
     let cx = Ctx {
         tasks,
-        parent_of: &parent_of,
+        kids_of: &kids_of,
         apart: &apart,
         by_order: &by_order,
     };

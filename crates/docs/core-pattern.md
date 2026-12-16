@@ -699,7 +699,8 @@ end tells only those not told yet (none, usually). So the screens read each part
 tell `Screens` once per part whose records a shown screen holds. A part is `MODIFY_PART` = 200
 records, against the web's 100: there the bound is a frame of the page's main thread (sealing
 and IndexedDB's copying); here the write runs off the main thread, and each part costs a reread
-and a rebuild of the whole view (`ViewBuilder::build`), so 200 keeps a full page at 10 rebuilds
+and a patch of the view with that part's records (`ViewBuilder::update`, which costs what the
+part touches, not what the account holds: iwSTm6K1), so 200 keeps a full page at 10 patches
 while its first records show after a tenth of it. The merge itself doesn't change (per field by
 HLC, the `base_seq`/`rev` compare-and-set per part, the parts before a failure stay written, as
 TS's); a shell that keeps `Received` sees the same ids, in parts.
