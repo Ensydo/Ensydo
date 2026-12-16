@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::{
     EMPTY, ListOut, Obj, Record, ViewData, ViewOptions, attachments_of, by_order, cmp_values, copy,
-    key, lists_in_order, newest_first, or, or_null, str_of, task_of, val,
+    key, lists_in_order, newest_first, or, or_null, str_of, task_of, trashed_tasks, val,
 };
 use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_utf16, to_number, truthy};
@@ -347,6 +347,7 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
         );
     }
     lists_in_order(&mut out);
+    out.trashed_tasks = trashed_tasks(&out);
 
     habits_of(&parts, options, &mut out);
 
