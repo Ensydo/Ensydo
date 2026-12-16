@@ -292,11 +292,11 @@ async function run(tag: string, font: number, density: string, base?: Sizes): Pr
     );
     await shot('list-scrolled');
 
-    // Settings › General: no value cut off.
+    // Settings › Language & region: no value cut off.
     await bar(/^Browse/).click();
     await page.getByTestId('sidebar-account').filter({ visible: true }).first().click();
     await page.getByTestId('open-settings').click();
-    await page.getByRole('tab', { name: 'General' }).click();
+    await page.getByRole('tab', { name: 'Language & region' }).click();
     await page.getByLabel('Time format').waitFor();
     await sleep(600);
     const cutValues = await page
