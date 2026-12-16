@@ -171,7 +171,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var flow: Flow? = null
 
-    private fun onAccount(note: AccountNote) {
+    private fun accountDone(note: AccountNote) {
         val f = flow
         flow = null
         when (f) {
@@ -287,8 +287,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        // (Not `onAccount`: inside this object that name is this method, which then launched
+        // itself forever on the main thread and never finished signing in.)
         override fun onAccount(note: AccountNote) {
-            viewModelScope.launch { onAccount(note) }
+            viewModelScope.launch { accountDone(note) }
         }
     }
 
