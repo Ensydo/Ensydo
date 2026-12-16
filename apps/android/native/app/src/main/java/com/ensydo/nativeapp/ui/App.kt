@@ -85,6 +85,8 @@ import com.ensydo.nativeapp.screens.today.TodayViewModel
 import com.ensydo.nativeapp.screens.routines.RoutinesScreen
 import com.ensydo.nativeapp.screens.routines.RoutineViewModel
 import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
+import com.ensydo.nativeapp.screens.calendar.CalendarScreen
+import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -302,6 +304,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             cards = cards,
                             place = place,
                             onOpenInbox = { openPlace(Place.Inbox) },
+                            calendar = stack.first() == Route.Calendar,
+                            onOpenCalendar = {
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Calendar)
+                            },
                             onOpenList = { id ->
                                 ui.barCard = null
                                 ui.headerMenu = null
@@ -498,6 +506,7 @@ private fun Destination(
             onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
         )
         Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
+        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) })
         Route.Upcoming, Route.Settings -> StubScreen(route, ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }

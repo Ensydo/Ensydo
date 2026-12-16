@@ -68,6 +68,9 @@ logging or reading them, and only for calendars the user agreed to
   model has `events` (chips and rows, with facts the shell words, and `nextChangeAt`); the
   `calendars` screen has Settings' states; `refreshCalendars` is Refresh. Checked against the web
   by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
+  The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
+  `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
+  day's chips into its row.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

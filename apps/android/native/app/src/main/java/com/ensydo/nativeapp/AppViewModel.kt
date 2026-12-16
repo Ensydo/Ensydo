@@ -20,10 +20,12 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, spaceId = space)
         // The screens first: their kept models are read before every record.
-        startScreens(session.userId)
+        startScreens(session)
         val at = now()
         d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
     }
@@ -250,13 +252,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * The core's screens, from the store: for now only Browse, for the Inbox's id (the Inbox is a
      * list of its own, not the account's personal space).
      */
-    private fun startScreens(userId: String) {
+    private fun startScreens(session: Session) {
         val at = now()
         val zone = ZoneId.systemDefault().id
         val locale = Locale.getDefault()
         driver?.send {
-            event("screens", "start").put("now", at).put("zone", zone).put("me", userId).put("inboxName", "Inbox")
+            event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", "Inbox")
                 .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
+                // The region's; the settings' weekStart, when set, goes first in the core.
+                .put("weekStartsOn", regionWeekStart(locale))
+                .put("email", session.email)
         }
         driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
@@ -323,7 +328,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             unlockedAs = session
             state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
-            startScreens(session.userId)
+            startScreens(session)
             startSync(session.userId)
         }
     }
@@ -603,3 +608,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun iso(): String = ISO.format(Instant.now())
     }
 }
+
+/** The region's first day of the week as the web's `autoWeekStart`: 0 Sunday, else 1 Monday. */
+internal fun regionWeekStart(locale: Locale): Int = if (WeekFields.of(locale).firstDayOfWeek == DayOfWeek.SUNDAY) 0 else 1

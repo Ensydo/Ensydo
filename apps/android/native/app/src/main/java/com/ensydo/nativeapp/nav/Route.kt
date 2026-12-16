@@ -38,6 +38,19 @@ sealed interface Route {
         override val tag = "route-routines"
     }
 
+    /** The calendar, a month a page (opened from Browse, as the web's phone opens it from its tools). */
+    data object Calendar : Top {
+        override val coreKey = keyOf(null)
+        override val tag = "route-calendar"
+
+        /** The core's key for a month (`YYYY-MM`), or for this month's without one. */
+        fun keyOf(month: String?) = if (month == null) {
+            """{"screen":"calendar"}"""
+        } else {
+            """{"screen":"calendar","month":"$month"}"""
+        }
+    }
+
     data object Settings : Top {
         override val tag = "route-settings"
     }
