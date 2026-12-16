@@ -1,0 +1,263 @@
+//! The editing operations of the native notes editor (AhwwSInz), as the web's editor does them:
+//! typing with its input rules (`@tiptap/core` `InputRule`, StarterKit's and `markdown-schema.ts`'s
+//! rules), the keys Enter, Shift-Enter, Backspace, Tab and Shift-Tab (`@tiptap/core`'s keymap,
+//! `prosemirror-schema-list`, `@tiptap/extension-list`'s keymap), toggling a checkbox, and
+//! pasting (`MarkdownPaste`). [`apply`] is pure: the document and the caret in, the changed
+//! document and the caret out; the shell holds nothing between edits.
+//!
+//! Positions are as the web's editor counts them inside a textblock: UTF-16 code units, a
+//! `hardBreak` or an `image` 1. Fixtures: `fixtures/markdown/edits.json`, written by
+//! `apps/web/src/lib/markdown-rust-edits.test.ts` from the web's real editor
+//! (tests/markdown_edits.rs).
+//!
+//! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
+//! rule), table cells' keys, node selections, Backspace at the start of a paragraph with text
+//! right after a table (the web puts a hard break into the last cell; an empty paragraph there is
+//! handled), a plain-text list with letters or roman numerals as markers (the web makes a list
+//! with a `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
+//! ASCII top-level domain and plain email addresses (internationalised domains, credentials in an
+//! address), and ProseMirror's paste fitting beyond the common shapes: into an empty textblock the
+//! choice of `replaceRange` is followed (replace it or what it is all of, or join the first text),
+//! elsewhere the first textblock joins the text around the caret and the nodes around it match
+//! the caret's by kind (the Fitter itself is not ported).
+
+mod inline;
+mod keys;
+mod lists;
+mod paste;
+mod rules;
+mod tlds;
+mod tree;
+
+use serde::{Deserialize, Serialize};
+
+use super::{Mark, Node};
+
+/// Where the caret is: the path of child indices from the document to a textblock (a
+/// `paragraph`, a `heading` or a `codeBlock`), and the offset in it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Caret {
+    /// The child indices from the document down to the textblock.
+    pub path: Vec<usize>,
+    /// UTF-16 code units from the textblock's start (a `hardBreak` or `image` counts 1).
+    pub offset: usize,
+    /// The marks the next typed text gets when they are not those of the text next to the caret
+    /// (ProseMirror's stored marks: after `**bold**` was typed, the next text is not bold).
+    /// `None`: those of the text next to the caret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored: Option<Vec<Mark>>,
+}
+
+/// One edit: what a key or the typing did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum Edit {
+    /// Text typed (or deleted: `text` empty) over `from..to` of the caret's textblock, with the
+    /// input rules run as typing runs them.
+    Replace {
+        /// Start, in UTF-16 units of the textblock.
+        from: usize,
+        /// End.
+        to: usize,
+        /// What replaces it.
+        text: String,
+    },
+    /// The Enter key.
+    Enter,
+    /// Shift-Enter.
+    ShiftEnter,
+    /// Backspace with the caret at the start of a textblock (joining it to what is before, lifting
+    /// it out of its list item or quote, making it a paragraph). Deleting inside a text is not
+    /// this: the text field knows the graphemes and sends a [`Edit::Replace`] over the range it
+    /// deletes; an offset above 0 here is a mistake of the shell ([`EditError::NotAtStart`]).
+    Backspace,
+    /// Tab.
+    Tab,
+    /// Shift-Tab.
+    ShiftTab,
+    /// Flips the checkbox of the task item the caret is in.
+    ToggleCheck,
+    /// Text pasted (`MarkdownPaste`: Markdown parsed into blocks, other text line by line).
+    Paste {
+        /// The clipboard's plain text.
+        text: String,
+    },
+}
+
+/// Why an edit couldn't be made.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum EditError {
+    /// The caret's path doesn't lead to a textblock of the document.
+    #[error("the caret is not in a textblock of the document")]
+    NotInTextblock,
+    /// A Backspace with the caret inside a text, which is a deletion (`Edit::Replace`).
+    #[error("Backspace is for the start of a textblock; deleting inside a text is a replace")]
+    NotAtStart,
+}
+
+/// Whether a node is a textblock.
+pub(super) fn is_textblock(kind: &str) -> bool {
+    matches!(kind, "paragraph" | "heading" | "codeBlock")
+}
+
+/// The editor's state while an edit runs.
+pub(super) struct Ed {
+    pub(super) doc: Node,
+    pub(super) path: Vec<usize>,
+    pub(super) offset: usize,
+    pub(super) stored: Option<Vec<Mark>>,
+}
+
+/// An edit of the document at a caret, as the web's editor makes it (`@tiptap/core`'s keymap,
+/// input rules and paste, with the extensions of `markdownSchema`). Fixtures:
+/// `fixtures/markdown/edits.json`.
+///
+/// # Errors
+/// [`EditError::NotInTextblock`] when the caret's path doesn't lead to a textblock.
+pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), EditError> {
+    let mut ed = Ed {
+        doc: doc.clone(),
+        path: caret.path.clone(),
+        offset: caret.offset,
+        stored: caret.stored.clone(),
+    };
+    ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+    if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
+        return Err(EditError::NotInTextblock);
+    }
+    if matches!(edit, Edit::Backspace) && ed.offset > 0 {
+        return Err(EditError::NotAtStart);
+    }
+    let len = inline::len(ed.content());
+    ed.offset = ed.offset.min(len);
+    match edit {
+        Edit::Replace { from, to, text } => ed.replace(*from, *to, text),
+        Edit::Enter => ed.enter(),
+        Edit::ShiftEnter => ed.shift_enter(),
+        Edit::Backspace => ed.backspace(),
+        Edit::Tab => ed.tab(),
+        Edit::ShiftTab => ed.shift_tab(),
+        Edit::ToggleCheck => ed.toggle_check(),
+        Edit::Paste { text } => ed.paste(text),
+    }
+    ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+    Ok((
+        ed.doc,
+        Caret {
+            path: ed.path,
+            offset: ed.offset,
+            stored: ed.stored,
+        },
+    ))
+}
+
+impl Ed {
+    /// The node at a path.
+    pub(super) fn node(&self, path: &[usize]) -> Option<&Node> {
+        tree::node_at(&self.doc, path)
+    }
+
+    /// The node at a path, to change.
+    pub(super) fn node_mut(&mut self, path: &[usize]) -> Option<&mut Node> {
+        tree::node_at_mut(&mut self.doc, path)
+    }
+
+    /// The textblock the caret is in.
+    pub(super) fn block(&self) -> Option<&Node> {
+        self.node(&self.path)
+    }
+
+    /// The textblock's kind.
+    pub(super) fn kind(&self) -> &str {
+        self.block().map_or("", |b| b.kind.as_str())
+    }
+
+    /// Whether the caret is in a code block.
+    pub(super) fn in_code(&self) -> bool {
+        self.kind() == "codeBlock"
+    }
+
+    /// The textblock's inline content.
+    pub(super) fn content(&self) -> &[Node] {
+        self.block().map_or(&[], |b| b.content.as_slice())
+    }
+
+    /// The textblock's inline content, replaced.
+    pub(super) fn set_content(&mut self, content: Vec<Node>) {
+        let path = self.path.clone();
+        if let Some(b) = self.node_mut(&path) {
+            b.content = content;
+        }
+    }
+
+    /// `ensureMarks` after a split: the marks that continue (those of the caret's text before the
+    /// split, or the stored ones, filtered to the splittable) become the stored marks, unless the
+    /// new position has them already.
+    pub(super) fn ensure_marks(&mut self, marks: &[Mark]) {
+        let keep: Vec<Mark> = marks
+            .iter()
+            .filter(|m| inline::SPLITTABLE.contains(&m.kind.as_str()))
+            .cloned()
+            .collect();
+        let now = self
+            .stored
+            .clone()
+            .unwrap_or_else(|| inline::marks_at(self.content(), self.offset));
+        if !inline::same_marks(&now, &keep) {
+            self.stored = Some(keep);
+        }
+    }
+
+    /// The marks `splitBlock` and `setHardBreak` carry on from the caret
+    /// (`storedMarks || ($to.parentOffset && $from.marks())`), `None` when there are none to
+    /// consider.
+    pub(super) fn carried_marks(&self) -> Option<Vec<Mark>> {
+        self.stored
+            .clone()
+            .or_else(|| (self.offset > 0).then(|| inline::marks_at(self.content(), self.offset)))
+    }
+
+    /// Typing: the text put over a range, then the input rules and the autolink as they run.
+    fn replace(&mut self, from: usize, to: usize, text: &str) {
+        let len = inline::len(self.content());
+        let from = from.min(len);
+        let to = to.clamp(from, len);
+        if self.in_code() {
+            let (a, _) = inline::split_at(self.content(), from);
+            let (_, b) = inline::split_at(self.content(), to);
+            let mid = if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![Node::text(text, Vec::new())]
+            };
+            self.set_content(inline::join(inline::join(a, mid), b));
+            self.offset = from + text.encode_utf16().count();
+            self.stored = None;
+            return;
+        }
+        let marks = self.stored.clone().unwrap_or_else(|| {
+            if from == to {
+                inline::marks_at(self.content(), from)
+            } else {
+                inline::marks_after(self.content(), from)
+            }
+        });
+        let mut content = inline::delete(self.content(), from, to);
+        let near_code = inline::near_code(&content, from);
+        if !text.is_empty() {
+            content = inline::insert(&content, from, text, &marks);
+        }
+        self.set_content(content);
+        self.offset = from + text.encode_utf16().count();
+        self.stored = None;
+        if text.is_empty() {
+            return;
+        }
+        if !self.run_rules(text, true, near_code) {
+            self.unlink_trailing_whitespace(text);
+            if text.chars().last().is_some_and(rules::is_space) {
+                self.autolink();
+            }
+        }
+    }
+}

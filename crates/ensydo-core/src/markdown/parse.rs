@@ -26,7 +26,7 @@ use self::inline::{
 use super::Node;
 
 /// How deep containers (block quotes, list items) nest before the rest is read as plain text.
-const MAX_DEPTH: usize = 16;
+pub(super) const MAX_DEPTH: usize = 16;
 
 /// The options `pulldown-cmark` reads with.
 fn options() -> Options {
