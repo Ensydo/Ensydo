@@ -1192,3 +1192,53 @@ fn the_json_shape_of_a_server_request_and_its_answer() {
         }
     );
 }
+
+/// A write without a `keyId` keeps the key the record is stored under, and a new record takes its
+/// list's current key, as the web's `keyIdFor` picks it: a shell never picks keys (YAFjltcK: the
+/// Android app wrote the Inbox's tasks under the personal key, and none of them were pushed). A
+/// new record in a list this device has a key for is the Android smoke's, against a real server.
+#[test]
+fn a_write_without_a_key_takes_the_stored_or_the_lists_key() {
+    let mut w = World::new(SEED);
+    let keyless = |id: &str, space: &str| RecordRef {
+        space_id: space.into(),
+        id: id.into(),
+        key_id: String::new(),
+    };
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: RecordRef {
+            key_id: "k1".into(),
+            ..at("a")
+        },
+        fields: obj(json!({ "title": "A", "order": "a0" })),
+    });
+    w.settle();
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: keyless("a", USER),
+        fields: obj(json!({ "completedAt": "2026-12-15T10:00:00.000Z" })),
+    });
+    w.settle();
+    assert_eq!(w.done(), [write_ok("a"), write_ok("a")]);
+    assert_eq!(w.records["a"].key_id, "k1");
+
+    // A list this device holds no key for: the write fails, as `keyIdFor` throws.
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: keyless("c", "list-without-a-key"),
+        fields: obj(json!({ "title": "C", "order": "a2" })),
+    });
+    w.settle();
+    let last = w.done().last().cloned().unwrap();
+    assert_eq!(last.0, Call::Write { id: "c".into() });
+    assert!(last.1.is_some_and(|e| e.contains("No key for list")));
+    assert!(!w.records.contains_key("c"));
+
+    // Left out of the JSON, as a shell sends it.
+    let event: SyncEvent = serde_json::from_value(json!({
+        "event": "write", "now": T0, "record": { "spaceId": USER, "id": "d" }, "fields": {}
+    }))
+    .unwrap();
+    assert!(matches!(event, SyncEvent::Write { record, .. } if record.key_id.is_empty()));
+}
