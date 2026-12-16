@@ -3,6 +3,7 @@
     "icon/mark.svg": "69607d0b2d8b640bbfdc6adb0a29c1c0c6f3494ad1716d1a373a0b5ce1ec56da",
     "icon/mono.svg": "5b3971231a354b068a692b8e53f303464b83c984622b3fb08ee67dc049aada4d",
     "icon/settings.json": "0e66ad1dafac23f27ee2d1e26ebe80c8208a3a101e142d8fa415f9e5b35ebf40",
+    "wordmark/ensydo.svg": "3f41d2a4daf57388479b961a6da7ac39742e05017978939fc32475efc47e22d3",
     "fonts/inter-latin-wght-normal.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "fonts/inter-latin-ext-wght-normal.woff2": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956",
     "fonts/Inter-LICENSE.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
@@ -87,6 +88,10 @@
     "apps/site/public/fonts/inter-latin-wght-normal.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "apps/site/public/fonts/inter-latin-ext-wght-normal.woff2": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956",
     "apps/site/public/fonts/Inter-LICENSE.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+    "docs/readme/wordmark.light.png": "54f9b24db7417cc868d349113afc7124200020e064213ff19c3a33823a1bbdff",
+    "docs/readme/wordmark.light@2x.png": "c83c16822fc63af26ec884b36e7e60fde7ff17a034b811a369e8a11daa7e3461",
+    "docs/readme/wordmark.dark.png": "86e401d6fd4755cb8d2eb90b4bd74797284bb17ebf86d64e3d5d572675a060f5",
+    "docs/readme/wordmark.dark@2x.png": "c63f2a92b137d8cc10872a2a646062c28605d1d044deaa4cf3dc714f3fa598b7",
     "apps/server/src/mail-icon.ts": "e813d48dcc8aba2bd47f00e7202a6b141403f407e29e6eabbcc782cbcffeb3be"
   }
 }

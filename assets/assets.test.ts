@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { frame } from './frame.ts';
+import { lockup } from './lockup.ts';
 import { FRAMES, SOURCES, TARGETS } from './targets.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,17 @@ describe('assets', () => {
       if (t.kind !== 'png') continue;
       const b = readFileSync(join(repo, t.out));
       expect([b.readUInt32BE(16), b.readUInt32BE(20)], t.out).toEqual([t.size, t.size]);
+    }
+  });
+
+  it("the README's lockup PNGs are the size lockup.ts lays out", () => {
+    const mark = readFileSync(join(here, 'icon/mark.svg'), 'utf8'),
+      name = readFileSync(join(here, 'wordmark/ensydo.svg'), 'utf8');
+    for (const t of TARGETS) {
+      if (t.kind !== 'lockup') continue;
+      const l = lockup(mark, name, t.theme, t.scale),
+        b = readFileSync(join(repo, t.out));
+      expect([b.readUInt32BE(16), b.readUInt32BE(20)], t.out).toEqual([l.width, l.height]);
     }
   });
 

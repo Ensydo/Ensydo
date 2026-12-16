@@ -11,6 +11,12 @@ them into the apps. The apps keep their copies committed and never read this fol
   - `mono.svg`: the cube in one colour with the tick cut out: one path, outline and tick, even-odd.
   - `settings.json`: the design settings the mark was drawn from, and the framings' zooms
     (`iosZ`, `andZ`; offsets must stay 0).
+- `wordmark/ensydo.svg`: the name "Ensydo" as outlines (Plus Jakarta Sans 700, the site's wordmark
+  font), for the README's lockup. `lockup.ts` sets it next to `mark.svg` as `LOCKUP` in
+  `targets.ts` says (sizes, the gap, the colours per theme), and `pnpm assets` writes a PNG per
+  GitHub theme at 1x and 2x into `docs/readme/`. PNG, not SVG: a browser blends an SVG's edge pixels
+  in sRGB, which makes the cube's light diagonals look stepped on a dark page; `build.ts` blends
+  them in linear light for the theme's page colour instead.
 - `frame.ts`: makes the framings from `mark.svg` the way the old colour tool framed them: the tile (white,
   framed for iOS, zoom `iosZ`), Android's adaptive-icon foreground (108 dp, transparent, `andZ`),
   the maskable icon (that foreground on white) and the watch's (the tile's size, transparent).
@@ -33,8 +39,7 @@ them into the apps. The apps keep their copies committed and never read this fol
    cube as tall as the view box so the zooms still fit) and its settings in `settings.json`.
 2. `pnpm assets`, then `pnpm --filter @ensydo/assets test` (it fails if a framing's zoom would let
    a launcher mask crop the cube or its tick).
-3. Update the mark inside `docs/readme/wordmark.{light,dark}.svg` (the README's lockup, by hand).
-4. Look at the result in a few places (tab, Android launcher, installed web app) and land it.
+3. Look at the result in a few places (tab, Android launcher, installed web app) and land it.
 
 What stays by hand: the colours around the icon (the Android tile behind the foreground,
 `apps/android/.../res/values*/ic_launcher_background.xml`, the shortcut circles in
