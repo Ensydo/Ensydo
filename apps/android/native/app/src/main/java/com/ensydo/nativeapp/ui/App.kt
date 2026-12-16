@@ -62,6 +62,14 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.nav.WithRouteOwner
+import com.ensydo.nativeapp.screens.CardScreen
+import com.ensydo.nativeapp.screens.CardViewModel
+import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.today.TodayScreen
+import com.ensydo.nativeapp.screens.today.TodayViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -129,9 +137,19 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val scope = rememberCoroutineScope()
     val ui = remember { Chrome() }
     val cards = remember { BarCardState(scope) }
-    var place by remember { mutableStateOf(Place.Inbox) }
+    val stack by vm.nav.stack.collectAsState()
+    val route = stack.last()
+    // The nav bar's place: the top-level route the stack starts from.
+    val place = when (stack.first()) {
+        Route.Today -> Place.Today
+        Route.Upcoming -> Place.Upcoming
+        Route.Routines -> Place.Routines
+        else -> Place.Inbox
+    }
     val ready = state.phase == Phase.Ready
     val signedOut = state.phase == Phase.SignedOut
+    // Signed out: back to the Inbox's page, the one that offers signing in again.
+    LaunchedEffect(signedOut) { if (signedOut) vm.nav.go(Route.Inbox) }
 
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard
@@ -151,7 +169,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     fun openPlace(p: Place) {
         ui.barCard = null
         ui.headerMenu = null
-        place = p
+        vm.nav.go(
+            when (p) {
+                Place.Inbox -> Route.Inbox
+                Place.Today -> Route.Today
+                Place.Upcoming -> Route.Upcoming
+                Place.Routines -> Route.Routines
+            },
+        )
         // The Inbox is a list of its own, which the core's Browse names; the account's id until then.
         if (p == Place.Inbox) (state.inboxId ?: state.session?.userId)?.let { if (state.spaceId != it) vm.open(it) }
     }
@@ -188,17 +213,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         val listState = remember(place) { LazyListState() }
-        ListScreen(
-            state = state,
-            ui = ui,
-            place = place,
-            listState = listState,
-            onOpenTask = { openTask(it) },
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-            onSignIn = { ui.sheet = SheetKind.SignIn },
-        )
+        WithRouteOwner(stack, route) {
+            Destination(
+                route = route,
+                vm = vm,
+                state = state,
+                ui = ui,
+                listState = listState,
+                onOpenTask = { openTask(it) },
+                onSignIn = { ui.sheet = SheetKind.SignIn },
+            )
+        }
+        BackHandler(enabled = stack.size > 1) { vm.nav.back() }
 
-        if (ready) {
+        if (ready && route !is Route.Card) {
             val barTarget = when {
                 ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
                 ui.listDragging -> 0.4f
@@ -300,6 +328,42 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         EnsydoSheet(visible = ui.sheet == SheetKind.SignIn, onDismiss = { ui.sheet = null }) {
             SignInBody(state) { server, email, password -> vm.signIn(server, email, password) }
         }
+    }
+}
+
+/**
+ * The screen for [route] (apps/android/native/AGENTS.md, "How to build a screen"): each branch
+ * draws one route, its view model made with `viewModel { … }`, which [WithRouteOwner] scopes to
+ * the route's place on the back stack. A screen's worker replaces its [StubScreen] here.
+ */
+@Composable
+private fun Destination(
+    route: Route,
+    vm: AppViewModel,
+    state: UiState,
+    ui: Chrome,
+    listState: LazyListState,
+    onOpenTask: (TaskRow) -> Unit,
+    onSignIn: () -> Unit,
+) {
+    when (route) {
+        Route.Inbox, is Route.List -> ListScreen(
+            state = state,
+            ui = ui,
+            place = Place.Inbox,
+            listState = listState,
+            onOpenTask = onOpenTask,
+            onCheck = { t, done -> vm.setDone(t.id, done) },
+            onSignIn = onSignIn,
+        )
+        Route.Today -> TodayScreen(
+            vm = viewModel { TodayViewModel(vm.screens) },
+            ui = ui,
+            onOpenTask = { vm.nav.go(Route.Card(it.id)) },
+            onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+        )
+        Route.Upcoming, Route.Routines, Route.Settings -> StubScreen(route, ui)
+        is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }
 

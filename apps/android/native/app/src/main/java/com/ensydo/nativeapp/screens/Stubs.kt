@@ -1,0 +1,87 @@
+package com.ensydo.nativeapp.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.NotYet
+import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import org.json.JSONObject
+
+/**
+ * A top-level screen that isn't built yet: its page and [NotYet]. A screen's worker replaces its
+ * branch in [com.ensydo.nativeapp.ui.Destination] with the real screen (AGENTS.md, "How to build
+ * a screen").
+ */
+@Composable
+fun StubScreen(route: Route, ui: Chrome) {
+    val c = LocalColors.current
+    val head = when (route) {
+        Route.Upcoming -> PageHead("Upcoming", LucidePaths.CalendarRange, c.red500)
+        Route.Routines -> PageHead("Routines", LucidePaths.Repeat, c.foreground)
+        Route.Settings -> PageHead("Settings", LucidePaths.Settings, c.foreground)
+        else -> PageHead("", LucidePaths.List, c.foreground)
+    }
+    Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag)) {
+        item(key = "not-yet") { NotYet() }
+    }
+}
+
+/** What the card stub shows of the core's task card (crates/ensydo-core/src/screens/task.rs `TaskCard`). */
+@Immutable
+data class CardModel(val title: String, val body: String)
+
+/** The card route's view model: the core's `{"screen":"task","id":…}`. */
+class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<CardModel>(screens, route.coreKey) {
+    override fun parse(json: JSONObject) = CardModel(
+        json.getJSONObject("row").getString("title"),
+        json.optString("body"),
+    )
+}
+
+/**
+ * A task's card as a full screen: the stub the notes editor (AhwwSInz) builds on. Title and the
+ * notes as plain text, read-only, from the core's task card; back closes it.
+ */
+@Composable
+fun CardScreen(vm: CardViewModel, onBack: () -> Unit) {
+    val c = LocalColors.current
+    val state by vm.state.collectAsState()
+    BackHandler(onBack = onBack)
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .padding(start = 20.dp, end = 20.dp, top = status + 16.dp)
+            .testTag(Route.Card("").tag),
+    ) {
+        when (val s = state) {
+            is ScreenState.Ready -> {
+                Txt(s.model.title, Type.title, c.foreground, Modifier.testTag("card-title"), maxLines = 3)
+                if (s.model.body.isNotEmpty()) Txt(s.model.body, Type.body, c.mutedForeground, Modifier.padding(top = 12.dp), maxLines = 40)
+            }
+            ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
+        }
+    }
+}

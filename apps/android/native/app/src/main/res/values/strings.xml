@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app's words. Each takes the web's message of the same name (apps/web/messages/en.json; German in values-de from de.json). -->
 <resources>
     <string name="app_name">Ensydo Native</string>
+    <string name="view_today">Today</string>
+    <string name="group_pinned">Pinned</string>
+    <string name="overdue">Overdue</string>
+    <string name="this_evening">This Evening</string>
+    <string name="view_completed">Completed</string>
+    <string name="empty_today">Nothing planned for today.</string>
 </resources>

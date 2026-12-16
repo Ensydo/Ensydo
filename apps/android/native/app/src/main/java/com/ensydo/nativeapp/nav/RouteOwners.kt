@@ -1,0 +1,54 @@
+package com.ensydo.nativeapp.nav
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+/**
+ * One [ViewModelStore] per route on the back stack: a screen's view model lives while its route
+ * is on the stack (a rotation keeps it) and is cleared when the route leaves it, so its screen
+ * stops being watched (what navigation-compose's back stack entries do).
+ */
+class RouteOwners : ViewModel() {
+    private val stores = HashMap<Route, ViewModelStore>()
+
+    fun owner(route: Route): ViewModelStoreOwner {
+        val store = stores.getOrPut(route) { ViewModelStore() }
+        return object : ViewModelStoreOwner {
+            override val viewModelStore = store
+        }
+    }
+
+    /** The stack changed: the routes no longer on it let their view models go; returns those. */
+    fun keep(stack: List<Route>): Set<Route> {
+        val gone = stores.keys - stack.toSet()
+        for (r in gone) stores.remove(r)?.clear()
+        return gone
+    }
+
+    override fun onCleared() {
+        stores.values.forEach { it.clear() }
+        stores.clear()
+    }
+}
+
+/**
+ * Draws [content] with [route]'s own view model store (`viewModel { … }` inside is that route's)
+ * and its own saved state, so a route under another keeps its scroll position for when it's back
+ * on top.
+ */
+@Composable
+fun WithRouteOwner(stack: List<Route>, route: Route, content: @Composable () -> Unit) {
+    val owners = viewModel<RouteOwners>()
+    val saved = rememberSaveableStateHolder()
+    LaunchedEffect(stack) { for (r in owners.keep(stack)) saved.removeState(r.toString()) }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owners.owner(route)) {
+        saved.SaveableStateProvider(route.toString(), content)
+    }
+}

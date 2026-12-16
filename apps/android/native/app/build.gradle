@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'io.github.takahirom.roborazzi'
 
 // The Rust core (crates/ensydo-core-uniffi): `crates/dev/core-android.sh <dir> [abi…]` writes its
 // library per ABI (<dir>/jniLibs) and its Kotlin bindings (<dir>/kotlin). Default: build/rust-core
@@ -46,6 +47,10 @@ android {
         compose true
         buildConfig true
     }
+    // The screenshot tests draw with the app's resources on Robolectric. Their images are in
+    // app/screenshots: `./gradlew :app:recordRoborazziRelease` records them anew after a change on
+    // purpose, `verifyRoborazziRelease` (CI) fails on a difference.
+    testOptions.unitTests.includeAndroidResources = true
 }
 
 kotlin {
@@ -73,5 +78,14 @@ dependencies {
     implementation 'androidx.compose.material3:material3:1.4.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    // Previews in the IDE (@Preview); the tooling only in debug builds.
+    implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
+    debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"
     testImplementation "junit:junit:$junitVersion"
+    // Screenshot and model tests on the JVM: Robolectric draws Compose, Roborazzi records and compares.
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.82.0'
+    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.82.0'
+    testImplementation "androidx.compose.ui:ui-test-junit4:$composeUiTestVersion"
+    testImplementation "androidx.compose.ui:ui-test-manifest:$composeUiTestVersion"
 }

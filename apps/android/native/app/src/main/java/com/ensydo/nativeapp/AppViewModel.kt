@@ -13,7 +13,9 @@ import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.ListView
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
+import com.ensydo.nativeapp.nav.Nav
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -36,7 +38,7 @@ import java.io.File
 
 /** A task as the open list shows it (the core's `ViewItem`). */
 @Immutable
-data class TaskRow(val id: String, val title: String, val done: Boolean)
+data class TaskRow(val id: String, val title: String, val done: Boolean, val listId: String? = null)
 
 enum class Phase { Starting, SignedOut, Ready }
 
@@ -96,6 +98,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The screens' state: immutable snapshots, read by the UI as Compose state. */
     val states: StateFlow<UiState> = _states.asStateFlow()
+
+    /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
+    val screens = ScreenHub()
+
+    /** Where the app is: the back stack. */
+    val nav = Nav()
 
     // Read and written on the main thread only.
     private var state: UiState
@@ -180,6 +188,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
         }
         driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
+        // The screens the app has open show on this core too.
+        screens.attach(driver)
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -270,6 +280,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var unlockedAs: Session? = null
 
     private fun closeDriver() {
+        screens.attach(null)
         driver?.close()
         driver = null
         http = null
@@ -305,6 +316,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+
+        override fun onScreens(changed: JSONArray) = screens.changed(changed)
 
         override fun onInbox(spaceId: String) {
             viewModelScope.launch {
@@ -372,9 +385,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Ticks or unticks a task: `completedAt` set to now, or to null. */
-    fun setDone(id: String, done: Boolean) {
-        val space = state.tasksSpace ?: state.spaceId ?: return
+    /** Ticks or unticks a task; [listId] is its list's, else the open list's. */
+    fun setDone(id: String, done: Boolean, listId: String? = null) {
+        val space = listId ?: state.tasksSpace ?: state.spaceId ?: return
         state = state.copy(tasks = state.tasks.map { if (it.id == id) it.copy(done = done) else it })
         val at = if (done) iso() else null
         write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
