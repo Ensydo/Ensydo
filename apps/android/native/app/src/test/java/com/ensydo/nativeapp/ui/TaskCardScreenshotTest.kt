@@ -29,7 +29,10 @@ class TaskCardScreenshotTest {
         override fun edit(doc: String, caret: String, edit: String) = error("a screenshot edits nothing")
     }
 
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    /** The web's reference card (e2e card screenshots): a short task with no note. */
+    private val short = TaskRow("t2", "Send the invoice", done = false, listId = "inbox")
+
+    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 TaskCardOverlay(
@@ -39,12 +42,13 @@ class TaskCardScreenshotTest {
                     rowRect = { null },
                     onSave = {},
                     onRename = { _, _ -> },
-                    body = note,
+                    body = body,
                     notesCore = core,
                     links = com.ensydo.nativeapp.notes.sampleLinks,
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
+                    startFull = full,
                 )
             }
         }
@@ -57,4 +61,16 @@ class TaskCardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h700dp-night-xxhdpi")
     fun dark() = capture("task-card-dark")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun shortLight() = capture("task-card-short-light", short, body = null)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun fullLight() = capture("task-card-full-light", short, body = null, full = true)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun fullDark() = capture("task-card-full-dark", short, body = null, full = true)
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,12 +61,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow as Task
@@ -90,6 +93,16 @@ sealed interface CardOrigin {
 }
 
 data class CardRequest(val task: Task?, val origin: CardOrigin, val nonce: Long = System.nanoTime())
+
+// FloatTaskCard's insides at phone width (dp from the card's left and top): the grip's strip, the
+// title's line (16.5/22.7) and the box (20) centred on it.
+private const val GRIP_H = 14f
+private const val TITLE_TOP = 17f
+private const val BOX_TOP = 17.8f
+private const val TITLE_LINE = 22.7f
+private const val TITLE_MID = TITLE_TOP + TITLE_LINE / 2f
+private const val BOX_X = 12f
+private const val TITLE_X = 42f
 
 /** How long typing in the notes pauses before they're written (the web's editor: 300 ms). */
 private const val NOTES_SAVE_DELAY_MS = 300L
@@ -119,6 +132,8 @@ class CardGeo(private val scope: CoroutineScope) {
     var screenH = 0f
     var density = 1f
     var radius = 18f
+    /** The card's inside width (px): full screen keeps what's inside at it. */
+    var innerW = 0
 
     private var job: Job? = null
     private var active = false
@@ -287,6 +302,8 @@ fun TaskCardOverlay(
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
+    /** Opens already full screen, with no ride (a screenshot of the maximized card). */
+    startFull: Boolean = false,
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -393,6 +410,13 @@ fun TaskCardOverlay(
     }
 
     LaunchedEffect(Unit) {
+        if (startFull) {
+            geo.ride = 1f
+            geo.veil = 1f
+            geo.m = 1f
+            geo.phase = CardPhase.Full
+            return@LaunchedEffect
+        }
         // The ride starts the frame after the tap; the veil fades in over 380 ms.
         launch { animate(0f, 1f, animationSpec = tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
         val (ms, easing) = when (req.origin) {
@@ -421,8 +445,8 @@ fun TaskCardOverlay(
 
     // Title and box start on the row's: x offsets and scales the ride takes back to 1.
     val rowOrigin = req.origin as? CardOrigin.Row
-    val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + 54f * px) } ?: 0f
-    val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + 18f * px) } ?: 0f
+    val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + TITLE_X * px) } ?: 0f
+    val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
 
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
@@ -499,6 +523,7 @@ fun TaskCardOverlay(
             val bottomLimit = if (imeB > 0f) h - imeB - 8f * px else h - 14f * px
             val minTop = st + 6f * px
             val cw = (w - 2 * edge).roundToInt()
+            geo.innerW = cw
             val maxCard = max(1f, min(0.6f * h, bottomLimit - minTop)).roundToInt()
             val m = geo.m
             val ride = geo.ride
@@ -509,17 +534,21 @@ fun TaskCardOverlay(
 
             val desiredTop = when (val o = req.origin) {
                 // The card's title line sits on the row's: the row's title centre is 22 below its
-                // top, the card's 30 below its own.
-                is CardOrigin.Row -> o.rect.top - 8f * px
+                // top, the card's TITLE_MID below its own.
+                is CardOrigin.Row -> o.rect.top + (22f - TITLE_MID) * px
                 is CardOrigin.Plus -> if (imeB > 0f) bottomLimit - restH else h - (barBottom.value + 66f + 13f + 60f + 12f) * px - restH
                 CardOrigin.None -> (h - restH) / 2.5f
             }
             val top = desiredTop.coerceIn(minTop, max(minTop, bottomLimit - restH))
             geo.cardTop = top
             val fullBottom = if (imeB > 0f) h - imeB else h
-            val contentTop = if (m > 0f) lerpF(top, st + 4f * px, m) else top
+            // Full screen: the title 10 lower than on the card (FloatTaskCard's 22 top padding to 12).
+            val contentTop = if (m > 0f) lerpF(top, st + 10f * px, m) else top
+            // Growing to full screen the content (and its band) goes out to the screen's sides; its
+            // insides keep the card's width and place (CardContent pads them, `sides`).
+            val contentX = edge * (1f - m)
             val content = measured ?: ms[1].measure(
-                Constraints.fixed(cw, lerpF(restH, fullBottom - contentTop, m).roundToInt().coerceAtLeast(1)),
+                Constraints.fixed((w - 2 * contentX).roundToInt(), lerpF(restH, fullBottom - contentTop, m).roundToInt().coerceAtLeast(1)),
             )
 
             val cardRect = Rect(edge, top, w - edge, top + restH)
@@ -542,7 +571,7 @@ fun TaskCardOverlay(
             }
             val rise = if (req.origin == CardOrigin.None) 12f * px * (1f - ride) else 0f
             val ty = geo.ty + rise
-            val rideDy = if (rowOrigin != null && m <= 0f) ((rowOrigin.rect.top + 22f * px) - (top + 30f * px)) * (1f - ride) else 0f
+            val rideDy = if (rowOrigin != null && m <= 0f) ((rowOrigin.rect.top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride) else 0f
             val surface = ms[0].measure(
                 Constraints.fixed(box.width.roundToInt().coerceAtLeast(1), box.height.roundToInt().coerceAtLeast(1)),
             )
@@ -552,11 +581,11 @@ fun TaskCardOverlay(
                 surface.placeWithLayer(box.left.roundToInt(), (box.top + ty).roundToInt()) {
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
                 }
-                content.placeWithLayer(edge.roundToInt(), (contentTop + ty).roundToInt()) {
+                content.placeWithLayer(contentX.roundToInt(), (contentTop + ty).roundToInt()) {
                     translationY = rideDy
                     clip = true
                     shape = RectShape(
-                        Rect(box.left - edge, box.top - contentTop - rideDy, box.right - edge, box.bottom - contentTop - rideDy),
+                        Rect(box.left - contentX, box.top - contentTop - rideDy, box.right - contentX, box.bottom - contentTop - rideDy),
                         radius,
                     )
                     alpha = fade
@@ -603,7 +632,7 @@ private fun CardContent(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(GRIP_H.dp)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) }),
             contentAlignment = Alignment.Center,
         ) {
@@ -613,12 +642,24 @@ private fun CardContent(
             Modifier
                 // Full screen: the body takes what the band leaves. As a card: the card is as tall
                 // as its content, up to a cap, so a long note scrolls.
-                .then(if (full) Modifier.weight(1f) else Modifier.heightIn(max = 360.dp))
+                // The band is measured first, so a long note never squeezes it.
+                .weight(1f, fill = full)
+                .then(if (full) Modifier else Modifier.heightIn(max = 360.dp))
                 .verticalScroll(scroll)
+                .sides(geo)
                 .padding(start = 12.dp, end = 16.dp),
         ) {
-            Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.width(32.dp).height(32.dp).tap(onClick = onCheck), contentAlignment = Alignment.Center) {
+            // FloatTaskCard at phone width: the box 12 in and 17.8 down, the title 10 after it.
+            Row(Modifier.padding(top = (TITLE_TOP - GRIP_H).dp), verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier
+                        .width((TITLE_X - BOX_X).dp)
+                        // The title line's height, so the note is 16 below a one-line title.
+                        .height(TITLE_LINE.dp)
+                        .tap(onClick = onCheck)
+                        .padding(top = (BOX_TOP - TITLE_TOP).dp),
+                    contentAlignment = Alignment.TopStart,
+                ) {
                     TaskBox(
                         filled = done,
                         priority = 0,
@@ -635,10 +676,8 @@ private fun CardContent(
                         },
                     )
                 }
-                Spacer(Modifier.width(10.dp))
                 val titleMod = Modifier
                     .weight(1f)
-                    .padding(top = 4.6.dp, bottom = 4.dp)
                     .graphicsLayer {
                         if (rowRide) {
                             val k = 1f - geo.ride
@@ -673,26 +712,34 @@ private fun CardContent(
                     onChange = onBody,
                     core = notesCore,
                     links = links,
-                    modifier = bodyAlpha.padding(start = 32.dp + 10.dp, top = 4.dp),
+                    // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
+                    modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
                 )
             }
             Spacer(Modifier.height(14.dp))
         }
-        // The band: its own shade out to the card's edges; place chip, quick actions and ✓.
+        // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
+        // place chip and ✓ 11 from the right; full screen, its shade goes under the navigation bar.
+        val navBottom = WindowInsets.navigationBars
+        val imeBottom = WindowInsets.ime
         Row(
             bodyAlpha
                 .fillMaxWidth()
                 .background(c.band)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
-                .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                // Only what the keyboard doesn't cover already (the card ends above it).
+                .growBottom { (navBottom.getBottom(this) - imeBottom.getBottom(this)).coerceAtLeast(0) * geo.m }
+                .sides(geo)
+                .height(60.dp)
+                .padding(start = 13.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
-                ListMark(inbox = inInbox, color = null, size = 18.dp)
+                // In the text's colour (ListIcon with no list colour), the Inbox's too.
+                ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
             }
             Spacer(Modifier.width(10.dp))
-            Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f))
+            Txt(listName, Type.row, c.foreground, Modifier.weight(1f))
             PressBox(
                 onClick = onSave,
                 modifier = Modifier
@@ -707,4 +754,18 @@ private fun CardContent(
             }
         }
     }
+}
+
+/** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
+private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
+    val pad = if (cons.hasBoundedWidth) ((cons.maxWidth - geo.innerW) / 2).coerceAtLeast(0) else 0
+    val p = measurable.measure(cons.offset(horizontal = -2 * pad))
+    layout(p.width + 2 * pad, p.height) { p.place(pad, 0) }
+}
+
+/** Adds [extra] px below (read at layout, so an animation doesn't recompose). */
+private fun Modifier.growBottom(extra: androidx.compose.ui.unit.Density.() -> Float) = layout { measurable, cons ->
+    val add = extra().roundToInt().coerceAtLeast(0)
+    val p = measurable.measure(cons.offset(vertical = -add))
+    layout(p.width, p.height + add) { p.place(0, 0) }
 }
