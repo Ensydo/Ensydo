@@ -31,6 +31,7 @@ import {
   taggedTasks,
   taggedWithin,
   inSomeday,
+  inToday,
   inUpcoming,
   tagKey,
   todayDone,
@@ -372,6 +373,23 @@ describe('tags', () => {
 });
 
 describe('the smart views', () => {
+  it('reads only the start and deadline of a task to place it in Today or Upcoming (mTrFyq8z)', () => {
+    const read = new Set<string>();
+    const watched = (x: Task) =>
+      new Proxy(x, {
+        get(o, k, r) {
+          if (typeof k === 'string') read.add(k);
+          return Reflect.get(o, k, r) as unknown;
+        },
+      });
+    expect(inToday(watched(t('a', { start: day(TODAY) })), TODAY)).toBe(true);
+    expect(inUpcoming(watched(t('b', { deadline: day('2026-11-02') })), TODAY)).toBe(true);
+    // ('date': the kernel's key list is for every depth, the start's and deadline's too)
+    expect([...read].filter((k) => !['start', 'deadline', 'date', 'toJSON'].includes(k))).toEqual(
+      [],
+    );
+  });
+
   const v = viewOf(
     list('l1', [
       t('started', { start: day('2026-10-20') }),
@@ -529,6 +547,27 @@ describe('completed and recent tasks', () => {
     // l2 edited (a new array): its newest task now comes first.
     const l2b = { ...l2, open: [...l2.open, t('new', { touched: '99' })] };
     expect(ids(recentTasks(viewOf(l1Counted, l2b), 3))).toEqual(['new', 'l1-49', 'l1-99']);
+  });
+
+  it('reads only when a task changed, of the tasks it orders (mTrFyq8z)', () => {
+    const read = new Set<string>();
+    const watched = (x: Task) =>
+      new Proxy(x, {
+        get(o, k, r) {
+          if (typeof k === 'string') read.add(k);
+          return Reflect.get(o, k, r) as unknown;
+        },
+      });
+    const l = list('l', [
+      t('a', { touched: '1' }),
+      t('b', { touched: '3' }),
+      t('c', { touched: '2' }),
+    ]);
+    const v = viewOf({ ...l, open: l.open.map(watched) });
+    const top = recentTasks(v, 2);
+    const keys = [...read];
+    expect(ids(top)).toEqual(['b', 'c']);
+    expect(keys.filter((k) => !['touched', 'toJSON'].includes(k))).toEqual([]);
   });
 
   it("doesn't read an unchanged list's tasks again, not even which they are (mTrFyq8z)", () => {

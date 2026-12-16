@@ -18,7 +18,7 @@ use wasm_bindgen::prelude::*;
 use super::r#match::{word_out, words_in};
 use super::picks::{From, PickState};
 use super::repeat::JsZone;
-use crate::convert::{call, collate, get, items, obj, object, plain, string_of};
+use crate::convert::{call, collate, get, items, obj, obj_keys, object, plain, string_of};
 
 /// JS objects, and the kernel's reading of each.
 pub struct Objs {
@@ -405,7 +405,8 @@ pub fn with_tag(tags: &JsValue, tag: &str) -> Result<JsValue, JsValue> {
 /// `tasks.ts` `inToday`
 #[wasm_bindgen(js_name = "tasks__inToday")]
 pub fn in_today(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
-    Ok(kernel::in_today(&obj(t)?, &today_of(today)?))
+    let t = DUE_KEYS.with(|keys| obj_keys(t, keys))?;
+    Ok(kernel::in_today(&t, &today_of(today)?))
 }
 
 /// `tasks.ts` `todayTasks`
@@ -429,7 +430,8 @@ pub fn upcoming_tasks(view: &JsValue, today: &JsValue) -> Result<JsValue, JsValu
 /// `tasks.ts` `inUpcoming`
 #[wasm_bindgen(js_name = "tasks__inUpcoming")]
 pub fn in_upcoming(t: &JsValue, today: &JsValue) -> Result<bool, JsValue> {
-    Ok(kernel::in_upcoming(&obj(t)?, &today_of(today)?))
+    let t = DUE_KEYS.with(|keys| obj_keys(t, keys))?;
+    Ok(kernel::in_upcoming(&t, &today_of(today)?))
 }
 
 /// `tasks.ts` `anytimeTasks`
@@ -593,7 +595,7 @@ fn recent_of(part: &JsValue, limit: f64) -> Result<Vec<JsValue>, JsValue> {
     if all.len() as f64 <= limit {
         return Ok(all);
     }
-    let o = Objs::from_items(all)?;
+    let o = recent_objs(all)?;
     let refs = o.refs();
     let top: Array = kernel::recent_tasks(&[&refs], limit)
         .into_iter()
@@ -619,8 +621,8 @@ pub fn recent_tasks(view: &JsValue, limit: &JsValue) -> Result<Array, JsValue> {
     }
     let mut parts: Vec<Objs> = Vec::new();
     for l in lists(view)? {
-        parts.push(Objs::from_items(recent_of(&get(&l, "open")?, limit)?)?);
-        parts.push(Objs::from_items(recent_of(&get(&l, "done")?, limit)?)?);
+        parts.push(recent_objs(recent_of(&get(&l, "open")?, limit)?)?);
+        parts.push(recent_objs(recent_of(&get(&l, "done")?, limit)?)?);
     }
     let refs: Vec<Vec<&Obj>> = parts.iter().map(Objs::refs).collect();
     let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
@@ -706,28 +708,36 @@ fn gone_registry() -> Option<JsValue> {
     js_sys::Reflect::construct(&class, &Array::of1(&forget)).ok()
 }
 
+/// A JS array of these keys (`obj_keys`).
+fn key_list(keys: &[&str]) -> JsValue {
+    keys.iter()
+        .copied()
+        .map(JsValue::from)
+        .collect::<Array>()
+        .into()
+}
+
+thread_local! {
+    /// What `recent_tasks` reads of a task.
+    static RECENT_KEYS: JsValue = key_list(&["touched"]);
+    /// What `in_today` and `in_upcoming` read of a task: its start and deadline's dates.
+    static DUE_KEYS: JsValue = key_list(&["start", "deadline", "date"]);
+}
+
+/// `Objs::from_items` of what `recent_tasks` reads.
+fn recent_objs(js: Vec<JsValue>) -> Result<Objs, JsValue> {
+    let obj = RECENT_KEYS.with(|keys| {
+        js.iter()
+            .map(|t| obj_keys(t, keys))
+            .collect::<Result<_, _>>()
+    })?;
+    Ok(Objs { js, obj })
+}
+
 thread_local! {
     /// The keys `search_fields` reads, at any depth: the task's, its checklist items', its
     /// comments' and their attachments'.
-    static SEARCH_KEYS: JsValue = ["title", "tags", "body", "checklist", "text", "attachments", "name", "comments"]
-        .into_iter()
-        .map(JsValue::from)
-        .collect::<Array>()
-        .into();
-}
-
-/// The parts of a task its search text is made of, as `obj` reads them: only the keys
-/// `search_fields` reads cross into Rust. The whole task as JSON made search's warm-up over a
-/// big account (search-warm.ts) run for seconds, into the next taps (mTrFyq8z).
-fn search_obj(t: &JsValue) -> Result<Obj, JsValue> {
-    let text = SEARCH_KEYS
-        .with(|keys| js_sys::JSON::stringify_with_replacer(t, keys))?
-        .as_string()
-        .ok_or_else(|| plain("not a JSON value"))?;
-    Ok(match serde_json::from_str(&text).map_err(plain)? {
-        Value::Object(m) => m,
-        _ => Obj::new(),
-    })
+    static SEARCH_KEYS: JsValue = key_list(&["title", "tags", "body", "checklist", "text", "attachments", "name", "comments"]);
 }
 
 /// A task's search text, kept while the task object is the same (`searchText`).
@@ -745,7 +755,9 @@ fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
     if let Some(s) = id.and_then(|id| TEXTS.with(|texts| texts.borrow().1.get(&id).cloned())) {
         return Ok(s);
     }
-    let s = Rc::new(kernel::search_text(&search_obj(t)?));
+    let s = Rc::new(kernel::search_text(
+        &SEARCH_KEYS.with(|keys| obj_keys(t, keys))?,
+    ));
     TEXTS.with(|texts| {
         let mut texts = texts.borrow_mut();
         if texts.1.len() >= MAX_TEXTS {
