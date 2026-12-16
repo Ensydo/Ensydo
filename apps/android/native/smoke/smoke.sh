@@ -12,6 +12,8 @@
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
 # shows it.
 set -euo pipefail
+# ${#var} counts characters (a password field's dots) only in a UTF-8 locale.
+export LC_ALL=C.UTF-8
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APK=$1
 OUT=$2
@@ -81,17 +83,49 @@ tap() {
   dump > "$OUT/ui-missing.xml"
   return 1
 }
-# Waits until the screen shows this text (up to $2 seconds, default 30).
+# Waits until the screen shows this text (up to $2 seconds, default 60), measured by the clock:
+# a dump can take seconds on the emulator. Stops early when the sign-in sheet shows its error.
 see() {
-  for _ in $(seq 1 "${2:-30}"); do
-    dump | grep -qF "$1" && return 0
+  local end=$((SECONDS + ${2:-60}))
+  while [ "$SECONDS" -lt "$end" ]; do
+    dump > "$OUT/ui.xml"
+    grep -qF "$1" "$OUT/ui.xml" && return 0
+    if grep -q 'resource-id="signin-error"' "$OUT/ui.xml"; then
+      echo "the sign-in failed while waiting for: $1" >&2
+      break
+    fi
     sleep 1
   done
   echo "never saw: $1" >&2
-  dump > "$OUT/ui-missing.xml"
+  cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
   return 1
 }
 type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
+# Fills a text field (by testTag): taps it, waits until it has the focus (else the keys land in the
+# field before it), empties it and types, then reads it back and types again when keys were lost.
+# A secret field shows a dot for each character, so only its length is compared.
+fill() {
+  local tag=$1 want=$2 secret=${3:-} got
+  for _ in $(seq 1 3); do
+    tap "$tag"
+    for _ in $(seq 1 10); do
+      dump > "$OUT/ui.xml"
+      [ "$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" focused)" = true ] && break
+      sleep 1
+    done
+    adb shell input keyevent KEYCODE_MOVE_END
+    got=$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" text)
+    # shellcheck disable=SC2046 # one keycode per word
+    adb shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 $((${#got} + 2))))
+    type_text "$want"
+    dump > "$OUT/ui.xml"
+    got=$(python3 "$HERE/uiattr.py" "$OUT/ui.xml" "$tag" text)
+    if [ -n "$secret" ]; then [ "${#got}" = "${#want}" ] && return 0; else [ "$got" = "$want" ] && return 0; fi
+    echo "$tag: the typed text didn't arrive whole, again" >&2
+  done
+  echo "$tag: couldn't type into it" >&2
+  return 1
+}
 # The id of the task with this title, from the node tagged task-<id> that holds it.
 task_id() {
   local id
@@ -143,6 +177,20 @@ finish() {
   # The crash buffer too, so a crash isn't lost when the main buffer wraps.
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2>/dev/null || true
   shot zz-last 2>/dev/null || true
+  # In the job's log too (the artifact isn't always at hand): what the screen showed, and the
+  # app's warnings and the driver's last steps (kinds, paths, statuses and times; never content).
+  if [ "$code" -ne 0 ]; then
+    local last="$OUT/ui-missing.xml"
+    [ -s "$last" ] || last="$OUT/ui.xml"
+    if [ -s "$last" ]; then
+      echo "the screen showed:"
+      python3 "$HERE/uitexts.py" "$last" || true
+    fi
+    echo "the app's warnings:"
+    grep -E " [WE] Ensydo[A-Za-z]* *:" "$OUT/logcat.txt" | tail -40 || true
+    echo "the driver's last steps:"
+    grep -E " [DI] EnsydoDriver *:" "$OUT/logcat.txt" | tail -60 || true
+  fi
   if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
     echo "the app crashed:"
     grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
@@ -156,18 +204,13 @@ trap finish EXIT
 # 1. Sign in. The first start has no session: the sign-in sheet.
 # Adding tasks is a developer switch until the core picks a new task's order (AppViewModel.canAdd).
 adb shell am start -W -n "$PKG/.MainActivity" --ez devWrites true > /dev/null
-tap signin-server
-adb shell input keyevent KEYCODE_MOVE_END
-for _ in $(seq 1 40); do adb shell input keyevent KEYCODE_DEL; done
-type_text "$app_server"
-tap signin-email
-type_text "$email"
-tap signin-password
-type_text "$password"
+fill signin-server "$app_server"
+fill signin-email "$email"
+fill signin-password "$password" secret
 shot 01-sign-in
 tap signin-submit
 # Argon2id on the emulator's CPU, then the first sync.
-see "Task from the CLI" 120
+see "Task from the CLI" 180
 shot 02-list-synced
 
 # 2. Add a task in the app, and tick the CLI's.

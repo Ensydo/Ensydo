@@ -72,6 +72,23 @@ data class UiState(
 }
 
 /**
+ * The core's view of a list, taken in. The open list stays the one last asked for: a view of
+ * another one is a render from before that opening reached the core, and is dropped. Taken as the
+ * open list, it sent the next reopen (a sync's `received`) back to that list, after sign-in the
+ * account's own space instead of the Inbox, so the Inbox's tasks never showed.
+ */
+internal fun UiState.withView(view: ListView): UiState {
+    if (view.spaceId != null && spaceId != null && view.spaceId != spaceId) return this
+    return copy(
+        spaceId = view.spaceId ?: spaceId,
+        tasks = view.tasks,
+        tasksSpace = view.spaceId ?: tasksSpace,
+        loading = view.loading,
+        error = view.error,
+    )
+}
+
+/**
  * The app's state over the Rust core (ensydo-core through ensydo-core-uniffi). It turns taps into
  * the core's events and the core's view into [UiState]; it holds no task logic of its own.
  *
@@ -281,15 +298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val listener = object : DriverListener {
         override fun onView(view: ListView) {
-            viewModelScope.launch {
-                state = state.copy(
-                    spaceId = view.spaceId ?: state.spaceId,
-                    tasks = view.tasks,
-                    tasksSpace = view.spaceId ?: state.tasksSpace,
-                    loading = view.loading,
-                    error = view.error,
-                )
-            }
+            viewModelScope.launch { state = state.withView(view) }
         }
 
         override fun onSync(note: SyncNote) {
