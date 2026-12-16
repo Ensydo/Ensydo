@@ -4,7 +4,7 @@
 # rust-toolchain.toml's compiler, on musl: a static binary for distroless/static. Bump it with that
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
 # file's clippy, rustfmt and wasm32 target.
-FROM mirror.gcr.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
+FROM ghcr.io/ensydo/mirror/docker.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
 ENV RUSTUP_TOOLCHAIN=1.100.1
 WORKDIR /src
 # build.rs embeds the migrations from apps/server/migrations.
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     mkdir -p /owned/data/files
 
 # The same base as the TS image: CA certificates, time zones, the user nonroot (65532).
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
+FROM ghcr.io/ensydo/mirror/gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 COPY --from=build /ensydo-server /ensydo-server
 # /data/files for attachments (FILES_DIR), as in the TS image: owned by the server's user, so it
 # can write there and a volume mounted there starts out owned by it.

@@ -250,6 +250,10 @@ Add one line to `apps/web/src/lib/dev-flags.svelte.ts`
 `fooFlag.on()` where the UI branches. It shows as a switch in Settings › Developer, device-only,
 stored as `ensydo:foo`; e2e turn it on with `localStorage.setItem('ensydo:foo', 'true')`.
 
+## Docker images in CI
+
+CI pulls every third-party image from our copies in `ghcr.io/ensydo/mirror/<registry>/<repository>`, pinned by digest, never from Docker Hub ([why](decisions/ci-pulls-third-party-images-from-our-ghcr-copies.md)). To add or change one, write the copy's name with the digest (`ghcr.io/ensydo/mirror/docker.io/library/node:24-alpine@sha256:…`) and push the branch: the `Mirror images` workflow (`.github/workflows/mirror.yml`) copies it from its source; open the pull request once that run is green. `dev/mirror-images list` shows every copy and its source.
+
 ## Dependency CVEs
 
 CI runs `pnpm audit --prod --audit-level high`, and the same without `--prod` for `@ensydo/web`

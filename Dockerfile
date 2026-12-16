@@ -1,4 +1,4 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# syntax=ghcr.io/ensydo/mirror/docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The app's image: the Rust server (crates/ensydo-server) serving the web app built on the Rust
 # kernel (ENSYDO_CORE=rust, the WASM shim), distroless, no Node (RTiwfx33). The TS server's image,
 # kept buildable for a rollback until the switch is done, is apps/server/Dockerfile.
@@ -7,7 +7,7 @@
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
 # file's clippy and rustfmt. The server builds on this alone, so it starts at once, in parallel with
 # the WASM's tools and build below.
-FROM mirror.gcr.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS toolchain
+FROM ghcr.io/ensydo/mirror/docker.io/library/rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS toolchain
 ENV RUSTUP_TOOLCHAIN=1.100.1
 WORKDIR /src
 
@@ -48,7 +48,7 @@ RUN --mount=type=cache,id=ensydo-server-registry,target=/usr/local/cargo/registr
 # (packages/release src/build-sources.test.ts holds the two to each other), not the tests: a commit
 # that changed none of them, with the same VERSION and WASM, is this layer and the build's again,
 # which CI takes from the registry cache.
-FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+FROM ghcr.io/ensydo/mirror/docker.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -99,7 +99,7 @@ COPY --from=build /app/apps/web/build /public
 # Distroless: no shell, no package manager, no Node; just the server's static binary. The base has
 # CA certificates (outbound HTTPS), time zones, /tmp and the user nonroot (65532), which the server
 # runs as.
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
+FROM ghcr.io/ensydo/mirror/gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 COPY --from=server-out /ensydo-server /ensydo-server
 # /data/files for attachments (FILES_DIR): a volume mounted there starts out owned by the server's
 # user. The `volume-owner` service (compose.example.yaml, the deployment's compose file) reads that

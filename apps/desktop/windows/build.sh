@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 # Wine 11 (Ubuntu 22.04, Node 24); the same image as release.yml's `windows` job and test/test.sh.
-image=mirror.gcr.io/electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
+image=ghcr.io/ensydo/mirror/docker.io/electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
 docker run --rm -v "$repo:$repo" -w "$repo/apps/desktop" -e ENSYDO_DESKTOP_UPDATE_URL \
   -v ensydo-electron-builder:/root/.cache/electron-builder -v ensydo-electron:/root/.cache/electron \
   "$image" node node_modules/tsx/dist/cli.mjs scripts/windows.ts "${1:-0.0.0}"

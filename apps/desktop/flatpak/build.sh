@@ -108,7 +108,7 @@ electron_source() { # <flatpak arch> <electron arch>
 # (a rename or mount anywhere on the host while it resolves `..`), so on a busy runner a build
 # step failed at random with "Extension org.freedesktop.Platform.GL.default has invalid merge-dirs"
 # (flatpak/flatpak#6783; release 0.645.0, task ITIeV7vt).
-image=mirror.gcr.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+image=ghcr.io/ensydo/mirror/docker.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
 
 repo_url=${ENSYDO_FLATPAK_REPO_URL:-}
 mkdir -p "$out"

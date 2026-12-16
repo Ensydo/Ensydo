@@ -9,8 +9,8 @@
 set -euo pipefail
 
 image=${1:?usage: serve.test.sh <site image>}
-curl_image=mirror.gcr.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
-caddy_image=mirror.gcr.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+curl_image=ghcr.io/ensydo/mirror/docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+caddy_image=ghcr.io/ensydo/mirror/docker.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 key=test-key-$RANDOM$RANDOM
 id=site-test-$$-$RANDOM
 net=$id

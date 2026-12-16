@@ -1,0 +1,81 @@
+name: Mirror images
+
+# Copies the third-party images CI pulls into ghcr.io/ensydo/mirror (T8Da0JOu), so no run pulls
+# from Docker Hub, which answers shared runners with 429. dev/mirror-images reads the list from the
+# references themselves (workflows, Dockerfiles, compose files, scripts), each pinned by digest,
+# and copies each missing one from its source with crane: the same digest, every architecture.
+#
+# It runs on a push that changes a reference, on any branch: a Renovate branch has its new digests
+# copied before Renovate opens its pull request (renovate.json, prCreation), and main has its own
+# copied when they land. Daily and by hand as well, in case a copy went missing.
+#
+# The one workflow besides the release that writes: `packages: write` for GITHUB_TOKEN, to the
+# packages this repo owns, in the job that runs no dependency's code (crane is pinned by its
+# checksum). Never on a pull request, so no stranger's code holds it: a push needs write access to
+# the repo already. The packages are public (pull requests pull them without a login); the last
+# step checks that anonymously.
+
+on:
+  push:
+    branches-ignore:
+      - 'gh-readonly-queue/**'
+    paths:
+      - '.github/**'
+      - '**/Dockerfile*'
+      - '**/*.Dockerfile'
+      - '**/compose*.yaml'
+      - '**/*.sh'
+      - 'dev/mirror-images'
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # go-containerregistry's release, checked against its published checksums.txt.
+      - name: Install crane
+        env:
+          VERSION: v0.22.1
+          SHA256: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
+        run: |
+          curl -fsSL --retry 3 -o crane.tar.gz \
+            "https://github.com/google/go-containerregistry/releases/download/$VERSION/go-containerregistry_Linux_x86_64.tar.gz"
+          echo "$SHA256  crane.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf crane.tar.gz -C "$RUNNER_TEMP/bin" crane
+          rm crane.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Copy the missing images
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$TOKEN" | crane auth login ghcr.io -u "$ACTOR" --password-stdin
+          dev/mirror-images copy
+
+      - name: Log out
+        if: always()
+        run: crane auth logout ghcr.io || true
+
+      # What a pull request's CI does: no login, so a private package fails here, not there.
+      - name: Pull every copy anonymously
+        run: dev/mirror-images check

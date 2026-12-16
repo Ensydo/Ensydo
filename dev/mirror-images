@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# The third-party images CI pulls, from our own copies in ghcr.io/ensydo/mirror (T8Da0JOu).
+#
+#   dev/mirror-images list    every mirrored reference in the tree: "<copy>:<tag>@<digest> <source>"
+#   dev/mirror-images copy    copy each one missing from the mirror from its source (crane, logged in)
+#   dev/mirror-images check   pull each one's manifest anonymously, as a pull request's CI does
+#
+# The list has one source of truth: the references themselves, where CI pulls them (workflows,
+# Dockerfiles, compose files, scripts; FILES below). A copy's name says where it came from:
+# ghcr.io/ensydo/mirror/<registry>/<repository>. Docker Hub's are read through Google's mirror
+# of it (mirror.gcr.io, same digests), never from Docker Hub, which answers shared runners with 429.
+# Every reference is pinned by digest, so a copy is the same image, every architecture included.
+set -euo pipefail
+
+MIRROR=ghcr.io/ensydo/mirror
+# Where the references live: what the mirror workflow's push `paths` match too.
+FILES=('.github/**' '**/Dockerfile*' '**/*.Dockerfile' '**/compose*.yaml' '**/*.sh')
+REF="$MIRROR/[a-z0-9._/-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}"
+
+cd "$(git rev-parse --show-toplevel)"
+
+refs() { git grep -hoE "$REF" -- "${FILES[@]/#/:(glob)}" | sort -u; }
+
+# The source of one copy (without its tag): Docker Hub's through mirror.gcr.io, the others as named.
+source_of() {
+  local ref=$1 path repo digest
+  path=${ref#"$MIRROR"/}
+  repo=${path%%:*}
+  digest=${path##*@}
+  case "$repo" in
+    docker.io/*) echo "mirror.gcr.io/${repo#docker.io/}@$digest" ;;
+    ghcr.io/* | gcr.io/* | mcr.microsoft.com/*) echo "$repo@$digest" ;;
+    *) echo "$ref: unknown source registry (docker.io, ghcr.io, gcr.io, mcr.microsoft.com)" >&2; return 1 ;;
+  esac
+}
+
+# Retries a flaky registry call: 4 tries, 15 s, 30 s, 45 s apart.
+retry() {
+  local i
+  for i in 1 2 3 4; do
+    "$@" && return 0
+    [ "$i" = 4 ] && return 1
+    sleep $((i * 15))
+  done
+}
+
+case "${1:-}" in
+  list)
+    for ref in $(refs); do
+      src=$(source_of "$ref")
+      echo "$ref $src"
+    done
+    ;;
+  copy)
+    command -v crane > /dev/null || { echo "crane isn't installed" >&2; exit 1; }
+    failed=0
+    for ref in $(refs); do
+      src=$(source_of "$ref") || { failed=1; continue; }
+      tagged=${ref%@*}
+      digest=${ref##*@}
+      if crane digest "${tagged%:*}@$digest" > /dev/null 2>&1; then
+        echo "have   $ref"
+        continue
+      fi
+      echo "copy   $src -> $tagged"
+      if retry crane copy "$src" "$tagged" &&
+        [ "$(crane digest "${tagged%:*}@$digest")" = "$digest" ]; then
+        echo "copied $ref"
+      else
+        echo "::error::couldn't copy $src to $tagged"
+        failed=1
+      fi
+    done
+    exit "$failed"
+    ;;
+  check)
+    failed=0
+    for ref in $(refs); do
+      # Anonymous, like a pull request's CI: fails while the package is private or missing.
+      tagged=${ref%@*}
+      if retry docker manifest inspect "${tagged%:*}@${ref##*@}" > /dev/null; then
+        echo "ok     $ref"
+      else
+        echo "::error::can't pull $ref anonymously (missing, or its package isn't public)"
+        failed=1
+      fi
+    done
+    exit "$failed"
+    ;;
+  *)
+    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+    ;;
+esac

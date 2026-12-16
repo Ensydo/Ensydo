@@ -9,7 +9,7 @@ if ! docker ps --format '{{.Names}}' | grep -qx ensydo-pg; then
   else
     docker run -d --name ensydo-pg --restart unless-stopped \
       -e POSTGRES_USER=ensydo -e POSTGRES_PASSWORD=ensydo -e POSTGRES_DB=ensydo \
-      -v ensydo-pg-data:/var/lib/postgresql -p 127.0.0.1:55432:5432 postgres:18-alpine >/dev/null
+      -v ensydo-pg-data:/var/lib/postgresql -p 127.0.0.1:55432:5432 ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 >/dev/null
   fi
 fi
 until docker exec ensydo-pg pg_isready -U ensydo -h 127.0.0.1 -q; do sleep 0.5; done

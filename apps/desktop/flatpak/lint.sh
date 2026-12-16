@@ -15,7 +15,7 @@ source=$here/out/source
 # - metainfo-missing-screenshots, appstream-screenshots-not-mirrored-in-ostree: screenshots come
 #   with the submission (pnpm screenshots; Flathub's build mirrors them).
 ALLOWED='metainfo-missing-screenshots appstream-screenshots-not-mirrored-in-ostree'
-image=mirror.gcr.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+image=ghcr.io/ensydo/mirror/docker.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$source"/* "$stage/"
