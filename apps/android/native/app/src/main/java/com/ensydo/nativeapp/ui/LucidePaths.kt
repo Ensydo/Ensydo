@@ -45,4 +45,6 @@ object LucidePaths {
     val CalendarArrowUp = listOf("m14 17l4 -4l4 4", "M16 2v3", "M18 21v-8", "M21 10.343V5a2 2 0 0 0 -2 -2H5a2 2 0 0 0 -2 2v14a2 2 0 0 0 2 2h9", "M3 9h18", "M8 2v3")
     val UserRound = listOf("M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M20 21a8 8 0 0 0 -16 0")
     val Layers = listOf("M12.83 2.18a2 2 0 0 0 -1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58 -3.9a1 1 0 0 0 0 -1.83z", "M2 12a1 1 0 0 0 .58 .91l8.6 3.91a2 2 0 0 0 1.65 0l8.58 -3.9A1 1 0 0 0 22 12", "M2 17a1 1 0 0 0 .58 .91l8.6 3.91a2 2 0 0 0 1.65 0l8.58 -3.9A1 1 0 0 0 22 17")
+    val ArrowDownToLine = listOf("M12 17V3", "m6 11l6 6l6 -6", "M19 21H5")
+    val RotateCcw = listOf("M3 12a9 9 0 1 0 9 -9a9.75 9.75 0 0 0 -6.74 2.74L3 8", "M3 3v5h5")
 }

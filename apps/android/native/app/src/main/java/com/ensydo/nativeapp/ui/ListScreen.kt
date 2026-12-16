@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -128,6 +129,10 @@ fun Page(
     ui: Chrome,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    /** The list's View button (beside ⋮), when the page has View options. */
+    onView: (() -> Unit)? = null,
+    /** Drawn over the rows, under the header pill (a list's sticky section heading). */
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val c = LocalColors.current
@@ -174,6 +179,7 @@ fun Page(
                             Spacer(Modifier.width(8.dp))
                             Txt(head.title, Type.title, c.foreground, Modifier.testTag("list-title"))
                         }
+                        if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", onView)
                         HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -182,6 +188,8 @@ fun Page(
 
             content()
         }
+
+        overlay()
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
         if (pillFade > 0f) {
@@ -212,6 +220,7 @@ fun Page(
                         c.foreground,
                         Modifier.weight(1f).graphicsLayer { translationX = 24.dp.toPx() * (1f - pillT) },
                     )
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", onView)
                     HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
             }

@@ -74,6 +74,9 @@ import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.list.ListPageScreen
+import com.ensydo.nativeapp.screens.list.ListViewModel
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.today.TodayScreen
 import com.ensydo.nativeapp.screens.today.TodayViewModel
 import androidx.lifecycle.ViewModelStore
@@ -92,7 +95,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 
 enum class HeaderMenu { More }
 
-enum class SheetKind { SignIn }
+enum class SheetKind { SignIn, ViewOptions }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -409,6 +412,22 @@ private fun rememberCard(vm: AppViewModel, taskId: String?): CardModel? {
 }
 
 /**
+ * The view model of list [listId]'s page, in a store of its own that's cleared when the list
+ * changes (another account's Inbox) or the page leaves, so its watch never outlives it.
+ */
+@Composable
+private fun rememberListViewModel(vm: AppViewModel, listId: String): ListViewModel {
+    val context = LocalContext.current
+    val store = remember { PrefsListStore(context) }
+    val owner = remember(listId) {
+        val s = ViewModelStore()
+        object : ViewModelStoreOwner { override val viewModelStore = s }
+    }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    return viewModel(owner) { ListViewModel(vm.screens, listId, store) }
+}
+
+/**
  * The screen for [route] (apps/android/native/AGENTS.md, "How to build a screen"): each branch
  * draws one route, its view model made with `viewModel { … }`, which [WithRouteOwner] scopes to
  * the route's place on the back stack. A screen's worker replaces its [StubScreen] here.
@@ -424,15 +443,39 @@ private fun Destination(
     onSignIn: () -> Unit,
 ) {
     when (route) {
-        Route.Inbox, is Route.List -> ListScreen(
-            state = state,
-            ui = ui,
-            place = Place.Inbox,
-            listState = listState,
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-            onSignIn = onSignIn,
-        )
+        Route.Inbox, is Route.List -> {
+            // The list's id: the route's, or the Inbox's once the core's Browse named it.
+            val listId = if (route is Route.List) route.id else state.inboxId
+            val head = if (route is Route.List) pageHead(state, Place.Inbox) else PageHead("Inbox", LucidePaths.Inbox, LocalColors.current.info)
+            if (state.phase != Phase.Ready) {
+                ListScreen(
+                    state = state,
+                    ui = ui,
+                    place = Place.Inbox,
+                    listState = listState,
+                    onOpenTask = onOpenTask,
+                    onCheck = { t, done -> vm.setDone(t.id, done) },
+                    onSignIn = onSignIn,
+                )
+            } else if (listId == null) {
+                // The Inbox isn't named yet: the page's frame until it is.
+                Page(head, ui, listState, Modifier.testTag(route.tag)) {}
+            } else {
+                // The page's list is the open one, so adding, the card and ticking follow it.
+                LaunchedEffect(listId, state.spaceId) { if (state.spaceId != listId) vm.open(listId) }
+                val listVm = rememberListViewModel(vm, listId)
+                ListPageScreen(
+                    vm = listVm,
+                    ui = ui,
+                    head = head,
+                    tag = route.tag,
+                    listState = listState,
+                    onOpenTask = onOpenTask,
+                    onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+                    onPainted = vm::pagePainted,
+                )
+            }
+        }
         Route.Today -> TodayScreen(
             vm = viewModel { TodayViewModel(vm.screens) },
             ui = ui,
