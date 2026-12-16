@@ -39,6 +39,9 @@ sealed interface SyncNote {
     @Immutable
     data class Warn(val message: String) : SyncNote
 
+    /** A `sync` call ended without an error. */
+    data object Synced : SyncNote
+
     data object Other : SyncNote
 }
 
@@ -246,6 +249,7 @@ class Driver(
             when {
                 error != null -> SyncNote.Failed(call, error)
                 call == "write" || call == "add" -> SyncNote.WriteDone
+                call == "sync" -> SyncNote.Synced
                 else -> SyncNote.Other
             }
         }

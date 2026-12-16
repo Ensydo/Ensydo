@@ -19,7 +19,12 @@ data class TodayGroup(val key: String, val section: TodaySection, val name: Stri
  * their screens' workers' to add (their rows are in the same model).
  */
 @Immutable
-data class TodayModel(val date: String, val groups: List<TodayGroup>) {
+data class TodayModel(
+    val date: String,
+    val groups: List<TodayGroup>,
+    /** When the day ends (ms): the core wants a `tick` then. */
+    val nextDayAt: Long? = null,
+) {
     val empty: Boolean get() = groups.none { it.section != TodaySection.Done }
 
     companion object {
@@ -39,7 +44,9 @@ data class TodayModel(val date: String, val groups: List<TodayGroup>) {
                 add("evening", TodaySection.Evening, null, json.optJSONArray("evening"))
                 add("done", TodaySection.Done, null, json.optJSONArray("done"))
             }
-            return TodayModel(json.getString("today"), groups)
+            // isNull: missing or null.
+            val next = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt")
+            return TodayModel(json.getString("today"), groups, next)
         }
 
         /** The core's `TaskRow`s, as the app's rows. */

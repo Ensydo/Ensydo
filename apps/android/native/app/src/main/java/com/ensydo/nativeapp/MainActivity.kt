@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.EnsydoApp
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -37,6 +38,17 @@ class MainActivity : ComponentActivity() {
                 EnsydoApp(vm)
             }
         }
+    }
+
+    // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).
+    override fun onStart() {
+        super.onStart()
+        ViewModelProvider(this)[AppViewModel::class.java].shown(true)
+    }
+
+    override fun onStop() {
+        ViewModelProvider(this)[AppViewModel::class.java].shown(false)
+        super.onStop()
     }
 
     /** The main thread only draws: a debug build dies on disk or network work there ([com.ensydo.nativeapp.core.OffMain]). */

@@ -57,6 +57,8 @@ fi
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# The screen stays on: an app off screen stops polling, and step 4 waits for a poll.
+adb shell svc power stayon true
 adb install -r "$APK"
 adb logcat -c
 # The driver's trace (each effect's kind, each server call's path, status and time; never content).
@@ -256,6 +258,12 @@ for i in $(seq 1 "$runs"); do
 done
 see "Second from the CLI" 60
 shot 04-cold-start-synced
+
+# 4. While the app stays open, another device's change arrives by itself (the sync poll: its
+# first poll comes 15–45 s after a sync, the next ones later).
+"${cli[@]}" add "Third from the CLI"
+see "Third from the CLI" 150
+shot 05-polled
 
 sorted=$(printf '%s\n' "${times[@]}" | sort -n)
 median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")
