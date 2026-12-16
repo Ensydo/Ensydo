@@ -7,12 +7,20 @@
 //! the one before it is written, so taps in a row each see the last (the web's `withTaps`). Done
 //! tells [`SyncOp::Done`] with [`Call::Checkin`]: what was written and its toast, or what the
 //! tap asks first.
+//!
+//! Archiving and deleting a routine (the details' ⋯ menu, `workspace/habits.svelte.ts` `archive`
+//! and `remove`) go through the kernel's `updateHabit`, in the same queue; done tells
+//! [`Call::RoutineSet`], with the toast's Undo when there is one.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::repo::habits::{checkin_log_id, habit_of, set_checkin, set_habit_day};
+use ensydo_kernel::repo::habits::{
+    checkin_log_id, habit_of, set_checkin, set_habit_day, update_habit,
+};
+use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::gate::Gate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -42,6 +50,44 @@ pub enum Event {
         /// What was tapped.
         tap: Tap,
     },
+    /// Archives, restores, deletes or brings back routine `id` (the details' ⋯ menu, and its
+    /// toast's Undo).
+    Set {
+        /// The habit's id.
+        id: String,
+        /// The time (ms): the engine's clock, and when it's archived or deleted.
+        now: i64,
+        /// What changes.
+        set: Set,
+    },
+}
+
+/// What [`Event::Set`] changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "set", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Set {
+    /// Archived (Archive) or not (Restore, Undo): the user's own `archivedAt`.
+    Archived {
+        /// Archived.
+        archived: bool,
+    },
+    /// Deleted (Delete) or not (Undo): `deletedAt`, for everyone.
+    Deleted {
+        /// Deleted.
+        deleted: bool,
+    },
+}
+
+impl Set {
+    /// The toast's Undo: archiving and deleting have one, undoing them doesn't.
+    #[must_use]
+    pub fn undo(self) -> Option<Self> {
+        match self {
+            Self::Archived { archived: true } => Some(Self::Archived { archived: false }),
+            Self::Deleted { deleted: true } => Some(Self::Deleted { deleted: false }),
+            _ => None,
+        }
+    }
 }
 
 // Amounts come from JSON numbers, never NaN: equal to themselves.
@@ -228,7 +274,12 @@ pub fn update(
     event: Event,
     fx: &mut Effects<'_>,
 ) {
-    let Event::Checkin { id, date, now, tap } = event;
+    let (id, date, now, tap) = match event {
+        Event::Checkin { id, date, now, tap } => (id, date, now, tap),
+        Event::Set { id, now, set } => {
+            return set_routine(checkins, screens, host, id, now, set, fx);
+        }
+    };
     let cx = screens.cx_at(now);
     let view = screens.view();
     let shown = view
@@ -401,4 +452,140 @@ async fn logged(engine: &Engine, i: &Inputs) -> Result<Vec<String>, String> {
         .await
         .map(|id| vec![id])
         .map_err(|e| e.to_string())
+}
+
+/// Handles [`Event::Set`]: queues the change after the writes before it. Archiving sets the
+/// user's `archivedAt`, deleting `deletedAt` (`habits.svelte.ts` `archive`, `remove`).
+fn set_routine(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    id: String,
+    now: i64,
+    set: Set,
+    fx: &mut Effects<'_>,
+) {
+    let view = screens.view();
+    let shown = view
+        .habits
+        .iter()
+        .chain(&view.archived_habits)
+        .find(|h| h.get("id").and_then(Value::as_str) == Some(id.as_str()));
+    let name = shown
+        .and_then(|h| h.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    if let Some(why) = refused(shown, set) {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: Call::RoutineSet {
+                id,
+                set,
+                name,
+                undo: None,
+                written: Vec::new(),
+            },
+            error: Some(why.to_owned()),
+        }));
+        return;
+    }
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            Some(engine) => write_set(&engine, &id, now, set).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let call = |written: Vec<String>| Call::RoutineSet {
+            id: id.clone(),
+            set,
+            name: name.clone(),
+            undo: set.undo(),
+            written,
+        };
+        match done {
+            Ok(written) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: call(written),
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: call(Vec::new()),
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Why [`Event::Set`] can't change `shown` (the routine as the screens have it): someone else's
+/// routine the user only watches is theirs to change, and one that isn't there can't be (a
+/// deleted one's Undo aside: it's gone from the screens, still in storage).
+fn refused(shown: Option<&Obj>, set: Set) -> Option<&'static str> {
+    match shown {
+        Some(h) if ensydo_kernel::js::truthy(h.get("watching")) => {
+            Some("a routine the user only watches")
+        }
+        None if set != (Set::Deleted { deleted: false }) => Some("no such routine"),
+        _ => None,
+    }
+}
+
+/// Writes [`Event::Set`]; returns the record it wrote.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+async fn write_set(engine: &Engine, id: &str, now: i64, set: Set) -> Result<Vec<String>, String> {
+    let at = |on: bool| -> Result<Value, String> {
+        Ok(if on {
+            json!(iso_string(now as f64).map_err(|e| e.to_string())?)
+        } else {
+            Value::Null
+        })
+    };
+    let (field, value) = match set {
+        Set::Archived { archived } => ("archivedAt", at(archived)?),
+        Set::Deleted { deleted } => ("deletedAt", at(deleted)?),
+    };
+    let mut changes = Obj::new();
+    changes.insert(field.to_owned(), value);
+    update_habit(engine, id, &changes)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(vec![match set {
+        // The user's own habitPrefs.
+        Set::Archived { .. } => {
+            let key = engine.id_key().await.map_err(|e| e.to_string())?;
+            record_ids::habit_prefs(key.as_slice(), id).map_err(|e| e.to_string())?
+        }
+        Set::Deleted { .. } => id.to_owned(),
+    }])
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Obj, Set, refused};
+
+    #[test]
+    fn a_watched_or_missing_routine_is_refused_a_deleted_ones_undo_isnt() {
+        let watched: Obj = json!({ "id": "h", "watching": true })
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let mine: Obj = json!({ "id": "h" })
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let archive = Set::Archived { archived: true };
+        assert!(refused(Some(&watched), archive).is_some());
+        assert!(refused(Some(&watched), Set::Deleted { deleted: false }).is_some());
+        assert_eq!(refused(Some(&mine), archive), None);
+        assert!(refused(None, archive).is_some());
+        assert!(refused(None, Set::Deleted { deleted: true }).is_some());
+        assert_eq!(refused(None, Set::Deleted { deleted: false }), None);
+    }
 }

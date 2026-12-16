@@ -619,6 +619,14 @@ to ask first (`slip`, `who` with the turn, `add`: the day's Add sheet), or `noth
 names the habitLog, which the screens read again. Then `Sync(PushSoon)`. `tests/routine.rs` runs
 them on an engine.
 
+The details' ⋯ menu writes in the same queue:
+`{"feature":"routine","event":"set","id":…,"now":…,"set":{"set":"archived","archived":true}}`
+(Archive; `false`: Take out of the archive) or `{"set":"deleted","deleted":true}` (Delete), through
+the kernel's `update_habit` (`archivedAt` in the user's habitPrefs, `deletedAt` on the habit, as
+`habits.svelte.ts` `archive` and `remove`). Then `Done { call: routineSet, id, set, name, undo,
+written }`: `undo` is the toast's Undo, sent back as another `set` (archiving and deleting have
+one, undoing them doesn't), `name` the habit's for the toast's words.
+
 ## Hosting the sync engine
 
 R4 ported the sync engine (`ensydo-kernel/src/sync/engine/`, about 7,000 lines) as `async` code

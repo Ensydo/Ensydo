@@ -1,0 +1,80 @@
+{
+  "events": [
+    {
+      "feature": "routine",
+      "event": "set",
+      "id": "h",
+      "now": 1793275200000,
+      "set": {
+        "set": "archived",
+        "archived": true
+      }
+    },
+    {
+      "feature": "routine",
+      "event": "set",
+      "id": "h",
+      "now": 1793275200000,
+      "set": {
+        "set": "archived",
+        "archived": false
+      }
+    },
+    {
+      "feature": "routine",
+      "event": "set",
+      "id": "h",
+      "now": 1793275200000,
+      "set": {
+        "set": "deleted",
+        "deleted": true
+      }
+    }
+  ],
+  "calls": [
+    {
+      "call": "routineSet",
+      "id": "h",
+      "set": {
+        "set": "archived",
+        "archived": true
+      },
+      "name": "Read",
+      "undo": {
+        "set": "archived",
+        "archived": false
+      },
+      "written": [
+        "02d26273-a251-800d-d164-83e54c5bad5f"
+      ]
+    },
+    {
+      "call": "routineSet",
+      "id": "h",
+      "set": {
+        "set": "archived",
+        "archived": false
+      },
+      "name": "Read",
+      "written": [
+        "02d26273-a251-800d-d164-83e54c5bad5f"
+      ]
+    },
+    {
+      "call": "routineSet",
+      "id": "h",
+      "set": {
+        "set": "deleted",
+        "deleted": true
+      },
+      "name": "Read",
+      "undo": {
+        "set": "deleted",
+        "deleted": false
+      },
+      "written": [
+        "h"
+      ]
+    }
+  ]
+}

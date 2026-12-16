@@ -1704,7 +1704,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             }) => ids.extend(wrote.iter().cloned()),
             #[cfg(feature = "screens")]
             Effect::Sync(SyncOp::Done {
-                call: Call::Checkin { written, .. },
+                call: Call::Checkin { written, .. } | Call::RoutineSet { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),
             _ => {}
@@ -1865,6 +1865,21 @@ mod tests {
             (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
         );
         assert!(!changed_ids(&requests[..1]).1);
+        // A routine's ⋯ menu names what it wrote.
+        let set = |error: Option<String>| {
+            tell(SyncOp::Done {
+                call: Call::RoutineSet {
+                    id: "h".into(),
+                    set: crate::features::routine::Set::Deleted { deleted: true },
+                    name: String::new(),
+                    undo: None,
+                    written: vec!["h".into()],
+                },
+                error,
+            })
+        };
+        assert_eq!(changed_ids(&[set(None)]).0, ["h"]);
+        assert!(changed_ids(&[set(Some("refused".into()))]).0.is_empty());
     }
 
     /// The records with a part in reminders and the settings record are kept as sets as records

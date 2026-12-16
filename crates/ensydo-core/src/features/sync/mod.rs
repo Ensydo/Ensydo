@@ -137,6 +137,22 @@ pub enum Call {
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Set`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    RoutineSet {
+        /// The habit's id.
+        id: String,
+        /// What changed.
+        set: crate::features::routine::Set,
+        /// The habit's name, for the toast.
+        name: String,
+        /// The toast's Undo, sent back as [`crate::features::routine::Event::Set`]; none: no toast.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<crate::features::routine::Set>,
+        /// The record it wrote: the screens read it again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the
