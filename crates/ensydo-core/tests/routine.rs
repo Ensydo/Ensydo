@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::reminder::Event as ReminderEvent;
-use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Tap, ToastKind};
+use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_taps::Change;
@@ -603,6 +603,200 @@ fn the_native_apps_month_is_the_cores() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../apps/android/native/app/src/test/resources/routine-month.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+impl World {
+    /// Sets routine `id` as the ⋯ menu does; the call the shell is told.
+    fn set(&mut self, id: &str, set: Set) -> Call {
+        self.notes.clear();
+        self.event(Event::Routine(RoutineEvent::Set {
+            id: id.into(),
+            now: NOW,
+            set,
+        }));
+        self.settle();
+        let mut calls = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => {
+                    assert_eq!(error, None);
+                    Some(call)
+                }
+                _ => None,
+            });
+        let call = calls.next().unwrap();
+        assert_eq!(calls.next(), None);
+        call
+    }
+
+    /// The Routines page's routines: (shown, archived) ids.
+    fn page(&mut self) -> (Vec<String>, Vec<String>) {
+        let key = ScreenKey::Routines {
+            look: Default::default(),
+        };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        let Some(Screen::Routines(p)) = self.core.screen(&key) else {
+            panic!("no page");
+        };
+        (
+            p.groups
+                .iter()
+                .flat_map(|g| g.routines.iter().map(|r| r.id.clone()))
+                .collect(),
+            p.archived.iter().map(|a| a.id.clone()).collect(),
+        )
+    }
+
+    /// Routine `id`'s details: none when it's gone; else whether it's archived.
+    fn archived(&mut self, id: &str) -> Option<bool> {
+        let key = ScreenKey::Routine { id: id.into() };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        match self.core.screen(&key) {
+            Some(Screen::Routine(d)) => Some(d.archived),
+            _ => None,
+        }
+    }
+}
+
+// @feature:habits.archive-delete
+#[test]
+fn archiving_a_routine_sets_the_users_archived_at_and_its_toast_restores_it() {
+    let mut w = World::new(&[("h", plain())]);
+    assert_eq!(w.archived("h"), Some(false));
+    assert_eq!(w.page(), (vec!["h".to_owned()], vec![]));
+    let call = w.set("h", Set::Archived { archived: true });
+    let key = derive_id_key(&MASTER).unwrap();
+    let prefs = record_ids::habit_prefs(key.as_slice(), "h").unwrap();
+    assert_eq!(
+        call,
+        Call::RoutineSet {
+            id: "h".into(),
+            set: Set::Archived { archived: true },
+            name: "Read".into(),
+            undo: Some(Set::Archived { archived: false }),
+            written: vec![prefs.clone()],
+        }
+    );
+    assert_eq!(
+        w.records[&prefs].payload.as_ref().unwrap()["fields"]["archivedAt"],
+        json!("2026-10-29T12:00:00.000Z")
+    );
+    assert_eq!(w.archived("h"), Some(true));
+    assert_eq!(w.page(), (vec![], vec!["h".to_owned()]));
+    // The toast's Undo (and Restore): no toast of its own.
+    let call = w.set("h", Set::Archived { archived: false });
+    assert!(matches!(call, Call::RoutineSet { undo: None, .. }));
+    assert_eq!(w.archived("h"), Some(false));
+}
+
+// @feature:habits.archive-delete
+#[test]
+fn deleting_a_routine_hides_it_and_its_toast_brings_it_back() {
+    let mut w = World::new(&[("h", plain())]);
+    let call = w.set("h", Set::Deleted { deleted: true });
+    assert_eq!(
+        call,
+        Call::RoutineSet {
+            id: "h".into(),
+            set: Set::Deleted { deleted: true },
+            name: "Read".into(),
+            undo: Some(Set::Deleted { deleted: false }),
+            written: vec!["h".into()],
+        }
+    );
+    assert_eq!(
+        w.records["h"].payload.as_ref().unwrap()["fields"]["deletedAt"],
+        json!("2026-10-29T12:00:00.000Z")
+    );
+    assert_eq!(w.archived("h"), None);
+    assert_eq!(w.page(), (vec![], vec![]));
+    w.set("h", Set::Deleted { deleted: false });
+    assert_eq!(w.archived("h"), Some(false));
+    assert_eq!(w.page(), (vec!["h".to_owned()], vec![]));
+}
+
+#[test]
+fn a_set_on_a_routine_that_isnt_there_writes_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let before = w.records.clone();
+    w.notes.clear();
+    w.event(Event::Routine(RoutineEvent::Set {
+        id: "nope".into(),
+        now: NOW,
+        set: Set::Archived { archived: true },
+    }));
+    w.settle();
+    let notes = std::mem::take(&mut w.notes);
+    assert!(matches!(
+        notes.as_slice(),
+        [SyncOp::Done { call: Call::RoutineSet { undo: None, written, .. }, error: Some(_) }]
+            if written.is_empty()
+    ));
+    assert_eq!(w.records.len(), before.len());
+}
+
+#[test]
+fn the_shell_sends_a_set_as_json() {
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "set", "id": "h", "now": NOW, "set": { "set": "deleted", "deleted": true },
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        RoutineEvent::Set {
+            id: "h".into(),
+            now: NOW,
+            set: Set::Deleted { deleted: true }
+        }
+    );
+}
+
+/// The native app's sample of the ⋯ menu's writes (`src/test/resources/routine-set.json`,
+/// written anew with `UPDATE_FIXTURES=1`): the events it sends, and how they end as the shell is
+/// told (Archive, Restore, Delete).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_menu_sample_is_the_cores() {
+    let mut w = World::new(&[("h", plain())]);
+    let sets = [
+        Set::Archived { archived: true },
+        Set::Archived { archived: false },
+        Set::Deleted { deleted: true },
+    ];
+    let events: Vec<Value> = sets
+        .iter()
+        .map(|&set| {
+            serde_json::to_value(Event::Routine(RoutineEvent::Set {
+                id: "h".into(),
+                now: NOW,
+                set,
+            }))
+            .unwrap()
+        })
+        .collect();
+    let calls: Vec<Value> = sets
+        .iter()
+        .map(|&set| serde_json::to_value(w.set("h", set)).unwrap())
+        .collect();
+    let json =
+        serde_json::to_string_pretty(&json!({ "events": events, "calls": calls })).unwrap() + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-set.json"
     );
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &json).unwrap();
