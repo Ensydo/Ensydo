@@ -24,6 +24,7 @@ pub mod browse;
 pub mod calendars;
 pub mod list;
 pub mod members;
+pub mod notes;
 pub mod quick_add;
 pub mod reminders;
 pub mod routines;
@@ -184,6 +185,12 @@ pub enum ScreenKey {
     },
     /// The Reminders tool: missed and coming up.
     Reminders,
+    /// The Notes view: every note, pinned first, then This week and Earlier.
+    Notes {
+        /// This device's View options for it (the web's `ensydo:view-config`'s `notes`).
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// Settings: the settings record's preferences, and the tags.
     Settings,
 }
@@ -216,6 +223,8 @@ pub enum Screen {
     Routine(Box<routines_page::RoutineDetails>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
+    /// [`ScreenKey::Notes`].
+    Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
     Settings(Box<settings::SettingsScreen>),
     /// The list or task isn't there (deleted, or not synced yet).
@@ -500,6 +509,7 @@ impl Screens {
                     .collect();
                 Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
             }
+            ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
                 let fields = self
                     .settings_ids
@@ -764,11 +774,15 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.shown.get(&ScreenKey::Reminders),
                 Some(Screen::Reminders(r)) if r.next_change_at.is_some_and(|at| at <= now)
             );
+            // A note turns a week old.
+            let note_aged = s.shown.values().any(|v| {
+                matches!(v, Screen::Notes(n) if n.next_change_at.is_some_and(|at| at <= now_ms))
+            });
             // Tonight's reminder chips lose an hour.
             let card_moved = s.shown.values().any(
                 |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
             );
-            if new_day || changed || event_ended || reminder_moved || card_moved {
+            if new_day || changed || event_ended || reminder_moved || card_moved || note_aged {
                 s.refresh(fx);
             }
         }

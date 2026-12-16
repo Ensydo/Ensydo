@@ -318,6 +318,11 @@ rust-reminders` in `apps/web`, then `pnpm format`.
   reads the accent and formats as `workspace/data.svelte.ts` does, and lists the Tags page's rows
   (`allTags`, `tagColor`); `tests/screens_settings.rs` must give the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-settings` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/notes.fixture.json`: `apps/web/src/lib/rust-notes-fixtures.test.ts` lays
+  out the Notes view with the web's `noteTasks` and `arrangeNotes` for every grouping and sorting
+  it offers, and runs `notePreview` on Markdown that tries each of its rules;
+  `tests/screens_notes.rs` must give the same. After changing either: `UPDATE_RUST_FIXTURES=1
+pnpm vitest run rust-notes` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 
