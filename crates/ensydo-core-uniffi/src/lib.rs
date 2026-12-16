@@ -155,8 +155,8 @@ fn publish(
         .into_iter()
         .chain(missing)
         .filter_map(|key| {
-            let model = screens.shown().get(key)?;
-            let json = serde_json::to_string(model).ok()?;
+            // A long screen's (a list, a view): its head and the window the shell draws.
+            let json = screens.shell_json(key)?.ok()?;
             Some((key.clone(), Arc::from(json)))
         })
         .collect();
@@ -316,6 +316,8 @@ impl Core {
     /// (`{"screen":"list","id":"…"}`); `None` for a screen not shown
     /// (`ensydo_core::screens`). Read it after an `effect: screens` names it. Read from the
     /// published snapshot on the caller's thread: it doesn't wait for a call that is running.
+    /// A long screen's (a list, a view) holds its head, `count` and the `items` of the window
+    /// the shell draws (`screens` event `window`; `ensydo_core::screens::window`).
     ///
     /// # Errors
     /// When the key isn't one, or the core is poisoned.

@@ -15,7 +15,7 @@ chacha20.workspace = true
 # The wire form of a derived key.
 base64ct.workspace = true
 zeroize.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 # The kernel's view (view.rs) keeps its maps in insertion order: the sharing flows and the
 # screens build one.

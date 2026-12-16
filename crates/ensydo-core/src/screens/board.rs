@@ -20,7 +20,7 @@ use super::arrange::{
     arrange_unpinned, sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions, ListRow, Section, blocks, sections_of, text};
-use super::row::{TaskRow, task_row};
+use super::row::{Row, Rows};
 
 /// Which column.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +76,7 @@ pub struct BoardScreen {
     pub columns: Vec<BoardColumn>,
     /// The completed tasks, newest first, without done subtasks of open tasks (`listDone`): the
     /// Completed column's, its count their number.
-    pub done: Vec<TaskRow>,
+    pub done: Vec<Row>,
     /// The board shows a Completed column: `view.done` isn't `hidden`, or the Completed chip is
     /// on. The shell shows it only when it has tasks (or ones not read yet), and on a phone only
     /// while the chip is on.
@@ -92,6 +92,23 @@ pub struct BoardScreen {
 /// Completed tasks never go among the open ones: they're the Completed column's.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<BoardScreen> {
+    build_with(
+        &Rows::fresh(view, &cx.today, cx.me.as_deref()),
+        view,
+        cx,
+        id,
+        look,
+    )
+}
+
+/// [`build`], with the rows from `rows`.
+pub(super) fn build_with(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    cx: &Cx,
+    id: &str,
+    look: &ListLook,
+) -> Option<BoardScreen> {
     let list = view.all_lists.get(id)?;
     let f = &list.fields;
     let config = look
@@ -126,7 +143,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<Boar
                 .filter(|t| text(t, "parent").is_some() && !parent_done(t)),
         );
     }
-    let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
+    let row = |t: &Obj| rows.row(t);
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
         Some(ListRow {
             section: r.section,
