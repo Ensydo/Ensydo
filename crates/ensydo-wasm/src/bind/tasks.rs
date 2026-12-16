@@ -566,10 +566,11 @@ thread_local! {
 
 /// `recentOf(part, limit)`: a part's own most recently changed, kept while it's the same array.
 fn recent_of(part: &JsValue, limit: f64) -> Result<Vec<JsValue>, JsValue> {
-    let all = items(part)?;
-    #[expect(clippy::cast_precision_loss, reason = "a count of tasks")]
-    if all.len() as f64 <= limit {
-        return Ok(all);
+    // The length and the kept top first, as the TS does: reading the whole part into Rust on
+    // each call made every one of them walk all of a list's tasks (mTrFyq8z).
+    let length = get(part, "length")?.as_f64();
+    if length.is_some_and(|n| n <= limit) {
+        return items(part);
     }
     let key = part.dyn_ref::<Object>();
     if let Some(key) = key {
@@ -586,6 +587,11 @@ fn recent_of(part: &JsValue, limit: f64) -> Result<Vec<JsValue>, JsValue> {
                 .iter()
                 .collect());
         }
+    }
+    let all = items(part)?;
+    #[expect(clippy::cast_precision_loss, reason = "a count of tasks")]
+    if all.len() as f64 <= limit {
+        return Ok(all);
     }
     let o = Objs::from_items(all)?;
     let refs = o.refs();
@@ -700,6 +706,30 @@ fn gone_registry() -> Option<JsValue> {
     js_sys::Reflect::construct(&class, &Array::of1(&forget)).ok()
 }
 
+thread_local! {
+    /// The keys `search_fields` reads, at any depth: the task's, its checklist items', its
+    /// comments' and their attachments'.
+    static SEARCH_KEYS: JsValue = ["title", "tags", "body", "checklist", "text", "attachments", "name", "comments"]
+        .into_iter()
+        .map(JsValue::from)
+        .collect::<Array>()
+        .into();
+}
+
+/// The parts of a task its search text is made of, as `obj` reads them: only the keys
+/// `search_fields` reads cross into Rust. The whole task as JSON made search's warm-up over a
+/// big account (search-warm.ts) run for seconds, into the next taps (mTrFyq8z).
+fn search_obj(t: &JsValue) -> Result<Obj, JsValue> {
+    let text = SEARCH_KEYS
+        .with(|keys| js_sys::JSON::stringify_with_replacer(t, keys))?
+        .as_string()
+        .ok_or_else(|| plain("not a JSON value"))?;
+    Ok(match serde_json::from_str(&text).map_err(plain)? {
+        Value::Object(m) => m,
+        _ => Obj::new(),
+    })
+}
+
 /// A task's search text, kept while the task object is the same (`searchText`).
 fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
     let Some(key) = t.dyn_ref::<Object>() else {
@@ -715,7 +745,7 @@ fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
     if let Some(s) = id.and_then(|id| TEXTS.with(|texts| texts.borrow().1.get(&id).cloned())) {
         return Ok(s);
     }
-    let s = Rc::new(kernel::search_text(&obj(t)?));
+    let s = Rc::new(kernel::search_text(&search_obj(t)?));
     TEXTS.with(|texts| {
         let mut texts = texts.borrow_mut();
         if texts.1.len() >= MAX_TEXTS {
