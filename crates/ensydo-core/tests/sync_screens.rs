@@ -167,6 +167,7 @@ impl Shell {
                 language: "en".into(),
                 day_first: true,
             },
+            week_starts_on: None,
         }));
         s.update(Event::Screens(screens::Event::Show { key: today() }));
         s.settle();

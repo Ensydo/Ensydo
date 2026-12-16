@@ -115,6 +115,7 @@ impl World {
                 me: Some(me.into()),
                 inbox_name: "Inbox".into(),
                 language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
+                week_starts_on: None,
             }));
             w.settle();
         }

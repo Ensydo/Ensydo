@@ -56,6 +56,7 @@ fn cx(zone: &str, language: &str) -> Cx {
             language: language.into(),
             day_first: language != "en",
         },
+        week_start: 1,
     }
 }
 

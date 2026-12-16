@@ -1,0 +1,1628 @@
+{
+  "today": "2026-10-29",
+  "habits": [
+    {
+      "id": "done",
+      "name": "done",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-29": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "open",
+      "name": "open",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "twice",
+      "name": "twice",
+      "goal": {
+        "per": "day",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-29": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "mondays",
+      "name": "mondays",
+      "goal": {
+        "per": "day",
+        "count": 1,
+        "days": [1]
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1,
+          "days": [1]
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1,
+          "days": [1]
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1,
+            "days": [1]
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "skipped",
+      "name": "skipped",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-29": {
+            "count": 0,
+            "skipped": true
+          }
+        }
+      }
+    },
+    {
+      "id": "later",
+      "name": "later",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-11-05",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "fresh week",
+      "name": "fresh week",
+      "goal": {
+        "per": "week",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "week",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "week",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "week",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "met",
+      "name": "met",
+      "goal": {
+        "per": "week",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "week",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "week",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "week",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-26": {
+            "count": 1
+          },
+          "2026-10-27": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "met today",
+      "name": "met today",
+      "goal": {
+        "per": "week",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "week",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "week",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "week",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-26": {
+            "count": 1
+          },
+          "2026-10-29": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "last week",
+      "name": "last week",
+      "goal": {
+        "per": "week",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "week",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "week",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "week",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-20": {
+            "count": 1
+          },
+          "2026-10-21": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "sunday",
+      "name": "sunday",
+      "goal": {
+        "per": "week",
+        "count": 2
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "week",
+          "count": 2
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "week",
+          "count": 2
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "week",
+            "count": 2
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-25": {
+            "count": 1
+          },
+          "2026-10-26": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "avoid",
+      "name": "avoid",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "avoid",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "avoid",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "chore due",
+      "name": "chore due",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-20": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "chore not yet",
+      "name": "chore not yet",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-25": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "chore done",
+      "name": "chore done",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-20": {
+            "count": 1
+          },
+          "2026-10-29": {
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "pages",
+      "name": "pages",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-29": {
+            "count": 12
+          }
+        }
+      }
+    },
+    {
+      "id": "minutes",
+      "name": "minutes",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 30,
+          "unit": "min",
+          "step": 5
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 30,
+            "unit": "min",
+            "step": 5
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-29": {
+            "count": 10
+          }
+        }
+      }
+    },
+    {
+      "id": "watched",
+      "name": "watched",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": null,
+      "routine": {
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": null
+      },
+      "mode": "together",
+      "takesPart": false,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": null
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "one",
+      "name": "one",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": "l",
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": {
+          "mode": "one",
+          "person": "sam"
+        }
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {},
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": {
+            "mode": "one",
+            "person": "sam"
+          }
+        },
+        "startDate": "2026-10-01",
+        "checkins": {}
+      }
+    },
+    {
+      "id": "turns",
+      "name": "turns",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": "l",
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": {
+          "mode": "turns",
+          "members": ["sam", "robin"]
+        }
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {
+        "robin": {
+          "2026-10-10": {
+            "count": 1
+          }
+        },
+        "sam": {
+          "2026-10-15": {
+            "count": 1
+          }
+        }
+      },
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": {
+            "mode": "turns",
+            "members": ["sam", "robin"]
+          }
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-10": {
+            "count": 1,
+            "skipped": false
+          },
+          "2026-10-15": {
+            "count": 1,
+            "skipped": false
+          }
+        }
+      }
+    },
+    {
+      "id": "turns done",
+      "name": "turns done",
+      "goal": {
+        "per": "day",
+        "count": 1
+      },
+      "icon": null,
+      "color": null,
+      "listId": "l",
+      "routine": {
+        "kind": "chore",
+        "often": {
+          "type": "every",
+          "n": 1,
+          "unit": "week",
+          "from": "done"
+        },
+        "amount": {
+          "target": 1,
+          "unit": "times",
+          "step": 1
+        },
+        "who": {
+          "mode": "turns",
+          "members": ["sam", "robin"]
+        }
+      },
+      "mode": "together",
+      "takesPart": true,
+      "byPerson": {
+        "robin": {
+          "2026-10-10": {
+            "count": 1
+          }
+        },
+        "sam": {
+          "2026-10-15": {
+            "count": 1
+          },
+          "2026-10-29": {
+            "count": 1,
+            "for": "robin"
+          }
+        }
+      },
+      "data": {
+        "goal": {
+          "per": "day",
+          "count": 1
+        },
+        "routine": {
+          "kind": "chore",
+          "often": {
+            "type": "every",
+            "n": 1,
+            "unit": "week",
+            "from": "done"
+          },
+          "amount": {
+            "target": 1,
+            "unit": "times",
+            "step": 1
+          },
+          "who": {
+            "mode": "turns",
+            "members": ["sam", "robin"]
+          }
+        },
+        "startDate": "2026-10-01",
+        "checkins": {
+          "2026-10-10": {
+            "count": 1,
+            "skipped": false
+          },
+          "2026-10-15": {
+            "count": 1,
+            "skipped": false
+          },
+          "2026-10-29": {
+            "count": 1,
+            "skipped": false
+          }
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "me": null,
+      "weekStartsOn": 1,
+      "people": null,
+      "routines": [
+        {
+          "id": "open",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "twice",
+          "done": false,
+          "fraction": 0.5,
+          "progress": "1/2"
+        },
+        {
+          "id": "fresh week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "last week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "sunday",
+          "done": false,
+          "fraction": 0,
+          "progress": "1/2"
+        },
+        {
+          "id": "chore due",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "pages",
+          "done": false,
+          "fraction": 0.6,
+          "progress": "12 / 20 pages"
+        },
+        {
+          "id": "minutes",
+          "done": false,
+          "fraction": 0.3333333333333333,
+          "progress": "10 / 30 min"
+        },
+        {
+          "id": "one",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "turns",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "met today",
+          "done": true,
+          "fraction": 1,
+          "progress": "2/2"
+        },
+        {
+          "id": "chore done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "turns done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        }
+      ]
+    },
+    {
+      "me": "robin",
+      "weekStartsOn": 1,
+      "people": ["robin", "sam"],
+      "routines": [
+        {
+          "id": "open",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "twice",
+          "done": false,
+          "fraction": 0.5,
+          "progress": "1/2"
+        },
+        {
+          "id": "fresh week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "last week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "sunday",
+          "done": false,
+          "fraction": 0,
+          "progress": "1/2"
+        },
+        {
+          "id": "chore due",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "pages",
+          "done": false,
+          "fraction": 0.6,
+          "progress": "12 / 20 pages"
+        },
+        {
+          "id": "minutes",
+          "done": false,
+          "fraction": 0.3333333333333333,
+          "progress": "10 / 30 min"
+        },
+        {
+          "id": "turns",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "met today",
+          "done": true,
+          "fraction": 1,
+          "progress": "2/2"
+        },
+        {
+          "id": "chore done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "turns done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        }
+      ]
+    },
+    {
+      "me": "sam",
+      "weekStartsOn": 1,
+      "people": ["sam", "robin"],
+      "routines": [
+        {
+          "id": "open",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "twice",
+          "done": false,
+          "fraction": 0.5,
+          "progress": "1/2"
+        },
+        {
+          "id": "fresh week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "last week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "sunday",
+          "done": false,
+          "fraction": 0,
+          "progress": "1/2"
+        },
+        {
+          "id": "chore due",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "pages",
+          "done": false,
+          "fraction": 0.6,
+          "progress": "12 / 20 pages"
+        },
+        {
+          "id": "minutes",
+          "done": false,
+          "fraction": 0.3333333333333333,
+          "progress": "10 / 30 min"
+        },
+        {
+          "id": "one",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "met today",
+          "done": true,
+          "fraction": 1,
+          "progress": "2/2"
+        },
+        {
+          "id": "chore done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "turns done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        }
+      ]
+    },
+    {
+      "me": "sam",
+      "weekStartsOn": 1,
+      "people": null,
+      "routines": [
+        {
+          "id": "open",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "twice",
+          "done": false,
+          "fraction": 0.5,
+          "progress": "1/2"
+        },
+        {
+          "id": "fresh week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "last week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "sunday",
+          "done": false,
+          "fraction": 0,
+          "progress": "1/2"
+        },
+        {
+          "id": "chore due",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "pages",
+          "done": false,
+          "fraction": 0.6,
+          "progress": "12 / 20 pages"
+        },
+        {
+          "id": "minutes",
+          "done": false,
+          "fraction": 0.3333333333333333,
+          "progress": "10 / 30 min"
+        },
+        {
+          "id": "one",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "met today",
+          "done": true,
+          "fraction": 1,
+          "progress": "2/2"
+        },
+        {
+          "id": "chore done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "turns done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        }
+      ]
+    },
+    {
+      "me": "robin",
+      "weekStartsOn": 0,
+      "people": ["robin", "sam"],
+      "routines": [
+        {
+          "id": "open",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "twice",
+          "done": false,
+          "fraction": 0.5,
+          "progress": "1/2"
+        },
+        {
+          "id": "fresh week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "last week",
+          "done": false,
+          "fraction": 0,
+          "progress": "0/2"
+        },
+        {
+          "id": "chore due",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "pages",
+          "done": false,
+          "fraction": 0.6,
+          "progress": "12 / 20 pages"
+        },
+        {
+          "id": "minutes",
+          "done": false,
+          "fraction": 0.3333333333333333,
+          "progress": "10 / 30 min"
+        },
+        {
+          "id": "turns",
+          "done": false,
+          "fraction": 0,
+          "progress": ""
+        },
+        {
+          "id": "done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "met today",
+          "done": true,
+          "fraction": 1,
+          "progress": "2/2"
+        },
+        {
+          "id": "chore done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        },
+        {
+          "id": "turns done",
+          "done": true,
+          "fraction": 1,
+          "progress": ""
+        }
+      ]
+    }
+  ]
+}

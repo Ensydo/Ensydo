@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::routines::{self, RoutineRow};
 use super::row::{TaskRow, list_name, task_row};
 
 /// Today's tasks of one list.
@@ -31,7 +32,7 @@ pub struct ListGroup {
 }
 
 /// What Today shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Today {
     /// The date, `YYYY-MM-DD`.
@@ -48,6 +49,8 @@ pub struct Today {
     pub evening: Vec<TaskRow>,
     /// Completed today, newest first.
     pub done: Vec<TaskRow>,
+    /// The routines due today, those still to do first ([`routines::today_routines`]).
+    pub routines: Vec<RoutineRow>,
 }
 
 /// `{ date: today, time: null }`.
@@ -154,9 +157,10 @@ fn day_of(cx: &Cx, iso: &str) -> String {
 }
 
 /// Today's model: `tasks.ts` `todayTasks` and `todayDone` (collected from every shown list as
-/// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with the default config.
+/// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with the default config, and
+/// the routines due today. `people`: a list's people for turns ([`routines::list_people`]).
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx) -> Today {
+pub fn build(view: &ViewData, cx: &Cx, people: &dyn Fn(&str) -> Option<Vec<String>>) -> Today {
     let today = cx.today.as_str();
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
@@ -233,5 +237,6 @@ pub fn build(view: &ViewData, cx: &Cx) -> Today {
         groups,
         evening: rows(&evening),
         done: rows(&finished),
+        routines: routines::today_routines(view, cx, people),
     }
 }
