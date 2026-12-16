@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the shim's WASM (crates/AGENTS.md, "The WASM shim"): ensydo-wasm for wasm32 in release,
 # then wasm-bindgen's JS glue into crates/target/shim-pkg/. wasm-bindgen-cli must be the version
-# Cargo.lock pins: `cargo install --locked wasm-bindgen-cli --version <it>`.
+# Cargo.lock pins: `crates/dev/wasm-bindgen-install.sh ~/.cargo/bin` (Linux; elsewhere
+# `cargo install --locked wasm-bindgen-cli --version <it>`).
 # --app: for the web app (ENSYDO_CORE=rust), without the function names the shim's tests show in a
 # panic's stack (the name section, about 40% of the file).
 # Plain sh: the app's image builds it on Alpine, which has no bash.
@@ -13,7 +14,7 @@ want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.
 have=$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2 || true)
 if [ "$have" != "$want" ]; then
   echo "wasm-bindgen-cli $want is needed (found: ${have:-none}):" \
-    "cargo install --locked wasm-bindgen-cli --version $want" >&2
+    "crates/dev/wasm-bindgen-install.sh ~/.cargo/bin (Linux), or cargo install --locked wasm-bindgen-cli --version $want" >&2
   exit 1
 fi
 target=wasm32-unknown-unknown

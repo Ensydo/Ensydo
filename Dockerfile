@@ -11,19 +11,14 @@ FROM rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da84
 ENV RUSTUP_TOOLCHAIN=1.100.1
 WORKDIR /src
 
-# The wasm-bindgen version Cargo.lock pins (the crate must match its CLI), alone in a file: the CLI's
-# install below is rebuilt when that version changes, not on every change to Cargo.lock.
-FROM toolchain AS bindgen-version
-COPY crates/Cargo.lock /tmp/Cargo.lock
-RUN grep -A1 '^name = "wasm-bindgen"$' /tmp/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' > /wasm-bindgen-version \
-    && test -s /wasm-bindgen-version
-
-# The WASM target and wasm-bindgen's CLI for the web app's kernel.
+# The WASM target and wasm-bindgen's CLI for the web app's kernel: the prebuilt release at the
+# version Cargo.lock pins, checked against crates/dev/wasm-bindgen.sha256 (not `cargo install`, ~2
+# min of compiling); a download of a few seconds, so it may run again on every change to Cargo.lock.
 FROM toolchain AS rust
 RUN rustup target add wasm32-unknown-unknown
-COPY --from=bindgen-version /wasm-bindgen-version /tmp/wasm-bindgen-version
-RUN cargo install --locked --root /usr/local wasm-bindgen-cli --version "$(cat /tmp/wasm-bindgen-version)" \
-    && rm -rf /usr/local/cargo/registry
+COPY crates/Cargo.lock /tmp/wasm-bindgen/
+COPY crates/dev/wasm-bindgen-install.sh crates/dev/wasm-bindgen.sha256 /tmp/wasm-bindgen/dev/
+RUN /tmp/wasm-bindgen/dev/wasm-bindgen-install.sh /usr/local/bin && rm -r /tmp/wasm-bindgen
 
 # The kernel's WASM and its JS glue (crates/ensydo-wasm/shim/build.sh --app: crates/target/shim-pkg).
 # Each Rust stage has its own registry cache: a shared `sharing=locked` one would hold the server's

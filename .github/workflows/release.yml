@@ -460,8 +460,7 @@ jobs:
       - name: Build the kernel
         working-directory: crates
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          cargo install --locked wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           ensydo-wasm/shim/build.sh --app
 
       - name: Upload
@@ -839,8 +838,7 @@ jobs:
       - name: Build the kernel
         working-directory: crates
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          cargo install --locked wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           dev/cli-kernel.sh
 
       - name: Test on the kernel

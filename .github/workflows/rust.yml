@@ -206,9 +206,7 @@ jobs:
 
       - name: Install wasm-bindgen-cli
         run: |
-          want=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $want" ] ||
-            cargo install --locked --force wasm-bindgen-cli --version "$want"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
 
       - name: Build the kernel
         run: dev/cli-kernel.sh
@@ -263,8 +261,7 @@ jobs:
       # The CLI must be the wasm-bindgen version in Cargo.lock.
       - name: Install wasm-bindgen-cli
         run: |
-          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          wasm-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "wasm-bindgen-cli@$version"
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
 
       - name: Build the web binding
         run: dev/core-wasm.sh
