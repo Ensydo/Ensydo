@@ -1,0 +1,124 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.DarkColors
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.LightColors
+import com.ensydo.nativeapp.ui.tokens.LineHeights
+import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.tokens.TextSizes
+
+/*
+ * The stock Material 3 components (docs/components.md) styled in one place, from the web's tokens
+ * (ui/tokens/Tokens.kt, generated from the web's CSS): their colours, type, corners and touch size.
+ * Our own components read [LocalColors] and [Type] instead.
+ */
+
+/** M3's roles from the web's colours: the brand blue for primary, the page and card for surfaces, no tint. */
+internal fun materialColors(dark: Boolean): ColorScheme {
+    val w = if (dark) DarkColors else LightColors
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = w.primary,
+        onPrimary = w.primaryForeground,
+        primaryContainer = w.primary,
+        onPrimaryContainer = w.primaryForeground,
+        // Primary on the inverse surface: the other theme's primary text.
+        inversePrimary = (if (dark) LightColors else DarkColors).primaryText,
+        secondary = w.foreground,
+        onSecondary = w.background,
+        secondaryContainer = w.sidebarAccent,
+        onSecondaryContainer = w.foreground,
+        tertiary = w.primary,
+        onTertiary = w.primaryForeground,
+        tertiaryContainer = w.primary,
+        onTertiaryContainer = w.primaryForeground,
+        background = w.background,
+        onBackground = w.foreground,
+        surface = w.background,
+        onSurface = w.foreground,
+        surfaceVariant = w.muted,
+        onSurfaceVariant = w.mutedForeground,
+        surfaceTint = Color.Transparent,
+        inverseSurface = w.foreground,
+        inverseOnSurface = w.background,
+        error = w.destructive,
+        // White on the light red; the page colour on the dark one (white there is under AA).
+        onError = if (dark) w.background else w.primaryForeground,
+        errorContainer = w.destructiveSoft,
+        onErrorContainer = w.destructive,
+        outline = w.input,
+        outlineVariant = w.border,
+        scrim = w.scrim,
+        surfaceBright = w.card,
+        surfaceDim = w.muted,
+        surfaceContainerLowest = w.background,
+        surfaceContainerLow = w.card,
+        surfaceContainer = w.card,
+        surfaceContainerHigh = w.popover,
+        surfaceContainerHighest = w.muted,
+    )
+}
+
+// The system sans, as [Type] (Inter isn't bundled in the app).
+private fun ts(size: TextUnit, weight: FontWeight = FontWeights.fontNormal, line: TextUnit = TextUnit.Unspecified) =
+    TextStyle(fontSize = size, fontWeight = weight, lineHeight = line, letterSpacing = 0.sp)
+
+/** M3's type scale on the web's sizes and weights. */
+internal val materialType = Typography(
+    // The web has no type above text-3xl: the display styles all take it.
+    displayLarge = ts(TextSizes.text3xl, FontWeights.fontBold, LineHeights.text3xl),
+    displayMedium = ts(TextSizes.text3xl, FontWeights.fontBold, LineHeights.text3xl),
+    displaySmall = ts(TextSizes.text3xl, FontWeights.fontBold, LineHeights.text3xl),
+    headlineLarge = ts(TextSizes.text3xl, FontWeights.fontBold, LineHeights.text3xl),
+    headlineMedium = ts(TextSizes.text2xl, FontWeights.fontBold, LineHeights.text2xl),
+    headlineSmall = ts(TextSizes.textXl, FontWeights.fontSemibold, LineHeights.textXl),
+    titleLarge = ts(TextSizes.textXl, FontWeights.fontBold, LineHeights.textXl),
+    titleMedium = ts(TextSizes.textBase, FontWeights.fontSemibold, LineHeights.textBase),
+    titleSmall = ts(TextSizes.textSm, FontWeights.fontSemibold, LineHeights.textSm),
+    bodyLarge = ts(TextSizes.textRow, line = LineHeights.textSm),
+    bodyMedium = ts(TextSizes.textSm, line = LineHeights.textSm),
+    bodySmall = ts(TextSizes.textRowMeta, line = LineHeights.textXs),
+    labelLarge = ts(TextSizes.textSm, FontWeights.fontMedium, LineHeights.textSm),
+    labelMedium = ts(TextSizes.textXs, FontWeights.fontMedium, LineHeights.textXs),
+    labelSmall = ts(TextSizes.textMicro, FontWeights.fontMedium, LineHeights.textXs),
+)
+
+/**
+ * M3's corners from the web's radii. Where a component's own slot differs from the web's corner,
+ * the call site passes `shape =` from the tokens: `DropdownMenu` takes `Radii.radiusXl` (the web's
+ * menu is rounded-xl, M3's slot is extraSmall), the + FAB `CircleShape`.
+ */
+internal val materialShapes = Shapes(
+    extraSmall = RoundedCornerShape(Radii.radiusSm),
+    small = RoundedCornerShape(Radii.radiusMd),
+    medium = RoundedCornerShape(Radii.radiusControl),
+    large = RoundedCornerShape(Radii.radiusSheet),
+    extraLarge = RoundedCornerShape(Radii.radiusCard),
+)
+
+/**
+ * [MaterialTheme] from the tokens, for the stock components. Touch targets are the web's touch
+ * control (44 dp, kit.css "Control sizes"), not M3's 48.
+ */
+@Composable
+internal fun EnsydoMaterial(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = materialColors(dark), typography = materialType, shapes = materialShapes) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides ControlsTouch.control, content = content)
+    }
+}

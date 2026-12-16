@@ -402,7 +402,7 @@ fun DrawScope.drawShadowLayers(
 fun EnsydoTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = remember(dark) { EnsydoColors(dark) }
-    CompositionLocalProvider(LocalColors provides colors, content = content)
+    CompositionLocalProvider(LocalColors provides colors) { EnsydoMaterial(dark, content) }
 }
 
 fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t

@@ -1,0 +1,40 @@
+# Components: stock Material 3 or our own
+
+The native app mixes styled stock Material 3 components with our own, by a decision on the
+design (the "mixed approach"). Both take their looks from the same tokens (`ui/tokens/Tokens.kt`,
+generated from the web's CSS by `tokens/generate.ts`, `pnpm tokens:android`).
+
+## Stock Material 3, styled
+
+Use the stock component and style it, don't rebuild it:
+
+- the collapsing title bar
+- `SwipeToDismissBox` (its mechanics; the actions drawn behind are ours)
+- `DropdownMenu`, with our Lucide icons (`ui/LucidePaths.kt`) in `leadingIcon`
+- sheets (`ModalBottomSheet`) and the controls in them
+- `SnackbarHost`, with our undo pill as its content
+- `FilterChip`
+- the + FAB
+- the `DatePicker` grid inside our date sheet
+
+They're styled in one place, `ui/Material.kt`: `EnsydoMaterial` (inside `EnsydoTheme`) gives
+`MaterialTheme` the web's colours (`ColorScheme`), type (`Typography`), corners (`Shapes`) and
+touch size (`LocalMinimumInteractiveComponentSize`, 44 dp: the web's touch control). Pass a
+component's `*Defaults` (colours, shapes) from the tokens where the theme doesn't reach; never
+literal values. Two slots differ from the web: `DropdownMenu` takes
+`shape = RoundedCornerShape(Radii.radiusXl)` and the + FAB `CircleShape`.
+
+## Our own
+
+Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
+
+- task rows (`ui/TaskRow.kt`)
+- the task card (`ui/TaskCard.kt`)
+- the time picker
+- the search card
+- quick add
+- section headers
+- the bottom pill (`ui/NavPill.kt`): its surface morphs into the Browse and Search cards and the
+  +'s hold menu grows from it, with the web's gliding highlight, which no stock bar or floating
+  toolbar does (`NavigationBar` also fixes its 80 dp height and item layout); its items,
+  highlight and spacing follow the web's MobileNav
