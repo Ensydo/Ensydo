@@ -106,6 +106,157 @@ pub struct TaskCard {
     pub parent: Option<String>,
     /// Its parent's title.
     pub parent_title: Option<String>,
+    /// The When chip (`task-detail/menu-model.ts`).
+    pub when: When,
+    /// Its section, `None` when it has none or is pinned (it's in Pinned then).
+    pub section: Option<SectionOption>,
+    /// Its list's sections, in order (Move to section).
+    pub sections: Vec<SectionOption>,
+    /// The user follows it: others' activity on it is told (`activity.ts` `follows`).
+    pub following: bool,
+    /// The reminders to offer before its start (`ReminderPanel.svelte`).
+    pub reminder_choices: ReminderChoices,
+    /// The reminders to offer before its deadline.
+    pub deadline_reminder_choices: ReminderChoices,
+    /// When the card changes by the clock alone (tonight's chips lose an hour): send `tick`
+    /// then.
+    pub next_change_at: Option<i64>,
+}
+
+/// The When chip's facts (`menu-model.ts` `day` and `tone`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct When {
+    /// `today`, `evening` (This Evening) or `tomorrow` (not in the evening); `None` otherwise.
+    pub day: Option<String>,
+    /// `late` (open, started before today or its deadline today or past), `now` (open, starts
+    /// today), or `None`.
+    pub tone: Option<String>,
+}
+
+/// A section of a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectionOption {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+}
+
+/// The common reminders to add (`ReminderPanel.svelte` `chips`, `full`, `tonight`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderChoices {
+    /// Minutes from the date's time, or from midnight of its day without one
+    /// (`TIMED_REMINDERS`, `ALL_DAY_REMINDERS`, or `eveningReminders` for tonight).
+    pub chips: Vec<i64>,
+    /// A This Evening task due today with no time: the chips are the evening's next hours.
+    pub tonight: bool,
+    /// As many as there may be (`MAX_REMINDERS`): no more to add.
+    pub full: bool,
+}
+
+/// `schema.ts` `MAX_REMINDERS`.
+pub const MAX_REMINDERS: usize = 10;
+const HOUR: i64 = 60;
+const DAY: i64 = 24 * HOUR;
+/// `dates.ts` `TIMED_REMINDERS`.
+pub const TIMED_REMINDERS: [i64; 7] = [0, -5, -15, -30, -HOUR, -2 * HOUR, -DAY];
+/// `dates.ts` `ALL_DAY_REMINDERS`.
+pub const ALL_DAY_REMINDERS: [i64; 4] = [
+    9 * HOUR,
+    -DAY + 9 * HOUR,
+    -2 * DAY + 9 * HOUR,
+    -7 * DAY + 9 * HOUR,
+];
+
+/// `dates.ts` `eveningReminders`: the evening's next full hours from 17:00, those still ahead
+/// of `hour` (the local hour now); none after 22:00.
+#[must_use]
+pub fn evening_reminders(hour: i64) -> Vec<i64> {
+    ((hour + 1).max(17)..=22)
+        .take(4)
+        .map(|h| h * HOUR)
+        .collect()
+}
+
+/// `ReminderPanel.svelte`'s chips for the reminders `key` before `due`.
+fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> ReminderChoices {
+    let timed = due
+        .and_then(|d| d.get("time"))
+        .is_some_and(|v| truthy(Some(v)));
+    let tonight = key == "reminders"
+        && truthy(t.get("evening"))
+        && !timed
+        && due.and_then(|d| d.get("date")).and_then(Value::as_str) == Some(cx.today.as_str());
+    let chips = if tonight {
+        evening_reminders(cx.tz.local_hour(cx.now))
+    } else if timed {
+        TIMED_REMINDERS.to_vec()
+    } else {
+        ALL_DAY_REMINDERS.to_vec()
+    };
+    ReminderChoices {
+        chips,
+        tonight,
+        full: t
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(|r| r.len() >= MAX_REMINDERS),
+    }
+}
+
+/// `menu-model.ts` `day` and `tone`.
+fn when(t: &Obj, today: &str) -> When {
+    let date = |k: &str| {
+        t.get(k)
+            .and_then(|d| d.get("date"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let (start, deadline) = (date("start"), date("deadline"));
+    let open = !truthy(t.get("completedAt"));
+    let evening = truthy(t.get("evening"));
+    let tomorrow = ensydo_kernel::habits::shift_date(today, 1).ok();
+    let day = match start.as_deref() {
+        Some(d) if d == today => Some(if evening { "evening" } else { "today" }),
+        Some(d) if Some(d) == tomorrow.as_deref() && !evening => Some("tomorrow"),
+        _ => None,
+    };
+    let late = open
+        && (start.as_deref().is_some_and(|d| d < today)
+            || deadline.as_deref().is_some_and(|d| d <= today));
+    let tone = if late {
+        Some("late")
+    } else if open && start.as_deref() == Some(today) {
+        Some("now")
+    } else {
+        None
+    };
+    When {
+        day: day.map(str::to_owned),
+        tone: tone.map(str::to_owned),
+    }
+}
+
+/// [`ensydo_kernel::activity::ActivityView`] over the view.
+struct Activity<'a>(&'a ViewData);
+
+impl ensydo_kernel::activity::ActivityView for Activity<'_> {
+    fn task(&self, id: &str) -> Option<Obj> {
+        self.0.tasks.get(id).cloned()
+    }
+    fn follows(&self, task_id: &str) -> Option<bool> {
+        self.0.follows.get(task_id).and_then(Value::as_bool)
+    }
+    fn notify_level(&self, list_id: &str) -> Option<String> {
+        self.0
+            .notify_levels
+            .get(list_id)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
 }
 
 fn text(o: &Obj, key: &str) -> Option<String> {
@@ -216,7 +367,44 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         _ => Vec::new(),
     };
     let parent = text(t, "parent");
+    // The lists the app shows (`view.lists`): an archived or trashed list offers no sections.
+    let sections: Vec<SectionOption> = text(t, "listId")
+        .filter(|l| view.lists.iter().any(|x| x == l))
+        .and_then(|l| view.all_lists.get(&l))
+        .and_then(|l| l.fields.get("sections"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|s| {
+            Some(SectionOption {
+                id: s.get("id")?.as_str()?.to_owned(),
+                name: s
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            })
+        })
+        .collect();
+    let section = text(t, "section")
+        .filter(|_| !truthy(t.get("pinnedAt")))
+        .and_then(|id| sections.iter().find(|s| s.id == id).cloned());
+    let choices = reminder_choices(t, "reminders", t.get("start"), cx);
     Some(TaskCard {
+        when: when(t, &cx.today),
+        following: cx
+            .me
+            .as_deref()
+            .is_some_and(|me| ensydo_kernel::activity::follows(&Activity(view), t, me)),
+        next_change_at: (choices.tonight && !choices.chips.is_empty()).then(|| {
+            #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
+            let at = cx.tz.next_hour(cx.now) as i64;
+            at
+        }),
+        reminder_choices: choices,
+        deadline_reminder_choices: reminder_choices(t, "deadlineReminders", t.get("deadline"), cx),
+        section,
+        sections,
         row: row(t),
         body: text(t, "body").unwrap_or_default(),
         checklist: objects(t, "checklist")

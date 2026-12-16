@@ -84,6 +84,27 @@ impl Tz {
             .unwrap_or(0.0)
     }
 
+    /// The local hour (0–23) at `ms`.
+    #[must_use]
+    pub fn local_hour(&self, ms: f64) -> i64 {
+        #[expect(clippy::cast_possible_truncation, reason = "an hour of the day")]
+        let h = ((ms + self.offset_at(ms)) / 3_600_000.0)
+            .floor()
+            .rem_euclid(24.0) as i64;
+        h
+    }
+
+    /// The ms at which the next local full hour starts after `ms` (when [`Zone::local_hour`]
+    /// changes, give or take a change of offset within the hour).
+    #[must_use]
+    pub fn next_hour(&self, ms: f64) -> f64 {
+        let offset = self.offset_at(ms);
+        ((ms + offset) / 3_600_000.0)
+            .floor()
+            .mul_add(3_600_000.0, 3_600_000.0)
+            - offset
+    }
+
     /// The ms at which the local day after the one holding `ms` starts: when "today" changes.
     #[must_use]
     pub fn next_midnight(&self, ms: f64) -> Option<i64> {

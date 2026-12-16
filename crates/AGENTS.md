@@ -306,6 +306,13 @@ The fixtures are written by TS, never by hand:
   `routineDayState`), for several users and week starts; `tests/screens_routines_page.rs` must
   give the same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run
 rust-routines-page` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/reminders.fixture.json`: `apps/web/src/lib/rust-reminders-fixtures.test.ts`
+  runs the web's `reminderTimeline` over a view's `reminderRecords` in Berlin at several moments
+  and groups it as the Reminders tool does (`Reminders`' `missed`, `seen`, `unseen`, `coming`),
+  with each task's details facts (the When chip's `day` and `tone`, its section, `follows`, the
+  reminder chips and `full`) and `eveningReminders` for every hour; `tests/screens_reminders.rs`
+  must give the same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run
+rust-reminders` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

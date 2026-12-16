@@ -1,0 +1,5388 @@
+{
+  "zone": "Europe/Berlin",
+  "me": "u1",
+  "records": [
+    {
+      "id": "u1",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xlkyo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "",
+          "inbox": true,
+          "order": "a",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "l",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xmv9c000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Home",
+          "order": "a0",
+          "deletedAt": null,
+          "icon": "house",
+          "color": "green"
+        }
+      }
+    },
+    {
+      "id": "gone",
+      "spaceId": "gone",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xo5k0000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Gone",
+          "order": "a1",
+          "deletedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "old",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xpfuo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "Old",
+          "order": "a2",
+          "deletedAt": null,
+          "archivedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "s3",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xqq5c000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Three",
+          "order": "a0"
+        }
+      }
+    },
+    {
+      "id": "archived list",
+      "spaceId": "old",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xs0g0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "archived list",
+          "order": "a0",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-16",
+            "time": "09:00"
+          },
+          "reminders": [0],
+          "section": "s3"
+        }
+      }
+    },
+    {
+      "id": "walk",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xtaqo000dev1",
+        "type": "habit",
+        "fields": {
+          "name": "Walk",
+          "icon": "footprints",
+          "color": "blue",
+          "goal": {
+            "per": "day",
+            "count": 1
+          },
+          "order": "a0",
+          "startDate": "2026-12-01"
+        }
+      }
+    },
+    {
+      "id": "walk-prefs",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xul1c000dev1",
+        "type": "habitPrefs",
+        "fields": {
+          "habit": "walk",
+          "reminders": ["08:00", "21:00"]
+        }
+      }
+    },
+    {
+      "id": "walk-log",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xvvc0000dev1",
+        "type": "habitLog",
+        "fields": {
+          "habit": "walk",
+          "user": "u1",
+          "year": 2026,
+          "days": {
+            "2026-12-10": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            },
+            "2026-12-11": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            },
+            "2026-12-12": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            },
+            "2026-12-13": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            },
+            "2026-12-14": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "read",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xx5mo000dev1",
+        "type": "habit",
+        "fields": {
+          "name": "",
+          "goal": {
+            "per": "day",
+            "count": 1
+          },
+          "order": "a1",
+          "startDate": "2026-12-01"
+        }
+      }
+    },
+    {
+      "id": "read-prefs",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xyfxc000dev1",
+        "type": "habitPrefs",
+        "fields": {
+          "habit": "read",
+          "reminders": ["07:00"]
+        }
+      }
+    },
+    {
+      "id": "read-log",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3xzq80000dev1",
+        "type": "habitLog",
+        "fields": {
+          "habit": "read",
+          "user": "u1",
+          "year": 2026,
+          "days": {
+            "2026-12-15": {
+              "t": "0mx3xkao0000dev1",
+              "fields": {
+                "count": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "s1",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y10io000dev1",
+        "type": "section",
+        "fields": {
+          "name": "One",
+          "order": "a0"
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y2atc000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Two",
+          "order": "a1"
+        }
+      }
+    },
+    {
+      "id": "timed",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y3l40000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "timed",
+          "order": "a0",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-15",
+            "time": "09:00"
+          },
+          "reminders": [0, -15],
+          "section": "s1"
+        }
+      }
+    },
+    {
+      "id": "morning",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y4veo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "morning",
+          "order": "a1",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-15",
+            "time": null
+          },
+          "reminders": [540, -900]
+        }
+      }
+    },
+    {
+      "id": "tomorrow",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y65pc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "tomorrow",
+          "order": "a2",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-16",
+            "time": "08:00"
+          },
+          "reminders": [-30],
+          "section": "s2"
+        }
+      }
+    },
+    {
+      "id": "deadline",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y7g00000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "deadline",
+          "order": "a3",
+          "createdBy": "u1",
+          "deadline": {
+            "date": "2026-12-17",
+            "time": "17:00"
+          },
+          "deadlineReminders": [-60, -1440]
+        }
+      }
+    },
+    {
+      "id": "daily",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3y8qao000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Walk [the dog](https://dog.example)",
+          "order": "a4",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-12",
+            "time": "07:30"
+          },
+          "repeat": {
+            "freq": "daily",
+            "interval": 1
+          },
+          "reminders": [0],
+          "assignee": "u1"
+        }
+      }
+    },
+    {
+      "id": "snoozed",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ya0lc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "snoozed",
+          "order": "a5",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-14",
+            "time": "10:00"
+          },
+          "reminders": [0],
+          "snoozedUntil": "2026-12-15T10:45:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "done",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ybaw0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "done",
+          "order": "a6",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-15",
+            "time": "10:00"
+          },
+          "reminders": [0],
+          "completedAt": "2026-12-14T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "evening",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ycl6o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "evening",
+          "order": "a7",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-15",
+            "time": null
+          },
+          "evening": true,
+          "reminders": [1080],
+          "pinnedAt": "x",
+          "section": "s1"
+        }
+      }
+    },
+    {
+      "id": "late",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ydvhc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "late",
+          "order": "a8",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-13",
+            "time": null
+          },
+          "deadline": {
+            "date": "2026-12-15",
+            "time": null
+          },
+          "reminders": [540]
+        }
+      }
+    },
+    {
+      "id": "full",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3yf5s0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "full",
+          "order": "a9",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-20",
+            "time": "12:00"
+          },
+          "reminders": [0, -5, -10, -15, -20, -25, -30, -35, -40, -45]
+        }
+      }
+    },
+    {
+      "id": "trashed list",
+      "spaceId": "gone",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ygg2o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "trashed list",
+          "order": "a0",
+          "createdBy": "u2",
+          "start": {
+            "date": "2026-12-15",
+            "time": "11:00"
+          },
+          "reminders": [0]
+        }
+      }
+    },
+    {
+      "id": "inboxed",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3yhqdc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "",
+          "order": "b0",
+          "start": {
+            "date": "2026-12-15",
+            "time": "16:00"
+          },
+          "reminders": [0]
+        }
+      }
+    },
+    {
+      "id": "seen-timed",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3yj0o0000dev1",
+        "type": "reminderSeen",
+        "fields": {
+          "item": "timed",
+          "at": 1797321600000
+        }
+      }
+    },
+    {
+      "id": "follow-late",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3ykayo000dev1",
+        "type": "follow",
+        "fields": {
+          "item": "late",
+          "on": true
+        }
+      }
+    },
+    {
+      "id": "follow-deadline",
+      "spaceId": "u1",
+      "payload": {
+        "schema": 4,
+        "t": "0mx3yll9c000dev1",
+        "type": "follow",
+        "fields": {
+          "item": "deadline",
+          "on": false
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "now": 1797310800000,
+      "today": "2026-12-15",
+      "hour": 6,
+      "missed": [
+        {
+          "last": {
+            "id": "morning",
+            "at": 1797235200000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "morning",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "daily",
+            "at": 1797229800000,
+            "source": "start",
+            "occ": "2026-12-14",
+            "subject": {
+              "title": "Walk the dog",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-12", "2026-12-13", "2026-12-14"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "late",
+            "at": 1797148800000,
+            "source": "start",
+            "occ": "2026-12-13",
+            "subject": {
+              "title": "late",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-13"],
+          "seen": false
+        }
+      ],
+      "unseen": 3,
+      "coming": [
+        {
+          "id": "daily",
+          "at": 1797316200000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797318000000,
+          "source": "habit",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "timed",
+          "at": 1797320700000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "timed",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "morning",
+          "at": 1797321600000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "morning",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "timed",
+          "at": 1797321600000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "timed",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "snoozed",
+          "at": 1797331500000,
+          "source": "snooze",
+          "occ": "2026-12-14",
+          "subject": {
+            "title": "snoozed",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "at": 1797346800000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": false,
+            "listId": "u1",
+            "listName": "",
+            "inbox": true
+          }
+        },
+        {
+          "id": "evening",
+          "at": 1797354000000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "evening",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797354000000,
+          "source": "streak",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797364800000,
+          "source": "habit",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797400800000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "tomorrow",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797404400000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "archived list",
+          "at": 1797408000000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "archived list",
+            "icon": null,
+            "color": null,
+            "habit": false,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797436800000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797451200000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797487200000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797489000000,
+          "source": "start",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797490800000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797519600000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797537600000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797573600000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797575400000,
+          "source": "start",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797577200000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797624000000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797660000000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797661800000,
+          "source": "start",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797663600000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797710400000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797746400000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797748200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797750000000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797761700000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762000000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762300000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762600000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762900000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763500000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763800000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764100000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764400000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797796800000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797832800000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797834600000,
+          "source": "start",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797836400000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797883200000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "archived list",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "timed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": "s1",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "morning",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": "s2",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "deadline",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "daily",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "snoozed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "done",
+          "when": {
+            "day": "today",
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "evening",
+          "when": {
+            "day": "evening",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [1020, 1080, 1140, 1200],
+            "tonight": true,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "late",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "full",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": true
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "trashed list",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        }
+      ]
+    },
+    {
+      "now": 1797328800000,
+      "today": "2026-12-15",
+      "hour": 11,
+      "missed": [
+        {
+          "last": {
+            "id": "morning",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "morning",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "timed",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "timed",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": true
+        },
+        {
+          "last": {
+            "id": "walk",
+            "at": 1797318000000,
+            "source": "habit",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "Walk",
+              "icon": "footprints",
+              "color": "blue",
+              "habit": true,
+              "listId": null,
+              "listName": null,
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "daily",
+            "at": 1797316200000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "Walk the dog",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "late",
+            "at": 1797148800000,
+            "source": "start",
+            "occ": "2026-12-13",
+            "subject": {
+              "title": "late",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-13"],
+          "seen": false
+        }
+      ],
+      "unseen": 4,
+      "coming": [
+        {
+          "id": "snoozed",
+          "at": 1797331500000,
+          "source": "snooze",
+          "occ": "2026-12-14",
+          "subject": {
+            "title": "snoozed",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "at": 1797346800000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": false,
+            "listId": "u1",
+            "listName": "",
+            "inbox": true
+          }
+        },
+        {
+          "id": "evening",
+          "at": 1797354000000,
+          "source": "start",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "evening",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797354000000,
+          "source": "streak",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797364800000,
+          "source": "habit",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797400800000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "tomorrow",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797404400000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "archived list",
+          "at": 1797408000000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "archived list",
+            "icon": null,
+            "color": null,
+            "habit": false,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797436800000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797451200000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797487200000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797489000000,
+          "source": "start",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797490800000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797519600000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797537600000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797573600000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797575400000,
+          "source": "start",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797577200000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797624000000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797660000000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797661800000,
+          "source": "start",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797663600000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797710400000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797746400000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797748200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797750000000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797761700000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762000000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762300000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762600000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762900000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763500000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763800000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764100000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764400000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797796800000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797832800000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797834600000,
+          "source": "start",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797836400000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797883200000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797919200000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797921000000,
+          "source": "start",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797922800000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "archived list",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "timed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": "s1",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "morning",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": "s2",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "deadline",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "daily",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "snoozed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "done",
+          "when": {
+            "day": "today",
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "evening",
+          "when": {
+            "day": "evening",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [1020, 1080, 1140, 1200],
+            "tonight": true,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "late",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "full",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": true
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "trashed list",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        }
+      ]
+    },
+    {
+      "now": 1797359400000,
+      "today": "2026-12-15",
+      "hour": 19,
+      "missed": [
+        {
+          "last": {
+            "id": "walk",
+            "at": 1797354000000,
+            "source": "streak",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "Walk",
+              "icon": "footprints",
+              "color": "blue",
+              "habit": true,
+              "listId": null,
+              "listName": null,
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "evening",
+            "at": 1797354000000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "evening",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "inboxed",
+            "at": 1797346800000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "",
+              "icon": null,
+              "color": null,
+              "habit": false,
+              "listId": "u1",
+              "listName": "",
+              "inbox": true
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "snoozed",
+            "at": 1797331500000,
+            "source": "snooze",
+            "occ": "2026-12-14",
+            "subject": {
+              "title": "snoozed",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-14"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "morning",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "morning",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "timed",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "timed",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": true
+        },
+        {
+          "last": {
+            "id": "daily",
+            "at": 1797316200000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "Walk the dog",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "late",
+            "at": 1797148800000,
+            "source": "start",
+            "occ": "2026-12-13",
+            "subject": {
+              "title": "late",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-13"],
+          "seen": false
+        }
+      ],
+      "unseen": 7,
+      "coming": [
+        {
+          "id": "walk",
+          "at": 1797364800000,
+          "source": "habit",
+          "occ": "2026-12-15",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797400800000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "at": 1797402600000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "tomorrow",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797404400000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "archived list",
+          "at": 1797408000000,
+          "source": "start",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "archived list",
+            "icon": null,
+            "color": null,
+            "habit": false,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797436800000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797440400000,
+          "source": "streak",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797451200000,
+          "source": "habit",
+          "occ": "2026-12-16",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797487200000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797489000000,
+          "source": "start",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797490800000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "deadline",
+          "at": 1797519600000,
+          "source": "deadline",
+          "occ": "",
+          "subject": {
+            "title": "deadline",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797526800000,
+          "source": "streak",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797537600000,
+          "source": "habit",
+          "occ": "2026-12-17",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797573600000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797575400000,
+          "source": "start",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797577200000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797613200000,
+          "source": "streak",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797624000000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797660000000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797661800000,
+          "source": "start",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797663600000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797699600000,
+          "source": "streak",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797710400000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797746400000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797748200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797750000000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797761700000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762000000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762300000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762600000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762900000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763500000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763800000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764100000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764400000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797786000000,
+          "source": "streak",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797796800000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797832800000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797834600000,
+          "source": "start",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797836400000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797872400000,
+          "source": "streak",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797883200000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797919200000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797921000000,
+          "source": "start",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797922800000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797958800000,
+          "source": "streak",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797958800000,
+          "source": "streak",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "archived list",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "timed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": "s1",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "morning",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "when": {
+            "day": "tomorrow",
+            "tone": null
+          },
+          "section": "s2",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "deadline",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "daily",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "snoozed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "done",
+          "when": {
+            "day": "today",
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "evening",
+          "when": {
+            "day": "evening",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [1200, 1260, 1320],
+            "tonight": true,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "late",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "full",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": true
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "trashed list",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "when": {
+            "day": "today",
+            "tone": "now"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        }
+      ]
+    },
+    {
+      "now": 1797591600000,
+      "today": "2026-12-18",
+      "hour": 12,
+      "missed": [
+        {
+          "last": {
+            "id": "walk",
+            "at": 1797577200000,
+            "source": "habit",
+            "occ": "2026-12-18",
+            "subject": {
+              "title": "Walk",
+              "icon": "footprints",
+              "color": "blue",
+              "habit": true,
+              "listId": null,
+              "listName": null,
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-18"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "daily",
+            "at": 1797575400000,
+            "source": "start",
+            "occ": "2026-12-18",
+            "subject": {
+              "title": "Walk the dog",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": [
+            "2026-12-12",
+            "2026-12-13",
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18"
+          ],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "read",
+            "at": 1797573600000,
+            "source": "habit",
+            "occ": "2026-12-18",
+            "subject": {
+              "title": "",
+              "icon": null,
+              "color": null,
+              "habit": true,
+              "listId": null,
+              "listName": null,
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-18"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "deadline",
+            "at": 1797519600000,
+            "source": "deadline",
+            "occ": "",
+            "subject": {
+              "title": "deadline",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": [""],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "archived list",
+            "at": 1797408000000,
+            "source": "start",
+            "occ": "2026-12-16",
+            "subject": {
+              "title": "archived list",
+              "icon": null,
+              "color": null,
+              "habit": false,
+              "listId": null,
+              "listName": null,
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-16"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "tomorrow",
+            "at": 1797402600000,
+            "source": "start",
+            "occ": "2026-12-16",
+            "subject": {
+              "title": "tomorrow",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-16"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "evening",
+            "at": 1797354000000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "evening",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "inboxed",
+            "at": 1797346800000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "",
+              "icon": null,
+              "color": null,
+              "habit": false,
+              "listId": "u1",
+              "listName": "",
+              "inbox": true
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "snoozed",
+            "at": 1797331500000,
+            "source": "snooze",
+            "occ": "2026-12-14",
+            "subject": {
+              "title": "snoozed",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-14"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "morning",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "morning",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": false
+        },
+        {
+          "last": {
+            "id": "timed",
+            "at": 1797321600000,
+            "source": "start",
+            "occ": "2026-12-15",
+            "subject": {
+              "title": "timed",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-15"],
+          "seen": true
+        },
+        {
+          "last": {
+            "id": "late",
+            "at": 1797148800000,
+            "source": "start",
+            "occ": "2026-12-13",
+            "subject": {
+              "title": "late",
+              "icon": "house",
+              "color": "green",
+              "habit": false,
+              "listId": "l",
+              "listName": "Home",
+              "inbox": false
+            }
+          },
+          "occs": ["2026-12-13"],
+          "seen": false
+        }
+      ],
+      "unseen": 11,
+      "coming": [
+        {
+          "id": "walk",
+          "at": 1797624000000,
+          "source": "habit",
+          "occ": "2026-12-18",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797660000000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797661800000,
+          "source": "start",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797663600000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797710400000,
+          "source": "habit",
+          "occ": "2026-12-19",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797746400000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797748200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797750000000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797761700000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762000000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762300000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762600000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797762900000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763200000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763500000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797763800000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764100000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "full",
+          "at": 1797764400000,
+          "source": "start",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "full",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797796800000,
+          "source": "habit",
+          "occ": "2026-12-20",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797832800000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797834600000,
+          "source": "start",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797836400000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797883200000,
+          "source": "habit",
+          "occ": "2026-12-21",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1797919200000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1797921000000,
+          "source": "start",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797922800000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1797969600000,
+          "source": "habit",
+          "occ": "2026-12-22",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1798005600000,
+          "source": "habit",
+          "occ": "2026-12-23",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1798007400000,
+          "source": "start",
+          "occ": "2026-12-23",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1798009200000,
+          "source": "habit",
+          "occ": "2026-12-23",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1798056000000,
+          "source": "habit",
+          "occ": "2026-12-23",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1798092000000,
+          "source": "habit",
+          "occ": "2026-12-24",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1798093800000,
+          "source": "start",
+          "occ": "2026-12-24",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1798095600000,
+          "source": "habit",
+          "occ": "2026-12-24",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1798142400000,
+          "source": "habit",
+          "occ": "2026-12-24",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "read",
+          "at": 1798178400000,
+          "source": "habit",
+          "occ": "2026-12-25",
+          "subject": {
+            "title": "",
+            "icon": null,
+            "color": null,
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        },
+        {
+          "id": "daily",
+          "at": 1798180200000,
+          "source": "start",
+          "occ": "2026-12-25",
+          "subject": {
+            "title": "Walk the dog",
+            "icon": "house",
+            "color": "green",
+            "habit": false,
+            "listId": "l",
+            "listName": "Home",
+            "inbox": false
+          }
+        },
+        {
+          "id": "walk",
+          "at": 1798182000000,
+          "source": "habit",
+          "occ": "2026-12-25",
+          "subject": {
+            "title": "Walk",
+            "icon": "footprints",
+            "color": "blue",
+            "habit": true,
+            "listId": null,
+            "listName": null,
+            "inbox": false
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "archived list",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "timed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": "s1",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "morning",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "tomorrow",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": "s2",
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "deadline",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "daily",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "snoozed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "done",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "evening",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "late",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": true,
+          "reminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "full",
+          "when": {
+            "day": null,
+            "tone": null
+          },
+          "section": null,
+          "sections": ["s1", "s2"],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": true
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "trashed list",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        },
+        {
+          "id": "inboxed",
+          "when": {
+            "day": null,
+            "tone": "late"
+          },
+          "section": null,
+          "sections": [],
+          "following": false,
+          "reminderChoices": {
+            "chips": [0, -5, -15, -30, -60, -120, -1440],
+            "tonight": false,
+            "full": false
+          },
+          "deadlineReminderChoices": {
+            "chips": [540, -900, -2340, -9540],
+            "tonight": false,
+            "full": false
+          }
+        }
+      ]
+    }
+  ],
+  "evening": [
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1020, 1080, 1140, 1200],
+    [1080, 1140, 1200, 1260],
+    [1140, 1200, 1260, 1320],
+    [1200, 1260, 1320],
+    [1260, 1320],
+    [1320],
+    [],
+    []
+  ]
+}

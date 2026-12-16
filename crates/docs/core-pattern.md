@@ -339,7 +339,10 @@ add's parser for nothing).
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
-  `nextDayAt`), a calendar changed or one of Today's events ended (`events.nextChangeAt`).
+  `nextDayAt`), a calendar changed, one of Today's events ended (`events.nextChangeAt`), a row of
+  the Reminders tool moved (its `nextChangeAt`) or a task card's evening chips lost an hour (the
+  card's `nextChangeAt`). The clock moves only by `Tick`, so the shell sends `tick` before
+  showing a screen that reads it after a while unseen (the Reminders tool, a task card).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
   keystroke and needs nothing from storage.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
@@ -388,6 +391,19 @@ add's parser for nothing).
   Skip today, and a year of day states (53 whole weeks; the shell shows those that fit). Checked
   against `fixtures/routines-page.fixture.json`, which
   `apps/web/src/lib/rust-routines-page-fixtures.test.ts` writes.
+- The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
+  reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
+  missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
+  `unseen`; Coming up earliest first. `nextChangeAt` says when a row moves (one comes due, a
+  missed one leaves the week, one comes into it, or midnight): the shell sends `tick` then, and the core works it out again.
+  Marking seen is a write of a `reminderSeen` record; the screen follows it.
+- A task's card also carries what its details decide: the When chip's day (`today`, `evening`,
+  `tomorrow`) and tone (`late`, `now`), its section (none while pinned) and its list's sections,
+  whether the user follows it, and per date the reminder chips to offer (the evening's next hours
+  for a This Evening task today) and whether it's `full`; with evening chips, `nextChangeAt` is the next full hour. An archived or
+  trashed list offers no sections (the web's `view.lists`). Checked against
+  `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
+  writes.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next
