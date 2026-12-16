@@ -1,0 +1,70 @@
+package com.ensydo.nativeapp.screens.routines
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.LocalColors
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The Routines page and a routine's details at the phone's 412 dp, light and dark, against the
+ * recorded images in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RoutinesScreenshotTest {
+    private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState()) {}
+            }
+        }
+    }
+
+    /** The details as the sheet holds them: the popover's colour, its top corners, at the bottom. */
+    private fun details(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                    RoutineDetails(ScreenState.Ready(sampleDetails))
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun light() = page("routines-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun dark() = page("routines-dark")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun detailsLight() = details("routine-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun detailsDark() = details("routine-dark")
+}

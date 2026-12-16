@@ -4535,6 +4535,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -4542,6 +4543,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -4562,6 +4564,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -4569,6 +4572,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -4589,6 +4593,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 180],
           "period": null,
           "month": {
             "done": 0,
@@ -4596,6 +4601,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -4616,6 +4622,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "done", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -4623,6 +4630,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off done off off off none none none"
         },
         {
@@ -4643,6 +4651,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "skipped"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -4650,6 +4659,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed skipped none none none"
         },
         {
@@ -4670,6 +4680,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -4677,6 +4688,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -4697,6 +4709,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "0/2",
           "month": {
             "done": 0,
@@ -4704,6 +4717,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -4724,6 +4738,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "done", "done", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "2/2",
           "month": {
             "done": 2,
@@ -4731,6 +4746,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none none"
         },
         {
@@ -4751,6 +4767,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "done", "done", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "1/2",
           "month": {
             "done": 2,
@@ -4758,6 +4775,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none none none"
         },
         {
@@ -4778,6 +4796,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "3/4",
           "month": {
             "done": 2,
@@ -4785,6 +4804,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done none none none none none none none none none none none none none none none none none done none none none none none none none none none none none none"
         },
         {
@@ -4805,6 +4825,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "kept", "kept", "kept"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -4812,6 +4833,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept over kept kept kept kept kept kept kept kept none none none"
         },
         {
@@ -4832,6 +4854,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "slip", "kept", "over"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -4839,6 +4862,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept over none none none"
         },
         {
@@ -4862,6 +4886,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "off", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -4869,6 +4894,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off off off overdue overdue open none none none"
         },
         {
@@ -4892,6 +4918,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["overdue", "overdue", "done", "off", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -4899,6 +4926,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off none none none"
         },
         {
@@ -4919,6 +4947,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 216],
           "period": null,
           "month": {
             "done": 0,
@@ -4926,6 +4955,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -4946,6 +4976,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 120],
           "period": null,
           "month": {
             "done": 0,
@@ -4953,6 +4984,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -4973,6 +5005,7 @@
           "turn": null,
           "checkedBy": ["robin"],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -4980,6 +5013,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -5007,6 +5041,7 @@
           "turn": "robin",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -5014,6 +5049,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue open none none none"
         },
         {
@@ -5041,6 +5077,7 @@
           "turn": "sam",
           "checkedBy": ["sam"],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 3,
@@ -5048,6 +5085,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 3,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue done none none none"
         },
         {
@@ -5071,6 +5109,7 @@
           "turn": "sam",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -5078,6 +5117,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue open none none none"
         },
         {
@@ -5098,6 +5138,7 @@
           "turn": null,
           "checkedBy": ["sam"],
           "week": ["missed", "missed", "missed", "missed", "missed", "done", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -5105,6 +5146,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed done done none none none"
         },
         {
@@ -5125,6 +5167,7 @@
           "turn": null,
           "checkedBy": ["kim"],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -5132,6 +5175,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -5152,6 +5196,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -5159,6 +5204,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -5179,6 +5225,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -5186,6 +5233,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -5206,6 +5254,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -5213,6 +5262,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -5233,6 +5283,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -5240,6 +5291,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         }
       ]
@@ -7325,6 +7377,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -7332,6 +7385,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -7352,6 +7406,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -7359,6 +7414,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -7379,6 +7435,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 180],
           "period": null,
           "month": {
             "done": 0,
@@ -7386,6 +7443,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -7406,6 +7464,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "done", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -7413,6 +7472,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off done off off off none none none"
         },
         {
@@ -7433,6 +7493,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "skipped"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7440,6 +7501,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed skipped none none none"
         },
         {
@@ -7460,6 +7522,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7467,6 +7530,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -7487,6 +7551,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "0/2",
           "month": {
             "done": 0,
@@ -7494,6 +7559,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -7514,6 +7580,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "done", "done", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "2/2",
           "month": {
             "done": 2,
@@ -7521,6 +7588,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none none"
         },
         {
@@ -7541,6 +7609,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "done", "done", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "1/2",
           "month": {
             "done": 2,
@@ -7548,6 +7617,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none none none"
         },
         {
@@ -7568,6 +7638,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "3/4",
           "month": {
             "done": 2,
@@ -7575,6 +7646,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done none none none none none none none none none none none none none none none none none done none none none none none none none none none none none none"
         },
         {
@@ -7595,6 +7667,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "kept", "kept", "kept"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7602,6 +7675,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept over kept kept kept kept kept kept kept kept none none none"
         },
         {
@@ -7622,6 +7696,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "slip", "kept", "over"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7629,6 +7704,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept over none none none"
         },
         {
@@ -7652,6 +7728,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "off", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -7659,6 +7736,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off off off overdue overdue open none none none"
         },
         {
@@ -7682,6 +7760,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["overdue", "overdue", "done", "off", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -7689,6 +7768,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off none none none"
         },
         {
@@ -7709,6 +7789,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 216],
           "period": null,
           "month": {
             "done": 0,
@@ -7716,6 +7797,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -7736,6 +7818,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 120],
           "period": null,
           "month": {
             "done": 0,
@@ -7743,6 +7826,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none none"
         },
         {
@@ -7763,6 +7847,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -7770,6 +7855,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -7797,6 +7883,7 @@
           "turn": "robin",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -7804,6 +7891,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue open none none none"
         },
         {
@@ -7831,6 +7919,7 @@
           "turn": "sam",
           "checkedBy": ["sam"],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 3,
@@ -7838,6 +7927,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 3,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue done none none none"
         },
         {
@@ -7861,6 +7951,7 @@
           "turn": "sam",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7868,6 +7959,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue open none none none"
         },
         {
@@ -7888,6 +7980,7 @@
           "turn": null,
           "checkedBy": ["sam"],
           "week": ["missed", "missed", "missed", "missed", "missed", "done", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -7895,6 +7988,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed done done none none none"
         },
         {
@@ -7915,6 +8009,7 @@
           "turn": null,
           "checkedBy": ["kim"],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -7922,6 +8017,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         },
         {
@@ -7942,6 +8038,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7949,6 +8046,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -7969,6 +8067,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -7976,6 +8075,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -7996,6 +8096,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -8003,6 +8104,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none none"
         },
         {
@@ -8023,6 +8125,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -8030,6 +8133,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none none"
         }
       ]
@@ -10110,6 +10214,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -10117,6 +10222,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none"
         },
         {
@@ -10137,6 +10243,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -10144,6 +10251,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none"
         },
         {
@@ -10164,6 +10272,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 180],
           "period": null,
           "month": {
             "done": 0,
@@ -10171,6 +10280,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none"
         },
         {
@@ -10191,6 +10301,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "done", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -10198,6 +10309,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off missed off off off off off off done off off off none none"
         },
         {
@@ -10218,6 +10330,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "skipped"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10225,6 +10338,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed skipped none none"
         },
         {
@@ -10245,6 +10359,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10252,6 +10367,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -10272,6 +10388,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "0/2",
           "month": {
             "done": 0,
@@ -10279,6 +10396,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none"
         },
         {
@@ -10299,6 +10417,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "done", "done", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "2/2",
           "month": {
             "done": 2,
@@ -10306,6 +10425,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none"
         },
         {
@@ -10326,6 +10446,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "done", "done", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "2/2",
           "month": {
             "done": 2,
@@ -10333,6 +10454,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done done none none none none none"
         },
         {
@@ -10353,6 +10475,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["none", "none", "none", "none", "none", "none", "none"],
+          "pies": [null, null, null, null, null, null, null],
           "period": "3/4",
           "month": {
             "done": 2,
@@ -10360,6 +10483,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done none none none none none none none none none none none none none none none none none done none none none none none none none none none none none"
         },
         {
@@ -10380,6 +10504,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "kept", "kept", "kept"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10387,6 +10512,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept over kept kept kept kept kept kept kept kept none none"
         },
         {
@@ -10407,6 +10533,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["kept", "kept", "kept", "kept", "slip", "kept", "over"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10414,6 +10541,7 @@
             "slips": 3
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept kept slip kept over none none"
         },
         {
@@ -10437,6 +10565,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["off", "off", "off", "off", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -10444,6 +10573,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off off off overdue overdue open none none"
         },
         {
@@ -10467,6 +10597,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["overdue", "overdue", "done", "off", "off", "off", "off"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 1,
@@ -10474,6 +10605,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 1,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off none none"
         },
         {
@@ -10494,6 +10626,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 216],
           "period": null,
           "month": {
             "done": 0,
@@ -10501,6 +10634,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none"
         },
         {
@@ -10521,6 +10655,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "partial"],
+          "pies": [null, null, null, null, null, null, 120],
           "period": null,
           "month": {
             "done": 0,
@@ -10528,6 +10663,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed partial none none"
         },
         {
@@ -10548,6 +10684,7 @@
           "turn": null,
           "checkedBy": ["robin"],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -10555,6 +10692,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none"
         },
         {
@@ -10582,6 +10720,7 @@
           "turn": "robin",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -10589,6 +10728,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue open none none"
         },
         {
@@ -10616,6 +10756,7 @@
           "turn": "sam",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 3,
@@ -10623,6 +10764,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 3,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue done off off off off done off off off off off off overdue overdue overdue overdue overdue overdue overdue done none none"
         },
         {
@@ -10646,6 +10788,7 @@
           "turn": "sam",
           "checkedBy": [],
           "week": ["overdue", "overdue", "overdue", "overdue", "overdue", "overdue", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10653,6 +10796,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue overdue open none none"
         },
         {
@@ -10673,6 +10817,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "done", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 2,
@@ -10680,6 +10825,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 2,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed done done none none"
         },
         {
@@ -10700,6 +10846,7 @@
           "turn": null,
           "checkedBy": ["kim"],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -10707,6 +10854,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none"
         },
         {
@@ -10727,6 +10875,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10734,6 +10883,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none"
         },
         {
@@ -10754,6 +10904,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10761,6 +10912,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none"
         },
         {
@@ -10781,6 +10933,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["missed", "missed", "missed", "missed", "missed", "missed", "open"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 0,
@@ -10788,6 +10941,7 @@
             "slips": 0
           },
           "canSkip": true,
+          "daysDone": 0,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed missed open none none"
         },
         {
@@ -10808,6 +10962,7 @@
           "turn": null,
           "checkedBy": [],
           "week": ["done", "missed", "done", "missed", "done", "missed", "done"],
+          "pies": [null, null, null, null, null, null, null],
           "period": null,
           "month": {
             "done": 15,
@@ -10815,6 +10970,7 @@
             "slips": 0
           },
           "canSkip": false,
+          "daysDone": 30,
           "year": "none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done missed done none none"
         }
       ]

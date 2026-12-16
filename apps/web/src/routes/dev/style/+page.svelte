@@ -64,6 +64,7 @@
     ['text-destructive', 'destructive'],
     ['text-today', 'today'],
     ['text-inbox', 'inbox'],
+    ['text-habit-neutral', 'habit-neutral · a routine without a colour'],
   ] as const;
   const corners = [
     ['rounded-xs', 'xs · tiny marks'],

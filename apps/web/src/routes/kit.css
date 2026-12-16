@@ -140,6 +140,10 @@ html[data-font-scale] {
   --scrim: rgb(0 0 0 / 0.4);
   /* A segmented control's chosen part */
   --segment-on: var(--background);
+  /* A routine without a colour of its own: a neutral grey, not the accent (lighter on the light
+     page), and its tick */
+  --habit-neutral: oklch(0.7 0.006 260);
+  --habit-neutral-on: oklch(0.99 0 0);
 }
 .dark {
   --state: oklch(0.9 0.01 260);
@@ -152,6 +156,8 @@ html[data-font-scale] {
   /* A layer over the track, not the page colour: it stands out on any surface (cards and sheets
      are lighter than the page; wyFI8Gfl: it was 1.05:1 on a card) */
   --segment-on: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --habit-neutral: oklch(0.74 0.006 260);
+  --habit-neutral-on: oklch(0.2 0.006 260);
 }
 @theme inline {
   --color-success: var(--success);
@@ -170,6 +176,7 @@ html[data-font-scale] {
   --color-scrim: var(--scrim);
   --color-segment-on: var(--segment-on);
   --color-link: var(--link);
+  --color-habit-neutral: var(--habit-neutral);
 }
 
 /* ---------------------------------------------------------------------------------- Layers
@@ -435,12 +442,8 @@ html[data-font-scale] {
 
 /* A habit without a colour of its own: a neutral grey, not the accent (lighter on the light page). */
 .habit-neutral {
-  color: oklch(0.7 0.006 260);
-  --tint-on: oklch(0.99 0 0);
-}
-.dark .habit-neutral {
-  color: oklch(0.74 0.006 260);
-  --tint-on: oklch(0.2 0.006 260);
+  color: var(--habit-neutral);
+  --tint-on: var(--habit-neutral-on);
 }
 
 /* Routines' days on the light page (chosen in the routines look lab: the

@@ -32,7 +32,15 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Not yet: the web's
   menu on a tapped link (copy, edit, remove), a task's peek, links to lists, links in titles and
   comments.
-- The navigation and look of the spike (`spike/rust-android`): Today, Upcoming, Browse and Search
+- **Routines** (`screens/routines/`, AfFlrjpk): the web's Routines page at phone width, its Table:
+  the core's `routines` screen in its groups (categories with their headings), each routine a row
+  of its icon, name, streak and its last days, as many as fit beside the names (5 to 14, as
+  `routines-days.ts`), coloured as the web's days; archived routines folded at the bottom. A tap
+  opens its details in a sheet (the core's `routine` screen, watched while it shows): kind and how
+  often, the streak, days without or due day, today's ring, the year's days and the three numbers.
+  Not yet: checking in, skipping and the other writes (they need the core's routine events), the
+  month calendar, the View options and the shown-routines filter.
+- The navigation and look of the spike (`spike/rust-android`): Upcoming, Browse and Search
   are there but empty until the core has their view models.
 
 ## How it's built

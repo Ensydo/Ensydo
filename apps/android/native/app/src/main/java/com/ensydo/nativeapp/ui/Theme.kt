@@ -38,6 +38,7 @@ import com.ensydo.nativeapp.ui.tokens.Veil
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LightColors
 import com.ensydo.nativeapp.ui.tokens.LightTints
+import com.ensydo.nativeapp.ui.tokens.TintTone
 import com.ensydo.nativeapp.ui.tokens.LineHeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.TextSizes
@@ -156,6 +157,13 @@ class EnsydoColors(val dark: Boolean) {
     val grip = mutedForeground.copy(alpha = 0.30f)
 
     // Tailwind 4 colours the web names directly in its priority flags (no CSS token).
+    val warning = t.warning
+    val today = t.today
+
+    // A routine without a colour (kit.css `--habit-neutral`): its marks and the ink on them.
+    val routineNeutral = t.habitNeutral
+    val routineNeutralOn = t.habitNeutralOn
+
     val amber500 = Ok.lch(0.769f, 0.188f, 70.08f)
     val red500 = Ok.lch(0.637f, 0.237f, 25.331f)
     val blue500 = Ok.lch(0.623f, 0.214f, 259.815f)
@@ -187,7 +195,10 @@ class EnsydoColors(val dark: Boolean) {
     }
 
     /** A list's, area's or tag's stored colour (`blue`, `hue:200`, `hue:200:soft`) as its icon colour (the generated tints' fill). */
-    fun tint(stored: String?): Color {
+    fun tint(stored: String?): Color = tintTone(stored).fill
+
+    /** A stored colour's tones (fill, ink, the colours on them); no colour is the default blue. */
+    fun tintTone(stored: String?): TintTone {
         val parsed = parseTint(stored)
         val strength = parsed?.second ?: Strength.Vivid
         val map = if (dark) {
@@ -196,8 +207,11 @@ class EnsydoColors(val dark: Boolean) {
             when (strength) { Strength.Soft -> LightTints.soft; Strength.Gray -> LightTints.gray; Strength.Vivid -> LightTints.vivid }
         }
         val hue = if (parsed == null) 255 else ((parsed.first / 5 * 5) % 360 + 360) % 360
-        return map.getValue(hue).fill
+        return map.getValue(hue)
     }
+
+    /** A stored colour that names a tint (null and unknown names don't): a routine without one is [routineNeutral]. */
+    fun hasTint(stored: String?): Boolean = parseTint(stored) != null
 
     private enum class Strength { Vivid, Soft, Gray }
 

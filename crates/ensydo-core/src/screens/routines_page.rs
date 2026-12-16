@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use ensydo_kernel::habits::{habit_stats, shift_date, week_of};
+use ensydo_kernel::habits::{habit_stats, shift_date, week_of, weekday_of};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::routines::{
     Kind, Often, Period, Track, day_progress, due_in, is_due_on, last_by, period_progress,
@@ -144,6 +144,12 @@ pub struct HistoryDay {
     /// `done`, `partial`, `missed`, `open`, `overdue`, `off` (not due), `skipped`, `kept`,
     /// `slip`, `over`, `none` (before the start, or ahead).
     pub state: String,
+    /// A part-done day: how much, as the degrees of its pie (`routine-view.ts` `dayPie`, 0–360).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pie: Option<u16>,
+    /// It's after today (drawn as an outline).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ahead: bool,
 }
 
 /// A card's small label (`routine-groups.ts` `cardLabel`).
@@ -211,6 +217,149 @@ pub struct RoutineCard {
     pub label: Option<Label>,
     /// The 7 days ending today.
     pub week: Vec<HistoryDay>,
+    /// The Routines table's days: the [`RECENT_DAYS`] ending today, oldest first (`routines-days.ts`
+    /// `tableDays`: the shell shows the last as many as fit, 5 to 14).
+    pub recent: Vec<HistoryDay>,
+    /// How often, in words ("Every day", "On weekdays", "At most 3 a week").
+    pub often: OftenSays,
+}
+
+/// The most days the Routines table shows (`routines-days.ts` `tableDays`' Auto).
+pub const RECENT_DAYS: i64 = 14;
+
+/// How often, as the words to say it (`routine-view.ts` `oftenLabel`, the editor's
+/// `oftenLabel` with its presets): each is one message, so the shell only picks the string.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "say", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum OftenSays {
+    /// "Every day" (`goal_label_daily`).
+    Daily,
+    /// "On weekdays" (`often_weekdays`).
+    Weekdays,
+    /// "Twice a day" (`often_twice_day`).
+    TwiceADay,
+    /// "Every few days" (`often_few_days`).
+    FewDays,
+    /// "Never" (`often_never`).
+    Never,
+    /// "Every week" (`often_every_week`).
+    EveryWeek,
+    /// "Every month" (`often_every_month`).
+    EveryMonth,
+    /// "3 times a week" (`goal_label_weekly`).
+    TimesWeek {
+        /// How many.
+        count: f64,
+    },
+    /// "3 times a month" (`often_times_month`).
+    TimesMonth {
+        /// How many.
+        count: f64,
+    },
+    /// "3 times a day" (`often_times_day`).
+    TimesDay {
+        /// How many.
+        count: f64,
+    },
+    /// On some weekdays: their names joined by ", ", after "N times a day · " when `count`
+    /// isn't 1.
+    OnDays {
+        /// How many a day.
+        count: f64,
+        /// The weekdays (0 = Sunday), in the week's order.
+        days: Vec<i64>,
+    },
+    /// "At most 3 a week" (`often_at_most_day` / `_week` / `_month`).
+    AtMost {
+        /// How many.
+        count: f64,
+        /// `day`, `week` or `month`.
+        per: String,
+    },
+    /// "At most 30 min a day" (`routine_card_at_most` of the amount in its unit, per
+    /// `routine_card_per_day` / `_week` / `_month`).
+    AtMostAmount {
+        /// How much.
+        amount: f64,
+        /// Its unit.
+        unit: String,
+        /// `day`, `week` or `month`.
+        per: String,
+    },
+    /// "Every 3 days" (`often_every_days` / `_weeks` / `_months`), then "after it's done"
+    /// (`often_after_done_label`) or " · On schedule" (`repeat_on_schedule`).
+    Every {
+        /// How many units.
+        n: f64,
+        /// `day`, `week` or `month`.
+        unit: String,
+        /// Worded "Every 3 days, after it's done".
+        after_done: bool,
+        /// Followed by " · On schedule" (a chore that doesn't count from when it's done).
+        on_schedule: bool,
+    },
+}
+
+impl OftenSays {
+    /// The words for a routine's how often; `ws` the week's first day (0 = Sunday).
+    #[must_use]
+    #[expect(clippy::float_cmp, reason = "the presets' JS `===`, exactly")]
+    #[expect(clippy::cast_possible_truncation, reason = "weekdays are 0 to 6")]
+    pub fn of(kind: Kind, often: &Often, unit: &str, target: f64, ws: i64) -> Self {
+        // Some weekdays, sorted; all seven are every day.
+        let some = |days: &Option<Vec<f64>>| -> Option<Vec<i64>> {
+            let mut d: Vec<i64> = days.as_ref()?.iter().map(|&n| n as i64).collect();
+            d.sort_unstable();
+            d.dedup();
+            (d.len() < 7).then_some(d)
+        };
+        match (kind, often) {
+            (Kind::Avoid, Often::Times { per, count, .. }) => {
+                let per = per.name().to_owned();
+                if *count == 0.0 {
+                    Self::Never
+                } else if unit != "times" {
+                    Self::AtMostAmount {
+                        amount: count * target,
+                        unit: unit.to_owned(),
+                        per,
+                    }
+                } else {
+                    Self::AtMost { count: *count, per }
+                }
+            }
+            (_, Often::Times { per, count, days }) => match per {
+                Period::Week => Self::TimesWeek { count: *count },
+                Period::Month => Self::TimesMonth { count: *count },
+                Period::Day => match some(days) {
+                    None if *count == 1.0 => Self::Daily,
+                    None if *count == 2.0 && kind == Kind::Build => Self::TwiceADay,
+                    None => Self::TimesDay { count: *count },
+                    Some(d) if *count == 1.0 && kind == Kind::Build && d == [1, 2, 3, 4, 5] => {
+                        Self::Weekdays
+                    }
+                    Some(mut d) => {
+                        d.sort_by_key(|&w| (w - ws).rem_euclid(7));
+                        Self::OnDays {
+                            count: *count,
+                            days: d,
+                        }
+                    }
+                },
+            },
+            (_, Often::Every { n, unit, from_done }) => match (kind, *n, unit, *from_done) {
+                (Kind::Build, 3.0, Period::Day, true) => Self::FewDays,
+                (Kind::Chore, 1.0, Period::Week, true) => Self::EveryWeek,
+                (Kind::Chore, 1.0, Period::Month, true) => Self::EveryMonth,
+                _ => Self::Every {
+                    n: *n,
+                    unit: unit.name().to_owned(),
+                    after_done: kind != Kind::Chore && *from_done,
+                    on_schedule: kind == Kind::Chore && !from_done,
+                },
+            },
+        }
+    }
 }
 
 /// What a group is.
@@ -315,6 +464,39 @@ pub struct RoutinesPage {
     pub hidden_count: usize,
     /// There are routines at all (archived ones aside).
     pub any: bool,
+    /// The table's day header: the [`RECENT_DAYS`] ending today, oldest first, matching each
+    /// card's `recent` (the shell shows the newest that fit and words the weekday).
+    pub days: Vec<TableDay>,
+}
+
+/// A day in the Routines table's header.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableDay {
+    /// `YYYY-MM-DD`.
+    pub date: String,
+    /// 0 Sunday … 6 Saturday.
+    pub weekday: i64,
+    /// The day of the month.
+    pub day: i64,
+    /// It is today.
+    pub today: bool,
+}
+
+fn table_days(today: &str) -> Vec<TableDay> {
+    (1 - RECENT_DAYS..=0)
+        .filter_map(|n| shift_date(today, n).ok())
+        .filter_map(|date| {
+            let weekday = weekday_of(&date).ok()?;
+            let day = date.get(8..10)?.parse().ok()?;
+            Some(TableDay {
+                today: date == today,
+                weekday,
+                day,
+                date,
+            })
+        })
+        .collect()
 }
 
 /// This month so far (`HabitDetail.svelte` `month`).
@@ -356,6 +538,12 @@ pub struct RoutineDetails {
     /// The year: whole weeks from the week a year back up to this one (days after today
     /// `none`), oldest first; the shell shows the weeks that fit.
     pub year: Vec<HistoryDay>,
+    /// How many days it was done (a chore's Total when nothing can be late:
+    /// `HabitDetail.svelte`'s check-ins done).
+    pub days_done: usize,
+    /// A routine of times a period: `day`, `week` or `month` (the rate is "of days" or "of
+    /// weeks", the period "This week" or "This month"); `None` for one every N.
+    pub per: Option<String>,
 }
 
 fn text<'a>(h: &'a Obj, k: &str) -> Option<&'a str> {
@@ -566,14 +754,34 @@ fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> Ro
             .filter_map(|n| shift_date(today, n).ok())
             .map(|d| day(&t, d, today, ws))
             .collect(),
+        recent: (1 - RECENT_DAYS..=0)
+            .filter_map(|n| shift_date(today, n).ok())
+            .map(|d| day(&t, d, today, ws))
+            .collect(),
+        often: OftenSays::of(
+            t.routine.kind,
+            &t.routine.often,
+            &unit_of(h),
+            t.routine.target,
+            ws,
+        ),
     }
 }
 
 fn day(t: &Track, date: String, today: &str, ws: i64) -> HistoryDay {
     let state = routine_day_state(t, &date, today, ws).unwrap_or("none");
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "0 to 360"
+    )]
+    let pie = (state == "partial")
+        .then(|| (day_progress(t, &date).fraction.clamp(0.0, 1.0) * 360.0).round() as u16);
     HistoryDay {
+        ahead: date.as_str() > today,
         date,
         state: state.to_owned(),
+        pie,
     }
 }
 
@@ -807,6 +1015,7 @@ pub fn page(
         kinds: kinds_sw,
         hidden_count,
         any: !habits.is_empty(),
+        days: table_days(today),
     }
 }
 
@@ -880,6 +1089,11 @@ pub fn details(
         skipped: t.data.checkins.get(today).is_some_and(|c| c.skipped),
         can_skip: t.routine.kind == Kind::Build && dp.amount < dp.need,
         year,
+        days_done: t.data.checkins.keys().filter(|d| done_on(&t, d)).count(),
+        per: match &t.routine.often {
+            Often::Times { per, .. } => Some(per.name().to_owned()),
+            Often::Every { .. } => None,
+        },
         card,
     })
 }

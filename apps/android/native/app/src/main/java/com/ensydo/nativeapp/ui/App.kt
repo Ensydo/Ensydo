@@ -82,6 +82,9 @@ import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.today.TodayScreen
 import com.ensydo.nativeapp.screens.today.TodayViewModel
+import com.ensydo.nativeapp.screens.routines.RoutinesScreen
+import com.ensydo.nativeapp.screens.routines.RoutineViewModel
+import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -496,7 +499,8 @@ private fun Destination(
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
         )
-        Route.Upcoming, Route.Routines, Route.Settings -> StubScreen(route, ui)
+        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
+        Route.Upcoming, Route.Settings -> StubScreen(route, ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }
