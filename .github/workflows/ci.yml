@@ -551,9 +551,10 @@ jobs:
           corepack enable
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      # The one job that saves the store (the test jobs only restore it).
+      # The one job that saves the store, on main (the test jobs only restore it).
       - name: Cache the pnpm store
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
@@ -561,6 +562,13 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       - name: Check
         run: pnpm check
@@ -692,6 +700,7 @@ jobs:
         with:
           workspaces: crates
           shared-key: rust-server
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --locked -p ensydo-server --all-targets -- -D warnings
@@ -873,7 +882,8 @@ jobs:
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-site-${{ hashFiles('pnpm-lock.yaml') }}
@@ -881,6 +891,13 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile --filter @ensydo/site
+
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       - name: Build
         run: pnpm --filter @ensydo/site build
@@ -914,7 +931,8 @@ jobs:
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-tokens-${{ hashFiles('pnpm-lock.yaml') }}
@@ -923,6 +941,13 @@ jobs:
       # The web app's packages: Tailwind and the CSS libraries layout.css imports.
       - name: Install
         run: pnpm install --frozen-lockfile --filter @ensydo/web
+
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       - name: Tokens.kt matches the CSS
         run: pnpm tokens:android:check
@@ -1936,7 +1961,8 @@ jobs:
 
       # Its own: warm's `pnpm-` store is a container's path, which a cache's identity includes.
       - name: Cache the pnpm store
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-shim-${{ hashFiles('pnpm-lock.yaml') }}
@@ -1944,6 +1970,13 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core
+
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       # Saved from main's full runs only; pull requests read it.
       - name: Cache

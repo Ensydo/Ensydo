@@ -49,6 +49,8 @@ defaults:
   run:
     working-directory: crates
 
+# The caches: only main's pushes save them (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md);
+# pull requests restore main's.
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
@@ -77,6 +79,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -108,6 +111,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Tests
         run: cargo test --locked --workspace
@@ -125,6 +129,7 @@ jobs:
         with:
           workspaces: crates
           shared-key: cargo-deny
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
@@ -145,6 +150,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: WASM build and size budget
         run: dev/wasm-size.sh
@@ -163,6 +169,7 @@ jobs:
         with:
           workspaces: crates
           shared-key: cargo-deny
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
@@ -197,7 +204,8 @@ jobs:
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-cli-kernel-${{ hashFiles('pnpm-lock.yaml') }}
@@ -207,11 +215,19 @@ jobs:
         working-directory: .
         run: pnpm install --frozen-lockfile --filter ensydo --filter "@ensydo/cli..."
 
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+
       - name: Cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           shared-key: shim
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install wasm-bindgen-cli
         run: |
@@ -262,6 +278,7 @@ jobs:
         with:
           workspaces: crates
           shared-key: core-web
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -302,6 +319,7 @@ jobs:
         with:
           workspaces: crates
           shared-key: core-kotlin
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The generator must be the uniffi version in Cargo.lock.
       - name: Install uniffi-bindgen
@@ -312,7 +330,8 @@ jobs:
       # Gradle's plugins and the wrapper distribution, so a run doesn't fetch them from Maven
       # Central each time (it answers 429 under load and fails the job).
       - name: Gradle cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -324,3 +343,12 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           dev/core-kotlin.sh
+
+      - name: Save the Gradle cache
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}

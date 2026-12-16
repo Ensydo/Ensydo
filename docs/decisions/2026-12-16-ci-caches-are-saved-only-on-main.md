@@ -1,0 +1,8 @@
+# CI caches are saved only on main
+
+zmX0we10 (CI speed: the Actions cache).
+
+- **Only runs on main save a cache; pull requests and merge groups only restore.** Swatinem/rust-cache steps take `save-if: ${{ github.ref == 'refs/heads/main' }}`. An `actions/cache` step is split into `actions/cache/restore` and an `actions/cache/save` step with `if: github.ref == 'refs/heads/main'` (and no exact hit). Jobs that only ever run on main (ci.yml's `warm-*`, nightly.yml) keep their plain `actions/cache`.
+  **Why:** a run can restore only its own ref's caches and the default branch's. So a pull request's or merge group's entry is read by nothing after it, yet it counts toward the repo's 10 GB like main's. Measured on 2026-12-16: one rust.yml pull-request run saved ~980 MB across its eight jobs, the native app's Gradle cache (~836 MB) was saved under 20 refs, and the total came to about 24 GB. GitHub then evicted the least recently used entries, main's included: the Android SDK cache main saved at 03:23Z was gone by 04:07Z, and every run after that missed.
+- **Main writes what pull requests read.** rust.yml and android-unit.yml run on main's pushes for their paths. android-unit's `reuse` lets the push run when main lacks its SDK, Gradle or pnpm cache (`packages/release/src/cache-warm.ts`). ci.yml's `warm` writes the pnpm stores and build caches when its checks are skipped. The rest (the native app's Rust and Gradle caches, `shim`'s, `tokens`'s, the Rust server tests') come from the nightly's full run of ci.yml on main.
+  **Why:** a cache only main saves has to be written by a run on main. Until the next night, a pull request that changes the native app's or the Rust server's dependencies restores the newest older entry (restore keys) and builds what changed.

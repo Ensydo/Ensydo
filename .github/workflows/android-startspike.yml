@@ -50,6 +50,7 @@ jobs:
             crates
             apps/android/startspike/jni
           shared-key: android-native
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
       - name: Rust for Android

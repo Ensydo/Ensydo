@@ -438,12 +438,50 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(gradle('reuse')).toBe(gradle('test'));
     expect(job('test')).toMatch(/key: pnpm-android-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}$/m);
     expect(job('reuse')).toMatch(/echo "pnpm pnpm-android-\$LOCK"/);
+    const sdk = /^ {10}key: (android-sdk-\S+)$/m.exec(job('test'))?.[1];
+    expect(sdk).toBeTruthy();
+    expect(job('reuse')).toContain(`echo "sdk ${sdk}"`);
     expect(job('reuse')).toMatch(
-      /if: github\.event_name == 'push' && steps\.missing\.outputs\.gradle == 'false' && steps\.missing\.outputs\.pnpm == 'false'$/m,
+      /if: github\.event_name == 'push' && steps\.missing\.outputs\.gradle == 'false' && steps\.missing\.outputs\.pnpm == 'false' && steps\.missing\.outputs\.sdk == 'false'$/m,
     );
     expect(job('test').indexOf('unit-tests.sh')).toBeLessThan(
       job('test').indexOf('android-unit-pass-'),
     );
+  });
+
+  // zmX0we10: a run restores only its own ref's caches and main's, so a pull request's or merge
+  // group's entry is read by nothing again, yet it counts toward the repo's 10 GB and evicts main's.
+  it('only main saves a cache', () => {
+    // Jobs that run only on main (or are tiny and run only in full runs).
+    const MAIN_ONLY: Record<string, string[] | 'all'> = {
+      'nightly.yml': 'all',
+      'ci.yml': ['warm', 'warm-pnpm', 'warm-pnpm-site', 'coverage-map', 'timings'],
+    };
+    const bad: string[] = [];
+    for (const file of files) {
+      const allowed = MAIN_ONLY[file];
+      if (allowed === 'all') continue;
+      for (const job of jobsOf(read(file).replace(/^\s*#.*$/gm, ''))) {
+        const name = /^ {2}([\w-]+):/.exec(job)?.[1] ?? '';
+        if (allowed?.includes(name)) continue;
+        for (const step of job.split(/\n(?= {6}- )/)) {
+          const where = `${file} ${name}: ${/name: (.*)/.exec(step)?.[1] ?? ''}`;
+          if (/uses: actions\/cache@/.test(step))
+            bad.push(`${where} (actions/cache saves on every ref)`);
+          if (
+            /uses: actions\/cache\/save@/.test(step) &&
+            !/^ {8}if: github\.ref == 'refs\/heads\/main'/m.test(step)
+          )
+            bad.push(`${where} (save without the main check)`);
+          if (
+            /uses: Swatinem\/rust-cache@/.test(step) &&
+            !/save-if: (?:false|\$\{\{ github\.ref == 'refs\/heads\/main' \}\})$/m.test(step)
+          )
+            bad.push(`${where} (rust-cache without save-if)`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 
   // IScRDWQD: the test image is built once per run, not in every job that starts the stack.
