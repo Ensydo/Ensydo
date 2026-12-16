@@ -91,17 +91,27 @@ RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce ENSYDO_CORE=rust 
 # Android app and the extension bundle the same build and would only carry the copies along.
 RUN node apps/server/src/precompress.ts apps/web/build
 
+# What the image takes from the server's and the web app's builds, alone. CI builds each on a
+# runner of its own and hands them to the image's build as named contexts (ci.yml `image-server`,
+# `image-web`), which then skips the stages behind them.
+FROM scratch AS server-out
+COPY --from=server /ensydo-server /ensydo-server
+COPY --from=server /owned /owned
+
+FROM scratch AS web-out
+COPY --from=build /app/apps/web/build /public
+
 # Distroless: no shell, no package manager, no Node; just the server's static binary. The base has
 # CA certificates (outbound HTTPS), time zones, /tmp and the user nonroot (65532), which the server
 # runs as.
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
-COPY --from=server /ensydo-server /ensydo-server
+COPY --from=server-out /ensydo-server /ensydo-server
 # /data/files for attachments (FILES_DIR): a volume mounted there starts out owned by the server's
 # user. The `volume-owner` service (compose.example.yaml, the deployment's compose file) reads that
 # user from here.
-COPY --from=server --chown=65532:65532 /owned /
+COPY --from=server-out --chown=65532:65532 /owned /
 WORKDIR /app
-COPY --from=build /app/apps/web/build ./public
+COPY --from=web-out /public ./public
 ARG VERSION=dev
 # The image's commit, shown by /api/health (CI's; VERSION when not given).
 ARG COMMIT=
