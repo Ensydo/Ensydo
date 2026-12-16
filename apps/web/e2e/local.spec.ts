@@ -84,7 +84,7 @@ test('local mode: get started without an account, no lock, delete', async ({ bro
   await expect(page).toHaveTitle('Ensydo - Inbox');
   expect(asked).toEqual([]);
 
-  // Deleting isn't one tap from the avatar (cDIsqml6): it's in Settings › Your data, asks first,
+  // Deleting isn't one tap from the avatar (cDIsqml6): it's in Settings › Backup & export, asks first,
   // then everything here is gone and the start screen is back.
   await page.getByRole('button', { name: 'Account' }).first().click();
   await expect(page.getByRole('menuitem', { name: /Delete everything/ })).toHaveCount(0);

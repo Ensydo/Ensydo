@@ -58,7 +58,7 @@ test('German: follows the browser, can be switched in Settings', async ({ browse
   await a.getByTestId('sidebar-account').click();
   await expect(a.getByTestId('open-settings')).toContainText('Einstellungen');
   await a.getByTestId('open-settings').click();
-  await settingsTab(a, 'Allgemein');
+  await settingsTab(a, 'Sprache & Region');
   await a.getByRole('combobox', { name: 'Sprache' }).click();
   await a.getByRole('option', { name: 'English' }).click();
   await expect(heading).toHaveText('Inbox');
@@ -486,9 +486,9 @@ test("phone settings: a sheet, Back and × close it; Import's Back goes from a s
     // The profile on top, the sections in groups.
     await expect(settings.getByTestId('settings-profile-card')).toBeVisible();
     await expect(settings.getByRole('tablist', { name: 'App' }).getByRole('tab')).toHaveText([
-      /General/,
       'Appearance',
       /Notifications/,
+      /Language & region/,
       // Search by meaning (n232y15P), named Assist since K3ehW9jX
       /Assist/,
     ]);
@@ -505,12 +505,12 @@ test("phone settings: a sheet, Back and × close it; Import's Back goes from a s
     await expect(a).not.toHaveURL(/settings/);
     // The back arrow goes to the list; × closes from a section at once, leaving no history behind.
     await open();
-    await settings.getByRole('tab', { name: /General/ }).click();
-    await expect(title).toHaveText('General');
+    await settings.getByRole('tab', { name: /Language & region/ }).click();
+    await expect(title).toHaveText('Language & region');
     await settings.getByTestId('settings-back').click();
     await expect(title).toHaveText('Settings');
-    await settings.getByRole('tab', { name: /General/ }).click();
-    await expect(title).toHaveText('General');
+    await settings.getByRole('tab', { name: /Language & region/ }).click();
+    await expect(title).toHaveText('Language & region');
     await settings.getByTestId('settings-close').click();
     await expect(settings).toHaveCount(0);
     await expect.poll(() => layers(a)).toBe(0);
@@ -542,7 +542,7 @@ test('phone settings: a swipe right after picking a section (or Back) scrolls, m
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
   const a = await ctx.newPage();
   await setUp(a, `e2e-settings-swipe-${Date.now()}`);
-  // Short, so the list and General both scroll.
+  // Short, so the list and Appearance both scroll.
   await a.setViewportSize({ width: 390, height: 560 });
   await phoneView(a, 'Inbox');
   const settings = a.getByTestId('settings-sheet');
@@ -570,7 +570,7 @@ test('phone settings: a swipe right after picking a section (or Back) scrolls, m
       .evaluate((el) => el.scrollTop);
   // The section slides in over the list: the finger lands on the list going away (inert), which
   // made the sheet take the swipe for a drag of its own.
-  await settings.getByRole('tab', { name: 'General' }).click();
+  await settings.getByRole('tab', { name: 'Appearance' }).click();
   await swipeUp();
   await expect.poll(() => scrolled(1)).toBeGreaterThan(80);
   // And back: the list comes in while the section goes.
@@ -755,8 +755,28 @@ test('settings in the URL: the open section, a link opens it, closing goes back 
   await expect(settings).toHaveCount(0);
   await expect(a).toHaveURL(view);
 
+  // Search finds a setting by another word for it: Enter opens its page and flashes its row.
+  // Escape clears the search first, then closes.
+  await account(a, 'Settings');
+  const search = settings.getByTestId('settings-search');
+  await expect(search).toBeFocused();
+  await search.fill('dark');
+  await expect(settings.getByTestId('settings-hits').getByRole('button').first()).toContainText(
+    'Theme',
+  );
+  await search.press('Enter');
+  await expect(a).toHaveURL(/\/settings\/appearance$/);
+  await expect(settings.locator('.settings-flash')).toContainText('Theme');
+  await search.fill('nothing like this');
+  await expect(settings.getByTestId('settings-hits')).toContainText('No setting matches');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(settings).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+
   // A link (or a reload) opens that section.
-  // Old links to merged sections land where they went (Backup is part of Your data).
+  // Old links to merged sections land where they went (Backup is part of Backup & export).
   await a.goto('/settings/backup');
   await expect(settings).toBeVisible();
   await expect(a.getByRole('tab', { name: 'Backup & export' })).toHaveAttribute(
@@ -770,7 +790,7 @@ test('settings in the URL: the open section, a link opens it, closing goes back 
   // Phones: closing the settings a link opened goes to the view, and stays there.
   await a.setViewportSize({ width: 390, height: 800 });
   await a.goto('/settings/gestures');
-  await expect(settings.getByTestId('settings-title')).toHaveText('General');
+  await expect(settings.getByTestId('settings-title')).toHaveText('Appearance');
   await settings.getByTestId('settings-close').click();
   await expect(settings).toHaveCount(0);
   await expect(a).not.toHaveURL(/settings/);
