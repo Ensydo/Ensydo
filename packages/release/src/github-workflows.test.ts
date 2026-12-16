@@ -270,12 +270,33 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       expect(job(name), name).toMatch(
         // (desktop-e2e builds on kernel's WASM, image on its two parts; they wait for reuse
         // themselves.)
-        /^ {4}needs: (?:reuse|\[reuse, kernel\]|\[reuse, image-server, image-web\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == ''(?: && inputs\.only != 'android')? \}\}$/m,
+        /^ {4}needs: (?:reuse|\[reuse, kernel\]|\[reuse, image-server, image-web\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == '' && !github\.event\.pull_request\.draft(?: && inputs\.only != 'android')? \}\}$/m,
       );
     // Only a green pull request run leaves its tree's marker, as gate's last steps.
     const gate = job('gate');
     expect(gate.trimEnd()).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}\n.*\n.*$/);
     expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
+    // A draft runs nothing, so gate is red on it before its verdict could pass it.
+    expect(gate).toMatch(/- name: Not a draft\n {8}if: github\.event\.pull_request\.draft\n/);
+    expect(gate.indexOf('Not a draft')).toBeLessThan(gate.indexOf('gate-verdict'));
+  });
+
+  // Stacked pull requests open as drafts: CI runs when they're marked ready, not before.
+  it('a draft pull request runs no CI until it is marked ready', () => {
+    for (const file of files) {
+      const code = read(file).replace(/^\s*#.*$/gm, '');
+      if (!/^ {2}pull_request:/m.test(code)) continue;
+      expect(code, file).toMatch(
+        /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m,
+      );
+      // Each job that starts the run (no `needs`) skips on a draft, or is ci.yml's `reuse`, whose
+      // steps skip on pull requests anyway, or android-unit's equivalent.
+      for (const j of jobsOf(code)) {
+        const name = j.trim().split(':')[0]!;
+        if (/^ {4}needs:/m.test(j) || name === 'reuse') continue;
+        expect(j, `${file} ${name}`).toMatch(/^ {4}if: .*!github\.event\.pull_request\.draft/m);
+      }
+    }
   });
 
   // xyA6HA0a: the server's and the web app's tests run in shards with their floors off; their
@@ -399,7 +420,9 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const code = read('android-unit.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
     expect(job('reuse')).not.toMatch(/^ {4}if:/m);
-    expect(job('test')).toMatch(/^ {4}needs: reuse\n {4}if: needs\.reuse\.outputs\.pr_run == ''$/m);
+    expect(job('test')).toMatch(
+      /^ {4}needs: reuse\n {4}if: needs\.reuse\.outputs\.pr_run == '' && !github\.event\.pull_request\.draft$/m,
+    );
     // The push looks up the very key the pull request's pass is marked with.
     const keys = [...code.matchAll(/echo "key=\$\((git rev-parse [^)]*)\)"/g)].map((m) => m[1]);
     expect(keys).toHaveLength(2);

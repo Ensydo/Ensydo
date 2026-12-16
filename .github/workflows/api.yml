@@ -13,8 +13,9 @@ permissions:
 
 concurrency:
   # The night's run has its own group, so a merge at that hour doesn't cancel it.
+  # Only a pull request's newer push stops its older run; main's runs finish.
   group: api-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   push:
@@ -32,6 +33,7 @@ on:
       - 'patches/**'
       - '.github/workflows/api.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
     paths:
@@ -51,6 +53,7 @@ on:
 
 jobs:
   api:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -107,6 +110,7 @@ jobs:
   # its own database, Mailpit and the billing servers. A failing test fails the job, as on the TS
   # server.
   rust:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

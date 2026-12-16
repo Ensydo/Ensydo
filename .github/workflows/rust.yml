@@ -8,9 +8,10 @@ name: Rust
 permissions:
   contents: read
 
+# Only a pull request's newer push stops its older run; main's runs finish (and save the caches).
 concurrency:
   group: rust-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   push:
@@ -28,6 +29,7 @@ on:
       - 'apps/cli/**'
       - 'packages/client/**'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
     paths:
@@ -53,6 +55,7 @@ env:
 
 jobs:
   fmt:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -63,6 +66,7 @@ jobs:
         run: dev/fmt.sh --check
 
   clippy:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -78,6 +82,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   test:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The server's tests (ensydo-server/tests) run against a database of their own.
@@ -108,6 +113,7 @@ jobs:
         run: cargo test --locked --workspace
 
   deny:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -128,6 +134,7 @@ jobs:
 
   # Builds the size probe for wasm32 in release and checks it against crates/wasm-budget.txt.
   wasm:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -144,6 +151,7 @@ jobs:
 
   # Each guardrail fires once on a deliberate violation (crates/dev/guardrails.sh).
   guardrails:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -169,6 +177,7 @@ jobs:
   # stand-ins, and `ensydo data-check` (the data gate) compares the kernel (dev/cli-kernel.sh) to
   # the TS core on a seeded account, legacy shapes included.
   cli-kernel:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -241,6 +250,7 @@ jobs:
   # The core's web shell (crates/docs/core-pattern.md): ensydo-core built with wasm-bindgen,
   # driven by a vitest test against the TS MemoryStorage.
   core-web:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -280,6 +290,7 @@ jobs:
 
   # The core's native shell: ensydo-core through UniFFI, driven by a Kotlin test on the JVM.
   core-kotlin:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

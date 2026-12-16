@@ -2,7 +2,8 @@
 # and main's pushes run it, and main's ruleset requires its one check, `gate`, which is red when any
 # part it waits for is.
 #
-# What runs (the `plan` job, packages/release src/pr-gates.ts, from the diff alone):
+# What runs (the `plan` job, packages/release src/pr-gates.ts, from the diff alone; a draft pull request
+# runs none of it and `gate` is red until it is marked ready):
 # - Always: commit messages, the public-tree guard, the feature-parity matrix and its informational
 #   check (features/README.md), pnpm check and the audit (`check`), the unit and
 #   server tests with coverage (`test-*`, beside it), the site, the images and the self-hosting
@@ -44,6 +45,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
   merge_group:
@@ -350,7 +352,7 @@ jobs:
   # reasons in the run's summary.
   plan:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # actions: read for the coverage map's artifact (below).
@@ -485,7 +487,7 @@ jobs:
   # one after the other in one job they took 12 minutes.
   check:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -577,7 +579,7 @@ jobs:
   # floors.
   test-server:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -659,7 +661,7 @@ jobs:
   # the nightly catches a new advisory against an unchanged dependency.
   test-rust-server:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -706,7 +708,7 @@ jobs:
   # The web app's unit tests, in 2 shards (3 minutes in one job), like test-server's.
   test-web:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -757,7 +759,7 @@ jobs:
   # Every other package's tests with coverage (their floors), as `pnpm test:coverage` runs them.
   test-rest:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -849,7 +851,7 @@ jobs:
   # The website's layout promises (apps/site/test/layout.spec.ts) on its built pages.
   site:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -938,7 +940,7 @@ jobs:
   # reads it, and the copies push main's caches and the coverage map out of the repo's 10 GB.
   image-server:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -966,7 +968,7 @@ jobs:
 
   image-web:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -1008,7 +1010,7 @@ jobs:
 
   image:
     needs: [reuse, image-server, image-web]
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -1689,7 +1691,7 @@ jobs:
   # ENSYDO_CORE=rust; wiHwodtg), for the desktop app's build below, whose container has no Rust.
   kernel:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1723,7 +1725,7 @@ jobs:
   # Rust kernel as it ships).
   desktop-e2e:
     needs: [reuse, kernel]
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && inputs.only != 'android' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -2122,6 +2124,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+
+      # A draft runs nothing above (stacked pull requests wait for their base): red, not a pass.
+      - name: Not a draft
+        if: github.event.pull_request.draft
+        run: |
+          echo '::error::draft: mark ready to run CI'
+          exit 1
 
       # (packages/release src/pr-gates.ts `verdict`)
       - name: All green?
