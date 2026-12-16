@@ -287,6 +287,12 @@ The fixtures are written by TS, never by hand:
   `coversDay`, with `eventTime`'s comparisons) in Berlin and New York; `tests/calendar_fixtures.rs`
   runs the same calendars through the core. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar-today` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/arrange.fixture.json`: `apps/web/src/lib/rust-arrange-fixtures.test.ts`
+  runs the web's `arrange`, `sortTasks` and `sectionGroups` (with `listDone`, `listGroups` and
+  `rowsOf` as the workspace does them) on a list for every grouping, sorting, direction and way
+  of the Completed chip; the list screen's (`tests/screens_list_options.rs`) must lay it out the
+  same. After changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-arrange` in
+  `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
 

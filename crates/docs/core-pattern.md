@@ -318,6 +318,11 @@ add's parser for nothing).
   `browse`, `list`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the
   query changes.
+- A list's key carries its `look`, this device's choices for it (View options' grouping and
+  sorting, the Completed chip), which the shell keeps per list as the web's `ensydo:list-looks`;
+  unset, the list record's `view` applies, then the device's default for lists. A new choice is a
+  new key, as a new query is. Grouped by section the model has `rows`; grouped any other way,
+  `groups` (`arrange.ts`), each keyed by what its heading names (a day, a priority, a tag).
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a
   `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
   didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the

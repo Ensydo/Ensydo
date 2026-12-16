@@ -78,7 +78,16 @@ fn cx() -> Cx {
 }
 
 fn screen(v: &ViewData, id: &str) -> ListScreen {
-    list::build(v, &cx(), id).unwrap()
+    list::build(v, &cx(), id, &list::ListLook::default()).unwrap()
+}
+
+/// With completed tasks shown, among the open ones.
+fn screen_done(v: &ViewData, id: &str) -> ListScreen {
+    let look = list::ListLook {
+        show_done: Some(true),
+        ..Default::default()
+    };
+    list::build(v, &cx(), id, &look).unwrap()
 }
 
 fn ids(s: &ListScreen) -> Vec<(String, Option<String>, bool, u32)> {
@@ -91,7 +100,7 @@ fn ids(s: &ListScreen) -> Vec<(String, Option<String>, bool, u32)> {
 #[test]
 fn no_such_list_or_task() {
     let v = view(vec![the_list("l", &json!({}))]);
-    assert!(list::build(&v, &cx(), "x").is_none());
+    assert!(list::build(&v, &cx(), "x", &list::ListLook::default()).is_none());
     assert!(task::build(&v, &cx(), "x").is_none());
 }
 
@@ -162,7 +171,7 @@ fn subtasks_follow_their_parent_open_first_and_done_ones_show_under_it() {
         ),
         item("k2", "l", &json!({ "order": "a1", "parent": "p" })),
     ]);
-    let s = screen(&v, "l");
+    let s = screen_done(&v, "l");
     let got: Vec<_> = ids(&s).into_iter().map(|(id, _, _, d)| (id, d)).collect();
     assert_eq!(
         got,
@@ -173,8 +182,15 @@ fn subtasks_follow_their_parent_open_first_and_done_ones_show_under_it() {
             ("q".into(), 0)
         ]
     );
-    // The done subtask of an open parent isn't in the Completed list.
+    // The done subtask of an open parent isn't in the Completed list, but the chip counts it.
     assert!(s.done.is_empty());
+    assert_eq!(s.done_subtasks, 1);
+    // Completed tasks hidden (the default): nor done subtasks under their parents.
+    let hidden: Vec<_> = ids(&screen(&v, "l"))
+        .into_iter()
+        .map(|(id, ..)| id)
+        .collect();
+    assert_eq!(hidden, ["p", "k2", "q"]);
 }
 
 #[test]

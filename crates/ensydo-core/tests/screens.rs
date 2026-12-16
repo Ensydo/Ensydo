@@ -313,7 +313,10 @@ fn the_json_shapes_shells_switch_on() {
     assert_eq!(
         e,
         ev(screens::Event::Show {
-            key: ScreenKey::List { id: "l1".into() }
+            key: ScreenKey::List {
+                id: "l1".into(),
+                look: Default::default()
+            }
         })
     );
     let effect = Effect::Screens {

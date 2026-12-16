@@ -1,0 +1,519 @@
+//! A view's grouping and sorting (`apps/web` `arrange.ts`: `sortTasks`, `arrange`, `dueBucket`):
+//! what View options choose, worked out as the web works it out.
+//!
+//! Group headings aren't worded here: each group carries a [`GroupKey`] (a date, a priority, a
+//! tag, a list), and the shell words it as the web's `groupingLabel` and `dayLabel` do.
+
+use std::cmp::Ordering;
+
+use ensydo_kernel::dates::{add_days, compare_due};
+use ensydo_kernel::hlc::parse_hlc;
+use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::tags::tag_key;
+use ensydo_kernel::tasks::{Obj, When, missed_deadline, pinned_tasks, when_of};
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use unicode_normalization::UnicodeNormalization as _;
+use unicode_normalization::char::is_combining_mark;
+
+use super::row::days_between;
+
+/// How a view's tasks are grouped (`ListView['group']`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Grouping {
+    /// One group of everything.
+    None,
+    /// A list's sections (a list only).
+    Section,
+    /// By date: overdue, the days of the week, later, no date.
+    Due,
+    /// By priority, highest first.
+    Priority,
+    /// By the first tag.
+    Tag,
+    /// By list (views across lists only).
+    List,
+}
+
+/// How a view's tasks are sorted (`ListView['sort']`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sorting {
+    /// The order they were dragged into.
+    Manual,
+    /// By the date that matters (`whenOf`).
+    Due,
+    /// Highest priority first.
+    Priority,
+    /// By title.
+    Title,
+    /// The last changed first.
+    Changed,
+}
+
+/// Which way a [`Sorting`] runs: `Asc` is its natural order (earliest, highest, A to Z, newest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Dir {
+    /// The natural order.
+    Asc,
+    /// The other way round.
+    Desc,
+}
+
+/// A view's grouping and sorting (`arrange.ts` `ViewConfig`; what a list record's `view` keeps).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewConfig {
+    /// The grouping.
+    pub group: Grouping,
+    /// The sorting.
+    pub sort: Sorting,
+    /// Its direction.
+    pub dir: Dir,
+}
+
+impl ViewConfig {
+    /// `defaultConfig('list')`: by section, in the dragged order.
+    pub const LIST: Self = Self {
+        group: Grouping::Section,
+        sort: Sorting::Manual,
+        dir: Dir::Asc,
+    };
+
+    /// A record's `view` field, `None` when it isn't one (absent, or from a newer app).
+    #[must_use]
+    pub fn of_record(v: Option<&Value>) -> Option<Self> {
+        fn pick<T: serde::de::DeserializeOwned>(o: &Obj, k: &str) -> Option<T> {
+            o.get(k)
+                .cloned()
+                .and_then(|x| serde_json::from_value(x).ok())
+        }
+        let o = v?.as_object()?;
+        Some(Self {
+            group: pick(o, "group")?,
+            sort: pick(o, "sort")?,
+            dir: pick(o, "dir")?,
+        })
+    }
+}
+
+/// `groupings('list')`: what a list's View options offer, in the menu's order.
+pub const LIST_GROUPINGS: [Grouping; 5] = [
+    Grouping::Section,
+    Grouping::None,
+    Grouping::Due,
+    Grouping::Priority,
+    Grouping::Tag,
+];
+
+/// `SORTINGS`: what View options offer, in the menu's order.
+pub const SORTINGS: [Sorting; 5] = [
+    Sorting::Manual,
+    Sorting::Due,
+    Sorting::Priority,
+    Sorting::Title,
+    Sorting::Changed,
+];
+
+/// Which group: the shell words its heading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum GroupKey {
+    /// Pinned tasks, above the others whatever the grouping, in the order they were pinned.
+    Pinned,
+    /// Everything, without a heading (grouping `none`).
+    All,
+    /// A missed deadline (in red).
+    Overdue,
+    /// A day within the week: today and the six after it.
+    Day {
+        /// `YYYY-MM-DD`.
+        date: String,
+        /// Days from today (0 is today).
+        days: i64,
+    },
+    /// Further than the week.
+    Later,
+    /// Without a date.
+    NoDate,
+    /// A priority (3 is the highest, 0 none).
+    Priority {
+        /// Which.
+        priority: i64,
+    },
+    /// Tasks whose first tag is this one.
+    Tag {
+        /// The tag as the first task in the group has it.
+        tag: String,
+    },
+    /// Tasks without tags.
+    NoTag,
+    /// A list's tasks.
+    List {
+        /// The list's id.
+        id: String,
+    },
+}
+
+fn text<'a>(t: &'a Obj, key: &str) -> &'a str {
+    t.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn priority(t: &Obj) -> f64 {
+    t.get("priority").and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+/// `whenOf(t, today)`: the date that matters, as the task has it.
+fn when<'a>(t: &'a Obj, today: &'a Obj) -> Option<&'a Obj> {
+    let date = |k: &str| t.get(k).and_then(Value::as_object);
+    let s = today
+        .get("date")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match when_of(t, s) {
+        When::Start => date("start"),
+        When::Deadline => date("deadline"),
+        When::Today => Some(today),
+    }
+}
+
+fn day(today: &str) -> Obj {
+    let mut o = Map::new();
+    o.insert("date".into(), Value::String(today.to_owned()));
+    o.insert("time".into(), Value::Null);
+    o
+}
+
+/// `lastActivity`: its newest change (the HLC it was `touched` at) or its newest comment (ms).
+#[must_use]
+pub fn last_activity(t: &Obj) -> f64 {
+    #[expect(clippy::cast_precision_loss, reason = "ms since 1970 are below 2^53")]
+    let mut at = parse_hlc(text(t, "touched")).map_or(0.0, |h| h.wall as f64);
+    for c in t
+        .get("comments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+    {
+        let when = c
+            .get("editedAt")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .or_else(|| c.get("createdAt").and_then(Value::as_str))
+            .unwrap_or_default();
+        #[expect(clippy::cast_precision_loss, reason = "ms since 1970 are below 2^53")]
+        let ms = when
+            .parse::<jiff::Timestamp>()
+            .map_or(0.0, |x| x.as_millisecond() as f64);
+        at = at.max(ms);
+    }
+    at
+}
+
+/// `links.ts` `plainTitle`: Markdown links (`[text](https://…)`) as their text.
+#[must_use]
+pub fn plain_title(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    let mut rest = title;
+    while let Some(open) = rest.find('[') {
+        let (before, from) = rest.split_at(open);
+        out.push_str(before);
+        match markdown_link(from) {
+            Some((label, len)) => {
+                out.push_str(label);
+                rest = from.get(len..).unwrap_or_default();
+            }
+            None => {
+                out.push('[');
+                rest = from.get(1..).unwrap_or_default();
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `[label](url)` at the start of `s` with a link the app opens (`safeHref`): the label and the
+/// length of the whole link.
+fn markdown_link(s: &str) -> Option<(&str, usize)> {
+    let close = s.find(']')?;
+    let label = s.get(1..close)?;
+    if label.is_empty() || label.contains('\n') {
+        return None;
+    }
+    let after = s.get(close + 1..)?;
+    let url_part = after.strip_prefix('(')?;
+    // `(?:[^()\s]|\([^()\s]*\))+\)`: one level of parentheses inside.
+    let mut depth = 0;
+    let mut end = None;
+    for (i, c) in url_part.char_indices() {
+        match c {
+            '(' if depth == 0 => depth = 1,
+            '(' => return None,
+            ')' if depth == 1 => depth = 0,
+            ')' => {
+                end = Some(i);
+                break;
+            }
+            c if c.is_whitespace() => return None,
+            _ => {}
+        }
+    }
+    let end = end.filter(|&e| e > 0)?;
+    let url = url_part.get(..end)?.to_ascii_lowercase();
+    let safe = ["http://", "https://", "mailto:", "www."]
+        .iter()
+        .any(|p| url.starts_with(p));
+    safe.then_some((label, close + 2 + end + 1))
+}
+
+/// A title as `localeCompare(…, { sensitivity: 'base' })` compares it, as near as this gets
+/// without a locale's collation: letters without case and accents (`É` as `e`); everything else
+/// by code unit, so emoji, `ß`, `ø` and punctuation can sort apart from the web
+/// (`docs/decisions/native-title-sort-collation.md`). Equal is a tie, broken by the manual order.
+fn fold(s: &str) -> String {
+    s.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// `sortTasks(tasks, sort, dir, lists)`: sorted as View options say; ties in the manual order.
+/// Each task's keys (its list's place, folded title, last activity) are worked out once, not
+/// per comparison: a list can hold thousands.
+pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, today: &str) {
+    struct Keys {
+        list: usize,
+        title: String,
+        activity: f64,
+    }
+    let today = day(today);
+    let keys: Vec<Keys> = tasks
+        .iter()
+        .map(|t| Keys {
+            list: {
+                let id = text(t, "listId");
+                view.lists.iter().position(|l| l == id).unwrap_or(0)
+            },
+            title: if sort == Sorting::Title {
+                fold(&plain_title(text(t, "title")))
+            } else {
+                String::new()
+            },
+            activity: if sort == Sorting::Changed {
+                last_activity(t)
+            } else {
+                0.0
+            },
+        })
+        .collect();
+    let manual = |a: (&Obj, &Keys), b: (&Obj, &Keys)| {
+        a.1.list
+            .cmp(&b.1.list)
+            .then_with(|| cmp_utf16(text(a.0, "order"), text(b.0, "order")))
+            .then_with(|| cmp_utf16(text(a.0, "id"), text(b.0, "id")))
+    };
+    let by = |a: (&Obj, &Keys), b: (&Obj, &Keys)| -> Ordering {
+        let higher = || {
+            priority(b.0)
+                .partial_cmp(&priority(a.0))
+                .unwrap_or(Ordering::Equal)
+        };
+        match sort {
+            Sorting::Manual => manual(a, b),
+            // Tasks without a date go last either way; the same date puts higher priorities first.
+            Sorting::Due => compare_due(when(a.0, &today), when(b.0, &today)).then_with(higher),
+            Sorting::Priority => higher(),
+            Sorting::Title => cmp_utf16(&a.1.title, &b.1.title),
+            Sorting::Changed => {
+                b.1.activity
+                    .partial_cmp(&a.1.activity)
+                    .unwrap_or(Ordering::Equal)
+            }
+        }
+    };
+    let mut order: Vec<(&Obj, &Keys)> = tasks.iter().copied().zip(keys.iter()).collect();
+    order.sort_by(|&a, &b| {
+        if sort == Sorting::Due {
+            let (da, db) = (when(a.0, &today).is_some(), when(b.0, &today).is_some());
+            if da != db {
+                return if da {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                };
+            }
+        }
+        let o = by(a, b);
+        let o = if dir == Dir::Desc { o.reverse() } else { o };
+        o.then_with(|| manual(a, b))
+    });
+    let sorted: Vec<&Obj> = order.into_iter().map(|(t, _)| t).collect();
+    tasks.copy_from_slice(&sorted);
+}
+
+/// `dueBucket`: the task's date group and where it goes among them.
+fn due_bucket(t: &Obj, today: &str) -> (GroupKey, String) {
+    if missed_deadline(t, today) {
+        return (GroupKey::Overdue, "0".into());
+    }
+    let d = day(today);
+    let date = when(t, &d)
+        .and_then(|w| w.get("date"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    let Some(date) = date else {
+        return (GroupKey::NoDate, "9".into());
+    };
+    if cmp_utf16(date, &add_days(today, 6.0)).is_le() {
+        let days = days_between(today, date).unwrap_or_default();
+        return (
+            GroupKey::Day {
+                date: date.to_owned(),
+                days,
+            },
+            format!("1{date}"),
+        );
+    }
+    (GroupKey::Later, "8".into())
+}
+
+/// The group of `t` under `group` and its place (`arrangeUnpinned`'s `put`).
+fn group_of(view: &ViewData, t: &Obj, group: Grouping, today: &str) -> (GroupKey, String) {
+    match group {
+        Grouping::Due => due_bucket(t, today),
+        Grouping::Priority => {
+            #[expect(clippy::cast_possible_truncation, reason = "a priority, 0 to 3")]
+            let p = priority(t) as i64;
+            (GroupKey::Priority { priority: p }, (3 - p).to_string())
+        }
+        Grouping::Tag => match t
+            .get("tags")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty())
+        {
+            Some(tag) => (
+                GroupKey::Tag {
+                    tag: tag.to_owned(),
+                },
+                format!("0{}", tag_key(tag)),
+            ),
+            None => (GroupKey::NoTag, "1".into()),
+        },
+        Grouping::List => {
+            let id = text(t, "listId");
+            let at = view.lists.iter().position(|l| l == id).unwrap_or(0);
+            (GroupKey::List { id: id.to_owned() }, format!("{at:05}"))
+        }
+        Grouping::None | Grouping::Section => (GroupKey::All, String::new()),
+    }
+}
+
+/// The grouping key of a [`GroupKey::Tag`] is the tag's `tagKey`: "#Work" and "#work" together.
+fn same_group(a: &GroupKey, b: &GroupKey) -> bool {
+    match (a, b) {
+        (GroupKey::Tag { tag: x }, GroupKey::Tag { tag: y }) => tag_key(x) == tag_key(y),
+        _ => a == b,
+    }
+}
+
+/// `arrange(tasks, config, { lists, today })`: pinned tasks first in a group of their own (in the
+/// order they were pinned), then the others sorted and grouped (grouping `none` and `section`:
+/// one [`GroupKey::All`] group, even when empty). Groups with tasks only, in the web's order.
+#[must_use]
+pub fn arrange<'a>(
+    view: &ViewData,
+    tasks: &[&'a Obj],
+    config: ViewConfig,
+    today: &str,
+) -> Vec<(GroupKey, Vec<&'a Obj>)> {
+    let pinned: Vec<&Obj> = pinned_tasks(tasks)
+        .into_iter()
+        .filter_map(|i| tasks.get(i).copied())
+        .collect();
+    let rest: Vec<&Obj> = tasks
+        .iter()
+        .copied()
+        .filter(|t| !truthy(t.get("pinnedAt")))
+        .collect();
+    let mut out = Vec::new();
+    if !pinned.is_empty() {
+        out.push((GroupKey::Pinned, pinned));
+    }
+    out.extend(arrange_unpinned(view, rest, config, today));
+    out
+}
+
+/// `arrangeUnpinned`.
+fn arrange_unpinned<'a>(
+    view: &ViewData,
+    mut tasks: Vec<&'a Obj>,
+    config: ViewConfig,
+    today: &str,
+) -> Vec<(GroupKey, Vec<&'a Obj>)> {
+    sort_tasks(view, &mut tasks, config.sort, config.dir, today);
+    if matches!(config.group, Grouping::None | Grouping::Section) {
+        return vec![(GroupKey::All, tasks)];
+    }
+    let mut groups: Vec<(GroupKey, String, Vec<&Obj>)> = Vec::new();
+    for t in tasks {
+        let (key, order) = group_of(view, t, config.group, today);
+        match groups.iter_mut().find(|(k, _, _)| same_group(k, &key)) {
+            Some((_, _, ts)) => ts.push(t),
+            None => groups.push((key, order, vec![t])),
+        }
+    }
+    groups.sort_by(|a, b| cmp_utf16(&a.1, &b.1));
+    groups.into_iter().map(|(k, _, ts)| (k, ts)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_title_keeps_markdown_link_text_only_for_safe_links() {
+        assert_eq!(
+            plain_title("Read [the doc](https://x.org/a) now"),
+            "Read the doc now"
+        );
+        assert_eq!(
+            plain_title("[a](javascript:alert(1))"),
+            "[a](javascript:alert(1))"
+        );
+        assert_eq!(plain_title("[a](https://x.org/(b)) c"), "a c");
+        assert_eq!(plain_title("no [link] here"), "no [link] here");
+        assert_eq!(plain_title("[x]"), "[x]");
+    }
+
+    #[test]
+    fn base_compare_ignores_case_and_accents() {
+        assert_eq!(fold("Émile"), fold("emile"));
+        assert!(fold("apple") < fold("Banana"));
+    }
+
+    #[test]
+    fn a_record_view_from_a_newer_app_is_none() {
+        let v = serde_json::json!({ "group": "weekday", "sort": "due", "dir": "asc" });
+        assert_eq!(ViewConfig::of_record(Some(&v)), None);
+        let v = serde_json::json!({ "group": "tag", "sort": "title", "dir": "desc", "lines": 3 });
+        assert_eq!(
+            ViewConfig::of_record(Some(&v)),
+            Some(ViewConfig {
+                group: Grouping::Tag,
+                sort: Sorting::Title,
+                dir: Dir::Desc
+            })
+        );
+    }
+}

@@ -17,6 +17,7 @@
 //! Records are read again whole, and the view built again whole (`ViewBuilder::build`): the
 //! kernel doesn't patch yet. Labels aren't here: rows carry dates and counts, the shell words them.
 
+pub mod arrange;
 pub mod browse;
 pub mod calendars;
 pub mod list;
@@ -125,6 +126,10 @@ pub enum ScreenKey {
     List {
         /// Its id.
         id: String,
+        /// How this device shows it (View options, the Completed chip): the shell keeps it per
+        /// list, as the web's `ensydo:list-looks`. Changing it is a new key: hide the old one.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
     },
     /// A task's card.
     Task {
@@ -429,8 +434,8 @@ impl Screens {
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
-            ScreenKey::List { id } => {
-                list::build(v, cx, id).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
+            ScreenKey::List { id, look } => {
+                list::build(v, cx, id, look).map_or(Screen::Missing, |l| Screen::List(Box::new(l)))
             }
             ScreenKey::Task { id } => {
                 task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
