@@ -31,6 +31,7 @@ import com.ensydo.nativeapp.ui.lucide.BrushCleaning
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Sprout
 import com.ensydo.nativeapp.ui.lucide.Target
+import com.ensydo.nativeapp.ui.lucideSet
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LineHeights
 import com.ensydo.nativeapp.ui.tokens.TextSizes
@@ -139,11 +140,15 @@ fun DayMark(
 /** A routine's own icon: an emoji it was given, else its target. */
 @Composable
 fun RoutineIcon(icon: String?, color: Color, size: Dp) {
-    if (icon != null && icon.startsWith("emoji:")) {
-        Txt(icon.removePrefix("emoji:"), TextStyle(fontSize = TextSizes.textBase), color)
-    } else {
-        // (Picked Lucide icons other than the target come with the icon picker's paths.)
-        Ico(LucidePaths.Target, color, size)
+    when {
+        icon != null && icon.startsWith("emoji:") -> Txt(icon.removePrefix("emoji:"), TextStyle(fontSize = TextSizes.textBase), color)
+        icon != null && icon.startsWith("lucide:") -> {
+            // Lucide's icons are read once, off the main thread; until then, the room it takes. A
+            // name this Lucide doesn't have (a newer app's icon) draws the target.
+            val paths = lucideSet()?.let { it.paths(icon.removePrefix("lucide:")) ?: LucidePaths.Target }
+            if (paths != null) Ico(paths, color, size) else Box(Modifier.size(size))
+        }
+        else -> Ico(LucidePaths.Target, color, size)
     }
 }
 

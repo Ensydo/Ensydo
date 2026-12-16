@@ -10,7 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Icons
+import kotlinx.coroutines.runBlocking
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,16 +31,26 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoutineEditorScreenshotTest {
-    private val editors = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText()).getJSONArray("editors")
+    private val sample = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText())
 
-    /** Editor [i] of the sample on [page], as the sheet holds it. */
-    private fun editor(name: String, i: Int, page: EditorPage) = captureRoboImage("screenshots/$name.png") {
+    /** Editor [i] of the sample's [from] on [page], as the sheet holds it. */
+    private fun editor(name: String, i: Int, page: EditorPage, from: String = "editors") {
+        // Lucide's icons read before, as an open app has them (the picker shows them at once).
+        // This device's recents (none: another test's picks stay out of the picture).
+        runBlocking {
+            Icons.lucide(ApplicationProvider.getApplicationContext())
+            Icons.load(ApplicationProvider.getApplicationContext())
+        }
+        capture(name, sample.getJSONArray(from).getJSONObject(i), page)
+    }
+
+    private fun capture(name: String, editor: JSONObject, page: EditorPage) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-                    RoutineEditor(RoutineEditorModel.parse(editors.getJSONObject(i)), { _, _, _ -> }, { _, _ -> }, page)
+                    RoutineEditor(RoutineEditorModel.parse(editor), { _, _, _ -> }, { _, _ -> }, page)
                 }
             }
         }
@@ -70,4 +83,28 @@ class RoutineEditorScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun amountDark() = editor("routine-editor-amount-dark", 0, EditorPage.Amount)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun iconLight() = editor("routine-editor-icon-light", 1, EditorPage.Icon, "lookEditors")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun iconDark() = editor("routine-editor-icon-dark", 1, EditorPage.Icon, "lookEditors")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun remindersLight() = editor("routine-editor-reminders-light", 2, EditorPage.Reminders, "lookEditors")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun remindersDark() = editor("routine-editor-reminders-dark", 2, EditorPage.Reminders, "lookEditors")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun timeLight() = editor("routine-editor-time-light", 2, EditorPage.Time, "lookEditors")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun mainWithLookLight() = editor("routine-editor-look-light", 2, EditorPage.Main, "lookEditors")
 }

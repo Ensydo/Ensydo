@@ -201,4 +201,20 @@
     <string name="amount_unit">Unit</string>
     <string name="amount_own_unit">Own word</string>
     <string name="amount_step">Each tap adds</string>
+    <!-- The editor's icon and colour, and the reminders' times. -->
+    <string name="colour_custom">Custom colour</string>
+    <string name="colour_hue">Hue</string>
+    <string name="colour_strength">Strength</string>
+    <string name="colour_vivid">Vivid</string>
+    <string name="colour_soft">Soft</string>
+    <string name="icon_type">Icon type</string>
+    <string name="icon_category">Icon category</string>
+    <string name="habit_reminders">Reminders</string>
+    <string name="habit_reminders_hint">On days it\'s due, until it\'s done.</string>
+    <string name="habit_add_reminder">Add a reminder</string>
+    <string name="habit_remove_reminder">Remove reminder at %1$s</string>
+    <string name="value_none">None</string>
+    <string name="time_exact">Exact</string>
+    <string name="time_set">Set %1$s</string>
+    <string name="time_ampm">AM or PM</string>
 </resources>
