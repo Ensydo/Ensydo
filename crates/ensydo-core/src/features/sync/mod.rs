@@ -67,8 +67,8 @@ pub enum Event {
     /// one (TS's `undefined`, only right for a field never set elsewhere).
     /// A write whose payload wouldn't parse (`parsePayload`: a new task needs its `title` and
     /// `order`) fails and changes nothing: other devices couldn't open it.
-    /// A record without a `keyId` keeps the key it's stored under, and a new one takes its list's
-    /// current key (the web's `keyIdFor`), so a shell never picks keys.
+    /// A record without a `keyId` takes its list's current key, else the one it's stored under
+    /// (the web's `keyIdFor` and `updateFieldsMany`), so a shell never picks keys.
     Write {
         /// The time.
         now: i64,
@@ -395,18 +395,21 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
     host.run(fx);
 }
 
-/// The record with its key: the one given, else the stored record's, else its list's current key
-/// (`keyIdFor`: none fails the write, as on the web).
+/// The record with its key: the one given, else its list's current key (a rotated key takes over
+/// on the next edit), else the key it's stored under (the personal space has no list key), as the
+/// web's `keyIdFor` and `updateFieldsMany` pick it. None of them: the write fails, as on the web.
 async fn with_key(e: &Engine, mut record: RecordRef) -> Result<RecordRef, EngineError> {
     if !record.key_id.is_empty() {
         return Ok(record);
     }
-    let stored = e.storage.get(&record.id).await?;
-    record.key_id = match stored.filter(|r| r.space_id == record.space_id) {
-        Some(r) => r.key_id,
+    record.key_id = match e.current_key_id(&record.space_id).await? {
+        Some(key_id) => key_id,
         None => e
-            .current_key_id(&record.space_id)
+            .storage
+            .get(&record.id)
             .await?
+            .filter(|r| r.space_id == record.space_id)
+            .map(|r| r.key_id)
             .ok_or_else(|| EngineError::Other(format!("No key for list {}", record.space_id)))?,
     };
     Ok(record)
