@@ -298,8 +298,9 @@ impl<'de> Deserialize<'de> for Bytes {
 /// runs each op off the main thread and off the core's thread, and answers when it's done.
 ///
 /// `file` is an opaque name in one namespace the shell maps to its storage: a source it handed
-/// in with an event (a picked document's handle), or a temporary the core names from the
-/// event's `transfer`, always `"<transfer>.sealed"` or `"<transfer>.plain"`. Bytes that were
+/// in with an event (a picked document's handle), a temporary the core names from the event's
+/// `transfer`, always `"<transfer>.sealed"` or `"<transfer>.plain"`, or a sealed copy the
+/// shell keeps for an attachment ([`TransferOp::Keep`]), `"<attachment id>.kept"`. Bytes that were
 /// pushed or pulled by the network are the shell's to count: a progress bar of the network
 /// transfer itself is the shell's, the core reports plaintext progress only
 /// ([`crate::features::files::FilesOp::Progress`]). Its `Debug` hides [`TransferOp::Read`]'s
@@ -358,6 +359,19 @@ pub enum TransferOp {
         /// The file.
         file: String,
     },
+    /// Moves the sealed temporary `file` into the shell's cache of this device's sealed copies,
+    /// as `"<id>.kept"` (replacing one kept under that name), so that what the server loses
+    /// can go up again from it (`restoreFiles`; the web's `files` table). It's a cache: the
+    /// shell may drop the file at once when it has no room and evict kept ones whenever it
+    /// needs the space (least recently used first); a kept file it no longer has answers
+    /// [`Answer::FileFailed`] to an upload. Answer: [`Answer::Done`], also when nothing was
+    /// kept.
+    Keep {
+        /// The temporary.
+        file: String,
+        /// The attachment it is the sealed copy of.
+        id: String,
+    },
 }
 
 impl std::fmt::Debug for TransferOp {
@@ -397,6 +411,11 @@ impl std::fmt::Debug for TransferOp {
                 .field("file", file)
                 .finish(),
             Self::Discard { file } => f.debug_struct("Discard").field("file", file).finish(),
+            Self::Keep { file, id } => f
+                .debug_struct("Keep")
+                .field("file", file)
+                .field("id", id)
+                .finish(),
         }
     }
 }

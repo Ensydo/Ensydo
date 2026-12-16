@@ -542,9 +542,12 @@ struct Round {
     paused: bool,
 }
 
-async fn upload<St: StorageAdapter, T: Transport, Sh: Shell>(
-    engine: &SyncEngine<St, T, Sh>,
-    read: &impl AsyncFn(&str) -> Result<Option<Vec<u8>>>,
+/// One file's upload in `restoreFiles`: `None` when this device has no copy of it, else the
+/// server's answer to the `put`.
+pub type Sent = Option<std::result::Result<(), TransportError>>;
+
+async fn upload(
+    put: &impl AsyncFn(&AttachmentRef) -> Result<Sent>,
     round: &mut Round,
     r: &AttachmentRef,
 ) -> Result<()> {
@@ -552,14 +555,10 @@ async fn upload<St: StorageAdapter, T: Transport, Sh: Shell>(
         round.again.insert(r.id.clone());
         return Ok(());
     }
-    let Some(data) = read(&r.id).await? else {
+    let Some(sent) = put(r).await? else {
         return Ok(());
     };
-    match engine
-        .files()?
-        .put(&r.space, &r.id, &r.item, &data, None)
-        .await
-    {
+    match sent {
         Ok(()) => round.out.uploaded += 1,
         // 409: another device was first.
         Err(TransportError::Http { status: 409, .. }) => {}
@@ -590,6 +589,29 @@ pub async fn restore_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     read: impl AsyncFn(&str) -> Result<Option<Vec<u8>>>,
 ) -> Result<Option<Restored>> {
+    restore_files_with(engine, async |r: &AttachmentRef| {
+        let Some(data) = read(&r.id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            engine
+                .files()?
+                .put(&r.space, &r.id, &r.item, &data, None)
+                .await,
+        ))
+    })
+    .await
+}
+
+/// [`restore_files`] with the upload of one file left to `put` (`restoreFiles`' `upload`
+/// without its `read` and `put`): a shell that streams files from disk sends each one itself.
+///
+/// # Errors
+/// As [`restore_files`]; what `put` returns as an error.
+pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    put: impl AsyncFn(&AttachmentRef) -> Result<Sent>,
+) -> Result<Option<Restored>> {
     let restart = engine.files_after_restart().await?;
     let checks = engine.files_to_check().await?;
     if !restart && checks.is_empty() {
@@ -602,7 +624,7 @@ pub async fn restore_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     if restart {
         for r in missing_files(engine, None).await? {
-            upload(engine, &read, &mut round, &r).await?;
+            upload(&put, &mut round, &r).await?;
         }
         if round.again.is_empty() {
             engine.files_restored().await?;
@@ -617,7 +639,7 @@ pub async fn restore_files<St: StorageAdapter, T: Transport, Sh: Shell>(
             .filter(|r| ids.contains(&r.id))
             .collect();
         for r in missing_files(engine, Some(refs)).await? {
-            upload(engine, &read, &mut round, &r).await?;
+            upload(&put, &mut round, &r).await?;
         }
     }
     if !ids.is_empty() {
