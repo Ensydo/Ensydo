@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.LinkedTask
@@ -54,7 +55,12 @@ fun StubScreen(route: Route, ui: Chrome) {
 
 /** What the card stub shows of the core's task card (crates/ensydo-core/src/screens/task.rs `TaskCard`). */
 @Immutable
-data class CardModel(val title: String, val body: String, val linked: List<LinkedTask> = emptyList())
+data class CardModel(
+    val title: String,
+    val body: String,
+    val linked: List<LinkedTask> = emptyList(),
+    val facts: CardFacts = CardFacts(),
+)
 
 /** The card route's view model: the core's `{"screen":"task","id":…}`. */
 class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<CardModel>(screens, route.coreKey) {
@@ -68,6 +74,7 @@ class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<
                 }
             }
         } ?: emptyList(),
+        CardFacts.parse(json),
     )
 }
 

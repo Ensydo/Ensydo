@@ -71,6 +71,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
@@ -404,6 +405,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     body = body,
                     notesCore = notesCore,
                     links = links,
+                    facts = card?.facts ?: req.task?.let(CardFacts::of) ?: CardFacts(),
                     // The card has closed (its title kept): a task its notes link to opens in the card itself, from the core's task screen (with its list), else as its route.
                     onOpenTask = { id ->
                         val linked = card?.linked?.firstOrNull { it.id == id }

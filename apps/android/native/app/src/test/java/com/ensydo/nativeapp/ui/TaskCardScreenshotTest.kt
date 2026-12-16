@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.NotesCore
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -30,9 +33,15 @@ class TaskCardScreenshotTest {
     }
 
     /** The web's reference card (e2e card screenshots): a short task with no note. */
-    private val short = TaskRow("t2", "Send the invoice", done = false, listId = "inbox")
+    private val short = TaskRow("t2", "Send the invoice", done = false, listId = "inbox", priority = 3)
 
-    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false) = captureRoboImage("screenshots/$name.png") {
+    /** And its chips: the deadline in two days, high priority. */
+    private val shortFacts = CardFacts(
+        whenChip = WhenChip(deadline = DateFact("2026-12-17", null, 2, "weekday"), left = 2),
+        priority = 3,
+    )
+
+    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts()) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 TaskCardOverlay(
@@ -45,6 +54,7 @@ class TaskCardScreenshotTest {
                     body = body,
                     notesCore = core,
                     links = com.ensydo.nativeapp.notes.sampleLinks,
+                    facts = facts,
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
@@ -64,13 +74,13 @@ class TaskCardScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun shortLight() = capture("task-card-short-light", short, body = null)
+    fun shortLight() = capture("task-card-short-light", short, body = null, facts = shortFacts)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun fullLight() = capture("task-card-full-light", short, body = null, full = true)
+    fun fullLight() = capture("task-card-full-light", short, body = null, full = true, facts = shortFacts)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun fullDark() = capture("task-card-full-dark", short, body = null, full = true)
+    fun fullDark() = capture("task-card-full-dark", short, body = null, full = true, facts = shortFacts)
 }
