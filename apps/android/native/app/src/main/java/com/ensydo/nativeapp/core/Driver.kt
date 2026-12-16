@@ -31,6 +31,10 @@ sealed interface SyncNote {
 
     data object PushSoon : SyncNote
 
+    /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content. */
+    @Immutable
+    data class Failed(val call: String, val error: String) : SyncNote
+
     @Immutable
     data class Warn(val message: String) : SyncNote
 
@@ -209,7 +213,15 @@ class Driver(
     private fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
         "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
         "received" -> SyncNote.Received
-        "done" -> if (op.optJSONObject("call")?.optString("call") == "write") SyncNote.WriteDone else SyncNote.Other
+        "done" -> {
+            val call = op.optJSONObject("call")?.optString("call").orEmpty()
+            val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
+            when {
+                error != null -> SyncNote.Failed(call, error)
+                call == "write" -> SyncNote.WriteDone
+                else -> SyncNote.Other
+            }
+        }
         "pushSoon" -> SyncNote.PushSoon
         "warn" -> SyncNote.Warn(op.optString("message"))
         else -> SyncNote.Other
