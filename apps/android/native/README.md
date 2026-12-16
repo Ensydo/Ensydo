@@ -42,6 +42,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   takes a lambda that builds the event's JSON there; the view and the sync notifications are
   parsed there too and reach the view model as immutable values (`ListView`, `SyncNote`).
 - **HTTP pool (`ensydo-http`):** the core's server requests; the answer goes back to the core thread.
+- **Compute thread (`ensydo-compute`):** the core's `compute` requests (the login keys' Argon2, 256 MiB each by default), one at a time, passed to the binding's `compute` as they came; the answer goes back to the core thread. Neither is read or logged: they hold the password and the keys.
 - **`Dispatchers.IO`:** keys, sign-in (Argon2), opening the store, SharedPreferences.
 - **Guards:** `OffMain.check(what)` runs before every core, key and sign-in call (debug builds
   throw, release builds log once); debug builds also run StrictMode on the main thread (disk,

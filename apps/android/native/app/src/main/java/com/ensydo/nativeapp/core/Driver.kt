@@ -12,6 +12,7 @@ import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
 import uniffi.ensydo_core_uniffi.Message
 import uniffi.ensydo_core_uniffi.SqliteStore
+import uniffi.ensydo_core_uniffi.compute
 
 /** The open list as the core's view shows it, parsed on the core's thread. */
 @Immutable
@@ -76,7 +77,7 @@ interface DriverListener {
  * The shell's driver loop (crates/docs/core-pattern.md, "The driver contract"): sends events to
  * the core and carries out what it asks. Storage requests go to [store] as the core sent them
  * (the store answers on SQLite), the server's to [http], and their answers go back under their
- * ids. Every request with an id is answered exactly once, a failure as `failed`; notifications
+ * ids; a computation (`compute`, the login keys' Argon2) runs on its own thread, one at a time. Every request with an id is answered exactly once, a failure as `failed`; notifications
  * (`Render`, `Sync`, `Account`) are never answered. All core and store calls run on one thread, so the core
  * is never entered twice at once; HTTP runs beside it.
  *
@@ -93,6 +94,9 @@ class Driver(
 
     private val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-core") }
     private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
+
+    /** One computation at a time: each takes the account's Argon2 memory (256 MiB by default). */
+    private val computing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-compute").apply { isDaemon = true } }
 
     /**
      * Sends an event. [event] runs on the core's thread (building and encoding JSON isn't the main
@@ -112,6 +116,7 @@ class Driver(
     /** Stops taking work; the core and the store close once what's queued ran. */
     fun close() {
         network.shutdownNow()
+        computing.shutdownNow()
         thread.execute {
             OffMain.check("Driver.close")
             // An answer that arrives after this finds the core gone and is dropped.
@@ -175,6 +180,11 @@ class Driver(
                     } catch (e: Exception) {
                         // Rule 1: answered all the same.
                         queue.add(Call(null) { core.resolve(id, failed("server: ${e::class.simpleName}"), ByteArray(0)) })
+                    }
+                    kind == "compute" -> try {
+                        runCompute(id, effect, batch.bytes)
+                    } catch (e: Exception) {
+                        queue.add(Call(null) { core.resolve(id, failed("compute: ${e::class.simpleName}"), ByteArray(0)) })
                     }
                     // `beforeMerge` (only asked when Open said so; this app doesn't): go ahead.
                     kind == "sync" -> queue.add(Call(id) { core.resolve(id, ANSWER_DONE, ByteArray(0)) })
@@ -279,6 +289,28 @@ class Driver(
                 thread.execute { step(Call(id) { core.resolve(id, answer) }) }
             } catch (_: RejectedExecutionException) {
                 // Closed meanwhile: the core is gone, there's nothing left to answer.
+            }
+        }
+    }
+
+    /**
+     * Runs a `compute` request (the login keys) off the core's thread, as the core sent it, and
+     * resolves its answer on the core's thread. Neither the effect (it holds the password) nor the
+     * answer (the keys) is logged or read here.
+     */
+    private fun runCompute(id: UInt, effect: String, bytes: ByteArray) {
+        computing.execute {
+            val started = System.nanoTime()
+            val answer = try {
+                compute(effect, bytes)
+            } catch (e: Exception) {
+                Message(failed("compute: ${e::class.simpleName}"), ByteArray(0))
+            }
+            if (trace) Log.d(TAG, "computed id=$id in ${(System.nanoTime() - started) / 1_000_000} ms")
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, answer) }) }
+            } catch (_: RejectedExecutionException) {
+                // Closed meanwhile: nothing left to answer.
             }
         }
     }
