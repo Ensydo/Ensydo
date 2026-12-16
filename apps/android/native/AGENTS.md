@@ -28,6 +28,23 @@ how the app is put together, and how to add a screen without inventing a pattern
 - **Mark the feature** a screen or control implements with `// @feature:<id>` (the parity
   manifest's ids) on the line above it.
 
+## The shell draws, the core decides
+
+[ADR 001](../../../crates/docs/adr-001-core-pattern.md) and [core-pattern.md, "Screens: the view models"](../../../crates/docs/core-pattern.md#screens-the-view-models):
+every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), shown with `Show` and
+`Hide` while it's on screen, its model read with `screen(key)` after `effect: screens` names it.
+
+- **Kotlin may:** parse a screen's model into `@Immutable` values (its `parse`, in a `*Model.kt`
+  or the row's `TaskRow.parse`), keep the core's order, draw it, keep UI state (what's open,
+  scroll, a drag), and send the core's events (a tap's write, a view option, `Show`/`Hide`).
+- **Kotlin may not:** read a task's or record's fields from JSON outside those parsers; sort,
+  filter or group tasks (sections, the done filter, Today's groups); work out labels, dates or
+  counts; keep its own copy of tasks to edit optimistically. The binding has no flat view of
+  tasks to read (`view()` is gone); what a screen lacks is a field on the core's screen, with its
+  Rust test.
+- [`ShellDrawsTest`](app/src/test/java/com/ensydo/nativeapp/ShellDrawsTest.kt) reads the sources
+  and fails on such code; an exception there names its reason.
+
 ## How it's put together
 
 - `core/`: the shell. `Driver` runs the core (README.md). `ScreenHub` is the core's screens for
