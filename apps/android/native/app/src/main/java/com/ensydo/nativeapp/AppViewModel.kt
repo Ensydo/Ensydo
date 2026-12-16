@@ -64,6 +64,8 @@ data class UiState(
     val canAdd: Boolean = false,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
+    /** The list [tasks] are from: while another opens, the rows on screen are still this one's. */
+    val tasksSpace: String? = null,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && spaceId != null && !loading
@@ -283,6 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 state = state.copy(
                     spaceId = view.spaceId ?: state.spaceId,
                     tasks = view.tasks,
+                    tasksSpace = view.spaceId ?: state.tasksSpace,
                     loading = view.loading,
                     error = view.error,
                 )
@@ -369,7 +372,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ticks or unticks a task: `completedAt` set to now, or to null. */
     fun setDone(id: String, done: Boolean) {
-        val space = state.spaceId ?: return
+        val space = state.tasksSpace ?: state.spaceId ?: return
         state = state.copy(tasks = state.tasks.map { if (it.id == id) it.copy(done = done) else it })
         val at = if (done) iso() else null
         write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
