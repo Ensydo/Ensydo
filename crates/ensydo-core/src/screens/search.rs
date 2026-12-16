@@ -14,7 +14,8 @@ use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::matching::{Word, count_hits, folded, has_any, ranges};
 use ensydo_kernel::tags::{TagNode, build_tag_tree, tag_key, visible_tag_rows};
 use ensydo_kernel::tasks::{
-    Obj, all_tags, count_matches, recent_tasks, search_lists, search_tags, search_tasks,
+    Obj, all_tags, count_matches, may_match, recent_tasks, search_lists, search_tags, search_tasks,
+    search_text,
 };
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -581,6 +582,28 @@ fn task_hit(row: TaskRow, t: &Obj, words: &[Word]) -> TaskHit {
             ranges: marks,
         }),
         more: whole(total - count(body, words)),
+    }
+}
+
+/// Whether task `t` (as it was or is now) can change what `query` finds: with nothing typed (the
+/// recent tasks) or a `#tag` typed, any task; a task with tags (the tags offered, what `#` reads);
+/// else one the words can find (with a typo or not) or, with filters alone, one through them. A
+/// change to tasks that can't, before and after, leaves the results as they were.
+pub(super) fn concerns(view: &ViewData, cx: &Cx, query: &str, t: &Obj) -> bool {
+    if query.trim().is_empty()
+        || query.split_whitespace().any(|w| w.starts_with('#'))
+        || t.get("tags")
+            .and_then(Value::as_array)
+            .is_some_and(|tags| !tags.is_empty())
+    {
+        return true;
+    }
+    // (Tags read only `#` tokens: there are none.)
+    let (filters, words) = read_query(view, cx, &[], query);
+    if words.trim().is_empty() {
+        filters.is_empty() || passes(t, &filters)
+    } else {
+        may_match(&search_text(t), &words)
     }
 }
 

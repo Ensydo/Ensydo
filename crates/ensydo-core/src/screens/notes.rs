@@ -78,6 +78,12 @@ pub struct NotesScreen {
     pub next_change_at: Option<i64>,
 }
 
+/// Whether task `t` (as it was or is now) can be on Notes: a change to tasks that aren't notes,
+/// before and after, leaves it as it was.
+pub(super) fn concerns(t: &Obj) -> bool {
+    is_note(t)
+}
+
 /// The Notes view's model. `look.view` is this device's View options for it
 /// (`ensydo:view-config`'s `notes`).
 #[must_use]

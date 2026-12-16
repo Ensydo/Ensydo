@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::Cx;
 use super::row::{TaskRow, days_between, task_row};
 use super::today::sort_by_date;
+use super::views::ViewPicks;
 
 /// What a group of Upcoming is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,27 +92,51 @@ fn order(kind: GroupKind, date: Option<&str>) -> String {
     }
 }
 
+/// Whether task `t` (as it was or is now) can be part of Upcoming: a change to tasks it isn't,
+/// before and after, leaves Upcoming as it was.
+pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
+    in_upcoming(t, &cx.today)
+}
+
+/// List `list`'s open and done tasks in Upcoming (`upcomingTasks`' part of it), in its order.
+pub(super) fn picks_of(view: &ViewData, cx: &Cx, list: &str) -> ViewPicks {
+    let Some(l) = view.all_lists.get(list) else {
+        return ViewPicks::default();
+    };
+    let pick = |ids: &[String]| -> Vec<String> {
+        ids.iter()
+            .filter(|id| {
+                view.tasks
+                    .get(*id)
+                    .is_some_and(|t| in_upcoming(t, &cx.today))
+            })
+            .cloned()
+            .collect()
+    };
+    ViewPicks {
+        shown: pick(&l.open),
+        done: pick(&l.done),
+    }
+}
+
 /// Upcoming's model: `upcomingTasks` (every shown list's open tasks that are in Upcoming, as
 /// `picks.ts` collects them), arranged by `arrangeUnpinned` grouped and sorted by due date.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx) -> Upcoming {
+    let picks: Vec<ViewPicks> = view.lists.iter().map(|l| picks_of(view, cx, l)).collect();
+    build_from(view, cx, &picks.iter().collect::<Vec<_>>())
+}
+
+/// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order.
+pub(super) fn build_from(view: &ViewData, cx: &Cx, picks: &[&ViewPicks]) -> Upcoming {
     let today = cx.today.as_str();
-    let tasks_of =
-        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
-    let mut open: Vec<&Obj> = Vec::new();
-    let mut finished: Vec<&Obj> = Vec::new();
-    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
-        open.extend(
-            tasks_of(&l.open)
-                .into_iter()
-                .filter(|t| in_upcoming(t, today)),
-        );
-        finished.extend(
-            tasks_of(&l.done)
-                .into_iter()
-                .filter(|t| in_upcoming(t, today)),
-        );
-    }
+    let tasks_of = |ids: &[String]| {
+        ids.iter()
+            .filter_map(|id| view.tasks.get(id))
+            .collect::<Vec<&Obj>>()
+    };
+    let open: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
+    let mut finished: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
     finished.sort_by(|a, b| newest_done(a, b));
 
     let pinned_all: Vec<&Obj> = open

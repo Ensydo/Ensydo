@@ -827,6 +827,19 @@ pub fn match_texts(texts: &[&SearchText], query: &str) -> (Vec<usize>, Vec<Word>
     (found, words)
 }
 
+/// Whether [`match_texts`] could find `text` for `query`, whatever the other texts are: it has
+/// every word, or every word with a typo when the words are worth one. A text it can't find
+/// before or after a change leaves the found ones (and whether typos were tried) as they were.
+#[must_use]
+pub fn may_match(text: &SearchText, query: &str) -> bool {
+    let words = query_words(query);
+    if words.is_empty() {
+        return false;
+    }
+    let has = |ws: &[Word]| ws.iter().all(|w| crate::matching::has(&text.folded, w));
+    has(&words) || (typo_worthy(&words) && has(&with_typos(&words)))
+}
+
 /// The rest of `searchTasks`: the found tasks (indexes into `texts`) done after open, best first
 /// (`score`), then the recently changed (`recent`), then as found.
 #[must_use]
