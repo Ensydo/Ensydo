@@ -2,6 +2,7 @@
 //! Tests: `packages/core/src/view.test.ts`, `file-types.test.ts` (on the shim).
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
@@ -14,7 +15,7 @@ use crate::links::{LinkIndex, LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
 use crate::schema::is_personal_only;
-use crate::task_tree::{TreeTask, shown_parent};
+use crate::task_tree::shown_parent;
 
 /// `view.ts` `cmp` on two values the TS compares with `<` and `>`: strings by UTF-16 code units;
 /// anything else (`undefined`) compares equal.
@@ -404,79 +405,24 @@ fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
     Some(t)
 }
 
-/// A task made from its record, for the tree rules.
-struct Base {
-    id: String,
-    list_id: String,
-    parent: Option<String>,
-    deleted: bool,
-    task: Obj,
-}
+mod index;
+#[cfg(test)]
+mod reference;
+#[cfg(test)]
+mod tests;
 
-impl TreeTask for Base {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn list_id(&self) -> &str {
-        &self.list_id
-    }
-    fn parent(&self) -> Option<&str> {
-        self.parent.as_deref()
-    }
-    fn deleted(&self) -> bool {
-        self.deleted
-    }
-}
+use index::{Bag, Index, Keyed, Part, Tree, in_order, part_of, under};
 
-/// A comment as shown, with the list it's in.
-struct CommentOf {
-    list_id: String,
-    task_id: String,
-    comment: Obj,
-}
-
-/// What each kind of record says, gathered in the order they came (`ViewBuilder`'s maps).
-#[derive(Default)]
-struct Parts<'a> {
-    templates: IndexMap<&'a str, Obj>,
-    filters: IndexMap<&'a str, Obj>,
-    calendars: IndexMap<&'a str, Obj>,
-    /// Habit records not in the trash: the record, its payload and fields
-    habits: IndexMap<&'a str, (&'a Record, &'a Obj, &'a Obj)>,
-    /// habitPrefs payloads by habit ID
-    habit_prefs: IndexMap<&'a str, &'a Obj>,
-    /// habitLogs by habit ID: their space and fields
-    habit_logs: IndexMap<&'a str, Vec<(&'a str, &'a Obj)>>,
-    categories: IndexMap<&'a str, Obj>,
-    profiles: IndexMap<&'a str, Obj>,
-    /// Contacts: record ID, user ID, profile space
-    contacts: Vec<(&'a str, &'a str, &'a Value)>,
-    comments: Vec<CommentOf>,
-    follows: Vec<(&'a str, &'a Value)>,
-    notifies: Vec<(&'a str, &'a Value)>,
-    seens: Vec<(&'a str, &'a Value)>,
-    lookeds: Vec<(&'a str, &'a Value)>,
-    reminder_seens: Vec<(&'a str, &'a Value)>,
-    devices: Vec<(&'a str, &'a Value)>,
-    /// Reads: record ID, item, when
-    reads: Vec<(&'a str, &'a str, Option<&'a Value>)>,
-    /// Placements: record ID, list, parent
-    placements: Vec<(&'a str, &'a str, Option<&'a str>)>,
-    base: IndexMap<String, Base>,
-    /// Sections: their list and object
-    sections: Vec<(&'a str, Obj)>,
-    list_meta: IndexMap<&'a str, Obj>,
+/// `taskOf`'s check of an item's kind: a task or a note, not a kind this version doesn't know.
+fn item_is_known(f: &Obj) -> bool {
+    match f.get("kind") {
+        None | Some(Value::Null) => true,
+        Some(kind) => matches!(kind.as_str(), Some("task" | "note")),
+    }
 }
 
 /// The fields of a payload without any.
 static EMPTY: LazyLock<Obj> = LazyLock::new(Obj::new);
-
-/// Records whose `fields[k]` is a string: that and `fields[v]`.
-fn push_keyed<'a>(to: &mut Vec<(&'a str, &'a Value)>, f: &'a Obj, k: &str, v: &str) {
-    if let Some(k) = key(f, k) {
-        to.push((k, val(f, v)));
-    }
-}
 
 /// A string field of `f`, as a key.
 fn key<'a>(f: &'a Obj, name: &str) -> Option<&'a str> {
@@ -488,184 +434,153 @@ fn val<'a>(f: &'a Obj, name: &str) -> &'a Value {
     f.get(name).unwrap_or(&Value::Null)
 }
 
-impl<'a> Parts<'a> {
-    /// `ViewBuilder#add`
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per record type, as the TS's switch"
-    )]
-    fn add(&mut self, r: &'a Record) {
-        let Some(p) = r.payload.as_ref() else {
-            return;
-        };
-        let f = p.get("fields").and_then(Value::as_object).unwrap_or(&EMPTY);
-        let id = r.id.as_str();
-        let deleted = truthy(f.get("deletedAt"));
-        let named = |extra: &[&str]| {
-            let mut o = Obj::new();
-            o.insert("id".into(), id.into());
-            copy(&mut o, f, "name");
-            for k in extra {
-                copy(&mut o, f, k);
-            }
-            o
-        };
-        match r.kind() {
-            Some("template") if !deleted => {
-                let mut o = named(&[]);
-                o.insert("icon".into(), or_null(f, "icon"));
-                copy(&mut o, f, "order");
-                copy(&mut o, f, "content");
-                self.templates.insert(id, o);
-            }
-            Some("filter") if !deleted => {
-                let mut o = named(&[]);
-                o.insert("icon".into(), or_null(f, "icon"));
-                copy(&mut o, f, "order");
-                copy(&mut o, f, "rules");
-                o.insert("description".into(), or(f, "description", "".into()));
-                self.filters.insert(id, o);
-            }
-            Some("calendar") if !deleted => {
-                let mut o = named(&["color", "source"]);
-                o.insert("hidden".into(), or(f, "hidden", false.into()));
-                copy(&mut o, f, "inToday");
-                o.insert("notify".into(), or(f, "notify", "off".into()));
-                o.insert("notifyAllDay".into(), or(f, "notifyAllDay", true.into()));
-                o.insert("viaServer".into(), or(f, "viaServer", true.into()));
-                copy(&mut o, f, "order");
-                self.calendars.insert(id, o);
-            }
-            Some("habit") if !deleted => {
-                self.habits.insert(id, (r, p, f));
-            }
-            Some("habitPrefs") => {
-                if let Some(habit) = key(f, "habit") {
-                    self.habit_prefs.insert(habit, p);
-                }
-            }
-            Some("habitLog") => {
-                if let Some(habit) = key(f, "habit") {
-                    self.habit_logs
-                        .entry(habit)
-                        .or_default()
-                        .push((r.space_id.as_str(), f));
-                }
-            }
-            Some("habitCategory") if !deleted => {
-                let o = named(&["order"]);
-                self.categories.insert(id, o);
-            }
-            Some("profile") if r.id == r.space_id => {
-                let mut o = Obj::new();
-                for k in ["name", "initials", "color", "avatar"] {
-                    o.insert(k.into(), or_null(f, k));
-                }
-                for k in ["nameFromOidc", "avatarFromOidc"] {
-                    o.insert(k.into(), or(f, k, false.into()));
-                }
-                self.profiles.insert(r.space_id.as_str(), o);
-            }
-            Some("contact") if truthy(f.get("profile")) => {
-                if let (Some(user), Some(profile)) = (key(f, "userId"), f.get("profile")) {
-                    self.contacts.push((id, user, profile));
-                }
-            }
-            Some("comment") if !deleted => {
-                let Some(task) = key(f, "item") else {
-                    return;
-                };
-                let mut c = Obj::new();
-                c.insert("id".into(), id.into());
-                c.insert("taskId".into(), task.into());
-                copy(&mut c, f, "body");
-                copy(&mut c, f, "author");
-                copy(&mut c, f, "createdAt");
-                c.insert("editedAt".into(), or_null(f, "editedAt"));
-                c.insert(
-                    "attachments".into(),
-                    Value::Array(attachments_of(
-                        f.get("attachments").and_then(Value::as_object),
-                    )),
-                );
-                self.comments.push(CommentOf {
-                    list_id: r.space_id.clone(),
-                    task_id: task.to_owned(),
-                    comment: c,
-                });
-            }
-            Some("follow") => push_keyed(&mut self.follows, f, "item", "on"),
-            Some("notify") => push_keyed(&mut self.notifies, f, "list", "level"),
-            Some("seen") => push_keyed(&mut self.seens, f, "space", "seq"),
-            Some("looked") => push_keyed(&mut self.lookeds, f, "space", "seq"),
-            Some("reminderSeen") => push_keyed(&mut self.reminder_seens, f, "item", "at"),
-            Some("device") => push_keyed(&mut self.devices, f, "device", "ua"),
-            Some("read") => {
-                if let Some(item) = key(f, "item") {
-                    self.reads.push((id, item, f.get("at")));
-                }
-            }
-            Some("placement") => {
-                if let Some(list) = key(f, "list") {
-                    self.placements.push((id, list, key(f, "parent")));
-                }
-            }
-            Some("item") => {
-                let Some(task) = task_of(r, p, f) else {
-                    return;
-                };
-                self.base.insert(
-                    r.id.clone(),
-                    Base {
-                        id: r.id.clone(),
-                        list_id: r.space_id.clone(),
-                        parent: key(f, "parent")
-                            .filter(|p| !p.is_empty())
-                            .map(str::to_owned),
-                        deleted,
-                        task,
-                    },
-                );
-            }
-            Some("section") if !deleted => {
-                let mut o = Obj::new();
-                o.insert("id".into(), id.into());
-                o.insert("listId".into(), r.space_id.clone().into());
-                copy(&mut o, f, "name");
-                copy(&mut o, f, "order");
-                self.sections.push((r.space_id.as_str(), o));
-            }
-            Some("list") if r.id == r.space_id => {
-                let mut o = named(&[]);
-                o.insert("inbox".into(), or(f, "inbox", false.into()));
-                copy(&mut o, f, "order");
-                o.insert("deletedAt".into(), or_null(f, "deletedAt"));
-                for k in ["color", "icon", "tint"] {
-                    o.insert(k.into(), or_null(f, k));
-                }
-                o.insert("description".into(), or(f, "description", "".into()));
-                o.insert("layout".into(), or(f, "layout", "list".into()));
-                o.insert("archivedAt".into(), or_null(f, "archivedAt"));
-                o.insert("sharedParent".into(), or_null(f, "parent"));
-                o.insert("kind".into(), or(f, "kind", "list".into()));
-                o.insert("view".into(), or_null(f, "view"));
-                o.insert("forRoutine".into(), or(f, "forRoutine", false.into()));
-                self.list_meta.insert(id, o);
-            }
-            _ => {}
-        }
-    }
+/// A record's `fields`, or none.
+fn fields_of(r: &Record) -> &Obj {
+    r.payload
+        .as_ref()
+        .and_then(|p| p.get("fields"))
+        .and_then(Value::as_object)
+        .unwrap_or(&EMPTY)
 }
 
-/// `view.ts` `ViewBuilder`: keeps the records and works the view out of them. The TS patches what
-/// a change touched; this works it all out again (the same view: `project` is what the TS checks
-/// its patching against), and the shell keeps the objects of what didn't change.
+/// `{ id, name, … }`: what the named kinds start with.
+fn named(r: &Record, f: &Obj, extra: &[&str]) -> Obj {
+    let mut o = Obj::new();
+    o.insert("id".into(), r.id.clone().into());
+    copy(&mut o, f, "name");
+    for k in extra {
+        copy(&mut o, f, k);
+    }
+    o
+}
+
+/// A template as shown.
+fn template_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = named(r, f, &[]);
+    o.insert("icon".into(), or_null(f, "icon"));
+    copy(&mut o, f, "order");
+    copy(&mut o, f, "content");
+    o
+}
+
+/// A saved filter as shown.
+fn filter_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = named(r, f, &[]);
+    o.insert("icon".into(), or_null(f, "icon"));
+    copy(&mut o, f, "order");
+    copy(&mut o, f, "rules");
+    o.insert("description".into(), or(f, "description", "".into()));
+    o
+}
+
+/// A calendar as shown.
+fn calendar_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = named(r, f, &["color", "source"]);
+    o.insert("hidden".into(), or(f, "hidden", false.into()));
+    copy(&mut o, f, "inToday");
+    o.insert("notify".into(), or(f, "notify", "off".into()));
+    o.insert("notifyAllDay".into(), or(f, "notifyAllDay", true.into()));
+    o.insert("viaServer".into(), or(f, "viaServer", true.into()));
+    copy(&mut o, f, "order");
+    o
+}
+
+/// A habit category as shown.
+fn category_of(r: &Record) -> Obj {
+    named(r, fields_of(r), &["order"])
+}
+
+/// A profile as shown.
+fn profile_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = Obj::new();
+    for k in ["name", "initials", "color", "avatar"] {
+        o.insert(k.into(), or_null(f, k));
+    }
+    for k in ["nameFromOidc", "avatarFromOidc"] {
+        o.insert(k.into(), or(f, k, false.into()));
+    }
+    o
+}
+
+/// A comment as shown.
+fn comment_of(r: &Record, task: &str) -> Obj {
+    let f = fields_of(r);
+    let mut c = Obj::new();
+    c.insert("id".into(), r.id.clone().into());
+    c.insert("taskId".into(), task.into());
+    copy(&mut c, f, "body");
+    copy(&mut c, f, "author");
+    copy(&mut c, f, "createdAt");
+    c.insert("editedAt".into(), or_null(f, "editedAt"));
+    c.insert(
+        "attachments".into(),
+        Value::Array(attachments_of(
+            f.get("attachments").and_then(Value::as_object),
+        )),
+    );
+    c
+}
+
+/// A section as shown.
+fn section_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = Obj::new();
+    o.insert("id".into(), r.id.clone().into());
+    o.insert("listId".into(), r.space_id.clone().into());
+    copy(&mut o, f, "name");
+    copy(&mut o, f, "order");
+    o
+}
+
+/// A list's own fields (`ListMeta`): what its record says, before its parent and sections.
+fn list_meta_of(r: &Record) -> Obj {
+    let f = fields_of(r);
+    let mut o = named(r, f, &[]);
+    o.insert("inbox".into(), or(f, "inbox", false.into()));
+    copy(&mut o, f, "order");
+    o.insert("deletedAt".into(), or_null(f, "deletedAt"));
+    for k in ["color", "icon", "tint"] {
+        o.insert(k.into(), or_null(f, k));
+    }
+    o.insert("description".into(), or(f, "description", "".into()));
+    o.insert("layout".into(), or(f, "layout", "list".into()));
+    o.insert("archivedAt".into(), or_null(f, "archivedAt"));
+    o.insert("sharedParent".into(), or_null(f, "parent"));
+    o.insert("kind".into(), or(f, "kind", "list".into()));
+    o.insert("view".into(), or_null(f, "view"));
+    o.insert("forRoutine".into(), or(f, "forRoutine", false.into()));
+    o
+}
+
+/// A record the builder keeps: when its part came, the record, and its part.
+#[derive(Debug, Clone)]
+struct Entry {
+    /// The order its part came in (a changed record's part comes again, last)
+    stamp: u64,
+    record: Record,
+    part: Part,
+}
+
+/// `view.ts` `ViewBuilder`: keeps the records, filed by what each is in the view, and works the
+/// view out of them. The TS patches what a change touched; this works it all out again (the same
+/// view: `project` is what the TS checks its patching against), and the shell keeps the objects
+/// of what didn't change.
 #[derive(Debug, Clone, Default)]
 pub struct ViewBuilder {
-    /// The records, in the order their parts came (a changed record's part comes again, last)
-    records: IndexMap<String, Record>,
+    /// The records by ID
+    entries: BTreeMap<String, Entry>,
+    /// The records in the order their parts came
+    order: Bag,
+    /// The next record's stamp
+    next: u64,
     /// The user's ID as guessed from their personal-only records
     personal_guess: Option<String>,
+    /// The records filed by their parts
+    index: Index,
 }
 
 impl ViewBuilder {
@@ -684,17 +599,22 @@ impl ViewBuilder {
     /// The record with this ID, if there is one.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Record> {
-        self.records.get(id)
+        self.entries.get(id).map(|e| &e.record)
     }
 
-    /// The IDs of the records there are.
+    /// The IDs of the records there are, in the order their parts came.
     pub fn ids(&self) -> impl Iterator<Item = &str> {
-        self.records.keys().map(String::as_str)
+        self.order.values().map(String::as_str)
     }
 
     /// A record is gone: whether it was there.
     pub fn remove(&mut self, id: &str) -> bool {
-        self.records.shift_remove(id).is_some()
+        let Some(e) = self.entries.remove(id) else {
+            return false;
+        };
+        self.order.remove(&e.stamp);
+        self.index.unfile(&e.record, e.stamp, &e.part);
+        true
     }
 
     /// A record is new or changed.
@@ -702,32 +622,124 @@ impl ViewBuilder {
         if self.personal_guess.is_none() && r.kind().is_some_and(is_personal_only) {
             self.personal_guess = Some(r.space_id.clone());
         }
-        self.records.shift_remove(&r.id);
-        self.records.insert(r.id.clone(), r);
+        self.remove(&r.id);
+        let stamp = self.next;
+        self.next += 1;
+        let part = part_of(&r);
+        self.index.file(&r, stamp, &part);
+        self.order.insert(stamp, r.id.clone());
+        self.entries.insert(
+            r.id.clone(),
+            Entry {
+                stamp,
+                record: r,
+                part,
+            },
+        );
+    }
+
+    /// The records with these IDs.
+    fn records<'a>(
+        &'a self,
+        ids: impl Iterator<Item = &'a String> + 'a,
+    ) -> impl Iterator<Item = &'a Record> + 'a {
+        ids.filter_map(|id| self.get(id))
+    }
+
+    /// The task with this ID, as the tree rules read it.
+    fn tree(&self, id: &str) -> Option<&Tree> {
+        match &self.entries.get(id)?.part {
+            Part::Item(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// Whether the record with this ID files as `part`.
+    fn is(&self, id: &str, part: &Part) -> bool {
+        self.entries.get(id).is_some_and(|e| e.part == *part)
+    }
+
+    /// The list's own fields, if it's a list.
+    fn list_meta(&self, id: &str) -> Option<Obj> {
+        self.is(id, &Part::List)
+            .then(|| self.get(id).map(list_meta_of))
+            .flatten()
+    }
+
+    /// The parent this task shows under ([`shown_parent`]).
+    fn shown_parent(&self, t: &Tree) -> Option<String> {
+        shown_parent(t, &|id| self.tree(id))
+    }
+
+    /// `ViewBuilder#shownTask`: the task as shown, with its comments, read state and checked
+    /// parent.
+    fn shown_task(&self, t: &Tree, parent: Option<&String>) -> Option<Obj> {
+        let r = self.get(&t.id)?;
+        let mut task = task_of(r, r.payload.as_ref()?, fields_of(r))?;
+        let mut comments: Vec<Obj> = self
+            .records(under(&self.index.comments_of, &t.id))
+            .filter(|c| c.space_id == t.list_id)
+            .map(|c| comment_of(c, &t.id))
+            .collect();
+        comments.sort_by(|a, b| {
+            cmp_values(a.get("createdAt"), b.get("createdAt"))
+                .then_with(|| cmp_values(a.get("id"), b.get("id")))
+        });
+        // Of several read records for one task, the one with the largest ID counts.
+        let mut read: Option<(&str, Option<&Value>)> = None;
+        for r in self.records(under(&self.index.reads_of, &t.id)) {
+            if cmp_utf16(&r.id, read.map_or("", |r| r.0)) == Ordering::Greater {
+                read = Some((&r.id, fields_of(r).get("at")));
+            }
+        }
+        task.insert(
+            "comments".into(),
+            Value::Array(comments.into_iter().map(Value::Object).collect()),
+        );
+        match read {
+            None => {}
+            Some((_, Some(at))) => {
+                task.insert("readAt".into(), at.clone());
+            }
+            // (`readAt: undefined`)
+            Some((_, None)) => {
+                task.shift_remove("readAt");
+            }
+        }
+        task.insert(
+            "parent".into(),
+            parent.map_or(Value::Null, |p| Value::String(p.clone())),
+        );
+        Some(task)
+    }
+
+    /// A list's sections, by order.
+    fn sections(&self, list: &str) -> Value {
+        let mut sections: Vec<Obj> = self
+            .records(under(&self.index.sections_of, list))
+            .map(section_of)
+            .collect();
+        sections.sort_by(by_order);
+        Value::Array(sections.into_iter().map(Value::Object).collect())
     }
 
     /// `ViewBuilder#build`: the view of the records there are.
     #[must_use]
-    #[expect(clippy::too_many_lines, reason = "the TS's #build, part by part")]
     pub fn build(&self, options: &ViewOptions<'_>) -> ViewData {
-        let mut parts = Parts::default();
-        for r in self.records.values() {
-            parts.add(r);
-        }
         let mut out = ViewData::default();
 
         // Which tasks have a parent to show under; then the tasks themselves.
-        let lookup = |id: &str| parts.base.get(id);
-        let parent_of: IndexMap<&str, String> = parts
-            .base
-            .values()
-            .filter_map(|b| Some((b.id.as_str(), shown_parent(b, &lookup)?)))
+        let trees: Vec<&Tree> = in_order(Some(&self.index.tasks))
+            .filter_map(|id| self.tree(id))
             .collect();
-        for b in parts.base.values() {
-            out.tasks.insert(
-                b.id.clone(),
-                shown_task(b, &parts, parent_of.get(b.id.as_str())),
-            );
+        let parent_of: IndexMap<&str, String> = trees
+            .iter()
+            .filter_map(|t| Some((t.id.as_str(), self.shown_parent(t)?)))
+            .collect();
+        for t in &trees {
+            if let Some(task) = self.shown_task(t, parent_of.get(t.id.as_str())) {
+                out.tasks.insert(t.id.clone(), task);
+            }
         }
 
         // Subtasks by the parent they show under.
@@ -737,20 +749,16 @@ impl ViewBuilder {
                 kids.entry(parent.as_str()).or_default().push(t);
             }
         }
-        for (parent, mut ts) in kids {
-            ts.sort_by(|a, b| by_order(a, b));
-            let (open, done): (Vec<&Obj>, Vec<&Obj>) =
-                ts.into_iter().partition(|t| !truthy(t.get("completedAt")));
-            let ids = open
-                .into_iter()
-                .chain(done)
-                .map(|t| str_of(t, "id").to_owned());
-            out.subtasks.insert(parent.to_owned(), ids.collect());
+        for (parent, ts) in kids {
+            out.subtasks.insert(parent.to_owned(), subtask_ids(ts));
         }
 
         // Where each list shows: inside its shared parent, else where this user put it.
-        let parents = list_parents(&parts);
-        for (id, meta) in &parts.list_meta {
+        let metas: IndexMap<&str, Obj> = in_order(Some(&self.index.lists))
+            .filter_map(|id| Some((id.as_str(), self.list_meta(id)?)))
+            .collect();
+        let parents = self.list_parents(&metas);
+        for (id, meta) in &metas {
             let mut fields = meta.clone();
             if truthy(meta.get("inbox")) {
                 fields.insert("name".into(), options.inbox_name.into());
@@ -763,90 +771,53 @@ impl ViewBuilder {
                     .flatten()
                     .map_or(Value::Null, Value::String),
             );
-            let mut sections: Vec<&Obj> = parts
-                .sections
-                .iter()
-                .filter(|(list, _)| list == id)
-                .map(|(_, s)| s)
-                .collect();
-            sections.sort_by(|a, b| by_order(a, b));
-            fields.insert(
-                "sections".into(),
-                Value::Array(sections.into_iter().cloned().map(Value::Object).collect()),
-            );
-            let (mut open, mut done, mut trashed) = (Vec::new(), Vec::new(), Vec::new());
-            for t in out.tasks.values().filter(|t| str_of(t, "listId") == *id) {
-                if truthy(t.get("deletedAt")) {
-                    trashed.push(t);
-                } else if truthy(t.get("completedAt")) {
-                    done.push(t);
-                } else {
-                    open.push(t);
-                }
-            }
-            open.sort_by(|a, b| by_order(a, b));
-            done.sort_by(|a, b| newest_first("completedAt", a, b));
-            trashed.sort_by(|a, b| newest_first("deletedAt", a, b));
-            let ids = |ts: Vec<&Obj>| ts.into_iter().map(|t| str_of(t, "id").to_owned()).collect();
+            fields.insert("sections".into(), self.sections(id));
+            let tasks = under(&self.index.tasks_of, id).filter_map(|t| out.tasks.get(t));
+            let (open, done, trashed) = buckets(tasks);
             out.all_lists.insert(
                 (*id).to_owned(),
                 ListOut {
                     fields,
-                    open: ids(open),
-                    done: ids(done),
-                    trashed: ids(trashed),
+                    open,
+                    done,
+                    trashed,
                 },
             );
         }
         lists_in_order(&mut out);
 
-        habits_of(&parts, options, &mut out);
+        self.habits(&metas, options, &mut out);
 
-        let sorted = |m: &IndexMap<&str, Obj>| {
-            let mut v: Vec<Obj> = m.values().cloned().collect();
+        let sorted = |bag: &Bag, of: fn(&Record) -> Obj| {
+            let mut v: Vec<Obj> = self.records(in_order(Some(bag))).map(of).collect();
             v.sort_by(by_order);
             v
         };
-        out.calendars = sorted(&parts.calendars);
-        out.filters = sorted(&parts.filters);
-        out.templates = sorted(&parts.templates);
-        out.profiles = parts
-            .profiles
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        out.calendars = sorted(&self.index.calendars, calendar_of);
+        out.filters = sorted(&self.index.filters, filter_of);
+        out.templates = sorted(&self.index.templates, template_of);
+        out.profiles = self
+            .records(in_order(Some(&self.index.profiles)))
+            .map(|r| (r.space_id.clone(), profile_of(r)))
             .collect();
-        let last = |pairs: &[(&str, &Value)]| {
-            let mut m = IndexMap::new();
-            for (k, v) in pairs {
-                m.insert((*k).to_owned(), (*v).clone());
-            }
-            m
-        };
-        out.follows = last(&parts.follows);
-        out.notify_levels = last(&parts.notifies);
-        out.devices = last(&parts.devices);
-        // Of several records for one space or task, the furthest.
-        let furthest = |pairs: &[(&str, &Value)]| {
-            let mut m: IndexMap<String, Value> = IndexMap::new();
-            for (k, n) in pairs {
-                let had = m.get(*k).map_or(-1.0, |v| to_number(Some(v)));
-                if to_number(Some(n)) > had {
-                    m.insert((*k).to_owned(), (*n).clone());
-                }
-            }
-            m
-        };
-        out.seen = furthest(&parts.seens);
-        out.looked = furthest(&parts.lookeds);
-        out.reminders_seen = furthest(&parts.reminder_seens);
+        out.follows = self.keyed(Keyed::Follow, false);
+        out.notify_levels = self.keyed(Keyed::Notify, false);
+        out.devices = self.keyed(Keyed::Device, false);
+        out.seen = self.keyed(Keyed::Seen, true);
+        out.looked = self.keyed(Keyed::Looked, true);
+        out.reminders_seen = self.keyed(Keyed::ReminderSeen, true);
         // Of several contacts for one user, the one with the largest record ID counts.
         let mut spaces: IndexMap<&str, (&str, &Value)> = IndexMap::new();
-        for (id, user, profile) in &parts.contacts {
+        for r in self.records(in_order(Some(&self.index.contacts))) {
+            let f = fields_of(r);
+            let (Some(user), Some(profile)) = (key(f, "userId"), f.get("profile")) else {
+                continue;
+            };
             if spaces
                 .get(user)
-                .is_none_or(|(had, _)| cmp_utf16(id, had) == Ordering::Greater)
+                .is_none_or(|(had, _)| cmp_utf16(&r.id, had) == Ordering::Greater)
             {
-                spaces.insert(user, (id, profile));
+                spaces.insert(user, (&r.id, profile));
             }
         }
         out.profile_spaces = spaces
@@ -855,100 +826,224 @@ impl ViewBuilder {
             .collect();
         out
     }
-}
 
-/// `ViewBuilder#shownTask`: the task as shown, with its comments, read state and checked parent.
-fn shown_task(base: &Base, parts: &Parts<'_>, parent: Option<&String>) -> Obj {
-    let mut comments: Vec<&Obj> = parts
-        .comments
-        .iter()
-        .filter(|c| c.task_id == base.id && c.list_id == base.list_id)
-        .map(|c| &c.comment)
-        .collect();
-    comments.sort_by(|a, b| {
-        cmp_values(a.get("createdAt"), b.get("createdAt"))
-            .then_with(|| cmp_values(a.get("id"), b.get("id")))
-    });
-    // Of several read records for one task, the one with the largest ID counts.
-    let mut read: Option<(&str, Option<&Value>)> = None;
-    for (id, item, at) in &parts.reads {
-        if *item == base.id && cmp_utf16(id, read.map_or("", |r| r.0)) == Ordering::Greater {
-            read = Some((id, *at));
+    /// One of the keyed kinds, by key in the order the keys came: the last record's value, or
+    /// (`furthest`) the largest number (of equal ones the first; none above -1: left out).
+    fn keyed(&self, kind: Keyed, furthest: bool) -> IndexMap<String, Value> {
+        let (_, v) = kind.fields();
+        let mut keys: Vec<(u64, &String, &Value)> = Vec::new();
+        for (k, bag) in self.index.keyed.get(&kind).into_iter().flatten() {
+            let mut best: Option<(u64, &Value)> = None;
+            for (stamp, id) in bag {
+                let Some(r) = self.get(id) else { continue };
+                let n = val(fields_of(r), v);
+                best = match best {
+                    None if !furthest || to_number(Some(n)) > -1.0 => Some((*stamp, n)),
+                    Some((first, had))
+                        if !furthest || to_number(Some(n)) > to_number(Some(had)) =>
+                    {
+                        Some((first, n))
+                    }
+                    other => other,
+                };
+            }
+            if let Some((first, n)) = best {
+                keys.push((first, k, n));
+            }
         }
+        keys.sort_by_key(|(first, _, _)| *first);
+        keys.into_iter()
+            .map(|(_, k, n)| (k.clone(), n.clone()))
+            .collect()
     }
-    let mut t = base.task.clone();
-    t.insert(
-        "comments".into(),
-        Value::Array(comments.into_iter().cloned().map(Value::Object).collect()),
-    );
-    match read {
-        None => {}
-        Some((_, Some(at))) => {
-            t.insert("readAt".into(), at.clone());
-        }
-        // (`readAt: undefined`)
-        Some((_, None)) => {
-            t.shift_remove("readAt");
-        }
-    }
-    t.insert(
-        "parent".into(),
-        parent.map_or(Value::Null, |p| Value::String(p.clone())),
-    );
-    t
-}
 
-/// Each list's parent as shown: the shared parent if that's a list there (not in the trash), else
-/// the one this user put it in (of several placements, the largest record ID's), else none; a
-/// loop leaves the list with the smallest ID in it at the top.
-fn list_parents(parts: &Parts<'_>) -> IndexMap<String, Option<String>> {
-    let mut placed: IndexMap<&str, (&str, Option<&str>)> = IndexMap::new();
-    for (id, list, parent) in &parts.placements {
-        if placed
-            .get(list)
-            .is_none_or(|(had, _)| cmp_utf16(id, had) == Ordering::Greater)
-        {
-            placed.insert(list, (id, *parent));
-        }
-    }
-    let usable = |id: &str, own: &str| {
-        !id.is_empty()
-            && id != own
-            && parts
-                .list_meta
-                .get(id)
-                .is_some_and(|l| !truthy(l.get("deletedAt")))
-    };
-    let mut parents: IndexMap<String, Option<String>> = IndexMap::new();
-    for (id, l) in &parts.list_meta {
-        let placement = placed.get(id).and_then(|(_, p)| *p);
-        let parent = l
-            .get("sharedParent")
-            .and_then(Value::as_str)
-            .filter(|p| usable(p, id))
-            .or_else(|| placement.filter(|p| usable(p, id)));
-        parents.insert((*id).to_owned(), parent.map(str::to_owned));
-    }
-    let mut ids: Vec<String> = parents.keys().cloned().collect();
-    ids.sort_by(|a, b| cmp_utf16(a, b));
-    for id in ids {
-        let mut seen = vec![id.clone()];
-        let mut p = parents.get(&id).cloned().flatten();
-        while let Some(at) = p {
-            if at == id {
-                if let Some(top) = seen.iter().min_by(|a, b| cmp_utf16(a, b)) {
-                    parents.insert(top.clone(), None);
+    /// Each list's parent as shown: the shared parent if that's a list there (not in the trash),
+    /// else the one this user put it in (of several placements, the largest record ID's), else
+    /// none; a loop leaves the list with the smallest ID in it at the top.
+    fn list_parents(&self, metas: &IndexMap<&str, Obj>) -> IndexMap<String, Option<String>> {
+        let usable = |id: &str, own: &str| {
+            !id.is_empty()
+                && id != own
+                && metas.get(id).is_some_and(|l| !truthy(l.get("deletedAt")))
+        };
+        let mut parents: IndexMap<String, Option<String>> = IndexMap::new();
+        for (id, l) in metas {
+            let mut placed: Option<&Record> = None;
+            for p in self.records(under(&self.index.placements_of, id)) {
+                if placed.is_none_or(|had| cmp_utf16(&p.id, &had.id) == Ordering::Greater) {
+                    placed = Some(p);
                 }
-                break;
             }
-            if seen.contains(&at) {
-                break;
+            let placement = placed.and_then(|p| key(fields_of(p), "parent"));
+            let parent = l
+                .get("sharedParent")
+                .and_then(Value::as_str)
+                .filter(|p| usable(p, id))
+                .or_else(|| placement.filter(|p| usable(p, id)));
+            parents.insert((*id).to_owned(), parent.map(str::to_owned));
+        }
+        let mut ids: Vec<String> = parents.keys().cloned().collect();
+        ids.sort_by(|a, b| cmp_utf16(a, b));
+        for id in ids {
+            let mut seen = vec![id.clone()];
+            let mut p = parents.get(&id).cloned().flatten();
+            while let Some(at) = p {
+                if at == id {
+                    if let Some(top) = seen.iter().min_by(|a, b| cmp_utf16(a, b)) {
+                        parents.insert(top.clone(), None);
+                    }
+                    break;
+                }
+                if seen.contains(&at) {
+                    break;
+                }
+                p = parents.get(&at).cloned().flatten();
+                seen.push(at);
             }
-            p = parents.get(&at).cloned().flatten();
-            seen.push(at);
+        }
+        parents
+    }
+
+    /// `habits`, `archivedHabits` and `habitCategories`.
+    fn habits(&self, metas: &IndexMap<&str, Obj>, options: &ViewOptions<'_>, out: &mut ViewData) {
+        let mut habits: Vec<Obj> = self
+            .records(in_order(Some(&self.index.habits)))
+            .filter_map(|r| self.habit(r, metas, options))
+            .collect();
+        habits.sort_by(by_order);
+        let (archived, active): (Vec<Obj>, Vec<Obj>) = habits
+            .into_iter()
+            .partition(|h| truthy(h.get("archivedAt")));
+        let mut archived = archived;
+        archived.sort_by(|a, b| newest_first("archivedAt", a, b));
+        let mut categories: Vec<Obj> = self
+            .records(in_order(Some(&self.index.categories)))
+            .map(category_of)
+            .collect();
+        categories.sort_by(by_order);
+        out.habits = active;
+        out.archived_habits = archived;
+        out.habit_categories = categories;
+    }
+
+    /// A habit as shown, or `None` while its list is in the trash (or not synced yet).
+    fn habit(
+        &self,
+        r: &Record,
+        metas: &IndexMap<&str, Obj>,
+        options: &ViewOptions<'_>,
+    ) -> Option<Obj> {
+        let id = r.id.as_str();
+        let p = r.payload.as_ref()?;
+        let f = fields_of(r);
+        let me = options.me;
+        let list_id = match me {
+            Some(me) if r.space_id != me => Some(r.space_id.as_str()),
+            _ => None,
+        };
+        // A list in the trash (or not synced yet) takes its habits along.
+        if let Some(list) = list_id
+            && metas.get(list).is_none_or(|l| truthy(l.get("deletedAt")))
+        {
+            return None;
+        }
+        let watched = list_id.and_then(|l| options.watched.get(l));
+        let prefs = self
+            .index
+            .habit_prefs
+            .get(id)
+            .and_then(|bag| bag.values().next_back())
+            .and_then(|id| self.get(id)?.payload.as_ref());
+        let logs = self
+            .records(in_order(self.index.habit_logs.get(id)))
+            // Only logs in the habit's own space: anyone can name a habit in theirs.
+            .filter(|l| l.space_id == r.space_id)
+            .map(fields_of)
+            .collect();
+        let resolved = resolve_habit(
+            &HabitParts {
+                id,
+                space_id: &r.space_id,
+                list_id,
+                fields: f,
+                stamps: Some(p),
+                prefs,
+                logs,
+            },
+            // Watched: an Each-of-us habit shows its owner's track (the watcher has none).
+            match watched {
+                Some(owner) => owner.as_deref(),
+                None => me,
+            },
+        );
+        let got = |k: &str| resolved.get(k).cloned().unwrap_or(Value::Null);
+        let mut h = Obj::new();
+        h.insert("id".into(), id.into());
+        h.insert("listId".into(), list_id.map_or(Value::Null, Value::from));
+        for k in ["routine", "mode", "joined"] {
+            h.insert(k.into(), got(k));
+        }
+        h.insert(
+            "takesPart".into(),
+            if truthy(resolved.get("takesPart")) {
+                watched.is_none().into()
+            } else {
+                got("takesPart")
+            },
+        );
+        if watched.is_some() {
+            h.insert("watching".into(), true.into());
+        }
+        h.insert("byPerson".into(), got("byPerson"));
+        copy(&mut h, f, "name");
+        h.insert("description".into(), or(f, "description", "".into()));
+        h.insert("icon".into(), or_null(f, "icon"));
+        h.insert("color".into(), or_null(f, "color"));
+        copy(&mut h, f, "goal");
+        h.insert("reminders".into(), got("reminders"));
+        h.insert("order".into(), got("order"));
+        // A habit in a deleted (or not yet synced) category shows without one.
+        let category = resolved
+            .get("category")
+            .and_then(Value::as_str)
+            .filter(|c| !c.is_empty() && self.is(c, &Part::Category));
+        h.insert("category".into(), category.map_or(Value::Null, Value::from));
+        h.insert("archivedAt".into(), got("archivedAt"));
+        h.insert("createdBy".into(), or_null(f, "createdBy"));
+        h.insert("data".into(), got("data"));
+        Some(h)
+    }
+}
+
+/// A parent's subtasks' IDs: open ones first, each by order.
+fn subtask_ids(mut ts: Vec<&Obj>) -> Vec<String> {
+    ts.sort_by(|a, b| by_order(a, b));
+    let (open, done): (Vec<&Obj>, Vec<&Obj>) =
+        ts.into_iter().partition(|t| !truthy(t.get("completedAt")));
+    open.into_iter()
+        .chain(done)
+        .map(|t| str_of(t, "id").to_owned())
+        .collect()
+}
+
+/// A list's tasks as its buckets: open ones by order, completed ones newest first, those in the
+/// trash by newest deletion.
+fn buckets<'a>(tasks: impl Iterator<Item = &'a Obj>) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut open, mut done, mut trashed) = (Vec::new(), Vec::new(), Vec::new());
+    for t in tasks {
+        if truthy(t.get("deletedAt")) {
+            trashed.push(t);
+        } else if truthy(t.get("completedAt")) {
+            done.push(t);
+        } else {
+            open.push(t);
         }
     }
-    parents
+    open.sort_by(|a, b| by_order(a, b));
+    done.sort_by(|a, b| newest_first("completedAt", a, b));
+    trashed.sort_by(|a, b| newest_first("deletedAt", a, b));
+    let ids = |ts: Vec<&Obj>| ts.into_iter().map(|t| str_of(t, "id").to_owned()).collect();
+    (ids(open), ids(done), ids(trashed))
 }
 
 /// `lists`, `archivedLists`, `trashedLists`, `inbox` and `trashedTasks` of `all_lists`.
@@ -1007,100 +1102,6 @@ fn lists_in_order(out: &mut ViewData) {
     out.trashed_tasks = trashed_tasks;
 }
 
-/// `habits`, `archivedHabits` and `habitCategories`.
-fn habits_of(parts: &Parts<'_>, options: &ViewOptions<'_>, out: &mut ViewData) {
-    let me = options.me;
-    let mut habits: Vec<Obj> = Vec::new();
-    for (id, (r, p, f)) in &parts.habits {
-        let list_id = match me {
-            Some(me) if r.space_id != me => Some(r.space_id.as_str()),
-            _ => None,
-        };
-        // A list in the trash (or not synced yet) takes its habits along.
-        if let Some(list) = list_id
-            && parts
-                .list_meta
-                .get(list)
-                .is_none_or(|l| truthy(l.get("deletedAt")))
-        {
-            continue;
-        }
-        let watched = list_id.and_then(|l| options.watched.get(l));
-        let logs = parts
-            .habit_logs
-            .get(id)
-            .into_iter()
-            .flatten()
-            // Only logs in the habit's own space: anyone can name a habit in theirs.
-            .filter(|(space, _)| *space == r.space_id)
-            .map(|(_, f)| *f)
-            .collect();
-        let resolved = resolve_habit(
-            &HabitParts {
-                id,
-                space_id: &r.space_id,
-                list_id,
-                fields: f,
-                stamps: Some(p),
-                prefs: parts.habit_prefs.get(id).copied(),
-                logs,
-            },
-            // Watched: an Each-of-us habit shows its owner's track (the watcher has none).
-            match watched {
-                Some(owner) => owner.as_deref(),
-                None => me,
-            },
-        );
-        let got = |k: &str| resolved.get(k).cloned().unwrap_or(Value::Null);
-        let mut h = Obj::new();
-        h.insert("id".into(), (*id).into());
-        h.insert("listId".into(), list_id.map_or(Value::Null, Value::from));
-        for k in ["routine", "mode", "joined"] {
-            h.insert(k.into(), got(k));
-        }
-        h.insert(
-            "takesPart".into(),
-            if truthy(resolved.get("takesPart")) {
-                watched.is_none().into()
-            } else {
-                got("takesPart")
-            },
-        );
-        if watched.is_some() {
-            h.insert("watching".into(), true.into());
-        }
-        h.insert("byPerson".into(), got("byPerson"));
-        copy(&mut h, f, "name");
-        h.insert("description".into(), or(f, "description", "".into()));
-        h.insert("icon".into(), or_null(f, "icon"));
-        h.insert("color".into(), or_null(f, "color"));
-        copy(&mut h, f, "goal");
-        h.insert("reminders".into(), got("reminders"));
-        h.insert("order".into(), got("order"));
-        // A habit in a deleted (or not yet synced) category shows without one.
-        let category = resolved
-            .get("category")
-            .and_then(Value::as_str)
-            .filter(|c| !c.is_empty() && parts.categories.contains_key(c));
-        h.insert("category".into(), category.map_or(Value::Null, Value::from));
-        h.insert("archivedAt".into(), got("archivedAt"));
-        h.insert("createdBy".into(), or_null(f, "createdBy"));
-        h.insert("data".into(), got("data"));
-        habits.push(h);
-    }
-    habits.sort_by(by_order);
-    let (archived, active): (Vec<Obj>, Vec<Obj>) = habits
-        .into_iter()
-        .partition(|h| truthy(h.get("archivedAt")));
-    let mut archived = archived;
-    archived.sort_by(|a, b| newest_first("archivedAt", a, b));
-    let mut categories: Vec<Obj> = parts.categories.values().cloned().collect();
-    categories.sort_by(by_order);
-    out.habits = active;
-    out.archived_habits = archived;
-    out.habit_categories = categories;
-}
-
 /// `view.ts` `project`: the view of these records, built at once.
 #[must_use]
 pub fn project(records: impl IntoIterator<Item = Record>, options: &ViewOptions<'_>) -> ViewData {
@@ -1147,7 +1148,7 @@ pub fn inbox_id_of<'a>(records: impl IntoIterator<Item = &'a Record>) -> Option<
 }
 
 #[cfg(test)]
-mod tests {
+mod unit {
     use serde_json::json;
 
     use super::*;
