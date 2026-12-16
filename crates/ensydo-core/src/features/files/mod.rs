@@ -14,7 +14,9 @@
 //! The server's refusals come back as [`Failure`] codes (the account flows' type): `quota`,
 //! `too_large`, `too_many_files` (413, the body's `error`), `sync_paused` (402), `no_access`
 //! (403), `unreachable` (the network, a timeout, an overloaded server), else the body's `error`
-//! or `http_<status>`.
+//! or `http_<status>`. This device's own failures: `file_io` (the shell couldn't read or write a
+//! file: [`crate::Answer::FileFailed`] and [`crate::Answer::Failed`] to a file op, never tried
+//! again), `incomplete` (a download cut short) and `corrupt` (one that doesn't open).
 //!
 //! Attachments stream: the core never holds a whole file. The shell does all the file and HTTP
 //! I/O as streams ([`crate::TransferOp`]) and the core seals or opens one piece at a time
@@ -133,8 +135,8 @@ pub enum Event {
     /// Downloads and decrypts an attachment (`readAttachment`), streamed: the sealed file goes
     /// to `"<transfer>.sealed"` ([`TransferOp::Download`]), is opened piece by piece into
     /// `"<transfer>.plain"`, which [`Outcome::Opened`] hands to the shell (to show or move, then
-    /// [`TransferOp::Discard`]). A file that doesn't open fails `corrupt`, both temporaries
-    /// discarded.
+    /// [`TransferOp::Discard`]). A file cut short fails `incomplete`, one that doesn't open
+    /// `corrupt`, both temporaries discarded.
     Open {
         /// The time.
         now: i64,
@@ -814,8 +816,9 @@ async fn seal_and_upload(
     let request = put_request(&record.space_id, &id, &file.item, Vec::new());
     let files = engine.files().map_err(shown)?;
     let went_out = Cell::new(false);
+    let file_failed = RefCell::new(None);
     let sent_up = files
-        .tries(|| io.upload_try(sealed, &request, &went_out))
+        .tries(|| io.upload_try(sealed, &request, &went_out, &file_failed))
         .await;
     match sent_up {
         Ok(()) => Ok((id, record.space_id, key, offset)),
@@ -826,6 +829,16 @@ async fn seal_and_upload(
                 let _ = files.delete(&record.space_id, &id).await;
             }
             Err(cancelled())
+        }
+        Err(_) if file_failed.borrow().is_some() => {
+            // An earlier try may have stored the file before its answer was lost.
+            if went_out.get() {
+                let _ = files.delete(&record.space_id, &id).await;
+            }
+            Err(Failure {
+                message: file_failed.take(),
+                ..Failure::code("file_io")
+            })
         }
         Err(e) => Err(shown(EngineError::Transport(e))),
     }
@@ -841,6 +854,7 @@ impl Io {
         file: &str,
         request: &HttpRequest,
         went_out: &Cell<bool>,
+        file_failed: &RefCell<Option<String>>,
     ) -> Result<(), TransportError> {
         let stop = || TransportError::Other("cancelled".to_owned());
         if self.live().is_err() {
@@ -852,14 +866,21 @@ impl Io {
             path: request.path.clone(),
             headers: headers_of(request),
         };
-        went_out.set(true);
+        let before = went_out.replace(true);
         let answer = self
             .bridge
-            .ask(Effect::Transfer(op), Expects::Response)
+            .ask(Effect::Transfer(op), Expects::Transfer)
             .await;
         let result = match answer {
             Answer::Response { status, body } => sent(status, &body),
             Answer::Failed { message } => Err(TransportError::Network(message)),
+            // Not the network's: no more tries (`Other` isn't transient).
+            Answer::FileFailed { message } => {
+                // This try never left: only an earlier one may have stored the file.
+                went_out.set(before);
+                *file_failed.borrow_mut() = Some(message.clone());
+                Err(TransportError::Other(message))
+            }
             _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
         };
         if result.is_err() && self.live().is_err() {
@@ -892,13 +913,13 @@ async fn open(engine: Rc<Engine>, io: Io, item: String, id: String) -> Result<Ou
         "" => type_by_name(&name).to_owned(),
         kind => kind.to_owned(),
     };
-    let total = entry.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let size = entry.get("size").and_then(Value::as_u64);
     let transfer = io.live.transfer.clone();
     let (sealed, plain) = (format!("{transfer}.sealed"), format!("{transfer}.plain"));
     let request = get_request(&record.space_id, &id);
     // Appends create the plain file: one left under the same name must not end up in front.
     io.discard(&plain).await;
-    let result = download_and_open(&io, &request, key, total, &sealed, &plain).await;
+    let result = download_and_open(&io, &request, key, size, &sealed, &plain).await;
     io.discard(&sealed).await;
     match result {
         Ok(size) => Ok(Outcome::Opened {
@@ -919,7 +940,7 @@ async fn download_and_open(
     io: &Io,
     request: &HttpRequest,
     key: &str,
-    total: u64,
+    size: Option<u64>,
     sealed: &str,
     plain: &str,
 ) -> Result<u64, Failure> {
@@ -930,7 +951,19 @@ async fn download_and_open(
     };
     let (status, body) = io.ask_net(op).await?;
     sent(status, &body).map_err(|e| failure_of(&EngineError::Transport(e)))?;
+    // A file cut short is `incomplete` (`decryptFile`'s "The file is incomplete"), so the shell
+    // can say "try again" rather than "damaged": no chunk tagged final, not even a header, or a
+    // last chunk that doesn't open in a file shorter than its entry's size makes
+    // (`encryptedSize`, which both sealers fill exactly; without a size, `corrupt`). A chunk
+    // that doesn't open with more after it is `corrupt`.
     let corrupt = |_: FileError| Failure::code("corrupt");
+    let at_end = |e: FileError, sealed_size: u64| match e {
+        FileError::Incomplete => Failure::code("incomplete"),
+        _ if size.is_some_and(|size| sealed_size < encrypted_size(size)) => {
+            Failure::code("incomplete")
+        }
+        _ => Failure::code("corrupt"),
+    };
     // The header may come in short reads too.
     let mut header = Vec::with_capacity(HEADER_BYTES);
     while header.len() < HEADER_BYTES {
@@ -938,11 +971,12 @@ async fn download_and_open(
             .read(sealed, header.len() as u64, HEADER_BYTES - header.len())
             .await?;
         if more.is_empty() {
-            return Err(Failure::code("corrupt"));
+            return Err(Failure::code("incomplete"));
         }
         header.extend_from_slice(&more);
     }
     let mut opener = FileOpener::new(key, &header).map_err(corrupt)?;
+    let total = size.unwrap_or(0);
     // The plain file exists even when the file is empty.
     io.append(plain, Vec::new()).await?;
     let mut pace = Pace::new(total);
@@ -963,7 +997,7 @@ async fn download_and_open(
         };
         let opened = opener
             .pull(held.get(..whole).unwrap_or_default())
-            .map_err(corrupt)?;
+            .map_err(|e| if ended { at_end(e, offset) } else { corrupt(e) })?;
         held.drain(..whole);
         if !opened.is_empty() {
             written += opened.len() as u64;
@@ -976,8 +1010,18 @@ async fn download_and_open(
             break;
         }
     }
-    opener.finish().map_err(corrupt)?;
+    opener.finish().map_err(|e| at_end(e, offset))?;
     Ok(written)
+}
+
+/// `encryptedSize` (`files.ts`; the kernel's in JS numbers) in whole bytes: the header, the
+/// size and a tag per chunk (at least one).
+fn encrypted_size(size: u64) -> u64 {
+    let chunk = FILE_CHUNK as u64;
+    let chunks = size.div_ceil(chunk).max(1);
+    (HEADER_BYTES as u64)
+        .saturating_add(size)
+        .saturating_add(chunks.saturating_mul(ABYTES as u64))
 }
 
 impl Io {
@@ -987,12 +1031,16 @@ impl Io {
         self.live()?;
         let answer = self
             .bridge
-            .ask(Effect::Transfer(op), Expects::Response)
+            .ask(Effect::Transfer(op), Expects::Transfer)
             .await;
         self.live()?;
         match answer {
             Answer::Response { status, body } => Ok((status, body)),
             Answer::Failed { .. } => Err(Failure::code("unreachable")),
+            Answer::FileFailed { message } => Err(Failure {
+                message: Some(message),
+                ..Failure::code("file_io")
+            }),
             _ => Err(Failure::code("failed")),
         }
     }

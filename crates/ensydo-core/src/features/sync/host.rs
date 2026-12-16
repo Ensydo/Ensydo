@@ -74,6 +74,9 @@ pub enum Expects {
     Computed,
     /// [`Answer::Chunk`]
     Chunk,
+    /// [`Answer::Response`] or [`Answer::FileFailed`]: a [`crate::TransferOp::Upload`] or
+    /// [`crate::TransferOp::Download`], whose file the shell may fail to read or write
+    Transfer,
 }
 
 impl Expects {
@@ -89,7 +92,8 @@ impl Expects {
                 | (Self::Meta, Answer::Meta { .. })
                 | (Self::Done, Answer::Done)
                 | (Self::Ids, Answer::Ids { .. })
-                | (Self::Response, Answer::Response { .. })
+                | (Self::Response | Self::Transfer, Answer::Response { .. })
+                | (Self::Transfer, Answer::FileFailed { .. })
                 | (Self::Computed, Answer::Computed(_))
                 | (Self::Chunk, Answer::Chunk { .. })
         )

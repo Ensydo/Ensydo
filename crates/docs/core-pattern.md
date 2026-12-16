@@ -702,12 +702,16 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   not read again), `Discard` it, and record the entry (`record_attachment`) with the size
   counted while reading. The server's refusals come back as codes: `quota`, `too_large`,
   `too_many_files` (413, the body's `error`), `sync_paused` (402), `no_access` (403),
-  `unreachable` (no answer, a 5xx, 408 or 429 that outlasted its retries).
+  `unreachable` (no answer, a 5xx, 408 or 429 that outlasted its retries). A file on this device
+  that can't be read (the shell's `Answer::FileFailed`) fails `file_io` at once, without the
+  retries the network gets.
 - **`Open`:** `Download` to the sealed file, `Read` its header (24 bytes) and then pieces,
   `FileOpener::pull` each, `Append` to the plain file (created empty first, so an empty file
   has one), `finish()`, `Discard` the sealed file, and answer
   `Outcome::Opened { file, name, kind, size }`: the shell shows or moves `file` and discards it
-  when done. A file that doesn't open fails `corrupt`.
+  when done. A file cut short (no chunk tagged final, or not even a header: `decryptFile`'s
+  "The file is incomplete") fails `incomplete`; one that doesn't open fails `corrupt`; a sealed
+  file the shell couldn't write (`Answer::FileFailed`) fails `file_io`.
 - **Temporaries never stay:** on any failure or cancel the flow discards its temporary files
   before it ends.
 - **`Cancel { transfer }`** ends at once with `Outcome::Cancelled` (idempotent; an unknown

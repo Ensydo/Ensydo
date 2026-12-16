@@ -326,8 +326,10 @@ pub enum TransferOp {
         bytes: Bytes,
     },
     /// Sends `file` as the request body, streamed with its content length, to the API `path`
-    /// (as [`ServerOp::Fetch`] would send a body in memory). Answer: [`Answer::Response`], or
-    /// [`Answer::Failed`] when there was no answer; the shell reports the network progress.
+    /// (as [`ServerOp::Fetch`] would send a body in memory). Answer: [`Answer::Response`],
+    /// [`Answer::Failed`] when there was no answer, or [`Answer::FileFailed`] when `file`
+    /// couldn't be read (a network error is tried again, a file's isn't); the shell reports the
+    /// network progress.
     Upload {
         /// The file.
         file: String,
@@ -341,7 +343,8 @@ pub enum TransferOp {
     /// Requests the API `path` and streams a 2xx answer's body into `file` (replacing it).
     /// Answer: [`Answer::Response`]: for a 2xx the `body` is empty and the file holds the
     /// bytes; otherwise `body` is the error body and nothing is written. [`Answer::Failed`]
-    /// when there was no answer (a partly written file is the core's to discard).
+    /// when there was no answer or it broke off (a partly written file is the core's to
+    /// discard), [`Answer::FileFailed`] when `file` couldn't be written (a full disk).
     Download {
         /// The path under the API's base.
         path: String,
@@ -643,6 +646,13 @@ pub enum Answer {
         error: String,
         /// The host's status, with `upstream`.
         upstream_status: Option<u16>,
+    },
+    /// To a [`TransferOp::Upload`] or [`TransferOp::Download`]: the file on this device
+    /// couldn't be read or written, so trying the network again won't help (unlike
+    /// [`Answer::Failed`], no answer from the network). The message is for developers.
+    FileFailed {
+        /// What went wrong.
+        message: String,
     },
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].
