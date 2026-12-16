@@ -722,16 +722,6 @@ jobs:
           name: android-unsigned
           path: unsigned
 
-      # The key is the Capacitor app's: sign only what is the native app (its own application ID),
-      # so a build that went wrong (a bad dependency in its job) can't come out as an update to
-      # `com.ensydo.app`. The AAB goes to the native app's own Play listing, which refuses another ID.
-      - name: It is the native app
-        run: |
-          for apk in unsigned/*.apk; do
-            id=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump packagename "$apk")
-            [ "$id" = com.ensydo.nativeapp ] || { echo "$apk is $id, not com.ensydo.nativeapp: not signing it" >&2; exit 1; }
-          done
-
       - name: Sign
         env:
           APK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -792,6 +782,16 @@ jobs:
         with:
           name: android-native-unsigned
           path: unsigned
+
+      # The key is the Capacitor app's: sign only what is the native app (its own application ID),
+      # so a build that went wrong (a bad dependency in its job) can't come out as an update to
+      # `com.ensydo.app`. The AAB goes to the native app's own Play listing, which refuses another ID.
+      - name: It is the native app
+        run: |
+          for apk in unsigned/*.apk; do
+            id=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump packagename "$apk")
+            [ "$id" = com.ensydo.nativeapp ] || { echo "$apk is $id, not com.ensydo.nativeapp: not signing it" >&2; exit 1; }
+          done
 
       - name: Sign
         env:
