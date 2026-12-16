@@ -201,4 +201,20 @@
     <string name="amount_unit">Einheit</string>
     <string name="amount_own_unit">Eigenes Wort</string>
     <string name="amount_step">Pro Tippen</string>
+    <!-- The editor's icon and colour, and the reminders' times. -->
+    <string name="colour_custom">Eigene Farbe</string>
+    <string name="colour_hue">Farbton</string>
+    <string name="colour_strength">Stärke</string>
+    <string name="colour_vivid">Kräftig</string>
+    <string name="colour_soft">Sanft</string>
+    <string name="icon_type">Art des Symbols</string>
+    <string name="icon_category">Symbolkategorie</string>
+    <string name="habit_reminders">Erinnerungen</string>
+    <string name="habit_reminders_hint">An Tagen, an denen sie fällig ist, bis sie erledigt ist.</string>
+    <string name="habit_add_reminder">Erinnerung hinzufügen</string>
+    <string name="habit_remove_reminder">Erinnerung um %1$s entfernen</string>
+    <string name="value_none">Keine</string>
+    <string name="time_exact">Genau</string>
+    <string name="time_set">%1$s setzen</string>
+    <string name="time_ampm">Vormittag oder Nachmittag</string>
 </resources>

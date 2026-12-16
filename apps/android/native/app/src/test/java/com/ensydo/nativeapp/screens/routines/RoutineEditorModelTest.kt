@@ -65,7 +65,35 @@ class RoutineEditorModelTest {
     }
 
     @Test
+    fun readsTheIconColourAndReminders() {
+        val look = sample.getJSONArray("lookEditors")
+        val icon = RoutineEditorModel.parse(look.getJSONObject(0))
+        assertEquals("lucide:dumbbell", icon.draft.icon)
+        // A new routine starts with the kind's colour.
+        assertFalse(icon.colors.none)
+        assertEquals(listOf("sage"), icon.colors.swatches.filter { it.on }.map { it.color })
+        assertEquals(22, icon.colors.swatches.size)
+        assertEquals("red", icon.colors.swatches.first().color)
+        assertNull(icon.colors.custom)
+
+        val custom = RoutineEditorModel.parse(look.getJSONObject(1))
+        assertEquals("hue:145", custom.draft.color)
+        assertEquals(CustomHue(145, false), custom.colors.custom)
+        assertFalse(custom.colors.none)
+        assertTrue(custom.colors.swatches.none { it.on })
+
+        val reminded = RoutineEditorModel.parse(look.getJSONObject(2))
+        assertEquals(listOf("07:30"), reminded.draft.reminders)
+        assertTrue(reminded.canAddReminder)
+        assertEquals(emptyList<String>(), RoutineEditorModel.parse(editors.getJSONObject(3)).draft.reminders)
+    }
+
+    @Test
     fun theTapsAreTheCoresChanges() {
+        val look = sample.getJSONArray("lookInputs")
+        assertEquals(canon(look.getJSONObject(0).getJSONObject("change")), canon(EditorChanges.lucide("dumbbell")()))
+        assertEquals(canon(look.getJSONObject(1).getJSONObject("change")), canon(EditorChanges.customColor()()))
+        assertEquals(canon(look.getJSONObject(2).getJSONObject("change")), canon(EditorChanges.addReminder("07:30")()))
         assertEquals(canon(inputs.getJSONObject(1).getJSONObject("change")), canon(EditorChanges.kind("chore")()))
         assertEquals(canon(inputs.getJSONObject(2).getJSONObject("change")), canon(EditorChanges.preset("custom")()))
     }

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,9 +55,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.BellPlus
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.X
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +71,8 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.TimePicker
+import com.ensydo.nativeapp.ui.timeLabel
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import java.time.DayOfWeek
@@ -73,18 +80,20 @@ import java.time.format.TextStyle as JTextStyle
 
 /*
  * The routine editor (`HabitEditor.svelte` on a phone): the name beside the routine's icon, the
- * description, the kind, then a row each for How often and How much that opens its page. Every
+ * description, the kind, then a row each for How often, How much and Reminders that opens its page;
+ * the icon's tile opens Icon and colour. Every
  * choice is a change the core applies ([onChange]); the name and description are typed here and go
  * with each change and with Save ([onSave]).
  */
 
-/** The editor's pages: the routine, How often, How much. */
-enum class EditorPage { Main, Often, Amount }
+/** The editor's pages: the routine, How often, How much, Icon and colour, Reminders, a new reminder's time. */
+enum class EditorPage { Main, Often, Amount, Icon, Reminders, Time }
 
 // @feature:habits.create
 // @feature:habits.kinds
 // @feature:habits.goals
 // @feature:habits.description
+// @feature:habits.reminders
 @Composable
 fun RoutineEditor(
     model: RoutineEditorModel,
@@ -133,6 +142,21 @@ fun RoutineEditor(
                 Back(stringResource(R.string.routine_how_much)) { page = EditorPage.Main }
                 Amount(model, change)
             }
+            EditorPage.Icon -> {
+                Back(stringResource(R.string.icon_and_colour)) { page = EditorPage.Main }
+                IconAndColor(model, change)
+            }
+            EditorPage.Reminders -> {
+                Back(stringResource(R.string.habit_reminders)) { page = EditorPage.Main }
+                Reminders(model, change) { page = EditorPage.Time }
+            }
+            EditorPage.Time -> {
+                Back(stringResource(R.string.habit_add_reminder)) { page = EditorPage.Reminders }
+                TimePicker(kind = "reminder", onPick = {
+                    change(EditorChanges.addReminder(it))
+                    page = EditorPage.Reminders
+                })
+            }
         }
     }
 }
@@ -151,8 +175,17 @@ private fun ColumnScope.Main(
     val d = model.draft
     val ink = c.routineInk(d.color)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The icon's tile: opens Icon and colour.
+        val iconLabel = stringResource(R.string.icon_and_colour)
+        val tile = RoundedCornerShape(EnsydoTokens.radius.tile)
         Box(
-            Modifier.size(48.dp).background(ink.ink.copy(alpha = if (c.dark) 0.12f else 0.08f), RoundedCornerShape(EnsydoTokens.radius.tile)),
+            Modifier
+                .size(48.dp)
+                .clip(tile)
+                .background(ink.ink.copy(alpha = if (c.dark) 0.12f else 0.08f), tile)
+                .clickable { open(EditorPage.Icon) }
+                .testTag("routine-editor-icon")
+                .semantics { contentDescription = iconLabel },
             contentAlignment = Alignment.Center,
         ) { RoutineIcon(d.icon, ink.icon, 22.dp) }
         OutlinedTextField(
@@ -192,7 +225,42 @@ private fun ColumnScope.Main(
                 "routine-editor-amount",
             ) { open(EditorPage.Amount) }
         }
+        PageRow(
+            stringResource(R.string.habit_reminders),
+            if (d.reminders.isEmpty()) stringResource(R.string.value_none) else d.reminders.map { timeLabel(it) }.joinToString(", "),
+            "routine-editor-reminders",
+        ) { open(EditorPage.Reminders) }
     }
+}
+
+/** The reminders: each time (× takes it away), then Add a reminder, and what they do. */
+// @feature:habits.reminders
+@Composable
+private fun Reminders(model: RoutineEditorModel, change: (EditorChange) -> Unit, add: () -> Unit) {
+    val c = LocalColors.current
+    Column(Modifier.testTag("routine-editor-reminder-list")) {
+        model.draft.reminders.forEach { time ->
+            val label = timeLabel(time)
+            val remove = stringResource(R.string.habit_remove_reminder, label)
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Ico(LucidePaths.Bell, c.mutedForeground, 18.dp)
+                Txt(label, Type.row, c.foreground, Modifier.weight(1f))
+                IconButton(
+                    onClick = { change(EditorChanges.removeReminder(time)) },
+                    modifier = Modifier.testTag("routine-editor-remove-$time").semantics { contentDescription = remove },
+                ) { Ico(LucidePaths.X, c.mutedForeground, 18.dp) }
+            }
+        }
+        DropdownMenuItem(
+            text = { Txt(stringResource(R.string.habit_add_reminder), Type.row, if (model.canAddReminder) c.primaryText else c.mutedForeground) },
+            onClick = add,
+            enabled = model.canAddReminder,
+            modifier = Modifier.fillMaxWidth().testTag("routine-editor-add-reminder"),
+            leadingIcon = { Ico(LucidePaths.BellPlus, if (model.canAddReminder) c.primaryText else c.mutedForeground, 18.dp) },
+            contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+        )
+    }
+    Txt(stringResource(R.string.habit_reminders_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 12.dp), maxLines = 3)
 }
 
 /** A row that opens a page: its label, what's picked, a chevron (stock M3 menu row). */

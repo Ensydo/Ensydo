@@ -50,8 +50,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   deletes it (the core's `routine` `set` event), with an Undo toast. Its Edit routine, the + on
   Routines and the hold menu's Routine open the editor in a sheet (the core's `routine_editor`
   call keeps the draft and its rules; Save is the `routine` `save` event): name, description,
-  kind, How often (presets and Custom) and How much. Not yet: the editor's icon, colour and
-  reminders, Move and sharing, the View options and the shown-routines filter.
+  kind, How often (presets and Custom), How much, the icon and colour (the icon's tile: the
+  palette or a custom hue; any Lucide icon or emoji, searched or by category, from the assets
+  `pnpm icons:android` writes, `tokens/icons.ts`) and the reminders' times (our time picker,
+  `ui/TimePicker.kt`). Not yet: the reminders' notifications on the phone, Move and sharing, the
+  View options and the shown-routines filter.
 - **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
   a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
   button that shows its code with the diagram under it, Done to go back. One hidden WebView with

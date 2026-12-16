@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.routines
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -17,15 +18,16 @@ import org.junit.Test
 
 /** What the editor's controls send: the change's name and value only; the core applies it. */
 class RoutineEditorComposeTest : NotesComposeTest() {
-    private val editors = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText()).getJSONArray("editors")
+    private val sample = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText())
+    private val editors = sample.getJSONArray("editors")
     private val changes = mutableListOf<String>()
     private val saved = mutableListOf<Pair<String, String>>()
 
-    private fun open(i: Int) {
+    private fun open(i: Int, from: String = "editors") {
         rule.setContent {
             EnsydoTheme {
                 RoutineEditor(
-                    RoutineEditorModel.parse(editors.getJSONObject(i)),
+                    RoutineEditorModel.parse(sample.getJSONArray(from).getJSONObject(i)),
                     onChange = { name, _, ch -> changes += "$name ${ch()}" },
                     onSave = { name, description -> saved += name to description },
                 )
@@ -112,6 +114,67 @@ class RoutineEditorComposeTest : NotesComposeTest() {
                 """Pages {"change":"shape","shape":"days"}""",
                 """Pages {"change":"from","from":"schedule"}""",
                 """Pages {"change":"every","n":2}""",
+            ),
+            changes,
+        )
+    }
+
+    // @feature:habits.create
+    @Test
+    fun the_colours_and_icons_send_their_picks() {
+        // The new routine with the custom colour (hue 145) and the dumbbell.
+        open(1, "lookEditors")
+        rule.onNodeWithTag("routine-editor-icon").performClick()
+        rule.onNodeWithTag("color-teal").performClick()
+        rule.onNodeWithTag("color-none").performClick()
+        rule.onNodeWithTag("color-strength-soft").performScrollTo().performClick()
+        rule.onNodeWithTag("icon-reset").performScrollTo().performClick()
+        // Lucide's icons come from the assets, off the main thread.
+        rule.onNodeWithTag("icon-search").performScrollTo()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("icon-grid").performScrollTo()
+        rule.onNodeWithTag("icon-heart").performClick()
+        rule.onNodeWithTag("icon-search").performScrollTo().performTextInput("cart")
+        rule.onNodeWithTag("icon-grid").performScrollTo()
+        // (The search runs off the main thread.)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("icon-shopping-cart").performClick()
+        rule.onNodeWithTag("icon-type-emoji").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("emoji-search").performScrollTo().performTextInput("thumbs up")
+        rule.onNodeWithTag("emoji-grid").performScrollTo()
+        // (The search runs off the main thread.)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("emoji-👍").performClick()
+        assertEquals(
+            listOf(
+                """ {"change":"color","color":"teal"}""",
+                """ {"change":"color","color":null}""",
+                """ {"change":"soft","soft":true}""",
+                """ {"change":"noIcon"}""",
+                """ {"change":"lucide","name":"heart"}""",
+                """ {"change":"lucide","name":"shopping-cart"}""",
+                """ {"change":"emoji","emoji":"👍"}""",
+            ),
+            changes,
+        )
+    }
+
+    // @feature:habits.reminders
+    @Test
+    fun a_reminder_is_added_at_the_time_set_and_taken_away() {
+        open(2, "lookEditors")
+        rule.onNodeWithTag("routine-editor-reminders").performScrollTo().assertTextContains("7:30", substring = true).performClick()
+        rule.onNodeWithTag("routine-editor-remove-07:30").performClick()
+        rule.onNodeWithTag("routine-editor-add-reminder").performClick()
+        rule.onNodeWithTag("time-suggest-18:00").performClick()
+        rule.onNodeWithTag("time-set").performScrollTo().performClick()
+        // Back on Reminders.
+        rule.onNodeWithTag("routine-editor-add-reminder").assertIsEnabled()
+        assertEquals(
+            listOf(
+                """ {"change":"removeReminder","time":"07:30"}""",
+                """ {"change":"addReminder","time":"18:00"}""",
             ),
             changes,
         )

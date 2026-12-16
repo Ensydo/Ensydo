@@ -156,6 +156,9 @@ class EnsydoColors(val dark: Boolean) {
     val island = if (dark) Ok.mix(foreground, popover, 0.03f) else background
     val islandEdge = if (dark) Ok.mix(Color.White, island, 0.07f) else foreground.copy(alpha = 0.06f)
     val ppLine = foreground.copy(alpha = 0.06f)
+
+    /** The white ring of a colour picker's swatch and hue thumb (`ColorSwatches.svelte`'s `border-white`), in both themes. */
+    val swatchRing = Color.White
     val idleInk = Ok.mix(foreground, popover, if (dark) 0.8f else 0.65f)
     val capsule = Ok.mix(foreground, popover, if (dark) 0.10f else 0.05f)
 
@@ -372,6 +375,9 @@ object Type {
     val rowTitle = s(TextSizes.textBody, 22.sp)
     val input = s(TextSizes.textBody, 22.sp)
     val sheetTitle = s(TextSizes.textBody, 22.sp, FontWeights.fontSemibold)
+    /** A time wheel's rows (TimeWheel's `text-2xl` on a phone), the picked one semibold */
+    val wheel = s(TextSizes.text2xl, LineHeights.text2xl)
+    val wheelPicked = s(TextSizes.text2xl, LineHeights.text2xl, FontWeights.fontSemibold)
     val row = s(TextSizes.textRow, LineHeights.textSm)
     val rowMedium = s(TextSizes.textRow, LineHeights.textSm, FontWeights.fontMedium)
     val rowSemibold = s(TextSizes.textRow, LineHeights.textSm, FontWeights.fontSemibold)

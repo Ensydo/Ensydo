@@ -40,6 +40,18 @@ data class OftenPreset(val id: String, val says: OftenSays?, val on: Boolean)
 @Immutable
 data class DayPick(val day: Int, val on: Boolean)
 
+/** A colour of the palette, and whether it's the one picked. */
+@Immutable
+data class SwatchPick(val color: String, val on: Boolean)
+
+/** The custom colour's hue (0–355, in steps of 5) and strength. */
+@Immutable
+data class CustomHue(val hue: Int, val soft: Boolean)
+
+/** The colours (the core's `ColorPanel`): No colour, the palette, the custom one when it's picked. */
+@Immutable
+data class ColorPanel(val none: Boolean, val swatches: List<SwatchPick>, val custom: CustomHue?)
+
 /** The editor's draft, as the shell reads it: what's drawn, and its JSON to send back. */
 @Immutable
 data class EditorDraft(
@@ -64,6 +76,8 @@ data class EditorDraft(
     val target: Int,
     val amountUnit: String,
     val step: Int,
+    /** "HH:MM", in order. */
+    val reminders: List<String>,
 )
 
 /** What the editor shows (the core's `routine_editor::Editor`). */
@@ -97,6 +111,9 @@ data class RoutineEditorModel(
     /** The most a tap adds. */
     val maxStep: Int,
     val descriptionMax: Int,
+    val colors: ColorPanel,
+    /** Fewer reminders than the most. */
+    val canAddReminder: Boolean,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutineEditorModel {
@@ -109,6 +126,9 @@ data class RoutineEditorModel(
             val days = panel.getJSONArray("days")
             val shapes = panel.getJSONArray("shapes")
             val units = amount.getJSONArray("units")
+            val colors = json.getJSONObject("colors")
+            val swatches = colors.getJSONArray("swatches")
+            val reminders = d.getJSONArray("reminders")
             return RoutineEditorModel(
                 draft = EditorDraft(
                     json = d.toString(),
@@ -126,6 +146,7 @@ data class RoutineEditorModel(
                     target = a.getInt("target"),
                     amountUnit = a.getString("unit"),
                     step = a.getInt("step"),
+                    reminders = (0 until reminders.length()).map { reminders.getString(it) },
                 ),
                 creating = json.getBoolean("creating"),
                 limit = json.getBoolean("limit"),
@@ -155,6 +176,15 @@ data class RoutineEditorModel(
                 ownUnitMax = amount.getInt("ownMax"),
                 maxStep = amount.getInt("maxStep"),
                 descriptionMax = json.getInt("descriptionMax"),
+                colors = ColorPanel(
+                    none = colors.getBoolean("none"),
+                    swatches = (0 until swatches.length()).map {
+                        val p = swatches.getJSONObject(it)
+                        SwatchPick(p.getString("color"), p.getBoolean("on"))
+                    },
+                    custom = colors.optJSONObject("custom")?.let { CustomHue(it.getInt("hue"), it.getBoolean("soft")) },
+                ),
+                canAddReminder = json.getBoolean("canAddReminder"),
             )
         }
     }
@@ -192,6 +222,31 @@ object EditorChanges {
     fun amountUnit(unit: String) = change("amountUnit", "unit", unit)
 
     fun step(step: Int) = change("step", "step", step)
+
+    private fun bare(name: String): EditorChange = { JSONObject().put("change", name) }
+
+    /** A Lucide icon, by its name. */
+    fun lucide(name: String) = change("lucide", "name", name)
+
+    fun emoji(emoji: String) = change("emoji", "emoji", emoji)
+
+    /** Back to the kind's icon. */
+    fun noIcon() = bare("noIcon")
+
+    /** A palette colour, or none. */
+    fun color(color: String?) = change("color", "color", color ?: JSONObject.NULL)
+
+    /** The custom colour, from the colour picked. */
+    fun customColor() = bare("customColor")
+
+    fun hue(hue: Int) = change("hue", "hue", hue)
+
+    fun soft(soft: Boolean) = change("soft", "soft", soft)
+
+    /** A reminder at "HH:MM". */
+    fun addReminder(time: String) = change("addReminder", "time", time)
+
+    fun removeReminder(time: String) = change("removeReminder", "time", time)
 }
 
 /**

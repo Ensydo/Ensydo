@@ -134,7 +134,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'gap:AOu9VEaB' },
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'partial:AOu9VEaB' },
-  { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'partial:AfFlrjpk' },
+  { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done' },
   { id: 'habits.description', title: 'Give a routine a description', web: 'done', android: 'done' },
   { id: 'habits.details', title: 'Routine details with year grid, statistics and month calendar', web: 'done', android: 'partial:AOu9VEaB' },
   { id: 'habits.goals', title: 'Goals: once a day, times a day, times a week, on days', web: 'done', android: 'done' },
