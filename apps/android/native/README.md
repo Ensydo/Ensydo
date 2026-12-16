@@ -13,9 +13,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 - **The last opened list**, read from local storage before anything touches the network, so a
   cold start shows it offline too; then the sync engine opens and syncs in the background.
 - **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
-  the menu. Other devices' changes arrive with each sync. Adding is a developer switch for now
-  (`adb shell am start -n com.ensydo.nativeapp/.MainActivity --ez devWrites true`): a new task's
-  order is a placeholder until the core picks it, so it stays off for real accounts.
+  the menu. Other devices' changes arrive with each sync. A new task goes through the core's quick
+  add, which reads the title's dates and tags and picks the task's order, like the web.
 - The navigation and look of the spike (`spike/rust-android`): Today, Upcoming, Browse and Search
   are there but empty until the core has their view models.
 
