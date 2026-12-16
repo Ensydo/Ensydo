@@ -10,6 +10,8 @@ buildscript {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
         classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
+        // Screenshot tests on the JVM (Robolectric): app/src/test/…/screens, recorded under app/screenshots.
+        classpath 'io.github.takahirom.roborazzi:roborazzi-gradle-plugin:1.82.0'
     }
 }
 

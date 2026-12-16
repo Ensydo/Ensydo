@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -82,10 +83,7 @@ fun pageHead(state: UiState, place: Place): PageHead {
     }
 }
 
-/**
- * A list page: the large title (24/650) with View and ⋮, filter chips, 44 dp task rows with no
- * lines; past 10 dp of scroll the title moves into a 52 dp header pill.
- */
+/** A list page (the Inbox, a list): its rows in the core's order, in a [Page]. */
 @Composable
 fun ListScreen(
     state: UiState,
@@ -97,8 +95,41 @@ fun ListScreen(
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Page(pageHead(state, place), ui, listState, modifier) {
+        if (state.phase != Phase.Ready) {
+            item(key = "signed-out") { SignedOut(onSignIn) }
+        } else if (place != Place.Inbox) {
+            item(key = "not-yet") { NotYet() }
+        } else if (state.tasks.isEmpty()) {
+            // Still reading the list: nothing, so the empty state doesn't flash.
+            if (!state.loading) item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
+        } else {
+            items(state.tasks, key = { it.id }) { t ->
+                TaskRow(
+                    task = t,
+                    ui = ui,
+                    onOpen = { onOpenTask(t) },
+                    onCheck = onCheck,
+                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A page: the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
+ * 10 dp of scroll the title moves into a 52 dp header pill. Every top-level screen is one.
+ */
+@Composable
+fun Page(
+    head: PageHead,
+    ui: Chrome,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
     val c = LocalColors.current
-    val head = pageHead(state, place)
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -148,24 +179,7 @@ fun ListScreen(
                 }
             }
 
-            if (state.phase != Phase.Ready) {
-                item(key = "signed-out") { SignedOut(onSignIn) }
-            } else if (place != Place.Inbox) {
-                item(key = "not-yet") { NotYet() }
-            } else if (state.tasks.isEmpty()) {
-                // Still reading the list: nothing, so the empty state doesn't flash.
-                if (!state.loading) item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
-            } else {
-                items(state.tasks, key = { it.id }) { t ->
-                    TaskRow(
-                        task = t,
-                        ui = ui,
-                        onOpen = { onOpenTask(t) },
-                        onCheck = onCheck,
-                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
-                    )
-                }
-            }
+            content()
         }
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.

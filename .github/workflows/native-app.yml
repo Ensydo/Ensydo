@@ -69,7 +69,7 @@ jobs:
         working-directory: apps/android/native
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" :shared:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease
+          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" :shared:testDebugUnitTest :app:verifyRoborazziRelease :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
 
       - name: Upload the APK

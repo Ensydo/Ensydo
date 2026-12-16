@@ -1,0 +1,89 @@
+package com.ensydo.nativeapp.nav
+
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Where the app is: one value per screen. The top-level ones are the nav bar's and Settings';
+ * the others open over them (a list, a task's card). A screen of the core's names its key in
+ * [coreKey] (crates/ensydo-core/src/screens/mod.rs `ScreenKey`).
+ */
+@Immutable
+sealed interface Route {
+    /** The core's screen key for it, as JSON; null where the app draws it from elsewhere. */
+    val coreKey: String? get() = null
+
+    /** The testTag of the screen's root. */
+    val tag: String
+
+    data object Inbox : Top {
+        override val tag = "route-inbox"
+    }
+
+    data object Today : Top {
+        override val coreKey = """{"screen":"today"}"""
+        override val tag = "route-today"
+    }
+
+    data object Upcoming : Top {
+        override val coreKey = """{"screen":"upcoming"}"""
+        override val tag = "route-upcoming"
+    }
+
+    data object Routines : Top {
+        override val tag = "route-routines"
+    }
+
+    data object Settings : Top {
+        override val tag = "route-settings"
+    }
+
+    /** A list (a space). */
+    data class List(val id: String) : Route {
+        override val coreKey get() = """{"screen":"list","id":"$id"}"""
+        override val tag = "route-list"
+    }
+
+    /** A task's card, full screen (the notes editor's home). */
+    data class Card(val taskId: String) : Route {
+        override val coreKey get() = """{"screen":"task","id":"$taskId"}"""
+        override val tag = "route-card"
+    }
+
+    /**
+     * The nav bar's places and Settings: opening one starts a new stack. A type rather than a list
+     * of the objects, which a companion would build while they're still initialising (nulls).
+     */
+    sealed interface Top : Route
+}
+
+/**
+ * The back stack. Opening a top-level route replaces the stack; any other goes on top; back pops
+ * it. A plain stack, held by the app's view model, so a rotation keeps it.
+ */
+class Nav(start: Route = Route.Inbox) {
+    private val _stack = MutableStateFlow(listOf(start))
+    val stack: StateFlow<List<Route>> = _stack.asStateFlow()
+
+    val current: Route get() = _stack.value.last()
+
+    fun go(route: Route) {
+        _stack.update { s ->
+            when {
+                route is Route.Top -> listOf(route)
+                s.last() == route -> s
+                else -> s + route
+            }
+        }
+    }
+
+    /** Pops the top; false when there's nothing under it (the system's back leaves the app then). */
+    fun back(): Boolean {
+        if (_stack.value.size <= 1) return false
+        _stack.update { it.dropLast(1) }
+        return true
+    }
+}

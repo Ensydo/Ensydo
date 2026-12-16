@@ -7,6 +7,7 @@ import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
+import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
@@ -78,6 +79,9 @@ interface DriverListener {
 
     /** The Inbox's list (its space id), as the core's Browse screen names it. */
     fun onInbox(spaceId: String)
+
+    /** The core's screens whose models changed (`{"effect":"screens","changed":[keys]}`): for [ScreenHub.changed]. */
+    fun onScreens(changed: JSONArray)
 }
 
 /**
@@ -120,6 +124,24 @@ class Driver(
         }
     }
 
+    /**
+     * The model the core published for a screen key (JSON), null until it has one. The core
+     * publishes after each call, so any thread may read it; never the main one.
+     */
+    fun screen(key: String): String? {
+        OffMain.check("core.screen")
+        if (closed) return null
+        return try {
+            core.screen(key)
+        } catch (e: CoreException) {
+            Log.w(TAG, "a screen couldn't be read: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            // The core closed between the check and the call (UniFFI's "already destroyed").
+            null
+        }
+    }
+
     /** Stops taking work; the core and the store close once what's queued ran. */
     fun close() {
         network.shutdownNow()
@@ -143,7 +165,8 @@ class Driver(
     /** A core call, and the id it answers (null for an event). */
     private class Call(val id: UInt?, val run: () -> Message)
 
-    /** Set on the core's thread once the core and the store are closed. */
+    /** Set on the core's thread once the core and the store are closed ([screen] reads it from others). */
+    @Volatile
     private var closed = false
 
     private fun step(first: Call) {
@@ -180,7 +203,11 @@ class Driver(
                     kind == "render" -> render = true
                     id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
                     id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
-                    id == null && kind == "screens" -> inbox(JSONObject(effect))?.let(listener::onInbox)
+                    id == null && kind == "screens" -> {
+                        val note = JSONObject(effect)
+                        note.optJSONArray("changed")?.let(listener::onScreens)
+                        inbox(note)?.let(listener::onInbox)
+                    }
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "storage" -> queue.add(Call(id) { core.resolve(id, storageAnswer(effect, batch.bytes)) })
                     kind == "server" -> try {

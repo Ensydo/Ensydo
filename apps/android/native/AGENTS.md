@@ -1,0 +1,87 @@
+# AGENTS.md: the native Android app
+
+Jetpack Compose over the Rust core. Read [README.md](README.md) first (what it does, threads,
+build and run); the repo's rules ([AGENTS.md](../../../AGENTS.md)) apply here too. This file is
+how the app is put together, and how to add a screen without inventing a pattern.
+
+## Rules
+
+- **No app logic in Kotlin.** What a screen shows, in what order, what a tap does to the data:
+  the core's (`crates/ensydo-core`, its screens in `src/screens/`). Kotlin parses the core's JSON
+  into values, draws them and sends events. A missing field or event is a core change: ask its
+  worker, or make it there (small, with its Rust test).
+- **The main thread only draws.** No core call, JSON (building or parsing), SQLite, file or
+  network work on it (README.md, "Threads"). A screen's view model parses off it
+  ([`ScreenViewModel`](app/src/main/java/com/ensydo/nativeapp/screens/ScreenViewModel.kt)); an
+  event's JSON is built in `send { … }`, on the core's thread. Take the tap's values (the time) first.
+- **State is an immutable snapshot in a `StateFlow`.** Models are `@Immutable` data classes; lists
+  in them are never mutated. A composable gets the snapshot and lambdas, nothing else.
+- **Looks come from the tokens.** Colours, type, corners, motion: `LocalColors.current`, `Type`,
+  `EnsydoTokens` (generated from the web's CSS, `pnpm tokens:android`; docs/style.md). No literal
+  colour or duration; a missing token goes into the web's CSS first.
+- **Words come from the web's messages:** `res/values/strings.xml` (and `values-de`) take the
+  message of the same name from `apps/web/messages/en.json` (`de.json`), read with `stringResource`.
+- **Every screen's root and every control a test taps has a `testTag`** (they're resource ids for
+  UI Automator: the smoke run finds them by tag).
+- **Mark the feature** a screen or control implements with `// @feature:<id>` (the parity
+  manifest's ids) on the line above it.
+
+## How it's put together
+
+- `core/`: the shell. `Driver` runs the core (README.md). `ScreenHub` is the core's screens for
+  the app's screens: `watch(key)` shows a screen while it's watched, the core's `changed`
+  reaches the watchers of that key, `read(key)` gets the published model. A test or preview
+  passes a fake `ScreenSource`.
+- `nav/`: `Route` is every screen (its `coreKey` is the core's screen key), `Nav` the back stack
+  (in `AppViewModel`, so a rotation keeps it). A top-level route starts a new stack; others go on
+  top; back pops. `WithRouteOwner` scopes `viewModel { … }` to the route's place on the stack:
+  leaving it clears the view model, and with it the screen's watch.
+- `screens/`: one package per screen: its model, view model, composable. `ScreenViewModel` is
+  the base; `today/` is the reference; `Stubs.kt` holds the stubs (a top-level screen not built
+  yet, and the task card's route).
+- `ui/`: shared composables and the theme. `Page` is a top-level screen's frame (large title,
+  header pill, scroller); `TaskRow` a task's row; `Destination` (in `App.kt`) maps each route to
+  its screen.
+- `AppViewModel`: the session, the open list, writes (`setDone`, `addTask`) and sync.
+
+## How to build a screen
+
+Copy `screens/today/` and follow it:
+
+1. **The route.** Find it in `nav/Route.kt` (add it if it's new: a `data object`, or a
+   `data class` with its ids, its `coreKey` and its `tag`).
+2. **The model** (`FooModel.kt`): `@Immutable` data classes for what the screen draws, and
+   `parse(json: JSONObject)` that reads the core's model (`crates/ensydo-core/src/screens/foo.rs`,
+   camelCase JSON) into them. Keep the core's order; don't sort, filter or compute. Rows are the
+   app's `TaskRow` where the screen lists tasks.
+3. **The view model** (`FooViewModel.kt`): `class FooViewModel(screens: ScreenSource) :
+ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.parse`. Events
+   it sends go through `screens.send { JSONObject()… }` (the core's `Event` for the feature);
+   writes the app already has (ticking) go through `AppViewModel`.
+4. **The composable** (`FooScreen.kt`): `FooScreen(vm, …)` collects `vm.state` and calls the
+   stateless `FooContent(state, …)`, which draws a `Page` (`Loading` and `Failed` draw nothing
+   but the frame; `Ready` the model) with `items(…, key = …, contentType = …)` and stable keys.
+   Add `@Preview`s (light and dark, 412 dp) of `FooContent` with a sample model.
+5. **Wire it:** replace its branch in `Destination` (`ui/App.kt`):
+   `Route.Foo -> FooScreen(viewModel { FooViewModel(vm.screens) }, …)`.
+6. **Test it:**
+   - the model's parse on a JSON shaped like the core's (`FooModelTest`, Robolectric for org.json);
+   - a screenshot of `FooContent` light and dark at `w412dp` (`FooScreenshotTest`, Roborazzi):
+     `./gradlew :app:recordRoborazziRelease` records `app/screenshots/*.png`, commit them;
+   - what a user does on it, in the emulator smoke (`smoke/smoke.sh`) when it's a main path.
+7. **Check:** `./gradlew :app:verifyRoborazziRelease :app:assembleRelease` (the unit tests, and
+   the screenshots compared with the committed ones, as CI does), then look at the screenshots against the web's screen at
+   412 dp, light and dark.
+
+## Commands
+
+From `apps/android/native`, with the core built (`crates/dev/core-android.sh build/rust-core x86_64`
+from the repo root, or `-PensydoCore=<dir>`):
+
+```sh
+./gradlew :app:verifyRoborazziRelease              # unit and model tests, screenshots compared (CI)
+./gradlew :app:testReleaseUnitTest                 # the same without comparing the screenshots
+./gradlew :app:recordRoborazziRelease              # records the screenshots anew (a change on purpose)
+./gradlew :app:assembleRelease                     # the APK
+pnpm tokens:android                                # (repo root) Tokens.kt from the web's CSS
+```

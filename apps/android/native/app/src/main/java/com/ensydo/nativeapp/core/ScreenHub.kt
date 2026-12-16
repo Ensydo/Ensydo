@@ -1,0 +1,92 @@
+package com.ensydo.nativeapp.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The core's screens as a screen of the app sees them (crates/ensydo-core/src/screens): a screen
+ * watches its key while it's on, reads the model the core published for it, and sends events.
+ * [ScreenHub] is the app's; a preview or a test passes a fake.
+ */
+interface ScreenSource {
+    /**
+     * Shows [key] (a screen key's JSON, `{"screen":"today"}`) while the returned handle is open:
+     * the core keeps its model up to date, and [onChange] runs each time it changed, and once at
+     * the start, and when the core closes. It runs on any thread (the core's, often): it only
+     * signals, it reads nothing.
+     */
+    fun watch(key: String, onChange: () -> Unit): AutoCloseable
+
+    /** The model the core published for [key], as JSON; null until it has one. Never on the main thread. */
+    fun read(key: String): String?
+
+    /** Sends an event to the core; [event] is built on the core's thread (take the tap's time before). */
+    fun send(event: () -> JSONObject)
+}
+
+/**
+ * The app's [ScreenSource]: which keys are watched, by whom, over the core that's open now. It
+ * holds no app logic: the core decides what a screen shows and when it changed; this only sends
+ * `show` and `hide` and passes the core's `changed` on to the watchers of those keys.
+ *
+ * Keys are matched as JSON values (the core writes them in its own field order).
+ */
+class ScreenHub : ScreenSource {
+    private class Watch(val key: String, val onChange: () -> Unit)
+
+    private val watches = CopyOnWriteArrayList<Watch>()
+
+    @Volatile
+    private var driver: Driver? = null
+
+    /** A core opened (and its screens started), or closed (null): every watched key is shown on the new one, and every watcher told. */
+    fun attach(d: Driver?) {
+        driver = d
+        // Closed: the watchers read again and find nothing, so no screen keeps the last account's model.
+        if (d != null) for (key in watches.map { it.key }.distinct()) d.send { screens("show").put("key", JSONObject(key)) }
+        for (w in watches) w.onChange()
+    }
+
+    /** The core's `{"effect":"screens","changed":[…]}`, on the core's thread. */
+    fun changed(keys: JSONArray) {
+        val changed = (0 until keys.length()).mapNotNull { keys.optJSONObject(it)?.let(::canonical) }.toSet()
+        for (w in watches) if (w.key in changed) w.onChange()
+    }
+
+    override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+        val w = Watch(canonical(JSONObject(key)), onChange)
+        val first = watches.none { it.key == w.key }
+        watches.add(w)
+        val d = driver
+        if (d != null) {
+            if (first) d.send { screens("show").put("key", JSONObject(w.key)) }
+            // What the core has for it already (a screen shown before, or by another watcher).
+            onChange()
+        }
+        return AutoCloseable {
+            watches.remove(w)
+            if (watches.none { it.key == w.key }) driver?.send { screens("hide").put("key", JSONObject(w.key)) }
+        }
+    }
+
+    override fun read(key: String): String? = driver?.screen(key)
+
+    override fun send(event: () -> JSONObject) {
+        driver?.send(event)
+    }
+
+    companion object {
+        private fun screens(event: String) = JSONObject().put("feature", "screens").put("event", event)
+
+        /** A JSON value with its objects' fields sorted, as one string: equal keys, equal strings. */
+        fun canonical(value: Any?): String = when (value) {
+            is JSONObject -> value.keys().asSequence().sorted()
+                .joinToString(",", "{", "}") { JSONObject.quote(it) + ":" + canonical(value.get(it)) }
+            is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { canonical(value.get(it)) }
+            is String -> JSONObject.quote(value)
+            null, JSONObject.NULL -> "null"
+            else -> value.toString()
+        }
+    }
+}
