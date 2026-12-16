@@ -42,6 +42,8 @@ sealed interface CheckinEnd {
             val c = JSONObject(call)
             if (c.has("error")) return Failed
             if (c.optString("call") == "routineSet") return set(c)
+            // The editor's Save: nothing to show when it's written.
+            if (c.optString("call") == "routineSaved") return null
             val id = c.getString("id")
             val date = c.getString("date")
             val o = c.optJSONObject("outcome")

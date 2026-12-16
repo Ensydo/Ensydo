@@ -1,0 +1,269 @@
+package com.ensydo.nativeapp.screens.routines
+
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.core.ScreenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
+
+/*
+ * The routine editor (crates/docs/core-pattern.md, the routine editor): the core keeps the rules
+ * and the words. The shell holds the draft the core gave it (its JSON, as is) while the editor is
+ * open, sends it back with each tap (`{"op":"change","draft":…,"change":…}`) and draws what comes
+ * back; the name and description are what's typed, put into the draft as it's sent.
+ */
+
+/** Which routine the editor is open on. */
+@Immutable
+sealed interface RoutineEditing {
+    /** A new routine (the + on the Routines page, the hold menu's Routine). */
+    data object New : RoutineEditing
+
+    /** Routine [id] (its ⋯ menu's Edit routine). */
+    data class Edit(val id: String) : RoutineEditing
+}
+
+/** A preset of How often, or Custom… ([says] null). */
+@Immutable
+data class OftenPreset(val id: String, val says: OftenSays?, val on: Boolean)
+
+/** A weekday's button of On days (0 = Sunday). */
+@Immutable
+data class DayPick(val day: Int, val on: Boolean)
+
+/** The editor's draft, as the shell reads it: what's drawn, and its JSON to send back. */
+@Immutable
+data class EditorDraft(
+    val json: String,
+    val name: String,
+    val description: String,
+    val icon: String?,
+    val color: String?,
+    /** `build`, `avoid` or `chore`. */
+    val kind: String,
+    /** `times` or `every`. */
+    val oftenType: String,
+    /** Times' `day`, `week` or `month`. */
+    val per: String,
+    val count: Int,
+    /** Every's how many. */
+    val n: Int,
+    /** Every's `day`, `week` or `month`. */
+    val unit: String,
+    /** Every's `schedule` or `done`. */
+    val from: String,
+    val target: Int,
+    val amountUnit: String,
+    val step: Int,
+)
+
+/** What the editor shows (the core's `routine_editor::Editor`). */
+@Immutable
+data class RoutineEditorModel(
+    val draft: EditorDraft,
+    val creating: Boolean,
+    /** How often's row is Limit (Avoid). */
+    val limit: Boolean,
+    val often: OftenSays,
+    val presets: List<OftenPreset>,
+    val custom: Boolean,
+    /** Custom…'s shapes (`times`, `every`, `days`); none for Avoid. */
+    val shapes: List<String>,
+    val shape: String,
+    val atMost: Boolean,
+    val minCount: Int,
+    val maxCount: Int,
+    /** Every's least and most. */
+    val minEvery: Int,
+    val maxEvery: Int,
+    /** On schedule · After it's done offered. */
+    val fromChoice: Boolean,
+    val days: List<DayPick>,
+    val showAmount: Boolean,
+    val once: Boolean,
+    val maxTarget: Int,
+    val units: List<String>,
+    val ownUnit: Boolean,
+    val ownUnitMax: Int,
+    /** The most a tap adds. */
+    val maxStep: Int,
+    val descriptionMax: Int,
+) {
+    companion object {
+        fun parse(json: JSONObject): RoutineEditorModel {
+            val d = json.getJSONObject("draft")
+            val o = d.getJSONObject("often")
+            val a = d.getJSONObject("amount")
+            val panel = json.getJSONObject("panel")
+            val amount = json.getJSONObject("amount")
+            val presets = json.getJSONArray("presets")
+            val days = panel.getJSONArray("days")
+            val shapes = panel.getJSONArray("shapes")
+            val units = amount.getJSONArray("units")
+            return RoutineEditorModel(
+                draft = EditorDraft(
+                    json = d.toString(),
+                    name = d.getString("name"),
+                    description = d.getString("description"),
+                    icon = d.optString("icon").takeIf { !d.isNull("icon") },
+                    color = d.optString("color").takeIf { !d.isNull("color") },
+                    kind = d.getString("kind"),
+                    oftenType = o.getString("type"),
+                    per = o.optString("per", "day"),
+                    count = o.optInt("count", 1),
+                    n = o.optInt("n", 1),
+                    unit = o.optString("unit", "day"),
+                    from = o.optString("from", "schedule"),
+                    target = a.getInt("target"),
+                    amountUnit = a.getString("unit"),
+                    step = a.getInt("step"),
+                ),
+                creating = json.getBoolean("creating"),
+                limit = json.getBoolean("limit"),
+                often = often(json.getJSONObject("often")),
+                presets = (0 until presets.length()).map {
+                    val p = presets.getJSONObject(it)
+                    OftenPreset(p.getString("id"), p.optJSONObject("says")?.let(::often), p.getBoolean("on"))
+                },
+                custom = json.getBoolean("custom"),
+                shapes = (0 until shapes.length()).map { shapes.getString(it) },
+                shape = panel.getString("shape"),
+                atMost = panel.getBoolean("atMost"),
+                minCount = panel.getInt("minCount"),
+                maxCount = panel.getInt("maxCount"),
+                minEvery = panel.getInt("minEvery"),
+                maxEvery = panel.getInt("maxEvery"),
+                fromChoice = panel.getBoolean("from"),
+                days = (0 until days.length()).map {
+                    val p = days.getJSONObject(it)
+                    DayPick(p.getInt("day"), p.getBoolean("on"))
+                },
+                showAmount = json.getBoolean("showAmount"),
+                once = json.getBoolean("once"),
+                maxTarget = amount.getInt("max"),
+                units = (0 until units.length()).map { units.getString(it) },
+                ownUnit = amount.getBoolean("own"),
+                ownUnitMax = amount.getInt("ownMax"),
+                maxStep = amount.getInt("maxStep"),
+                descriptionMax = json.getInt("descriptionMax"),
+            )
+        }
+    }
+}
+
+/** A tap in the editor (the core's `routine_editor::Change`), as a builder of its JSON. */
+typealias EditorChange = () -> JSONObject
+
+/** The editor's taps. */
+object EditorChanges {
+    private fun change(name: String, key: String, value: Any): EditorChange = { JSONObject().put("change", name).put(key, value) }
+
+    fun kind(kind: String) = change("kind", "kind", kind)
+
+    /** A preset's id, or `custom`. */
+    fun preset(id: String) = change("preset", "id", id)
+
+    fun shape(shape: String) = change("shape", "shape", shape)
+
+    fun count(count: Int) = change("count", "count", count)
+
+    fun per(per: String) = change("per", "per", per)
+
+    fun every(n: Int) = change("every", "n", n)
+
+    fun unit(unit: String) = change("unit", "unit", unit)
+
+    fun from(from: String) = change("from", "from", from)
+
+    fun day(day: Int) = change("day", "day", day)
+
+    fun target(target: Int) = change("target", "target", target)
+
+    /** One of the units, or the user's own word as typed. */
+    fun amountUnit(unit: String) = change("amountUnit", "unit", unit)
+
+    fun step(step: Int) = change("step", "step", step)
+}
+
+/**
+ * The editor while it's open on [editing]: the core's editor in [state] (null until it has one,
+ * or for a routine that's gone), each tap applied by the core, one after another off the main
+ * thread; [save] sends the draft.
+ */
+class RoutineEditorViewModel(private val screens: ScreenSource, editing: RoutineEditing) : ViewModel() {
+    private val _state = MutableStateFlow<RoutineEditorModel?>(null)
+    val state: StateFlow<RoutineEditorModel?> = _state.asStateFlow()
+    private val _gone = MutableStateFlow(false)
+
+    /** The routine isn't there (deleted elsewhere): the editor has nothing to edit. */
+    val gone: StateFlow<Boolean> = _gone.asStateFlow()
+
+    /** One at a time, in the order tapped: each change starts from the one before. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val one = Dispatchers.Default.limitedParallelism(1)
+
+    init {
+        val now = System.currentTimeMillis()
+        val id = (editing as? RoutineEditing.Edit)?.id
+        ask { JSONObject().put("op", "start").put("id", id ?: JSONObject.NULL).put("now", now) }
+    }
+
+    /** Applies [change] to the draft, with the [name] and [description] as typed. */
+    fun change(name: String, description: String, change: EditorChange) {
+        ask {
+            val draft = _state.value?.draft ?: return@ask null
+            JSONObject().put("op", "change").put("draft", typed(draft, name, description)).put("change", change())
+        }
+    }
+
+    /**
+     * Saves the draft with the [name] and [description] as typed, after the changes tapped before
+     * it (in line behind them), then runs [then] on the main thread.
+     */
+    fun save(name: String, description: String, then: () -> Unit = {}) {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch(one) {
+            val draft = _state.value?.draft
+            if (draft != null) {
+                screens.send {
+                    JSONObject().put("feature", "routine").put("event", "save").put("draft", typed(draft, name, description)).put("now", now)
+                }
+            }
+            withContext(Dispatchers.Main) { then() }
+        }
+    }
+
+    private fun ask(input: () -> JSONObject?) {
+        viewModelScope.launch(one) {
+            val json = input() ?: return@launch
+            val out = screens.routineEditor(json.toString())
+            if (out == null) {
+                // Only the start can find nothing; a change keeps the draft it has.
+                if (json.optString("op") == "start") _gone.value = true
+                return@launch
+            }
+            _state.value = try {
+                RoutineEditorModel.parse(JSONObject(out))
+            } catch (e: JSONException) {
+                Log.w(TAG, "the routine editor didn't parse: ${e::class.simpleName}")
+                return@launch
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "EnsydoRoutineEditor"
+
+        fun typed(d: EditorDraft, name: String, description: String) =
+            JSONObject(d.json).put("name", name).put("description", description)
+    }
+}

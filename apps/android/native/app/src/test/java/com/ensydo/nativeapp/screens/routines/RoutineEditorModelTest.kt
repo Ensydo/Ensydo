@@ -1,0 +1,177 @@
+package com.ensydo.nativeapp.screens.routines
+
+import com.ensydo.nativeapp.core.ScreenSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The routine editor on the core's own JSON (src/test/resources/routine-editor.json, written by
+ * crates/ensydo-core/tests/routine.rs): what each editor shows, and that the shell's taps and Save
+ * are the inputs and event the core was given.
+ */
+// @feature:habits.create
+// @feature:habits.kinds
+// @feature:habits.goals
+@RunWith(RobolectricTestRunner::class)
+class RoutineEditorModelTest {
+    private val sample = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText())
+    private val inputs = sample.getJSONArray("inputs")
+    private val editors = sample.getJSONArray("editors")
+
+    @Test
+    fun readsTheEditors() {
+        val opened = RoutineEditorModel.parse(editors.getJSONObject(0))
+        assertEquals("Pages", opened.draft.name)
+        assertEquals("build", opened.draft.kind)
+        assertFalse(opened.creating)
+        assertEquals(OftenSays.Daily, opened.often)
+        assertEquals(listOf("daily", "weekdays", "week-3", "twice", "few-days", "custom"), opened.presets.map { it.id })
+        assertEquals(listOf(true, false, false, false, false, false), opened.presets.map { it.on })
+        assertNull(opened.presets.last().says)
+        assertEquals(20, opened.draft.target)
+        assertEquals("pages", opened.draft.amountUnit)
+        assertEquals(5, opened.draft.step)
+        assertFalse(opened.once)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 0), opened.days.map { it.day })
+        assertEquals(1 to 999, opened.minEvery to opened.maxEvery)
+        assertEquals(99999, opened.maxStep)
+
+        val chore = RoutineEditorModel.parse(editors.getJSONObject(1))
+        assertEquals("every", chore.draft.oftenType)
+        assertEquals("week", chore.draft.unit)
+        assertEquals("done", chore.draft.from)
+        assertEquals(listOf("week", "weeks-2", "month", "custom"), chore.presets.map { it.id })
+
+        val custom = RoutineEditorModel.parse(editors.getJSONObject(2))
+        assertTrue(custom.custom)
+        assertEquals("every", custom.shape)
+        assertEquals(listOf("times", "every", "days"), custom.shapes)
+
+        val new = RoutineEditorModel.parse(editors.getJSONObject(3))
+        assertTrue(new.creating)
+        assertEquals("", new.draft.name)
+        assertEquals("sage", new.draft.color)
+        assertTrue(new.once)
+    }
+
+    @Test
+    fun theTapsAreTheCoresChanges() {
+        assertEquals(canon(inputs.getJSONObject(1).getJSONObject("change")), canon(EditorChanges.kind("chore")()))
+        assertEquals(canon(inputs.getJSONObject(2).getJSONObject("change")), canon(EditorChanges.preset("custom")()))
+    }
+
+    @Test
+    fun theEditorAsksTheCoreAndSavesItsDraft() = runBlocking {
+        val asked = mutableListOf<JSONObject>()
+        val sent = mutableListOf<JSONObject>()
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                sent += event()
+            }
+            override fun routineEditor(input: String): String {
+                synchronized(asked) { asked += JSONObject(input) }
+                return editors.getJSONObject(synchronized(asked) { asked.size } - 1).toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.Edit("p"))
+        withTimeout(5000) { vm.state.first { it != null } }
+        vm.change("Pages", "", EditorChanges.kind("chore"))
+        withTimeout(5000) { vm.state.first { it?.draft?.kind == "chore" } }
+        vm.change("Pages", "", EditorChanges.preset("custom"))
+        withTimeout(5000) { vm.state.first { it?.custom == true } }
+        for (i in 0 until 3) {
+            val want = inputs.getJSONObject(i)
+            val got = asked[i]
+            if (i == 0) {
+                // Timed when it's opened.
+                assertTrue(got.getLong("now") > 0)
+                got.remove("now")
+                want.remove("now")
+            }
+            assertEquals(canon(want), canon(got))
+        }
+        val saved = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.save("Pages", "") { saved.complete(Unit) }
+        awaitOnMain(saved)
+        val got = sent.single()
+        assertTrue(got.getLong("now") > 0)
+        got.remove("now")
+        val want = sample.getJSONObject("save").apply { remove("now") }
+        assertEquals(canon(want), canon(got))
+    }
+
+    @Test
+    fun aTapRightBeforeSaveIsSaved() = runBlocking {
+        val sent = mutableListOf<JSONObject>()
+        var asked = 0
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                synchronized(sent) { sent += event() }
+            }
+            override fun routineEditor(input: String): String {
+                // The core is slow: the change is still in line when Save is tapped.
+                Thread.sleep(50)
+                return editors.getJSONObject(asked++).toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.Edit("p"))
+        withTimeout(5000) { vm.state.first { it != null } }
+        vm.change("Pages", "", EditorChanges.kind("chore"))
+        val saved = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.save("Pages", "") { saved.complete(Unit) }
+        awaitOnMain(saved)
+        assertEquals("chore", synchronized(sent) { sent.single() }.getJSONObject("draft").getString("kind"))
+    }
+
+    @Test
+    fun aRoutineThatsGoneHasNoEditor() = runBlocking {
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {}
+            override fun routineEditor(input: String): String? = null
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.Edit("gone"))
+        withTimeout(5000) { vm.gone.first { it } }
+        assertNull(vm.state.value)
+    }
+
+    @Test
+    fun theCoresCallEndsQuietly() {
+        // Saving toasts nothing: the editor closed when it was sent.
+        assertNull(CheckinEnd.parse(sample.getJSONObject("call").toString()))
+    }
+
+    /** Waits for [done], running the main looper meanwhile (Save ends on the main thread, which this test holds). */
+    private fun awaitOnMain(done: kotlinx.coroutines.CompletableDeferred<Unit>) {
+        val until = System.currentTimeMillis() + 5000
+        while (!done.isCompleted) {
+            check(System.currentTimeMillis() < until) { "Save didn't end" }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    /** [v] with its objects' keys in order, so JSON compares by value. */
+    private fun canon(v: Any?): Any? = when (v) {
+        is JSONObject -> v.keys().asSequence().sorted().associateWith { canon(v.get(it)) }
+        is JSONArray -> List(v.length()) { canon(v.get(it)) }
+        is Number -> v.toDouble()
+        JSONObject.NULL -> null
+        else -> v
+    }
+}

@@ -21,17 +21,17 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
+import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
 
 /**
  * A routine's ⋯ menu on a phone (`HabitDetail.svelte` `menuItems` in a `MenuSheet`, here the app's
- * stock sheet): its name,
- * then Archive (Take out of the archive when it's archived), a line, and Delete routine. Picking
- * one closes the sheet ([onPick]).
+ * stock sheet): its name, Edit routine ([onEdit]), then Archive (Take out of the archive when it's
+ * archived), a line, and Delete routine. Picking one closes the sheet ([onPick]).
  */
 // @feature:habits.archive-delete
 @Composable
-fun RoutineMenu(name: String, archived: Boolean, onPick: (RoutineSet) -> Unit) {
+fun RoutineMenu(name: String, archived: Boolean, onEdit: () -> Unit, onPick: (RoutineSet) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("routine-menu")) {
         Txt(
@@ -41,6 +41,7 @@ fun RoutineMenu(name: String, archived: Boolean, onPick: (RoutineSet) -> Unit) {
             // Over the icons, as the web's sheet title.
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
+        Item(LucidePaths.Pencil, stringResource(R.string.habit_edit), c.foreground, "routine-menu-edit", onEdit)
         Item(
             if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
             stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),

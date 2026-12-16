@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.WhenEdit
@@ -126,6 +127,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Where the app is: the back stack. */
     val nav = Nav()
+
+    /** The routine editor's sheet and its draft, kept over a rotation. */
+    val routineEditor = RoutineEditorHost(screens)
 
     // Read and written on the main thread only.
     private var state: UiState
@@ -743,6 +747,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
+        routineEditor.close()
         closeDriver()
         alarmsWatch.close()
         alarmWork.shutdown()

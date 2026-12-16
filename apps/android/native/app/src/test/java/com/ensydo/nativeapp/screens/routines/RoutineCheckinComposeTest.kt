@@ -117,7 +117,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
             EnsydoTheme {
                 Column {
                     // The menu first: the details are taller than the window.
-                    RoutineMenu("Read", archived) { picked += it }
+                    RoutineMenu("Read", archived, onEdit = {}) { picked += it }
                     val d = sampleDetails.copy(routine = sampleDetails.routine.copy(watching = watching))
                     RoutineDetails(ScreenState.Ready(d), onMenu = { opened++ })
                 }
