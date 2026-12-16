@@ -4,8 +4,10 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import X from '@lucide/svelte/icons/x';
   import KeyRound from '@lucide/svelte/icons/key-round';
+  import Search from '@lucide/svelte/icons/search';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import { ui } from '#lib/ui.svelte.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { afterClose, closeOnBack } from '#lib/back.svelte.js';
@@ -28,6 +30,7 @@
     type SettingsSectionDef,
   } from './settings/sections.js';
   import { SETTINGS_PAGES } from './settings/pages.js';
+  import { flashRow, searchSettings, type SettingsHit } from './settings/search.js';
   import { m } from '#lib/i18n.js';
 
   /**
@@ -87,6 +90,31 @@
     })),
   );
   let active = $state<SettingsSection>('profile');
+  /** Search: what's typed above the list; its hits take the list's place while there are any */
+  let query = $state('');
+  const hits = $derived(searchSettings(query, listed));
+  let searchEl = $state<HTMLInputElement | null>(null);
+  /** A hit picked: its page, then its row scrolled to and flashed */
+  function pick(hit: SettingsHit) {
+    query = '';
+    show(hit.section);
+    if (hit.label) {
+      const label = hit.label;
+      flashRow(() => document.getElementById(`settings-${hit.section}`), label);
+    }
+  }
+  function searchKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && hits[0]) {
+      e.preventDefault();
+      pick(hits[0]);
+    } else if (e.key === 'Escape' && query) {
+      // Clears the search first; the next Escape closes Settings
+      e.preventDefault();
+      e.stopPropagation();
+      query = '';
+    }
+  }
+
   const title = $derived(admin ? m.admin_title() : m.settings_title());
   const def = $derived(settingsSection(active));
   /** On phones: a section is shown (the list has slid away to the left). */
@@ -126,6 +154,7 @@
       return;
     }
     admin = false;
+    query = '';
     if (isAdminSection(active)) active = 'profile';
     drilled = false;
     sub = null;
@@ -225,7 +254,7 @@
             onclick={() => sub?.back()}><ChevronLeft /></Button
           >{sub.title}
         {:else}
-          {#if def}<def.icon class="text-muted-foreground size-5 shrink-0" />{/if}{activeLabel}
+          {activeLabel}
         {/if}
       </h3>
       {#if def?.desc() && !sub}
@@ -285,9 +314,70 @@
         class="bg-primary size-2 shrink-0 rounded-full"
         aria-label={m.feedback_filter_new()}
         data-testid="settings-dot"
-      ></span>{/if}{#if grouped}{#if value}<span class="text-muted-foreground text-sm">{value}</span
-        >{/if}<ChevronRight class="text-muted-foreground size-4 shrink-0" />{/if}</button
+      ></span>{/if}{#if value}<span
+        class={cn(
+          'text-muted-foreground shrink-0',
+          grouped ? 'text-sm' : 'max-w-24 truncate text-xs',
+        )}>{value}</span
+      >{/if}{#if grouped}<ChevronRight class="text-muted-foreground size-4 shrink-0" />{/if}</button
   >
+{/snippet}
+
+{#snippet search(big: boolean)}
+  <!-- Settings and pages alike; Enter takes the first hit, Escape clears it -->
+  <InputGroup.Root class={cn('shrink-0', big && 'h-control-lg')}>
+    <InputGroup.Addon><Search /></InputGroup.Addon>
+    <InputGroup.Input
+      bind:ref={searchEl}
+      bind:value={query}
+      type="search"
+      enterkeyhint="go"
+      autocomplete="off"
+      placeholder={m.settings_search()}
+      aria-label={m.settings_search()}
+      onkeydown={searchKey}
+      data-testid="settings-search"
+    />
+  </InputGroup.Root>
+{/snippet}
+
+{#snippet results(grouped: boolean)}
+  <div
+    class={cn('flex flex-col gap-0.5', grouped ? 'bg-card mt-3 rounded-page p-1' : 'pt-2')}
+    data-testid="settings-hits"
+  >
+    {#each hits as h, n (n)}
+      <Button
+        variant="ghost"
+        class="h-auto w-full flex-col items-start gap-0 py-1.5"
+        onclick={() => pick(h)}
+      >
+        <span class="w-full truncate text-start">{h.title}</span>
+        <span class="text-muted-foreground w-full truncate text-start text-xs font-normal"
+          >{h.label
+            ? listed.find((s) => s.id === h.section)?.label()
+            : settingsSection(h.section)?.desc()}</span
+        >
+      </Button>
+    {:else}
+      <p class="text-muted-foreground px-2.5 py-2 text-sm">
+        {m.settings_search_none({ q: query.trim() })}
+      </p>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet groupLabel(label: string, grouped: boolean)}
+  <!-- The group's name, visible (it used to be for screen readers only) -->
+  <p
+    class={cn(
+      'text-muted-foreground font-medium',
+      grouped ? 'mt-5 px-3 pb-1.5 text-xs' : 'px-2.5 pt-3 pb-0.5 text-xs',
+    )}
+    aria-hidden="true"
+  >
+    {label}
+  </p>
 {/snippet}
 
 {#if phone}
@@ -348,67 +438,92 @@
           inert={drilled}
           data-sheet-scroll
         >
-          {#if app.recoveryUnsaved && !admin}
-            <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
-            <button
-              type="button"
-              class="bg-card active:bg-accent mt-1 flex shrink-0 items-center gap-3 rounded-page p-3 text-left"
-              data-testid="settings-recovery-unsaved"
-              onclick={() => show('privacy')}
-            >
-              <KeyRound class="text-warning size-5 shrink-0" />
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="font-medium">{m.rk_title()}</span>
-                <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
-              </span>
-              <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-            </button>
-          {/if}
-          {#if !admin}
-            <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-            <div role="tablist" aria-label={m.settings_profile()} class="contents">
+          {#if !admin}<div class="mt-1">{@render search(true)}</div>{/if}
+          {#if query.trim()}
+            {@render results(true)}
+          {:else}
+            {#if app.recoveryUnsaved && !admin}
+              <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
               <button
                 type="button"
-                role="tab"
-                id="settings-tab-profile"
-                aria-controls="settings-profile"
-                aria-selected={active === 'profile'}
-                aria-label={m.settings_profile()}
-                class="bg-card active:bg-accent mt-1 flex shrink-0 items-center gap-3 rounded-page p-3 text-left"
-                data-testid="settings-profile-card"
-                onclick={() => show('profile')}
+                class="bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left"
+                data-testid="settings-recovery-unsaved"
+                onclick={() => show('privacy')}
               >
-                <MemberAvatar
-                  userId={app.me?.id}
-                  email={app.me?.email ?? ''}
-                  class="size-11"
-                  fallbackClass="text-base font-medium"
-                />
+                <KeyRound class="text-warning size-5 shrink-0" />
                 <span class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate font-medium">{m.settings_profile()}</span>
-                  {#if myName}
-                    <span class="text-muted-foreground truncate text-xs">{myName}</span>
-                  {/if}
+                  <span class="font-medium">{m.rk_title()}</span>
+                  <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
                 </span>
                 <ChevronRight class="text-muted-foreground size-4 shrink-0" />
               </button>
-            </div>
-          {/if}
-          {#each groups as group (group.label)}
-            {#if group.sections.length}
-              <div
-                class="bg-card mt-5 flex flex-col overflow-hidden rounded-page"
-                role="tablist"
-                aria-orientation="vertical"
-                aria-label={group.label}
-              >
-                {#each group.sections as sec (sec.id)}
-                  {@render sectionRow(sec, true)}
-                {/each}
+            {/if}
+            {#if !admin}
+              <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
+              <div class="relative flex flex-col">
+                <div role="tablist" aria-label={m.settings_profile()} class="contents">
+                  <button
+                    type="button"
+                    role="tab"
+                    id="settings-tab-profile"
+                    aria-controls="settings-profile"
+                    aria-selected={active === 'profile'}
+                    aria-label={m.settings_profile()}
+                    class={cn(
+                      'bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left',
+                    )}
+                    data-testid="settings-profile-card"
+                    onclick={() => show('profile')}
+                  >
+                    <MemberAvatar
+                      userId={app.me?.id}
+                      email={app.me?.email ?? ''}
+                      class="size-11"
+                      fallbackClass="text-base font-medium"
+                    />
+                    <!-- (Leaves the Sync button its room; the chevron stays at the end) -->
+                    <span class={cn('flex min-w-0 flex-1 flex-col', app.local && 'pe-16')}>
+                      <span class="truncate font-medium">{m.settings_profile()}</span>
+                      {#if app.local}
+                        <span class="text-muted-foreground truncate text-xs"
+                          >{m.local_only_here()}</span
+                        >
+                      {:else if myName}
+                        <span class="text-muted-foreground truncate text-xs">{myName}</span>
+                      {/if}
+                    </span>
+                    <ChevronRight class="text-muted-foreground size-4 shrink-0" />
+                  </button>
+                </div>
+                {#if app.local}
+                  <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->
+                  <Button
+                    size="xs"
+                    class="absolute top-1/2 right-9 -translate-y-1/2"
+                    data-testid="settings-start-sync"
+                    aria-label={m.settings_sync()}
+                    onclick={() => show('sync')}>{m.settings_sync_short()}</Button
+                  >
+                {/if}
               </div>
             {/if}
-          {/each}
-          {#if !admin}<VersionLabel class="mt-3 px-1.5" onhidden={devHidden} />{/if}
+            {#each groups as group (group.label)}
+              {#if group.sections.length}
+                {#if !admin}{@render groupLabel(group.label, true)}{/if}
+                <div
+                  class={cn('bg-card flex flex-col overflow-hidden rounded-page', admin && 'mt-5')}
+                  role="tablist"
+                  aria-orientation="vertical"
+                  aria-label={group.label}
+                >
+                  {#each group.sections as sec (sec.id)}
+                    {@render sectionRow(sec, true)}
+                  {/each}
+                </div>
+              {/if}
+            {/each}
+            {#if !admin}<VersionLabel class="mt-3 px-1.5" onhidden={devHidden} />{/if}
+          {/if}
         </nav>
         <div
           class="w-1/2 overflow-y-auto bg-muted px-4 dark:bg-background pt-2 pb-8"
@@ -426,91 +541,122 @@
        centred on the right (task pPydryye). -->
   <Dialog.Root bind:open>
     <Dialog.Content
-      class="flex h-[min(44rem,92dvh)] max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[60rem]"
+      class="flex h-[min(48rem,92dvh)] max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[66rem]"
       onOpenAutoFocus={(e) => {
         // On the chosen tab, not the first (the profile's ring read as the chosen one). Set by
         // the app, not the keyboard: no ring (Ctrl+, and the reload after picking a language
         // showed one on a tab nobody had tabbed to, A34).
+        // Settings: in the search, so Ctrl+, and typing finds a setting. The Admin menu: on the
+        // chosen tab.
         e.preventDefault();
         requestAnimationFrame(() =>
-          document
-            .getElementById(`settings-tab-${active}`)
-            ?.focus({ preventScroll: true, focusVisible: false }),
+          (admin ? document.getElementById(`settings-tab-${active}`) : searchEl)?.focus({
+            preventScroll: true,
+            focusVisible: false,
+          }),
         );
       }}
     >
       <div class="flex min-h-0 flex-1 overflow-hidden">
         <nav
-          class="bg-muted/40 flex w-60 shrink-0 flex-col border-r px-3 pt-4 pb-3"
+          class="bg-muted/40 flex w-68 shrink-0 flex-col border-r px-3 pt-4 pb-3"
           aria-label={title}
         >
           <Dialog.Title class="px-2 pb-3 text-lg font-semibold title-lg">{title}</Dialog.Title>
+          {#if !admin}<div class="pb-1">{@render search(false)}</div>{/if}
           <!-- The same groups as on phones, the profile on top, set apart by space alone (their names
                only for screen readers). (Room for the rings at its edges.) -->
           <div class="-m-1 flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1 *:shrink-0">
-            {#if app.recoveryUnsaved && !admin}
-              <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
-              <button
-                type="button"
-                class="hover:bg-foreground/5 mb-1 flex items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-sm"
-                data-testid="settings-recovery-unsaved"
-                onclick={() => show('privacy')}
-              >
-                <KeyRound class="text-warning mt-0.5 size-4 shrink-0" />
-                <span class="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span class="font-medium">{m.rk_title()}</span>
-                  <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
-                </span>
-              </button>
-            {/if}
-            {#if !admin}
-              <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
-              <div role="tablist" aria-label={m.settings_profile()} class="contents">
+            {#if query.trim()}
+              {@render results(false)}
+            {:else}
+              {#if app.recoveryUnsaved && !admin}
+                <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
                 <button
                   type="button"
-                  role="tab"
-                  id="settings-tab-profile"
-                  aria-controls="settings-profile"
-                  aria-selected={active === 'profile'}
-                  aria-label={m.settings_profile()}
-                  class={cn(
-                    'mb-1 flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
-                    active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
-                  )}
-                  data-testid="settings-profile-card"
-                  onclick={() => show('profile')}
+                  class="hover:bg-foreground/5 mb-1 flex items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-sm"
+                  data-testid="settings-recovery-unsaved"
+                  onclick={() => show('privacy')}
                 >
-                  <MemberAvatar
-                    userId={app.me?.id}
-                    email={app.me?.email ?? ''}
-                    class="size-8"
-                    fallbackClass="text-xs font-medium"
-                  />
+                  <KeyRound class="text-warning mt-0.5 size-4 shrink-0" />
                   <span class="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span class="truncate font-medium">{m.settings_profile()}</span>
-                    {#if myName}
-                      <span class="text-muted-foreground truncate text-xs">{myName}</span>
-                    {/if}
+                    <span class="font-medium">{m.rk_title()}</span>
+                    <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
                   </span>
                 </button>
-              </div>
-            {/if}
-            {#each groups as group (group.label)}
-              {#if group.sections.length}
-                <div
-                  class="flex flex-col gap-0.5 pt-4"
-                  role="tablist"
-                  aria-orientation="vertical"
-                  aria-label={group.label}
-                >
-                  {#each group.sections as sec (sec.id)}
-                    {@render sectionRow(sec, false)}
-                  {/each}
+              {/if}
+              {#if !admin}
+                <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
+                <div class="relative flex flex-col">
+                  <div role="tablist" aria-label={m.settings_profile()} class="contents">
+                    <button
+                      type="button"
+                      role="tab"
+                      id="settings-tab-profile"
+                      aria-controls="settings-profile"
+                      aria-selected={active === 'profile'}
+                      aria-label={m.settings_profile()}
+                      class={cn(
+                        'mb-1 flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
+                        active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
+                      )}
+                      data-testid="settings-profile-card"
+                      onclick={() => show('profile')}
+                    >
+                      <MemberAvatar
+                        userId={app.me?.id}
+                        email={app.me?.email ?? ''}
+                        class="size-8"
+                        fallbackClass="text-xs font-medium"
+                      />
+                      <span
+                        class={cn(
+                          'flex min-w-0 flex-1 flex-col leading-tight',
+                          app.local && 'pe-14',
+                        )}
+                      >
+                        <span class="truncate font-medium">{m.settings_profile()}</span>
+                        {#if app.local}
+                          <span class="text-muted-foreground truncate text-xs"
+                            >{m.local_only_here()}</span
+                          >
+                        {:else if myName}
+                          <span class="text-muted-foreground truncate text-xs">{myName}</span>
+                        {/if}
+                      </span>
+                    </button>
+                  </div>
+                  {#if app.local}
+                    <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->
+                    <Button
+                      size="xs"
+                      class="absolute top-1/2 right-2 -translate-y-1/2"
+                      data-testid="settings-start-sync"
+                      aria-label={m.settings_sync()}
+                      onclick={() => show('sync')}>{m.settings_sync_short()}</Button
+                    >
+                  {/if}
                 </div>
               {/if}
-            {/each}
+              {#each groups as group (group.label)}
+                {#if group.sections.length}
+                  {#if !admin}{@render groupLabel(group.label, false)}{/if}
+                  <div
+                    class={cn('flex flex-col gap-0.5', admin && 'pt-4')}
+                    role="tablist"
+                    aria-orientation="vertical"
+                    aria-label={group.label}
+                  >
+                    {#each group.sections as sec (sec.id)}
+                      {@render sectionRow(sec, false)}
+                    {/each}
+                  </div>
+                {/if}
+              {/each}
+              <!-- In the list's scroll, under its last group: the rail fits without it below -->
+              {#if !admin}<VersionLabel class="px-2.5 pt-4 pb-1" onhidden={devHidden} />{/if}
+            {/if}
           </div>
-          {#if !admin}<VersionLabel class="mt-auto px-2.5 pt-4" onhidden={devHidden} />{/if}
         </nav>
         <div
           class="bg-muted/40 dark:bg-background min-w-0 flex-1 overflow-y-auto px-6 pt-8 pb-10 lg:px-10"
@@ -524,3 +670,25 @@
     </Dialog.Content>
   </Dialog.Root>
 {/if}
+
+<style>
+  /* A setting found by the search: its row lights up once where the page shows it */
+  :global(.settings-flash) {
+    animation: settings-flash 1.6s var(--ease-out, ease-out);
+  }
+  @keyframes -global-settings-flash {
+    0%,
+    35% {
+      background-color: color-mix(in oklab, var(--primary) 16%, transparent);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.settings-flash) {
+      animation-duration: 2.4s;
+      animation-timing-function: steps(1, end);
+    }
+  }
+</style>

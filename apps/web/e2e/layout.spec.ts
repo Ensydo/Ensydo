@@ -1051,10 +1051,10 @@ test(
       const pies = lists.getByTestId('list-progress');
       await expect(lists.filter({ hasText: 'Dates & reminders' })).toBeVisible();
       if (deviceScaleFactor === 1) {
-        // Off by default; Settings › General › Sidebar shows them.
+        // Off by default; Settings › Appearance › Sidebar shows them.
         await expect(pies).toHaveCount(0);
         await openSettings(a);
-        await settingsTab(a, 'General');
+        await settingsTab(a, 'Appearance');
         const toggle = a.getByLabel('Show list progress in the sidebar');
         await expect(toggle).not.toBeChecked();
         await toggle.click();

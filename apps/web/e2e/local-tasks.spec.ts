@@ -245,7 +245,7 @@ test('sync flow: Delete asks again, offers the backup first and waits for the wo
   const localId = await localTasks(a);
   // Backups on: the recovery key was shown, so a backup of these tasks opens for the user.
   await account(a, 'Settings');
-  await settingsTab(a, 'Your data');
+  await settingsTab(a, 'Backup & export');
   await a.getByTestId('backup-download').click();
   const key = (await a.getByTestId('recovery-key').textContent())!.trim();
   await a.getByTestId('rk-next').click();

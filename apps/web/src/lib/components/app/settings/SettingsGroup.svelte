@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
 
   /**
@@ -10,6 +11,7 @@
     title,
     desc,
     note,
+    scope,
     id,
     testid,
     class: className,
@@ -18,6 +20,8 @@
     title?: string;
     desc?: string;
     note?: string;
+    /** Where the group's settings apply: a quiet chip beside the title (was a note under it) */
+    scope?: 'device' | 'all';
     /** The title's id, for aria-labelledby */
     id?: string;
     testid?: string;
@@ -28,8 +32,13 @@
 
 <section class="flex flex-col" aria-labelledby={title ? id : undefined} data-testid={testid}>
   {#if title}
-    <h4 {id} class="settings-title px-4 pb-1.5">
+    <h4 {id} class="settings-title flex items-center gap-2 px-4 pb-1.5">
       {title}
+      {#if scope}<span
+          class="bg-fill-quiet text-muted-foreground rounded-full px-2 py-px text-micro font-normal normal-case"
+          data-testid="settings-scope"
+          >{scope === 'device' ? m.settings_scope_device() : m.settings_scope_all()}</span
+        >{/if}
     </h4>
   {/if}
   {#if desc}<p class="text-muted-foreground px-4 pb-2 text-xs">{desc}</p>{/if}

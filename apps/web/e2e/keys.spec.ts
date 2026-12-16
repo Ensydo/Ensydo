@@ -74,7 +74,7 @@ test('a new recovery key, confirmed with the old one: other devices stay, old ba
 
   // A backup made with the old recovery key, before it's replaced.
   await account(a, 'Settings');
-  await settingsTab(a, 'Your data');
+  await settingsTab(a, 'Backup & export');
   const [download] = await Promise.all([
     a.waitForEvent('download'),
     a.getByTestId('backup-download').click(),
@@ -95,7 +95,7 @@ test('a new recovery key, confirmed with the old one: other devices stay, old ba
 
   // The backup made before opens with the old key only (it carries the old recovery slot).
   await account(a, 'Settings');
-  await settingsTab(a, 'Your data');
+  await settingsTab(a, 'Backup & export');
   const restore = a.getByTestId('restore-backup');
   await restore.getByTestId('restore-file').setInputFiles(oldBackup);
   await restore.getByLabel('Recovery key').fill(newKey);
@@ -180,7 +180,7 @@ test('local mode: a new recovery key in Backup', async ({ browser }) => {
   // The first download notes a recovery key, and a new one replaces it (no passphrase to confirm
   // with).
   await account(page, 'Settings');
-  await settingsTab(page, 'Your data');
+  await settingsTab(page, 'Backup & export');
   await expect(page.getByTestId('local-recovery-new')).toHaveCount(0);
   await page.getByTestId('backup-download').click();
   const oldKey = (await page.getByTestId('recovery-key').textContent())!.trim();

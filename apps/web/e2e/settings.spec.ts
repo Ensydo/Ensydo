@@ -79,15 +79,18 @@ test('settings: sections, the brand accent for everyone, density and text size p
 
   await account(a, 'Settings');
   // One section at a time.
-  await settingsTab(a, 'General');
-  await expect(a.getByLabel('Swipe left')).toBeVisible();
+  await settingsTab(a, 'Language & region');
+  await expect(a.getByLabel('Time format')).toBeVisible();
   await settingsTab(a, 'Appearance');
   await expect(a.getByText('Density')).toBeVisible();
   await expect(a.getByText('Accent colour')).toHaveCount(0);
   await expect(a.getByRole('radio', { name: 'Violet' })).toHaveCount(0);
   await expect(html).toHaveAttribute('data-accent', 'ensydo');
-  await a.getByLabel('Density').click();
-  await a.getByRole('option', { name: 'Compact' }).click();
+  // Density's three choices are right in the row; Text size's five open a list.
+  await a
+    .getByRole('radiogroup', { name: 'Density' })
+    .getByRole('radio', { name: 'Compact' })
+    .click();
   await a.getByLabel('Text size').click();
   await a.getByRole('option', { name: 'Large', exact: true }).click();
   await expect(html).toHaveAttribute('data-density', 'compact');
@@ -756,7 +759,10 @@ test('settings in the URL: the open section, a link opens it, closing goes back 
   // Old links to merged sections land where they went (Backup is part of Your data).
   await a.goto('/settings/backup');
   await expect(settings).toBeVisible();
-  await expect(a.getByRole('tab', { name: 'Your data' })).toHaveAttribute('aria-selected', 'true');
+  await expect(a.getByRole('tab', { name: 'Backup & export' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await a.keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
   await expect(a).not.toHaveURL(/settings/);

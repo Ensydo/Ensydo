@@ -1606,11 +1606,6 @@
       "count": 3
     }
   },
-  "apps/web/src/lib/components/app/settings/GeneralPage.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/settings/GroupPage.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 22

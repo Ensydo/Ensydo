@@ -1,12 +1,13 @@
 /** The Settings sections, in the order of their lists (`sections.ts` has what each one is). */
 export const SETTINGS_SECTION_IDS = [
   'profile',
-  'general',
-  'desktop',
   'appearance',
   'notifications',
+  'general',
   'ai',
+  'desktop',
   'calendars',
+  'agents',
   'templates',
   'tags',
   'data',
@@ -15,7 +16,6 @@ export const SETTINGS_SECTION_IDS = [
   'plan',
   'groups',
   'privacy',
-  'agents',
   'invitations',
   'people',
   'feedback',
@@ -34,8 +34,8 @@ export type SettingsSection = (typeof SETTINGS_SECTION_IDS)[number];
  */
 const MOVED: Record<string, SettingsSection> = {
   devices: 'privacy',
-  apps: 'general',
-  gestures: 'general',
+  apps: 'about',
+  gestures: 'appearance',
   export: 'data',
   backup: 'data',
   security: 'privacy',
